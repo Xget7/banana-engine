@@ -268,10 +268,9 @@ Measured 2026-12-24 in Studio with a virtual mouse (BE-282).
 
 `UIDragDetector:GetReferencePosition()` returns the `Position` of the live
 `ReferenceUIInstance` when it is set to a GuiObject, otherwise that of the
-GuiObject holding the dragged one, otherwise the default `UDim2`.
+GuiObject holding the dragged one, otherwise that of the dragged one.
 `UIDragDetector:GetReferenceRotation()` returns that same element's `Rotation`
-(0 when absent). What a detector under a ScreenGui's own child returns is
-unmeasured.
+(0 when absent).
 `UIDragDetector:SetDragStyleFunction(function)` stores the scriptable drag
 function, rejecting a missing or non-function argument with the standard
 `Argument 1 missing or nil` or `Unable to cast <kind> to Function` errors.

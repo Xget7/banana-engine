@@ -138,7 +138,7 @@ fn uidrag_detector_scriptable_drag_constraints_and_focus_on_two_viewports() {
     assert_eq!(
         small_lines,
         [
-            "ref false 0 50,50 80,40",
+            "ref true 0 50,50 80,40",
             "override true 30",
             "start 90 70",
             "end 110 80",
@@ -193,7 +193,8 @@ fn a_drag_places_the_object_in_its_parent() {
                 d:SetDragStyleFunction(function() return UDim2.fromOffset(7, 9), 0 end)
             end,
         }
-        for _, name in { "offset", "scale", "constraint", "style" } do
+        cases.full = function() screen.IgnoreGuiInset = true end
+        for _, name in { "offset", "scale", "constraint", "style", "full" } do
             panel.Position = UDim2.fromOffset(80, 60)
             local detector = Instance.new("UIDragDetector", panel)
             cases[name](detector)
@@ -208,12 +209,18 @@ fn a_drag_places_the_object_in_its_parent() {
     let player = session.join("Small", 1).unwrap();
     session.client_mut(player).unwrap().set_viewport(1280, 720);
     session.run_for(0.3);
-    for _ in 0..4 {
+    for y in [258.0, 258.0, 258.0, 258.0, 200.0] {
         session.run_for(0.1);
-        session.input(player, InputEvent::MouseMove { x: 460.0, y: 258.0 });
+        session.input(player, InputEvent::MouseMove { x: 460.0, y });
         let button = |down| InputEvent::MouseButton { button: 1, down };
         session.input(player, button(true));
-        session.input(player, InputEvent::MouseMove { x: 500.0, y: 278.0 });
+        session.input(
+            player,
+            InputEvent::MouseMove {
+                x: 500.0,
+                y: y + 20.0,
+            },
+        );
         session.input(player, button(false));
         session.run_for(0.1);
     }
@@ -227,6 +234,7 @@ fn a_drag_places_the_object_in_its_parent() {
             "in 0.00,90,0.00,60".to_owned(),
             format!("constraint 0.00,130,0.00,110 0.00,50,0.00,50 {end}"),
             format!("style 0.00,37,0.00,29 0.00,-43,0.00,-31 {end}"),
+            format!("full 0.00,120,0.00,80 0.00,40,0.00,20 {end}"),
         ]
     );
 }

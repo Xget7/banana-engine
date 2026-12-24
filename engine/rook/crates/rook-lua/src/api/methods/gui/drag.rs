@@ -115,7 +115,8 @@ fn live(dom: &rook_dom::Dom, id: InstanceId) -> bool {
 }
 
 /// The GuiObject whose Position/Rotation the reference getters read:
-/// `ReferenceUIInstance`, else the GuiObject holding the dragged one.
+/// `ReferenceUIInstance`, else the GuiObject holding the dragged one, else
+/// the dragged one.
 fn reference(dom: &rook_dom::Dom, this: InstanceId) -> InstanceId {
     if let Some(target) = dom.ref_property(this, "ReferenceUIInstance")
         && live(dom, target)
@@ -123,13 +124,13 @@ fn reference(dom: &rook_dom::Dom, this: InstanceId) -> InstanceId {
     {
         return target;
     }
-    if let Some(parent) = dom.parent(this).and_then(|target| dom.parent(target))
-        && live(dom, parent)
-        && dom.is_a(parent, "GuiObject")
-    {
-        return parent;
-    }
-    this
+    let dragged = dom.parent(this);
+    let holder = dragged.and_then(|dragged| dom.parent(dragged));
+    [holder, dragged]
+        .into_iter()
+        .flatten()
+        .find(|&id| live(dom, id) && dom.is_a(id, "GuiObject"))
+        .unwrap_or(this)
 }
 
 fn get_reference_position(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -166,13 +167,13 @@ fn in_parent(dom: &rook_dom::Dom, target: InstanceId) -> (Vec2, Vec2) {
 /// A window point in `target`'s ScreenGui.
 fn input_value(lua: &Lua, target: InstanceId, at: (f32, f32)) -> mlua::Result<LuaValue> {
     let inset = with_world(lua, |w| {
-        let ignored = std::iter::successors(Some(target), |&id| w.dom.parent(id))
+        let insets = std::iter::successors(Some(target), |&id| w.dom.parent(id))
             .find(|&id| w.dom.is_a(id, "ScreenGui"))
-            .and_then(|screen| w.dom.bool_property(screen, "IgnoreGuiInset"));
-        if ignored == Some(true) {
-            0.0
-        } else {
+            .and_then(|screen| w.dom.enum_item_property(screen, "ScreenInsets"));
+        if insets == Some("CoreUISafeInsets") {
             GUI_INSET
+        } else {
+            0.0
         }
     });
     LVector2(Vector2::new(at.0, at.1 - inset)).into_lua(lua)
