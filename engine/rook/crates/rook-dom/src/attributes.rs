@@ -85,6 +85,11 @@ impl Dom {
         out
     }
 
+    /// Whether an instance in the DataModel has this tag.
+    pub fn tag_in_use(&self, tag: &str) -> bool {
+        (self.tagged.get(tag)).is_some_and(|ids| ids.iter().any(|&id| self.in_data_model(id)))
+    }
+
     /// Every tag an instance in the DataModel has, sorted.
     pub fn all_tags(&self) -> Vec<String> {
         let mut out: Vec<String> = (self.tagged.iter())

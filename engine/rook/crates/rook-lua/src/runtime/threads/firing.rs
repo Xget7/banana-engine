@@ -361,20 +361,25 @@ fn tag_edge(w: &mut crate::runtime::world::World, pos: u64) -> Option<Step> {
     let Change::TagPresence { tag, .. } = w.dom.journal().get(pos)? else {
         return None;
     };
+    let service = w.dom.find_service("CollectionService")?;
+    let key = |event| crate::runtime::signal::SignalKey::event(service, event);
+    let (added, removed) = (key("TagAdded"), key("TagRemoved"));
+    if !w.signals.has_connections(&added) && !w.signals.has_connections(&removed) {
+        return None;
+    }
     let tag = tag.clone();
-    let present = !w.dom.tagged(&tag).is_empty();
+    let present = w.dom.tag_in_use(&tag);
     let changed = if present {
         w.present_tags.insert(tag.clone())
     } else {
         w.present_tags.remove(&tag)
     };
-    let service = w.dom.find_service("CollectionService")?;
-    let event = if present { "TagAdded" } else { "TagRemoved" };
-    let key = crate::runtime::signal::SignalKey::event(service, event);
-    (changed && w.signals.has_connections(&key)).then(|| {
-        Step::Fire(Firing {
-            key,
-            args: FireArgs::Tag(tag),
-        })
-    })
+    let key = if present { added } else { removed };
+    if !changed || !w.signals.has_connections(&key) {
+        return None;
+    }
+    Some(Step::Fire(Firing {
+        key,
+        args: FireArgs::Tag(tag),
+    }))
 }
