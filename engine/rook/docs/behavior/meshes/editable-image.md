@@ -140,8 +140,8 @@ triangle's geometric normal.
   `BrushConfig` requires `Decal` as a live `EditableImage`, `FadeAngle` and `BlendIntensity`.
   `AlphaBlendType` and `ColorBlendType` may be left out (measured, `world-batches/uncaptured-meshes-collections-fluid`, `image_projection_fields`; Inference for the defaults, `Default` and `BlendSourceOver`).
   A projection config missing a key raises `EditableImage::DrawImageProjected Param ProjectionParams, is missing <field>` for both methods (measured, same probe; which key is named when several are missing is inferred).
-  `BlendIntensity` must be finite in `0..=1` and scales the source alpha;
-  `0` leaves the image unchanged.
+  `BlendIntensity` must be finite in `0..=1` (Inference) and has no effect:
+  0, 0.25 and 1 painted the same bytes in every combine mode (measured, `rendering_blend`, `intensity` rows).
   Each destination texel is composited at most once per call so a quad's
   shared diagonal does not double-blend translucent decals; overlapping
   distinct surfaces sharing the same UV texel keep the first face's pixel.
@@ -168,12 +168,13 @@ triangle's geometric normal.
   fields and that `AlphaBlendType` comes first when sampling.
   The rest of the order, and that every listed field is required, is
   Inference.
-- `FadeAngle` in degrees starts fading where the normal angle exceeds
-  `FadeAngle` and reaches zero at `90` degrees linearly; values of `90` or
-  more keep facing surfaces opaque (a hard edge), and `180` disables the
-  fade.
+- `FadeAngle` weakens a surface seen at an angle by
+  `cos(angle) / cos(FadeAngle)`, at most 1; from 90 degrees on nothing fades,
+  and back faces are never painted (measured, `rendering_geometry`, `fade` rows).
+  `BlendSourceOver`, `Add`, `Subtract` and `NormalMapBlend` color scale the
+  source alpha by that factor; the other modes move the canvas toward the
+  unfaded result by it (measured, `rendering_blend`, `fade-sixty` rows).
   Values outside `0..=180` or non-finite values are errors.
-  The exact Studio falloff curve is Inference.
 - Both methods accept a live `EditableMesh`, or a `WrapTextureTransfer`
   whose `PrepareProjectionMeshDataAsync` preparation is still valid.
   Other objects, an unprepared or invalidated transfer, missing or

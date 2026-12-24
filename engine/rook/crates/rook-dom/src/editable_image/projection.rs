@@ -110,20 +110,13 @@ pub struct SampleProjectionBrush {
     pub fade_angle_degrees: f32,
 }
 
-/// Angular fade: full strength up to `fade_angle`, reaching zero at 90
-/// degrees. `fade_angle >= 90` keeps facing surfaces at full strength
-/// (a hard edge at the 90-degree facing cutoff); 180 disables the fade.
-fn fade_factor(angle_degrees: f32, fade_angle: f32) -> f32 {
-    if !angle_degrees.is_finite() || !fade_angle.is_finite() {
-        return 0.0;
-    }
-    if angle_degrees <= fade_angle {
+/// Angular fade of a front-facing surface: the cosine of its angle over the
+/// cosine of `fade_angle`, at most 1. From 90 degrees on nothing fades.
+fn fade_factor(cos_angle: f32, fade_angle: f32) -> f32 {
+    if fade_angle >= 90.0 {
         return 1.0;
     }
-    if fade_angle >= 90.0 {
-        return 0.0;
-    }
-    ((90.0 - angle_degrees) / (90.0 - fade_angle)).clamp(0.0, 1.0)
+    (cos_angle / fade_angle.to_radians().cos()).clamp(0.0, 1.0)
 }
 
 fn validate_fade(angle: f32, label: &str) -> Result<(), ImageError> {
@@ -239,20 +232,18 @@ fn projected_triangles(triangles: Vec<Triangle>, projector: &Projector) -> Vec<P
 }
 
 /// The texel that holds the normalized position, clamped to the image.
-fn texel(image: &EditableImage, x: f32, y: f32) -> [f32; 4] {
+fn texel(image: &EditableImage, x: f32, y: f32) -> [u8; 4] {
     let index = |n: f32, size: u32| {
         ((n * size as f32 + 1e-4).floor().max(0.0) as i64).min(i64::from(size) - 1)
     };
-    image
-        .pixel(index(x, image.width), index(y, image.height))
-        .map(|byte| f32::from(byte) / 255.0)
+    image.pixel(index(x, image.width), index(y, image.height))
 }
 
 impl EditableImage {
     /// `DrawImageProjected`: project `decal` through `projector` onto the
     /// mesh's front-facing triangles and composite into this image at each
     /// triangle's UV coordinates. Surfaces behind others are painted too, as
-    /// Studio does.
+    /// Studio does. `BlendIntensity` is checked and has no effect there.
     pub fn draw_image_projected(
         &mut self,
         mesh: &EditableMesh,
@@ -266,10 +257,6 @@ impl EditableImage {
                 "Projection BlendIntensity must be a finite number between 0 and 1".into(),
             ));
         }
-        if brush.blend_intensity == 0.0 {
-            return Ok(());
-        }
-
         let triangles = projected_triangles(
             front_facing_triangles(mesh, projector.direction),
             &projector,
@@ -322,12 +309,7 @@ impl EditableImage {
             }
 
             let cos_theta = (-triangle.normal.dot(projector.direction)).clamp(-1.0, 1.0);
-            let angle = cos_theta.acos().to_degrees();
-            let fade = fade_factor(angle, brush.fade_angle_degrees);
-            if fade <= 0.0 {
-                continue;
-            }
-            let alpha_scale = fade * brush.blend_intensity;
+            let fade = fade_factor(cos_theta, brush.fade_angle_degrees);
 
             for y in y0..=y1 {
                 for x in x0..=x1 {
@@ -377,17 +359,12 @@ impl EditableImage {
                     }
                     let normalized_x = (h / projector.size.x + 0.5).clamp(0.0, 1.0);
                     let normalized_y = (0.5 - v / projector.size.y).clamp(0.0, 1.0);
-                    let sample = texel(decal, normalized_x, normalized_y);
-                    let alpha = sample[3] * alpha_scale;
-                    if !alpha.is_finite() {
-                        continue;
-                    }
                     covered[pixel_index] = true;
-                    changed |= self.draw_pixel(
+                    changed |= self.composite_pixel(
                         x,
                         y,
-                        [sample[0], sample[1], sample[2]],
-                        alpha,
+                        texel(decal, normalized_x, normalized_y),
+                        fade,
                         brush.color_combine,
                         brush.alpha_mode,
                     );
@@ -472,21 +449,11 @@ impl EditableImage {
                     continue;
                 }
                 let cos_theta = (-triangle.normal.dot(projector.direction)).clamp(-1.0, 1.0);
-                let angle = cos_theta.acos().to_degrees();
-                let fade = fade_factor(angle, brush.fade_angle_degrees);
-                if fade <= 0.0 {
-                    continue;
-                }
-                let sample = texel(source, uv.x, uv.y);
-                let alpha = sample[3] * fade;
-                if !alpha.is_finite() {
-                    continue;
-                }
-                changed |= self.draw_pixel(
+                changed |= self.composite_pixel(
                     i64::from(x),
                     i64::from(y),
-                    [sample[0], sample[1], sample[2]],
-                    alpha,
+                    texel(source, uv.x, uv.y),
+                    fade_factor(cos_theta, brush.fade_angle_degrees),
                     brush.color_combine,
                     brush.alpha_mode,
                 );
