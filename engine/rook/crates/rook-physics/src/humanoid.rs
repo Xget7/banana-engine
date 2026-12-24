@@ -131,6 +131,7 @@ pub struct Drive {
     pub root_size: glam::Vec3,
     /// How high the root's center stands above the floor.
     pub standing_height: f32,
+    pub r6: bool,
     /// The horizontal velocity walking asks for: MoveDirection, or the
     /// way to WalkToPoint, times WalkSpeed.
     pub walk: glam::Vec3,

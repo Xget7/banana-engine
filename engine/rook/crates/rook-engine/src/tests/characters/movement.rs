@@ -502,8 +502,9 @@ fn a_standing_humanoid_damps_a_torque_about_the_vertical() {
 }
 
 #[test]
-fn an_r6_body_stands_on_the_legs_it_has() {
-    let setup = r#"for i, legs in { 0, 2 } do
+fn a_body_stands_on_the_legs_it_has_and_on_none() {
+    let setup = r#"for i, case in { { 0, 0.5 }, { 2, 0.5 }, { 0, 0 } } do
+            local legs, hip = table.unpack(case)
             local model = Instance.new("Model")
             local root = Instance.new("Part")
             root.Name, root.Size = "HumanoidRootPart", Vector3.new(2, 2, 1)
@@ -519,11 +520,11 @@ fn an_r6_body_stands_on_the_legs_it_has() {
                 weld.Part0, weld.Part1, weld.Parent = root, leg, root
             end
             local h = Instance.new("Humanoid")
-            h.RigType, h.HipHeight, h.RequiresNeck = Enum.HumanoidRigType.R6, 0.5, false
+            h.RigType, h.HipHeight, h.RequiresNeck = Enum.HumanoidRigType.R6, hip, false
             h.Parent = model
             model.Parent = workspace
             root:SetNetworkOwner(nil)
-            task.delay(2, function() print(("legs %d %.1f"):format(legs, root.Position.Y)) end)
+            task.delay(2, function() print(("legs %d hip %.1f %.1f %s"):format(legs, hip, root.Position.Y, h:GetState().Name)) end)
         end"#;
     let mut server = Server::new(&Options::default()).unwrap();
     add_script(
@@ -536,7 +537,11 @@ fn an_r6_body_stands_on_the_legs_it_has() {
     let mut session = Session::new(server, Options::default());
     session.run_for(3.0);
     let out = lines(session.server());
-    for line in ["legs 0 1.5", "legs 2 3.5"] {
+    for line in [
+        "legs 0 hip 0.5 1.5 Running",
+        "legs 2 hip 0.5 3.5 Running",
+        "legs 0 hip 0.0 1.0 Running",
+    ] {
         assert!(out.iter().any(|l| l == line), "{line}: {out:?}");
     }
 }

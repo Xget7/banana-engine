@@ -28,7 +28,7 @@ impl Physics {
         // off it.
         let start = if c.state == State::GettingUp || c.rising {
             0.0
-        } else if drive.standing_height > half.y {
+        } else if drive.standing_height >= half.y {
             half.y - RESTING_SINK
         } else {
             half.y

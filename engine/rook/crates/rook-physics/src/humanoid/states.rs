@@ -196,7 +196,7 @@ impl Physics {
         let landed = || {
             let root = self.root_pose(r).position.y;
             let v = self.world.bodies[r.body].linvel();
-            d.standing_height > d.root_size.y / 2.0
+            (d.r6 || d.standing_height > d.root_size.y / 2.0)
                 && c.floor.is_some_and(|f| {
                     root - (f.y + d.standing_height) <= landing(d) && v.y - f.velocity.y <= 0.0
                 })
