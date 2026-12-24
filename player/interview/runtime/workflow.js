@@ -1,4 +1,4 @@
-import { validHud, validReview, validRoster, validStuck } from '../service/omnibox.js';
+import { validHud, validPhotos, validReview, validRoster, validStuck } from '../service/omnibox.js';
 import { command, post } from '../service/turn.js';
 
 const jobStates = ['running', 'ready', 'review', 'accepted', 'cancelled', 'blocked'];
@@ -83,7 +83,10 @@ export async function live() {
     validStuck(body.stuck) &&
     body.reviews.every((review) => text(review.approval) && validReview(review));
   if (!valid) throw Error('Invalid live work');
-  return { ...body, hud: validHud(body.hud) ? body.hud : undefined };
+  const drafts = body.drafts?.map((draft) =>
+    validPhotos(draft.photos) ? draft : { ...draft, photos: undefined },
+  );
+  return { ...body, drafts, hud: validHud(body.hud) ? body.hud : undefined };
 }
 
 // The stream sends the whole roster on every connection and after every change.

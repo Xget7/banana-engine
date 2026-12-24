@@ -30,10 +30,11 @@ export const questions = (value) =>
 const photo = ({ url, width, height }) => local(url) && width > 0 && height > 0;
 const numbers = (value, count) =>
   value === undefined || (value?.length === count && value.every(Number.isFinite));
+export const validPhotos = (photos) => photos === undefined || list(photos, photo);
 export const validReview = ({ title, steps, photos, center, size }) =>
   (title === undefined || text(title)) &&
   (steps === undefined || list(steps, text)) &&
-  (photos === undefined || list(photos, photo)) &&
+  validPhotos(photos) &&
   numbers(center, 3) &&
   numbers(size, 2);
 

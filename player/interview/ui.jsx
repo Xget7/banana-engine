@@ -13,6 +13,8 @@ import { createRoot } from 'react-dom/client';
 import { attach as start } from '../planner.js';
 import { Icon } from './icon.jsx';
 import { PointCard } from './point.jsx';
+import { Robot } from './face.jsx';
+import { MapPreview, Pill, preview, RobotCard } from './signs.jsx';
 import {
   buildArea,
   building,
@@ -287,26 +289,6 @@ function WorkerJob({ job, send }) {
       )}
     </article>
   );
-}
-
-const faces = [
-  'interviewer',
-  'designer',
-  'planner',
-  'models',
-  'map',
-  'gameplay',
-  'ui',
-  'vfx',
-  'sfx',
-  'animation',
-  'testing',
-];
-// Without a known role the editor itself speaks.
-function Robot({ role }) {
-  const face = faces.indexOf(role);
-  if (face < 0) return <img className="robot" src="./banana.svg" alt="" draggable={false} />;
-  return <span aria-hidden="true" className="robot" data-role={role} style={{ '--face': face }} />;
 }
 
 function duration(ms) {
@@ -998,8 +980,8 @@ function ProjectRail({
   design,
   busy,
   queued,
+  account,
 }) {
-  const account = useRobloxAccount();
   const [frozen, setFrozen] = useState(false);
   const download = brief && 'data:text/plain;charset=utf-8,' + encodeURIComponent(brief);
   const menu = useRef(null);
@@ -1634,8 +1616,10 @@ const sizes = {
   queue: { width: 112, height: 32 },
   check: { width: 128, height: 32 },
 };
-const sizeOf = ({ dataset }) =>
-  sizes[dataset.shape] ?? sizes[dataset.state] ?? { width: 144, height: 40 };
+const sizeOf = ({ dataset, offsetWidth, offsetHeight }) =>
+  offsetWidth
+    ? { width: offsetWidth, height: offsetHeight }
+    : (sizes[dataset.shape] ?? sizes[dataset.state] ?? { width: 144, height: 40 });
 
 function apart(role, spots, nodes) {
   const placed = [];
@@ -1792,64 +1776,7 @@ function useStanding({ work, crew: team }) {
   };
 }
 
-function Progress({ done, total }) {
-  if (!(total > 1)) return <progress className="robot-bar" aria-label="Working" />;
-  return <progress className="robot-bar" aria-label="Finished tasks" value={done} max={total} />;
-}
-
-function Steer({ name, many, ask, kick }) {
-  const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [sure, setSure] = useState(false);
-  const [error, setError] = useState('');
-  async function act(run) {
-    setBusy(true);
-    setError('');
-    try {
-      await run();
-      setDraft('');
-    } catch {
-      setError('Not sent');
-    }
-    setBusy(false);
-  }
-  if (sure)
-    return (
-      <div className="robot-steer">
-        <span>Kick the whole team?</span>
-        <button type="button" onClick={() => setSure(false)}>
-          Keep
-        </button>
-        <button type="button" className="danger" disabled={busy} onClick={() => act(kick)}>
-          Kick
-        </button>
-      </div>
-    );
-  return (
-    <div className="robot-steer">
-      <input
-        aria-label={'Ask ' + name}
-        placeholder={'Ask ' + name + '...'}
-        maxLength={500}
-        value={draft}
-        disabled={busy}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          const message = draft.trim();
-          if (event.key !== 'Enter' || event.nativeEvent.isComposing || !message) return;
-          event.preventDefault();
-          act(() => ask(message));
-        }}
-      />
-      <button type="button" disabled={busy} onClick={() => (many ? setSure(true) : act(kick))}>
-        Kick
-      </button>
-      {error && <p role="alert">{error}</p>}
-    </div>
-  );
-}
-
-function Standing({ world, project, composer }) {
+function Standing({ world, project, composer, player }) {
   const [busy, setBusy] = useState(false);
   async function decide(run) {
     setBusy(true);
@@ -1863,7 +1790,7 @@ function Standing({ world, project, composer }) {
   }
   function unfold(event, role) {
     flushSync(() => world.show(role));
-    if (event.detail === 0) document.querySelector('.robot-card input')?.focus();
+    if (event.detail === 0) document.querySelector('.robot-ask')?.focus();
   }
   function fold(event, role) {
     if (event.key !== 'Escape') return;
@@ -1879,6 +1806,7 @@ function Standing({ world, project, composer }) {
       'data-role': role,
       'data-state': stepState(robot),
     };
+    const map = building(robot) ? preview(project.work, job) : null;
     if (role === world.open)
       return (
         <section
@@ -1890,27 +1818,14 @@ function Standing({ world, project, composer }) {
           aria-label={name}
           onKeyDown={(event) => fold(event, role)}
         >
-          <b dir="auto" title={goal}>
-            {goal ?? name}
-          </b>
-          <p>
-            <span>{stepLabel(robot)}</span>
-            {total > 1 && (
-              <span>
-                {done}/{total}
-              </span>
-            )}
-          </p>
-          <Progress done={done} total={total} />
-          {job && robot.task && (
-            <Steer
-              key={job + robot.task.id}
-              name={name}
-              many={total > 1}
-              ask={(message) => project.ask(robot, message)}
-              kick={() => project.kick(job)}
-            />
-          )}
+          <RobotCard
+            robot={robot}
+            name={name}
+            map={map}
+            ask={(message) => project.ask(robot, message)}
+            kick={() => project.kick(job)}
+            close={() => world.show(null)}
+          />
         </section>
       );
     if (building(robot))
@@ -1919,23 +1834,17 @@ function Standing({ world, project, composer }) {
           key={role}
           {...place}
           type="button"
-          className="robot-sign"
+          className={map ? 'robot-sign robot-preview' : 'robot-sign'}
+          data-shape={map ? 'preview' : undefined}
           aria-label={'Show ' + name}
           onClick={(event) => unfold(event, role)}
         >
-          <Robot role={role} />
-          <span>
-            <b>{stepLabel(robot)}</b>
-            <Progress done={done} total={total} />
-          </span>
+          {map ? <MapPreview robot={robot} photos={map.photos} /> : <Pill robot={robot} />}
         </button>
       );
     return (
       <span key={role} {...place} className="robot-sign" aria-hidden="true">
-        <Robot role={role} />
-        <span>
-          <b>{stepLabel(robot)}</b>
-        </span>
+        <Pill robot={robot} />
       </span>
     );
   });
@@ -1946,7 +1855,15 @@ function Standing({ world, project, composer }) {
       className="crew-count"
       data-shape="count"
     >
-      {world.busy} {world.busy === 1 ? 'robot' : 'robots'} building
+      {player && (
+        <b>
+          <Icon name="bloom" />
+          {player.name}
+        </b>
+      )}
+      <span>
+        {world.busy} {world.busy === 1 ? 'robot' : 'robots'} building
+      </span>
     </span>
   );
   const cards = world.cards.map(({ item, role, count }) => {
@@ -3580,6 +3497,7 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [drawing, setDrawing] = useState(false);
+  const account = useRobloxAccount();
   const project = useLiveWork();
   const world = useStanding(project);
   const todo = project.work?.hud?.todo;
@@ -3591,8 +3509,14 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
   }, [todo]);
   return (
     <>
-      <Standing world={world} project={project} composer={composer} />
+      <Standing
+        world={world}
+        project={project}
+        composer={composer}
+        player={identity || account.player}
+      />
       <ProjectRail
+        account={account}
         player={identity}
         brief={card?.brief}
         freeze={freeze}

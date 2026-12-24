@@ -458,7 +458,7 @@ try {
   assert.equal((await read('rows()'))[0], 'VFX is on it: Make a gem that chimes');
   await until("el('.robot-sign')?.dataset.found==='true'", 'a sign over the working robot');
   assert.equal(await read("!!el('.robot-card')||!!el('.robot-steer')"), false, 'only its state');
-  assert.equal(await read("el('.robot-sign').innerText.trim()"), 'Building 12 lines');
+  assert.equal(await read("el('.robot-sign').innerText.trim()"), 'Generating');
   const point = ([x, y]) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   const outside = [100, 640];
   await tab.keep('omnibox-robot-state');
@@ -469,7 +469,7 @@ try {
     await read(
       "[el('.robot-card b').innerText,el('.robot-card p').innerText,el('.robot-card progress').position,el('.crew-count').innerText]",
     ),
-    ['Sparkle around the gem', 'Building 12 lines', -1, '1 robot building'],
+    ['Sparkle around the gem', "I'm building it", -1, '1 robot building'],
     'its work, its step and no invented progress',
   );
   await wait(1500);
@@ -1083,7 +1083,7 @@ try {
       [title.innerText,card.querySelector('p').innerText.replace(/\\s+/g,' '),bar.value,bar.max,
         title.offsetHeight<24,el('.crew-count').innerText];
     }`),
-    ['Bot back wall', 'Working 1/2', 1, 2, true, '3 robots building'],
+    ['Bot back wall', 'Getting started', 1, 2, true, '3 robots building'],
   );
   await wait(2500);
   assert.deepEqual(
@@ -1091,10 +1091,10 @@ try {
       const signs=els('.robot-sign'),boxes=[...signs,el('.robot-card'),el('.crew-count')].map(sign=>sign.getBoundingClientRect());
       const crossed=boxes.filter((a,i)=>boxes.some((b,j)=>j>i&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top));
       const [red,green,blue]=getComputedStyle(signs[0]).backgroundColor.match(/[0-9.]+/g).map(Number);
-      [signs.map(sign=>sign.innerText.trim()).filter(Boolean).join(),els('.robot-sign progress').length,crossed.length,Math.abs(red-blue)<=8];
+      [signs.map(sign=>sign.innerText.trim()).filter(Boolean).join(),els('.robot-sign progress').length,crossed.length,blue>red&&blue>green];
     }`),
-    ['Repairing,Needs you,Working', 2, 0, true],
-    'grey signs with the step and a bar, none over another',
+    ['Repairing,Needs you,Getting started', 2, 0, true],
+    'blue grey signs with the step and a bar, none over another',
   );
   await tab.keep('omnibox-team');
   const outlined = async (expected) => {
@@ -1117,15 +1117,17 @@ try {
   await click('.robot-sign[data-role=map]');
   await until("el('.robot-card').dataset.role==='map'", 'another robot opens its card');
   await outlined('map');
-  await read("el('.robot-card input').focus()");
+  await click('.robot-ask');
+  await until("document.activeElement===el('.robot-card input')", 'ready to ask');
   await send('Input.insertText', { text: 'Make it gold' });
-  assert.equal(await read("el('.robot-card input').placeholder"), 'Ask Map & Environment...');
+  assert.equal(await read("el('.robot-card input').ariaLabel"), 'Ask Map & Environment');
   await read(
     "el('.robot-card input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))",
   );
-  await until("requests.at(-1).action==='status'&&!el('.robot-card input').value", 'asked');
+  await until("requests.at(-1).action==='status'&&!el('.robot-card input')", 'asked');
   await point(await middle('.robot-card b'));
-  await read("el('.robot-card input').focus()");
+  await click('.robot-feedback');
+  await until("document.activeElement===el('.robot-card input')", 'feedback asks the robot');
   await point(outside);
   await wait(1000);
   assert.equal(await read("!!el('.robot-card')"), true, 'typing keeps the card');
@@ -1180,7 +1182,7 @@ try {
   await until("!!el('.robot-steer .danger')", 'finished pieces are at stake');
   assert.equal(await kicks(), [before, 'team-4'].filter(Boolean).join(), 'nothing is lost yet');
   await click('.robot-steer button');
-  await until("!!el('.robot-steer input')", 'kept');
+  await until("!!el('.robot-ask')", 'kept');
   await report('review', 'verified', 3);
   await until(
     "el('.team li[data-role=models] span[data-state]')?.innerText==='Ready for review'",

@@ -1230,7 +1230,7 @@
   background: #000a;
 }
 #planner :is(.standing, .robot-sign, .robot-card, .crew-count) {
-  --half: 128px;
+  --half: 130px;
   position: absolute;
   z-index: 3;
   top: 0;
@@ -1248,11 +1248,29 @@
 #planner .robot-sign {
   --half: 72px;
 }
-#planner :is(.standing-pill, .standing-card, .robot-sign, .robot-card, .crew-count) {
+#planner .robot-preview {
+  --half: 82px;
+}
+#planner :is(.standing-pill, .standing-card) {
   border: 1px solid #ffffff4d;
   background: #2f3135cc;
   backdrop-filter: blur(6px);
   box-shadow: var(--panel-shadow);
+}
+#planner
+  :is(
+    .robot-sign:not(.robot-preview),
+    .robot-panel,
+    .preview-say,
+    .preview-picture,
+    .robot-photos,
+    .crew-count > span
+  ) {
+  border: 1px solid #ffffff42;
+  background: #596a92d9;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px #00000040;
+  color: white;
 }
 #planner .standing-pill {
   gap: 4px;
@@ -1265,72 +1283,225 @@
 #planner .standing-pill svg {
   color: var(--state-review);
 }
-#planner :is(.standing-pill, .robot-sign) .robot {
+#planner .standing-pill .robot {
   width: 20px;
   height: 20px;
   border-radius: 50%;
 }
-#planner .robot-sign:not([data-state="asks"]) .robot {
-  width: 26px;
-  height: 26px;
+#planner .robot-sign .robot {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  border: 1px solid #ffffff59;
+  background-color: #2b2d32;
 }
-#planner .robot-sign {
+#planner .robot-sign:not(.robot-preview) {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 7px 3px 4px;
+  gap: 9px;
+  height: 34px;
+  padding: 0 16px 0 3px;
   border-radius: 99px;
 }
 #planner .robot-sign > span:last-child {
-  display: grid;
-  gap: 3px;
-  min-width: 74px;
   text-align: left;
 }
-#planner .robot-sign[data-state="asks"] > span:last-child {
+#planner .robot-sign:not(.robot-preview) > span:last-child {
+  display: grid;
+  gap: 4px;
+  min-width: 87px;
+}
+#planner .robot-sign:not(.robot-preview)[data-state="asks"] > span:last-child {
   min-width: 0;
 }
 #planner span:is(.robot-sign, .crew-count) {
   pointer-events: none;
 }
-#planner button.robot-sign:hover {
-  background: #44474de0;
+#planner button.robot-sign:not(.robot-preview):hover {
+  background: #6a7ca6e6;
 }
 #planner :is(.robot-sign, .robot-card, .crew-count):not([data-found="true"]) {
   visibility: hidden;
 }
-#planner .crew-count {
-  --half: 72px;
-  padding: 5px 11px;
-  border-radius: 99px;
-  font: var(--type-status);
-  white-space: nowrap;
-}
-#planner .robot-card {
-  width: 240px;
-  padding: 8px 10px 10px;
-  border-radius: 12px;
-}
-#planner .robot-card b {
-  display: block;
+#planner .robot-sign b {
+  max-width: 130px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font: var(--type-tag);
 }
-#planner .robot-card p {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 2px 0 0;
-  color: #e6e7ea;
-  font: var(--type-meta);
+#planner .robot-sign[data-state="playtesting"] b {
+  max-width: none;
 }
-#planner .robot-card[data-state="think"] p span:first-child {
+#planner .robot-sign[data-state="think"] b {
   color: var(--state-think);
 }
-#planner .robot-card[data-state="repair"] p span:first-child {
+#planner .robot-sign[data-state="repair"] b {
   color: var(--state-repair);
+}
+#planner .robot-sign[data-state="asks"] b {
+  color: var(--state-asks);
+}
+#planner .robot-preview {
+  display: grid;
+  gap: 4px;
+  width: 160px;
+  padding: 0;
+  background: none;
+  text-align: center;
+}
+#planner .preview-say {
+  display: grid;
+  gap: 1px;
+  padding: 4px 10px 8px;
+  border-radius: 11px;
+}
+#planner .robot-preview .preview-say {
+  text-align: center;
+}
+#planner .preview-say small {
+  color: #e4e7ef;
+  font: var(--type-status);
+}
+#planner .robot-preview .preview-say b {
+  max-width: none;
+  white-space: normal;
+  font: var(--type-tag);
+  line-height: 1.3;
+}
+#planner .preview-picture {
+  display: block;
+  padding: 3px;
+  border-radius: 11px;
+}
+#planner .preview-picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 8px;
+}
+#planner .crew-count {
+  --half: 72px;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+#planner .crew-count b {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: var(--type-tag);
+  text-shadow: 0 1px 3px #000a;
+}
+#planner .crew-count b svg {
+  width: 11px;
+  height: 11px;
+  color: #9be23c;
+  stroke-width: 3;
+}
+#planner .crew-count > span {
+  padding: 2px 11px;
+  border-radius: 99px;
+  font: var(--type-tag);
+}
+#planner .robot-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 22px;
+  width: 260px;
+}
+#planner .robot-photos {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  width: 168px;
+  padding: 3px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+#planner .robot-photos img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+#planner .robot-photos img:only-child,
+#planner .robot-photos[data-count="3"] img:last-child {
+  grid-column: 1 / -1;
+}
+#planner .robot-panel {
+  position: relative;
+  width: 100%;
+  padding: 9px 13px 8px;
+  border-radius: 13px;
+}
+#planner .robot-panel::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 7px);
+  border: 7px solid transparent;
+  border-bottom: 0;
+  border-top-color: #596a92e6;
+}
+#planner .robot-panel header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 18px;
+}
+#planner .robot-spin {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #ffffffd9;
+  border-right-color: transparent;
+  border-top-color: transparent;
+  border-radius: 50%;
+}
+#planner .robot-panel header b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--type-tag);
+  font-size: 0.8125rem;
+}
+#planner .robot-panel header b i {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
+#planner .robot-fold {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: -5px;
+  padding: 0;
+  border-radius: 5px;
+  background: none;
+  color: #e8ebf2;
+}
+#planner .robot-fold svg {
+  width: 13px;
+  height: 13px;
+}
+#planner .robot-panel > p {
+  margin: 0;
+  color: #dde1eb;
+  font: var(--type-meta);
+}
+#planner .robot-card[data-state="think"] .robot-panel > p {
+  color: var(--state-think);
 }
 #planner .robot-steer {
   display: flex;
@@ -1340,38 +1511,110 @@
   margin-top: 9px;
   font: var(--type-meta);
 }
-#planner .robot-steer :is(input, span) {
+#planner .robot-steer :is(input, span:not(.robot)) {
   flex: 1;
   min-width: 0;
 }
 #planner .robot-steer input {
-  height: 28px;
+  height: 27px;
   padding: 0 9px;
-  border-radius: 8px;
+  border-radius: 7px;
   background: #0000004d;
+  color: white;
   font: var(--type-meta);
   cursor: text;
 }
-#planner .robot-steer input:focus-visible {
-  outline: 2px solid var(--accent);
-}
 #planner .robot-steer button {
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: #ffffff1f;
-  font: var(--type-meta);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: #ffffff24;
+  color: white;
+  font: var(--type-tag);
 }
 #planner .robot-steer button:hover {
-  background: #ffffff33;
+  background: #ffffff3d;
+}
+#planner .robot-steer .robot-kick {
+  margin-left: auto;
+}
+#planner .robot-steer .robot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: #2b2d32;
 }
 #planner .robot-steer .danger {
+  margin-left: 0;
   background: #b3372f;
 }
 #planner .robot-steer p {
   flex-basis: 100%;
   margin: 0;
-  color: var(--state-stuck);
+  color: #ffd2cc;
+}
+#planner .robot-feedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  margin-top: 9px;
+  padding: 0 6px 0 3px;
+  border: 1px solid #ffffff59;
+  border-radius: 8px;
+  background: #ffffff1a;
+  color: white;
+}
+#planner .robot-feedback:hover {
+  background: #ffffff2e;
+}
+#planner .robot-feedback :is(img, span) {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 43px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #ffffff24;
+}
+#planner .robot-feedback span svg {
+  width: 15px;
+  height: 15px;
+}
+#planner .robot-feedback b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--type-tag);
+  letter-spacing: -0.025em;
+}
+#planner .robot-feedback > svg {
+  width: 13px;
+  height: 13px;
+}
+#planner .robot-card button:focus-visible,
+#planner .robot-steer input:focus-visible,
+#planner button.robot-sign:focus-visible {
+  outline: 2px solid var(--point);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #planner .robot-spin {
+    animation: robot-spin 0.9s linear infinite;
+  }
+}
+@keyframes robot-spin {
+  to {
+    rotate: 360deg;
+  }
 }
 #planner .versions {
   display: grid;
@@ -1426,8 +1669,10 @@
   background: #ffffff2e;
   overflow: hidden;
 }
-#planner .robot-card .robot-bar {
-  margin-top: 7px;
+#planner .robot-panel .robot-bar {
+  height: 6px;
+  margin-top: 5px;
+  border: 1px solid #0000004d;
 }
 #planner .robot-bar::-webkit-progress-bar {
   background: none;
@@ -1452,25 +1697,6 @@
     background-position-x: 150%;
   }
 }
-#planner .robot-sign b {
-  max-width: 100px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: var(--type-status);
-}
-#planner .robot-sign[data-state="playtesting"] b {
-  max-width: none;
-}
-#planner .robot-sign[data-state="think"] b {
-  color: var(--state-think);
-}
-#planner .robot-sign[data-state="repair"] b {
-  color: var(--state-repair);
-}
-#planner .robot-sign[data-state="asks"] b {
-  color: var(--state-asks);
-}
 #planner .standing-card {
   width: 240px;
   padding: 10px;
@@ -1478,7 +1704,11 @@
   transform-origin: bottom;
   animation: standing-open 0.16s ease-out;
 }
-#planner :is(.standing[data-leaving="true"] .standing-card, .robot-card[data-leaving="true"]) {
+#planner
+  :is(
+    .standing[data-leaving="true"] .standing-card,
+    .robot-card[data-leaving="true"] .robot-panel
+  ) {
   outline: 2px solid white;
 }
 #planner .standing header {
