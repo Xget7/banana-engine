@@ -145,6 +145,12 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
         }
         _ => return Err(not_a_member(lua, id, key)),
     };
+    if let Some(refused) = refused_write(lua, id, p.name) {
+        if p.name == "DisplayName" {
+            convert(lua, id, p.name, key, &value).map_err(|e| e.under(key))?;
+        }
+        return Err(ScriptError(refused));
+    }
     check_access(lua, key, p, identity)?;
     if p.read_only() {
         if let Err(refused) = convert(lua, id, p.name, key, &value) {
@@ -161,6 +167,33 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
         .map_err(|e| ScriptError(format!("Unable to assign property {key}. {e}")))
         .and_then(|r| r)?;
     Ok(())
+}
+
+fn refused_write(lua: &Lua, id: InstanceId, property: &str) -> Option<String> {
+    let (player, debris, is_client) = with_world(lua, |w| {
+        (
+            w.dom.is_a(id, "Player"),
+            w.dom.is_a(id, "Debris"),
+            w.is_client,
+        )
+    });
+    let what = match property {
+        "UserId" | "userId" if player => "Player's ID",
+        "DisplayName" if player => "Player's display name",
+        "HasVerifiedBadge" if player => "Player's Verified Badge Status",
+        "MaxItems" if debris => "DebrisService MaxItems is restricted",
+        _ => return None,
+    };
+    if methods::script_context::may_use_capability(lua) {
+        return None;
+    }
+    Some(if debris {
+        format!("The current thread cannot access '{what}' (lacking capability LocalUser)")
+    } else if is_client && property == "HasVerifiedBadge" {
+        "setHasVerifiedBadge can only be called by the backend server".into()
+    } else {
+        format!("The current thread cannot set '{what}' (lacking capability WritePlayer)")
+    })
 }
 
 pub(crate) fn reset_target(

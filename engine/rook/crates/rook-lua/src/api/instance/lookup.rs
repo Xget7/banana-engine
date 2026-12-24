@@ -1,4 +1,5 @@
 use super::*;
+use crate::api::methods::instances::internal_services;
 
 /// Read and write security of a property, from the member list.
 pub(super) fn property_security(owner: &str, name: &str) -> [Security; 2] {
@@ -10,8 +11,27 @@ pub(super) fn property_security(owner: &str, name: &str) -> [Security; 2] {
         .unwrap_or([Security::None; 2]);
     match (owner, name) {
         ("Workspace", "AuthorityMode") => [Security::None, security[1]],
+        _ if opened(owner, name) => [Security::None; 2],
         _ => security,
     }
+}
+
+fn opened(owner: &str, name: &str) -> bool {
+    matches!(
+        (owner, name),
+        (
+            "AnimationNodeDefinition" | "AnimationValueNodeDefinition",
+            "NodeId"
+        ) | (
+            "BoxHandleAdornment"
+                | "ConeHandleAdornment"
+                | "CylinderHandleAdornment"
+                | "ImageHandleAdornment"
+                | "PyramidHandleAdornment"
+                | "SphereHandleAdornment",
+            "DoubleSided",
+        )
+    )
 }
 
 /// Who is running code, which decides the members it reaches.
@@ -143,8 +163,9 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
                     Scriptability::ReadWrite
                 }
                 Scriptability::None
-                    if !p.flags.not_scriptable
-                        && (security != [Security::None; 2] || !p.flags.hidden) =>
+                    if opened(db.class(p.owner).name, p.name)
+                        || (!p.flags.not_scriptable
+                            && (security != [Security::None; 2] || !p.flags.hidden)) =>
                 {
                     if p.flags.read_only {
                         Scriptability::Read
@@ -598,6 +619,12 @@ pub(crate) fn get_member(
                         let class = w.dom.class_name(id).to_owned();
                         w.count_unimplemented(format!("{class}.{key} (unknown)"));
                     });
+                    Ok(LuaValue::Nil)
+                }
+                None if with_world(lua, |w| {
+                    id == w.dom.root() && internal_services::reads_nil(key, w.is_client)
+                }) =>
+                {
                     Ok(LuaValue::Nil)
                 }
                 None => Err(not_a_member(lua, id, key)),

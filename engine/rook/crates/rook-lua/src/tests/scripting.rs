@@ -43,6 +43,7 @@ mod serialization;
 mod server_script_service;
 mod shared_tables;
 mod stats;
+mod studio_access;
 mod studio_only;
 mod teleport;
 mod test_service;

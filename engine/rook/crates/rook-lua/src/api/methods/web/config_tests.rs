@@ -110,10 +110,11 @@ fn config_snapshots_testing_values_refresh_and_signals() {
 
 #[test]
 fn config_player_snapshot_isolated_keys_and_invalid_inputs() {
-    expect(
+    let out = crate::tests::run_with_player(
+        false,
         r#"
         local service = game:GetService("ConfigService")
-        local player = Instance.new("Player")
+        local player = shared.player
         local playerSnapshot = service:GetConfigForPlayerAsync(player)
         print("player", playerSnapshot.ClassName, playerSnapshot:GetValue("k"))
         service:SetTestingValue("k", { a = 1 })
@@ -141,7 +142,10 @@ fn config_player_snapshot_isolated_keys_and_invalid_inputs() {
         print("refresh_ok", out.Outdated)
         "#,
         0,
-        &[
+    );
+    assert_eq!(
+        out,
+        [
             "player ConfigSnapshot nil",
             "isolated_before nil",
             "isolated_after 1",
@@ -158,7 +162,7 @@ fn config_player_snapshot_isolated_keys_and_invalid_inputs() {
             "wrong_player false true",
             "outdated_type boolean userdata",
             "refresh_ok false",
-        ],
+        ]
     );
 }
 

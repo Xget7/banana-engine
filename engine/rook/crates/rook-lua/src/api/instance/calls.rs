@@ -46,6 +46,7 @@ pub(super) fn method_function(
         if let Some(capability) = sandbox::method_capability(owner, name) {
             f = sandbox::guarded(lua, name, capability, f)?;
         }
+        f = owned(lua, owner, name, f)?;
         c.methods.borrow_mut().insert(key, f.clone());
         return Ok(f);
     }
@@ -60,8 +61,8 @@ pub(super) fn method_function(
         Some(raw) => api_fn(lua, move |lua, args| {
             profiling::scope!("Instance method", &format!("{owner}:{resolved}"));
             let (this, args) = Args::method(args, owner, name)?;
-            own_class(lua, this, owner_class, name)?;
             check_method_capability(lua, name, capability)?;
+            own_class(lua, this, owner_class, name)?;
             sandbox::check_call(lua, name, sandboxed)?;
             if inert {
                 with_world(lua, |w| w.count_inert(format!("{owner}.{resolved}")));
@@ -70,8 +71,8 @@ pub(super) fn method_function(
         })?,
         None => api_fn(lua, move |lua, args| {
             let (this, _) = Args::method(args, owner, name)?;
-            own_class(lua, this, owner_class, name)?;
             check_method_capability(lua, name, capability)?;
+            own_class(lua, this, owner_class, name)?;
             sandbox::check_call(lua, name, sandboxed)?;
             let class = with_world(lua, |w| {
                 w.count_unimplemented(format!("{owner}.{name}"));
@@ -121,6 +122,20 @@ fn own_class(lua: &Lua, this: InstanceId, owner: Option<ClassId>, name: &str) ->
         )),
         _ => Ok(()),
     }
+}
+
+fn owned(
+    lua: &Lua,
+    owner: &'static str,
+    name: &'static str,
+    inner: Function,
+) -> mlua::Result<Function> {
+    let owner_class = database().class_by_name(owner).map(|c| c.id);
+    api_fn(lua, move |lua, args| {
+        let (this, _) = Args::method(args.clone(), owner, name)?;
+        own_class(lua, this, owner_class, name)?;
+        Ok(Outcome::Call(inner.clone(), args))
+    })
 }
 
 /// A method with a fast form (see [`methods::instances::tree::fast`]): a Luau wrapper calls

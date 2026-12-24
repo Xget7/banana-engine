@@ -1,0 +1,113 @@
+use crate::tests::*;
+
+fn expect_client(source: &str, frames: u32, lines: &[&str]) {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt.run_source("Workspace.LocalScript", source, None)
+        .unwrap();
+    let out = finish(&rt, frames);
+    assert_eq!(out, lines, "\nsource:\n{source}");
+}
+
+#[test]
+fn internal_services_answer_nil_to_game_scripts() {
+    let source = r#"
+        for _, name in { "CoreGui", "ScriptEditorService", "InternalMessagingService", "ClusterPacketCache" } do
+            local function show(f)
+                local ok, got = pcall(f)
+                return ok and (got and "found" or "nil") or "err"
+            end
+            print(name,
+                show(function() return game:GetService(name) end),
+                show(function() return game:FindService(name) end),
+                show(function() return game[name] end))
+        end
+    "#;
+    expect(
+        source,
+        0,
+        &[
+            "CoreGui nil nil nil",
+            "ScriptEditorService nil nil nil",
+            "InternalMessagingService nil nil nil",
+            "ClusterPacketCache found found found",
+        ],
+    );
+    expect_client(
+        source,
+        0,
+        &[
+            "CoreGui nil nil nil",
+            "ScriptEditorService nil nil nil",
+            "InternalMessagingService nil nil err",
+            "ClusterPacketCache nil nil err",
+        ],
+    );
+}
+
+#[test]
+fn services_and_classes_refuse_as_studio_does() {
+    expect(
+        r#"
+        local function try(f)
+            local ok, got = pcall(f)
+            print(ok and (typeof(got) == "Instance" and got.ClassName .. " " .. got.Name or tostring(got)) or (string.gsub(got, "^[^\n]-:%d+: ", "")))
+        end
+        for _, name in { "NetworkClient", "BulkImportService" } do
+            try(function() return game:GetService(name) end)
+        end
+        try(function() return game:FindService("NoSuchService") end)
+        for _, class in { "Player", "Noise", "CSGDictionaryService", "AuroraScript", "TestService", "ValueCurve", "GeneratedFolder" } do
+            try(function() return Instance.new(class) end)
+        end
+        for _, spec in { { "GuiService", "ScreenshotHud" }, { "Stats", "StatsItem" }, { "MemStorageService", "MemStorageConnection" } } do
+            try(function() return game:GetService(spec[1]):FindFirstChildOfClass(spec[2]) end)
+        end
+        try(function() return workspace:FindFirstDescendant("Terrain") end)
+        "#,
+        0,
+        &[
+            "The current thread cannot create 'NetworkClient' (lacking capability Plugin)",
+            "'BulkImportService' is not a valid Service name",
+            "'NoSuchService' is not a valid Service name",
+            "The current thread cannot create 'Player' (lacking capability WritePlayer)",
+            "The current thread cannot create 'Noise' (lacking capability RobloxScript)",
+            "The current thread cannot create 'CSGDictionaryService' (lacking capability RobloxEngine)",
+            "This type can not be instantiated",
+            "TestService TestService",
+            "ValueCurve Instance",
+            "GeneratedFolder Folder",
+            "ScreenshotHud ScreenshotHud",
+            "StatsItem PerformanceStats",
+            "MemStorageConnection MemStorageConnection",
+            "FindFirstDescendant is not enabled",
+        ],
+    );
+}
+
+#[test]
+fn members_check_their_receiver_and_studio_security() {
+    expect(
+        r#"
+        local function try(f)
+            local ok, got = pcall(f)
+            print(ok and tostring(got) or (string.gsub(got, "^[^\n]-:%d+: ", "")))
+        end
+        local tween = game:GetService("TweenService")
+        try(function() tween.Create(workspace) end)
+        local bindable = Instance.new("BindableFunction")
+        try(function() bindable.Invoke(workspace) end)
+        try(function() return Instance.new("BoxHandleAdornment").DoubleSided end)
+        try(function() return Instance.new("AnimationNodeDefinition").NodeId end)
+        try(function() game:GetService("Debris").MaxItems = 5 end)
+        "#,
+        0,
+        &[
+            "Expected ':' not '.' calling member function Create",
+            "Expected ':' not '.' calling member function Invoke",
+            "false",
+            "",
+            "The current thread cannot access 'DebrisService MaxItems is restricted' (lacking capability LocalUser)",
+        ],
+    );
+}

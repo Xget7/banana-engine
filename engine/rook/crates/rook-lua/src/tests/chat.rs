@@ -240,33 +240,41 @@ fn bubble_chat_settings_are_client_only_and_checked() {
 
 #[test]
 fn filter_for_player_passes_text_through_on_the_server_only() {
-    expect(
+    let out = run_with_player(
+        false,
         r#"
         local chat = game:GetService("Chat")
-        local player = Instance.new("Player")
+        local player = shared.player
         print(chat:FilterStringForPlayerAsync("hello", player))
         for _, player in { false, Instance.new("Part") } do
             print(pcall(function() chat:FilterStringForPlayerAsync("hello", player or nil) end))
         end
         "#,
         0,
-        &[
+    );
+    assert_eq!(
+        out,
+        [
             "hello",
             "false Argument 2 missing or nil",
             "false Argument 2 is invalid: expected 'Player' instance type",
-        ],
+        ]
     );
-    expect_client(
+    let out = run_with_player(
+        true,
         r#"
         local chat = game:GetService("Chat")
-        local player = Instance.new("Player")
+        local player = shared.player
         print(pcall(function() chat:FilterStringForPlayerAsync("hello", player) end))
         print(pcall(function() chat:FilterStringForPlayerAsync("hello", workspace) end))
         "#,
         0,
-        &[
+    );
+    assert_eq!(
+        out,
+        [
             "false Chat:FilterStringForPlayerAsync can only be called on the server",
             "false Argument 2 is invalid: expected 'Player' instance type",
-        ],
+        ]
     );
 }

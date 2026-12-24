@@ -6,6 +6,7 @@ pub(crate) mod attributes;
 pub(crate) mod bindables;
 pub(crate) mod collections;
 pub(crate) mod custom_events;
+pub(crate) mod internal_services;
 mod query;
 mod scene_analysis;
 mod services;

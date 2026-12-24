@@ -1,7 +1,11 @@
 use mlua::Lua;
-use rook_dom::InstanceId;
+use rook_dom::{Dom, DomError, InstanceId};
+use rook_reflection::database;
 
-use crate::api::methods::{RawMethod, false_, mutate, ret_instance, ret_instances, true_};
+use super::internal_services;
+use crate::api::methods::{
+    RawMethod, false_, mutate, ret_instance, ret_instances, script_context, true_,
+};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
@@ -10,36 +14,25 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 /// are).
 pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
-    if name == "ControllerService" && with_world(lua, |w| this == w.dom.root() && !w.is_client) {
-        return ret_instance(lua, None);
-    }
-    if matches!(
-        name.as_str(),
-        "CustomLog"
-            | "PlaceSettings"
-            | "PluginDebugService"
-            | "PluginService"
-            | "ScriptDebuggerService"
-            | "Studio"
-    ) && !crate::api::methods::script_context::may_use_capability(lua)
-    {
-        return ret_instance(lua, None);
-    }
-    if let Some(capability) = with_world(lua, |w| {
-        (this == w.dom.root() && w.dom.find_service(&name).is_none())
-            .then(|| creation_capability(&name, w.is_client))
-            .flatten()
-    }) {
-        return Err(ScriptError(format!(
-            "The current thread cannot create '{name}' (lacking capability {capability})"
-        )));
+    let (at_root, is_client) = with_world(lua, |w| (this == w.dom.root(), w.is_client));
+    if at_root {
+        if name == "ControllerService" && !is_client {
+            return ret_instance(lua, None);
+        }
+        if !script_context::may_use_capability(lua)
+            && (internal_services::hidden(&name, is_client) || command_bar_only(&name))
+        {
+            return ret_instance(lua, None);
+        }
+        refuse_service(lua, &name, is_client)?;
     }
     let id = mutate(lua, |w| {
-        if this == w.dom.root() {
+        if at_root {
             let id = w.dom.get_service(&name)?;
             if name == "ControllerService" {
                 crate::api::methods::controller::ensure_humanoid_controller(w, id)?;
             }
+            provide(&mut w.dom, id, &name)?;
             return Ok(id);
         }
         if let Some(found) = w.dom.find_first_child_of_class(this, &name) {
@@ -53,16 +46,85 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
     ret_instance(lua, Some(id))
 }
 
-fn creation_capability(class: &str, is_client: bool) -> Option<&'static str> {
-    (class == "NetworkServer" && is_client).then_some("RobloxEngine")
+fn command_bar_only(name: &str) -> bool {
+    matches!(
+        name,
+        "CustomLog"
+            | "PlaceSettings"
+            | "PluginDebugService"
+            | "PluginService"
+            | "ScriptDebuggerService"
+            | "Studio"
+    )
+}
+
+fn refuse_service(lua: &Lua, name: &str, is_client: bool) -> ApiResult<()> {
+    let (exists, place) = with_world(lua, |w| {
+        (
+            w.dom.find_service(name).is_some(),
+            w.dom.name(w.dom.root()).to_owned(),
+        )
+    });
+    if matches!(name, "LuaSettings" | "NetworkSettings" | "TaskScheduler") {
+        return Err(ScriptError(format!(
+            "Invalid parent for Service. {name} cannot be parented to {place} ."
+        )));
+    }
+    if matches!(name, "BulkImportService" | "WrapDeformMeshProvider") {
+        return Err(not_a_service(name));
+    }
+    let capability = match name {
+        "NetworkClient" if !is_client => "Plugin",
+        "NetworkServer" if is_client => "RobloxEngine",
+        _ => return Ok(()),
+    };
+    if exists || script_context::may_use_capability(lua) {
+        return Ok(());
+    }
+    Err(ScriptError(format!(
+        "The current thread cannot create '{name}' (lacking capability {capability})"
+    )))
+}
+
+fn not_a_service(name: &str) -> ScriptError {
+    ScriptError(format!("'{name}' is not a valid Service name"))
+}
+
+fn provide(dom: &mut Dom, service: InstanceId, name: &str) -> Result<(), DomError> {
+    let (class, child) = match name {
+        "GuiService" => ("ScreenshotHud", "ScreenshotHud"),
+        "Stats" => ("StatsItem", "PerformanceStats"),
+        "MemStorageService" => ("MemStorageConnection", "MemStorageConnection"),
+        _ => return Ok(()),
+    };
+    if dom.find_first_child_of_class(service, class).is_some() {
+        return Ok(());
+    }
+    let id = dom.create_by_name(class)?;
+    dom.set_name(id, child.to_owned())?;
+    dom.set_parent(id, Some(service))
 }
 
 pub(super) fn find_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
+    let (at_root, is_client) = with_world(lua, |w| (this == w.dom.root(), w.is_client));
+    if at_root {
+        if !script_context::may_use_capability(lua)
+            && (internal_services::hidden(&name, is_client) || command_bar_only(&name))
+        {
+            return ret_instance(lua, None);
+        }
+        if !database()
+            .class_by_name(&name)
+            .is_some_and(|c| c.flags.service)
+        {
+            return Err(not_a_service(&name));
+        }
+    }
     ret_instance(
         lua,
         with_world(lua, |w| {
-            if this == w.dom.root() {
+            if at_root {
                 w.dom.find_service(&name)
             } else {
                 w.dom.find_first_child_of_class(this, &name)

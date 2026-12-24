@@ -579,7 +579,8 @@ pub fn script(server: bool) -> *const i8 {
             session.client(0).unwrap()
         };
         let failure = match std::str::from_utf8(&s.input) {
-            Ok(source) => model.run_extra_script(source).err(),
+            Ok(source) if server => model.run_extra_script(source).err(),
+            Ok(source) => model.run_host_script(source).err(),
             Err(e) => Some(e.to_string()),
         };
         s.text = CString::new(failure.unwrap_or_default().replace('\0', "")).unwrap();

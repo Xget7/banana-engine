@@ -5,6 +5,8 @@
 
 pub(super) fn new_name(class: &str) -> Option<&'static str> {
     Some(match class {
+        "FunctionalTest" | "PartOperationAsset" | "ValueCurve" => "Instance",
+        "GeneratedFolder" => "Folder",
         "BinaryStringValue"
         | "BoolValue"
         | "BrickColorValue"

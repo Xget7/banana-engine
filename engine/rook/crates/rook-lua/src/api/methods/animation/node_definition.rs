@@ -453,8 +453,8 @@ mod tests {
         assert_eq!(
             out,
             [
-                "nodeid read false The current thread cannot read 'NodeId' (lacking capability RobloxScript)",
-                "nodeid write false The current thread cannot write 'NodeId' (lacking capability RobloxScript)",
+                "nodeid read true ",
+                "nodeid write true nil",
                 "inputpindata read false InputPinData is not a valid member of AnimationNodeDefinition \"Instance\"",
                 "inputpindata write false InputPinData is not a valid member of AnimationNodeDefinition \"Instance\"",
                 "nodetype EnumItem",

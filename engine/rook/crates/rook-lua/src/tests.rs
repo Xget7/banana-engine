@@ -23,6 +23,19 @@ fn run_core(source: &str, frames: u32) -> Vec<String> {
     finish(&rt, frames)
 }
 
+pub(crate) fn run_with_player(is_client: bool, source: &str, frames: u32) -> Vec<String> {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = is_client;
+    rt.run_source_in(
+        "CommandBar",
+        "CommandBar",
+        r#"shared.player = Instance.new("Player")"#,
+    )
+    .unwrap();
+    rt.run_source("Workspace.Script", source, None).unwrap();
+    finish(&rt, frames)
+}
+
 fn finish(rt: &Runtime, frames: u32) -> Vec<String> {
     // The scripts count as started from a Heartbeat handler, so that frame
     // still delivers what they logged.

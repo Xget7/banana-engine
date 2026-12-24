@@ -8,18 +8,19 @@ pub(super) fn instance_new(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let class_name = a.string(0)?;
     let parent = a.opt_instance(1)?;
     let db = rook_reflection::database();
-    let class = db
-        .class_by_name(&class_name)
-        .filter(|c| !c.flags.not_creatable && !c.flags.service)
-        .ok_or_else(|| {
-            ScriptError(format!(
-                "Unable to create an Instance of type \"{class_name}\""
-            ))
-        })?;
-    if class.name == "CustomLog" && !script_context::may_use_capability(lua) {
-        return Err(ScriptError(
-            "The current thread cannot create 'CustomLog' (lacking capability InternalTest)".into(),
-        ));
+    let unknown = || {
+        ScriptError(format!(
+            "Unable to create an Instance of type \"{class_name}\""
+        ))
+    };
+    let class = db.class_by_name(&class_name).ok_or_else(unknown)?;
+    if let Some(refused) = refusal(class.name)
+        && !script_context::may_use_capability(lua)
+    {
+        return Err(ScriptError(refused));
+    }
+    if (class.flags.not_creatable || class.flags.service) && !created_anyway(class.name) {
+        return Err(unknown());
     }
     if let Some(p) = parent {
         if matches!(class.name, "WrapLayer" | "WrapTarget" | "WrapDeformer")
@@ -51,6 +52,53 @@ pub(super) fn instance_new(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
         crate::api::methods::mutate(lua, |w| w.dom.set_parent(id, Some(p)))?;
     }
     Outcome::ret(lua, push_instance(lua, id)?)
+}
+
+fn created_anyway(class: &str) -> bool {
+    matches!(
+        class,
+        "HeightmapImporterService"
+            | "MemoryStoreService"
+            | "ProximityPromptService"
+            | "TestService"
+            | "VirtualInputManager"
+    )
+}
+
+fn refusal(class: &str) -> Option<String> {
+    let capability = match class {
+        "PluginAction" | "PluginCapabilities" | "StandalonePluginScripts" => "Plugin",
+        "DebuggerWatch" => "LocalUser",
+        "Player" => "WritePlayer",
+        "CustomLog" | "RealtimeMedia" => "InternalTest",
+        "CSGDictionaryService" | "FlyweightService" | "NonReplicatedCSGDictionaryService" => {
+            "RobloxEngine"
+        }
+        "AvatarAbilityRules"
+        | "Breakpoint"
+        | "ExplorerFilter"
+        | "Noise"
+        | "RTAnimationTracker"
+        | "RelativeGui"
+        | "StateMachineDefinition"
+        | "StudioAttachment"
+        | "StudioCallout"
+        | "TrackerStreamAnimation"
+        | "VideoDeviceInput" => "RobloxScript",
+        "AuroraScript" => return Some("This type can not be instantiated".into()),
+        "InternalSyncItem" => {
+            return Some("Internal Permission is required for this feature.".into());
+        }
+        "ParabolaAdornment" => {
+            return Some(format!(
+                "{class} may only be instantiated by CoreScripts at this time"
+            ));
+        }
+        _ => return None,
+    };
+    Some(format!(
+        "The current thread cannot create '{class}' (lacking capability {capability})"
+    ))
 }
 
 pub(super) fn instance_table(lua: &Lua) -> mlua::Result<Table> {

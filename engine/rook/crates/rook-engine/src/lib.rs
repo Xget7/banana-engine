@@ -396,6 +396,12 @@ impl DataModel {
             .map_err(|e| e.to_string())
     }
 
+    pub fn run_host_script(&self, source: &str) -> Result<(), String> {
+        self.runtime
+            .run_source_in("CommandBar", "CommandBar", source)
+            .map_err(|e| e.to_string())
+    }
+
     /// Run frames until `seconds` of game time have passed.
     pub fn run_for(&mut self, seconds: f64) {
         let target = self.runtime.world().scheduler.now() + seconds;

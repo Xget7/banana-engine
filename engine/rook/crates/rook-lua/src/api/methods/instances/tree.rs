@@ -158,6 +158,9 @@ pub(super) fn find_first_child_which_is_a(
 }
 
 pub(super) fn find_first_descendant(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if !crate::api::methods::script_context::may_use_capability(lua) {
+        return Err(ScriptError("FindFirstDescendant is not enabled".into()));
+    }
     let name = a.string(0)?;
     find_child_by(lua, this, true, |w, c| w.dom.name(c) == name)
 }

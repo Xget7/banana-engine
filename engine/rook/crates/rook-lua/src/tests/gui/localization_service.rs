@@ -2,7 +2,8 @@ use crate::tests::*;
 
 #[test]
 fn localization_service_table_entries_and_country_region() {
-    expect(
+    let out = run_with_player(
+        false,
         r#"
         local ls = game:GetService("LocalizationService")
         local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -88,7 +89,7 @@ fn localization_service_table_entries_and_country_region() {
         attempt("bad arg", function() ls:GetTableEntries(5) end)
         attempt("wrong class", function() return frame:GetTableEntries() end)
         attempt("dotted", function() return ls.GetTableEntries() end)
-        local player = Instance.new("Player")
+        local player = shared.player
         print("country", ls:GetCountryRegionForPlayerAsync(player))
         attempt("country missing", function() ls:GetCountryRegionForPlayerAsync() end)
         attempt("country nil", function() ls:GetCountryRegionForPlayerAsync(nil) end)
@@ -98,7 +99,10 @@ fn localization_service_table_entries_and_country_region() {
         attempt("country dotted", function() return ls.GetCountryRegionForPlayerAsync(player) end)
         "#,
         1,
-        &[
+    );
+    assert_eq!(
+        out,
+        [
             "service 4 true leaf:Leaf:Leaf!|child:Child:Child!|top:Top:Top!|side:Side:Side!",
             "nil 4 true",
             "element 7 true",
@@ -116,6 +120,6 @@ fn localization_service_table_entries_and_country_region() {
             "country frame GetCountryRegionForPlayerAsync expects a Player",
             "country wrong class GetCountryRegionForPlayerAsync is not a valid member of Frame \"ScreenGui.Frame\"",
             "country dotted Expected ':' not '.' calling member function GetCountryRegionForPlayerAsync",
-        ],
+        ]
     );
 }
