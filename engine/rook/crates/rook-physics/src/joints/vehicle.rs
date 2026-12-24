@@ -110,8 +110,10 @@ impl Physics {
             }
             self.vehicles.insert(seat, vehicle);
         }
-        for gone in old.values() {
+        for (seat, gone) in &old {
             self.release(gone);
+            let detected = Value::Int32(0);
+            rook_dom::ignore_stale(dom.set_property_by_name(*seat, "AreHingesDetected", detected));
         }
     }
 

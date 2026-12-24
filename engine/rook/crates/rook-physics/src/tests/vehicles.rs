@@ -477,3 +477,17 @@ fn a_change_to_a_wheels_own_assembly_leaves_it_driven() {
     let gone = dom.cframe_property(seat, "CFrame").unwrap().position - start;
     assert!(gone.length() > 3.0, "{gone:?}");
 }
+
+#[test]
+fn a_destroyed_seat_reports_no_hinges() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    parked(&mut dom, 1);
+    run(&mut physics, &mut dom, 0.5);
+    let seat = *physics.vehicles.keys().next().unwrap();
+    let detected = |dom: &Dom| dom.number_property(seat, "AreHingesDetected");
+    assert_eq!(detected(&dom), Some(4.0));
+    dom.destroy(seat).unwrap();
+    run(&mut physics, &mut dom, 0.1);
+    assert_eq!(detected(&dom), Some(0.0));
+}

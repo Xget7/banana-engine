@@ -50,6 +50,7 @@ Measured in Studio 2026-12-23 (`studio-queue-20/seatdrive`, probes `seat_drives_
 - A `VehicleSeat` drives the `Rotate` joints that join its assembly to other parts, whether a Hinge surface made them or a script did.
   A `RotateV` (Motor surface) and a `HingeConstraint` are not driven.
 - `AreHingesDetected` counts those joints, and reads 0 for an anchored seat.
+- A seat destroyed below `FallenPartsDestroyHeight` reads 0 too (`studio-queue-21/seatopen`, the `real_air` car).
 - No occupant is needed: a script's `ThrottleFloat` drives the car.
 - The whole `Throttle` and `Steer` drive it: a `ThrottleFloat` of 0.5 drives as 1 does, one of 0.3 leaves the car still, and a `SteerFloat` of 0.3 drives straight (`studio-queue-21/seatopen`, probe `seat_drive_open`).
 - Acceleration grows in proportion to `Torque`: about 5.1, 11, 22 and 46 studs/s² for 0.25, 0.5, 1 and 2, with 4 wheels of radius 2 under 68.8 units of mass.
