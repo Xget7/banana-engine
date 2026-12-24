@@ -379,7 +379,7 @@ impl Renderer {
             },
             ambient: rgb(l.ambient, 0.0),
             outdoor_ambient: rgb(l.outdoor_ambient, 0.0),
-            fog_color: rgb(l.fog_color, 0.0),
+            fog_color: rgb(l.fog_color, l.air_extinction),
             fog_range: [
                 l.fog_start,
                 l.fog_end,

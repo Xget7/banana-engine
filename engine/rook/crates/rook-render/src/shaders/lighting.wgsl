@@ -480,17 +480,24 @@ fn shade_glass(
 // 0.03; docs/behavior/lighting/tone-mapping.md, "Fog").
 fn fog_amount(world: vec3<f32>) -> f32 {
     let dist = distance(world, g.camera_pos.xyz);
+    if g.fog_color.w > 0.0 {
+        return 1.0 - exp2(-g.fog_color.w * dist);
+    }
     let t = (dist - g.fog_range.x) / max(g.fog_range.y - g.fog_range.x, 1e-3);
     return 1.0 - clamp(exp2(1.0 - t) - 1.0, 0.0, 1.0);
 }
 
 // FogColor in light units (its color squared, as Studio's fog draws).
-fn fog_light() -> vec3<f32> {
+fn fog_light(world: vec3<f32>) -> vec3<f32> {
+    if g.fog_color.w > 0.0 {
+        let towards = normalize(world - g.camera_pos.xyz);
+        return sky_reflected(towards, 5.0 * (1.0 - fog_amount(world)));
+    }
     return g.fog_color.rgb * g.fog_color.rgb;
 }
 
 // Fog, then the exposure, on light units (every lit surface ends here),
 // as Studio's shaders apply them before the frame.
 fn fog_units(units: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
-    return mix(units, fog_light(), fog_amount(world)) * g.fog_range.z;
+    return mix(units, fog_light(world), fog_amount(world)) * g.fog_range.z;
 }

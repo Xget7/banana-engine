@@ -38,6 +38,17 @@ fn has_own_sky(dom: &Dom, lighting: InstanceId) -> bool {
         })
 }
 
+const EXTINCTION_PER_DENSITY: f32 = 0.003;
+
+pub(super) fn air_extinction(dom: &Dom, lighting: InstanceId) -> f32 {
+    dom.children(lighting)
+        .iter()
+        .find(|&&c| dom.class_name(c) == "Atmosphere")
+        .and_then(|&c| dom.float_property(c, "Density"))
+        .filter(|d| d.is_finite())
+        .map_or(0.0, |d| d.clamp(0.0, 1.0) * EXTINCTION_PER_DENSITY)
+}
+
 pub(super) fn sky_haze(dom: &Dom, lighting: InstanceId, hours: f32) -> f32 {
     let children = dom.children(lighting);
     let atmosphere = children.iter().any(|&c| dom.class_name(c) == "Atmosphere");
