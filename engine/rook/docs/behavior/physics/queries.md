@@ -303,6 +303,9 @@ Removing and reinserting the wall,
 then disabling and enabling collision, produced the sequence
 `Blocked(4), Unblocked(4), Blocked(4), Unblocked(4), Blocked(4)`.
 
+An anchored part that is moved onto a path fires `Blocked` without another computation (measured, `core` probe row `moving on path` and `links` probe row `wall on the floor`).
+A part that is inserted there does not.
+
 Rook approximates this by tracking frame changes once an overlapping
 computation detects an obstruction.
 The earlier implementation started

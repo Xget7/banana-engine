@@ -66,6 +66,12 @@ impl Bounds {
         Self { min, max }
     }
 
+    fn of_part(dom: &Dom, part: InstanceId) -> Option<Self> {
+        let at = dom.cframe_property(part, "CFrame")?;
+        let reach = at.box_reach(dom.vector3_property(part, "Size")?);
+        Some(Self::around(&[], at.position - reach, at.position + reach))
+    }
+
     fn overlaps(self, other: Self) -> bool {
         self.min.x <= other.max.x
             && other.min.x <= self.max.x
@@ -80,6 +86,20 @@ impl PathState {
     fn bounds(&self) -> Option<Bounds> {
         let first = *self.points.first()?;
         Some(Bounds::around(&self.points, first, first))
+    }
+
+    fn segments_reached(&self, parts: &[Bounds]) -> Vec<usize> {
+        let reach = Vec3::new(self.agent.radius, 0.0, self.agent.radius);
+        (0..self.points.len())
+            .filter(|&i| {
+                let (from, to) = (self.points[i.saturating_sub(1)], self.points[i]);
+                let area = Bounds {
+                    min: from.min(to) - reach + Vec3::Y * ABOVE_FLOOR,
+                    max: from.max(to) + reach + Vec3::Y * self.agent.height,
+                };
+                parts.iter().any(|&part| area.overlaps(part))
+            })
+            .collect()
     }
 
     fn walked_runs(&self) -> Vec<Range<usize>> {
@@ -176,6 +196,7 @@ impl PathState {
 
 const REFRESH_THRESHOLD: f32 = 0.2;
 const CONTACT_DELAY: f64 = 0.25;
+const ABOVE_FLOOR: f32 = 0.05;
 
 #[derive(Debug)]
 struct CachedWorld {
@@ -260,6 +281,7 @@ pub struct Navigation {
     world: WorldCache,
     moved: FxHashSet<InstanceId>,
     joined: FxHashSet<InstanceId>,
+    shifted: FxHashSet<InstanceId>,
     tallest: f32,
     remembered: Remembered,
 }
@@ -289,6 +311,7 @@ impl Navigation {
 
     pub fn forget(&mut self, path: InstanceId) {
         self.moved.remove(&path);
+        self.shifted.remove(&path);
         self.paths.remove(&path);
     }
 
@@ -306,10 +329,12 @@ impl Navigation {
             match change {
                 Change::Property { id, property } if *property == cframe_prop() => {
                     self.moved.insert(*id);
+                    self.shifted.insert(*id);
                 }
                 Change::Reparented { subtree, .. } => {
                     for id in subtree {
                         self.moved.remove(id);
+                        self.shifted.remove(id);
                         self.joined.insert(*id);
                     }
                 }
@@ -406,12 +431,33 @@ impl Navigation {
         let mut events = Vec::new();
         self.note_changes(dom);
         self.admit_joined();
+        let shifted: Vec<Bounds> = (self.shifted.drain())
+            .filter(|&id| dom.bool_property(id, "Anchored") == Some(true))
+            .filter_map(|id| Bounds::of_part(dom, id))
+            .collect();
         if std::mem::take(&mut self.dirty) {
             let openings = modifiers::openings(dom, &self.remembered.kept(dom));
             for (&id, state) in &mut self.paths {
-                if state.tracked && !state.retained && !dom.is_destroyed(id) && observed(id) {
-                    state.refresh(id, dom, physics, &openings, &mut events);
+                if state.retained || dom.is_destroyed(id) || !observed(id) {
+                    continue;
                 }
+                if state.tracked {
+                    state.refresh(id, dom, physics, &openings, &mut events);
+                    continue;
+                }
+                let reached = state.segments_reached(&shifted);
+                if reached.is_empty() {
+                    continue;
+                }
+                state.refresh_contact(dom, physics, &openings);
+                let revision = state.revision;
+                let blocked = reached.into_iter().filter(|&i| state.blocked[i]);
+                events.extend(blocked.map(|i| Transition {
+                    path: id,
+                    revision,
+                    name: "Blocked",
+                    index: i + 1,
+                }));
             }
             self.contact_at.get_or_insert(now + CONTACT_DELAY);
         }
@@ -612,5 +658,67 @@ fn displayed(point: Vec3, support: Option<Support>) -> (Vec3, String) {
             support.material.to_owned(),
         ),
         None => (point, String::new()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Agent, Navigation};
+    use glam::Vec3;
+    use rook_dom::{Dom, InstanceId};
+    use rook_physics::Physics;
+    use rook_types::{CFrame, Value, Vector3};
+
+    fn part(dom: &mut Dom, center: Vec3, size: Vec3) -> InstanceId {
+        let id = dom.create_by_name("Part").unwrap();
+        for (name, value) in [
+            ("CFrame", Value::CFrame(CFrame::from_position(center))),
+            ("Size", Value::Vector3(Vector3(size))),
+            ("Anchored", Value::Bool(true)),
+        ] {
+            dom.set_property_by_name(id, name, value).unwrap();
+        }
+        let workspace = dom.get_service("Workspace").unwrap();
+        dom.set_parent(id, Some(workspace)).unwrap();
+        id
+    }
+
+    #[test]
+    fn a_wall_moved_onto_a_path_blocks_it_at_the_next_step() {
+        let base = Vec3::new(-4400.0, 900.0, -4000.0);
+        let mut dom = Dom::new();
+        part(
+            &mut dom,
+            base + Vec3::new(0.0, -0.5, 0.0),
+            Vec3::new(60.0, 1.0, 40.0),
+        );
+        let mut navigation = Navigation::default();
+        let agent = Agent {
+            waypoint_spacing: 4.0,
+            ..Agent::default()
+        };
+        let path = navigation.create(&mut dom, agent).unwrap();
+        let (start, finish) = (
+            base + Vec3::new(-20.0, 0.0, 0.0),
+            base + Vec3::new(20.0, 0.0, 0.0),
+        );
+        let mut physics = Physics::new();
+        navigation
+            .compute(path, start, finish, &mut dom, &mut physics, |_| true)
+            .unwrap();
+        let wall = part(
+            &mut dom,
+            base + Vec3::new(40.0, 3.0, 30.0),
+            Vec3::new(2.0, 6.0, 10.0),
+        );
+        let mut blocked = |dom: &mut Dom, now| {
+            (navigation.step(dom, &mut physics, now, |_| true).iter())
+                .map(|event| (event.name, event.index))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(blocked(&mut dom, 1.0), []);
+        let moved = Value::CFrame(CFrame::from_position(base + Vec3::new(2.0, 3.0, 0.0)));
+        dom.set_property_by_name(wall, "CFrame", moved).unwrap();
+        assert_eq!(blocked(&mut dom, 2.0), [("Blocked", 7)]);
     }
 }
