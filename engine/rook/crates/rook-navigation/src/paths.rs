@@ -570,9 +570,12 @@ impl Navigation {
         Ok(state
             .blocked
             .iter()
+            .zip(&state.actions)
             .enumerate()
             .skip(from)
-            .find(|&(_, &blocked)| blocked)
+            .find(|&(i, (&blocked, action))| {
+                blocked || (matches!(action, Action::Custom(_)) && i >= start as usize)
+            })
             .map(|(i, _)| i + 1))
     }
 }

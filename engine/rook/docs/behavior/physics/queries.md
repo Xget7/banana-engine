@@ -465,6 +465,7 @@ In the same set Studio finds no path through a `PassThrough` wall where Rook fin
 - A link costs its label's entry in `Costs`, and `math.huge` closes it.
 - A path over a link has a waypoint with the `Custom` action and the link's label.
 - A link connects only when each end is on a floor. Rook allows half a stud past the floor's edge and 1 stud above it (measured, `links` probe: no path with an end 1 stud beside the floor, 2 or 4 studs above it or 3 below).
+- `CheckOcclusionAsync` from a waypoint before a link's `Custom` waypoint returns that waypoint's index, with nothing in the way (measured, `links` and `linkends` probes).
 - A path with a waypoint more than 65,536 studs above or below the origin has no route.
 - An area squared with the world reaches the whole studs it touches along each horizontal axis, low face in and high face out, however its part is turned (measured, `studio-queue-17`, `area_faces`; its paths along the other axis of a half-stud offset, and at 45 degrees, stay unexplained).
 
@@ -488,7 +489,7 @@ The Creator Hub leaves these open, so each is an Inference:
 | Which waypoint carries `Custom` | The one at the far end of the link |
 | Cost of a link | Its length times the label's entry, plus 0.01 |
 | Cost of the `Jump` label | It multiplies the cost of a jump, and `math.huge` forbids jumps |
-| Obstacle across a link | Never reported by `Blocked` or `CheckOcclusionAsync` |
+| Obstacle across a link | Not looked for along the link |
 | Change to a modifier or link | The next computed path uses it |
 
 A link's far end carries `Custom` because the recorded jumps carry `Jump` where they land, and the Creator Hub describes both actions alike.

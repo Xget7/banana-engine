@@ -514,13 +514,14 @@ fn a_path_over_a_link_reports_only_real_obstacles() {
         local path, landing = track()
         box(0, 5, 20, 2, 2, 2)
         task.wait(0.5)
-        assert(path:CheckOcclusionAsync(1) == -1, "clear")
+        assert(path:CheckOcclusionAsync(1) == landing, "link")
+        assert(path:CheckOcclusionAsync(landing) == -1, "clear")
         local wall = box(40, 5, 0, 2, 10, 24)
         task.wait(0.5)
-        assert(path:CheckOcclusionAsync(1) > landing, "wall")
+        assert(path:CheckOcclusionAsync(landing) > landing, "wall")
         wall:Destroy()
         task.wait(0.2)
-        assert(path:CheckOcclusionAsync(1) == -1, "open")
+        assert(path:CheckOcclusionAsync(landing) == -1, "open")
         "#,
     );
 }

@@ -433,7 +433,7 @@ mod tests {
     use rook_physics::Physics;
     use rook_types::{CFrame, Value, Vector3};
 
-    use crate::{Action, Agent, search};
+    use crate::{Action, Agent, Navigation, search};
 
     fn create(dom: &mut Dom, class: &str, parent: InstanceId, at: Vec3) -> InstanceId {
         let id = dom.create_by_name(class).unwrap();
@@ -515,5 +515,33 @@ mod tests {
         ] {
             assert_eq!(crossing(&islands(end), 50.0).is_some(), connects, "{end}");
         }
+    }
+
+    #[test]
+    fn occlusion_reports_the_link_waypoint_from_an_earlier_start() {
+        let mut dom = Dom::new();
+        let ground = floor(
+            &mut dom,
+            Vec3::new(0.0, -1.0, 0.0),
+            Vec3::new(100.0, 2.0, 40.0),
+        );
+        floor(
+            &mut dom,
+            Vec3::new(0.0, 9.0, -5.0),
+            Vec3::new(2.0, 20.0, 30.0),
+        );
+        let ends = [
+            (ground, Vec3::new(-8.0, 1.0, -10.0)),
+            (ground, Vec3::new(8.0, 1.0, -10.0)),
+        ];
+        link(&mut dom, ends);
+        let mut navigation = Navigation::default();
+        let path = navigation.create(&mut dom, agent()).unwrap();
+        let (start, finish) = (Vec3::new(-20.0, 0.0, -10.0), Vec3::new(20.0, 0.0, -10.0));
+        navigation
+            .compute(path, start, finish, &mut dom, &mut Physics::new(), |_| true)
+            .unwrap();
+        assert_eq!(navigation.first_blocked(path, 1.0).unwrap(), Some(4));
+        assert_eq!(navigation.first_blocked(path, 4.0).unwrap(), None);
     }
 }
