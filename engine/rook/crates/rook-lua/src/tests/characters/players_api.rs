@@ -664,11 +664,10 @@ fn body_colors_paint_when_parented_into_a_rig_and_when_written() {
 
 #[test]
 fn members_rook_lacks_check_their_arguments_before_they_refuse() {
-    expect(
+    expect_with_player(
         r#"
         local Players = game:GetService("Players")
-        local player = Instance.new("Player")
-        player.Parent = Players
+        local player = game:GetService("Players"):GetPlayers()[1]
         local Editor = game:GetService("AvatarEditorService")
         local part = Instance.new("Part")
         for _, call in {

@@ -21,10 +21,10 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Players", "GetNameFromUserIdAsync") => name_from_user_id,
         ("Players", "GetUserThumbnailAsync") => user_thumbnail,
         ("UserService", "GetUserInfosByUserIdsAsync") => user_infos,
-        ("Player", "IsFriendsWith") => is_friends_with,
-        ("Player", "GetRankInGroup") => rank_in_group,
-        ("Player", "GetRoleInGroup") => role_in_group,
-        ("Player", "IsInGroup") => is_in_group,
+        ("Player", "IsFriendsWith" | "IsFriendsWithAsync") => is_friends_with,
+        ("Player", "GetRankInGroup" | "GetRankInGroupAsync") => rank_in_group,
+        ("Player", "GetRoleInGroup" | "GetRoleInGroupAsync") => role_in_group,
+        ("Player", "IsInGroup" | "IsInGroupAsync") => is_in_group,
         ("BadgeService", "UserHasBadgeAsync" | "UserHasBadge") => user_has_badge,
         ("MarketplaceService", "UserOwnsGamePassAsync") => owns_game_pass,
         ("MarketplaceService", "PlayerOwnsAsset" | "PlayerOwnsAssetAsync") => player_owns_asset,
@@ -243,6 +243,7 @@ fn ask<T: mlua::IntoLuaMulti + 'static>(
 
 /// `GET friends/v1/users/{id}/friends/statuses?userIds={other}`.
 fn is_friends_with(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.check_declared(lua)?;
     let (me, other) = (player_id(lua, this), id(a, 0)?);
     let path = format!("/v1/users/{me}/friends/statuses?userIds={other}");
     ask(lua, "friends", &path, false, |d| {
@@ -259,6 +260,7 @@ fn in_group<T: mlua::IntoLuaMulti + 'static>(
     local: T,
     decode: fn(Option<&Json>) -> T,
 ) -> ApiResult<Outcome> {
+    a.check_declared(lua)?;
     let group = id(a, 0)?;
     let path = format!("/v2/users/{}/groups/roles", player_id(lua, this));
     ask(lua, "groups", &path, local, move |data| {

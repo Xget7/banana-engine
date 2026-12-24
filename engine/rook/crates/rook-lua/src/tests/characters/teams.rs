@@ -106,11 +106,10 @@ fn rebalance_teams_leaves_a_client_players_local_teams_alone_without_error() {
 
 #[test]
 fn a_team_change_fires_color_neutral_and_the_teams_before_team() {
-    expect(
+    expect_with_player(
         r#"
         local Teams = game:GetService("Teams")
-        local player = Instance.new("Player")
-        player.Parent = game:GetService("Players")
+        local player = game:GetService("Players"):GetPlayers()[1]
         local heard = {}
         for _, name in {"Red", "Blue"} do
             local team = Instance.new("Team")

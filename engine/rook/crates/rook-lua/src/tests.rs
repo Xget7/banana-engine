@@ -78,6 +78,18 @@ fn expect_core(source: &str, frames: u32, lines: &[&str]) {
     assert_eq!(out, lines, "\nsource:\n{source}");
 }
 
+fn expect_with_player(source: &str, frames: u32, lines: &[&str]) {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    {
+        let mut w = rt.world_mut();
+        let players = w.dom.find_service("Players").unwrap();
+        let player = w.dom.create_by_name("Player").unwrap();
+        w.dom.set_parent(player, Some(players)).unwrap();
+    }
+    rt.run_source("Workspace.Script", source, None).unwrap();
+    assert_eq!(finish(&rt, frames), lines, "\nsource:\n{source}");
+}
+
 mod animation;
 mod audio_api;
 mod audio_streams;

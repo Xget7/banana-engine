@@ -102,13 +102,7 @@ pub(crate) fn only_checks_arguments(owner: &str, name: &str) -> bool {
     match owner {
         "Player" => matches!(
             name,
-            "IsInGroup"
-                | "GetRankInGroup"
-                | "GetRoleInGroup"
-                | "IsFriendsWith"
-                | "IsBestFriendsWith"
-                | "GetFriendsOnline"
-                | "LoadCharacterAppearance"
+            "IsBestFriendsWith" | "GetFriendsOnline" | "LoadCharacterAppearance"
         ),
         "AvatarEditorService" => matches!(
             name,

@@ -1344,7 +1344,7 @@ fn character_respawn_rebinds_character_references_on_both_clients() {
         assert_eq!(workspace_child(dm, "A"), Some(next));
         let old = if index == a { first_a } else { first_b };
         assert_ne!(next, old);
-        assert!(dm.runtime().world().dom.is_destroyed(old));
+        assert_eq!(dm.runtime().world().dom.parent(old), None);
     }
 }
 
