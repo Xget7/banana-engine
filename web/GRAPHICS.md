@@ -557,3 +557,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The renderer stays `e3925cdd132fd895`, and the previous files are in `graphics-before-remote-order`.
   A remote event reaches a client between the instance changes around it, as Studio does.
   No ticket got worse over 112 saved Studio sets, and the house picture is identical.
+- Clearview start, 2026-12-24: simulation `c180f22a1a6bfcef` installed, built from the engine tree of 91e12922.
+  Freeing a client copy scanned every reference in the place; references are now kept by holder and by target, and audio Wires are found by class.
+  Clearview over 240 steps, two alternating runs each: 24.3 and 26.6 fps with a worst frame of 159 ms, against 8.0 fps and 3.7 s for `06ff04d420025a28`.
+  Porch picture identical; `check.mjs --tier correct` 23 of 23; 7 Studio sets, 0 worse.
