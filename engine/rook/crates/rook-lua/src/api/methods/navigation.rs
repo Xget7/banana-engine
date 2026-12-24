@@ -69,6 +69,23 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     })
 }
 
+const SMALLEST_SPACING: f32 = 0.1;
+
+fn radius(value: &LuaValue) -> ApiResult<f32> {
+    match number_of(value) {
+        Some(0.0) => Ok(0.0),
+        None => Err(cast_error(value, "float")),
+        Some(_) => positive(value, "AgentRadius", false),
+    }
+}
+
+fn spacing(value: &LuaValue) -> ApiResult<f32> {
+    match number_of(value) {
+        Some(n) if n <= 0.0 && n.is_finite() => Ok(SMALLEST_SPACING),
+        _ => positive(value, "WaypointSpacing", true),
+    }
+}
+
 /// `CreatePath(agentParameters?)`: a new Path with the given agent.
 fn create_path(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let agent = agent_of(a)?;
@@ -219,7 +236,7 @@ fn agent_of(a: &Args) -> ApiResult<Agent> {
         let LuaValue::String(key) = key else { continue };
         match key.to_string_lossy().as_ref() {
             "AgentRadius" => {
-                agent.radius = positive(&value, "AgentRadius", false)?;
+                agent.radius = radius(&value)?;
                 agent.radius_explicit = true;
             }
             "AgentHeight" => agent.height = positive(&value, "AgentHeight", false)?,
@@ -228,17 +245,21 @@ fn agent_of(a: &Args) -> ApiResult<Agent> {
                 LuaValue::Nil => {}
                 other => return Err(cast_error(&other, "bool")),
             },
-            "WaypointSpacing" => {
-                agent.waypoint_spacing = positive(&value, "WaypointSpacing", true)?
-            }
+            "WaypointSpacing" => agent.waypoint_spacing = spacing(&value)?,
             "Costs" if !value.is_nil() => {
                 let costs = dictionary(&value)?;
                 for cost in costs.pairs::<LuaValue, LuaValue>() {
                     let (material, weight) = cost?;
                     if let LuaValue::String(material) = material {
+                        let material = material.to_string_lossy();
+                        if number_of(&weight).is_none() {
+                            return Err(ScriptError(format!(
+                                "The cost for {material} should be a number."
+                            )));
+                        }
                         agent
                             .costs
-                            .insert(material.to_string_lossy(), positive(&weight, "cost", true)?);
+                            .insert(material, positive(&weight, "cost", true)?);
                     }
                 }
             }

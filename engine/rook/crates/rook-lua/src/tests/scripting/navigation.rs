@@ -424,7 +424,7 @@ fn invalid_inputs_and_tiny_spacing_are_bounded() {
     scene(
         r#"
         floor()
-        for _, bad in {0/0, -1, 0, -math.huge} do
+        for _, bad in {0/0, -math.huge} do
             assert(not pcall(function() service:CreatePath({WaypointSpacing = bad}) end))
         end
         assert(not pcall(function() service:CreatePath({AgentRadius = math.huge}) end))
@@ -3257,6 +3257,36 @@ fn moving_avatar_does_not_block_its_own_jump_route() {
         body.Anchored = false
         expect("avatar", at(agent(1), a, b),
             "3092.0000,32.0000 3101.0000,31.5000 3106.0000,31.5000 3116.0000,32.0000")
+    "#,
+    );
+}
+
+#[test]
+fn agent_arguments_and_waypoints_answer_as_studio_does() {
+    scene(
+        r#"
+        floor()
+        for _, spacing in {0, -1} do
+            local p = service:CreatePath({WaypointSpacing = spacing})
+            assert(#route(p, start, goal, 0.101) > 100, spacing)
+        end
+        for _, radius in {0, "2"} do
+            route(service:CreatePath({AgentRadius = radius, WaypointSpacing = math.huge}), start, goal, math.huge)
+        end
+        local function raises(message, fn)
+            local ok, why = pcall(fn)
+            assert(not ok and string.find(why, message, 1, true), message .. " got " .. tostring(why))
+        end
+        for message, parameters in {
+            ["Unable to cast string to float"] = {AgentRadius = "x"},
+            ["The cost for Grass should be a number."] = {Costs = {Grass = "x"}},
+        } do
+            raises(message, function() service:CreatePath(parameters) end)
+        end
+        local wp = PathWaypoint.new(Vector3.new(1, 2, 3))
+        assert(tostring(wp) == "{1, 2, 3}, Walk, ", tostring(wp))
+        raises("invalid argument #1 to 'new' (Vector3 expected, got string)", function() PathWaypoint.new("x") end)
+        raises("Label member of PathWaypoint is read-only and cannot be assigned to", function() wp.Label = "a" end)
     "#,
     );
 }

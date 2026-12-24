@@ -10,6 +10,7 @@ use mlua::{
 use rook_reflection::{EnumId, database};
 use rook_types::Vector3;
 
+use crate::runtime::ctx::args::type_name;
 use crate::runtime::ctx::convert::{from_lua_vector, lua_vector};
 use crate::types::enums::push_item;
 
@@ -32,6 +33,13 @@ fn walk() -> u32 {
         .unwrap_or(0)
 }
 
+fn action_name(value: u32) -> &'static str {
+    database()
+        .enum_info(action_enum())
+        .item_name(value)
+        .unwrap_or("Walk")
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct LPathWaypoint {
     pub position: Vector3,
@@ -48,6 +56,21 @@ impl UserData for LPathWaypoint {
     }
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(
+            MetaMethod::NewIndex,
+            |_, _, (key, _): (mlua::LuaString, LuaValue)| -> mlua::Result<()> {
+                let key = key.to_string_lossy();
+                Err(crate::types::err(
+                    if ["Position", "Action", "Label"].contains(&key.as_str()) {
+                        format!(
+                            "{key} member of PathWaypoint is read-only and cannot be assigned to"
+                        )
+                    } else {
+                        format!("{key} is not a valid member of PathWaypoint")
+                    },
+                ))
+            },
+        );
         crate::types::members::add_unknown(
             m,
             "PathWaypoint",
@@ -62,7 +85,7 @@ impl UserData for LPathWaypoint {
                 crate::types::fmt_f32(t.position.x()),
                 crate::types::fmt_f32(t.position.y()),
                 crate::types::fmt_f32(t.position.z()),
-                t.action,
+                action_name(t.action),
                 t.label
             ))
         });
@@ -72,15 +95,17 @@ impl UserData for LPathWaypoint {
 /// `PathWaypoint.new(position?, action?, label?)`. The position defaults to
 /// the origin, the action to Walk and the label to the empty string
 /// (creator-docs PathWaypoint).
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "Luau calls it through mlua, which wants a Result"
-)]
 fn path_waypoint_new(lua: &Lua, args: MultiValue) -> mlua::Result<LPathWaypoint> {
     let args = args.into_vec();
     let position = match args.first() {
         Some(LuaValue::Vector(v)) => from_lua_vector(*v),
-        _ => Vector3::ZERO,
+        None | Some(LuaValue::Nil) => Vector3::ZERO,
+        Some(other) => {
+            return Err(crate::types::err(format!(
+                "invalid argument #1 to 'new' (Vector3 expected, got {})",
+                type_name(other)
+            )));
+        }
     };
     let action = match args.get(1) {
         Some(v) => {
