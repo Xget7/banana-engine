@@ -272,8 +272,8 @@ fn packed(
     Ok((rgba, format))
 }
 
-pub(crate) fn in_terrain_atlas(pack: u64, map: MaterialMap) -> bool {
-    map == MaterialMap::TerrainColor && LEGACY.iter().any(|&(_, main, _)| main == pack)
+pub(crate) fn in_terrain_atlas(map: MaterialMap) -> bool {
+    map == MaterialMap::TerrainColor
 }
 
 pub(crate) fn atlas_tile(image: &Image) -> Image {
@@ -452,15 +452,13 @@ mod atlas_tests {
     use super::*;
 
     #[test]
-    fn legacy_terrain_colors_are_kept_at_the_atlas_tile() {
+    fn terrain_colors_are_kept_at_the_atlas_tile() {
         let img = ::image::RgbaImage::from_pixel(1024, 1024, ::image::Rgba([90, 120, 60, 255]));
         let mut png = std::io::Cursor::new(Vec::new());
         img.write_to(&mut png, ::image::ImageFormat::Png).unwrap();
         let png = png.into_inner();
-        let grass = 7547169285;
-        assert!(in_terrain_atlas(grass, MaterialMap::TerrainColor));
-        assert!(!in_terrain_atlas(grass, MaterialMap::Color));
-        assert!(!in_terrain_atlas(1, MaterialMap::TerrainColor));
+        assert!(in_terrain_atlas(MaterialMap::TerrainColor));
+        assert!(!in_terrain_atlas(MaterialMap::Color));
         for (tiled, side) in [(true, 256), (false, 1024)] {
             let input = recipe::recipe(MaterialMap::TerrainColor, false, tiled, &png, None, None);
             let built = build_recipe(&input).unwrap();

@@ -63,9 +63,10 @@ with both sets' default colors.
   (a Sand ball in Studio shows similar seams; Approximation).
 - **Scale**: a texture covers `4 / tiling` studs, 8 for the 2022 table's
   0.5 (Inference, consistent with the comparisons).
-- **Resolution**: a legacy terrain color map is kept at 256 px a tile (`atlas_tile` in `rook-content`'s `materials.rs`).
+- **Resolution**: a terrain color map is kept at 256 px a tile (`atlas_tile` in `rook-content`'s `materials.rs`).
   Studio's `materials.json` gives its terrain atlas 256 px tiles, and Studio's pictures of flat Grass from 10 studs have the contrast of ours at large scales and a seventh of it at the finest (Inference; 2026-12-24).
-  Normal and roughness maps, a MaterialVariant's maps and the 2022 set keep their full size (not checked; `materials2022.json` says 128).
+  The 2022 set's color maps are kept at 256 px too, though `materials2022.json` says 128 (not checked in a picture).
+  Normal and roughness maps and a MaterialVariant's maps keep their full size (not checked).
 - **Breaking up repeats** (`terrain_taps` in `common.wgsl`): Studio's
   terrain vertex shader (`SmoothClusterVSUnified`) gives each vertex a
   random number *r* from 0 to 255 and, per corner layer, turns its
@@ -134,7 +135,8 @@ colors, luma in the 6 bits, is the Inference.
 
 Pictures of seven of the materials in their default colors, under flat white light from 10 studs, were compared with the mean of each whole color map (2026-12-24).
 The mean error per channel is 3.42 levels with the maps as they are, 3.35 with 5-bit chroma and 3.20 with a block compression of luma and chroma fitted in Python, so the rounding stays and the compression is not modeled.
-No rounding explains Grass, which Studio draws about 10 levels brighter.
+No rounding explains Grass: its level comes from the resolution below, with which flat Grass draws (70, 76, 25) where Studio draws (68, 74, 22), after (56, 60, 17).
+With it flat Ground, Rock and Pavement draw up to 8 levels brighter than Studio's (open).
 
 Rook rounds the chroma of a terrain color map to 5 bits when it builds it
 (`round_chroma` in `rook-content`'s `materials.rs`), before the mips.

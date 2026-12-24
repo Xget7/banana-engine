@@ -162,8 +162,8 @@ It is the same rule for every material and there is no factor per material.
 It darkens a map by about 8% around mid gray and by 1 to 3% near white, so it shows on Ground, Granite, Fabric, CrackedLava and CorrodedMetal far more than on Concrete or Sand, and not at all on a material without a map.
 The converted values are kept in a format the GPU does not decode, so mips and filtering work on them and the shader squares the result, as Studio's does (the far sample, terrain's recolor and tint, and the blend of detiled copies included).
 Their mips average the light, not the stored values: each level's value is the root of the mean of the squares below it (Inference, from pictures; 2026-12-24).
-A white Grass part slab seen from the board's distance drew (130, 130, 123) in Studio, (119, 119, 111) with plain averages of the stored values and (133, 133, 126) with these (computed from the slab's mean).
-The six other white slabs checked have little contrast and move by 2 levels at most.
+A white Grass part slab seen from the board's distance drew (130, 130, 123) in Studio, (119, 119, 111) with plain averages of the stored values and (132, 132, 125) with these.
+Most other slabs get up to 2 levels brighter, where many were already brighter than Studio's, so the mean difference of 46 part slabs grew from 1.7 to 2.1, and a flat white Grass part from 10 studs draws 8 levels brighter than Studio's (5 before).
 A built-in map's alpha is a tint mask, not coverage, so it does not weigh the color (Inference: CrackedLava's slab at 90 studs drew (51, 57, 60) with weighted mips and (44, 46, 48) without, and Studio's draws (43, 45, 48)).
 A MaterialVariant's and a SurfaceAppearance's color maps are converted the same way ([overrides](#materialvariant-and-materialservice-overrides)).
 
@@ -175,7 +175,7 @@ Against Studio 0.743's pictures, straight down (2026-12-23), as the mean differe
 | 16 terrain blocks (legacy set) | 8.9 | 3.4 | 3.8 |
 
 The table was taken under the earlier tone curve.
-With the curve as it is now ([tone mapping](../lighting/tone-mapping.md)), the terrain's chroma rounding and the glow, the 46 part slabs differ by 1.7 and the 16 terrain blocks by 3.1.
+With the curve as it is now ([tone mapping](../lighting/tone-mapping.md)), the terrain's chroma rounding and the glow, the 46 part slabs differ by 2.1 and the 16 terrain blocks by 2.4 (with the mips and the terrain tile above).
 
 - **Ten-stud slab means don't compare directly** (2026-12-23). Studio starts each part's textures at a random place (below), so a picture from 10 studs shows other texels than ours. After shifting ours to match (correlation 0.92 to 0.98) and allowing for the earlier tone curve's difference on flat parts (about 3 levels darker in Studio below 135), Fabric, Pavement and Pebble agree within 1 level, and DiamondPlate within 3.3. Granite's speckle doesn't match at 10 studs; at 90 it agrees within 3. The sky table (`brdfLUT`) can't account for a difference in these pictures, since `EnvironmentSpecularScale` is 0 in them.
 - **Grass is the exception** (not explained). The white Grass slab on the material board drew (128, 128, 121) before and drew (122, 122, 114) under the earlier tone curve and draws (119, 119, 111) now, where Studio's is (130, 130, 123). `DefaultUnifiedWangFS` reads and squares its color map as the plain path does, so the shader does not explain it.

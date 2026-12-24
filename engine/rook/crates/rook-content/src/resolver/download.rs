@@ -65,7 +65,7 @@ impl Resolver {
         };
         let metalness = extra(pack.metalness)?;
         let emissive = extra(pack.emissive)?;
-        let tiled = materials::in_terrain_atlas(pack_id, map);
+        let tiled = materials::in_terrain_atlas(map);
         #[cfg(target_os = "emscripten")]
         if _want == Want::Image && web::asynchronous() {
             let mut pending = image;
