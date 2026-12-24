@@ -32,7 +32,10 @@ impl LSignal {
             SignalKind::Attribute(name) => format!("{name}AttributeChanged"),
             SignalKind::Tag { tag, added: true } => format!("{tag}InstanceAdded"),
             SignalKind::Tag { tag, added: false } => format!("{tag}InstanceRemoved"),
-            SignalKind::Marker(_) => "KeyframeMarkerReached".to_owned(),
+            SignalKind::Marker(n) if n.starts_with("config.changed:") => {
+                "KeyframeMarkerReached".to_owned()
+            }
+            SignalKind::Marker(n) => format!("{n}Reached"),
             SignalKind::ContentFetchStatus(_) => "AssetFetchStatusChanged".to_owned(),
             SignalKind::RunBinding => "RunServiceBinding".to_owned(),
             SignalKind::ActorBinding => "ActorMessageBinding".to_owned(),

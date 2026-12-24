@@ -1839,3 +1839,17 @@ fn load_animation_checks_its_argument_before_its_holder_as_in_studio() {
         ],
     );
 }
+
+#[test]
+fn a_marker_signal_is_named_after_its_marker() {
+    expect(
+        r#"
+            local animator = Instance.new("Animator")
+            local track = animator:LoadAnimation(Instance.new("Animation"))
+            print(tostring(track:GetMarkerReachedSignal("hit")))
+            print(tostring(track:GetMarkerReachedSignal(newproxy())))
+        "#,
+        1,
+        &["Signal hitReached", "Signal nilReached"],
+    );
+}

@@ -159,7 +159,7 @@ pub(crate) fn cast_name(v: &LuaValue) -> String {
     }
 }
 
-fn is_bare_userdata(v: &LuaValue) -> bool {
+pub(crate) fn is_bare_userdata(v: &LuaValue) -> bool {
     !matches!(v, LuaValue::Nil) && type_name(v) == "userdata"
 }
 

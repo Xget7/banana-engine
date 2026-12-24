@@ -9,7 +9,7 @@ use crate::animation::track::{DEFAULT_FADE, Event, ParameterKey, Track};
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
 use crate::api::signal::LSignal;
-use crate::runtime::ctx::args::{Args, display_value, number_of};
+use crate::runtime::ctx::args::{Args, display_value, is_bare_userdata, number_of};
 use crate::runtime::ctx::convert::datatype_value;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::{SignalKey, SignalKind};
@@ -106,7 +106,10 @@ fn adjust_weight(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 /// `GetMarkerReachedSignal(name)`: fires with the marker's `Value` when
 /// the track passes a KeyframeMarker of that name (creator-docs).
 fn marker_signal(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = match a.get(0) {
+        v if is_bare_userdata(v) => "nil".to_owned(),
+        _ => a.string(0)?,
+    };
     Outcome::ret(
         lua,
         LSignal {
