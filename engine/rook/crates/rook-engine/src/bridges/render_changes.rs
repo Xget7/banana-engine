@@ -230,13 +230,33 @@ fn part_moved(dom: &Dom, changes: &mut RenderChanges, id: InstanceId) {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Followed {
+    camera: (InstanceId, rook_types::CFrame),
+    subject: (InstanceId, rook_types::CFrame),
+    held_still: bool,
+}
+
+impl Followed {
+    fn after(self, before: Option<Self>) -> Self {
+        let held_still = before.is_some_and(|before| {
+            let same_pair = before.camera.0 == self.camera.0 && before.subject.0 == self.subject.0;
+            let camera_moved = before.camera.1 != self.camera.1;
+            let subject_moved = before.subject.1 != self.subject.1;
+            same_pair && !camera_moved && (subject_moved || before.held_still)
+        });
+        Self { held_still, ..self }
+    }
+}
+
 impl DataModel {
     /// Where this frame draws the moving parts this side simulates
     /// (between their last two physics steps), and the current camera
     /// moved with them when it follows one: a camera script places it
     /// from where scripts see its subject, so it's moved by as much as the
     /// subject's root part is drawn away from there, which keeps the
-    /// subject still on screen. Parts drawn somewhere new redraw; those
+    /// subject still on screen. A camera a script holds still while its
+    /// subject moves stays where it is. Parts drawn somewhere new redraw; those
     /// drawn where they were last frame don't.
     pub(crate) fn place_drawn(&mut self) {
         let camera = self.current_camera();
@@ -247,6 +267,7 @@ impl DataModel {
             return;
         }
         let dom = &w.dom;
+        let before = self.followed.take();
         let followed = camera.and_then(|c| {
             let subject = dom.ref_property(c, "CameraSubject")?;
             let root = if dom.is_a(subject, "Humanoid") {
@@ -256,7 +277,18 @@ impl DataModel {
             };
             let at = drawn.iter().find(|(id, _)| *id == root)?.1.position;
             let mut cf = dom.cframe_property(c, "CFrame")?;
-            cf.position += at - dom.cframe_property(root, "CFrame")?.position;
+            let subject = dom.cframe_property(root, "CFrame")?;
+            let followed = Followed {
+                camera: (c, cf),
+                subject: (root, subject),
+                held_still: false,
+            }
+            .after(before);
+            self.followed = Some(followed);
+            if followed.held_still {
+                return None;
+            }
+            cf.position += at - subject.position;
             Some((c, cf))
         });
         drawn.extend(followed);

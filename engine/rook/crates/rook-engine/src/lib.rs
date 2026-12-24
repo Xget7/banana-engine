@@ -180,6 +180,7 @@ pub struct DataModel {
     /// The local player joined with camera code (see
     /// [`DataModel::note_camera_scripts`]).
     camera_scripts: bool,
+    followed: Option<bridges::render_changes::Followed>,
 }
 
 /// Content requests from scripts, resolved off the engine thread.

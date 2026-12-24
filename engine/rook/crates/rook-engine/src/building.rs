@@ -148,6 +148,7 @@ impl DataModel {
             user_settings: None,
             freed: Vec::new(),
             camera_scripts: false,
+            followed: None,
         })
     }
 }

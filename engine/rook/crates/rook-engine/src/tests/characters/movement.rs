@@ -769,6 +769,47 @@ fn a_camera_relative_character_is_drawn_facing_this_frames_camera() {
     assert!(frames > 60);
 }
 
+#[test]
+fn a_camera_a_script_holds_still_is_drawn_still_while_the_character_walks() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(&server, "ServerScriptService", "Setup", FLOOR);
+    add_local_script(
+        &server,
+        "Hold",
+        r#"local p = game.Players.LocalPlayer
+        local c = p.Character or p.CharacterAdded:Wait()
+        local h = c:WaitForChild("Humanoid")
+        local camera = workspace.CurrentCamera
+        camera.CameraType = Enum.CameraType.Scriptable
+        game:GetService("RunService"):BindToRenderStep("hold", 3000, function()
+            camera.CFrame = CFrame.new(0, 30, 40)
+        end)
+        task.wait(0.5)
+        h:Move(Vector3.new(0, 0, -1))"#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    for frame in 0..216 {
+        if frame % 12 < 5 {
+            session.step_server();
+        }
+        session.step_clients_by(1.0 / 144.0);
+        if frame < 144 {
+            continue;
+        }
+        let client = session.client(0).unwrap();
+        let w = client.runtime().world();
+        let drawn = w.dom.drawn_cframe(client.current_camera().unwrap());
+        assert_eq!(
+            drawn.unwrap().position,
+            glam::Vec3::new(0.0, 30.0, 40.0),
+            "frame {frame}"
+        );
+    }
+}
+
 /// A client drawn at 144 Hz draws its walking character the same
 /// distance every frame, between its 240 Hz steps, with the camera
 /// following what's drawn; scripts still see whole steps (measured in
