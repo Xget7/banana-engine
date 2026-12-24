@@ -19,6 +19,8 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 /// 0.95 does, 0.951 doesn't).
 const SEE_THROUGH: f32 = 0.95;
 
+const CUTOFF_REACH: f32 = 999.0;
+
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Camera", "GetLargestCutoffDistance") => largest_cutoff_distance,
@@ -54,7 +56,7 @@ fn ignore_list(a: &Args, i: usize) -> ApiResult<Vec<InstanceId>> {
 /// viewport's shape, along the camera's own axes), each from that offset
 /// off the Focus to that point of the near plane. Each ray that hits a
 /// part cuts off the stretch from there to the near plane; the longest
-/// is returned, 0 if none hit (all observed). Parts with CanCollide off
+/// is returned (all observed). Parts with CanCollide off
 /// or more than 0.95 transparent are passed through, as are those in
 /// groups that don't collide with Default; Terrain cuts off too, but not
 /// its water.
@@ -87,12 +89,17 @@ fn largest_cutoff_distance(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
         ];
         offsets
             .into_iter()
-            .filter_map(|o| {
+            .map(|o| {
                 let offset = rot * Vec3::new(o.x, o.y, 0.0);
                 let to = lens.cframe.position + offset - rot.z_axis * near;
                 let from = focus + offset;
-                let hit = w.physics.raycast(&mut w.dom, from, to - from, &filter)?;
-                Some((to - from).length() - hit.distance)
+                let line = to - from;
+                let reach = line.length().min(CUTOFF_REACH);
+                let clear = w
+                    .physics
+                    .raycast(&mut w.dom, from, line.normalize_or_zero() * reach, &filter)
+                    .map_or(reach, |hit| hit.distance);
+                line.length() - clear
             })
             .fold(0.0_f32, f32::max)
     });

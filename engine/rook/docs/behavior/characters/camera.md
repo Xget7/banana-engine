@@ -230,8 +230,11 @@ in `rook-lua`'s `api/methods/camera/rays.rs` (roll, near plane),
   from that offset off the Focus to that point on the near plane.
   A ray
   that hits something (from the Focus side, skipping a part it starts
-  in) cuts off the stretch from there to the near plane; the longest
-  wins, 0 if none hit.
+  in) cuts off the stretch from there to the near plane; the longest wins.
+  A ray looks no further than 999 studs from the Focus side, so one that
+  hits nothing on a longer line cuts off all beyond that: a camera 20000
+  studs out with nothing in the way reads 19000.5 (measured on a camera
+  that is not the current one, in Studio 0.751).
   It passes through parts with CanCollide off or
   more than 0.95 transparent and groups that don't collide with Default,
   and stops at Terrain, though not at its water.

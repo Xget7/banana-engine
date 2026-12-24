@@ -330,3 +330,34 @@ fn rays_start_on_each_cameras_near_plane_and_only_the_current_one_has_an_inset()
     .unwrap();
     assert_eq!(finish(&rt, 0), ["0.10 false", "0.50 true"]);
 }
+
+#[test]
+fn a_cutoff_looks_no_further_than_studio_does_from_the_focus() {
+    expect(
+        r#"
+        local cam = Instance.new("Camera", workspace)
+        local function cutoff(away, at)
+            local wall
+            if at then
+                wall = Instance.new("Part")
+                wall.Anchored = true
+                wall.Size = Vector3.new(400, 400, 2)
+                wall.Position = Vector3.new(0, 0, at)
+                wall.Parent = workspace
+            end
+            cam.CFrame = CFrame.new(0, 0, away)
+            cam.Focus = CFrame.new()
+            print(math.floor(cam:GetLargestCutoffDistance({}) * 10 + 0.5) / 10)
+            if wall then
+                wall:Destroy()
+            end
+        end
+        cutoff(20000)
+        cutoff(20000, 100)
+        cutoff(20000, 14000)
+        cutoff(500)
+        "#,
+        0,
+        &["19000.5", "19900.5", "19000.5", "0"],
+    );
+}
