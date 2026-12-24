@@ -107,14 +107,14 @@ fn only_the_default_sky_without_atmosphere_is_hazed() {
 }
 
 #[test]
-fn an_atmosphere_takes_the_air_out_by_its_density() {
+fn an_atmosphere_is_read_with_its_properties() {
     let mut dom = Dom::new();
     let id = dom.get_service("Lighting").unwrap();
-    assert_eq!(lighting(&dom).air_extinction, 0.0);
+    assert_eq!(lighting(&dom).air, None);
     let made = dom.create_by_name("Atmosphere").unwrap();
     dom.set_parent(made, Some(id)).unwrap();
     let property = dom.property_id(made, "Density").unwrap();
     dom.set_property(made, property, Value::Float32(0.3))
         .unwrap();
-    assert!((lighting(&dom).air_extinction - 0.0009).abs() < 1e-6);
+    assert_eq!(lighting(&dom).air.map(|air| air.density), Some(0.3));
 }

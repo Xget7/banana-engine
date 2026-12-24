@@ -69,9 +69,26 @@ pub struct Lighting {
     #[cfg_attr(feature = "serde", serde(default))]
     pub sky_irradiance: Option<[[f32; 3]; 6]>,
     #[cfg_attr(feature = "serde", serde(default))]
-    pub air_extinction: f32,
+    pub air: Option<Air>,
     #[cfg_attr(feature = "serde", serde(default))]
     pub sun_disc: Option<(ImageHash, f32)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Air {
+    pub density: f32,
+    pub offset: f32,
+    pub haze: f32,
+    pub glare: f32,
+    pub color: [f32; 3],
+    pub decay: [f32; 3],
+}
+
+impl Air {
+    pub(crate) fn extinction(&self) -> f32 {
+        0.003 * self.density
+    }
 }
 
 /// `ColorGradingEffect.TonemapperPreset`: how light becomes the screen's
@@ -117,7 +134,7 @@ impl Default for Lighting {
             sky_haze: 0.0,
             own_sky: false,
             sky_irradiance: None,
-            air_extinction: 0.0,
+            air: None,
             sun_disc: None,
             skybox: None,
             global_shadows: true,

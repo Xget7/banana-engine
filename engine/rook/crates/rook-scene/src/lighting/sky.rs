@@ -1,5 +1,5 @@
 use super::*;
-use rook_render::SKYBOX_FACES;
+use rook_render::{Air, SKYBOX_FACES};
 
 /// The skybox images of a Sky, in the order Up, Back, Front, Left, Right,
 /// Down (`rook_render::SKYBOX_FACES`): (`Content` property, legacy name).
@@ -25,6 +25,8 @@ pub(super) const DEFAULT_SKYBOX: [&str; 6] = [
     "rbxasset://textures/sky/sky512_dn.tex",
 ];
 
+const DEFAULT_SUN: &str = "rbxasset://sky/sun.jpg";
+
 fn has_own_sky(dom: &Dom, lighting: InstanceId) -> bool {
     dom.children(lighting)
         .iter()
@@ -38,15 +40,28 @@ fn has_own_sky(dom: &Dom, lighting: InstanceId) -> bool {
         })
 }
 
-const EXTINCTION_PER_DENSITY: f32 = 0.003;
-
-pub(super) fn air_extinction(dom: &Dom, lighting: InstanceId) -> f32 {
-    dom.children(lighting)
+pub(super) fn air(dom: &Dom, lighting: InstanceId) -> Option<Air> {
+    let id = *dom
+        .children(lighting)
         .iter()
-        .find(|&&c| dom.class_name(c) == "Atmosphere")
-        .and_then(|&c| dom.float_property(c, "Density"))
-        .filter(|d| d.is_finite())
-        .map_or(0.0, |d| d.clamp(0.0, 1.0) * EXTINCTION_PER_DENSITY)
+        .find(|&&c| dom.class_name(c) == "Atmosphere")?;
+    let number = |name, max: f32| {
+        dom.float_property(id, name)
+            .filter(|v| v.is_finite())
+            .map_or(0.0, |v| v.clamp(0.0, max))
+    };
+    let color = |name| {
+        dom.color3_property(id, name)
+            .map_or([0.0; 3], Color3::to_array)
+    };
+    Some(Air {
+        density: number("Density", 1.0),
+        offset: number("Offset", 1.0),
+        haze: number("Haze", 10.0),
+        glare: number("Glare", 10.0),
+        color: color("Color"),
+        decay: color("Decay"),
+    })
 }
 
 pub(super) fn sky_haze(dom: &Dom, lighting: InstanceId, hours: f32) -> f32 {
@@ -149,9 +164,7 @@ impl SceneCache {
             Some(ready @ Faces::Ready(..)) => (ready, true),
             _ => (self.sky_faces(&DEFAULT_SKYBOX.map(str::to_owned)), false),
         };
-        l.sun_disc = lighting
-            .zip(sky)
-            .and_then(|(lighting, sky)| self.sun_disc(dom, lighting, sky));
+        l.sun_disc = lighting.and_then(|lighting| self.sun_disc(dom, lighting, sky));
         let Faces::Ready(hashes, averages, lobes) = faces else {
             return;
         };
@@ -171,14 +184,20 @@ impl SceneCache {
         &mut self,
         dom: &Dom,
         lighting: InstanceId,
-        sky: InstanceId,
+        sky: Option<InstanceId>,
     ) -> Option<(ImageHash, f32)> {
-        let size = dom.float_property(sky, "SunAngularSize").unwrap_or(21.0);
-        let shown = dom.bool_property(sky, "CelestialBodiesShown") != Some(false);
+        let size = sky
+            .and_then(|sky| dom.float_property(sky, "SunAngularSize"))
+            .unwrap_or(21.0);
+        let shown =
+            sky.and_then(|sky| dom.bool_property(sky, "CelestialBodiesShown")) != Some(false);
         if !shown || size.is_nan() || size <= 0.0 || dom.sun_direction(lighting).y <= 0.0 {
             return None;
         }
-        let url = content_url(dom, sky, &["SunTextureContent", "SunTextureId"]);
+        let url = sky.map_or_else(
+            || DEFAULT_SUN.to_owned(),
+            |sky| content_url(dom, sky, &["SunTextureContent", "SunTextureId"]),
+        );
         let r = ContentRef::parse(&url)?;
         match self.files.state(&r, Want::Image, 0.0) {
             FileState::Loaded(hash) => {

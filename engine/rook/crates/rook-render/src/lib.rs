@@ -20,7 +20,7 @@ mod window_surface;
 pub use blueprint::BlueprintLook;
 pub use frame::{GuiChanges, SceneChange, ToRender};
 pub use scene::{
-    AdornShape, Anchor, Beam, Bloom, Camera, ColorCorrection, Curve, DepthOfField, Detile,
+    AdornShape, Air, Anchor, Beam, Bloom, Camera, ColorCorrection, Curve, DepthOfField, Detile,
     DrawShape, EffectSlots, Emitter, EmitterLook, EmitterShape, Fidelity, Flipbook, FlipbookMode,
     FloorWire, GraphicsQuality, Grow, Highlight, ImageHash, ImagePlacement, InOut, Layer, Light,
     LightShape, Lighting, LocalLight, MapAlpha, MaterialMaps, MeshHash, Orientation, PartInstance,

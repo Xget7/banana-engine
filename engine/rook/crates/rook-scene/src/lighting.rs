@@ -7,7 +7,7 @@ pub(super) use local::LightCache;
 pub(crate) use post::post_effects;
 
 use super::*;
-use sky::{air_extinction, sky_haze, sky_tint};
+use sky::{air, sky_haze, sky_tint};
 use sun::{fill_light, shift_tint, sun_and_moon};
 
 pub(super) fn lighting(dom: &Dom) -> Lighting {
@@ -57,7 +57,7 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
         l.shadow_softness = softness.clamp(0.0, 1.0);
     }
     l.sun_shadow_maps = sun_shadow_maps(dom, id);
-    l.air_extinction = air_extinction(dom, id);
+    l.air = air(dom, id);
     // Observed in Studio 0.742: a place saved without it reads 0, and at 0
     // nothing reflects the sky (docs/behavior/rendering/materials.md).
     l.environment_specular = dom

@@ -376,7 +376,7 @@ impl Renderer {
         let rgb = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
         let globals = Globals {
             sun_dir: rgb(sun.to_array(), sun_half_width),
-            sun_color: rgb(l.sun_color, 0.0),
+            sun_color: rgb(l.sun_color, if l.air.is_some() { SUN_IN_AIR } else { SUN }),
             fill_color: if l.sun_shadow_maps {
                 [0.0; 4]
             } else {
@@ -384,7 +384,7 @@ impl Renderer {
             },
             ambient: rgb(l.ambient, 0.0),
             outdoor_ambient: rgb(l.outdoor_ambient, 0.0),
-            fog_color: rgb(l.fog_color, l.air_extinction),
+            fog_color: rgb(l.fog_color, l.air.map_or(0.0, |air| air.extinction())),
             fog_range: [
                 l.fog_start,
                 l.fog_end,
@@ -1018,6 +1018,9 @@ impl Renderer {
         }
     }
 }
+
+const SUN: f32 = 0.395;
+const SUN_IN_AIR: f32 = 2.75;
 
 fn flat_irradiance(top: [f32; 3], horizon: [f32; 3], bottom: [f32; 3]) -> [[f32; 3]; 6] {
     let mix = |t: f32, h: f32, b: f32| {

@@ -68,11 +68,15 @@ The moon and the stars are not drawn yet.
 
 ## The sun disc
 
-Rook draws a Sky's `SunTextureId` while the sun is up, unless `CelestialBodiesShown` is false.
-Studio's `AdvSun` shader (`shaders_glsl3.pack`) adds the texel times a color, squared, over the sky, dimmed only by the atmosphere's haze.
-Rook adds the texel squared, times the texture's alpha, with a white color (Inference: the engine sets the color, and no Studio picture here shows the sun).
-The texture covers a square `SunAngularSize` degrees across, 11 in the lighting scene and 21 by default (Inference).
-A place without a Sky object draws no sun disc, though Studio does.
+Measured in Studio on 2026-12-24, camera towards the sun, `SunAngularSize` 11 and no Sky.
+
+- Studio adds `factor × texel × alpha` to the frame (which holds `sqrt(light / 4)`), texel as stored (Confirmed: the added value follows the texture's alpha across the whole soft edge).
+- The factor is 0.395 without an Atmosphere and 0.38 without a Sky, and about 2.75 with an Atmosphere, where the middle saturates to white and the disc looks wider (Inference: the engine sets the color; `AdvSun` in `shaders_glsl3.pack` only multiplies by it).
+- The texture covers a square `SunAngularSize` degrees across, seen from the camera (Confirmed by the profile at 11 and at the default 21).
+- A place with no Sky draws `rbxasset://sky/sun.jpg` at 21.
+
+Rook draws it so while the sun is up, unless `CelestialBodiesShown` is false, with 0.395 also without a Sky.
+An Atmosphere's `Density` and `Haze` don't change the factor in Rook (not measured).
 
 ## What it reaches
 

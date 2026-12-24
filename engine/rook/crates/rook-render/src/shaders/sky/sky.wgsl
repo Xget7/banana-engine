@@ -101,5 +101,5 @@ fn fs_sun(in: SkyOut) -> @location(0) vec4<f32> {
     if along <= 0.0 || any(at < vec2(0.0)) || any(at > vec2(1.0)) {
         discard;
     }
-    return vec4(frame(albedo_units(texel.rgb) * g.fog_range.z) * texel.a, 0.0);
+    return vec4(linear_to_srgb(texel.rgb) * texel.a * g.sun_color.w * sqrt(g.fog_range.z), 0.0);
 }
