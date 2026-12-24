@@ -26,7 +26,16 @@ pub(crate) const ENUMS: [(&str, &[(&str, u32)]); 4] = [
     ),
 ];
 
-pub(crate) const ENUM_ITEMS: [(&str, &str, u32); 1] = [("AnimationNodeType", "CompositeNode", 15)];
+pub(crate) const ENUM_ITEMS: [(&str, &str, u32); 8] = [
+    ("AnimationNodeType", "CompositeNode", 15),
+    ("ImageCombineType", "Darken", 8),
+    ("ImageCombineType", "Lighten", 9),
+    ("ImageCombineType", "Screen", 10),
+    ("ImageCombineType", "Overlay", 11),
+    ("ImageCombineType", "SoftLight", 12),
+    ("ImageCombineType", "HardLight", 13),
+    ("ImageCombineType", "Difference", 14),
+];
 
 pub(crate) const CLASSES: [(&str, ClassFlags); 5] = [
     ("AudioStreamReader", STREAM),
