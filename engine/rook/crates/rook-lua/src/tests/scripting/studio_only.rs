@@ -584,3 +584,33 @@ fn tag_added_and_removed_fire_for_the_first_and_last_instance_in_the_data_model(
         &["added T", "removed T", "added T"],
     );
 }
+
+#[test]
+fn item_changed_names_each_property_that_changes_in_the_game() {
+    expect(
+        r#"
+        local part = Instance.new("Part")
+        part.Parent = workspace
+        local loose = Instance.new("Folder")
+        local got = {}
+        game.ItemChanged:Connect(function(item, property)
+            if item == part or item == loose then
+                table.insert(got, property)
+            end
+        end)
+        local function step(change)
+            table.clear(got)
+            change()
+            table.sort(got)
+            print(#got, table.concat(got, " "))
+        end
+        step(function() part.Name = "A" end)
+        step(function() part.Name = "A" end)
+        step(function() part.Size = Vector3.new(2, 2, 2) end)
+        step(function() part:SetAttribute("A", 1) end)
+        step(function() loose.Name = "B" end)
+        "#,
+        1,
+        &["1 Name", "0 ", "3 AssemblyMass Mass Size", "0 ", "0 "],
+    );
+}

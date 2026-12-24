@@ -319,6 +319,10 @@ fn firing_args(lua: &Lua, firing: &Firing) -> Option<Vec<LuaValue>> {
         FireArgs::Attribute(name) | FireArgs::Tag(name) => {
             vec![LuaValue::String(lua.create_string(name).ok()?)]
         }
+        FireArgs::Item(item, name) => vec![
+            inst(*item)?,
+            LuaValue::String(lua.create_string(name).ok()?),
+        ],
         FireArgs::Health(pid) => {
             // `Health` reads the stored `Health_XML`.
             if with_world(lua, |w| w.dom.database().property(*pid).name) != "Health_XML" {

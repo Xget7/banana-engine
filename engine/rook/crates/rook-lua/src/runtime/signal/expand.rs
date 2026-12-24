@@ -19,6 +19,7 @@ pub(crate) enum FireArgs {
     /// `Changed(property)`. ValueBase objects pass the new value instead;
     /// the Lua layer handles that.
     Property(PropertyId),
+    Item(InstanceId, &'static str),
     Tag(String),
     Attribute(String),
     /// `Humanoid.HealthChanged(health)`, for a change of this property,
@@ -91,6 +92,45 @@ fn team_changed<H: Clone>(change: &Change, dom: &Dom, steps: &mut Steps<'_, H>) 
             steps.fire(team, SignalKind::Event(event), FireArgs::Instance(player));
         }
     }
+}
+
+fn item_changed<H: Clone>(change: &Change, signals: &Signals<H>, dom: &Dom, out: &mut Vec<Firing>) {
+    let Change::Property { id, property } = *change else {
+        return;
+    };
+    let key = SignalKey::event(dom.root(), "ItemChanged");
+    if !signals.has_connections(&key) || !dom.is_ancestor_of(dom.root(), id) {
+        return;
+    }
+    let stored = dom.database().property(property).name;
+    let names: &[&'static str] = match stored {
+        "Color" if dom.is_a(id, "BasePart") => &["BrickColor", "Color"],
+        "Size" if dom.is_a(id, "BasePart") => &["AssemblyMass", "Mass", "Size"],
+        "CFrame" if dom.is_a(id, "BasePart") => &[
+            "AssemblyCenterOfMass",
+            "CFrame",
+            "Orientation",
+            "Position",
+            "Rotation",
+        ],
+        _ => {
+            let name = crate::api::properties::view_name(dom, id, stored);
+            let hidden = name == stored
+                && dom.database().property(property).scriptability
+                    == rook_reflection::Scriptability::None;
+            if !hidden {
+                out.push(Firing {
+                    key,
+                    args: FireArgs::Item(id, name),
+                });
+            }
+            return;
+        }
+    };
+    out.extend(names.iter().map(|&name| Firing {
+        key: key.clone(),
+        args: FireArgs::Item(id, name),
+    }));
 }
 
 fn lighting_changed<H: Clone>(
@@ -192,6 +232,7 @@ pub(crate) fn expand<H: Clone>(
 ) -> Vec<Step> {
     let mut lighting = Vec::new();
     lighting_changed(change, signals, dom, &mut lighting);
+    item_changed(change, signals, dom, &mut lighting);
     let mut steps = Steps {
         signals,
         collections,
