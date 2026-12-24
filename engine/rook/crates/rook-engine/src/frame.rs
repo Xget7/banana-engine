@@ -370,10 +370,16 @@ impl DataModel {
         // Both parts fire, the lower id first (observed: the part made
         // first fired first in Studio; the real order is unknown).
         for t in touches {
-            let event = if t.began { "Touched" } else { "TouchEnded" };
+            let events = if t.began {
+                ["Touched", "LocalSimulationTouched"]
+            } else {
+                ["TouchEnded", "StoppedTouching"]
+            };
             for (part, other) in [(t.part, t.other), (t.other, t.part)] {
-                if let Ok(other) = self.runtime.push_instance(other) {
-                    self.runtime.fire_event(part, event, other);
+                for event in events {
+                    if let Ok(other) = self.runtime.push_instance(other) {
+                        self.runtime.fire_event(part, event, other);
+                    }
                 }
                 let is_spawn = self.runtime.world().dom.is_a(part, "SpawnLocation");
                 if server && t.began && is_spawn {
