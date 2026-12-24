@@ -247,6 +247,10 @@ fn zoom_to_extents(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
     Outcome::ret(lua, ())
 }
 
+fn current_camera(w: &World) -> Option<InstanceId> {
+    (w.dom.find_service("Workspace")).and_then(|ws| w.dom.ref_property(ws, "CurrentCamera"))
+}
+
 /// Each client frame, before drawing: interpolating cameras move, firing
 /// `InterpolationFinished` when they arrive, and the current camera's
 /// Focus, when Scriptable, goes 20 studs in front of it (Observed: even
@@ -255,6 +259,9 @@ pub(crate) fn step(lua: &Lua) {
     let Ok(finished) = mutate(lua, |w| {
         let now = w.scheduler.now();
         let mut finished = Vec::new();
+        let current = current_camera(w);
+        w.interpolations
+            .retain(|&camera, _| Some(camera) == current);
         let cameras: Vec<InstanceId> = w.interpolations.keys().copied().collect();
         for camera in cameras {
             let moving = advance(w, camera, now)?;

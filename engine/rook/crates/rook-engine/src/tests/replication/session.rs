@@ -854,3 +854,54 @@ fn remote_values_refusals_and_queued_events_read_as_in_studio() {
         ]
     );
 }
+
+#[test]
+fn a_dropped_part_reports_both_touch_pairs_and_only_the_current_camera_glides() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_local_script(
+        &server,
+        "Client",
+        r#"
+        local floor = Instance.new("Part")
+        floor.Name, floor.Size, floor.Position, floor.Anchored = "Floor", Vector3.new(8, 1, 8), Vector3.new(0, 50, 0), true
+        floor.Parent = workspace
+        local seen = {}
+        for _, event in { "Touched", "LocalSimulationTouched", "TouchEnded", "StoppedTouching" } do
+            floor[event]:Connect(function() seen[event] = true end)
+        end
+        local block = Instance.new("Part")
+        block.Position = Vector3.new(0, 52, 0)
+        block.Parent = workspace
+        task.wait(0.5)
+        block:Destroy()
+        floor.Position = Vector3.new(0, 80, 0)
+        local ball = Instance.new("Part")
+        ball.Position = Vector3.new(0, 82, 0)
+        ball.Parent = workspace
+        task.wait(0.5)
+        ball.CFrame = CFrame.new(100, 80, 0)
+        task.wait(0.2)
+        print(seen.Touched, seen.LocalSimulationTouched, seen.TouchEnded, seen.StoppedTouching)
+
+        local own = Instance.new("Camera")
+        own.Parent = workspace
+        for _, camera in { workspace.CurrentCamera, own } do
+            camera.CameraType = Enum.CameraType.Scriptable
+            camera.CFrame = CFrame.new(0, 0, 0)
+            local finished = false
+            camera.InterpolationFinished:Connect(function() finished = true end)
+            camera:Interpolate(CFrame.new(0, 0, 5), CFrame.new(0, 0, -20), 0.1)
+            task.wait(0.3)
+            print(finished, camera.CFrame.Position.Z)
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(3.0);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        ["true true true true", "true 5", "false 0"]
+    );
+}
