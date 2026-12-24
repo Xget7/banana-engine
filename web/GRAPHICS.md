@@ -561,3 +561,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Freeing a client copy scanned every reference in the place; references are now kept by holder and by target, and audio Wires are found by class.
   Clearview over 240 steps, two alternating runs each: 24.3 and 26.6 fps with a worst frame of 159 ms, against 8.0 fps and 3.7 s for `06ff04d420025a28`.
   Porch picture identical; `check.mjs --tier correct` 23 of 23; 7 Studio sets, 0 worse.
+- Studio batch 10, 2026-12-24: simulation `ad43ca22472aa441` installed, built from the engine tree of 6a0a5642.
+  The renderer stays `e3925cdd132fd895`, and the previous files are in `graphics-before-batch10`.
+  A sliding part no longer catches on the seam between two level floors, and animation tracks, services, characters and platform calls answer as Studio does in more cases.
+  A change a script makes in `CharacterAdded` is announced once.
+  No ticket got worse over 114 saved Studio sets, the porch picture is identical and `check.mjs --tier correct` passes 23 of 23.
