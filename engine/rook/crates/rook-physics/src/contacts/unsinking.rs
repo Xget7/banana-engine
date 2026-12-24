@@ -1,4 +1,6 @@
-use rapier3d::prelude::{Collider, ContactPair, RigidBody, RigidBodyHandle, SolverFlags, Vector};
+use rapier3d::prelude::{
+    Collider, ColliderHandle, ContactPair, RigidBody, RigidBodyHandle, SolverFlags, Vector,
+};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::Physics;
@@ -8,8 +10,12 @@ const SWEEPS: usize = 512;
 const SETTLED: f32 = 1e-5;
 const ALONG: f32 = 0.1;
 const BY_MASS: f32 = -0.3;
+const KEPT: f32 = 0.01;
+
+pub(crate) type Eased = FxHashMap<ColliderHandle, Vec<(ColliderHandle, f32)>>;
 
 struct Overlap {
+    colliders: [ColliderHandle; 2],
     handles: [Option<RigidBodyHandle>; 2],
     weights: [f32; 2],
     normal: Vector,
@@ -17,6 +23,7 @@ struct Overlap {
 }
 
 struct Sunk {
+    colliders: [ColliderHandle; 2],
     sides: [Option<usize>; 2],
     weights: [f32; 2],
     normal: Vector,
@@ -88,8 +95,27 @@ impl Physics {
     }
 
     pub(crate) fn part_sunk_bodies(&mut self, placed: &FxHashMap<RigidBodyHandle, Vector>) {
+        let kicked = std::mem::take(&mut self.kicked);
+        if !kicked.is_empty() {
+            self.take_back(&kicked, &self.speeds_before());
+        }
         if placed.is_empty() {
             return;
+        }
+        for &body in placed.keys() {
+            for collider in self
+                .world
+                .bodies
+                .get(body)
+                .into_iter()
+                .flat_map(RigidBody::colliders)
+            {
+                for (other, _) in self.eased.remove(collider).unwrap_or_default() {
+                    if let Some(theirs) = self.eased.get_mut(&other) {
+                        theirs.retain(|(c, _)| c != collider);
+                    }
+                }
+            }
         }
         let walkers: FxHashSet<RigidBodyHandle> = self.humanoid_bodies().collect();
         let mut bodies = Vec::new();
@@ -100,6 +126,7 @@ impl Physics {
                 continue;
             };
             let Overlap {
+                colliders,
                 handles,
                 weights,
                 normal,
@@ -113,21 +140,20 @@ impl Physics {
                 }))
             });
             contacts.push(Sunk {
+                colliders,
                 sides,
                 weights,
                 normal,
                 dist,
             });
         }
-        if !contacts.iter().any(|c| c.dist < -SUNK) {
+        if !contacts.iter().any(|c| c.dist < -KEPT) {
             return;
         }
-        let mut before: FxHashMap<RigidBodyHandle, Vector> = self
-            .before_step
-            .iter()
-            .map(|&(body, linear, _)| (body, linear))
-            .collect();
-        before.extend(placed);
+        let mut before = self.speeds_before();
+        for (&handle, &linear) in placed {
+            before.entry(handle).or_default().0 = linear;
+        }
         for contact in &mut contacts {
             let slept =
                 (contact.sides).map(|s| s.is_some_and(|s| !before.contains_key(&bodies[s])));
@@ -138,24 +164,110 @@ impl Physics {
                 }
             }
         }
-        let moved = settle(&contacts, bodies.len());
+        let moved = if contacts.iter().any(|c| c.dist < -SUNK) {
+            settle(&contacts, bodies.len())
+        } else {
+            vec![Vector::ZERO; bodies.len()]
+        };
+        let eased = self.ease(&contacts, &moved);
+        let pushed: Vec<(RigidBodyHandle, Vector)> = contacts
+            .iter()
+            .zip(eased)
+            .filter(|(c, eased)| *eased || c.dist < -SUNK)
+            .flat_map(|(c, _)| c.directions())
+            .map(|(body, out, _)| (bodies[body], out))
+            .collect();
+        if pushed.is_empty() {
+            return;
+        }
+        for (handle, moved) in bodies.into_iter().zip(moved) {
+            let rb = &mut self.world.bodies[handle];
+            rb.set_translation(rb.translation() + moved, false);
+        }
+        self.take_back(&pushed, &before);
+        self.kicked = pushed;
+    }
+
+    fn speeds_before(&self) -> FxHashMap<RigidBodyHandle, (Vector, Vector)> {
+        self.before_step
+            .iter()
+            .map(|&(body, linear, angular)| (body, (linear, angular)))
+            .collect()
+    }
+
+    fn take_back(
+        &mut self,
+        pushed: &[(RigidBodyHandle, Vector)],
+        before: &FxHashMap<RigidBodyHandle, (Vector, Vector)>,
+    ) {
         let fastest = self.world.integration_parameters.max_corrective_velocity();
-        let mut up = vec![Vector::ZERO; bodies.len()];
-        let mut down = vec![Vector::ZERO; bodies.len()];
-        for contact in contacts.iter().filter(|c| c.dist < -SUNK) {
-            for (body, out, _) in contact.directions() {
-                let handle = bodies[body];
-                let was = before.get(&handle).copied().unwrap_or(Vector::ZERO);
-                let gained = (self.world.bodies[handle].linvel() - was).dot(out);
-                let added = out * gained.clamp(0.0, fastest);
-                up[body] = up[body].max(added);
-                down[body] = down[body].min(added);
+        let mut added: FxHashMap<RigidBodyHandle, [Vector; 2]> = FxHashMap::default();
+        for &(handle, out) in pushed {
+            let Some(rb) = self.world.bodies.get(handle) else {
+                continue;
+            };
+            let (was, _) = before.get(&handle).copied().unwrap_or_default();
+            let along = out * (rb.linvel() - was).dot(out).clamp(0.0, fastest);
+            let [up, down] = added.entry(handle).or_default();
+            *up = up.max(along);
+            *down = down.min(along);
+        }
+        for (handle, [up, down]) in added {
+            let rb = &mut self.world.bodies[handle];
+            rb.set_linvel(rb.linvel() - up - down, false);
+            rb.set_angvel(before.get(&handle).map_or(Vector::ZERO, |b| b.1), false);
+        }
+    }
+
+    fn ease(&mut self, contacts: &[Sunk], moved: &[Vector]) -> Vec<bool> {
+        let mut eased = vec![false; contacts.len()];
+        for (i, contact) in contacts.iter().enumerate() {
+            let left = (contact.excess(moved) + SUNK).min(SUNK);
+            if left <= KEPT {
+                continue;
+            }
+            eased[i] = true;
+            let [a, b] = contact.colliders;
+            for (own, other) in [(a, b), (b, a)] {
+                let pairs = self.eased.entry(own).or_default();
+                match pairs.iter_mut().find(|(c, _)| *c == other) {
+                    Some((_, depth)) => *depth = depth.max(left),
+                    None => pairs.push((other, left)),
+                }
+                self.set_hooks(own);
             }
         }
-        for (i, handle) in bodies.into_iter().enumerate() {
-            let rb = &mut self.world.bodies[handle];
-            rb.set_translation(rb.translation() + moved[i], false);
-            rb.set_linvel(rb.linvel() - up[i] - down[i], false);
+        eased
+    }
+
+    pub(crate) fn release_parted(&mut self) {
+        if self.eased.is_empty() {
+            return;
+        }
+        let narrow = &self.world.narrow_phase;
+        let mut freed = Vec::new();
+        self.eased.retain(|&own, pairs| {
+            pairs.retain(|&(other, _)| {
+                narrow.contact_pair(own, other).is_some_and(|pair| {
+                    let mut points = pair.manifolds().iter().flat_map(|m| &m.points);
+                    points.any(|p| p.dist < 0.0)
+                })
+            });
+            if pairs.is_empty() {
+                freed.push(own);
+            }
+            !pairs.is_empty()
+        });
+        for collider in freed {
+            let parent = self
+                .world
+                .colliders
+                .get(collider)
+                .and_then(Collider::parent);
+            if let Some(body) = parent.filter(|&b| self.world.bodies[b].is_dynamic()) {
+                self.landed.push(body);
+                self.set_hooks(collider);
+            }
         }
     }
 
@@ -235,6 +347,7 @@ impl Physics {
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .filter(|(_, normal)| normal.dot(outward) >= 0.0)?;
         Some(Overlap {
+            colliders: [pair.collider1, pair.collider2],
             handles,
             weights,
             normal,

@@ -30,6 +30,7 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
 
 - Anything deeper than 0.05 studs is gone after the first frame, leaving 0.05 and no velocity.
   This held for depths of 0.06 to 16 studs, parts of 0.2 to 32 studs, densities of 0.01 to 100, balls, a part resting on top under gravity, and two free parts.
+  Under gravity a part made or moved 0.05 or more into a floor still reads 0.050 deep after 300 frames, and one 0.001 to 0.04 deep stays where it was put, 0.002 lower.
 - Depths of 0.02 and 0.04 stay as they are.
 - A part whose `CFrame` a script sets into another, once or every frame, or a welded model `PivotTo` puts there, is separated the same way, and its velocity stays zero (server-owned 2-stud cubes and two-cube models, 0.2 to 1 stud deep).
 - Two free parts split the move by their masses to the power -0.3: unanchored, the lighter takes 50% against an equal one, 55.2% against one twice as heavy, 66.6% against 10 times and 79.9% against 100 times.
@@ -46,8 +47,10 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   Approximation: it stops after 512 rounds, so a stack of 20 or more parts made inside one another keeps some overlap.
   A part asleep before the step stays where it is if the other one can move.
   Approximation: Rapier's push within that step still moves it up to 0.02 studs first.
-  Later steps leave contacts to Rapier, so a stack that sags under its load is not pushed apart.
-  Rapier then goes on easing the rest out, so they end about 0.045 to 0.05 deep, not 0.0508, and can keep up to 0.75 studs/s where nothing pulls them back.
+  Each pair it leaves more than 0.01 studs deep keeps that depth until it comes apart: the contact hook tells Rapier the two faces meet there, so Rapier's push doesn't take them further out.
+  The speed and spin the first two steps added are taken back, the second for the impulse Rapier carries over.
+  Approximation: a pair left that way stays that deep under any later load or slide, which wasn't measured past a hop.
+  A stack that sags under its load is not pushed apart.
 - Approximation: assemblies held by a joint or constraint, characters, terrain and shapes made of several pieces (meshes, unions) keep Rapier's slow push; none of them was measured.
   A ball whose center sits exactly on a face is left where it is, where Studio pushes it out.
 

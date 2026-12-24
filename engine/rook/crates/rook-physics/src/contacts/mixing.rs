@@ -100,6 +100,7 @@ pub(crate) struct Mixer<'a> {
     /// [`crate::Physics::flying`]: the bodies only gravity moved.
     pub(crate) flying: &'a FxHashSet<RigidBodyHandle>,
     pub(crate) passing: &'a Passing,
+    pub(crate) eased: &'a Eased,
     pub(crate) parts: &'a FxHashMap<ColliderHandle, InstanceId>,
 }
 
@@ -126,15 +127,21 @@ impl PhysicsHooks for Mixer<'_> {
         let [f2, fw2, e2, ew2] = unpack(context.colliders[context.collider2].user_data);
         let belt = surface_velocity(context, context.rigid_body1)
             - surface_velocity(context, context.rigid_body2);
+        let allowed = self
+            .eased
+            .get(&context.collider1)
+            .and_then(|pairs| pairs.iter().find(|(c, _)| *c == context.collider2))
+            .map_or(0.0, |&(_, depth)| depth)
+            .max(if falling { SKIN } else { 0.0 });
         if let Some(m) = context.rigid_mut() {
             *m.friction = mix(f1, fw1, f2, fw2);
             *m.restitution = mix(e1, ew1, e2, ew2);
             if *m.restitution > 0.0 {
                 land_as_one(m.solver_contacts);
             }
-            if falling {
+            if allowed > 0.0 {
                 for c in m.solver_contacts.iter_mut() {
-                    c.dist += SKIN;
+                    c.dist += allowed;
                 }
             }
             if belt != Vector::ZERO {

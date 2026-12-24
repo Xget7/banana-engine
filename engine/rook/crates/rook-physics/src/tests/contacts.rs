@@ -846,7 +846,36 @@ fn a_deep_overlap_ends_within_a_frame_and_a_shallow_one_stays() {
             depth <= left || (taken - share).abs() < 0.03,
             "{edge} {depth} {other:?} {rested}: {taken}"
         );
+        super::run(&mut physics, &mut dom, 1.0);
+        let later = edge - (position(&dom, free).x - position(&dom, held).x);
+        let speed = super::movers::velocity(&dom, free).length();
+        assert!(
+            (later - now).abs() < 0.002,
+            "{edge} {depth}: {now} to {later}"
+        );
+        assert!(speed < 0.01, "{edge} {depth}: {speed}");
     }
+}
+
+#[test]
+fn a_parted_pair_that_comes_apart_meets_again_at_its_faces() {
+    let mut dom = Dom::new();
+    super::aligners::weightless(&mut dom);
+    let size = Vec3::splat(2.0);
+    let at = Vec3::new(0.0, 50.0, 0.0);
+    let held = part(&mut dom, at, size, true);
+    let free = part(&mut dom, at + Vec3::X, size, false);
+    let wall = part(&mut dom, at + Vec3::X * 5.0, size, true);
+    custom(&mut dom, held, 1.0, 0.0, 0.0, 1.0, 100.0);
+    for one in [free, wall] {
+        custom(&mut dom, one, 1.0, 0.0, 1.0, 1.0, 1.0);
+    }
+    let away = Value::Vector3(rook_types::Vector3(Vec3::X * 4.0));
+    set(&mut dom, free, "AssemblyLinearVelocity", away);
+    let mut physics = Physics::new();
+    super::run(&mut physics, &mut dom, 1.0);
+    let depth = 2.0 - (position(&dom, free).x - position(&dom, held).x);
+    assert!(depth < 0.02, "{depth}");
 }
 
 #[test]

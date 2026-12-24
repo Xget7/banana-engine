@@ -233,6 +233,8 @@ pub struct Physics {
     /// reusing once it's off are ones it made without the falling body's
     /// changes.
     landed: Vec<RigidBodyHandle>,
+    eased: contacts::Eased,
+    kicked: Vec<(RigidBodyHandle, rapier3d::math::Vector)>,
     /// Which part each collider belongs to.
     pub(crate) colliders: FxHashMap<ColliderHandle, InstanceId>,
     groups: CollisionGroups,
@@ -359,6 +361,8 @@ impl Physics {
             quarantined: Vec::new(),
             flying: FxHashSet::default(),
             landed: Vec::new(),
+            eased: contacts::Eased::default(),
+            kicked: Vec::new(),
             colliders: FxHashMap::default(),
             groups: CollisionGroups::default(),
             touches_use_groups: false,
