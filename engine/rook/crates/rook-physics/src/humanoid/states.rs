@@ -11,6 +11,10 @@ const HELD: f32 = 1.0 / 60.0 - 1e-3;
 
 pub(super) const SPAWN_GRACE: f32 = 0.03;
 
+pub(super) fn legless(d: &Drive) -> bool {
+    d.standing_height <= d.root_size.y / 2.0
+}
+
 /// How far above standing height a falling root lands: 0.4 per stud of
 /// legs (standing height less half the root), 0.13 per stud of the root's
 /// height, and 0.05 (measured landing slowly with HipHeight 0.5 to 4 and
@@ -114,11 +118,12 @@ impl Controller {
 }
 
 impl Physics {
-    pub(super) fn transition(&mut self, c: &mut Controller, r: &Rooted, dt: f32) {
+    pub(super) fn transition(&mut self, c: &mut Controller, r: &Rooted, dt: f32, ends_frame: bool) {
         c.time += dt;
         let root = self.root_pose(r).position.y;
         let supported = c.floor.is_some_and(|f| {
-            !c.settling || root - (f.y + c.drive.standing_height) <= landing(&c.drive)
+            let held = c.settling || legless(&c.drive);
+            !held || root - (f.y + c.drive.standing_height) <= landing(&c.drive)
         });
         if supported {
             c.unsupported = 0.0;
@@ -136,7 +141,7 @@ impl Physics {
             c.clear_sit = false;
             return;
         }
-        if let Some(next) = self.next_state(c, r) {
+        if let Some(next) = self.next_state(c, r, ends_frame) {
             self.enter(c, r, next);
         }
         // Jump and Sit come once a frame and are cleared after it; the
@@ -150,7 +155,7 @@ impl Physics {
     }
 
     /// Where the state machine goes from here, if anywhere.
-    fn next_state(&self, c: &mut Controller, r: &Rooted) -> Option<State> {
+    fn next_state(&self, c: &mut Controller, r: &Rooted, ends_frame: bool) -> Option<State> {
         let d = &c.drive;
         let state = c.state;
         if state == State::Dead || state == State::Physics || state == State::None {
@@ -196,7 +201,8 @@ impl Physics {
         let landed = || {
             let root = self.root_pose(r).position.y;
             let v = self.world.bodies[r.body].linvel();
-            (d.r6 || d.standing_height > d.root_size.y / 2.0)
+            (d.r6 || !legless(d))
+                && (ends_frame || !legless(d))
                 && c.floor.is_some_and(|f| {
                     root - (f.y + d.standing_height) <= landing(d) && v.y - f.velocity.y <= 0.0
                 })

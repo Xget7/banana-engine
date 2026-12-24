@@ -57,6 +57,11 @@ R6 steps were measured on a body from
   that.
   Inference: R6's legs count as HipHeight (2 studs, so 1.11 too),
   and its root as the root.
+- A root with no legs under it (HipHeight 0, no leg parts) has no spring
+  or damping: it bounces off the floor by its elasticity, and counts as
+  landed only on a frame's last step, so a fast impact can bounce without
+  Landed (measured: falls of 4 and 15 studs landed twice; the 60-stud
+  one still differs in Rook by one bounce).
 - A floor that moves carries the character at once, whether it's a moving
   part or an anchored part with a velocity (a conveyor).
 
@@ -237,7 +242,10 @@ R6 steps were measured on a body from
   RunningNoPhysics and StrafingNoPhysics act as Running.
 - Events: `StateChanged(old, new)`; `Jumping`, `FreeFalling`,
   `FallingDown`, `GettingUp`, `Ragdoll`, `PlatformStanding` and `Seated`
-  fire true on entering their state and false on leaving it; `Running`,
+  fire true on entering their state and false on leaving it;
+  `FreeFalling` also covers Landed, fires false and then true on going
+  from Freefall to Landed, and fires ahead of `StateChanged` (measured;
+  the others' order is not measured); `Running`,
   `Climbing` and `Swimming` fire their speed on entering and whenever it
   changes by more than 0.1 (Inference from creator-docs' event list; the
   threshold is Rook's). `StateEnabledChanged` fires when

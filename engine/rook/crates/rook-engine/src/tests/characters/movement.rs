@@ -547,6 +547,44 @@ fn a_body_stands_on_the_legs_it_has_and_on_none() {
     }
 }
 
+#[test]
+fn a_legless_body_bounces_where_it_lands() {
+    let setup = r#"for i, rise in { 4, 15 } do
+            local model = Instance.new("Model")
+            local root = Instance.new("Part")
+            root.Name, root.Size = "HumanoidRootPart", Vector3.new(2, 2, 1)
+            root.Position = Vector3.new(20 * i, 1, 0)
+            root.Parent = model
+            local h = Instance.new("Humanoid")
+            h.RigType, h.HipHeight, h.RequiresNeck = Enum.HumanoidRigType.R6, 0, false
+            h.Parent = model
+            model.Parent = workspace
+            root:SetNetworkOwner(nil)
+            task.delay(1, function()
+                local states = {}
+                h.StateChanged:Connect(function(_, n) table.insert(states, n.Name) end)
+                root.CFrame += Vector3.new(0, rise, 0)
+                task.wait(2)
+                print(("rise %d %s"):format(rise, table.concat(states, ",")))
+            end)
+        end"#;
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        &format!("{FLOOR}\n{setup}"),
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.run_for(4.0);
+    let out = lines(session.server());
+    for rise in [4, 15] {
+        let line = format!("rise {rise} Freefall,Landed,Running,Freefall,Landed,Running");
+        assert!(out.contains(&line), "{line}: {out:?}");
+    }
+}
+
 /// Before a character spawns, a client with a camera script is drawn from
 /// its camera, Fixed where the client made it (measured in Studio:
 /// 12.5 studs back from a Focus at (0, 0, -5), 45° down), not from the

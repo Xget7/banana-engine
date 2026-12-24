@@ -127,7 +127,7 @@ impl Physics {
             self.keep_accelerating_awake(h);
             self.notice_flight(h);
             self.release_parted();
-            self.update_humanoids(h);
+            self.update_humanoids(h, last);
             if let (Some(before), Some(t)) = (before, clock) {
                 self.count_stages(before + t.elapsed());
             }

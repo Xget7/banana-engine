@@ -101,13 +101,18 @@ impl Physics {
                             let hv = want + (horizontal(v) - want) * keep;
                             v = glam::Vec3::new(hv.x, v.y, hv.z);
                         }
-                        let rel = v.y - floor.velocity.y;
-                        let rel = if e > 0.0 {
-                            descend(rel, fall.y, e, c.drive.standing_height, h)
+                        let rises = c.rising || c.state == State::GettingUp;
+                        if states::legless(&c.drive) && !rises {
+                            v += fall;
                         } else {
-                            rel + (-DAMPING * rel - STIFFNESS * e) * h
-                        };
-                        v.y = floor.velocity.y + rel;
+                            let rel = v.y - floor.velocity.y;
+                            let rel = if e > 0.0 {
+                                descend(rel, fall.y, e, c.drive.standing_height, h)
+                            } else {
+                                rel + (-DAMPING * rel - STIFFNESS * e) * h
+                            };
+                            v.y = floor.velocity.y + rel;
+                        }
                     }
                     None => v = air(v, walk, h) + fall,
                 }

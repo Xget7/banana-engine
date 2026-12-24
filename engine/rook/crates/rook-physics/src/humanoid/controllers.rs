@@ -144,7 +144,7 @@ impl Physics {
     /// states, as Roblox's controller runs with its 240 Hz physics. Once a
     /// frame, the steps between steered by a floor up to a frame old, so
     /// over uneven ground the legs bobbed more the slower the frames.
-    pub(crate) fn update_humanoids(&mut self, dt: f32) {
+    pub(crate) fn update_humanoids(&mut self, dt: f32, ends_frame: bool) {
         if self.controllers.is_empty() {
             return;
         }
@@ -155,7 +155,7 @@ impl Physics {
             } else if let Some(r) = self.rooted(c.drive.root) {
                 self.sense(c, &r);
                 let before = c.state;
-                self.transition(c, &r, dt);
+                self.transition(c, &r, dt, ends_frame);
                 if c.state.upright() != before.upright() {
                     self.hold(r.body, Some(c.state));
                 }
