@@ -182,6 +182,17 @@ fn a_root_resting_on_the_floor_rises_to_its_hip_height() {
 }
 
 #[test]
+fn a_humanoid_without_legs_never_lands() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let drive = cube_rig(&mut dom, &mut physics, 0.0, 3.5);
+    for _ in 0..60 {
+        frames(&mut dom, &mut physics, &drive, 1);
+        assert_ne!(physics.humanoid_state(drive.humanoid), Some(State::Landed));
+    }
+}
+
+#[test]
 fn a_new_humanoid_falling_toward_a_floor_is_not_held_up_by_it_early() {
     let mut dom = Dom::new();
     floor(&mut dom);
