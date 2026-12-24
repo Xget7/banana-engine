@@ -342,7 +342,14 @@ mod tests {
         assert!(hash.at(Vec3::new(55.0, 0.0, 0.0)).contains(&1));
         assert!(hash.at(Vec3::new(-501.0, 30.0, 20.0)).contains(&2));
         let long = LightHash::build(&[point(Vec3::ZERO, 120.0)]);
-        assert!(long.at(Vec3::new(118.0, 0.0, 0.0)).contains(&0));
+        for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+            for to in [axis, -axis] {
+                for across in -4..=4 {
+                    let at = to * 118.0 + Vec3::new(to.y, to.z, to.x) * (across as f32 * MIN_CELL * 0.5);
+                    assert!(long.at(at).contains(&0), "{at}");
+                }
+            }
+        }
         // A light is listed once per bucket.
         for [start, count] in &hash.buckets {
             let list = &hash.entries[*start as usize..(start + count) as usize];
