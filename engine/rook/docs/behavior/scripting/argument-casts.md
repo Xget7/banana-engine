@@ -10,7 +10,8 @@ Datatype constructors and methods have their own texts, in [datatype errors](dat
 
 - A missing or nil argument is `Argument 1 missing or nil`.
 - Any other value of the wrong kind is `Unable to cast <kind> to <type>`.
-- An Instance parameter given something else is `Unable to cast value to Object`.
+- An Instance parameter given something else is `Unable to cast value to Object`; a userdata from `newproxy` is the null object there.
+- The members listed in `MEMBERS_NAMING_THE_CLASS` answer the null object, or an Instance of another class, with `Argument 1 is invalid: expected 'Player' instance type`, naming their declared class, before any side check.
 - An Instance list given something that is not a table is `Expected table argument, got <Luau type>`: `vector` for a Vector3 and `userdata` for a CFrame, a Color3, an Instance or an EnumItem.
 - A `buffer` parameter given anything else is `Argument 1 missing or nil`.
 - `<type>` is the name in the API dump, but `CFrame` is `CoordinateFrame`.
@@ -23,7 +24,7 @@ Datatype constructors and methods have their own texts, in [datatype errors](dat
 | `{}` or a table with a value at 1 | `Array` |
 | any other table | `Dictionary` |
 | function | `Function` |
-| thread | `null` |
+| thread, or a userdata from `newproxy` | `null` |
 | buffer | `buffer` |
 | CFrame | `CoordinateFrame` |
 | EnumItem | the name of its enum, such as `Material` |

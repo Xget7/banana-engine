@@ -211,6 +211,7 @@ fn casts_name_each_kind_of_value_as_studio_does() {
             { "buffer", buffer.create(1) }, { "vector", Vector3.new(1, 2, 3) },
             { "cframe", CFrame.new(1, 2, 3) }, { "color", Color3.new(1, 0, 0) },
             { "instance", Instance.new("Folder") }, { "enum", Enum.Material.Wood },
+            { "proxy", newproxy() },
         }
         for _, kind in kinds do
             print(kind[1], select(2, pcall(workspace.Raycast, workspace, Vector3.zero, Vector3.zero, kind[2])))
@@ -233,6 +234,7 @@ fn casts_name_each_kind_of_value_as_studio_does() {
             "color Unable to cast Color3 to RaycastParams",
             "instance Unable to cast Instance to RaycastParams",
             "enum Unable to cast Material to RaycastParams",
+            "proxy Unable to cast null to RaycastParams",
             "false Unable to cast Function to float",
             "false Unable to cast null to float",
             "false Unable to cast CoordinateFrame to float",
@@ -379,6 +381,31 @@ fn conversions_studio_accepts_run() {
         "#,
         0,
         &["true", "0", "nil", "true", "1, 1, 1"],
+    );
+}
+
+#[test]
+fn a_class_argument_reads_a_bare_userdata_as_null_and_some_members_name_the_class() {
+    expect(
+        r#"
+        local function try(object, method, ...)
+            print(method, select(2, pcall(object[method], object, ...)))
+        end
+        local folder = Instance.new("Folder")
+        try(workspace, "IsDescendantOf", newproxy())
+        try(Instance.new("Humanoid"), "ApplyDescription", newproxy())
+        try(game:GetService("GamePassService"), "PlayerHasPass", folder, 0)
+        try(game:GetService("SocialService"), "PromptLinkSharing", newproxy())
+        try(game:GetService("GenerationService"), "GenerateMeshAsync", {}, folder, {})
+        "#,
+        0,
+        &[
+            "IsDescendantOf true",
+            "ApplyDescription Argument 1 is invalid: expected 'HumanoidDescription' instance type",
+            "PlayerHasPass Argument 1 is invalid: expected 'Player' instance type",
+            "PromptLinkSharing Argument 1 is invalid: expected 'Player' instance type",
+            "GenerateMeshAsync Argument 2 is invalid: expected 'Player' instance type",
+        ],
     );
 }
 

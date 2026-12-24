@@ -14,6 +14,27 @@ use crate::runtime::ctx::errors::unable_to_cast;
 use crate::runtime::ctx::{ApiResult, ScriptError};
 use crate::types::user::LUser;
 
+const MEMBERS_NAMING_THE_CLASS: [(&str, &str); 15] = [
+    ("AdService", "ShowRewardedVideoAdAsync"),
+    ("AnalyticsService", "GetPlayerSegmentsAsync"),
+    ("ConfigService", "GetConfigForPlayerAsync"),
+    ("GamePassService", "PlayerHasPass"),
+    ("GenerationService", "GenerateMeshAsync"),
+    ("Humanoid", "ApplyDescription"),
+    ("Humanoid", "ApplyDescriptionAsync"),
+    ("Humanoid", "ApplyDescriptionReset"),
+    ("Humanoid", "ApplyDescriptionResetAsync"),
+    ("MarketplaceService", "GetUserSubscriptionDetailsAsync"),
+    (
+        "MarketplaceService",
+        "GetUserSubscriptionPaymentHistoryAsync",
+    ),
+    ("MarketplaceService", "PlayerOwnsAsset"),
+    ("SocialService", "PromptLinkSharing"),
+    ("SocialService", "PromptLinkSharingAsync"),
+    ("TeleportService", "PromptExperienceDetailsAsync"),
+];
+
 pub(crate) struct Args {
     vals: Vec<LuaValue>,
     owner: Option<&'static str>,
@@ -51,6 +72,9 @@ pub(crate) fn type_name(v: &LuaValue) -> String {
 /// enum, anything else its type name. Measured for every kind in
 /// `docs/behavior/scripting/argument-casts.md`.
 pub(crate) fn cast_name(v: &LuaValue) -> String {
+    if is_bare_userdata(v) {
+        return "null".into();
+    }
     match v {
         LuaValue::Integer(_) | LuaValue::Number(_) => "double".into(),
         LuaValue::Boolean(_) => "bool".into(),
@@ -64,6 +88,10 @@ pub(crate) fn cast_name(v: &LuaValue) -> String {
         ),
         v => type_name(v),
     }
+}
+
+fn is_bare_userdata(v: &LuaValue) -> bool {
+    !matches!(v, LuaValue::Nil) && type_name(v) == "userdata"
 }
 
 fn reflected_name(name: &str) -> &str {
@@ -255,7 +283,7 @@ impl Args {
                 continue;
             }
             match (ty.kind, ty.name.as_str()) {
-                (TypeKind::Class, _) => drop(self.object(i)?),
+                (TypeKind::Class, class) => self.check_class(lua, i, class)?,
                 (TypeKind::Enum, name) => drop(self.enum_value(lua, i, name)?),
                 (_, "string" | "ContentId") => drop(self.string(i)?),
                 (_, "bool") => drop(self.required_bool(i)?),
@@ -271,6 +299,31 @@ impl Args {
             }
         }
         Ok(())
+    }
+
+    fn check_class(&self, lua: &Lua, i: usize, class: &str) -> ApiResult<()> {
+        let id = self.object(i)?;
+        match self.class_refusal(i) {
+            Some(refusal)
+                if !id.is_some_and(|id| {
+                    crate::runtime::ctx::with_world(lua, |w| w.dom.is_a(id, class))
+                }) =>
+            {
+                Err(refusal)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn class_refusal(&self, i: usize) -> Option<ScriptError> {
+        if !MEMBERS_NAMING_THE_CLASS.contains(&self.member()) || self.get(i).is_nil() {
+            return None;
+        }
+        let class = &self.declared(i)?.name;
+        Some(ScriptError(format!(
+            "Argument {} is invalid: expected '{class}' instance type",
+            self.offset + i + 1
+        )))
     }
 
     pub(crate) fn user_id(&self, i: usize) -> ApiResult<i64> {
@@ -471,6 +524,7 @@ impl Args {
         match self.get(i) {
             LuaValue::Nil => Ok(None),
             LuaValue::Thread(_) if self.owner.is_some() => Ok(None),
+            v if is_bare_userdata(v) => self.class_refusal(i).map_or(Ok(None), Err),
             LuaValue::UserData(ud) => instance_id(ud).map(Some).ok_or_else(cast_to_object),
             _ => Err(cast_to_object()),
         }
