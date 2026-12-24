@@ -62,7 +62,7 @@ fn localization_service_table_entries_and_country_region() {
         element.Parent = frame
         local direct = Instance.new("TextLabel")
         direct.Parent = screen
-        local service = "leaf:Leaf:Leaf!|child:Child:Child!|top:Top:Top!|side:Side:Side!"
+        local service = "leaf:Leaf:Leaf!|child:Child:Child!|top:Top:Top!|side:Side:Side!|"
         local with_root = "rootleaf:RootLeaf:RootLeaf!|rootmid:RootMid:RootMid!|rootbase:RootBase:RootBase!|" .. service
         local screen_only = "screenroot:ScreenRoot:ScreenRoot!|" .. service
         local n, text = order(ls:GetTableEntries())
@@ -103,12 +103,12 @@ fn localization_service_table_entries_and_country_region() {
     assert_eq!(
         out,
         [
-            "service 4 true leaf:Leaf:Leaf!|child:Child:Child!|top:Top:Top!|side:Side:Side!",
-            "nil 4 true",
-            "element 7 true",
-            "screen 5 true",
-            "fallback 5 true",
-            "service only 4 true",
+            "service 5 true leaf:Leaf:Leaf!|child:Child:Child!|top:Top:Top!|side:Side:Side!|",
+            "nil 5 true",
+            "element 8 true",
+            "screen 6 true",
+            "fallback 6 true",
+            "service only 5 true",
             "updated true true",
             "bad arg Unable to cast value to Object",
             "wrong class GetTableEntries is not a valid member of Frame \"ScreenGui.Frame\"",
@@ -117,7 +117,7 @@ fn localization_service_table_entries_and_country_region() {
             "country missing Argument 1 missing or nil",
             "country nil Argument 1 missing or nil",
             "country bad Unable to cast value to Object",
-            "country frame GetCountryRegionForPlayerAsync expects a Player",
+            "country frame Instance was not a player",
             "country wrong class GetCountryRegionForPlayerAsync is not a valid member of Frame \"ScreenGui.Frame\"",
             "country dotted Expected ':' not '.' calling member function GetCountryRegionForPlayerAsync",
         ]

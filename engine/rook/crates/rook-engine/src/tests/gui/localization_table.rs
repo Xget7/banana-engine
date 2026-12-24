@@ -109,9 +109,9 @@ fn localization_table_contents_replicate_but_service_tables_do_not() {
         assert_eq!(
             lines(session.client(id).unwrap()),
             [
-                "client before 1 shared:Shared:en-us=Shared!",
-                "client after 1 late::en-us=Late+shared:Shared:de-de=Geteilt,en-us=Shared!",
-                "client service 0",
+                "client before 2 shared:Shared:en-us=Shared!|",
+                "client after 2 late::en-us=Late+shared:Shared:de-de=Geteilt,en-us=Shared!|",
+                "client service 1",
             ]
         );
     }

@@ -71,6 +71,8 @@ fn localization_table_entry_methods() {
         attempt("missing", function() t:SetEntryValue() end)
         attempt("bad type", function() t:RemoveEntry({}) end)
         attempt("silent", function() t:RemoveEntry("nope", "", "") end)
+        attempt("contents shape", function() t:SetContents('[{"Key":"k","Values":{}}]') end)
+        attempt("contents syntax", function() t:SetContents("not json") end)
         local frame = Instance.new("Frame")
         attempt("wrong class", function() frame:RemoveEntry("", "", "") end)
         attempt("dotted", function() t.RemoveEntry("", "") end)
@@ -127,6 +129,8 @@ fn localization_table_entry_methods() {
             "missing err Argument 1 missing or nil",
             "bad type err Argument 2 missing or nil",
             "silent ok",
+            "contents shape err Entry does not have \"values\"",
+            "contents syntax err JSON parse error: Unspecific syntax error.",
             "wrong class err RemoveEntry is not a valid member of Frame \"Frame\"",
             "dotted err Expected ':' not '.' calling member function RemoveEntry",
             "key conflict err LocalizationTable:SetEntryKey: an entry with this key, source and context already exists",

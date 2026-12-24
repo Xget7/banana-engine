@@ -26,7 +26,7 @@ automatic-localization search order:
    Rook appends its descendant tables depth-first from the lowest
    LocalizationTable descendants back up to the child itself (a child with
    grandchildren comes last in its subtree).
-3. The cloud LocalizationTable is absent offline and is not appended.
+3. The cloud LocalizationTable, one last group, empty offline (measured, BE-206).
 
 Tables with no entries are still included as empty inner arrays.
 Entries are
@@ -98,6 +98,8 @@ text in Studio 0.749+.
 ## LocalizationTable entries
 
 Not yet checked against Studio: written on 2026-12-19 from creator-docs [LocalizationTable](https://create.roblox.com/docs/en-us/reference/engine/classes/LocalizationTable) (snapshot 2026-12-18T21:25:37Z, file SHA-256 `745fe021...`) and Rook's tests.
+`SetContents` refuses text that is not JSON with `JSON parse error: Unspecific syntax error.`, and an entry without `values` with `Entry does not have "values"` (measured, BE-410).
+
 `GetEntries`, `SetEntries`, `GetContents`, `SetContents` and `GetTranslator` were already handled; the entry methods below were added.
 
 Entries are identified by the (`Key`, `Source`, `Context`) triple: a non-empty `Key` identifies an entry alone, otherwise `Source` and `Context` together do.

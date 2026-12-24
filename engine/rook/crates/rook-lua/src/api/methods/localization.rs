@@ -319,7 +319,7 @@ fn root_tables(dom: &rook_dom::Dom, instance: InstanceId) -> Vec<InstanceId> {
 
 /// LocalizationService:GetTableEntries (creator-docs snapshot 2026-12-18):
 /// root table chain for the given instance, then the LocalizationTable
-/// hierarchy under the service, then the cloud table (none offline).
+/// hierarchy under the service, then the cloud table (empty offline).
 fn get_table_entries(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let instance = a.opt_instance(0)?;
     let tables = with_world(lua, |w| {
@@ -333,10 +333,10 @@ fn get_table_entries(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         tables
     });
     let result = lua.create_table()?;
-    for (i, table) in tables.into_iter().enumerate() {
-        let inner = entries_table(lua, &entries(lua, table))?;
-        result.raw_set(i + 1, inner)?;
+    for table in tables {
+        result.raw_push(entries_table(lua, &entries(lua, table))?)?;
     }
+    result.raw_push(lua.create_table()?)?;
     Outcome::ret(lua, result)
 }
 
@@ -348,17 +348,20 @@ fn get_country_region_for_player(lua: &Lua, _: InstanceId, a: &Args) -> ApiResul
         w.dom.is_a(player, "Player") && w.dom.get(player).is_some() && !w.dom.is_destroyed(player)
     });
     if !live {
-        return Err(ScriptError(
-            "GetCountryRegionForPlayerAsync expects a Player".into(),
-        ));
+        return Err(ScriptError("Instance was not a player".into()));
     }
     Outcome::ret(lua, "XX")
 }
 
 fn set_contents(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let json = a.string(0)?;
+    let parsed: serde_json::Value = serde_json::from_str(&json)
+        .map_err(|_| ScriptError("JSON parse error: Unspecific syntax error.".into()))?;
+    if (parsed.as_array()).is_some_and(|list| list.iter().any(|e| e.get("values").is_none())) {
+        return Err(ScriptError("Entry does not have \"values\"".into()));
+    }
     let list: Vec<Entry> =
-        serde_json::from_str(&json).map_err(|e| ScriptError(format!("SetContents: {e}")))?;
+        serde_json::from_value(parsed).map_err(|e| ScriptError(format!("SetContents: {e}")))?;
     store(lua, this, list)?;
     Outcome::ret(lua, ())
 }

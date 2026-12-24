@@ -133,7 +133,7 @@ fn localization_entries_and_country_keep_layout_and_focus_on_two_viewports() {
     assert_eq!(
         small_lines,
         [
-            "entries 2 root|parent XX 80,135.5 160,135.5 true true true",
+            "entries 3 root|parent| XX 80,135.5 160,135.5 true true true",
             "invalid false false true 80,135.5 true true",
             "hidden true false 80,135.5 160,135.5 true true",
         ]
@@ -141,7 +141,7 @@ fn localization_entries_and_country_keep_layout_and_focus_on_two_viewports() {
     assert_eq!(
         large_lines,
         [
-            "entries 2 root|parent XX 480,255.5 960,255.5 true true true",
+            "entries 3 root|parent| XX 480,255.5 960,255.5 true true true",
             "invalid false false true 480,255.5 true true",
             "hidden true false 480,255.5 960,255.5 true true",
         ]
