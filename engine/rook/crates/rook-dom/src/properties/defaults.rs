@@ -42,6 +42,12 @@ impl Dom {
 /// the property. Ones it leaves out come from the Studio sweep
 /// ([`studio_defaults`]).
 const DEFAULTS: &[(&str, &str, Value)] = &[
+    // Measured: a grid that has placed nothing reads its default CellSize.
+    (
+        "UIGridLayout",
+        "AbsoluteCellSize",
+        Value::Vector2(rook_types::Vector2::new(100.0, 100.0)),
+    ),
     // Confirmed: creator-docs, and Studio 0.742 (the database says false).
     ("SoundService", "RespectFilteringEnabled", Value::Bool(true)),
     ("Stats", "MemoryTrackingEnabled", Value::Bool(true)),
