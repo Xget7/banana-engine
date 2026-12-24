@@ -146,7 +146,25 @@ fn connect(lua: &Lua, args: MultiValue, name: &'static str, once: bool) -> ApiRe
         w.signals
             .connect_in(&w.dom, sig.key(), Handler::Call(func), once)
     });
+    if matches!(
+        sig.kind,
+        SignalKind::Event("OnClientEvent" | "OnServerEvent")
+    ) {
+        deliver_queued(lua, &sig);
+    }
     Outcome::ret(lua, LConnection(id))
+}
+
+fn deliver_queued(lua: &Lua, signal: &LSignal) {
+    let Some(queued) = with_world(lua, |w| w.queued_events.clone()) else {
+        return;
+    };
+    let next = || queued.lock().ok()?.take(signal.instance);
+    while let Some((player, args)) = next() {
+        if let Some(values) = crate::calls::remotes::event_values(lua, player, &args) {
+            crate::runtime::threads::fire(lua, &signal.key(), &values);
+        }
+    }
 }
 
 fn wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {

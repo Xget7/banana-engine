@@ -752,3 +752,95 @@ fn remote_events_arrive_between_the_changes_in_the_order_the_server_made_them() 
         ]
     );
 }
+
+#[test]
+fn remote_values_refusals_and_queued_events_read_as_in_studio() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let rs = service(&server, "ReplicatedStorage");
+    add_under(&server, rs, "RemoteEvent", "Queued", "");
+    add_under(&server, rs, "RemoteFunction", "Ask", "");
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Main",
+        r#"
+        local rs = game:GetService("ReplicatedStorage")
+        local function try(f)
+            local ok, message = pcall(f)
+            print(ok, ok and "" or (string.gsub(message, "^[^%s]+:%d+: ", "")))
+        end
+        try(function() rs.Queued.OnClientEvent:Connect(print) end)
+        try(function() rs.Ask.OnClientInvoke = print end)
+        try(function() rs.Ask:InvokeClient(workspace) end)
+        rs.Ask.OnServerInvoke = function(_, what, value)
+            if what == "fail" then
+                error(value)
+            end
+            local keys = {}
+            for key in value do
+                table.insert(keys, typeof(key) .. " " .. (string.gsub(tostring(key), "0x%x+", "0x")))
+            end
+            table.sort(keys)
+            return table.concat(keys, ", ")
+        end
+        game.Players.PlayerAdded:Connect(function(player)
+            for i = 1, 3 do
+                rs.Queued:FireClient(player, i)
+            end
+        end)
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Client",
+        r#"
+        local rs = game:GetService("ReplicatedStorage")
+        local function try(f)
+            local ok, message = pcall(f)
+            print(ok, ok and tostring(message) or (string.gsub(message, "^[^%s]+:%d+: ", "")))
+        end
+        for _, value in { { [2] = 1, [5] = 1 }, { 1, 2, x = 3 }, { [{}] = 1 } } do
+            try(function() return rs.Ask:InvokeServer("keys", value) end)
+        end
+        local cycle = {}
+        cycle.self = cycle
+        try(function() rs.Ask:InvokeServer("keys", cycle) end)
+        try(function() rs.Ask:InvokeServer("fail", {}) end)
+        try(function() rs.Ask.OnClientInvoke = 5 end)
+        try(function() rs.Ask.OnServerInvoke = print end)
+        try(function() rs.Queued.OnServerEvent:Connect(print) end)
+        task.wait(0.2)
+        local seen = {}
+        rs.Queued.OnClientEvent:Connect(function(i)
+            table.insert(seen, i)
+        end)
+        print("at connect", table.concat(seen, " "))
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(1.0);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "false OnClientEvent can only be used on the client",
+            "false OnClientInvoke can only be implemented on the client",
+            "false Argument 1 is invalid: expected 'Player' instance type",
+        ]
+    );
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "true string 2, string 5",
+            "true number 1, number 2",
+            "true string <Table> (table: 0x)",
+            "false tables cannot be cyclic",
+            "false ",
+            "true nil",
+            "false OnServerInvoke can only be implemented on the server",
+            "false OnServerEvent can only be used on the server",
+            "at connect 1 2 3",
+        ]
+    );
+}

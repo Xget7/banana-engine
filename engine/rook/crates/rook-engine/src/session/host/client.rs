@@ -121,6 +121,8 @@ impl ClientHost {
             }
         }
         replicate_slots(&client, &sink, &joined.material_slots);
+        let unheard = Unheard::default();
+        unheard.share_with(client.runtime());
         client.start();
         Ok(Self {
             client,
@@ -135,7 +137,7 @@ impl ClientHost {
             disconnected: None,
             replicator,
             heard: None,
-            unheard: Unheard::default(),
+            unheard,
             held: Held::default(),
         })
     }
@@ -579,6 +581,9 @@ impl ClientHost {
     }
 
     fn receive_waiting(&mut self) {
+        for (_, bytes) in self.unheard.connected() {
+            self.held.free(bytes);
+        }
         for remote in self.unheard.remotes() {
             if !waiting::is_there(self.client.runtime(), remote) {
                 for call in self.unheard.remove(remote) {

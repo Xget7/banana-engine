@@ -53,6 +53,10 @@ impl NetValue {
     }
 }
 
+pub trait QueuedEvents: std::fmt::Debug + Send {
+    fn take(&mut self, remote: InstanceId) -> Option<(Option<InstanceId>, Vec<NetValue>)>;
+}
+
 pub const MESSAGE_LIMIT: usize = 4 << 20;
 pub const UNRELIABLE_LIMIT: usize = 1000;
 const OUTBOX_LIMIT: usize = 64 << 20;

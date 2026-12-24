@@ -177,6 +177,7 @@ Remote events and ClickDetector clicks also reach the server.
 - A table with a value at 1 arrives as its array part, the keys of any other table arrive as strings, and a cycle raises `tables cannot be cyclic` (Studio 0.751, rows `BE-406`).
 - Each side is refused the other's `OnClientEvent`, `OnServerEvent`, `OnClientInvoke` and `OnServerInvoke`, and a handler that errors with a table or nil gives the caller an empty message (Studio 0.751, rows `BE-406`).
   A value that is not a function is accepted as a remote callback and, not measured, clears it.
+- Studio delivers the queued events inside `Connect`, and so does Rook (rows `BE-406 queued at connect` and `queued later`).
 - Studio delivers remote events between instance changes in the order the server made them, so an event naming an instance made earlier in the same frame arrives with it (measured in Studio 0.751, 2026-12-23, set `runtime-network-pair`, rows `BE-008 same frame 1`-`8`, `burst count` and `burst 1`-`10`).
   Rook does the same: a change arrives where it was first made, carrying the value it has when sent, and an instance made and destroyed around an event is added before it and removed after it.
   Approximations, not measured: children parented into a new instance later in the frame arrive with it, and one moved out of view again in the same frame is not sent.

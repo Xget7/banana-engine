@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::*;
 
@@ -127,52 +128,99 @@ impl Call {
     }
 }
 
+#[derive(Debug, Clone, Default)]
+pub(super) struct Unheard(Arc<Mutex<Queue>>);
+
 #[derive(Debug, Default)]
-pub(super) struct Unheard {
+struct Queue {
     waiting: BTreeMap<InstanceId, VecDeque<Call>>,
+    connected: Vec<(Option<(usize, InstanceId)>, usize)>,
+}
+
+impl rook_lua::QueuedEvents for Queue {
+    fn take(&mut self, remote: InstanceId) -> Option<(Option<InstanceId>, Vec<NetValue>)> {
+        let queue = self.waiting.get_mut(&remote)?;
+        let event = queue.front()?.invoke.is_none();
+        let call = event.then(|| queue.pop_front()).flatten()?;
+        if queue.is_empty() {
+            self.waiting.remove(&remote);
+        }
+        let player = call.from.map(|(_, player)| player);
+        self.connected.push((call.from, call.bytes));
+        Some((player, call.args))
+    }
 }
 
 impl Unheard {
+    pub(super) fn share_with(&self, rt: &rook_lua::Runtime) {
+        rt.set_queued_events(self.0.clone());
+    }
+
+    fn queue(&self) -> MutexGuard<'_, Queue> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub(super) fn queues(&self, rt: &rook_lua::Runtime, remote: InstanceId, call: &Call) -> bool {
         let reliable = matches!(
             rt.world().dom.class_name(remote),
             "RemoteEvent" | "RemoteFunction"
         );
-        reliable
-            && (self.waiting.contains_key(&remote) || !rt.is_heard(remote, call.invoke.is_some()))
+        let behind = self.queue().waiting.contains_key(&remote);
+        reliable && (behind || !rt.is_heard(remote, call.invoke.is_some()))
     }
 
-    pub(super) fn push(&mut self, remote: InstanceId, call: Call) {
-        self.waiting.entry(remote).or_default().push_back(call);
+    pub(super) fn push(&self, remote: InstanceId, call: Call) {
+        self.queue()
+            .waiting
+            .entry(remote)
+            .or_default()
+            .push_back(call);
     }
 
     pub(super) fn remotes(&self) -> Vec<InstanceId> {
-        self.waiting.keys().copied().collect()
+        self.queue().waiting.keys().copied().collect()
     }
 
-    pub(super) fn next(&mut self, rt: &rook_lua::Runtime, remote: InstanceId) -> Option<Call> {
-        let queue = self.waiting.get_mut(&remote)?;
-        let heard = (queue.front()).is_some_and(|c| rt.is_heard(remote, c.invoke.is_some()));
-        let call = heard.then(|| queue.pop_front()).flatten();
-        if queue.is_empty() {
-            self.waiting.remove(&remote);
+    pub(super) fn next(&self, rt: &rook_lua::Runtime, remote: InstanceId) -> Option<Call> {
+        let invoke = (self.queue().waiting.get(&remote))?
+            .front()?
+            .invoke
+            .is_some();
+        if !rt.is_heard(remote, invoke) {
+            return None;
+        }
+        let mut queue = self.queue();
+        let calls = queue.waiting.get_mut(&remote)?;
+        let call = calls.pop_front();
+        if calls.is_empty() {
+            queue.waiting.remove(&remote);
         }
         call
     }
 
-    pub(super) fn remove(&mut self, remote: InstanceId) -> VecDeque<Call> {
-        self.waiting.remove(&remote).unwrap_or_default()
+    pub(super) fn connected(&self) -> Vec<(Option<(usize, InstanceId)>, usize)> {
+        std::mem::take(&mut self.queue().connected)
     }
 
-    pub(super) fn forget_client(&mut self, index: usize) {
-        self.waiting.retain(|_, queue| {
-            queue.retain(|call| call.from.is_none_or(|(from, _)| from != index));
-            !queue.is_empty()
+    pub(super) fn remove(&self, remote: InstanceId) -> VecDeque<Call> {
+        self.queue().waiting.remove(&remote).unwrap_or_default()
+    }
+
+    pub(super) fn forget_client(&self, index: usize) {
+        let mut queue = self.queue();
+        queue.waiting.retain(|_, calls| {
+            calls.retain(|call| call.from.is_none_or(|(from, _)| from != index));
+            !calls.is_empty()
         });
+        queue
+            .connected
+            .retain(|(from, _)| from.is_none_or(|(from, _)| from != index));
     }
 
-    pub(super) fn clear(&mut self) {
-        self.waiting.clear();
+    pub(super) fn clear(&self) {
+        let mut queue = self.queue();
+        queue.waiting.clear();
+        queue.connected.clear();
     }
 }
 

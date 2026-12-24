@@ -20,6 +20,13 @@ impl Runtime {
         std::mem::take(&mut w.outbox)
     }
 
+    pub fn set_queued_events(
+        &self,
+        events: std::sync::Arc<std::sync::Mutex<dyn crate::QueuedEvents>>,
+    ) {
+        self.world_mut().queued_events = Some(events);
+    }
+
     pub fn is_heard(&self, remote: InstanceId, invoke: bool) -> bool {
         let is_client = self.world().is_client;
         if invoke {
@@ -50,16 +57,9 @@ impl Runtime {
             "OnServerEvent"
         };
         let lua = &self.lua;
-        let mut values = Vec::with_capacity(args.len() + 1);
-        if let Some(p) = player {
-            match crate::api::instance::push_instance(lua, p) {
-                Ok(ud) => values.push(mlua::Value::UserData(ud)),
-                Err(_) => return,
-            }
-        }
-        for a in args {
-            values.push(crate::net::from_net(lua, a).unwrap_or(mlua::Value::Nil));
-        }
+        let Some(values) = event_values(lua, player, args) else {
+            return;
+        };
         // Chat messages travel as TextChatService's own firings.
         let chat = self.world().dom.class_name(remote) == "TextChatService";
         self.guarded(|| {
@@ -150,4 +150,21 @@ impl Runtime {
             crate::runtime::threads::drain_deferred(lua);
         });
     }
+}
+
+pub(crate) fn event_values(
+    lua: &mlua::Lua,
+    player: Option<InstanceId>,
+    args: &[NetValue],
+) -> Option<Vec<mlua::Value>> {
+    let mut values = Vec::with_capacity(args.len() + 1);
+    if let Some(p) = player {
+        values.push(mlua::Value::UserData(
+            crate::api::instance::push_instance(lua, p).ok()?,
+        ));
+    }
+    for a in args {
+        values.push(crate::net::from_net(lua, a).unwrap_or(mlua::Value::Nil));
+    }
+    Some(values)
 }

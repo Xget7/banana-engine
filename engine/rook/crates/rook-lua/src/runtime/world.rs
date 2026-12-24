@@ -316,6 +316,8 @@ pub struct World {
     /// Remote calls waiting for the session to deliver them.
     pub outbox: Vec<(u64, crate::net::RemoteMessage)>,
     pub(crate) outbox_bytes: usize,
+    pub(crate) queued_events:
+        Option<std::sync::Arc<std::sync::Mutex<dyn crate::net::QueuedEvents>>>,
     pub message_limit: usize,
     pub unreliable_limit: usize,
     /// `Player:Kick` calls waiting for the session host.
@@ -571,6 +573,7 @@ impl World {
             is_client: false,
             input: InputState::default(),
             outbox: Vec::new(),
+            queued_events: None,
             outbox_bytes: 0,
             message_limit: crate::net::MESSAGE_LIMIT,
             unreliable_limit: crate::net::UNRELIABLE_LIMIT,

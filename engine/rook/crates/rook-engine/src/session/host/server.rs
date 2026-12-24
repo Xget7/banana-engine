@@ -83,6 +83,8 @@ impl ServerHost {
         server.set_auto_trim(false);
         server.set_wait_for_looks(true);
         let noted = server.runtime().world().dom.journal().end();
+        let unheard = Unheard::default();
+        unheard.share_with(server.runtime());
         Self {
             server,
             clients: Vec::new(),
@@ -97,7 +99,7 @@ impl ServerHost {
             next_session: 0,
             noted,
             left: FxHashMap::default(),
-            unheard: Unheard::default(),
+            unheard,
             shutdown: None,
         }
     }
@@ -868,6 +870,11 @@ impl ServerHost {
                 if self.admit(index, &mut message, false).is_some() {
                     self.receive(index, message, bytes);
                 }
+            }
+        }
+        for (from, bytes) in self.unheard.connected() {
+            if let Some((index, _)) = from {
+                self.clients[index].held.free(bytes);
             }
         }
         for remote in self.unheard.remotes() {

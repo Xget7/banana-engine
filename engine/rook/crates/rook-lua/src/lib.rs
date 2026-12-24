@@ -36,6 +36,7 @@ pub use api::methods::tools::{Activation as ToolActivation, ToolMove};
 pub use api::methods::web::requests::{WebAnswer, WebRequest};
 pub use calls::hosting::Closing;
 pub use calls::input::input_object;
+pub use net::QueuedEvents;
 pub use net::{MESSAGE_LIMIT, NetValue, RemoteKind, RemoteMessage, UNRELIABLE_LIMIT, size_within};
 pub use runtime::world::{
     Compiled, EffectCall, KickRequest, Listener, LogEntry, MessageType, SignalBehavior,
