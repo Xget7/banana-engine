@@ -431,6 +431,7 @@ impl GpuLights {
         Self {
             layout,
             bind_group,
+            generation: 0,
             unlit,
             lights: Vec::new(),
             shadowed: 0,

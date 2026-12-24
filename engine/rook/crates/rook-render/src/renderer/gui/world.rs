@@ -127,6 +127,7 @@ struct Frames {
     buffer: wgpu::Buffer,
     room: u32,
     groups: FxHashMap<Option<ImageKey>, wgpu::BindGroup>,
+    lights: u32,
 }
 
 #[derive(Debug)]

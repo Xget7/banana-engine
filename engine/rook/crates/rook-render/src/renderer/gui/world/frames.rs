@@ -81,6 +81,12 @@ impl WorldGui {
         if self.frames.as_ref().is_none_or(|f| f.room < self.ids.top()) {
             self.frames = Some(new_frames(device, self.ids.top().next_power_of_two()));
         }
+        if let Some(frames) = &mut self.frames
+            && frames.lights != lights.generation
+        {
+            frames.groups.clear();
+            frames.lights = lights.generation;
+        }
         let keys: Vec<Option<ImageKey>> = (seen.iter())
             .flat_map(|s| self.canvases[s.2].runs.iter().map(|r| r.image))
             .collect();
@@ -175,6 +181,7 @@ pub(super) fn new_frames(device: &wgpu::Device, room: u32) -> Frames {
         buffer,
         room,
         groups: FxHashMap::default(),
+        lights: 0,
     }
 }
 

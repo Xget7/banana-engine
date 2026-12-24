@@ -497,3 +497,78 @@ fn gui_pieces_redraw_as_given() {
         assert_eq!(draw(&mut kept, &list), draw(&mut fresh, &list));
     }
 }
+
+#[test]
+fn a_bound_world_gui_takes_a_lamp_added_later() {
+    let (Ok(mut kept), Ok(mut fresh)) = (Renderer::headless(), Renderer::headless()) else {
+        return;
+    };
+    let mut ground = part(PartShape::Block, 0.0, [0.8; 3], 0.0);
+    ground.position.y = -0.5;
+    ground.size = Vec3::new(200.0, 1.0, 200.0);
+    let mut post = part(PartShape::Block, 0.0, [0.8; 3], 0.0);
+    post.position = Vec3::new(6.0, 4.0, 0.0);
+    post.size = Vec3::new(1.0, 8.0, 1.0);
+    let mut scene = Scene {
+        parts: vec![ground, post],
+        lighting: Lighting {
+            pixel_lights: true,
+            ambient: [0.0; 3],
+            outdoor_ambient: [0.0; 3],
+            sun_color: [0.0; 3],
+            ..Lighting::default()
+        },
+        ..Scene::default()
+    };
+    let canvas = Arc::new(WorldCanvas {
+        quads: vec![GuiQuad {
+            center: Vec2::new(3.0, 5.5),
+            size: Vec2::new(6.0, 11.0),
+            rotation: 0.0,
+            color: [1.0; 4],
+            clip: GuiQuad::NO_CLIP,
+            paint: rook_types::Paint::Solid,
+            shape: None,
+            gradient: None,
+        }],
+        size: Vec2::new(6.0, 11.0),
+        light_influence: 1.0,
+        brightness: 1.0,
+        always_on_top: false,
+        max_distance: f32::INFINITY,
+        untoned: false,
+    });
+    let camera = Camera::look_at(Vec3::new(12.0, 24.0, 0.1), Vec3::new(12.0, 0.0, 0.0));
+    let draw = |r: &mut Renderer, scene: &Scene| {
+        r.set_scene(scene);
+        r.set_gui(
+            Some(&Arc::from([])),
+            Some(&WorldCanvases::List(vec![canvas.clone()])),
+        );
+        let place = WorldPlace::Surface {
+            origin: Vec3::new(9.0, 0.05, -3.0),
+            right: Vec3::X,
+            down: Vec3::Z,
+        };
+        r.place_world_gui([Some(place)].into_iter().enumerate());
+        r.render_to_image(128, 128, &camera).unwrap()
+    };
+    draw(&mut kept, &scene);
+    scene.lights = vec![LocalLight {
+        position: Vec3::new(0.0, 6.0, 0.0),
+        shape: LightShape::Point,
+        color: [1.0; 3],
+        brightness: 1.0,
+        range: 24.0,
+        shadows: true,
+        part: (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+    }];
+    kept.update_lights(&scene, &[0]);
+    let updated = kept.render_to_image(128, 128, &camera).unwrap();
+    let whole = draw(&mut fresh, &scene);
+    let worst = (updated.iter().zip(&whole))
+        .map(|(a, b)| a.abs_diff(*b))
+        .max();
+    assert!(whole.iter().step_by(4).any(|&red| red > 40));
+    assert!(worst <= Some(2), "{worst:?}");
+}

@@ -65,6 +65,7 @@ const SUN_TURN: f32 = 0.99995;
 pub(crate) struct GpuLights {
     pub(crate) layout: wgpu::BindGroupLayout,
     pub(crate) bind_group: wgpu::BindGroup,
+    pub(crate) generation: u32,
     /// No volume at all: no local lights, sky or sun voxels, for worlds
     /// none of Workspace's lights reach (ViewportFrames').
     pub(crate) unlit: wgpu::BindGroup,

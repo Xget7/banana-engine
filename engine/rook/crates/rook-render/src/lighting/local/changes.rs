@@ -116,11 +116,16 @@ impl GpuLights {
             &self.sky_buffers,
             [&self.voxels, &self.sun_voxels],
         );
+        self.regroup(device);
+    }
+
+    fn regroup(&mut self, device: &wgpu::Device) {
         self.bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("rook light volume"),
             layout: &self.layout,
             entries: &self.entries(),
         });
+        self.generation += 1;
     }
 
     /// Forget the parts blocking light (the scene is replaced).
@@ -165,11 +170,7 @@ impl GpuLights {
         let changed = self.maps.assign(&mut self.lights, eye, pixel);
         if self.maps.used() && self.atlas.layers.len() == 1 {
             self.atlas = Atlas::new(device, MAP_SIZE, (SLOTS * FACES) as u32);
-            self.bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("rook light volume"),
-                layout: &self.layout,
-                entries: &self.entries(),
-            });
+            self.regroup(device);
         }
         let size = std::mem::size_of::<GpuLight>();
         for i in changed {
