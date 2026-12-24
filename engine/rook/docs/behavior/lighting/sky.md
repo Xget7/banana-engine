@@ -64,7 +64,15 @@ Studio draws a place's own skybox images as light, each texel's sRGB value squar
 In a place with its own Sky, `Brightness` 3 and an Atmosphere of density 0.3 and no `Haze`, texels of 31, 62, 187, 229 and 243 drew 12, 44, 188, 212 and 219, where the curve gives 12, 45, 189, 213 and 220.
 The same pixels came out without the Atmosphere.
 Rook does the same (`own_sky` in `Lighting`); ours lands within 2 levels on the five pictures' sky.
-The sun disc and the moon are not drawn yet.
+The moon and the stars are not drawn yet.
+
+## The sun disc
+
+Rook draws a Sky's `SunTextureId` while the sun is up, unless `CelestialBodiesShown` is false.
+Studio's `AdvSun` shader (`shaders_glsl3.pack`) adds the texel times a color, squared, over the sky, dimmed only by the atmosphere's haze.
+Rook adds the texel squared, times the texture's alpha, with a white color (Inference: the engine sets the color, and no Studio picture here shows the sun).
+The texture covers a square `SunAngularSize` degrees across, 11 in the lighting scene and 21 by default (Inference).
+A place without a Sky object draws no sun disc, though Studio does.
 
 ## What it reaches
 

@@ -86,7 +86,8 @@ impl Renderer {
         self.lighting = scene.lighting;
         self.terrain = scene.terrain;
         // The skybox's images go up like any other image.
-        for hash in scene.lighting.skybox.into_iter().flatten() {
+        let sun = scene.lighting.sun_disc.map(|d| d.0);
+        for hash in (scene.lighting.skybox.into_iter().flatten()).chain(sun) {
             self.image_readiness(hash);
         }
     }

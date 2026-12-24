@@ -358,7 +358,7 @@ impl Renderer {
         shadow: Option<Cascades>,
     ) {
         let l = self.lighting;
-        for hash in l.skybox.into_iter().flatten() {
+        for hash in (l.skybox.into_iter().flatten()).chain(l.sun_disc.map(|d| d.0)) {
             if self.images.contains(&hash) {
                 self.ensure_group(lone_image(Some(hash)));
             }
@@ -368,9 +368,14 @@ impl Renderer {
         for (i, hash) in l.skybox.iter().flatten().enumerate() {
             sky_images[i / 4][i % 4] = self.image_slots(&lone_image(Some(*hash)))[0];
         }
+        let mut sun_half_width = 0.0;
+        if let Some((hash, degrees)) = l.sun_disc {
+            sky_images[1][2] = self.image_slots(&lone_image(Some(hash)))[0];
+            sun_half_width = (degrees.to_radians() * 0.5).tan();
+        }
         let rgb = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
         let globals = Globals {
-            sun_dir: rgb(sun.to_array(), 0.0),
+            sun_dir: rgb(sun.to_array(), sun_half_width),
             sun_color: rgb(l.sun_color, 0.0),
             fill_color: if l.sun_shadow_maps {
                 [0.0; 4]
@@ -532,6 +537,7 @@ impl Renderer {
         // any of them draws.
         pass.set_bind_group(2, self.group(&lone_image(None)), &[]);
         self.record_sky(&mut pass);
+        self.record_sun(&mut pass);
         let mut drawn = 0;
         self.record(&self.world, &mut pass, runs, start, |pass, canvases| {
             self.gui.record_world(pass, &world_gui[drawn..canvases]);
@@ -961,6 +967,23 @@ impl Renderer {
             l.sky_top,
             l.sky_horizon,
         );
+    }
+
+    fn record_sun(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let Some((hash, _)) = self.lighting.sun_disc else {
+            return;
+        };
+        if !self.images.contains(&hash) {
+            return;
+        }
+        if let ImageBinding::Sets(groups) = &self.image_binding {
+            let Some(group) = groups.get(&lone_image(Some(hash))) else {
+                return;
+            };
+            pass.set_bind_group(2, group, &[]);
+        }
+        pass.set_pipeline(&self.pipelines.sun);
+        pass.draw(0..3, 6..7);
     }
 
     /// The skybox, once all six images are up; otherwise the plain sky

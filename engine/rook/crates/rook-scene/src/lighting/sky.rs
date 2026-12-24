@@ -134,8 +134,8 @@ impl SceneCache {
     /// (docs/behavior/lighting/sky.md#a-sky-that-wont-load). The images are
     /// drawn behind everything and reflected by parts, and the plain sky
     /// colors become their averages (the Up image above, the four sides at
-    /// the horizon, the Down image below). The sun, moon and stars, and
-    /// `SkyboxOrientation`, aren't drawn yet.
+    /// the horizon, the Down image below). The moon, the stars and
+    /// `SkyboxOrientation` aren't drawn yet.
     pub(super) fn sky(&mut self, dom: &Dom, l: &mut Lighting) {
         let lighting = dom.find_service("Lighting");
         let sky = lighting.and_then(|id| {
@@ -149,6 +149,9 @@ impl SceneCache {
             Some(ready @ Faces::Ready(..)) => (ready, true),
             _ => (self.sky_faces(&DEFAULT_SKYBOX.map(str::to_owned)), false),
         };
+        l.sun_disc = lighting
+            .zip(sky)
+            .and_then(|(lighting, sky)| self.sun_disc(dom, lighting, sky));
         let Faces::Ready(hashes, averages, lobes) = faces else {
             return;
         };
@@ -162,6 +165,32 @@ impl SceneCache {
         l.sky_irradiance = Some(irradiance(&lobes));
         l.skybox = hashes.try_into().ok();
         l.own_sky = own && lighting.is_some_and(|id| has_own_sky(dom, id));
+    }
+
+    fn sun_disc(
+        &mut self,
+        dom: &Dom,
+        lighting: InstanceId,
+        sky: InstanceId,
+    ) -> Option<(ImageHash, f32)> {
+        let size = dom.float_property(sky, "SunAngularSize").unwrap_or(21.0);
+        let shown = dom.bool_property(sky, "CelestialBodiesShown") != Some(false);
+        if !shown || size.is_nan() || size <= 0.0 || dom.sun_direction(lighting).y <= 0.0 {
+            return None;
+        }
+        let url = content_url(dom, sky, &["SunTextureContent", "SunTextureId"]);
+        let r = ContentRef::parse(&url)?;
+        match self.files.state(&r, Want::Image, 0.0) {
+            FileState::Loaded(hash) => {
+                self.images.info(ImageHash(hash))?;
+                Some((ImageHash(hash), size.min(60.0)))
+            }
+            FileState::Loading => {
+                self.sky_files.insert((r, Want::Image));
+                None
+            }
+            FileState::Failed => None,
+        }
     }
 
     fn sky_faces(&mut self, urls: &[String; 6]) -> Faces {
@@ -296,6 +325,28 @@ mod tests {
         for side in cache.scene.lighting.sky_irradiance.unwrap() {
             assert!((side[0] - light).abs() < 0.02 * light);
         }
+    }
+
+    #[test]
+    fn the_sun_disc_is_the_skys_own_texture_while_it_is_up() {
+        let (mut dom, mut cache) = place_with_sky("sun", &FACES);
+        let lighting = dom.find_service("Lighting").unwrap();
+        let sky = dom.children(lighting)[0];
+        let content = rook_types::Content::from_uri(FACES[0].to_owned());
+        dom.set_property_by_name(sky, "SunTextureContent", Value::Content(content))
+            .unwrap();
+        dom.set_property_by_name(sky, "SunAngularSize", Value::Float32(11.0))
+            .unwrap();
+        cache.scene.lighting = super::super::lighting(&dom);
+        let mut l = cache.scene.lighting;
+        cache.sky(&dom, &mut l);
+        cache.poll_files(&dom, true);
+        cache.sky(&dom, &mut l);
+        assert_eq!(l.sun_disc.map(|(_, size)| size), Some(11.0));
+        dom.set_property_by_name(sky, "CelestialBodiesShown", Value::Bool(false))
+            .unwrap();
+        cache.sky(&dom, &mut l);
+        assert_eq!(l.sun_disc, None);
     }
 
     /// Measured in Studio: one image that won't load gives the default sky

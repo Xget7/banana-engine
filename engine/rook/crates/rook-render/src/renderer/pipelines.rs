@@ -99,6 +99,7 @@ pub(crate) struct Pipelines {
     pub(crate) sky: wgpu::RenderPipeline,
     /// The plain sky color, before (or without) the skybox.
     pub(crate) plain_sky: wgpu::RenderPipeline,
+    pub(crate) sun: wgpu::RenderPipeline,
     /// Emitters' particles, over everything.
     pub(crate) particles: wgpu::RenderPipeline,
     /// Beams and Trails, before the particles.
@@ -490,7 +491,7 @@ impl Pipelines {
         // The skybox: one full-screen triangle per image, each keeping the
         // pixels whose direction its face covers; nothing written to depth,
         // so everything draws over it.
-        let sky_pipeline = |fragment| {
+        let sky_pipeline = |fragment, blend| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("rook sky"),
                 layout: Some(&pipeline_layout),
@@ -515,13 +516,22 @@ impl Pipelines {
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: scene.color,
-                        blend: None,
+                        blend,
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                 }),
                 multiview_mask: None,
                 cache: None,
             })
+        };
+        let added = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::One,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let additive = wgpu::BlendState {
+            color: added,
+            alpha: added,
         };
         let particle_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("rook particles"),
@@ -542,8 +552,9 @@ impl Pipelines {
             layer: layer_pipeline,
             over,
             on_top,
-            sky: sky_pipeline("fs_sky"),
-            plain_sky: sky_pipeline("fs_plain_sky"),
+            sky: sky_pipeline("fs_sky", None),
+            plain_sky: sky_pipeline("fs_plain_sky", None),
+            sun: sky_pipeline("fs_sun", Some(additive)),
         }
     }
 }

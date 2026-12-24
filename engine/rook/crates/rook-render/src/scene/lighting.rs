@@ -70,6 +70,8 @@ pub struct Lighting {
     pub sky_irradiance: Option<[[f32; 3]; 6]>,
     #[cfg_attr(feature = "serde", serde(default))]
     pub air_extinction: f32,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub sun_disc: Option<(ImageHash, f32)>,
 }
 
 /// `ColorGradingEffect.TonemapperPreset`: how light becomes the screen's
@@ -116,6 +118,7 @@ impl Default for Lighting {
             own_sky: false,
             sky_irradiance: None,
             air_extinction: 0.0,
+            sun_disc: None,
             skybox: None,
             global_shadows: true,
             sun_shadow_maps: false,

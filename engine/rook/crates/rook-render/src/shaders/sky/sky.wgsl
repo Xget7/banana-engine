@@ -86,3 +86,20 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
 fn fs_plain_sky(in: SkyOut) -> @location(0) vec4<f32> {
     return vec4(frame(light_units3(srgb_to_linear(g.sky_horizon.rgb)) * g.fog_range.z * g.sky_tint.rgb), 1.0);
 }
+
+@fragment
+fn fs_sun(in: SkyOut) -> @location(0) vec4<f32> {
+    let p = g.sky_from_clip * vec4(in.ndc, 1.0, 1.0);
+    let d = normalize(p.xyz / p.w);
+    let sun = g.sun_dir.xyz;
+    let aside = select(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), abs(sun.y) > 0.99);
+    let right = normalize(cross(sun, aside));
+    let up = cross(right, sun);
+    let along = dot(d, sun);
+    let at = vec2(dot(d, right), -dot(d, up)) / (max(along, 1e-4) * g.sun_dir.w * 2.0) + 0.5;
+    let texel = sample_sky(6u, at);
+    if along <= 0.0 || any(at < vec2(0.0)) || any(at > vec2(1.0)) {
+        discard;
+    }
+    return vec4(frame(albedo_units(texel.rgb) * g.fog_range.z) * texel.a, 0.0);
+}
