@@ -3,8 +3,10 @@
 use std::sync::Arc;
 
 use anyhow::Context;
+use rook_dom::InstanceId;
 use rook_engine::session::Session;
 use rook_engine::{DataModel, Options, Server};
+use rook_types::Value;
 
 use super::*;
 
@@ -103,10 +105,10 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
         ),
         None => source,
     };
+    let script = probe_script(runs(&mut session, client), client.is_some(), source)
+        .with_context(|| case.id.clone())?;
     let runtime = runs(&mut session, client).runtime();
-    runtime
-        .run_source("ServerScriptService.Conformance", &source, None)
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    runtime.run_script(script);
     // As after the place's own scripts start (`DataModel::start`).
     runtime.deliver_messages();
     // Client cases get one input step every 12 frames (0.2 s), as in
@@ -139,6 +141,25 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     }
     let errors: Vec<_> = log.iter().map(|e| e.message.clone()).collect();
     anyhow::bail!("case did not finish within 60 s; output: {errors:?}")
+}
+
+fn probe_script(model: &DataModel, client: bool, source: String) -> anyhow::Result<InstanceId> {
+    let mut world = model.runtime().world_mut();
+    let dom = &mut world.dom;
+    let (class, parent) = if client {
+        let player = dom.local_player().context("the client has no player")?;
+        let scripts = dom
+            .find_first_child(player, "PlayerScripts", false)
+            .context("the player has no PlayerScripts")?;
+        ("LocalScript", scripts)
+    } else {
+        ("Script", dom.get_service("ServerScriptService")?)
+    };
+    let script = dom.create_by_name(class)?;
+    dom.set_name(script, "Conformance".to_owned())?;
+    dom.set_property_by_name(script, "Source", Value::String(source))?;
+    dom.set_parent(script, Some(parent))?;
+    Ok(script)
 }
 
 fn options() -> Options {
@@ -391,6 +412,30 @@ fn a_case_clock_follows_the_fixed_time_and_moves_within_a_frame() {
     run(&root, None, true, false).unwrap();
     let trace = std::fs::read_to_string(observed_path(&root, "server/probes/check")).unwrap();
     assert_eq!(trace.lines().last(), Some("true true"));
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_case_runs_as_the_script_studio_plays_it_as() {
+    let root = std::env::temp_dir().join(format!("rook-script-{}", std::process::id()));
+    for side in ["server", "client"] {
+        let case = root.join(format!("cases/{side}/probes/check.luau"));
+        std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+        std::fs::write(
+            &case,
+            format!("--! {side}\nlog(script.ClassName, script.Parent.Name)"),
+        )
+        .unwrap();
+    }
+    run(&root, None, true, false).unwrap();
+    for (side, row) in [
+        ("server", "Script ServerScriptService"),
+        ("client", "LocalScript PlayerScripts"),
+    ] {
+        let trace = observed_path(&root, &format!("{side}/probes/check"));
+        let trace = std::fs::read_to_string(trace).unwrap();
+        assert_eq!(trace.lines().last(), Some(row));
+    }
     std::fs::remove_dir_all(&root).unwrap();
 }
 
