@@ -100,6 +100,23 @@ One has to limit nesting itself, before it builds a message.
 Two sessions share no instance, DataStore, MemoryStore, SharedTable, `_G`, signal, tag, attribute, message topic or log.
 They can share one read-only content resolver.
 
+## Fixed scenes
+
+`tests/hosting/scale.rs` builds 200 and 2,000 parts on a floor, one in ten unanchored, with one client.
+Measured on 2026-12-24 on Linux with a Ryzen 5 2600, natively, in the dev profile (optimized):
+
+| Measurement | 200 parts | 2,000 parts | Budget |
+|---|---:|---:|---:|
+| Build and load | 58 ms | 113 ms | 5 s |
+| A client joins | 15 ms | 33 ms | 2 s |
+| Session step, p50 of 240 | 0.53 ms | 0.79 ms | 20 ms |
+| Session step, p95 of 240 | 1.4 ms | 4.0 ms | 50 ms |
+| An attribute on every part reaches the client | 2.3 ms, 1 frame | 12 ms, 1 frame | 500 ms, 2 frames |
+| Server Luau heap | 341 KB | 726 KB | 2,048 KB |
+
+The budgets are far above the measurements because tests share their machine, so they catch gross regressions only.
+Process memory, the renderer and a network are not measured.
+
 ## Tests
 
 | What | Tests | Failing control |
@@ -109,5 +126,6 @@ They can share one read-only content resolver.
 | The server process | `rook-server` `tests/hosting.rs` | Red before the close and the folder existed |
 | Hostile messages | `tests/hosting/hostile.rs` | `the_same_messages_on_what_a_client_may_use_do_have_effects` |
 | Limits | `tests/hosting/bounds.rs`, `tests/hosting/waiting.rs` | `the_limits_follow_the_options` |
+| Fixed scenes | `tests/hosting/scale.rs` | `the_frame_budget_fails_a_server_that_wastes_every_frame` |
 | Sessions apart | `tests/hosting/isolation.rs` | The session that writes must see all of it |
 | Leftovers | `rook-engine/tests/leftovers.rs` | The counts must rise while clients are there |

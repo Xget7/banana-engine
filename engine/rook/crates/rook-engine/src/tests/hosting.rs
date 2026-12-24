@@ -7,6 +7,7 @@ mod bounds;
 mod hostile;
 mod isolation;
 mod saving;
+mod scale;
 mod shutdown;
 mod waiting;
 
