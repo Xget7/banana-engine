@@ -16,13 +16,31 @@ The code is `api/methods/offline.rs`.
 `GenerateAvatar2DPreviewAsync`, `GenerateAvatarAsync`, `PromptCreateMakeupAsync`, `PromptSelectAvatarGenerationImageAsync` and `RequestAvatarGenerationSessionAsync` belong to the server, `LoadAvatar2DPreviewAsync` to a client.
 The remaining ones raise the refusal on both sides: `AutoSetupAvatarAsync`, `GetBatchTokenDetailsAsync`, `GetValidationRules`, `LoadGeneratedAvatarAsync`, `PromptCreateAvatarAssetAsync`, `PromptCreateAvatarAsync` and the three `ValidateUGC` methods.
 `PrepareAvatarForPreviewAsync` needs no server.
-Creator Hub says it regenerates hidden surface removal data and updates attachment points after a `WrapDeformer` changed an avatar's meshes.
-Rook checks the model, then returns without changing it (Inference: no Studio capture has a model that passes the checks).
-Rook keeps no hidden surface removal data, and it does not move attachments after a deformation.
+For a model that passes the checks it returns nothing and adds `NoCollisionConstraint`s (measured, `studio-queue-26/avatar-prepare`, two equal sessions on each side).
+Each is named `<Part1 name>NoCollision`, is a child of its `Part0` and is enabled.
+
+| `Part0` | `Part1` |
+| --- | --- |
+| `Head`, `UpperTorso` | `HumanoidRootPart` |
+| `Head`, `LowerTorso` | `<Side>UpperArm` |
+| `UpperTorso` | `<Side>LowerArm`, `<Side>UpperLeg`, `<Side>LowerLeg` |
+| `LowerTorso` | `<Side>LowerLeg` |
+| `<Side>UpperArm` | `<Side>Hand` |
+| `<Side>UpperLeg` | `<Side>Foot` |
+| `LeftUpperLeg` | `RightUpperLeg` |
+
+`<Side>` is `Left` and `Right`, which makes 19 pairs.
+A pair is added only when both are parts directly under the model.
+Only the names count: `RigType` and joints make no difference, so a full R6 rig gets `Head` and `HumanoidRootPart` alone.
+A constraint of the expected name already in `Part0` is reused: its `Part0` and `Part1` are corrected and `Enabled` stays.
+A constraint of another name is left alone.
+A second call adds nothing.
+
+Creator Hub also says the call regenerates hidden surface removal data and updates attachment points for meshes a `WrapDeformer` changed.
+No capture has such a mesh, and Rook does neither.
 A model whose Humanoid has no `HumanoidRootPart` part is refused with `Humanoid has no HumanoidRootPart.` (measured, `studio-queue-9/reviews`, `avatar_prepare_local`).
 
-Probe: `studio-queue-3/creation/avatar_creation`.
-It names every method and calls only `PrepareAvatarForPreviewAsync`, on a local model.
+Probes: `studio-queue-3/creation/avatar_creation`, which names every method, and the three of `studio-queue-26/avatar-prepare`.
 
 ## TextGenerator
 

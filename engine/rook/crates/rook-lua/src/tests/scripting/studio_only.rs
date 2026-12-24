@@ -402,3 +402,84 @@ fn the_command_bar_passes_the_rollout_capability_check() {
         .map(|name| format!("false PlaceSettings:{name} is not implemented in Rook yet"))
     );
 }
+
+#[test]
+fn preparing_an_avatar_adds_the_collision_constraints_studio_adds() {
+    expect(
+        r##"
+        local service = game:GetService("AvatarCreationService")
+        local function rig(names)
+            local model = Instance.new("Model")
+            Instance.new("Humanoid", model)
+            for _, name in names do
+                Instance.new("Part", model).Name = name
+            end
+            return model
+        end
+        local function found(model)
+            local list = {}
+            for _, o in model:GetDescendants() do
+                if o:IsA("NoCollisionConstraint") then
+                    table.insert(list, `{o.Name} {o.Part0.Name}-{o.Part1.Name} {o.Parent == o.Part0} {o.Enabled}`)
+                end
+            end
+            table.sort(list)
+            return list
+        end
+        local names = { "HumanoidRootPart", "Head", "UpperTorso", "LowerTorso" }
+        for _, side in { "Left", "Right" } do
+            for _, limb in { "UpperArm", "LowerArm", "Hand", "UpperLeg", "LowerLeg", "Foot" } do
+                table.insert(names, side .. limb)
+            end
+        end
+        local full = rig(names)
+        print(select("#", service:PrepareAvatarForPreviewAsync(full)), #found(full))
+        service:PrepareAvatarForPreviewAsync(full)
+        print(#found(full))
+        for _, line in found(full) do
+            print(line)
+        end
+        local small = rig({ "HumanoidRootPart", "Head" })
+        local mine = Instance.new("NoCollisionConstraint")
+        mine.Name, mine.Part0, mine.Part1, mine.Enabled = "HumanoidRootPartNoCollision", small.Head, small.Head, false
+        mine.Parent = small.Head
+        local other = mine:Clone()
+        other.Name, other.Parent = "Mine", small.Head
+        service:PrepareAvatarForPreviewAsync(small)
+        for _, line in found(small) do
+            print(line)
+        end
+        local folder = rig({ "HumanoidRootPart" })
+        Instance.new("Folder", folder).Name = "Head"
+        service:PrepareAvatarForPreviewAsync(folder)
+        print(#found(folder))
+        "##,
+        0,
+        &[
+            "0 19",
+            "19",
+            "HumanoidRootPartNoCollision Head-HumanoidRootPart true true",
+            "HumanoidRootPartNoCollision UpperTorso-HumanoidRootPart true true",
+            "LeftFootNoCollision LeftUpperLeg-LeftFoot true true",
+            "LeftHandNoCollision LeftUpperArm-LeftHand true true",
+            "LeftLowerArmNoCollision UpperTorso-LeftLowerArm true true",
+            "LeftLowerLegNoCollision LowerTorso-LeftLowerLeg true true",
+            "LeftLowerLegNoCollision UpperTorso-LeftLowerLeg true true",
+            "LeftUpperArmNoCollision Head-LeftUpperArm true true",
+            "LeftUpperArmNoCollision LowerTorso-LeftUpperArm true true",
+            "LeftUpperLegNoCollision UpperTorso-LeftUpperLeg true true",
+            "RightFootNoCollision RightUpperLeg-RightFoot true true",
+            "RightHandNoCollision RightUpperArm-RightHand true true",
+            "RightLowerArmNoCollision UpperTorso-RightLowerArm true true",
+            "RightLowerLegNoCollision LowerTorso-RightLowerLeg true true",
+            "RightLowerLegNoCollision UpperTorso-RightLowerLeg true true",
+            "RightUpperArmNoCollision Head-RightUpperArm true true",
+            "RightUpperArmNoCollision LowerTorso-RightUpperArm true true",
+            "RightUpperLegNoCollision LeftUpperLeg-RightUpperLeg true true",
+            "RightUpperLegNoCollision UpperTorso-RightUpperLeg true true",
+            "HumanoidRootPartNoCollision Head-HumanoidRootPart true false",
+            "Mine Head-Head true false",
+            "0",
+        ],
+    );
+}

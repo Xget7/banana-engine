@@ -1,7 +1,8 @@
 use mlua::Lua;
-use rook_dom::InstanceId;
+use rook_dom::{Dom, DomError, InstanceId};
+use rook_types::Value;
 
-use super::RawMethod;
+use super::{RawMethod, mutate};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
@@ -152,7 +153,63 @@ fn prepare_avatar(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     if !has_root {
         return Err(ScriptError("Humanoid has no HumanoidRootPart.".into()));
     }
+    mutate(lua, |w| separate_parts(&mut w.dom, model))?;
     Outcome::ret(lua, ())
+}
+
+fn preview_pairs() -> Vec<(String, String)> {
+    let mut pairs = vec![
+        ("Head".to_owned(), "HumanoidRootPart".to_owned()),
+        ("UpperTorso".to_owned(), "HumanoidRootPart".to_owned()),
+    ];
+    for side in ["Left", "Right"] {
+        let of = |limb: &str| format!("{side}{limb}");
+        pairs.extend([
+            ("Head".to_owned(), of("UpperArm")),
+            ("LowerTorso".to_owned(), of("UpperArm")),
+            ("UpperTorso".to_owned(), of("LowerArm")),
+            (of("UpperArm"), of("Hand")),
+            ("UpperTorso".to_owned(), of("UpperLeg")),
+            ("UpperTorso".to_owned(), of("LowerLeg")),
+            ("LowerTorso".to_owned(), of("LowerLeg")),
+            (of("UpperLeg"), of("Foot")),
+        ]);
+    }
+    pairs.push(("LeftUpperLeg".to_owned(), "RightUpperLeg".to_owned()));
+    pairs
+}
+
+fn separate_parts(dom: &mut Dom, model: InstanceId) -> Result<(), DomError> {
+    for (first, second) in preview_pairs() {
+        let part = |name: &str| {
+            dom.find_first_child(model, name, false)
+                .filter(|&child| dom.is_a(child, "BasePart"))
+        };
+        let (Some(part0), Some(part1)) = (part(&first), part(&second)) else {
+            continue;
+        };
+        let name = format!("{second}NoCollision");
+        let kept = dom.children(part0).iter().copied().find(|&child| {
+            dom.class_name(child) == "NoCollisionConstraint" && dom.name(child) == name
+        });
+        let constraint = match kept {
+            Some(constraint) => constraint,
+            None => {
+                let constraint = dom.create_by_name("NoCollisionConstraint")?;
+                dom.set_name(constraint, name)?;
+                constraint
+            }
+        };
+        for (property, part) in [("Part0", part0), ("Part1", part1)] {
+            if dom.ref_property(constraint, property) != Some(part) {
+                dom.set_property_by_name(constraint, property, Value::Ref(Some(part.to_ref())))?;
+            }
+        }
+        if kept.is_none() {
+            dom.set_parent(constraint, Some(part0))?;
+        }
+    }
+    Ok(())
 }
 
 fn is_voice_enabled(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
