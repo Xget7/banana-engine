@@ -146,7 +146,11 @@ The torsion rows of `springs` tilt the arm across the axis the spring leaves fre
 An enabled AnimationConstraint holds its parts in one assembly, with `Attachment0.CFrame * Transform` on `Attachment1.CFrame`.
 Studio held a part this way with `IsKinematic` false, its default (measured, set `avatars`, case `digits`).
 There its chain of three massless links sagged 0.01 stud under gravity; Rook does not sag.
-`IsKinematic`, `MaxForce`, `MaxTorque` and the strength and damping properties change nothing in Rook: a limp or soft joint is not simulated.
+With `IsKinematic` false and both `MaxForce` and `MaxTorque` 0 it holds nothing, and it takes its parts back at once when one of them is set again.
+Studio lets the part fall then, holds it with `IsKinematic` true, and pulls it back over time (measured, set `constraint-limp`).
+
+Not simulated: with one limit 0, Studio frees only that half (`MaxTorque` 0 swings the part about its attachment; `MaxForce` 0 lets it fall), and Rook still holds both.
+Finite limits and the strength and damping properties change nothing in Rook, so it has no soft joint.
 
 Automated coverage: `rook-physics` tests `powered`, `aligners` and `places`.
 

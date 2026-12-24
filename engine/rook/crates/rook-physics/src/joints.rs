@@ -136,7 +136,10 @@ pub(crate) fn rigid_holders(dom: &Dom, attachment: InstanceId) -> Vec<InstanceId
 /// JointsService are active too; WeldConstraints there aren't.
 pub fn active_joint(dom: &Dom, id: InstanceId) -> Option<Joint> {
     let kind = JointKind::of(dom.class_name(id))?;
-    if dom.is_destroyed(id) || dom.bool_property(id, "Enabled") == Some(false) {
+    if dom.is_destroyed(id)
+        || dom.bool_property(id, "Enabled") == Some(false)
+        || (kind == JointKind::Animation && is_limp(dom, id))
+    {
         return None;
     }
     let [Some(part0), Some(part1)] = endpoints(dom, id) else {
@@ -163,6 +166,13 @@ pub fn active_joint(dom: &Dom, id: InstanceId) -> Option<Joint> {
         part0,
         part1,
     })
+}
+
+fn is_limp(dom: &Dom, joint: InstanceId) -> bool {
+    dom.bool_property(joint, "IsKinematic") != Some(true)
+        && ["MaxForce", "MaxTorque"]
+            .into_iter()
+            .all(|limit| dom.float_property(joint, limit) == Some(0.0))
 }
 
 pub fn reported_active(dom: &Dom, id: InstanceId) -> Option<bool> {

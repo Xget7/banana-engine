@@ -1,7 +1,7 @@
 # AnimationConstraint joints
 
 Design for joining character rigs with AnimationConstraints, for BE-107 and BE-194.
-Rook holds an enabled AnimationConstraint rigidly ([movers](../behavior/physics/movers.md)); the aliases, the animator, the rig builders and the limp joint are not started.
+Rook holds an enabled AnimationConstraint rigidly unless it has no strength at all ([movers](../behavior/physics/movers.md)); the aliases, the animator, the rig builders and the soft joint are not started.
 
 ## What is known
 

@@ -61,7 +61,8 @@ impl Physics {
                         workspace_changed = true;
                     } else if self.joints.contains_key(id) || is_joint(dom, *id) {
                         match db.property(p).name {
-                            "Part0" | "Part1" | "Enabled" | "Attachment0" | "Attachment1" => {
+                            "Part0" | "Part1" | "Enabled" | "Attachment0" | "Attachment1"
+                            | "IsKinematic" | "MaxForce" | "MaxTorque" => {
                                 changed_joints.push(*id);
                                 self.notice(dom, *id);
                             }

@@ -328,6 +328,36 @@ fn an_animation_constraint_holds_its_part_at_its_transform() {
 }
 
 #[test]
+fn an_animation_constraint_without_strength_lets_go_unless_kinematic() {
+    let cases = [
+        (false, 0.0, 10000.0, true),
+        (false, 10000.0, 0.0, true),
+        (false, 0.0, 0.0, false),
+        (true, 0.0, 0.0, true),
+    ];
+    for (kinematic, force, torque, holds) in cases {
+        let mut dom = Dom::new();
+        let one = block(&mut dom, AT, true);
+        let two = cube(&mut dom, 7.0);
+        let a0 = attachment(&mut dom, one, CFrame::from_position(Vec3::X * 3.0));
+        let a1 = attachment(&mut dom, two, CFrame::IDENTITY);
+        let held = constrain(&mut dom, "AnimationConstraint", a0, Some(a1), &[]);
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.1);
+        set(&mut dom, held, "IsKinematic", Value::Bool(kinematic));
+        set(&mut dom, held, "MaxForce", Value::Float32(force));
+        set(&mut dom, held, "MaxTorque", Value::Float32(torque));
+        run(&mut physics, &mut dom, 0.25);
+        let fell = position(&dom, two).y < AT.y - 1.0;
+        assert_eq!(!fell, holds, "{kinematic} {force} {torque}");
+        set(&mut dom, held, "MaxForce", Value::Float32(10000.0));
+        run(&mut physics, &mut dom, 0.25);
+        let here = position(&dom, two);
+        assert!((here - (AT + Vec3::X * 3.0)).length() < 0.001, "{here}");
+    }
+}
+
+#[test]
 fn a_rigid_constraint_holds_a_part_to_a_bone() {
     let mut dom = Dom::new();
     let one = block(&mut dom, AT, true);
