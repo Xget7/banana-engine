@@ -245,7 +245,7 @@ beacon.Event:Connect(function(id)
   high.Position = Vector3.new(0, 400, 0)
   high.Parent = anchor
   low.CFrame = CFrame.fromMatrix(Vector3.zero, Vector3.yAxis, -Vector3.xAxis)
-  local glow = Color3.fromRGB(172, 255, 20)
+  local glow = Color3.fromRGB(77, 157, 224)
   local lines = {}
   for _, layer in { { 21, 0.03 }, { 17, 0.04 }, { 13, 0.07 }, { 9, 0.17 } } do
     table.insert(lines, { column(anchor, low, high, glow, layer[2]), layer[1] })
@@ -267,7 +267,9 @@ beacon.Event:Connect(function(id)
   frames:BindToRenderStep("CityBeacon", Enum.RenderPriority.Last.Value, function()
     local camera = workspace.CurrentCamera
     local view = camera.ViewportSize
-    local pixel = 2 * math.tan(math.rad(camera.FieldOfView) / 2) / view.Y
+    local pixel = 2
+      * math.tan(math.rad(camera.FieldOfView) / 2)
+      / view.Y
       * (camera.CFrame.Position - frame.Position).Magnitude
     local look = camera.CFrame.LookVector
     local depth = math.max((frame.Position - camera.CFrame.Position):Dot(look), 0.1)

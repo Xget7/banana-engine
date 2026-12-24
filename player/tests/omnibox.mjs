@@ -697,7 +697,7 @@ try {
     await click('.point-head button');
     await until("!el('.point-card')&&!aim.spot", 'the card and its beam go away');
   };
-  const escape = async () => {
+  const pressEscape = async () => {
     for (const type of ['keyDown', 'keyUp'])
       await send('Input.dispatchKeyEvent', { type, code: 'Escape', key: 'Escape' });
   };
@@ -720,7 +720,7 @@ try {
   );
   assert.deepEqual(covered, [true, true], 'inside the window and clear of the composer');
   await tab.keep('omnibox-ground');
-  await escape();
+  await pressEscape();
   await until("!el('.point-card')&&!aim.spot", 'Escape closes the card');
   await click('.idea-picker');
   await click('.add-menu button');
@@ -1082,6 +1082,45 @@ try {
   assert.equal(await read("!!el('.robot-card')"), false, 'no card that nobody asked for');
   await click('.robot-sign[data-role=models]');
   await until("el('.robot-card')?.dataset.found==='true'", 'a card over the first robot');
+  const centred = (what) =>
+    until(
+      `(()=>{
+        const card=el('.robot-card'),box=card.getBoundingClientRect(),bar=el('.game-actions').getBoundingClientRect();
+        return Math.abs(box.left+box.width/2-parseFloat(card.style.getPropertyValue('--x')))<1&&
+          !(box.left<bar.right&&box.right>bar.left&&box.top<bar.bottom&&box.bottom>bar.top);
+      })()`,
+      what,
+    );
+  await centred('a card centred on its robot');
+  await read(`{
+    const box=el('.robot-card').getBoundingClientRect(),bar=el('.game-actions');
+    bar.style.cssText='right:auto;left:'+(box.left+box.width/2+20)+'px;top:'+(box.top+20)+'px';
+  }`);
+  await wait(500);
+  await centred('clear of the toolbar and still centred');
+  await tab.keep('omnibox-card-toolbar');
+  await read("el('.game-actions').style.cssText=''");
+  assert.deepEqual(
+    await read(`{
+      const card=el('.robot-card'),copy=card.cloneNode(true),style=card.style;
+      const [left,right]=['--left','--right'].map(side=>parseFloat(style.getPropertyValue(side)));
+      card.after(copy);
+      const reach=[left+30,(left+right)/2,right-30].map(x=>{
+        copy.style.setProperty('--x',x+'px');
+        const box=copy.getBoundingClientRect(),panel=copy.querySelector('.robot-panel');
+        const tail=parseFloat(getComputedStyle(panel,'::after').left)+panel.clientLeft+7;
+        return [box.left>=left-1&&box.right<=right+1,Math.round(panel.getBoundingClientRect().left+tail-x)];
+      });
+      copy.remove();
+      reach;
+    }`),
+    [
+      [true, 0],
+      [true, 0],
+      [true, 0],
+    ],
+    'the tail reaches the robot, also at both edges',
+  );
   await until("el('.crew-count')?.dataset.found==='true'", 'a count over the creator');
   assert.deepEqual(
     await read(`{

@@ -52,7 +52,7 @@ Keep long titles readable in details and let secondary controls collapse before 
 Treat the **prompt card** as the reference for every floating editor panel.
 Use its shared surface in [planner.css](../../player/planner.css) for the composer, visual picker and model menu.
 Use the graphite background at 90% opacity, a 20 px radius and a 6 px translucent ring around the chat.
-Keep the send button yellow with a dark arrow, also while the input is empty.
+Keep the send button muted while the input is empty.
 Use one composer for the opening idea, questions, errors and follow-ups.
 Name the robots on a request in its chat row, as in "VFX is on it", with the first one's face on the corner of the planner's.
 Ask one question at a time as a robot message in the chat, with its example answers as buttons in the composer.
@@ -74,7 +74,7 @@ Show the picked objects above the toolbar, where each can be removed, and outlin
 Return them with the draft when sending fails.
 A click on any piece picks the whole object it belongs to.
 Point and Prompt also takes a place on the ground when the adapter reports `hud.omnibox.spots`.
-A picked object or place opens a card that follows it in the world, under a row of ideas and above a light beam with a ring on the ground.
+A picked object or place opens a card that follows it in the world, under a row of ideas and above a blue light beam with a ring on the ground.
 The card names what was clicked and keeps its own draft, so the composer and its draft stay usable.
 Choosing an idea fills the card's input.
 Sending closes the card and keeps the chat over the composer, with the name of the pointed object under the message.
@@ -164,7 +164,7 @@ Robots never collide, block a pick or change the exported place.
 - Use graphite glass, lighter over a robot, white text and a white primary action with dark lettering, except where a color below names the action.
   Give Accept a green fill and the send button a blue one, both with white lettering, and keep an empty send button dim.
 - Give each color one meaning.
-  Grey is work under way, lilac a robot that thinks, blue is send, saffron a repair, orange a robot that needs an answer, green finished work to review and keep, and red a failure or a removal.
+  Grey is work under way, lilac a robot that thinks, blue is send and point, saffron a repair, orange a robot that needs an answer, green finished work to review and keep, and red a failure or a removal.
   Fill the answers themselves with lilac, and turn Reject, Decline and Discard red only under the pointer.
   Mix a color with white for small text until it reads at 4.5:1 on graphite.
   Keep the Banana mark and name in the sidebar.

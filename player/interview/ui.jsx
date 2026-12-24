@@ -10,11 +10,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { attach as start } from '../planner.js';
-import { Icon } from './icon.jsx';
-import { PointCard } from './point.jsx';
-import { Robot } from './face.jsx';
-import { MapPreview, Pill, preview, RobotCard } from './signs.jsx';
+import { paths, attach as start } from '../planner.js';
 import {
   buildArea,
   building,
@@ -40,6 +36,429 @@ import {
 import { revise, sections } from './runtime/sections.js';
 import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
 import { asSketch, remember, request, saved, signIn, takeDraft, validCard } from './runtime.js';
+
+const faces = [
+  'interviewer',
+  'designer',
+  'planner',
+  'models',
+  'map',
+  'gameplay',
+  'ui',
+  'vfx',
+  'sfx',
+  'animation',
+  'testing',
+];
+
+function Robot({ role }) {
+  const face = faces.indexOf(role);
+  if (face < 0) return <img className="robot" src="./banana.svg" alt="" draggable={false} />;
+  return <span aria-hidden="true" className="robot" data-role={role} style={{ '--face': face }} />;
+}
+
+function Icon({ name }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={name === 'grip' ? 3 : 1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
+const doing = {
+  thinking: "I'm planning my next step",
+  writing: "I'm building it",
+  checking: "I'm checking my work",
+};
+
+function caption(robot) {
+  if (stepState(robot) === 'work') {
+    const step = robot.progress?.step;
+    if (!step) return 'Getting started';
+    if (step === 'writing') return 'Generating';
+  }
+  return stepLabel(robot);
+}
+
+function sentence(robot) {
+  if (robot.step !== 'work') return stepLabel(robot);
+  if (stepState(robot) === 'repair') return "I'm fixing a problem";
+  return doing[robot.progress?.step] ?? 'Getting started';
+}
+
+function preview(work, job) {
+  if (!job) return null;
+  const draft = work?.drafts?.find((item) => item.job === job);
+  if (!draft) return null;
+  const review = work.reviews.find((item) => item.job === job);
+  const photos = (draft.photos ?? review?.photos ?? []).slice(0, 4);
+  return { photos };
+}
+
+function Progress({ done, total }) {
+  if (!(total > 1)) return <progress className="robot-bar" aria-label="Working" />;
+  return <progress className="robot-bar" aria-label="Finished tasks" value={done} max={total} />;
+}
+
+function Pill({ robot }) {
+  return (
+    <>
+      <Robot role={robot.role} />
+      <span>
+        <b>{caption(robot)}</b>
+        {(robot.step === 'work' || robot.step === 'playtesting') && (
+          <Progress done={robot.done} total={robot.total} />
+        )}
+      </span>
+    </>
+  );
+}
+
+function MapPreview({ robot, photos }) {
+  return (
+    <>
+      <span className="preview-say">
+        <small>Map preview</small>
+        <b>{sentence(robot)}</b>
+      </span>
+      {photos.length > 0 && (
+        <span className="preview-picture">
+          <img src={photos.at(-1).url} width="152" height="85" alt="" />
+        </span>
+      )}
+    </>
+  );
+}
+
+function Steer({ role, name, many, ask, kick, feedback }) {
+  const [draft, setDraft] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [sure, setSure] = useState(false);
+  const [error, setError] = useState('');
+  const field = useRef(null);
+  useLayoutEffect(() => {
+    if (asking) field.current?.focus({ preventScroll: true });
+  }, [asking]);
+  async function act(run) {
+    setBusy(true);
+    setError('');
+    try {
+      await run();
+      setDraft('');
+      setAsking(false);
+    } catch {
+      setError('Not sent');
+    }
+    setBusy(false);
+  }
+  return (
+    <>
+      <div className="robot-steer">
+        {sure ? (
+          <>
+            <span>Kick the whole team?</span>
+            <button type="button" onClick={() => setSure(false)}>
+              Keep
+            </button>
+            <button type="button" className="danger" disabled={busy} onClick={() => act(kick)}>
+              Kick
+            </button>
+          </>
+        ) : (
+          <>
+            {asking ? (
+              <input
+                ref={field}
+                aria-label={'Ask ' + name}
+                maxLength={500}
+                value={draft}
+                disabled={busy}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  const message = draft.trim();
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing || !message) return;
+                  event.preventDefault();
+                  act(() => ask(message));
+                }}
+              />
+            ) : (
+              <button type="button" className="robot-ask" onClick={() => setAsking(true)}>
+                Ask Robot...
+              </button>
+            )}
+            <button
+              type="button"
+              className="robot-kick"
+              disabled={busy}
+              onClick={() => (many ? setSure(true) : act(kick))}
+            >
+              Kick
+              <Robot role={role} />
+            </button>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </div>
+      <button
+        type="button"
+        className="robot-feedback"
+        onClick={() => {
+          setSure(false);
+          setAsking(true);
+          field.current?.focus({ preventScroll: true });
+        }}
+      >
+        {feedback ? (
+          <img src={feedback.url} width="42" height="24" alt="" />
+        ) : (
+          <span>
+            <Icon name="gameplay" />
+          </span>
+        )}
+        <b>Give feedback as you wait</b>
+        <Icon name="right" />
+      </button>
+    </>
+  );
+}
+
+function RobotCard({ robot, name, map, ask, kick, close }) {
+  const { role, job, goal, done, total, progress } = robot;
+  const title = goal ?? name;
+  const photos = map?.photos ?? [];
+  return (
+    <>
+      {photos.length > 0 && (
+        <div className="robot-photos" data-count={photos.length}>
+          {photos.map((photo, index) => (
+            <img key={index} src={photo.url} alt={'Photo ' + (index + 1)} />
+          ))}
+        </div>
+      )}
+      <div className="robot-panel">
+        <header>
+          <span className="robot-spin" aria-hidden="true" />
+          <b dir="auto" title={goal}>
+            {map && (
+              <>
+                Map preview
+                <i aria-hidden="true" />
+              </>
+            )}
+            {title}
+          </b>
+          <button type="button" className="robot-fold" aria-label="Close" onClick={close}>
+            <Icon name="fold" />
+          </button>
+        </header>
+        <p>{sentence(robot)}</p>
+        {(total > 1 || progress?.step || robot.step === 'playtesting') && (
+          <Progress done={done} total={total} />
+        )}
+        {job && robot.task && (
+          <Steer
+            key={job + robot.task.id}
+            role={role}
+            name={name}
+            many={total > 1}
+            ask={(message) => ask(message)}
+            kick={kick}
+            feedback={photos.at(-1)}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
+const ideas = [
+  ['house', 'Build a small house'],
+  ['path', 'Lay a stone path'],
+  ['fence', 'Put up a fence'],
+  ['hill', 'Raise a hill'],
+  ['tree', 'Plant a row of trees'],
+  ['pond', 'Dig a pond'],
+  ['lamp', 'Add street lamps'],
+  ['bench', 'Place a bench'],
+  ['fire', 'Light a campfire'],
+  ['tower', 'Build a lookout tower'],
+];
+const drift = 16;
+const lift = 29;
+const gap = 8;
+
+function useReducedMotion() {
+  const [query] = useState(() => matchMedia('(prefers-reduced-motion: reduce)'));
+  const [reduced, setReduced] = useState(query.matches);
+  useEffect(() => {
+    const change = () => setReduced(query.matches);
+    query.addEventListener('change', change);
+    return () => query.removeEventListener('change', change);
+  }, []);
+  return reduced;
+}
+
+function Ideas({ choose }) {
+  const row = useRef(null);
+  const still = useReducedMotion();
+  useLayoutEffect(() => {
+    const el = row.current;
+    const first = el.firstElementChild;
+    const copy = el.children[ideas.length];
+    const half = copy ? copy.offsetLeft - first.offsetLeft : 0;
+    let at = Math.max(half - (el.clientWidth - first.offsetWidth) / 2, 0);
+    el.scrollLeft = at;
+    if (!half) return;
+    let frame, last;
+    function step(now) {
+      frame = requestAnimationFrame(step);
+      const passed = Math.min(now - (last ?? now), 100);
+      last = now;
+      if (el.matches(':hover, :focus-within')) {
+        at = el.scrollLeft;
+        return;
+      }
+      at = (at + (drift * passed) / 1000) % half;
+      el.scrollLeft = at;
+    }
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [still]);
+  return (
+    <fieldset
+      ref={row}
+      className="point-ideas"
+      aria-label="Suggestions"
+      onWheel={(event) => {
+        event.currentTarget.scrollLeft += event.deltaY;
+      }}
+    >
+      {(still ? ideas : [...ideas, ...ideas]).map(([icon, text], index) => (
+        <button
+          type="button"
+          key={index}
+          aria-hidden={index >= ideas.length || undefined}
+          tabIndex={index >= ideas.length ? -1 : undefined}
+          onClick={() => choose(text)}
+        >
+          <span>
+            <Icon name={icon} />
+          </span>
+          {text}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+function stand(node, spot) {
+  const { offsetWidth: width, offsetHeight: height } = node;
+  const left = Math.max(spot.left + gap, Math.min(spot.x - width / 2, spot.right - width - gap));
+  let top = Math.max(gap, Math.min(spot.y - lift, innerHeight - gap) - height);
+  for (const part of document.querySelectorAll('#planner form, #planner .chat-history')) {
+    const box = part.getBoundingClientRect();
+    if (!box.height || left + width <= box.left || left >= box.right) continue;
+    if (top + height <= box.top - gap || top >= box.bottom + gap) continue;
+    const above = box.top - gap - height;
+    top = above >= gap ? above : box.bottom + gap;
+  }
+  node.style.translate = `${Math.round(left)}px ${Math.round(top)}px`;
+  node.dataset.found = true;
+}
+
+function PointCard({ target, send, close }) {
+  const card = useRef(null);
+  const field = useRef(null);
+  const [draft, setDraft] = useState(target.draft ?? '');
+  useEffect(() => {
+    let spot, frame;
+    function place() {
+      frame = requestAnimationFrame(place);
+      if (spot) stand(card.current, spot);
+    }
+    function locate({ detail }) {
+      if (detail.id !== target.mark) return;
+      spot = detail.spot;
+      stand(card.current, spot);
+    }
+    function dismiss(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      close();
+    }
+    document.addEventListener('banana-aim', locate);
+    window.addEventListener('keydown', dismiss);
+    document
+      .getElementById('planner')
+      .dispatchEvent(new CustomEvent('banana-beacon', { detail: target.mark }));
+    frame = requestAnimationFrame(place);
+    field.current.focus({ preventScroll: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('banana-aim', locate);
+      window.removeEventListener('keydown', dismiss);
+    };
+  }, [target.mark]);
+  useEffect(
+    () => () =>
+      document
+        .getElementById('planner')
+        ?.dispatchEvent(new CustomEvent('banana-beacon', { detail: null })),
+    [],
+  );
+  function submit() {
+    const message = draft.trim();
+    if (!message) return field.current.focus();
+    send(message);
+  }
+  function choose(text) {
+    setDraft(text);
+    field.current.focus({ preventScroll: true });
+  }
+  return (
+    <div ref={card} className="point-card" role="dialog" aria-label={'At ' + target.label}>
+      <Ideas choose={choose} />
+      <div className="point-box">
+        <div className="point-head">
+          <Icon name="point" />
+          <span title={target.path}>
+            At <bdi>{target.label}</bdi>
+          </span>
+          <button type="button" aria-label="Close" onClick={close}>
+            <Icon name="close" />
+          </button>
+        </div>
+        <div className="point-row">
+          <input
+            ref={field}
+            aria-label={target.spot ? 'What goes here?' : 'What should change?'}
+            maxLength={2000}
+            autoComplete="off"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              submit();
+            }}
+          />
+          <button type="button" aria-label="Send" disabled={!draft.trim()} onClick={submit}>
+            <Icon name="send" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Action({ name, label, className, onClick }) {
   return (
@@ -1661,23 +2080,6 @@ function Review({ item, busy, accept, edit, test, reject }) {
 
 const foldMs = 600;
 
-function besideTools(spot, node) {
-  const bar = document.querySelector('.game-actions')?.getBoundingClientRect();
-  const { offsetWidth: width, offsetHeight: height } = node;
-  if (!bar?.width || !width) return spot;
-  const gap = 8;
-  const top = Math.max(Math.min(spot.y, innerHeight - 190) - height - 10, gap);
-  const left = Math.max(spot.left, Math.min(spot.x - width / 2, spot.right - width));
-  if (top >= bar.bottom + gap || top + height <= bar.top - gap) return spot;
-  if (left >= bar.right + gap || left + width <= bar.left - gap) return spot;
-  const before = bar.left - gap - width >= spot.left;
-  const after = bar.right + gap + width <= spot.right;
-  if (before && (!after || spot.x < bar.left + bar.width / 2))
-    return { ...spot, right: bar.left - gap };
-  if (after) return { ...spot, left: bar.right + gap };
-  return { ...spot, y: bar.bottom + gap + height + 10 };
-}
-
 const sizes = {
   card: { width: 248, height: 112 },
   count: { width: 144, height: 32 },
@@ -1690,16 +2092,35 @@ const sizeOf = ({ dataset, offsetWidth, offsetHeight }) =>
     ? { width: offsetWidth, height: offsetHeight }
     : (sizes[dataset.shape] ?? sizes[dataset.state] ?? { width: 144, height: 40 });
 
+const headroom = 18;
+
+function toolbar() {
+  const bar = document.querySelector('.game-actions')?.getBoundingClientRect();
+  if (!bar?.width) return;
+  return {
+    x: bar.left + bar.width / 2,
+    y: bar.bottom + headroom,
+    width: bar.width + 16,
+    height: bar.height + 16,
+  };
+}
+
 function apart(role, spots, nodes) {
-  const placed = [];
+  const tools = toolbar();
+  const placed = tools ? [tools] : [];
   const first = (other) => nodes.get(other).dataset.shape !== 'card';
   for (const other of [...nodes.keys()].sort().sort((a, b) => first(a) - first(b))) {
     const spot = spots.get(other);
     if (!spot) continue;
-    let { y } = spot;
     const { width, height } = sizeOf(nodes.get(other));
     const x = Math.max(spot.left + width / 2, Math.min(spot.x, spot.right - width / 2));
+    let y = Math.min(spot.y, innerHeight - 190);
+    let down = false;
     for (;;) {
+      if (y - height < headroom) {
+        y = headroom + height;
+        down = true;
+      }
       const hit = placed.find(
         (near) =>
           Math.abs(near.x - x) < (near.width + width) / 2 &&
@@ -1707,7 +2128,8 @@ function apart(role, spots, nodes) {
           y - height < near.y,
       );
       if (!hit) break;
-      y = hit.y - hit.height;
+      down ||= hit === tools;
+      y = down ? hit.y + height : hit.y - hit.height;
     }
     if (other === role) return { ...spot, y };
     placed.push({ x, y, width, height });
@@ -1748,8 +2170,7 @@ function useStanding({ work, crew: team }) {
     const node = nodes.current.get(role);
     const found = spots.current.get(role);
     if (!node) return;
-    const clear = found && apart(role, spots.current, nodes.current);
-    const spot = clear && besideTools(clear, node);
+    const spot = found && apart(role, spots.current, nodes.current);
     node.dataset.found = !!spot;
     for (const side of ['x', 'y', 'left', 'right'])
       if (spot) node.style.setProperty('--' + side, spot[side] + 'px');
@@ -1868,7 +2289,7 @@ function Standing({ world, project, composer, player }) {
     document.querySelector(`.robot-sign[data-role="${role}"]`)?.focus();
   }
   const signs = world.signs.map((robot) => {
-    const { role, job, goal, done, total } = robot;
+    const { role, job } = robot;
     const name = project.nameOf(role) ?? role;
     const place = {
       ref: (node) => world.place(role, node),
