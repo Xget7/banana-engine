@@ -4,8 +4,10 @@ use glam::{Mat3, Quat, Vec3};
 
 use super::*;
 
-const STIFFNESS: f32 = 2890.0;
-const DAMPING: f32 = 119.0;
+const LIFT_SPEED: f32 = 10.0;
+const HELD_SHARE: f32 = 0.01;
+const HELD_SLACK: f32 = 1e-3;
+const BALANCE_RATE: f32 = 24.4;
 const TURN_RATE: f32 = 85.0;
 const LEAST_FACING: f32 = 0.01;
 const LEAST_ANGLE: f32 = 1e-6;
@@ -17,6 +19,16 @@ struct Moved {
     is: State,
     gravity: Vec3,
     h: f32,
+}
+
+struct Stand {
+    force: Vec3,
+    held: Option<Held>,
+}
+
+struct Held {
+    velocity: Vec3,
+    step: Vec3,
 }
 
 fn across(v: Vec3, axis: Vec3) -> Vec3 {
@@ -49,13 +61,27 @@ impl Moved {
         (self.is.torque_for(wanted - spin) / self.h).clamp_length_max(balance.torque)
     }
 
-    fn upright(&self, up: Vec3, balance: &Balance) -> Vec3 {
+    fn tilt(&self, up: Vec3) -> Vec3 {
         let own = self.rotation.y_axis;
-        let mut err = swing(own, up, 0.0);
+        let err = swing(own, up, 0.0);
         if err == Vec3::ZERO && own.dot(up) < 0.0 {
-            err = self.rotation.x_axis * PI;
+            return self.rotation.x_axis * PI;
         }
-        self.turning(err, across(self.is.w, up), balance)
+        err
+    }
+
+    fn upright(&self, up: Vec3, balance: &Balance) -> Vec3 {
+        self.turning(self.tilt(up), across(self.is.w, up), balance)
+    }
+
+    fn sprung(&self, up: Vec3, balance: &Balance) -> Vec3 {
+        if balance.rigid {
+            return self.upright(up, balance);
+        }
+        let closes = (1.0 - (-BALANCE_RATE * self.h).exp()) / self.h;
+        let wanted = (self.tilt(up) * closes).clamp_length_max(balance.speed);
+        let spin = across(self.is.w, up);
+        (self.is.torque_for(wanted - spin) / self.h).clamp_length_max(balance.torque)
     }
 
     fn face(&self, m: &Manager, speed: f32, torque: f32) -> Vec3 {
@@ -91,6 +117,7 @@ impl Physics {
             gravity: self.world.gravity,
             h,
         };
+        let mut held = None;
         let (force, torque) = match (&m.kind, &felt) {
             (
                 Kind::Ground {
@@ -99,10 +126,14 @@ impl Physics {
                     ..
                 },
                 Some(floor),
-            ) => (
-                self.stand(m, &moved, floor),
-                moved.upright(m.up, balance) + moved.face(m, *turn_speed, f32::INFINITY),
-            ),
+            ) => {
+                let stand = self.stand(m, &moved, floor);
+                held = stand.held;
+                (
+                    stand.force,
+                    moved.sprung(m.up, balance) + moved.face(m, *turn_speed, f32::INFINITY),
+                )
+            }
             (
                 &Kind::Air {
                     ref balance,
@@ -159,6 +190,10 @@ impl Physics {
             _ => return,
         };
         self.push_managed(&moved, force, torque, felt.as_ref());
+        if let (Some(held), Some(body)) = (held, self.world.bodies.get_mut(moved.body)) {
+            body.set_linvel(held.velocity, true);
+            body.set_translation(body.translation() + held.step, true);
+        }
     }
 
     fn besides(&self, moved: &Moved) -> Vec3 {
@@ -166,7 +201,11 @@ impl Physics {
         moved.gravity + carried / moved.is.mass
     }
 
-    fn stand(&self, m: &Manager, moved: &Moved, floor: &Surface) -> Vec3 {
+    fn stand(&self, m: &Manager, moved: &Moved, floor: &Surface) -> Stand {
+        let free = Stand {
+            force: Vec3::ZERO,
+            held: None,
+        };
         let Kind::Ground {
             speeds_up_in,
             slows_down_in,
@@ -176,23 +215,24 @@ impl Physics {
             ..
         } = m.kind
         else {
-            return Vec3::ZERO;
+            return free;
         };
         let normal = floor.normal;
         let facing_up = normal.dot(m.up);
         if facing_up < LEAST_FACING {
-            return Vec3::ZERO;
+            return free;
         }
         let over = moved.is.v - floor.velocity;
         let above = (moved.at - floor.level).dot(normal) / facing_up - m.half_height - offset;
-        let rising = over.dot(normal) / facing_up;
-        let falling = -moved.gravity.dot(normal);
-        let mut lift = -STIFFNESS * above - DAMPING * rising;
-        if above < 0.0 {
-            let fastest = stoppable(falling / facing_up, -above, moved.h);
-            lift = lift.min((fastest - rising) / moved.h);
+        if above > HELD_SLACK || over.dot(normal) / facing_up > LIFT_SPEED {
+            return free;
         }
-        let pressed = (lift * facing_up + falling).max(0.0);
+        let climb = (-HELD_SHARE * offset.max(0.0) - above).clamp(0.0, LIFT_SPEED * moved.h);
+        let held = Held {
+            velocity: moved.is.v - normal * over.dot(normal),
+            step: m.up * climb,
+        };
+        let pressed = (-self.besides(moved).dot(normal)).max(0.0);
 
         let walk = across(m.velocity, m.up);
         let wanted = across(walk, normal).normalize_or_zero() * walk.length();
@@ -207,8 +247,12 @@ impl Physics {
         }
         let [floor_friction, floor_weight] = self.friction_of(floor);
         let grip = materials::mix(friction, friction_weight, floor_friction, floor_weight);
-        let along = (change - across(moved.gravity, normal)).clamp_length_max(grip * pressed);
-        moved.is.mass * (normal * pressed + along)
+        let along =
+            (change - across(moved.gravity, normal)).clamp_length_max(grip * grip * pressed);
+        Stand {
+            force: moved.is.mass * (normal * pressed + along),
+            held: Some(held),
+        }
     }
 
     fn friction_of(&self, floor: &Surface) -> [f32; 2] {

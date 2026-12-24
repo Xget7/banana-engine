@@ -48,14 +48,18 @@ As documented:
 Inference (`controller_ground`):
 
 - `GroundOffset` is measured from the root's lower face, as `HipHeight` is, along `UpDirection`.
-- The lift is a spring of 2890 and a damper of 119 per unit of mass, the Humanoid's legs.
-  It never rises faster than gravity can stop at the offset.
+- A root under 99% of the offset moves up at 10 studs a second to it, with no speed of its own, whatever its mass, `GroundOffset`, `BaseMoveSpeed` and `MoveSpeedFactor` (`physics-movers`, `physics-rise`).
+- From there up to the offset it is held where it is, and above the offset gravity alone acts on it.
+  A root rising faster than 10 studs a second is left free (Approximation).
+- A falling root stops at the first step at or under the offset.
+  Studio steps the controller less often than Rook and catches a fast fall up to 0.1 studs lower (Approximation).
 - An `AccelerationTime` or `DecelerationTime` of 0 is limited by friction alone.
-- Friction limits the push along the floor to the mixed friction times the force that holds the root up.
+- Friction limits the push along the floor to the mixed friction squared times the force that holds the root up (measured at 0.1, 0.3, 0.5, 1 and 2, `physics-movers`).
 - The floor takes the opposite force at the point the sensor hit.
 - Speed is relative to the floor, so a moving or conveyor floor carries the root.
 - Turning has no torque limit, because the class has no property for one.
-- Standing up and turning close 85 of the remaining angle a second, up to their speed limits.
+- Standing up closes 24.4 of the remaining angle a second, up to `BalanceSpeed`, and `BalanceMaxTorque` limits how fast it starts and stops, so a weak one swings past upright (`physics-movers`).
+- Turning, and balance in the air, close 85 of the remaining angle a second, up to their speed limits.
 
 ## AirController
 

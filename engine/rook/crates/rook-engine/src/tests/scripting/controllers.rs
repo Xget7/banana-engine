@@ -97,7 +97,7 @@ fn a_ground_controller_holds_its_root_over_the_floor() {
         print(height(level), height(low), height(heavy), height(dropped), height(deep))
         print(near(level.root.AssemblyLinearVelocity.Magnitude, 0.1), level.controller.Active)
     "##;
-    assert_eq!(rigged(source, 1.5), ["0 0 0 0 -2", "0 true"]);
+    assert_eq!(rigged(source, 1.5), ["0 -0.05 -0.05 -0.05 -2", "0 true"]);
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn friction_limits_what_a_ground_controller_can_do() {
         print(speed(none), near(mixed.root.AssemblyLinearVelocity.X, 5))
         print(near(holds.root.AssemblyLinearVelocity.Magnitude, 1), slides.root.AssemblyLinearVelocity.X < -10)
     "##;
-    assert_eq!(rigged(source, 1.0), ["0 25", "0 true"]);
+    assert_eq!(rigged(source, 1.0), ["0 5", "0 true"]);
 }
 
 #[test]
@@ -833,4 +833,62 @@ fn a_floor_sensors_sole_is_rounded() {
         rigged(source, 0.5),
         ["0.002 -3.984", "0.953 -3.589", "0.955 -3.294"]
     );
+}
+
+#[test]
+fn a_ground_controller_lifts_its_root_at_ten_studs_a_second_to_the_offset() {
+    let source = r##"
+        local rows = {}
+        for _, above in { -2, -0.02, -0.05 } do
+            table.insert(rows, rig("GroundController", { above = above, manager = { BaseMoveSpeed = 40 } }))
+        end
+        task.wait(0.1)
+        local first = rows[1].root
+        print(near(first.Position.Y - rows[1].at.Y, 0.1), near(first.AssemblyLinearVelocity.Y, 0.1))
+        task.wait(1)
+        for _, r in rows do
+            print(near(r.root.Position.Y - r.at.Y, 0.01))
+        end
+    "##;
+    assert_eq!(rigged(source, 1.5), ["-1 0", "-0.03", "-0.02", "-0.03"]);
+}
+
+#[test]
+fn a_ground_controllers_grip_is_the_mixed_friction_squared() {
+    let source = r##"
+        local rows = {}
+        for _, mix in { 0.3, 0.5 } do
+            table.insert(rows, rig("GroundController", {
+                manager = { MovingDirection = V(1, 0, 0), BaseMoveSpeed = 100 },
+                floor = { CustomPhysicalProperties = PhysicalProperties.new(1, mix, 0, 1, 0) },
+                controller = { AccelerationTime = 0, Friction = mix, FrictionWeight = 1 },
+            }))
+        end
+        task.wait(0.5)
+        for _, r in rows do
+            print(near(r.root.AssemblyLinearVelocity.X, 1))
+        end
+    "##;
+    assert_eq!(rigged(source, 1.0), ["9", "25"]);
+}
+
+#[test]
+fn a_ground_controller_stands_up_as_a_spring_its_torque_cannot_always_stop() {
+    let source = r##"
+        local free = rig("GroundController", { tilt = 40 })
+        local weak = rig("GroundController", { tilt = 40, controller = { BalanceMaxTorque = 100 } })
+        local function angle(r)
+            return math.deg(math.acos(math.clamp(r.root.CFrame.UpVector.Y, -1, 1)))
+        end
+        task.wait(0.05)
+        print(math.abs(angle(free) - 12) < 3)
+        local passed, back = false, 0
+        for _ = 1, 40 do
+            task.wait()
+            passed = passed or angle(weak) < 3
+            back = passed and math.max(back, angle(weak)) or back
+        end
+        print(passed, back > 5)
+    "##;
+    assert_eq!(rigged(source, 1.5), ["true", "true true"]);
 }
