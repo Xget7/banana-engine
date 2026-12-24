@@ -5,8 +5,8 @@
 //! rays agree.
 //!
 //! Behavior observed in Studio 0.742: `FieldOfView` is vertical; a ray
-//! starts 0.5 studs in front of the camera, moved `depth` studs further
-//! along its unit direction; a server's camera has a 1 × 1 viewport.
+//! starts on the camera's near plane, moved `depth` studs further along
+//! its unit direction; a server's camera has a 1 × 1 viewport.
 
 use glam::{Vec2, Vec3};
 use mlua::Lua;
@@ -20,8 +20,6 @@ use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::world::World;
 use crate::types::{LCFrame, LRay};
 
-/// How far in front of the camera its rays start, on a server and a
-/// client alike: not `NearPlaneZ`.
 const RAY_START: f32 = 0.5;
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -136,9 +134,10 @@ pub(crate) fn project(lens: &Lens, point: Vec3) -> (Vec3, bool) {
 fn point_to_ray(lua: &Lua, this: InstanceId, a: &Args, inset: f32) -> ApiResult<Outcome> {
     let (x, y) = (a.number(0)? as f32, a.number(1)? as f32);
     let depth = a.number_or(2, 0.0)? as f32;
-    let lens = with_world(lua, |w| Lens::of(&w.dom, this));
+    let (lens, near) = with_world(lua, |w| (Lens::of(&w.dom, this), near_plane(w, this)));
     let (origin, dir) = viewport_ray(&lens, x, y + inset);
-    let origin = origin + dir * depth;
+    let start = lens.cframe.position.lerp(origin, near / RAY_START);
+    let origin = start + dir * depth;
     let ray = rbx_types::Ray::new(Vector3(origin).into(), Vector3(dir).into());
     Outcome::ret(lua, LRay(ray))
 }
@@ -148,12 +147,12 @@ fn viewport_point_to_ray(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Out
 }
 
 fn screen_point_to_ray(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    point_to_ray(
-        lua,
-        this,
-        a,
-        crate::api::methods::gui::screen::gui_inset(lua),
-    )
+    let inset = if with_world(lua, |w| is_current(&w.dom, this)) {
+        crate::api::methods::gui::screen::gui_inset(lua)
+    } else {
+        0.0
+    };
+    point_to_ray(lua, this, a, inset)
 }
 
 fn world_to_point(lua: &Lua, this: InstanceId, a: &Args, inset: f32) -> ApiResult<Outcome> {

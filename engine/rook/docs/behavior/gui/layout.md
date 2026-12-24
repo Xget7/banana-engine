@@ -29,6 +29,9 @@ GUI pass in `rook-render/src/renderer/gui.rs`.
   turning a frame in one tells of its `AbsoluteRotation` (measured, BE-101).
 - A server has no top bar: its `ScreenPointToRay` and `ViewportPointToRay`
   agree (conformance `physics/queries`).
+- On a client only the current camera's `ScreenPointToRay` takes off the
+  inset; any other camera's equals its `ViewportPointToRay`. Every ray
+  starts on its camera's near plane (measured, set `sweep-rules-camera`).
 - **The mouse** in GUI coordinates: `Mouse.X`/`Y`, `Mouse.ViewSizeY` and
   mouse InputObjects' `Position` all exclude the inset;
   `UserInputService:GetMouseLocation()` alone includes it (the same

@@ -309,3 +309,24 @@ fn camera_subject_ignores_nil_and_retains_a_destroyed_humanoid() {
         ],
     );
 }
+
+#[test]
+fn rays_start_on_each_cameras_near_plane_and_only_the_current_one_has_an_inset() {
+    let rt = client_with_viewport(800.0, 600.0);
+    rt.run_source(
+        "Workspace.LocalScript",
+        r#"
+        local own = Instance.new("Camera")
+        own.Parent = workspace
+        for _, cam in { workspace.CurrentCamera, own } do
+            cam.CFrame = CFrame.new()
+            local v = cam:ViewportPointToRay(0.5, 0.5, 0)
+            local s = cam:ScreenPointToRay(0.5, 0.5)
+            print(string.format("%.2f", -v.Origin.Z), s.Origin == v.Origin and s.Direction == v.Direction)
+        end
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 0), ["0.10 false", "0.50 true"]);
+}
