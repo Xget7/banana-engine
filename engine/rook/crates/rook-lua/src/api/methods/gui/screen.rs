@@ -134,9 +134,16 @@ fn set_topbar_transparency(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
 /// The GUI objects at (x, y) in GUI coordinates, top first (measured: the
 /// order they're drawn in, reversed, as of the last frame's layout), under
 /// the LayerCollector called or the BasePlayerGui's own LayerCollectors.
+/// A server's list is empty.
 fn get_gui_objects_at_position(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let at = glam::Vec2::new(a.number(0)? as f32, a.number(1)? as f32);
-    let found = with_world(lua, |w| w.gui.objects_at_in(&w.dom, this, at));
+    let found = with_world(lua, |w| {
+        if w.is_client {
+            w.gui.objects_at_in(&w.dom, this, at)
+        } else {
+            Vec::new()
+        }
+    });
     ret_instances(lua, &found)
 }
 
@@ -177,7 +184,7 @@ mod tests {
 
     #[test]
     fn a_layer_collector_lists_what_it_holds_top_first() {
-        let rt = server();
+        let rt = client();
         let out = run(
             &rt,
             r#"
@@ -236,6 +243,23 @@ mod tests {
                 "disabled top low",
             ]
         );
+    }
+
+    #[test]
+    fn a_servers_collectors_list_nothing() {
+        let rt = server();
+        let out = run(
+            &rt,
+            r#"
+            local starter = game:GetService("StarterGui")
+            local screen = Instance.new("ScreenGui", starter)
+            local frame = Instance.new("Frame", screen)
+            frame.Size = UDim2.fromOffset(100, 50)
+            local _ = frame.AbsolutePosition
+            print(#screen:GetGuiObjectsAtPosition(10, 68), #starter:GetGuiObjectsAtPosition(10, 10))
+            "#,
+        );
+        assert_eq!(out, ["0 0"]);
     }
 
     #[test]
