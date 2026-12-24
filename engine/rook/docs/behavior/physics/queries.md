@@ -516,7 +516,7 @@ These rules are inferred from saved Studio waypoints.
 | Hop over a wall | 4 studs | 4 |
 | Hop over a gap | 6 studs | 4 |
 | Climb onto a top | 2 to 6 studs up | 2.75 |
-| Come down from a top | 2 to 6 studs down | 4 |
+| Come down from a top | 2 to 6 studs down | 5 |
 
 - A climb needs the top to continue on both sides of its lane.
 - A part over the top closes a climb unless its underside is at least `AgentHeight` plus 7 studs above the floor the climb starts from.
@@ -529,6 +529,7 @@ These rules are inferred from saved Studio waypoints.
 - Equal routes are settled by a binary heap like Detour's, with hops linked before climbs.
 
 The saved rows accept a hop cost above 3.75 and below 4.5, a climb cost of 2.75 to 3 and a descent cost above 3.75.
+A 4-stud step 2 studs high is hopped inside a 64-stud tile only with a descent cost of about 5 (`studio-queue-22/lanesweep` and `studio-queue-21/mixed`, 2026-12-23: 4.75 still climbs over it, 5 to 5.5 hop).
 One provisional row, `post-inside-back`, rejects 4.05, but only through a tie between mirrored lanes.
 
 | Saved Studio set | Paths per side | Matching before | Matching with links |

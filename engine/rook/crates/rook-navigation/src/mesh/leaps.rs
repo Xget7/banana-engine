@@ -13,6 +13,7 @@ const HOP_GAP: i32 = 6;
 const HOP_HEADROOM: f32 = 7.0;
 const HOP_WEIGHT: f32 = 4.0;
 const CLIMB_WEIGHT: f32 = 2.75;
+const DROP_WEIGHT: f32 = 5.0;
 const LEAST_MOUNT: i32 = 2;
 pub(super) const SEAM_STEP: i32 = 2;
 const EDGE_INSET: f32 = 0.5;
@@ -115,10 +116,10 @@ impl Leap {
     }
 
     fn weight(&self, back: bool) -> f32 {
-        if self.mount && !back {
-            CLIMB_WEIGHT
-        } else {
-            HOP_WEIGHT
+        match (self.mount, back) {
+            (true, false) => CLIMB_WEIGHT,
+            (true, true) => DROP_WEIGHT,
+            (false, _) => HOP_WEIGHT,
         }
     }
 }

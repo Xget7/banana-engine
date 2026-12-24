@@ -1356,3 +1356,26 @@ fn floor_gap_low_ceiling_lanes_match_measured_offsets_both_directions() {
         1600,
     );
 }
+
+#[test]
+fn a_four_stud_step_is_hopped_inside_a_tile_and_climbed_at_its_edge() {
+    scene(
+        PRELUDE,
+        r#"
+    for _, case in ipairs({ { x = 328, top = 100 }, { x = 320, top = 102 } }) do
+        local x = case.x
+        local floor = box(x, 99.5, 40, 60, 1, 30)
+        local step = box(x - 2, 101, 40, 4, 2, 30)
+        task.wait()
+        local p = service:CreatePath({ AgentRadius = 1, AgentHeight = 5, WaypointSpacing = math.huge })
+        local points = route(p, Vector3.new(x - 14, 100, 40), Vector3.new(x + 14, 100, 40))
+        assert_actions(points, { "W", "W", "J", "W" })
+        assert(points[3].Position.Y == case.top, x .. " " .. tostring(points[3].Position))
+        floor:Destroy()
+        step:Destroy()
+        task.wait()
+    end
+"#,
+        800,
+    );
+}
