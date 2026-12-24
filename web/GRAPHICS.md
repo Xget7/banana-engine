@@ -494,3 +494,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Fluid drag now pushes each surface triangle: the captured fluid sensors differ from Studio in 14 rows instead of 33 on each side, and the fluid matrix in 7 instead of 9.
   CFrame attributes near an axis are saved exactly.
   Tests of the changed crates and lint pass, no captured fluid row got worse, and a furnished house opens and draws right.
+- Custom sort fix, 2026-12-24: simulation `8c1d21f6782011d3` installed with the renderer unchanged, built from f5f77fc.
+  The previous files are in `graphics-before-sort`.
+  A layout keeps its last custom order when its sort function raises, as the Studio capture `studio-queue-5/input` shows.
+  The short check passes and a furnished house opens and draws right.
