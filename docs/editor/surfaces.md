@@ -74,7 +74,7 @@ Show the picked objects above the toolbar, where each can be removed, and outlin
 Return them with the draft when sending fails.
 A click on any piece picks the whole object it belongs to.
 Point and Prompt also takes a place on the ground when the adapter reports `hud.omnibox.spots`.
-A picked object or place opens a card that follows it in the world, under a row of ideas and above a blue light beam with a ring on the ground.
+A picked object or place opens a card that follows it in the world, under a row of ideas and above a solid blue beam with a ring on the ground.
 The card names what was clicked and keeps its own draft, so the composer and its draft stay usable.
 Choosing an idea fills the card's input.
 Sending closes the card and keeps the chat over the composer, with the name of the pointed object under the message.
@@ -147,7 +147,7 @@ Pills of robots that stand close stack instead of covering each other.
 Beside work too wide for that, it stands in front and off to one side, within 12 studs of the middle.
 Hovering the robot or its pill opens the review card above its head, at one size from any distance, and outlines the robot while the card is open.
 The card and the pill move beside the top bar instead of covering it, wherever the creator drags the bar.
-The card and the pill are grey see-through glass, so the scene and the blueprint show through.
+Robot cards, pills, labels, the point card and chat rows have solid graphite fills.
 Accept, Edit and Reject share one row, and Test it sits below them.
 Edit puts the work in the prompt box, and the next message corrects it instead of starting something new.
 Test it asks the page to play that work before the creator decides.
@@ -161,8 +161,9 @@ Robots never collide, block a pick or change the exported place.
 
 ## Color and focus
 
-- Use graphite glass, lighter over a robot, white text and a white primary action with dark lettering, except where a color below names the action.
-  Give Accept a green fill and the send button a blue one, both with white lettering, and keep an empty send button dim.
+- Use graphite surfaces, solid over the scene's robots and chat, white text and a white primary action with dark lettering, except where a color below names the action.
+  Give Accept a green fill and the send button a blue one, both with white lettering, and make an empty send button solid grey with a grey arrow.
+  Keep blue for fills, and use white for small icons, text and focus outlines on dark panels.
 - Give each color one meaning.
   Grey is work under way, lilac a robot that thinks, blue is send and point, saffron a repair, orange a robot that needs an answer, green finished work to review and keep, and red a failure or a removal.
   Fill the answers themselves with lilac, and turn Reject, Decline and Discard red only under the pointer.

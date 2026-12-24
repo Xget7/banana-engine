@@ -1086,12 +1086,14 @@ try {
     until(
       `(()=>{
         const card=el('.robot-card'),box=card.getBoundingClientRect(),bar=el('.game-actions').getBoundingClientRect();
-        return Math.abs(box.left+box.width/2-parseFloat(card.style.getPropertyValue('--x')))<1&&
+        const [x,left,right]=['--x','--left','--right'].map(side=>parseFloat(card.style.getPropertyValue(side)));
+        const inside=Math.max(left+box.width/2,Math.min(x,right-box.width/2));
+        return Math.abs(box.left+box.width/2-inside)<1&&
           !(box.left<bar.right&&box.right>bar.left&&box.top<bar.bottom&&box.bottom>bar.top);
       })()`,
       what,
     );
-  await centred('a card centred on its robot');
+  await centred('a card centred on its robot, or stopped at the edge');
   await read(`{
     const box=el('.robot-card').getBoundingClientRect(),bar=el('.game-actions');
     bar.style.cssText='right:auto;left:'+(box.left+box.width/2+20)+'px;top:'+(box.top+20)+'px';
@@ -1135,11 +1137,11 @@ try {
     await read(`{
       const signs=els('.robot-sign'),boxes=[...signs,el('.robot-card'),el('.crew-count')].map(sign=>sign.getBoundingClientRect());
       const crossed=boxes.filter((a,i)=>boxes.some((b,j)=>j>i&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top));
-      const [red,green,blue]=getComputedStyle(signs[0]).backgroundColor.match(/[0-9.]+/g).map(Number);
-      [signs.map(sign=>sign.innerText.trim()).filter(Boolean).join(),els('.robot-sign progress').length,crossed.length,blue>red&&blue>green];
+      [signs.map(sign=>sign.innerText.trim()).filter(Boolean).join(),els('.robot-sign progress').length,crossed.length,
+        [signs[0],el('.robot-panel')].map(at=>getComputedStyle(at).backgroundColor).join()];
     }`),
-    ['Repairing,Needs you,Getting started', 2, 0, true],
-    'blue grey signs with the step and a bar, none over another',
+    ['Repairing,Needs you,Getting started', 2, 0, 'rgb(44, 47, 54),rgb(44, 47, 54)'],
+    'solid signs with the step and a bar, none over another',
   );
   await tab.keep('omnibox-team');
   const outlined = async (expected) => {

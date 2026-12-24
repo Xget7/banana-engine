@@ -78,23 +78,22 @@ function disk(name, color)
 end
 
 local white, red = Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 69, 58)
+local blue = Color3.fromRGB(31, 111, 214)
 local rim = disk("PointRim", white)
 local center = disk("PointCenter", Color3.fromRGB(29, 30, 33))
 local target = Instance.new("Attachment")
 target.Parent = center
-local function beam(width, opacity)
+local function beam(width)
   local line = Instance.new("Beam")
   line.FaceCamera = true
   line.Width0 = width
   line.Width1 = width * 0.65
-  line.LightEmission = 1
-  line.Transparency = NumberSequence.new(1 - opacity)
+  line.Transparency = NumberSequence.new(0)
   line.Attachment1 = target
   line.Parent = center
   return line
 end
-local core = beam(0.065, 1)
-local halo = beam(0.2, 0.2)
+local core = beam(0.065)
 local source
 local function attach()
   local character = players.LocalPlayer.Character
@@ -113,7 +112,6 @@ local function attach()
     source.Position = Vector3.new(0, -hand.Size.Y * 0.42, 0)
     source.Parent = hand
     core.Attachment0 = source
-    halo.Attachment0 = source
   end
 end
 local function hide()
@@ -149,8 +147,7 @@ local function preview()
   local color = allowed and white or red
   if not rim.Parent or rim.Color ~= color then
     rim.Color = color
-    core.Color = ColorSequence.new(color)
-    halo.Color = core.Color
+    core.Color = ColorSequence.new(allowed and blue or red)
   end
   if not rim.Parent then
     rim.Parent = workspace
@@ -211,16 +208,11 @@ local function clear()
   shown:Destroy()
   shown = nil
 end
-local function column(anchor, low, high, color, opacity)
+local function column(anchor, low, high)
   local line = Instance.new("Beam")
   line.FaceCamera = true
-  line.LightEmission = 1
-  line.Color = ColorSequence.new(color)
-  line.Transparency = NumberSequence.new({
-    NumberSequenceKeypoint.new(0, 1 - opacity),
-    NumberSequenceKeypoint.new(0.7, 1 - opacity),
-    NumberSequenceKeypoint.new(1, 1),
-  })
+  line.Color = ColorSequence.new(blue)
+  line.Transparency = NumberSequence.new(0)
   line.Attachment0 = low
   line.Attachment1 = high
   line.Parent = anchor
@@ -245,22 +237,16 @@ beacon.Event:Connect(function(id)
   high.Position = Vector3.new(0, 400, 0)
   high.Parent = anchor
   low.CFrame = CFrame.fromMatrix(Vector3.zero, Vector3.yAxis, -Vector3.xAxis)
-  local glow = Color3.fromRGB(77, 157, 224)
-  local lines = {}
-  for _, layer in { { 21, 0.03 }, { 17, 0.04 }, { 13, 0.07 }, { 9, 0.17 } } do
-    table.insert(lines, { column(anchor, low, high, glow, layer[2]), layer[1] })
-  end
-  table.insert(lines, { column(anchor, low, high, Color3.fromRGB(255, 255, 250), 1), 6 })
-  local function round(color, pixels, clear)
+  local line = column(anchor, low, high)
+  local function round(color, pixels)
     local part = disk("Ring", color)
-    part.Transparency = clear
     part.Parent = model
     return { part, pixels }
   end
-  local plate = round(Color3.fromRGB(150, 153, 158), 25, 0.15)
+  local plate = round(Color3.fromRGB(150, 153, 158), 25)
   plate[1].CFrame = frame * CFrame.new(0.02, 0, 0)
-  local halo = round(Color3.fromRGB(56, 60, 70), 16, 0.45)
-  local dot = round(Color3.fromRGB(150, 152, 158), 10, 0)
+  local halo = round(Color3.fromRGB(56, 60, 70), 16)
+  local dot = round(Color3.fromRGB(150, 152, 158), 10)
   model.Parent = workspace
   shown = model
   local said
@@ -279,13 +265,11 @@ beacon.Event:Connect(function(id)
     high.CFrame = CFrame.fromMatrix(Vector3.new(0, reach, 0), Vector3.yAxis, -Vector3.xAxis)
     local forward = math.min(11 * pixel, depth * taper / 2)
     low.Position = Vector3.new(0, 7 * pixel, 0)
-    for _, line in lines do
-      line[1].CurveSize0 = height / 3
-      line[1].CurveSize1 = height / 3
-      line[1].Width0 = line[2] * pixel * (1 - forward / depth)
-      line[1].Width1 = line[2] * pixel * (taper - forward / depth)
-      line[1].ZOffset = forward
-    end
+    line.CurveSize0 = height / 3
+    line.CurveSize1 = height / 3
+    line.Width0 = 8 * pixel * (1 - forward / depth)
+    line.Width1 = 8 * pixel * (taper - forward / depth)
+    line.ZOffset = forward
     plate[1].Size = Vector3.new(0.03, plate[2] * pixel, plate[2] * pixel)
     local toward = camera.CFrame.Position - frame.Position
     for index, ring in { halo, dot } do

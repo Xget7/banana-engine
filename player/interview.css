@@ -426,10 +426,9 @@
   height: 22px;
   border-radius: 14px;
   padding: 0;
-  background: var(--glass);
+  background: var(--tile);
   border: 1px solid #ffffff85;
   box-shadow: 0 2px 6px #0002;
-  backdrop-filter: blur(12px);
 }
 #planner .lift svg {
   transform: rotate(-90deg);
@@ -585,8 +584,7 @@
   width: 26px;
   height: 22px;
   border-radius: 12px;
-  background: var(--glass);
-  backdrop-filter: blur(12px);
+  background: var(--tile);
   padding: 0;
   border: 1px solid #ffffff3b;
 }
@@ -648,9 +646,8 @@
   grid-template-columns: 30px minmax(0, 1fr) auto;
   gap: 13px;
   align-items: center;
-  background: linear-gradient(125deg, #363739d9, #202123da);
-  backdrop-filter: blur(10px);
-  border: 1px solid #ffffff24;
+  background: var(--tile);
+  border: 1px solid #ffffff14;
   border-radius: 6px;
   padding: 6px 13px 6px 10px;
   min-height: 44px;
@@ -1262,8 +1259,7 @@
 }
 #planner :is(.standing-pill, .standing-card) {
   border: 1px solid #ffffff4d;
-  background: #2f3135cc;
-  backdrop-filter: blur(6px);
+  background: var(--tile);
   box-shadow: var(--panel-shadow);
 }
 #planner
@@ -1276,8 +1272,7 @@
     .crew-count > span
   ) {
   border: 1px solid #ffffff42;
-  background: #596a92d9;
-  backdrop-filter: blur(8px);
+  background: var(--tile);
   box-shadow: 0 6px 18px #00000040;
   color: white;
 }
@@ -1287,7 +1282,7 @@
   border-radius: 99px;
 }
 #planner .standing-pill:hover {
-  background: #44474de0;
+  background: var(--tile-hover);
 }
 #planner .standing-pill svg {
   color: var(--state-review);
@@ -1327,7 +1322,7 @@
   pointer-events: none;
 }
 #planner button.robot-sign:not(.robot-preview):hover {
-  background: #6a7ca6e6;
+  background: var(--tile-hover);
 }
 #planner :is(.robot-sign, .robot-card, .crew-count):not([data-found="true"]) {
   visibility: hidden;
@@ -1408,7 +1403,7 @@
 #planner .crew-count b svg {
   width: 11px;
   height: 11px;
-  color: var(--blue);
+  color: white;
   stroke-width: 3;
 }
 #planner .crew-count > span {
@@ -1453,7 +1448,7 @@
   left: calc(50% - 7px + clamp(20px - var(--half), var(--x) - var(--at), var(--half) - 20px));
   border: 7px solid transparent;
   border-bottom: 0;
-  border-top-color: #596a92e6;
+  border-top-color: var(--tile);
 }
 #planner .robot-panel header {
   display: flex;
@@ -1611,7 +1606,7 @@
 #planner .robot-card button:focus-visible,
 #planner .robot-steer input:focus-visible,
 #planner button.robot-sign:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid white;
   outline-offset: 1px;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1889,13 +1884,13 @@ body.immersive #planner .point-card {
   padding: 0 11px 0 4px;
   border: 1px solid #ffffff14;
   border-radius: 99px;
-  background: #2c2e33eb;
+  background: var(--tile);
   color: #f1f2f4;
   font: var(--type-meta);
   white-space: nowrap;
 }
 #planner .point-ideas button:hover {
-  background: #44474f;
+  background: var(--tile-hover);
 }
 #planner .point-ideas span {
   display: grid;
@@ -1916,11 +1911,8 @@ body.immersive #planner .point-card {
   padding: 13px 13px 13px 16px;
   border: 1px solid #ffffff40;
   border-radius: 13px;
-  background: #33363df0;
-  backdrop-filter: blur(14px);
-  box-shadow:
-    0 0 0 4px #e4e7f024,
-    0 14px 34px #00000052;
+  background: var(--tile);
+  box-shadow: 0 14px 34px #00000052;
 }
 #planner .point-head {
   display: flex;
@@ -1935,7 +1927,7 @@ body.immersive #planner .point-card {
   width: 15px;
   height: 15px;
   stroke-width: 2;
-  color: var(--blue);
+  color: white;
 }
 #planner .point-head span {
   flex: 1;
@@ -1988,8 +1980,12 @@ body.immersive #planner .point-card {
   background: var(--blue);
   color: white;
 }
+#planner .point-row button:enabled:hover {
+  background: var(--blue-hover);
+}
 #planner .point-row button:disabled {
-  opacity: 0.55;
+  background: var(--idle);
+  color: var(--idle-ink);
 }
 #planner .point-row button svg {
   width: 15px;
@@ -2000,20 +1996,16 @@ body.immersive #planner .point-card {
   border-color: #ffffff5c;
 }
 #planner .point-card button:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid white;
   outline-offset: 1px;
 }
 #planner .point-ideas button:focus-visible {
   outline-offset: -2px;
 }
-#planner .chat-turn > * {
-  background: #34363aed;
-  border-color: #ffffff14;
-}
 #planner .chat-dots i {
   width: 5px;
   height: 5px;
-  background: var(--blue);
+  background: white;
 }
 #planner .chat-copy {
   opacity: 0;
@@ -2034,7 +2026,7 @@ body.immersive #planner .point-card {
   }
 }
 #planner aside {
-  background: #2f3135f7;
+  background: #2f3135;
 }
 #planner .project-card,
 #planner .workers,

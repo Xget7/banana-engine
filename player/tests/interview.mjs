@@ -118,7 +118,7 @@ async function canSend() {
   await until(
     `{
       const button=el('.go'), style=getComputedStyle(button);
-      !button.disabled && style.backgroundColor==='rgb(77, 157, 224)' &&
+      !button.disabled && style.backgroundColor==='rgb(31, 111, 214)' &&
         style.color==='rgb(255, 255, 255)' && style.opacity==='1'
     }`,
     'enabled blue send button with a white arrow',
@@ -130,7 +130,7 @@ async function emptyDraft() {
   await draft('   ');
   assert(await read("el('.go').disabled"));
   await until(
-    "getComputedStyle(el('.go')).backgroundColor!=='rgb(77, 157, 224)'",
+    "getComputedStyle(el('.go')).backgroundColor!=='rgb(31, 111, 214)'",
     'muted send button',
     3000,
   );

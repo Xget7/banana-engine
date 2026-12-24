@@ -125,11 +125,11 @@ try {
       paint.fillRect(0,0,1,1);
       return [...paint.getImageData(0,0,1,1).data];
     };
-    [go.disabled,rgba(backgroundColor)[3]/255,rgba(color).slice(0,3)]
+    [go.disabled,rgba(backgroundColor),rgba(color)]
   }`);
   assert(idle[0], 'nothing to send yet');
-  assert(idle[1] > 0.5, `an idle send button keeps its blue, got ${idle[1]} of it`);
-  assert(Math.min(...idle[2]) > 240, 'an idle send button keeps its white arrow');
+  assert.deepEqual(idle[1], [61, 64, 71, 255], 'an idle send button is solid grey');
+  assert.deepEqual(idle[2], [154, 157, 163, 255], 'an idle send button has a grey arrow');
   await read("document.querySelector('#planner .prompt textarea').focus()");
   for (const letter of ['a', ' ', 'b']) {
     const code = letter === ' ' ? 'Space' : 'Key' + letter.toUpperCase();
