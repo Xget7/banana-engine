@@ -531,3 +531,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   With `LightingStyle` Realistic, a spot's cone and a surface light's face follow curves fitted to Studio's pictures, and a lamp with a long Range is no longer cut off near 110 studs.
   Mean error against Studio's pictures from above, out of 255: spot 60 1.05 instead of 2.05, spot 120 1.64 instead of 10.24, surface 90 2.01 instead of 9.71, surface 180 3.79 instead of 26.40.
   Lamps that cast shadows still use the voxels, with an error of 50, and Studio's SmoothPlastic floor is brighter near a PointLight.
+- Overlapping parts, 2026-12-24: simulation `016ae39454327600` installed, built from the engine tree of 5af7407.
+  The renderer stays `ee22dd1a23199652`, and the previous files are in `graphics-before-overlap`.
+  A body that a script makes, unanchors or moves into another one is separated on the first step to 0.05 studs, as Studio does.
+  Two free parts of unequal mass share the move differently from Studio, and stacks of 20 or more parts keep some overlap.
+  No ticket got worse over 102 saved Studio sets, and the house picture is identical.
