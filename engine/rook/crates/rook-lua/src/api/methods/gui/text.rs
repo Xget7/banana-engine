@@ -71,7 +71,9 @@ fn text_bounds(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let request = with_world(lua, |w| {
         let d = &w.dom;
         if !d.is_a(id, "GetTextBoundsParams") {
-            return Err(a.wrong(0, "GetTextBoundsParams"));
+            return Err(ScriptError(
+                "Argument 1 is invalid: expected 'GetTextBoundsParams' instance type".into(),
+            ));
         }
         let size = crate::api::properties::text_bounds_size(d, id);
         let width = d.float_property(id, "Width").unwrap_or_default();
