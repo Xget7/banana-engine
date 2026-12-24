@@ -120,6 +120,14 @@ struct Surface {
 }
 
 impl Surface {
+    fn nearest(&self, p: Vec2) -> Vec2 {
+        let (axis, anchor) = (self.axis.as_dvec2(), self.anchor.as_dvec2());
+        let offset = p.as_dvec2() - anchor;
+        let q = glam::DVec2::new(axis.dot(offset), axis.perp_dot(offset))
+            .clamp(self.local.lo.as_dvec2(), self.local.hi.as_dvec2());
+        (anchor + axis * q.x + axis.perp() * q.y).as_vec2()
+    }
+
     fn contains(&self, p: Vec2) -> bool {
         if self.local.lo.x > self.local.hi.x || self.local.lo.y > self.local.hi.y {
             return false;
@@ -768,6 +776,58 @@ impl NavSnapshot {
             None => material().map_or(1.0, |material| agent.rate(material)),
         };
         if rate.is_finite() { rate } else { 1.0 }
+    }
+
+    pub(super) fn keep_to_allowed(
+        &self,
+        ends: [Vec3; 2],
+        agent: &Agent,
+    ) -> Option<(Self, [Vec3; 2])> {
+        if agent.costs.is_empty() {
+            return None;
+        }
+        let surfaces: Vec<(Surface, bool)> = self
+            .parts
+            .iter()
+            .filter_map(|part| Some((part.surface?, self.part_rate(part.id, agent).is_finite())))
+            .collect();
+        let under = |at: Vec2, height: f32| {
+            surfaces
+                .iter()
+                .filter(|(surface, _)| {
+                    (height - surface.top.ceil()).abs() < SUPPORT_REACH && surface.contains(at)
+                })
+                .max_by(|a, b| a.0.top.total_cmp(&b.0.top))
+        };
+        let mut refused = None;
+        let [start, finish] = ends.map(|end| {
+            let Some(&(ground, false)) = under(end.xz(), end.y) else {
+                return Some(end);
+            };
+            refused = Some(ground.top);
+            surfaces
+                .iter()
+                .filter(|(surface, allowed)| {
+                    *allowed && (surface.top.ceil() - ground.top.ceil()).abs() <= 1.0
+                })
+                .map(|(surface, _)| surface.nearest(end.xz()))
+                .filter(|&at| under(at, end.y).is_some_and(|&(_, allowed)| allowed))
+                .min_by(|a, b| {
+                    a.distance_squared(end.xz())
+                        .total_cmp(&b.distance_squared(end.xz()))
+                })
+                .map(|at| Vec3::new(at.x, end.y, at.y))
+        });
+        let moved = [start?, finish?];
+        let ground = refused?;
+        let mut view = self.clone();
+        view.parts.retain(|part| {
+            self.part_rate(part.id, agent).is_finite()
+                || part
+                    .surface
+                    .is_none_or(|surface| surface.top > ground + FLAT_EPSILON)
+        });
+        Some((view, moved))
     }
 
     pub(super) fn standing(&self, point: Vec3, agent: &Agent) -> Option<Route> {

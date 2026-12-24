@@ -667,6 +667,7 @@ mod tests {
     use glam::Vec3;
     use rook_dom::{Dom, InstanceId};
     use rook_physics::Physics;
+    use rook_reflection::database;
     use rook_types::{CFrame, Value, Vector3};
 
     fn part(dom: &mut Dom, center: Vec3, size: Vec3) -> InstanceId {
@@ -720,5 +721,60 @@ mod tests {
         let moved = Value::CFrame(CFrame::from_position(base + Vec3::new(2.0, 3.0, 0.0)));
         dom.set_property_by_name(wall, "CFrame", moved).unwrap();
         assert_eq!(blocked(&mut dom, 2.0), [("Blocked", 7)]);
+    }
+
+    #[test]
+    fn an_end_on_a_refused_material_moves_to_the_nearest_allowed_surface() {
+        let base = Vec3::new(-4400.0, 900.0, -4000.0);
+        for (center, width, thickness, start, finish) in [
+            (0.0, 8.0, 0.1, (-4.0, 0.0), (4.0, 0.0)),
+            (0.0, 8.0, 1.0, (-4.0, 0.0), (4.0, 0.0)),
+            (6.0, 8.0, 0.1, (2.0, 0.0), (10.0, 0.0)),
+            (-10.0, 28.0, 0.1, (-20.0, 0.0), (4.0, 0.0)),
+        ] {
+            let mut dom = Dom::new();
+            part(
+                &mut dom,
+                base + Vec3::new(0.0, -0.5, 0.0),
+                Vec3::new(60.0, 1.0, 40.0),
+            );
+            let grass = part(
+                &mut dom,
+                base + Vec3::new(center, thickness / 2.0, 0.0),
+                Vec3::new(width, thickness, 16.0),
+            );
+            let material = database().enum_by_name("Material").unwrap().id;
+            let value = database().enum_info(material).item_value("Grass").unwrap();
+            dom.set_property_by_name(grass, "Material", Value::Enum(value))
+                .unwrap();
+            let mut navigation = Navigation::default();
+            let agent = Agent {
+                waypoint_spacing: f32::INFINITY,
+                costs: [("Plastic".to_owned(), f32::INFINITY)].into(),
+                ..Agent::default()
+            };
+            let path = navigation.create(&mut dom, agent).unwrap();
+            let mut physics = Physics::new();
+            navigation
+                .compute(
+                    path,
+                    base + Vec3::new(-20.0, 0.0, 0.0),
+                    base + Vec3::new(20.0, 0.0, 0.0),
+                    &mut dom,
+                    &mut physics,
+                    |_| true,
+                )
+                .unwrap();
+            let ends: Vec<Vec3> = navigation
+                .waypoints(path)
+                .iter()
+                .map(|waypoint| waypoint.position - base)
+                .collect();
+            assert_eq!(
+                ends,
+                [start, finish].map(|(x, z)| Vec3::new(x, 1.0, z)),
+                "{center} {width} {thickness}"
+            );
+        }
     }
 }

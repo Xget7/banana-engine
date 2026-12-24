@@ -58,6 +58,12 @@ pub(super) fn find_path_snapshot(
     } else {
         &grounded
     };
+    let kept = snapshot.keep_to_allowed([start, finish], agent);
+    let moved = kept.is_some();
+    let (snapshot, [start, finish]) = match &kept {
+        Some((view, ends)) => (view, *ends),
+        None => (snapshot, [start, finish]),
+    };
     let walled = snapshot.walled(agent);
     let walk = |from: Vec3, to: Vec3| {
         if from.distance(to) > MAX_DISTANCE {
@@ -78,11 +84,16 @@ pub(super) fn find_path_snapshot(
             mesh::Outcome::Unsupported => by_grid(),
         }
     };
-    let route = if snapshot.links().is_empty() {
+    let mut route = if snapshot.links().is_empty() {
         walk(start, finish)
     } else {
         links::find_route(snapshot, start, finish, agent, walk)
     }?;
+    if moved {
+        for point in &mut route.points {
+            point.y = (point.y - 1e-3).ceil();
+        }
+    }
     route
         .points
         .iter()
