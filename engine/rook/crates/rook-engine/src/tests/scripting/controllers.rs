@@ -369,6 +369,7 @@ fn a_part_sensor_reads_what_is_under_or_ahead_of_its_part() {
         floor.CanCollide = false
         show("ghost")
         floor.CanCollide = true
+        sensor:Sense()
         show("back")
         sensor.UpdateType = Enum.SensorUpdateType.Manual
         floor.Position += V(0, 2, 0)
@@ -389,8 +390,8 @@ fn a_part_sensor_reads_what_is_under_or_ahead_of_its_part() {
         rigged(source, 1.0),
         [
             "floor Part Wood 0 1 0 0 96 0",
-            "moved Part Wood 0 1 0 0 94 0",
-            "fired 2",
+            "moved Part Wood 0 1 0 0 96 0",
+            "fired 1",
             "short nil Air 0 1 0 0 0 0",
             "ghost nil Air 0 1 0 0 0 0",
             "back Part Wood 0 1 0 0 94 0",

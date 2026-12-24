@@ -298,6 +298,7 @@ pub struct Physics {
     /// The Humanoids this world drives, in id order.
     controllers: BTreeMap<InstanceId, humanoid::Controller>,
     managers: manager::Managers,
+    simulated: bool,
     /// Assemblies holding a VehicleSeat with a live Humanoid occupant,
     /// kept awake as Roblox documents (creator-docs sleep system).
     seated_vehicle_seats: FxHashSet<RigidBodyHandle>,
@@ -403,6 +404,7 @@ impl Physics {
             trusses: FxHashSet::default(),
             controllers: BTreeMap::new(),
             managers: manager::Managers::default(),
+            simulated: false,
             seated_vehicle_seats: FxHashSet::default(),
             vehicles: BTreeMap::new(),
             #[cfg(test)]
@@ -472,6 +474,10 @@ impl Physics {
             Home::Body(h) => Some(*h),
             Home::Static => None,
         }
+    }
+
+    pub fn has_stepped(&self) -> bool {
+        self.simulated
     }
 
     /// Whether the world has been built from the DOM (by a sync).

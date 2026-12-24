@@ -293,6 +293,13 @@ pub struct KickRequest {
 
 const LOG_LIMIT: usize = 64 << 20;
 
+#[derive(Debug)]
+pub(crate) struct SensorSample {
+    pub(crate) frame: u64,
+    pub(crate) pose: Option<rook_types::CFrame>,
+    pub(crate) search: [Option<rook_types::Value>; 2],
+}
+
 /// Everything a DataModel's scripts can reach.
 #[derive(Debug)]
 pub struct World {
@@ -300,6 +307,7 @@ pub struct World {
     pub signals: Signals<Handler>,
     pub scheduler: Scheduler<Job>,
     pub(crate) written_game_time: Option<(f64, f64)>,
+    pub(crate) sensor_samples: FxHashMap<InstanceId, SensorSample>,
     pub signal_behavior: SignalBehavior,
     /// Whether this DataModel is a client (RunService:IsClient).
     pub is_client: bool,
@@ -558,6 +566,7 @@ impl World {
             signals: Signals::default(),
             scheduler: Scheduler::new(clock),
             written_game_time: None,
+            sensor_samples: FxHashMap::default(),
             signal_behavior: SignalBehavior::Immediate,
             is_client: false,
             input: InputState::default(),

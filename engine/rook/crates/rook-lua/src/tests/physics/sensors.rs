@@ -262,3 +262,77 @@ fn a_fluid_sensor_moved_off_its_part_keeps_its_outputs() {
         &["true true", "true"],
     );
 }
+
+#[test]
+fn controller_sensor_reads_refresh_as_in_studio() {
+    expect(
+        r#"
+        local floor = Instance.new("Part", workspace)
+        floor.Anchored = true
+        floor.Size = Vector3.new(20, 2, 20)
+        floor.CFrame = CFrame.new(0, -5, 0)
+        local function scene()
+            local root = Instance.new("Part", workspace)
+            root.Anchored = true
+            root.Size = Vector3.new(2, 2, 1)
+            root.CFrame = CFrame.new(0, 0, 0)
+            root.CanCollide = false
+            local sensor = Instance.new("ControllerPartSensor")
+            sensor.SensorMode = Enum.SensorMode.Floor
+            sensor.SearchDistance = 8
+            sensor.Parent = root
+            return root, sensor
+        end
+        local _, unwatched = scene()
+        local moved, watched = scene()
+        watched.OnSensorOutputChanged:Connect(function() end)
+        local function hits()
+            return math.round(unwatched.HitFrame.Y), math.round(watched.HitFrame.Y)
+        end
+        print(hits())
+        floor.CFrame = CFrame.new(0, -7, 0)
+        print(hits())
+        task.wait()
+        print(hits())
+        moved.CFrame += Vector3.new(0, 0.5, 0)
+        task.wait()
+        print(hits())
+        "#,
+        3,
+        &["-4 -4", "-4 -4", "-6 -4", "-6 -6"],
+    );
+}
+
+#[test]
+fn a_fluid_sensor_reads_zero_until_its_first_physics_step() {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    dom.set_property_by_name(ws, "FluidForces", Value::Enum(1))
+        .unwrap();
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().physics.step(1.0 / 60.0);
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local part = Instance.new("Part", workspace)
+        part.Size = Vector3.new(2, 2, 2)
+        local sensor = Instance.new("FluidForceSensor", part)
+        part.AssemblyLinearVelocity = Vector3.new(10, 0, 0)
+        print(sensor.Force.X)
+        task.wait()
+        print(sensor.Force.X < 0)
+        "#,
+        None,
+    )
+    .unwrap();
+    let sensors = {
+        let mut w = rt.world_mut();
+        let w = &mut *w;
+        w.physics.sync(&mut w.dom);
+        w.physics.ready_managers(&mut w.dom).sensors
+    };
+    for sensor in sensors {
+        rt.update_sensor(sensor);
+    }
+    assert_eq!(crate::tests::finish(&rt, 1), ["0", "true"]);
+}

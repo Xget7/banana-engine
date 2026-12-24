@@ -16,6 +16,7 @@ pub(crate) struct Managers {
     ids: FxHashSet<InstanceId>,
     current: FxHashMap<InstanceId, InstanceId>,
     controllers: FxHashSet<InstanceId>,
+    unsensed: std::collections::BTreeSet<InstanceId>,
     holding: FxHashSet<RigidBodyHandle>,
     driving: Vec<Manager>,
 }
@@ -186,15 +187,42 @@ impl Physics {
             "GroundController" | "AirController" | "SwimController" | "ClimbController" => {
                 self.managers.controllers.insert(id);
             }
+            "ControllerPartSensor" | "FluidForceSensor" => {
+                self.managers.unsensed.insert(id);
+            }
             _ => {}
         }
+    }
+
+    fn first_sensed(&mut self, dom: &Dom) -> Vec<InstanceId> {
+        let mut ready = Vec::new();
+        self.managers.unsensed.retain(|&sensor| {
+            if dom.is_destroyed(sensor) {
+                return false;
+            }
+            let held = dom
+                .parent(sensor)
+                .is_some_and(|part| shape::is_part(dom, part) && self.parts.contains_key(&part));
+            if held {
+                ready.push(sensor);
+            }
+            !held
+        });
+        ready
     }
 
     pub fn ready_managers(&mut self, dom: &mut Dom) -> Readied {
         self.managers.driving.clear();
         self.managers.holding.clear();
+        if !self.managers.unsensed.is_empty() {
+            self.prepare(dom);
+        }
+        let first = self.first_sensed(dom);
         if self.managers.ids.is_empty() && self.managers.controllers.is_empty() {
-            return Readied::default();
+            return Readied {
+                sensors: first,
+                ..Readied::default()
+            };
         }
         self.managers.ids.retain(|&id| !dom.is_destroyed(id));
         (self.managers.controllers).retain(|&id| !dom.is_destroyed(id));
@@ -208,12 +236,15 @@ impl Physics {
             kept
         });
         let Some(ws) = dom.find_service("Workspace") else {
-            return Readied::default();
+            return Readied {
+                sensors: first,
+                ..Readied::default()
+            };
         };
         let mut ids: Vec<InstanceId> = self.managers.ids.iter().copied().collect();
         ids.sort_unstable();
         let mut active = FxHashSet::default();
-        let mut sensors = Vec::new();
+        let mut sensors = first;
         for id in ids {
             match dom.ref_property(id, "ActiveController") {
                 Some(controller) => {

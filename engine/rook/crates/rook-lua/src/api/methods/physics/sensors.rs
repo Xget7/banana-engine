@@ -18,7 +18,7 @@ use crate::runtime::ctx::convert::{from_lua_vector, vector3_to_lua};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::{dispatch, fire};
-use crate::runtime::world::World;
+use crate::runtime::world::{SensorSample, World};
 use crate::types::LCFrame;
 
 const AIR: u32 = 1792;
@@ -70,11 +70,48 @@ fn computed(w: &mut World, id: InstanceId) -> Vec<Value> {
         .to_vec()
 }
 
+fn parent_pose(w: &World, id: InstanceId) -> Option<CFrame> {
+    w.dom.cframe_property(w.dom.parent(id)?, "CFrame")
+}
+
+fn search(w: &World, id: InstanceId) -> [Option<Value>; 2] {
+    ["SearchDistance", "SensorMode"].map(|name| stored(w, id, name))
+}
+
+fn due(w: &World, id: InstanceId) -> bool {
+    if w.dom.enum_item_property(id, "UpdateType") == Some("Manual") {
+        return false;
+    }
+    let sample = w.sensor_samples.get(&id);
+    if w.dom.class_name(id) != "ControllerPartSensor" {
+        return sample.is_some() || !w.physics.has_stepped();
+    }
+    let Some(part) = w.dom.parent(id) else {
+        return false;
+    };
+    let Some(sample) = sample else {
+        return true;
+    };
+    let watched = w
+        .signals
+        .has_connections(&SignalKey::event(id, "OnSensorOutputChanged"));
+    let resting = w.dom.bool_property(part, "Anchored") == Some(true);
+    sample.search != search(w, id)
+        || sample.frame != w.scheduler.frame()
+            && !(watched && resting && sample.pose == parent_pose(w, id))
+}
+
 /// Recompute the sensor's outputs from its parent part and fire the output
 /// event if any value changed.
 fn recompute(lua: &Lua, id: InstanceId) -> ApiResult<bool> {
     let (start, changed) = with_world(lua, |w| {
         let values = computed(w, id);
+        let sample = SensorSample {
+            frame: w.scheduler.frame(),
+            pose: parent_pose(w, id),
+            search: search(w, id),
+        };
+        w.sensor_samples.insert(id, sample);
         let start = w.dom.journal().end();
         let mut changed = false;
         for (name, value) in outputs_of(w, id).iter().zip(values) {
@@ -129,10 +166,7 @@ pub(crate) fn on_read(lua: &Lua, id: InstanceId, name: &str) -> ApiResult<Option
     if !with_world(lua, |w| is_output(w, id, name)) {
         return Ok(None);
     }
-    if with_world(lua, |w| {
-        let idle = w.dom.class_name(id) == "ControllerPartSensor" && w.dom.parent(id).is_none();
-        !idle && w.dom.enum_item_property(id, "UpdateType") != Some("Manual")
-    }) {
+    if with_world(lua, |w| due(w, id)) {
         recompute(lua, id)?;
     }
     Ok(with_world(lua, |w| stored(w, id, name)))

@@ -34,6 +34,7 @@ impl Physics {
     pub fn step(&mut self, dt: f64) {
         profiling::scope!("Physics::step");
         self.last_dt = dt;
+        self.simulated = true;
         if dt.is_finite() && dt > 0.0 {
             self.fps_window.0 += 1;
             self.fps_window.1 += dt;
