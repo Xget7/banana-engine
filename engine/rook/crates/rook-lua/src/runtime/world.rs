@@ -238,6 +238,9 @@ pub struct AudioState {
     /// AudioPlayers' loaded audio, written by the engine when a file loads
     /// or changes (`AudioPlayer:GetWaveformAsync`).
     pub waveforms: FxHashMap<InstanceId, std::sync::Arc<rook_content::decode::audio::Audio>>,
+    pub files:
+        FxHashMap<rook_content::ContentRef, std::sync::Arc<rook_content::decode::audio::Audio>>,
+    pub shown: FxHashMap<InstanceId, rook_content::ContentRef>,
     pub streams: crate::audio_api::Streams,
     /// `AudioPlayer:Play(atTime)` and `Stop(atTime)` calls waiting for
     /// their time.

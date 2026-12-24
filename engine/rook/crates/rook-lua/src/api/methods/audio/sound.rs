@@ -203,3 +203,46 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         _ => return None,
     })
 }
+
+pub(crate) fn show_file(
+    w: &mut World,
+    id: InstanceId,
+    before: Option<&str>,
+) -> Result<Option<String>, DomError> {
+    let url = w.dom.content_property(id, "AudioContent");
+    let player = w.dom.class_name(id) == "AudioPlayer";
+    let loads =
+        w.dom.is_a(id, "Sound") || player && w.dom.bool_property(id, "AutoLoad") != Some(false);
+    if !loads || url.as_deref() == before {
+        return Ok(None);
+    }
+    let file = url
+        .as_deref()
+        .and_then(rook_content::ContentRef::parse)
+        .filter(|_| w.dom.is_ancestor_of(w.dom.root(), id));
+    let audio = file.as_ref().and_then(|r| w.audio.files.get(r).cloned());
+    let length = audio.as_ref().map(|audio| audio.seconds());
+    let ready = if player { "IsReady" } else { "IsLoaded" };
+    w.dom
+        .set_property_by_name(id, ready, Value::Bool(length.is_some()))?;
+    w.dom
+        .set_property_by_name(id, "TimeLength", Value::Float64(length.unwrap_or(0.0)))?;
+    if player {
+        match audio {
+            Some(audio) => _ = w.audio.waveforms.insert(id, audio),
+            None => _ = w.audio.waveforms.remove(&id),
+        }
+        return Ok(None);
+    }
+    let shown = file.filter(|_| length.is_some());
+    Ok(shown.and_then(|r| {
+        w.audio.shown.insert(id, r);
+        url
+    }))
+}
+
+pub(crate) fn fire_loaded(lua: &Lua, id: InstanceId, url: &str) -> mlua::Result<()> {
+    let url = LuaValue::String(lua.create_string(url)?);
+    fire(lua, &SignalKey::event(id, "Loaded"), &[url]);
+    Ok(())
+}

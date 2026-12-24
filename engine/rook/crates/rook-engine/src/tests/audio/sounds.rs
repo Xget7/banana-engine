@@ -419,3 +419,41 @@ fn playback_and_loop_regions_bound_the_clock() {
         }
     );
 }
+
+#[test]
+fn a_new_sound_file_shows_in_the_write() {
+    let options = tone_options("sound-write");
+    let mut server = DataModel::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Write",
+        "local tone = 'rbxasset://sounds/tone.wav' \
+         local s = Instance.new('Sound') s.SoundId = tone s.Parent = workspace task.wait(0.5) \
+         local loads = 0 s.Loaded:Connect(function() loads += 1 end) \
+         s.SoundId = '' s.SoundId = tone print('write', loads) task.wait(0.2) print('frame', loads) \
+         loads = 0 for _, id in { '', tone, 'rbxasset://sounds/none.wav', tone } do \
+             s.SoundId = id print(id:sub(-8), s.IsLoaded, s.TimeLength) task.wait(0.2) \
+         end \
+         print('loaded', loads) \
+         local p = Instance.new('AudioPlayer') p.Parent = workspace p.AssetId = tone \
+         print('player', p.IsReady, p.TimeLength) \
+         local out = Instance.new('Sound') out.SoundId = tone print('out', out.IsLoaded, out.TimeLength)",
+    );
+    server.start();
+    let log = step_until(&mut server, |log| log.iter().any(|l| l.starts_with("out ")));
+    assert_eq!(
+        log,
+        [
+            "write 1",
+            "frame 1",
+            " false 0",
+            "tone.wav true 1",
+            "none.wav false 0",
+            "tone.wav true 1",
+            "loaded 2",
+            "player true 1",
+            "out false 0",
+        ]
+    );
+}

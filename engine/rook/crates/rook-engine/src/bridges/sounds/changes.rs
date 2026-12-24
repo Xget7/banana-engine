@@ -92,6 +92,7 @@ impl DataModel {
         }
         let client = self.role == Role::Client;
         let mut w = self.runtime.world_mut();
+        let mut shown = std::mem::take(&mut w.audio.shown);
         let dom = &mut w.dom;
         let sounds = &mut self.sounds;
         let root = dom.root();
@@ -141,6 +142,7 @@ impl DataModel {
                 }
             }
             let r = sound_url(dom, id);
+            let announced = shown.remove(&id);
             if sounds.tracked.get(&id) == Some(&r) {
                 continue;
             }
@@ -155,10 +157,11 @@ impl DataModel {
                     })
                     .clone(),
             };
+            let fire = announced.is_none() || announced != r;
             sounds.tracked.insert(id, r);
             sounds.hearing.get_mut().touch(id);
             sounds.active.insert(id);
-            apply(dom, id, &load, events);
+            apply(dom, id, &load, fire, events);
             if is_player(dom, id) {
                 let audio = match &load {
                     Load::Loaded(audio) => Some(audio.clone()),
@@ -167,6 +170,7 @@ impl DataModel {
                 waveforms.push((id, audio));
             }
         }
+        w.audio.shown.extend(shown);
         for (id, audio) in waveforms {
             match audio {
                 Some(audio) => _ = w.audio.waveforms.insert(id, audio),
@@ -196,6 +200,7 @@ impl DataModel {
         };
         let mut w = self.runtime.world_mut();
         if let Load::Loaded(audio) = &load {
+            w.audio.files.insert(r.clone(), audio.clone());
             let dom = &w.dom;
             let sounds = &mut self.sounds;
             sounds.local.retain(|(id, wants)| {
@@ -222,7 +227,7 @@ impl DataModel {
         self.sounds.files.insert(r, load.clone());
         let mut waveforms = Vec::new();
         for id in users {
-            apply(&mut w.dom, id, &load, events);
+            apply(&mut w.dom, id, &load, true, events);
             self.sounds.hearing.get_mut().touch(id);
             if is_player(&w.dom, id) {
                 waveforms.push((
@@ -298,7 +303,13 @@ impl DataModel {
 /// `IsReady`), and `TimeLength` (0 until it loads), with a Sound's `Loaded`
 /// once it has. An AudioPlayer has no such event; `IsReady` changes before
 /// `TimeLength` (observed).
-pub(super) fn apply(dom: &mut Dom, id: InstanceId, load: &Load, events: &mut Vec<SoundEvent>) {
+pub(super) fn apply(
+    dom: &mut Dom,
+    id: InstanceId,
+    load: &Load,
+    fire_loaded: bool,
+    events: &mut Vec<SoundEvent>,
+) {
     let (loaded, length) = match load {
         Load::Loaded(audio) => (true, audio.seconds()),
         Load::Loading | Load::Failed => (false, 0.0),
@@ -307,7 +318,7 @@ pub(super) fn apply(dom: &mut Dom, id: InstanceId, load: &Load, events: &mut Vec
     let ready = if player { "IsReady" } else { "IsLoaded" };
     rook_dom::ignore_stale(dom.set_property_by_name(id, ready, Value::Bool(loaded)));
     rook_dom::ignore_stale(dom.set_property_by_name(id, "TimeLength", Value::Float64(length)));
-    if loaded && !player {
+    if loaded && !player && fire_loaded {
         events.push((id, "Loaded", Some(sound_id(dom, id)), None));
     }
 }
