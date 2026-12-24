@@ -525,3 +525,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   No ticket got worse over 98 saved Studio sets, and the house picture is identical.
 - Text density, 2026-12-24: `play.js` sends the display's own pixel ratio, so a player area with a fraction of a CSS pixel no longer changes the width of text.
   The simulation and renderer stay the same, and the previous `play.js` is in `graphics-before-winch`.
+- SpotLight and SurfaceLight, 2026-12-24: simulation `d2d63667d70b99a8` and renderer `ee22dd1a23199652` installed together, built from the engine tree of 505dc6d.
+  The previous files are in `graphics-before-spots`.
+  Both parts carry the shape of a lamp's face, so they must change together.
+  With `LightingStyle` Realistic, a spot's cone and a surface light's face follow curves fitted to Studio's pictures, and a lamp with a long Range is no longer cut off near 110 studs.
+  Mean error against Studio's pictures from above, out of 255: spot 60 1.05 instead of 2.05, spot 120 1.64 instead of 10.24, surface 90 2.01 instead of 9.71, surface 180 3.79 instead of 26.40.
+  Lamps that cast shadows still use the voxels, with an error of 50, and Studio's SmoothPlastic floor is brighter near a PointLight.
