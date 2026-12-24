@@ -120,6 +120,85 @@ pub(super) fn frames(dom: &mut Dom, physics: &mut Physics, drive: &Drive, count:
     }
 }
 
+#[test]
+fn a_new_humanoid_in_the_air_falls_on_its_eighth_frame() {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let model = child(&mut dom, "Model", ws, &[]);
+    let humanoid = child(&mut dom, "Humanoid", model, &[]);
+    let size = Vec3::new(2.0, 2.0, 1.0);
+    let root = part(&mut dom, Vec3::new(0.0, 500.0, 0.0), size, false);
+    dom.set_parent(root, Some(model)).unwrap();
+    let drive = Drive {
+        humanoid,
+        root,
+        root_size: size,
+        standing_height: 3.0,
+        walk: Vec3::ZERO,
+        walk_speed: 16.0,
+        jump: false,
+        jump_speed: 50.0,
+        max_slope: 89f32.to_radians(),
+        auto_rotate: true,
+        face: None,
+        platform_stand: false,
+        sit: false,
+        dead: false,
+        anchored: false,
+        disabled: 0,
+        evaluate: true,
+    };
+    let mut physics = Physics::new();
+    let states: Vec<State> = (0..8)
+        .map(|_| {
+            frames(&mut dom, &mut physics, &drive, 1);
+            physics.humanoid_reports(&dom)[0].state
+        })
+        .collect();
+    assert_eq!(states[..7], [State::Running; 7]);
+    assert_eq!(states[7], State::Freefall);
+}
+
+#[test]
+fn a_new_humanoid_falling_toward_a_floor_is_not_held_up_by_it_early() {
+    let mut dom = Dom::new();
+    floor(&mut dom);
+    let ws = dom.get_service("Workspace").unwrap();
+    let model = child(&mut dom, "Model", ws, &[]);
+    let humanoid = child(&mut dom, "Humanoid", model, &[]);
+    let size = Vec3::new(1.0, 1.0, 1.0);
+    let root = part(&mut dom, Vec3::new(0.0, 5.0, 0.0), size, false);
+    dom.set_parent(root, Some(model)).unwrap();
+    let drive = Drive {
+        humanoid,
+        root,
+        root_size: size,
+        standing_height: 0.5,
+        walk: Vec3::ZERO,
+        walk_speed: 16.0,
+        jump: false,
+        jump_speed: 50.0,
+        max_slope: 89f32.to_radians(),
+        auto_rotate: true,
+        face: None,
+        platform_stand: false,
+        sit: false,
+        dead: false,
+        anchored: false,
+        disabled: 0,
+        evaluate: true,
+    };
+    let mut physics = Physics::new();
+    let states: Vec<State> = (0..8)
+        .map(|_| {
+            frames(&mut dom, &mut physics, &drive, 1);
+            physics.humanoid_reports(&dom)[0].state
+        })
+        .collect();
+    assert_eq!(states[..7], [State::Running; 7]);
+    assert_eq!(states[7], State::Freefall);
+}
+
 /// Lean `root` over by `degrees`, as a script setting its CFrame does.
 fn lean_over(dom: &mut Dom, root: InstanceId, degrees: f32) {
     let at = position(dom, root);

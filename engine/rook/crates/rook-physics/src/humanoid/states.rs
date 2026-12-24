@@ -9,6 +9,8 @@ use super::*;
 const COYOTE: f32 = 0.1;
 const HELD: f32 = 1.0 / 60.0 - 1e-3;
 
+pub(super) const SPAWN_GRACE: f32 = 0.03;
+
 /// How far above standing height a falling root lands: 0.4 per stud of
 /// legs (standing height less half the root), 0.13 per stud of the root's
 /// height, and 0.05 (measured landing slowly with HipHeight 0.5 to 4 and
@@ -114,10 +116,15 @@ impl Controller {
 impl Physics {
     pub(super) fn transition(&mut self, c: &mut Controller, r: &Rooted, dt: f32) {
         c.time += dt;
-        if c.floor.is_none() {
-            c.unsupported += dt;
-        } else {
+        let root = self.root_pose(r).position.y;
+        let supported = c.floor.is_some_and(|f| {
+            !c.settling || root - (f.y + c.drive.standing_height) <= landing(&c.drive)
+        });
+        if supported {
             c.unsupported = 0.0;
+            c.settling = false;
+        } else {
+            c.unsupported += dt;
         }
         if let Some(asked) = c.asked() {
             self.enter(c, r, asked);

@@ -26,7 +26,7 @@ fn joint(
 }
 
 /// A weld holding `b` where it is relative to `a`.
-fn weld(dom: &mut Dom, a: InstanceId, b: InstanceId) -> InstanceId {
+pub(super) fn weld(dom: &mut Dom, a: InstanceId, b: InstanceId) -> InstanceId {
     let c0 = dom.cframe_property(a, "CFrame").unwrap().inverse()
         * dom.cframe_property(b, "CFrame").unwrap();
     joint(dom, "Weld", a, b, c0)

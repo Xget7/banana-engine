@@ -181,6 +181,7 @@ pub(crate) struct Controller {
     time: f32,
     /// Seconds a grounded state has gone without a floor.
     unsupported: f32,
+    settling: bool,
     forced: bool,
     floor: Option<Floor>,
     /// Last support velocity remains the reference during a jump.
@@ -205,7 +206,8 @@ impl Controller {
             drive,
             state: State::Running,
             time: 0.0,
-            unsupported: 0.0,
+            unsupported: -states::SPAWN_GRACE,
+            settling: true,
             forced: false,
             floor: None,
             last_floor_velocity: glam::Vec3::ZERO,

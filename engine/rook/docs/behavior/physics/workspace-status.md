@@ -80,6 +80,10 @@ implements them through `rook_physics::joints::surfaces` and
   "Workspace"`.
   Tests cover every listed name.
 
+In one Studio play session (`world-batches/physics-play`, `workspace_metrics`, two runs) the client read 19 awake parts before the probe made any, and the server read 0.
+Rook's client reads 16 in its own fixture and its server 0: Rook counts the 16 parts of its default character and anything welded to them.
+Inferred: the other 3 are accessory handles on the captured player's avatar, which the capture doesn't list.
+
 Not measured in Studio: awake-part counting of remote-owned or sleeping
 assemblies, a throttled server, non-60 Hz frame rates, and
 `JoinToOutsiders` with non-BasePart entries or a WorldModel in the

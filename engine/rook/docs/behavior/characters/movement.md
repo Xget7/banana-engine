@@ -285,4 +285,10 @@ Measured in Studio (`studio-queue-5/avatar`, `limb_collision_states`), on a Huma
 - `Swimming` with no water goes to `GettingUp`, `Running` and `Freefall`, a frame each.
 - A forced `Ragdoll` stays.
 
+A new Humanoid with no floor under it turns from `Running` to `Freefall` on the 8th frame after entering Workspace, two later than walking off a ledge (measured, both Studio sessions of the same probe).
+Rook does this with 0.03 s of extra grace for a new Humanoid (Approximation: only measured at 60 Hz).
+Until it has first stood, a new Humanoid counts as supported only by a floor within landing distance, so one falling toward a floor still turns to `Freefall` then (Approximation).
+
+Not matched: in Studio that Humanoid, at `HipHeight` 0 with a floor 4 studs below, stayed in `Freefall` for the 30 frames watched, while Rook lands it.
+
 Inferred: the 0.1 s a floor may be missing counts on through every state, and an asked state holds its frame on the ground too.

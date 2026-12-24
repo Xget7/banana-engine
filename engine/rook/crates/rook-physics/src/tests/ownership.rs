@@ -1,3 +1,4 @@
+use super::joints::weld;
 use super::*;
 
 /// A Model in Workspace holding one unanchored block at `at`.
@@ -64,6 +65,23 @@ fn a_client_simulates_only_what_it_owns() {
     run(&mut physics, &mut dom, 0.5);
     assert!(position(&dom, p).y < 10.0);
     assert_eq!(position(&dom, other).y, 20.0);
+}
+
+#[test]
+fn only_the_simulating_side_counts_a_character_and_its_handles_as_awake() {
+    let mut dom = Dom::new();
+    let (model, root) = owned_block(&mut dom, Vec3::new(0.0, 500.0, 0.0));
+    for i in 0..18 {
+        let limb = block(&mut dom, Vec3::new(0.0, 503.0 + 3.0 * i as f32, 0.0), false);
+        dom.set_parent(limb, Some(model)).unwrap();
+        weld(&mut dom, root, limb);
+    }
+    let mut client = Physics::with_authority(Authority::Only(vec![model]));
+    run(&mut client, &mut dom, 0.1);
+    assert_eq!(client.awake_parts(), 19);
+    let mut server = Physics::with_authority(Authority::Except(vec![model]));
+    run(&mut server, &mut dom, 0.1);
+    assert_eq!(server.awake_parts(), 0);
 }
 
 /// A server frame's updates write back only the assemblies they moved:
