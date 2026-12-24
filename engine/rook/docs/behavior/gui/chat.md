@@ -139,10 +139,11 @@ Written from the Creator Hub page of `TextChatCommand`, without a Studio check.
 - With `DeliverMessage` false, its default, `Triggered` gets the whole message, and no client receives it.
   With `DeliverMessage` true, it gets the alias that matched, and the message is delivered.
 - When one message matches commands of both kinds, only those that keep the message fire.
+- `SendAsync` of a kept message never returns (measured, `sweep-rules-chat` and `services-textchat`).
 
 Inference:
 
-- The returned TextChatMessage of a kept message stays `Sending`, and `SendingMessage` and `OnIncomingMessage` do not run for it.
+- `SendingMessage` and `OnIncomingMessage` do not run for a kept message.
 - The server fires `Player.Chatted` before it looks for commands, kept messages included.
 - Each side looks for its own commands, so a message kept only by a command the client made still reaches the server and is delivered.
 - A sender whose TextSource cannot send triggers nothing.

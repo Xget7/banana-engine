@@ -162,7 +162,7 @@ function api.sendAsync(channel, text, metadata)
 	local canSend = source and source.CanSend
 	if canSend and runCommands(channel, source, text) then
 		send("server", channel, text, metadata or "", id)
-		return m
+		coroutine.yield()
 	end
 	-- Observed in Studio 0.747: the sender's own copy is restyled before
 	-- SendAsync returns, so the chat window never shows it unstyled (a

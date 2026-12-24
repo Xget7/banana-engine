@@ -292,9 +292,9 @@ fn say(messages: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
 #[test]
 fn a_command_message_reaches_the_sender_and_the_server_only() {
     let (sender, other, server) = say(r#"
-        general:SendAsync("/WAVE hello")
-        general:SendAsync("/w")
-        general:SendAsync("/waves")
+        task.spawn(general.SendAsync, general, "/WAVE hello")
+        task.spawn(general.SendAsync, general, "/w")
+        task.spawn(general.SendAsync, general, "/waves")
         "#);
     assert_eq!(
         sender,
@@ -319,7 +319,7 @@ fn match_modes_decide_what_triggers_a_command() {
             "Exactly", "exactly so", "Not exactly", "a GOOD day", "good!", "goods", "nice good", "no! no", "?", "? what",
             "/off", "hi /wave",
         } do
-            general:SendAsync(text)
+            task.spawn(general.SendAsync, general, text)
         end
         "#);
     let commands = |lines: &[String], side: &str| -> Vec<String> {
@@ -357,8 +357,8 @@ fn match_modes_decide_what_triggers_a_command() {
 #[test]
 fn a_command_that_sinks_the_message_silences_those_that_deliver_it() {
     let (sender, other, server) = say(r#"
-        general:SendAsync("sunk")
-        general:SendAsync("now sunk")
+        task.spawn(general.SendAsync, general, "sunk")
+        task.spawn(general.SendAsync, general, "now sunk")
         "#);
     assert_eq!(
         sender,
@@ -379,9 +379,9 @@ fn a_command_that_sinks_the_message_silences_those_that_deliver_it() {
 #[test]
 fn a_command_in_a_channel_hears_only_that_channel() {
     let (sender, _, server) = say(r#"
-        general:SendAsync("/scoped")
-        other:SendAsync("/scoped")
-        other:SendAsync("/wave")
+        task.spawn(general.SendAsync, general, "/scoped")
+        task.spawn(other.SendAsync, other, "/scoped")
+        task.spawn(other.SendAsync, other, "/wave")
         "#);
     assert_eq!(
         sender,
