@@ -133,7 +133,8 @@ pub(super) fn group_entries<'a>(
     [voxels, sun_voxels]: [&'a wgpu::TextureView; 2],
     sampler: &'a wgpu::Sampler,
     [lights, buckets, listed]: [&'a wgpu::Buffer; 3],
-) -> [wgpu::BindGroupEntry<'a>; 7] {
+    (maps, compare): (&'a wgpu::TextureView, &'a wgpu::Sampler),
+) -> [wgpu::BindGroupEntry<'a>; 9] {
     [
         wgpu::BindGroupEntry {
             binding: 0,
@@ -162,6 +163,14 @@ pub(super) fn group_entries<'a>(
         wgpu::BindGroupEntry {
             binding: 11,
             resource: listed.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+            binding: 12,
+            resource: wgpu::BindingResource::TextureView(maps),
+        },
+        wgpu::BindGroupEntry {
+            binding: 13,
+            resource: wgpu::BindingResource::Sampler(compare),
         },
     ]
 }
@@ -371,6 +380,14 @@ impl GpuLights {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
+        let atlas = Atlas::new(device, 1, 1);
+        let compare = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("rook lamp maps"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            compare: Some(wgpu::CompareFunction::GreaterEqual),
+            ..Default::default()
+        });
         let uniform = |label, size: usize| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -399,6 +416,7 @@ impl GpuLights {
                     [&voxels, &sun_voxels],
                     &sampler,
                     [&light_buffer, &bucket_buffer, &entry_buffer],
+                    (&atlas.view, &compare),
                 ),
             })
         });
@@ -426,6 +444,9 @@ impl GpuLights {
             voxels,
             sun_voxels,
             sampler,
+            maps: LampMaps::default(),
+            atlas,
+            compare,
             fill,
             sweep,
             fill_layout,
@@ -449,7 +470,7 @@ impl GpuLights {
 
     /// The light group's layout entries (bindings 0 to 3), which other
     /// groups bound in its place (the world GUI's) start with.
-    pub(crate) fn layout_entries() -> [wgpu::BindGroupLayoutEntry; 7] {
+    pub(crate) fn layout_entries() -> [wgpu::BindGroupLayoutEntry; 9] {
         let fragment = wgpu::ShaderStages::FRAGMENT;
         let read = wgpu::BufferBindingType::Storage { read_only: true };
         [
@@ -483,17 +504,34 @@ impl GpuLights {
             buffer_entry(9, read, fragment),
             buffer_entry(10, read, fragment),
             buffer_entry(11, read, fragment),
+            wgpu::BindGroupLayoutEntry {
+                binding: 12,
+                visibility: fragment,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: wgpu::TextureViewDimension::D2Array,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 13,
+                visibility: fragment,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                count: None,
+            },
         ]
     }
 
     /// The light group's resources, at [`GpuLights::layout_entries`]'s
     /// bindings.
-    pub(crate) fn entries(&self) -> [wgpu::BindGroupEntry<'_>; 7] {
+    pub(crate) fn entries(&self) -> [wgpu::BindGroupEntry<'_>; 9] {
         group_entries(
             &self.volume,
             [&self.voxels, &self.sun_voxels],
             &self.sampler,
             [&self.light_buffer, &self.bucket_buffer, &self.entry_buffer],
+            (&self.atlas.view, &self.compare),
         )
     }
 

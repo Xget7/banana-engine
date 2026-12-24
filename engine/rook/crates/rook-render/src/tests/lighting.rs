@@ -853,3 +853,83 @@ fn voxel_sun_shadows_leave_an_open_wedge_slope_lit() {
         "lit {lit:?}, shadowed {shadowed:?}"
     );
 }
+
+#[test]
+fn a_realistic_lamps_shadow_is_sharp_and_follows_its_caster() {
+    let Ok(mut r) = Renderer::headless() else {
+        return;
+    };
+    let mut ground = part(PartShape::Block, 0.0, [0.8; 3], 0.0);
+    ground.position.y = -0.5;
+    ground.size = Vec3::new(200.0, 1.0, 200.0);
+    let mut post = part(PartShape::Block, 0.0, [0.8; 3], 0.0);
+    post.position = Vec3::new(6.0, 4.0, 0.0);
+    post.size = Vec3::new(1.0, 8.0, 1.0);
+    let lamp = LocalLight {
+        position: Vec3::new(0.0, 6.0, 0.0),
+        shape: LightShape::Point,
+        color: [1.0; 3],
+        brightness: 1.0,
+        range: 24.0,
+        shadows: true,
+        part: (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+    };
+    let mut scene = Scene {
+        parts: vec![ground, post],
+        lights: vec![lamp],
+        lighting: Lighting {
+            pixel_lights: true,
+            ambient: [0.0; 3],
+            outdoor_ambient: [0.0; 3],
+            sun_color: [0.0; 3],
+            ..Lighting::default()
+        },
+        ..Scene::default()
+    };
+    let camera = Camera::look_at(Vec3::new(12.0, 24.0, 0.1), Vec3::new(12.0, 0.0, 0.0));
+    let ground_at = |image: &[u8], at: Vec3| {
+        let clip = camera.view_projection(1.0).project_point3(at);
+        let x = ((clip.x + 1.0) * 64.0) as usize;
+        let y = ((1.0 - clip.y) * 64.0) as usize;
+        f32::from(image[(y * 128 + x) * 4 + 1])
+    };
+    let (behind, beside) = (Vec3::new(12.0, 0.0, 0.0), Vec3::new(12.0, 0.0, 5.0));
+    let mut unlit = scene.clone();
+    unlit.lights[0].brightness = 0.0;
+    r.set_scene(&unlit);
+    let base = r.render_to_image(128, 128, &camera).unwrap();
+    let light = |image: &[u8], at| ground_at(image, at) - ground_at(&base, at);
+    r.set_scene(&scene);
+    let shadowed = r.render_to_image(128, 128, &camera).unwrap();
+    assert!(
+        light(&shadowed, beside) > 20.0,
+        "{}",
+        light(&shadowed, beside)
+    );
+    assert!(
+        light(&shadowed, behind) < 0.1 * light(&shadowed, beside),
+        "behind {} beside {}",
+        light(&shadowed, behind),
+        light(&shadowed, beside)
+    );
+    let mut lantern = part(PartShape::Block, 0.0, [0.8; 3], 0.0);
+    lantern.position = scene.lights[0].position;
+    lantern.size = Vec3::splat(2.0);
+    scene.parts.push(lantern);
+    r.update_parts(&scene, &[2]);
+    let housed = r.render_to_image(128, 128, &camera).unwrap();
+    assert!(
+        light(&housed, beside) > 0.9 * light(&shadowed, beside),
+        "{}",
+        light(&housed, beside)
+    );
+    scene.parts[1].position.z = 40.0;
+    r.move_parts(&scene, &[1]);
+    let moved = r.render_to_image(128, 128, &camera).unwrap();
+    assert!(
+        light(&moved, behind) > 0.8 * light(&moved, beside),
+        "behind {} beside {}",
+        light(&moved, behind),
+        light(&moved, beside)
+    );
+}

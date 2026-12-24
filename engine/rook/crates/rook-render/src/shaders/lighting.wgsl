@@ -39,7 +39,13 @@ struct LightVolume {
 @group(3) @binding(10) var<storage, read> lamp_buckets: array<vec2<u32>>;
 @group(3) @binding(11) var<storage, read> lamp_entries: array<u32>;
 
+@group(3) @binding(12) var lamp_maps: texture_depth_2d_array;
+@group(3) @binding(13) var lamp_compare: sampler_comparison;
+
 const LAMPS_PER_PIXEL: u32 = 64u;
+const LAMP_MAP_SIZE: f32 = 512.0;
+const LAMP_NEAR: f32 = 0.1;
+const LAMP_MAP_OFFSET: f32 = 1.5;
 const SPOT_GAIN: f32 = 0.395;
 const SPOT_BEND: f32 = 1.254;
 const SURFACE_GAIN: f32 = 0.542;
@@ -53,6 +59,36 @@ struct Lamps {
 
 fn near_side(half: vec3<f32>, out: vec3<f32>) -> vec3<f32> {
     return half * clamp(dot(out, half) / max(dot(half, half), 1e-6), -1.0, 1.0);
+}
+
+fn lamp_seen(light: Light, world: vec3<f32>, n: vec3<f32>) -> f32 {
+    let offset = world - light.position.xyz;
+    let reach = max(abs(offset.x), max(abs(offset.y), abs(offset.z)));
+    let p = offset + n * (2.0 * reach / LAMP_MAP_SIZE * LAMP_MAP_OFFSET);
+    let a = abs(p);
+    var face = 0u;
+    var right = vec3(0.0, 0.0, sign(p.x));
+    var up = vec3(0.0, 1.0, 0.0);
+    var deep = a.x;
+    if a.y > a.x && a.y >= a.z {
+        face = 2u;
+        right = vec3(sign(p.y), 0.0, 0.0);
+        up = vec3(0.0, 0.0, 1.0);
+        deep = a.y;
+    } else if a.z > a.x && a.z > a.y {
+        face = 4u;
+        right = vec3(-sign(p.z), 0.0, 0.0);
+        deep = a.z;
+    }
+    if (face == 0u && p.x < 0.0) || (face == 2u && p.y < 0.0) || (face == 4u && p.z < 0.0) {
+        face += 1u;
+    }
+    let uv = vec2(dot(p, right), -dot(p, up)) / deep * 0.5 + 0.5;
+    let sides = length(light.face_u.xyz) + length(light.face_v.xyz);
+    let far = max(max(light.position.w, light.kind.w + sides), 2.0 * LAMP_NEAR);
+    let depth = LAMP_NEAR / (far - LAMP_NEAR) * (far / deep - 1.0);
+    let layer = u32(light.part_max.w) * 6u + face;
+    return textureSampleCompareLevel(lamp_maps, lamp_compare, uv, layer, depth);
 }
 
 fn lamps_at(
@@ -79,7 +115,8 @@ fn lamps_at(
             to += near_side(light.face_u.xyz, -to) + near_side(light.face_v.xyz, -to);
         }
         let d = length(to);
-        if light.kind.z > 0.5 || d >= light.kind.w {
+        let mapped = light.kind.z > 0.5;
+        if (mapped && light.part_min.w <= 0.0) || d >= light.kind.w {
             continue;
         }
         let on_face = surface && d < ON_FACE;
@@ -96,6 +133,12 @@ fn lamps_at(
             let gain = select(SPOT_GAIN, SURFACE_GAIN, surface);
             let bend = select(SPOT_BEND, SURFACE_BEND, surface);
             share *= gain * cone / (bend - cone);
+        }
+        if mapped {
+            share *= light.part_min.w;
+            if !on_face {
+                share *= lamp_seen(light, world, n);
+            }
         }
         if share <= 0.0 {
             continue;

@@ -328,10 +328,14 @@ fn fill(@builtin(global_invocation_id) id: vec3<u32>) {
         let range = bucket(v);
         for (var i = 0u; i < range.y; i++) {
             let light = lights[entries[range.x + i]];
-            if params.ring.w != 0u && light.kind.z <= 0.5 {
+            var voxels = 1.0;
+            if params.ring.w != 0u {
+                voxels = select(0.0, 1.0 - light.part_min.w, light.kind.z > 0.5);
+            }
+            if voxels <= 0.0 {
                 continue;
             }
-            var lit = light_at_voxel(light, v);
+            var lit = light_at_voxel(light, v) * voxels;
             if light.kind.z > 0.5 && params.flags.z != 0u && any(lit > vec3(0.0)) {
                 lit *= unblocked(light, v);
             }

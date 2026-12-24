@@ -26,6 +26,7 @@ impl GpuLights {
         self.lights = scene.iter().map(GpuLight::of).collect();
         self.shadowed = self.lights.iter().filter(|l| l.shadows()).count();
         self.dirty.all = true;
+        self.maps.clear();
         self.rehash(device);
     }
 
@@ -52,10 +53,17 @@ impl GpuLights {
         self.lights.resize(scene.len(), GpuLight::zeroed());
         let mut written = Vec::new();
         for &i in changed.iter().filter(|&&i| i < scene.len()) {
-            let new = GpuLight::of(&scene[i]);
+            let mut new = GpuLight::of(&scene[i]);
             let old = self.lights[i];
+            new.part_min[3] = old.part_min[3];
+            new.part_max[3] = old.part_max[3];
             if old == new {
                 continue;
+            }
+            if (old.position, old.direction, old.kind, old.face_v)
+                != (new.position, new.direction, new.kind, new.face_v)
+            {
+                self.maps.redraw_light(i);
             }
             self.shadowed = self.shadowed - usize::from(old.shadows()) + usize::from(new.shadows());
             self.lights[i] = new;
@@ -133,5 +141,52 @@ impl GpuLights {
         let l = &scene.lighting;
         let used = l.environment_diffuse > 0.0 || l.sun_in_voxels() || self.shadows;
         self.blockers.update(scene, changed, used);
+        if l.pixel_lights && self.shadowed > 0 {
+            self.maps.casters_changed(&self.lights, scene, changed);
+        } else {
+            self.maps.forget_casters();
+        }
+    }
+
+    pub(crate) fn redraw_maps(&mut self) {
+        self.maps.redraw_all();
+    }
+
+    pub(crate) fn prepare_maps(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        eye: Vec3,
+        pixel: bool,
+    ) -> Vec<Face> {
+        if self.shadowed == 0 && !self.maps.used() {
+            return Vec::new();
+        }
+        let changed = self.maps.assign(&mut self.lights, eye, pixel);
+        if self.maps.used() && self.atlas.layers.len() == 1 {
+            self.atlas = Atlas::new(device, MAP_SIZE, (SLOTS * FACES) as u32);
+            self.bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("rook light volume"),
+                layout: &self.layout,
+                entries: &self.entries(),
+            });
+        }
+        let size = std::mem::size_of::<GpuLight>();
+        for i in changed {
+            let light = self.lights[i];
+            queue.write_buffer(
+                &self.light_buffer,
+                (i * size) as u64,
+                bytemuck::bytes_of(&light),
+            );
+            self.dirty
+                .lights
+                .extend((!light.dark()).then(|| lit_voxels(&light)));
+        }
+        self.maps.take_faces(&self.lights)
+    }
+
+    pub(crate) fn map_layer(&self, layer: usize) -> &wgpu::TextureView {
+        &self.atlas.layers[layer]
     }
 }

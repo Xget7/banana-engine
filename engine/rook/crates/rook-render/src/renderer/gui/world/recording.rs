@@ -116,7 +116,7 @@ pub(super) fn pipelines(
         bind_group_layouts: &[
             Some(layouts.globals),
             Some(layouts.main),
-            Some(layouts.image),
+            None,
             Some(group_layout),
         ],
         immediate_size: 0,

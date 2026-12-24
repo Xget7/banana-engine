@@ -2,6 +2,7 @@
 //! and the pipelines, buffers and bind groups it starts with.
 
 use super::*;
+use crate::lighting::local::{FACES, SLOTS};
 
 pub(crate) fn adapter(
     instance: &wgpu::Instance,
@@ -64,6 +65,9 @@ impl Renderer {
         let (globals, bind_group) = globals_group(&device, &layout);
         let (shadow_view, shadow_layers, shadow_sampler) = shadow_map(&device, 1);
         let shadow_globals = std::array::from_fn(|_| globals_group(&device, &layout));
+        let lamp_globals = (0..SLOTS * FACES)
+            .map(|_| globals_group(&device, &layout))
+            .collect();
         let image_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("rook images"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -168,6 +172,7 @@ impl Renderer {
             shadow_view,
             shadow_layers,
             shadow_globals,
+            lamp_globals,
             #[cfg(feature = "shadow-cache-lab")]
             shadow_cache: Default::default(),
             surfaces_view,

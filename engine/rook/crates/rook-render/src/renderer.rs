@@ -84,6 +84,7 @@ pub struct Renderer {
     /// pass through `main_bind_group`, with the surface patterns, water's
     /// normal frames, the sky's reflection cube and the BRDF table.
     shadow_view: wgpu::TextureView,
+    lamp_globals: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
     shadow_layers: [wgpu::TextureView; CASCADES],
     shadow_globals: [(wgpu::Buffer, wgpu::BindGroup); CASCADES],
     #[cfg(feature = "shadow-cache-lab")]

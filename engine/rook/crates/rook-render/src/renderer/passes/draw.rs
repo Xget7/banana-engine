@@ -6,6 +6,7 @@ use super::*;
 use crate::batch::CULL_SLOTS;
 use crate::batch::cull::{seen_runs, visible_spans};
 use crate::batch::occlusion::Coverage;
+use crate::lighting::local::Face;
 use crate::renderer::draws::detail::DetailView;
 use crate::renderer::draws::runs::{Pipe, Runs, Source};
 use crate::renderer::passes::highlights::HighlightRun;
@@ -170,7 +171,19 @@ impl Renderer {
         let view_proj = camera.view_projection(aspect);
         let view = Frustum::of(view_proj);
         let margin = MOTION_STUDS.max(self.terrain.wave_size.abs());
-        self.write_globals(camera, (aspect, gui_size.1), sun, shadow);
+        let globals = self.write_globals(camera, (aspect, gui_size.1), sun, shadow);
+        let lamp_faces =
+            self.lights
+                .prepare_maps(&self.device, &self.queue, camera.position, l.pixel_lights);
+        for face in &lamp_faces {
+            let globals = Globals {
+                shadow_view_proj: face.view_proj.to_cols_array_2d(),
+                ..globals
+            };
+            let (buffer, _) = &self.lamp_globals[face.layer];
+            self.queue
+                .write_buffer(buffer, 0, bytemuck::bytes_of(&globals));
+        }
 
         stage(&mut times.setup);
         // One command buffer for the whole frame, uploads' copies first.
@@ -219,14 +232,14 @@ impl Renderer {
 
         let (highlight_runs, looks) = self.highlights.upload(&self.device, &self.queue);
         // Each pass's draws, joined into runs that share what's bound.
-        let (mut shadow_runs, [mut main_runs, mut mask_runs], starts, draw_shadow) = self
-            .build_draws(
+        let (mut shadow_runs, [mut main_runs, mut mask_runs], starts, draw_shadow, mut lamp_runs) =
+            self.build_draws(
                 (shadow, camera),
                 &view,
                 (margin, view_proj, height),
                 (transparent_runs, &world_gui_runs),
                 highlight_runs,
-                &viewport_runs,
+                (&viewport_runs, &lamp_faces),
             );
 
         #[cfg(feature = "gpu-driven-lab")]
@@ -267,6 +280,8 @@ impl Renderer {
         if draw_shadow {
             self.shadow_passes(&mut encoder, &mut shadow_runs, &starts[..CASCADES]);
         }
+        let lamp_starts = &starts[CASCADES + 2 + viewport_runs.len()..];
+        self.lamp_passes(&mut encoder, &lamp_faces, &mut lamp_runs, lamp_starts);
         self.blueprints
             .record_depth(&self.device, &mut encoder, &self.bind_group, scene_size);
         self.main_pass(
@@ -357,7 +372,7 @@ impl Renderer {
         (aspect, height): (f32, u32),
         sun: Vec3,
         shadow: Option<Cascades>,
-    ) {
+    ) -> Globals {
         let l = self.lighting;
         for hash in (l.skybox.into_iter().flatten()).chain(l.sun_disc.map(|d| d.0)) {
             if self.images.contains(&hash) {
@@ -428,6 +443,7 @@ impl Renderer {
             self.queue
                 .write_buffer(buffer, 0, bytemuck::bytes_of(&globals));
         }
+        globals
     }
 
     /// What every world's globals share: `camera`'s view, the faces' image
@@ -493,6 +509,35 @@ impl Renderer {
                 multiview_mask: None,
             });
             pass.set_bind_group(0, &self.shadow_globals[i].1, &[]);
+            self.record(&self.world, &mut pass, runs, start, |_, _| {});
+        }
+    }
+
+    fn lamp_passes(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        faces: &[Face],
+        runs: &mut [Runs],
+        starts: &[usize],
+    ) {
+        profiling::scope!("lamp map passes");
+        for ((face, runs), &start) in faces.iter().zip(runs).zip(starts) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("rook lamp map"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: self.lights.map_layer(face.layer),
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_bind_group(0, &self.lamp_globals[face.layer].1, &[]);
             self.record(&self.world, &mut pass, runs, start, |_, _| {});
         }
     }
@@ -578,8 +623,8 @@ impl Renderer {
         (margin, view_proj, _height): (f32, glam::Mat4, u32),
         (transparent_runs, world_gui): (Vec<TransparentRun>, &WorldRuns),
         highlight_runs: Vec<HighlightRun>,
-        viewports: &[(u64, Runs)],
-    ) -> ([Runs; CASCADES], [Runs; 2], Vec<usize>, bool) {
+        (viewports, lamps): (&[(u64, Runs)], &[Face]),
+    ) -> ([Runs; CASCADES], [Runs; 2], Vec<usize>, bool, Vec<Runs>) {
         profiling::scope!("build draws");
         let detail = DetailView::of(camera);
         let mut shadow_runs: [Runs; CASCADES] = std::array::from_fn(|i| {
@@ -725,11 +770,45 @@ impl Renderer {
         };
         #[cfg(not(feature = "shadow-cache-lab"))]
         let draw_shadow = shadow.is_some();
+        let lamp_runs: Vec<Runs> = lamps
+            .iter()
+            .map(|face| self.lamp_casters(face, margin, detail))
+            .collect();
         let mut passes: Vec<&Runs> = shadow_runs.iter().collect();
         passes.extend([&main_runs, &mask_runs]);
         passes.extend(viewports.iter().map(|(_, runs)| runs));
+        passes.extend(&lamp_runs);
         let starts = self.upload_args(&passes);
-        (shadow_runs, [main_runs, mask_runs], starts, draw_shadow)
+        (
+            shadow_runs,
+            [main_runs, mask_runs],
+            starts,
+            draw_shadow,
+            lamp_runs,
+        )
+    }
+
+    fn lamp_casters(&self, face: &Face, margin: f32, detail: DetailView) -> Runs {
+        let world = &self.world;
+        let view = Frustum::of(face.view_proj);
+        let mut runs = Runs::seen_from(detail);
+        let seen = world.opaque.seen(&view, margin);
+        let visible = world.opaque.opaque_view(&view, margin);
+        for k in (0..seen.len()).filter(|&k| seen[k]) {
+            let (key, ..) = world.opaque.draw(k);
+            if self.meshes.get(&key.shape).is_some_and(|mesh| mesh.terrain) {
+                continue;
+            }
+            self.push_opaque(
+                world,
+                &mut runs,
+                Pipe::Shadow,
+                (&view, margin, None),
+                &visible,
+                k,
+            );
+        }
+        runs
     }
 
     /// Add `world`'s draws seen by `view` to `runs`: its opaque batches

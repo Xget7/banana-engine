@@ -224,6 +224,9 @@ impl Renderer {
         if meshes.is_empty() && images.is_empty() {
             return;
         }
+        if !meshes.is_empty() {
+            self.lights.redraw_maps();
+        }
         self.add_images(&images);
         self.rebind_replaced_images();
         let uploaded =

@@ -16,6 +16,7 @@ mod blockers;
 mod changes;
 mod fill;
 mod hash;
+mod maps;
 mod resources;
 mod slack;
 mod terrain;
@@ -31,6 +32,8 @@ use changes::*;
 use fill::*;
 use glam::{IVec2, IVec3, Vec2};
 use hash::{GpuLight, LightHash};
+use maps::{Atlas, LampMaps, MAP_SIZE};
+pub(crate) use maps::{FACES, Face, SLOTS};
 use resources::*;
 use tiles::{ACROSS, TILE, Tiles, WORDS};
 
@@ -80,6 +83,9 @@ pub(crate) struct GpuLights {
     /// How much of the sun reaches each voxel (red), past the parts.
     sun_voxels: wgpu::TextureView,
     sampler: wgpu::Sampler,
+    maps: LampMaps,
+    atlas: Atlas,
+    compare: wgpu::Sampler,
     fill: wgpu::ComputePipeline,
     sweep: wgpu::ComputePipeline,
     fill_layout: wgpu::BindGroupLayout,

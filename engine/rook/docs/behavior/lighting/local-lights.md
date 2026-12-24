@@ -76,7 +76,7 @@ center.
 Measured against Studio on 2026-12-24 on a house with a pendant PointLight (Brightness 0.7, Range 18) and two porch lanterns (Brightness 0.6, Range 9), all with `Shadows` off, four views in Soft and in Realistic.
 
 A place is Realistic when its saved `LightingStyle` is Realistic, or its `Technology` is Future.
-In such a place every light with `Shadows` off leaves the voxels and is lit in the surface shader.
+In such a place every light with `Shadows` off leaves the voxels and is lit in the surface shader, and so are the nearest lights with `Shadows` on (below).
 Soft keeps the voxel grid, and its pictures are the same to the pixel as before this path existed.
 
 What Studio's Realistic pictures show and Soft's don't (Observed):
@@ -118,10 +118,35 @@ On the floor past 0.85 of Range, which it grazes, Studio draws up to 0.1 more, o
 
 Not done:
 
-- A light with `Shadows` stays on the voxel path in Realistic, so it has no highlight, no dependence on the face's direction and only the voxel shadow.
 - A pixel reads at most 64 lights from its cell's bucket.
 
 Under the porch roof, what differed between the two pictures were the lamps: with this model the porch floor, ceiling and step match (Observed).
+
+## Realistic lamps with Shadows
+
+Studio's Realistic picture of a PointLight with `Shadows` beside a post draws a shadow with a hard edge, on the floor and up the wall (Observed, `point-shadows`, 2026-12-24).
+Rook lights such a lamp per pixel as above and shadows it with a map: six square faces of 512 texels around the lamp, one comparison sample each pixel.
+With it, the mean error on the two views of that scene fell from 50.2 to 4.7 and from 32.5 to 2.0 levels of 255.
+
+Studio's shader pack says nothing about these maps, and no picture shows which lamps get one.
+The following are Rook's own choices:
+
+- At most 8 lamps have a map, those nearest the camera first.
+A lamp that holds a map counts as a tenth nearer, so that two lamps at nearly one distance don't trade it back and forth.
+- A lamp past the 8 is lit by the voxels, as in Soft: a soft shadow and no highlight.
+A lamp that gains or loses its map changes over 0.25 seconds, its light moving between the voxels and the pixels.
+A place shows its first frame with the maps already in.
+- A map's face is drawn again when the lamp moves, turns or changes shape, or when a caster the face sees moves, appears or goes.
+A mesh that arrives draws every face again.
+- Casters are the parts in Workspace that cast shadows and are not transparent at all.
+Terrain casts none, as Studio's voxel shadows of these lamps have none (measured below, in the voxels).
+- A face turned away from the lamp casts nothing, so a lamp inside its part still shines, as measured below for the voxels.
+A lamp inside a `DoubleSided` mesh is shut in.
+- The sample is taken 1.5 texels off the surface along its normal, and the pass slopes its depth as the sun's does.
+
+The maps take about 50 MB of GPU memory, and only while a Realistic place has a lamp with `Shadows`.
+
+Not confirmed by any Studio picture (Inference): a shadowed SpotLight or SurfaceLight, a SurfaceLight's shadow cast from its face's center, and a caster that is partly transparent.
 
 ## Shadows
 

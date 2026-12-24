@@ -134,7 +134,7 @@ impl GpuLight {
 
     /// How far the hash lists it: as far as it lights a voxel, or a pixel
     /// within its Range of it or of its face.
-    fn radius(&self) -> f32 {
+    pub(super) fn radius(&self) -> f32 {
         let side = |v: &[f32; 4]| Vec3::from_slice(&v[..3]).length();
         self.position[3].max(self.kind[3] + side(&self.face_u) + side(&self.face_v))
     }
@@ -345,7 +345,8 @@ mod tests {
         for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
             for to in [axis, -axis] {
                 for across in -4..=4 {
-                    let at = to * 118.0 + Vec3::new(to.y, to.z, to.x) * (across as f32 * MIN_CELL * 0.5);
+                    let at =
+                        to * 118.0 + Vec3::new(to.y, to.z, to.x) * (across as f32 * MIN_CELL * 0.5);
                     assert!(long.at(at).contains(&0), "{at}");
                 }
             }
