@@ -31,8 +31,7 @@ Every image has its own buffer: drawing on one image or a DOM
 
 The pixel coordinate convention puts pixel centers at integer coordinates.
 All drawing methods clamp color components and alpha to `0..=1` and round
-blended bytes to the nearest integer; exact Studio rounding and
-antialiasing coverage are Inference.
+the source to bytes before compositing; antialiasing coverage is Inference.
 
 - `DrawRectangle(position, size, color, transparency?, combineType?,
   alphaBlendType?)` needs `position` inside the image bounds (otherwise it
@@ -74,14 +73,22 @@ antialiasing coverage are Inference.
 
 ### Combine types and alpha modes
 
-Rook implements every `Enum.ImageCombineType` value 1 to 14 as floating
-point straight-alpha formulas: source-over, overwrite, add, multiply,
-alpha blend, normal-map renormalization, subtract, darken, lighten, screen,
-overlay, soft light, hard light and difference.
-The exact weights and rounding of each mode in Studio are unverified; the
-tests pin Rook's documented formulas (for example `Add` on opaque red and
-blue gives opaque magenta, and `AlphaBlend` of half-alpha black on white
-gives gray at full alpha).
+Every `Enum.ImageCombineType` value composites source and canvas bytes with the
+arithmetic measured in Studio 0.751.0.7511598 (probe set `rendering`,
+`rendering_blend`).
+`DrawRectangle`, `DrawImage`, `DrawImageTransformed` and both projection
+methods give the same bytes for the same pixels.
+
+- `BlendSourceOver` is straight-alpha source-over.
+- `Overwrite` writes the source.
+- `AlphaBlend` moves every channel, alpha too, to the source by the source alpha, so half-alpha red on opaque white gives `255,126,126,191`.
+- `NormalMapBlend` renormalizes the `AlphaBlend` result as a normal and keeps its alpha.
+- `Add` and `Subtract` add or subtract the source color times its alpha, and the source alpha itself.
+- `Multiply` multiplies every channel and rounds up.
+- `Darken`, `Lighten`, `Screen`, `Overlay`, `SoftLight`, `HardLight` and `Difference` mix the color toward the mode's result by the source alpha and apply the same function to the two alphas.
+  `DrawImage` leaves the canvas under a source pixel of alpha 0 in these modes.
+
+Color and source-over results are truncated from single precision.
 `ImageAlphaType.LockCanvasAlpha` keeps the destination alpha byte and
 `LockCanvasColor` keeps the destination RGB bytes.
 

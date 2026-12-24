@@ -152,39 +152,36 @@ impl EditableImage {
         combine: u32,
         alpha_mode: u32,
     ) -> bool {
-        if x < 0 || y < 0 || x >= i64::from(self.width) || y >= i64::from(self.height) {
-            return false;
-        }
         if !alpha.is_finite() || alpha < 0.0 || !color.iter().all(|c| c.is_finite()) {
             return false;
         }
+        let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let source = [byte(color[0]), byte(color[1]), byte(color[2]), byte(alpha)];
+        self.composite_pixel(x, y, source, 1.0, combine, alpha_mode)
+    }
+
+    fn composite_pixel(
+        &mut self,
+        x: i64,
+        y: i64,
+        source: [u8; 4],
+        fade: f32,
+        combine: u32,
+        alpha_mode: u32,
+    ) -> bool {
+        if x < 0 || y < 0 || x >= i64::from(self.width) || y >= i64::from(self.height) {
+            return false;
+        }
         let d = self.pixel(x, y);
-        let dst = [
-            f32::from(d[0]) / 255.0,
-            f32::from(d[1]) / 255.0,
-            f32::from(d[2]) / 255.0,
-            f32::from(d[3]) / 255.0,
-        ];
-        let src = [
-            color[0].clamp(0.0, 1.0),
-            color[1].clamp(0.0, 1.0),
-            color[2].clamp(0.0, 1.0),
-            alpha.clamp(0.0, 1.0),
-        ];
-        let mut out = combine_pixel(dst, src, combine);
+        let mut out = combine_pixel(d, source, combine, fade);
         match alpha_mode {
             // LockCanvasAlpha: the canvas alpha is not modified.
-            2 => out[3] = dst[3],
+            2 => out[3] = d[3],
             // LockCanvasColor: the canvas color is not modified.
-            3 => out[..3].copy_from_slice(&dst[..3]),
+            3 => out[..3].copy_from_slice(&d[..3]),
             _ => {}
         }
-        let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-        self.set_pixel(
-            x,
-            y,
-            [byte(out[0]), byte(out[1]), byte(out[2]), byte(out[3])],
-        )
+        self.set_pixel(x, y, out)
     }
 
     /// `DrawRectangle`: top-left pixel coordinates, integer pixel coverage.
@@ -350,13 +347,11 @@ impl EditableImage {
         for sy in 0..i64::from(source.height) {
             for sx in 0..i64::from(source.width) {
                 let p = source.pixel(sx, sy);
-                let alpha = f32::from(p[3]) / 255.0;
-                let rgb = [
-                    f32::from(p[0]) / 255.0,
-                    f32::from(p[1]) / 255.0,
-                    f32::from(p[2]) / 255.0,
-                ];
-                changed |= self.draw_pixel(ox + sx, oy + sy, rgb, alpha, combine, alpha_mode);
+                // Darken to Difference leave the canvas under a clear source pixel.
+                if p[3] == 0 && combine >= 8 {
+                    continue;
+                }
+                changed |= self.composite_pixel(ox + sx, oy + sy, p, 1.0, combine, alpha_mode);
             }
         }
         if changed {
@@ -597,90 +592,113 @@ fn sample_image(image: &EditableImage, sx: f32, sy: f32, pixelated: bool) -> Opt
     Some(out)
 }
 
-/// Combine straight-alpha source and destination pixels by
-/// `Enum.ImageCombineType` value (1 to 14). Values are clamped to `0..=1`
-/// by the caller's byte conversion.
-fn combine_pixel(d: [f32; 4], s: [f32; 4], mode: u32) -> [f32; 4] {
-    let (dr, dg, db, da) = (d[0], d[1], d[2], d[3]);
-    let (sr, sg, sb, sa) = (s[0], s[1], s[2], s[3]);
-    let source_over = |channels: [f32; 3]| -> [f32; 4] {
-        let oa = sa + da * (1.0 - sa);
-        if oa <= 0.0 {
-            return [0.0; 4];
-        }
-        [
-            (channels[0] * sa + dr * da * (1.0 - sa)) / oa,
-            (channels[1] * sa + dg * da * (1.0 - sa)) / oa,
-            (channels[2] * sa + db * da * (1.0 - sa)) / oa,
-            oa,
-        ]
-    };
-    let blend_each = |op: fn(f32, f32) -> f32| -> [f32; 4] {
-        let ch = |d: f32, s: f32| d + (op(d, s) - d) * sa;
-        [ch(dr, sr), ch(dg, sg), ch(db, sb), ch(da, sa)]
-    };
+/// Combine straight-alpha source and canvas bytes by `Enum.ImageCombineType`
+/// value (1 to 14), with the rounding of each mode measured in Studio.
+/// `fade` below 1 weakens a projected surface seen at an angle.
+fn combine_pixel(d: [u8; 4], s: [u8; 4], mode: u32, fade: f32) -> [u8; 4] {
+    let d = d.map(i32::from);
+    let s = s.map(i32::from);
+    let alpha = s[3];
     match mode {
-        // BlendSourceOver.
-        1 => source_over([sr, sg, sb]),
-        // Add: RGB scaled by source alpha; alpha added directly.
-        3 => [dr + sr * sa, dg + sg * sa, db + sb * sa, da + sa],
-        // Multiply.
-        4 => [dr * sr, dg * sg, db * sb, da * sa],
-        // AlphaBlend: destination color participates regardless of alpha.
-        5 => [
-            dr * (1.0 - sa) + sr * sa,
-            dg * (1.0 - sa) + sg * sa,
-            db * (1.0 - sa) + sb * sa,
-            da * (1.0 - sa) + sa,
-        ],
-        // NormalMapBlend: alpha blend tangent-space normals, renormalize.
+        1 => source_over(d, s, unit(alpha) * fade),
+        // AlphaBlend: every channel, alpha too, moves to the source by its alpha.
+        5 => lerp(d, s, unit(alpha) * fade),
+        // NormalMapBlend: the AlphaBlend bytes, read as a normal and renormalized.
         6 => {
-            let decode = |r: f32, g: f32, b: f32| {
-                glam::Vec3::new(r * 2.0 - 1.0, g * 2.0 - 1.0, b * 2.0 - 1.0)
-            };
-            let n = decode(dr, dg, db) * (1.0 - sa) + decode(sr, sg, sb) * sa;
-            let n = if n.length_squared() > 1e-12 {
-                n.normalize()
-            } else {
-                glam::Vec3::Z
-            };
+            let mixed = lerp(d, s, unit(alpha) * fade);
+            let n = glam::Vec3::from_array(std::array::from_fn(|i| {
+                f32::from(mixed[i]) / 255.0 * 2.0 - 1.0
+            }))
+            .try_normalize()
+            .unwrap_or(glam::Vec3::Z);
+            let n = (n * 0.5 + glam::Vec3::splat(0.5)) * 255.0;
             [
-                n.x * 0.5 + 0.5,
-                n.y * 0.5 + 0.5,
-                n.z * 0.5 + 0.5,
-                sa + da * (1.0 - sa),
+                n.x.round() as u8,
+                n.y.round() as u8,
+                n.z.round() as u8,
+                mixed[3],
             ]
         }
-        // Subtract.
-        7 => [dr - sr * sa, dg - sg * sa, db - sb * sa, da - sa],
-        // Darken.
-        8 => blend_each(f32::min),
-        // Lighten.
-        9 => blend_each(f32::max),
-        // Screen.
-        10 => blend_each(|d, s| 1.0 - (1.0 - d) * (1.0 - s)),
-        // Overlay.
-        11 => blend_each(|d, s| {
-            if d < 0.5 {
-                2.0 * d * s
-            } else {
-                1.0 - 2.0 * (1.0 - d) * (1.0 - s)
-            }
-        }),
-        // SoftLight.
-        12 => blend_each(|d, s| (1.0 - 2.0 * s) * d * d + 2.0 * s * d),
-        // HardLight.
-        13 => blend_each(|d, s| {
-            if s < 0.5 {
-                2.0 * d * s
-            } else {
-                1.0 - 2.0 * (1.0 - d) * (1.0 - s)
-            }
-        }),
-        // Difference.
-        14 => blend_each(|d, s| (d - s).abs()),
+        3 | 4 | 7..=14 => {
+            let target: [i32; 4] = std::array::from_fn(|i| match mode {
+                3 if i == 3 => d[3] + alpha,
+                3 => d[i] + s[i] * alpha / 255,
+                4 => (d[i] * s[i] + 254) / 255,
+                7 if i == 3 => d[3] - alpha,
+                7 => d[i] - s[i] * alpha / 255,
+                _ if i == 3 => blend(d[3], alpha, mode),
+                _ => d[i] + (blend(d[i], s[i], mode) - d[i]) * alpha / 255,
+            });
+            std::array::from_fn(|i| {
+                let step = (target[i] - d[i]) as f64 * f64::from(fade);
+                (d[i] + (step + step.signum() * ROUNDING).trunc() as i32).clamp(0, 255) as u8
+            })
+        }
         // Overwrite (2) and unknown values write the source.
-        _ => s,
+        _ => lerp(d, s, fade),
+    }
+}
+
+const ROUNDING: f64 = 1e-4;
+
+fn unit(byte: i32) -> f32 {
+    byte as f32 / 255.0
+}
+
+/// Studio truncates single-precision results, so 127 can come out as 126.
+fn to_byte(value: f32) -> u8 {
+    (value * 255.0) as u8
+}
+
+fn lerp(d: [i32; 4], s: [i32; 4], weight: f32) -> [u8; 4] {
+    std::array::from_fn(|i| to_byte(unit(d[i]) * (1.0 - weight) + unit(s[i]) * weight))
+}
+
+fn source_over(d: [i32; 4], s: [i32; 4], source_alpha: f32) -> [u8; 4] {
+    let below = unit(d[3]) * (1.0 - source_alpha);
+    let alpha = source_alpha + below;
+    if alpha <= 0.0 {
+        return [0; 4];
+    }
+    std::array::from_fn(|i| {
+        if i == 3 {
+            to_byte(alpha)
+        } else {
+            to_byte((unit(s[i]) * source_alpha + unit(d[i]) * below) / alpha)
+        }
+    })
+}
+
+/// The per-channel function of Darken (8) to Difference (14), on bytes.
+fn blend(d: i32, s: i32, mode: u32) -> i32 {
+    let hard = |base: i32, top: i32| {
+        if top < 128 {
+            2 * base * top / 255
+        } else {
+            255 - 2 * (255 - base) * (255 - top) / 255
+        }
+    };
+    match mode {
+        8 => d.min(s),
+        9 => d.max(s),
+        10 => 255 - (255 - d) * (255 - s) / 255,
+        11 => hard(s, d),
+        12 => {
+            let (d, s) = (f64::from(d) / 255.0, f64::from(s) / 255.0);
+            let out = if s <= 0.5 {
+                d - (1.0 - 2.0 * s) * d * (1.0 - d)
+            } else {
+                let lifted = if d <= 0.25 {
+                    ((16.0 * d - 12.0) * d + 4.0) * d
+                } else {
+                    d.sqrt()
+                };
+                d + (2.0 * s - 1.0) * (lifted - d)
+            };
+            (out * 255.0 + ROUNDING) as i32
+        }
+        13 => hard(d, s),
+        _ => (d - s).abs(),
     }
 }
 
