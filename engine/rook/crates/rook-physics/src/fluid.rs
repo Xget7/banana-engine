@@ -14,6 +14,16 @@ const DENSITY_SCALE_HEIGHT: f32 = 100_000.0;
 
 const CYLINDER_SIDES: u32 = 23;
 
+const CYLINDER_SPIN_DRAG: f32 = 0.842_87;
+
+const CYLINDER_SPIN_REACH: f32 = 25.0 / 32.0;
+
+const CYLINDER_AXIAL_TORQUE: f32 = 0.006_582;
+
+const CYLINDER_CAP_TORQUE: f32 = 0.675_97;
+
+const CYLINDER_SIDE_TORQUE: f32 = 0.043_475;
+
 const BALL_DRAG: f32 = 2.060_54;
 
 const BALL_SPIN_DRAG: f32 = 0.805_8;
@@ -222,6 +232,42 @@ fn drag(
         let (force, torque) = ball_drag(radius, local, spin, density);
         return (cframe.rotation * force, cframe.rotation * torque);
     }
+    if shape == PartShape::Cylinder {
+        let (force, torque) = cylinder_drag(size, local, spin, density);
+        return (cframe.rotation * force, cframe.rotation * torque);
+    }
+    let (force, torque) = surface_drag(shape, size, local, spin, density);
+    (cframe.rotation * force, cframe.rotation * torque)
+}
+
+fn cylinder_drag(size: Vec3, velocity: Vec3, spin: Vec3, density: f32) -> (Vec3, Vec3) {
+    let extent = PartShape::Cylinder.extent(size);
+    let (length, radius) = (extent.x, extent.y * 0.5);
+    let turned = surface_drag(PartShape::Cylinder, size, Vec3::ZERO, spin, density).1;
+    let speed = velocity.length();
+    if speed == 0.0 {
+        return (Vec3::ZERO, turned);
+    }
+    let (force, torque) = surface_drag(PartShape::Cylinder, size, velocity, Vec3::ZERO, density);
+    let (axial, across) = (spin * Vec3::X, spin * Vec3::new(0.0, 1.0, 1.0));
+    let half = length * 0.5;
+    let reach = radius * radius * 0.5 + CYLINDER_SPIN_REACH * half * half;
+    let swept = CYLINDER_SPIN_DRAG
+        * (radius * radius * axial.length_squared() + reach * across.length_squared()).sqrt();
+    let along = CYLINDER_AXIAL_TORQUE * radius.powi(3) * length;
+    let tumbling =
+        CYLINDER_CAP_TORQUE * radius.powi(4) + CYLINDER_SIDE_TORQUE * radius * length.powi(3);
+    let damping = (axial * along + across * tumbling) * (density * speed);
+    (force * (1.0 + swept / speed), torque + turned - damping)
+}
+
+fn surface_drag(
+    shape: PartShape,
+    size: Vec3,
+    local: Vec3,
+    spin: Vec3,
+    density: f32,
+) -> (Vec3, Vec3) {
     let center = size * centroid(shape);
     let triangles = triangles(shape, size);
     let surface: f32 = triangles
@@ -251,7 +297,7 @@ fn drag(
         force += part_force;
         torque += part_torque;
     }
-    (cframe.rotation * force, cframe.rotation * torque)
+    (force, torque)
 }
 
 fn ball_drag(radius: f32, velocity: Vec3, spin: Vec3, density: f32) -> (Vec3, Vec3) {
@@ -535,6 +581,70 @@ mod tests {
             unrotated,
             Vec3::new(-0.588, 0.5292, -0.756),
         );
+    }
+
+    #[test]
+    fn a_moving_and_spinning_cylinder_is_pushed_and_slowed_as_in_studio() {
+        let rows = [
+            (
+                (6.0, 4.0),
+                (20.0, 0.0, 0.0),
+                (5.0, 0.0, 0.0),
+                -8.4655,
+                (-0.0565, 0.0),
+            ),
+            (
+                (6.0, 4.0),
+                (20.0, 0.0, 0.0),
+                (0.0, 5.0, 0.0),
+                -9.7279,
+                (0.0, -5.7085),
+            ),
+            (
+                (6.0, 4.0),
+                (20.0, 0.0, 0.0),
+                (3.0, 4.0, 0.0),
+                -9.3283,
+                (-0.0339, -4.405),
+            ),
+            (
+                (2.0, 4.0),
+                (20.0, 0.0, 0.0),
+                (0.0, 5.0, 0.0),
+                -8.0488,
+                (0.0, -1.9075),
+            ),
+            (
+                (12.0, 4.0),
+                (20.0, 0.0, 0.0),
+                (0.0, 5.0, 0.0),
+                -12.844,
+                (0.0, -33.179),
+            ),
+            (
+                (6.0, 8.0),
+                (20.0, 0.0, 0.0),
+                (0.0, 5.0, 0.0),
+                -43.2875,
+                (0.0, -48.8126),
+            ),
+        ];
+        for ((length, width), velocity, spin, force, torque) in rows {
+            let (dom, part) = shaped(2, "Part", Vec3::new(length, width, width));
+            let got = evaluate_part(
+                &dom,
+                part,
+                Vec3::from(velocity),
+                Vec3::from(spin),
+                CFrame::IDENTITY,
+            );
+            let near = |a: f32, b: f32| (a - b).abs() <= (b.abs() * 0.003).max(0.001);
+            assert!(near(got.force.x, force), "{length} {spin:?} {got:?}");
+            assert!(
+                near(got.torque.x, torque.0) && near(got.torque.y, torque.1),
+                "{length} {spin:?} {got:?}"
+            );
+        }
     }
 
     fn shaped(shape: u32, class: &str, size: Vec3) -> (Dom, InstanceId) {
