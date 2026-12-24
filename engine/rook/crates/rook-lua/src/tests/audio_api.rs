@@ -268,3 +268,26 @@ fn a_cloned_audio_player_is_neither_playing_nor_ready() {
         &["true false false 2"],
     );
 }
+
+#[test]
+fn a_sound_with_no_id_fires_its_events_only_in_the_data_model() {
+    expect(
+        r#"
+        for _, parent in { false, workspace } do
+            local s = Instance.new("Sound")
+            s.Parent = parent or nil
+            local events = {}
+            for _, name in { "Played", "Paused", "Resumed", "Stopped" } do
+                s[name]:Connect(function(id) table.insert(events, name .. ":" .. id) end)
+            end
+            s:Play()
+            s:Pause()
+            s:Resume()
+            s:Stop()
+            print(table.concat(events, ","))
+        end
+        "#,
+        0,
+        &["", "Played:,Paused:,Resumed:,Stopped:"],
+    );
+}

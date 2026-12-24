@@ -25,6 +25,8 @@ event passes the `SoundId` string and fires before `Changed` for
 for a file that never loads. `IsPlaying` reads `Playing`, and `IsPaused`
 the opposite.
 
+With an empty `SoundId`, a Sound in the DataModel fires `Played`, `Paused`, `Resumed` and `Stopped` with an empty string, and one outside it fires none (measured 0.751, set `media-animation`, probe `sound_empty`).
+
 *Where `Play` starts* (Confirmed): from the last `TimePosition` a script
 set, whatever happened since. A script that set 2 and let it play to 2.5,
 set 3 while stopped, or set 7.8 and let it end, gets 2, 3 or 7.8 from

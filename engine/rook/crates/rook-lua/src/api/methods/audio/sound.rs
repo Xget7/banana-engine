@@ -43,15 +43,18 @@ fn playing(w: &World, id: InstanceId) -> bool {
 
 /// Fire `event` with the sound's id, then apply `change`: Studio fires the
 /// method's event before `Changed` for `Playing`. A sound with no
-/// `SoundId` fires none.
+/// `SoundId` outside the DataModel fires none.
 fn fire_then(
     lua: &Lua,
     this: InstanceId,
     event: &'static str,
     change: impl FnOnce(&mut World) -> Result<(), DomError>,
 ) -> ApiResult<Outcome> {
-    let id = with_world(lua, |w| sound_id(w, this));
-    if !id.is_empty() {
+    let (id, detached) = with_world(lua, |w| {
+        let root = w.dom.root();
+        (sound_id(w, this), !w.dom.is_ancestor_of(root, this))
+    });
+    if !(id.is_empty() && detached) {
         fire(
             lua,
             &SignalKey::event(this, event),
