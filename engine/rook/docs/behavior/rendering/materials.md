@@ -160,7 +160,20 @@ The square the shader takes then gives the linear light the sRGB image means.
 The exact conversion Roblox makes is not known (Inference), and the built maps were not compared texel by texel.
 It is the same rule for every material and there is no factor per material.
 It darkens a map by about 8% around mid gray and by 1 to 3% near white, so it shows on Ground, Granite, Fabric, CrackedLava and CorrodedMetal far more than on Concrete or Sand, and not at all on a material without a map.
-Rook still filters these maps in linear light where Studio's shader reads the stored values (Approximation).
+The converted values are kept in a format the GPU does not decode, so mips and filtering work on them and the shader squares the result, as Studio's does (the far sample, terrain's recolor and tint, and the blend of detiled copies included).
+Their mips are plain averages: the alpha of a color map is a tint mask, not coverage, so it does not weigh the color (Inference: CrackedLava's slab at 90 studs drew (51, 57, 60) with weighted mips and (44, 46, 48) without, and Studio's draws (43, 45, 48)).
+A MaterialVariant's and a SurfaceAppearance's color maps are still read as sRGB; how Studio keeps those was not checked.
+
+Against Studio 0.743's pictures, straight down (2026-12-23), as the mean difference of the pictures' central color in levels:
+
+| Pictures | Without the conversion | Converted, filtered in linear light | Converted, filtered as stored |
+|---|---|---|---|
+| 46 part slabs | 7.3 | 3.0 | 2.3 |
+| 16 terrain blocks (legacy set) | 8.9 | 3.4 | 3.8 |
+
+- **Grass is the exception** (not explained). The white Grass slab on the material board drew (128, 128, 121) before and draws (122, 122, 114), where Studio's is (130, 130, 123). `DefaultUnifiedWangFS` reads and squares its color map as the plain path does, so the shader does not explain it.
+- **Terrain's CrackedLava** draws darker than Studio's in red. Studio's pack also names an emissive map, which Rook does not draw; that this is the cause is an Inference.
+- **The 2022 set is unconfirmed**: Studio refuses `MaterialService.Use2022Materials` to scripts, so no pictures of it were taken. It is converted the same way.
 
 - So a brick's mortar keeps its own pale color under any Color, and CorrodedMetal keeps its orange patches on a red part (Studio and Rook side by side, 2026-11-05).
 - **Glass** says 2 too but its alpha doesn't mask: Studio draws a red Glass block solid red, where the mask would leave it white. Rook leaves Glass's alpha unused, as Studio's default Glass shaders do.

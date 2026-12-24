@@ -236,7 +236,7 @@ fn material_color(in: VertexOut, taps: Taps, dx: vec2<f32>, dy: vec2<f32>) -> ve
     var color = vec4(0.0);
     if near_share > 0.0 {
         let c = sample_taps(in.images, COLOR_MAP, taps, dx, dy);
-        color = near_share * vec4(linear_to_srgb(c.rgb), c.a);
+        color = near_share * c;
     }
     if near_share < 1.0 {
         let scale = exp2(-halvings);
@@ -245,7 +245,7 @@ fn material_color(in: VertexOut, taps: Taps, dx: vec2<f32>, dy: vec2<f32>) -> ve
             far.uv[k] *= scale;
         }
         let c = sample_taps(in.images, COLOR_MAP, far, dx * scale, dy * scale);
-        color += (1.0 - near_share) * vec4(linear_to_srgb(c.rgb), c.a);
+        color += (1.0 - near_share) * c;
     }
     return color;
 }
@@ -475,13 +475,13 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
         // Terrain's color maps are recolored by the material's color in
         // sRGB, before Studio's shader squares them (`recolor`).
         let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
-        albedo = srgb_to_linear(recolor(linear_to_srgb(c.rgb), in.color.rgb));
+        albedo = srgb_to_linear(recolor(c.rgb, in.color.rgb));
     } else if terrain && mapped && (surface_bits(in) & 3u) == TERRAIN_TINT {
         // The 2022 set's: tinted by the material's color where the map's
         // alpha says, in sRGB, as Studio's terrain shader does
         // (`rook_terrain::Coloring::Tint`).
         let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
-        albedo = srgb_to_linear(mix(vec3(1.0), in.color.rgb, c.a) * linear_to_srgb(c.rgb));
+        albedo = srgb_to_linear(mix(vec3(1.0), in.color.rgb, c.a) * c.rgb);
     } else if mapped && in.material.w > 0.0 {
         // The built-in materials': tinted by the part's color where the
         // map's alpha says, in sRGB (Studio's part shaders: mix(1, color,
@@ -489,7 +489,12 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
         let c = material_color(in, taps, duv_x, duv_y);
         albedo = image.rgb * srgb_to_linear(mix(vec3(1.0), linear_to_srgb(in.color.rgb), c.a) * c.rgb);
     } else if mapped {
-        albedo *= sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y).rgb;
+        let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
+        if in.material.w < 0.0 {
+            albedo *= srgb_to_linear(c.rgb);
+        } else {
+            albedo *= c.rgb;
+        }
     }
     if mapped && !distant {
         roughness *= sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y).g;

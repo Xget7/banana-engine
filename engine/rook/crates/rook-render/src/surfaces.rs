@@ -130,6 +130,7 @@ mod tests {
             mips: vec![level0],
             translucent: false,
             gui_size: (2, 32),
+            stored_values: false,
         };
         let p = from_studs_atlas(&atlas).unwrap();
         let firsts: Vec<u8> = p.layers.iter().map(|l| l[0][0]).collect();

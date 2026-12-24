@@ -4,7 +4,7 @@ use rook_content::decode::image::Encoding;
 
 use super::*;
 
-/// An image on the GPU, viewed as sRGB color (decals, color maps) or as
+/// An image on the GPU, viewed as sRGB color (decals) or as
 /// linear data (normal, roughness and metalness maps).
 #[derive(Debug)]
 pub(crate) struct GpuImage {
@@ -22,7 +22,7 @@ const UNCOMPRESSED_MAX_SIZE: u32 = 512;
 impl GpuImage {
     /// A 1 × 1 image of one RGBA8 color.
     pub(crate) fn solid(cx: &UploadContext<'_>, label: &str, rgba: [u8; 4]) -> Self {
-        Self::new(cx, label, 1, 1, Encoding::Rgba8, &[rgba.to_vec()])
+        Self::new(cx, label, 1, 1, Encoding::Rgba8, &[rgba.to_vec()], false)
     }
 
     /// `mips` (largest first) of `width` × `height` in `encoding`, viewed
@@ -35,6 +35,7 @@ impl GpuImage {
         height: u32,
         encoding: Encoding,
         mips: &[Vec<u8>],
+        stored_values: bool,
     ) -> Self {
         let format = match encoding {
             Encoding::Rgba8 => wgpu::TextureFormat::Rgba8Unorm,
@@ -53,7 +54,9 @@ impl GpuImage {
         };
         let linear = texture_in(cx, label, format, width, height, &[mips]);
         let mut bytes: usize = mips.iter().map(Vec::len).sum();
-        let srgb = if cx.view_formats {
+        let srgb = if stored_values {
+            view(&linear, format)
+        } else if cx.view_formats {
             view(&linear, srgb_format)
         } else {
             bytes *= 2;
@@ -83,7 +86,15 @@ impl Upload for Image {
             return rgba.upload(cx);
         }
         let (w, h) = (self.width, self.height);
-        GpuImage::new(cx, "rook image", w, h, self.encoding, &self.mips)
+        GpuImage::new(
+            cx,
+            "rook image",
+            w,
+            h,
+            self.encoding,
+            &self.mips,
+            self.stored_values,
+        )
     }
 }
 
@@ -174,7 +185,7 @@ fn texture_in(
 }
 
 /// A draw's images (group 2): its image (a mesh texture, decal or skybox
-/// face) and color map as sRGB, its normal, roughness, metalness and
+/// face) as sRGB, its color map as it is kept, its normal, roughness, metalness and
 /// detail normal maps as linear data.
 pub(crate) fn images_bind_group(
     cx: &UploadContext<'_>,

@@ -75,6 +75,7 @@ impl SceneCache {
         let roughness_metalness = map(MaterialMap::RoughnessMetalness);
         let maps = MaterialMaps {
             color: map(MaterialMap::Color),
+            stored_color: true,
             normal: map(MaterialMap::Normal),
             roughness: roughness_metalness,
             metalness: roughness_metalness,

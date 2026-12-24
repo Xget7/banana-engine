@@ -132,6 +132,7 @@ impl SceneCache {
         let detail = material.normal_detail(set);
         MaterialMaps {
             color: map(MaterialMap::Color),
+            stored_color: true,
             normal: map(MaterialMap::Normal),
             roughness: roughness_metalness,
             metalness: roughness_metalness,

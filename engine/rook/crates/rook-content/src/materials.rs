@@ -14,7 +14,7 @@ pub use recipe::build_recipe;
 pub(crate) use recipe::recipe;
 
 use crate::MaterialMap;
-use crate::decode::image::{Encoding, Image, ImageError, ImageFormat, MAX_SIZE};
+use crate::decode::image::{Encoding, Image, ImageError, ImageFormat, MAX_SIZE, plain_mips};
 
 /// Each textured material's pack in the legacy set, and the pack its normal
 /// map comes from when it isn't the same one.
@@ -210,7 +210,12 @@ pub fn build(
             p[3] = 255;
         }
     }
-    let image = Image::from_rgba(rgba, format, MAX_SIZE)?;
+    let mut image = Image::from_rgba(rgba, format, MAX_SIZE)?;
+    if map == MaterialMap::Color {
+        let level0 = image.mips.swap_remove(0);
+        image.mips = plain_mips(level0, image.width, image.height);
+        image.stored_values = true;
+    }
     let encoding = match map {
         MaterialMap::Color if image.translucent => Encoding::Bc3,
         MaterialMap::Color => Encoding::Bc1,
@@ -356,6 +361,27 @@ mod tests {
         let built = build(MaterialMap::Color, &png, None, true).unwrap();
         let kept = built.decompressed(4).mips[0][..4].to_vec();
         assert!(kept[0].abs_diff(118) <= 4 && kept[3].abs_diff(90) <= 4);
+        assert!(built.stored_values);
+    }
+
+    #[test]
+    fn color_map_mips_do_not_weigh_color_by_the_tint_mask() {
+        let img = ::image::RgbaImage::from_fn(8, 8, |x, _| {
+            ::image::Rgba(if x % 2 == 0 {
+                [255, 255, 255, 255]
+            } else {
+                [0, 0, 0, 0]
+            })
+        });
+        let mut png = Vec::new();
+        img.write_to(
+            &mut std::io::Cursor::new(&mut png),
+            ::image::ImageFormat::Png,
+        )
+        .unwrap();
+        let built = build(MaterialMap::Color, &png, None, true).unwrap();
+        let small = built.decompressed(4).mips[0][..4].to_vec();
+        assert!(small[0].abs_diff(128) <= 8 && small[3].abs_diff(128) <= 8);
     }
 
     #[test]

@@ -179,6 +179,9 @@ impl Instance {
                         });
                         material[3] = maps.detail.repeats + far + maps.detail.strength * 0.5;
                     }
+                    if maps.stored_color && maps.alpha != MapAlpha::TintMask {
+                        material[3] = -1.0;
+                    }
                     if matches!(
                         p.shape,
                         DrawShape::Part(PartShape::Wedge | PartShape::CornerWedge)

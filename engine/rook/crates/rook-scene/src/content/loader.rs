@@ -454,6 +454,7 @@ mod tests {
             mips: rook_content::decode::image::mips(pixels, 256, 256),
             translucent: false,
             gui_size: (256, 256),
+            stored_values: false,
         });
         (s.loading, s.side, s.held) = (false, 256, Some(pack1));
         let mut drawn = vec![s.show().unwrap().width];

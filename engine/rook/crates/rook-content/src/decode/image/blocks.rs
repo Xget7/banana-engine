@@ -131,6 +131,7 @@ impl Image {
             mips,
             translucent: self.translucent,
             gui_size: self.gui_size,
+            stored_values: self.stored_values,
         }
     }
 

@@ -54,8 +54,6 @@ fn image_size(images: vec3<u32>) -> vec2<u32> {
     return textureDimensions(image);
 }
 
-// One of the draw's images: the image and color map as sRGB, the others
-// as linear data.
 @if(image_table)
 fn sample_map(images: vec3<u32>, which: u32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     let slot = image_slot(images, which);

@@ -26,6 +26,7 @@ fn solid(rgba: [u8; 4], size: u32) -> Arc<Image> {
         mips: rook_content::decode::image::mips(rgba.repeat((size * size) as usize), size, size),
         translucent: rgba[3] < 255,
         gui_size: (size, size),
+        stored_values: false,
     })
 }
 

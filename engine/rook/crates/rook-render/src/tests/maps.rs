@@ -21,6 +21,7 @@ fn block_compressed_maps_draw_the_same_decoded() {
         mips: mips(flat, 8, 8),
         translucent: false,
         gui_size: (8, 8),
+        stored_values: false,
     }
     .compressed(Encoding::Bc1);
     let hash = ImageHash([5; 32]);
@@ -67,6 +68,7 @@ fn tilted_map(tilt: [f32; 2]) -> (ImageHash, Arc<Image>) {
         mips: mips(texel.repeat(64), 8, 8),
         translucent: false,
         gui_size: (8, 8),
+        stored_values: false,
     };
     (hash, Arc::new(map))
 }
@@ -201,6 +203,7 @@ fn far_color_takes_over_with_depth() {
         mips: mips(pixels, 64, 64),
         translucent: false,
         gui_size: (64, 64),
+        stored_values: false,
     });
     let hash = ImageHash([6; 32]);
     let camera = Camera::look_at(Vec3::new(0.0, 0.0, 6.0), Vec3::ZERO);

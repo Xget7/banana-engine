@@ -112,6 +112,7 @@ mod tests {
             mips: vec![vec![255, 0, 0, 255, 255, 0, 0, 255], vec![255, 0, 0, 255]],
             translucent: false,
             gui_size: (2, 1),
+            stored_values: false,
         });
         let hash = ImageHash([1; 32]);
         images.add(hash, image.clone());
@@ -136,6 +137,7 @@ mod tests {
             mips: rook_content::decode::image::mips(pixels, side, side),
             translucent: false,
             gui_size: (64, 64),
+            stored_values: false,
         })
     }
 

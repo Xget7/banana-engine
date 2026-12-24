@@ -18,7 +18,7 @@ pub(crate) mod ktx2;
 mod mips;
 
 pub use blocks::Encoding;
-pub use mips::mips;
+pub use mips::{mips, plain_mips};
 
 use std::io::Cursor;
 
@@ -101,6 +101,7 @@ pub struct Image {
     /// The size GUI measures the image in (`ImageRectOffset`,
     /// `ImageRectSize`), whatever size its pixels are ([`gui_size`]).
     pub gui_size: (u32, u32),
+    pub stored_values: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -181,6 +182,7 @@ impl Image {
             mips,
             translucent,
             gui_size: gui_size(file.original_size().unwrap_or((file.width, file.height))),
+            stored_values: false,
         }))
     }
 
@@ -218,6 +220,7 @@ impl Image {
             mips: mips(level0, width, height),
             translucent,
             gui_size,
+            stored_values: false,
         })
     }
 
@@ -247,6 +250,7 @@ impl Image {
             mips: self.mips[first..].to_vec(),
             translucent: self.translucent,
             gui_size: self.gui_size,
+            stored_values: self.stored_values,
         }
     }
 

@@ -35,6 +35,7 @@ fn editable_image_pixels(image: &EditableImage) -> Arc<Image> {
         mips,
         translucent,
         gui_size: (width, height),
+        stored_values: false,
     })
 }
 

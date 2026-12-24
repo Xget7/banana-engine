@@ -19,6 +19,7 @@ fn solid(rgba: [u8; 4], size: u32, blocks: bool) -> Arc<Image> {
         mips: mips(rgba.repeat((size * size) as usize), size, size),
         translucent: false,
         gui_size: (size, size),
+        stored_values: false,
     };
     Arc::new(if blocks {
         image.compressed(Encoding::Bc1)

@@ -47,6 +47,7 @@ fn image() -> Arc<Image> {
         mips: rook_content::decode::image::mips(pixels.concat(), 2, 2),
         translucent: false,
         gui_size: (2, 2),
+        stored_values: false,
     })
 }
 
