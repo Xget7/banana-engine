@@ -316,7 +316,11 @@ static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 16]> = LazyLock::new(
             "SerializePatch",
             Variant::Bool(true),
         ),
-        ("PlayerGui", "ScreenOrientation", Variant::Enum(Enum::from_u32(2))),
+        (
+            "PlayerGui",
+            "ScreenOrientation",
+            Variant::Enum(Enum::from_u32(2)),
+        ),
         ("Selection", "SelectionThickness", Variant::Float32(0.02)),
         (
             "SelectionBox",
