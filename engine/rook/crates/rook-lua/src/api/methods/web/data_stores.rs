@@ -189,8 +189,8 @@ struct UpdateSubscription {
 
 #[derive(Debug)]
 struct Usage {
-    window_start: f64,
-    count: i64,
+    level: f64,
+    time: f64,
 }
 
 #[derive(Debug)]
@@ -806,19 +806,47 @@ fn value_info_outcome(
     Outcome::ret(lua, (value, info))
 }
 
+fn startup_budget(request_type: u32) -> f64 {
+    match request_type {
+        0 | 1 | 2 | 9 | 10 | 12 | 13 => 580.0,
+        4 | 14 | 16 => 110.0,
+        3 | 6 | 7 | 8 | 11 | 15 => 34.0,
+        5 => 17.0,
+        _ => 0.0,
+    }
+}
+
+fn settle(state: &mut DataStores, request_type: u32, players: i64, now: f64) -> &mut Usage {
+    let (base, per_player) = state
+        .rate_limits
+        .get(&request_type)
+        .copied()
+        .unwrap_or_else(|| default_limit(request_type));
+    let rate = base + per_player * players;
+    let usage = state.usage.entry(request_type).or_insert(Usage {
+        level: startup_budget(request_type),
+        time: 0.0,
+    });
+    if now > usage.time {
+        if request_type != 5 {
+            usage.level = if rate == 0 {
+                0.0
+            } else {
+                usage.level + rate as f64 * (now - usage.time) / 60.0
+            };
+        }
+        usage.time = now;
+    }
+    usage
+}
+
 fn consume_budget(lua: &Lua, handle: &StateHandle, types: &[u32]) {
+    let players = player_count(lua);
     let now = with_world(lua, |world| world.scheduler.now());
     let mut state = handle.0.borrow_mut();
     for &request_type in types {
-        let usage = state.usage.entry(request_type).or_insert(Usage {
-            window_start: now,
-            count: 0,
-        });
-        if now - usage.window_start >= 60.0 {
-            usage.window_start = now;
-            usage.count = 0;
-        }
-        usage.count += 1;
+        let usage = settle(&mut state, request_type, players, now);
+        usage.level = (usage.level - 1.0).max(0.0);
     }
 }
 
@@ -1535,7 +1563,7 @@ fn on_update(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 fn default_limit(request_type: u32) -> (i64, i64) {
     match request_type {
-        0 | 1 | 2 | 5 | 9 | 10 | 12 | 13 => (60, 40),
+        0 | 1 | 2 | 9 | 10 | 12 | 13 => (60, 40),
         3 | 6 | 7 | 8 | 11 | 15 => (5, 2),
         4 | 14 | 16 => (30, 5),
         _ => (0, 0),
@@ -1574,24 +1602,9 @@ fn request_budget(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let handle = state(lua)?;
     let players = player_count(lua);
     let now = with_world(lua, |world| world.scheduler.now());
-    let budget = {
-        let mut state = handle.0.borrow_mut();
-        let (base, per_player) = state
-            .rate_limits
-            .get(&request_type)
-            .copied()
-            .unwrap_or_else(|| default_limit(request_type));
-        let limit = base + per_player * players;
-        let usage = state.usage.entry(request_type).or_insert(Usage {
-            window_start: now,
-            count: 0,
-        });
-        if now - usage.window_start >= 60.0 {
-            usage.window_start = now;
-            usage.count = 0;
-        }
-        (limit - usage.count).max(0)
-    };
+    let budget = settle(&mut handle.0.borrow_mut(), request_type, players, now)
+        .level
+        .floor() as i64;
     Outcome::ret(lua, budget)
 }
 
@@ -1623,11 +1636,14 @@ fn set_rate_limit(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     }
     ensure_server(lua, CLIENT_DENIED)?;
     let handle = state(lua)?;
-    handle
-        .0
-        .borrow_mut()
+    let players = player_count(lua);
+    let now = with_world(lua, |world| world.scheduler.now());
+    let mut state = handle.0.borrow_mut();
+    settle(&mut state, request_type, players, now);
+    state
         .rate_limits
         .insert(request_type, (base_limit, per_player_limit));
+    drop(state);
     Outcome::ret(lua, ())
 }
 

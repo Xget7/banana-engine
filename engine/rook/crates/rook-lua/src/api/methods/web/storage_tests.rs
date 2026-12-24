@@ -268,19 +268,18 @@ fn data_store_rate_limits_and_budgets() {
         local readType = Enum.DataStoreRequestType.StandardRead
         local writeType = Enum.DataStoreRequestType.StandardWrite
         local listType = Enum.DataStoreRequestType.StandardList
-        print(service:GetRequestBudgetForRequestType(readType) == 60)
-        service:SetRateLimitForRequestType(readType, 10, 2)
-        print(service:GetRequestBudgetForRequestType(readType))
-        local ok = pcall(function() store:GetAsync("missing") end)
-        print(ok, service:GetRequestBudgetForRequestType(readType))
-        service:SetRateLimitForRequestType(writeType, 1, 0)
-        print(service:GetRequestBudgetForRequestType(writeType))
+        local function budget(name)
+            return service:GetRequestBudgetForRequestType(Enum.DataStoreRequestType[name])
+        end
+        print(budget("StandardRead"), budget("OrderedWrite"), budget("StandardList"), budget("OnUpdate"))
+        service:SetRateLimitForRequestType(readType, 600, 0)
+        service:SetRateLimitForRequestType(listType, 0, 0)
+        print(budget("StandardRead"), budget("StandardList"))
+        task.wait(1.05)
+        print(budget("StandardRead"), budget("StandardWrite"), budget("StandardList"), budget("OnUpdate"))
+        pcall(function() store:GetAsync("missing") end)
         store:SetAsync("k", 1)
-        print(service:GetRequestBudgetForRequestType(writeType))
-        service:SetRateLimitForRequestType(listType, 5, 1)
-        print(service:GetRequestBudgetForRequestType(listType))
-        service:SetRateLimitForRequestType(listType, 7, 0)
-        print(service:GetRequestBudgetForRequestType(listType))
+        print(budget("StandardRead"), budget("StandardWrite"))
         local legacyRead = Enum.DataStoreRequestType.GetAsync
         local bad = {
             function() service:SetRateLimitForRequestType(Enum.DataStoreRequestType.UpdateAsync, 1, 1) end,
@@ -299,15 +298,12 @@ fn data_store_rate_limits_and_budgets() {
             print("invalid", passed)
         end
         "#,
-        0,
+        90,
         &[
-            "true",
-            "10",
-            "true 9",
-            "1",
-            "0",
-            "5",
-            "7",
+            "580 110 34 17",
+            "580 34",
+            "590 581 0 17",
+            "589 580",
             "invalid false",
             "invalid false",
             "invalid false",
