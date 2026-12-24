@@ -44,7 +44,7 @@ with its tests inline.
 - `Failed` and `Error` write an Error-level line `TestService: <message>` to
   the output and fire `LogService.MessageOut` at the next delivery ([log-service.md](log-service.md#messageout-timing)) with
   `Enum.MessageType.MessageError` and no context, like `print` and `warn`.
-- `Warn` writes a Warning-level line `Warning: <message>` and fires
+- `Warn` writes a Warning-level line `TestService: <message>` and fires
   `MessageOut` with `MessageWarning`.
 - `Pass` and `Passed` write nothing, as declared: they record a result
   rather than print one.
@@ -52,32 +52,15 @@ with its tests inline.
   `WarnCount` by one for `Warn`.
   Inference: those are the result counters TestService exposes, and
   FunctionalTest is documented as delegating to it.
-- Completion is delivered through TestService's collection events:
-  `ServerCollectResult(message, script, line)` for `Pass`, `Passed` and
-  `Error`, and `ServerCollectConditionalResult(false, message, script,
-  line)` for `Warn`.
-  Inference from the events' parameter lists; Rook has no script-based test
-  runner that would consume a separate completion flag, and
-  `TestService:Done` stays unimplemented in the test-service work.
-- `script` is the calling script instance when the chunk name resolves
-  through the DataModel (for example `Workspace.Script`), otherwise nil;
-  `line` is the line that made the call.
-- Repeated calls accumulate counters and events.
+- No method fires `ServerCollectResult` or `ServerCollectConditionalResult` in a Play session without a test run (measured, `graphics` set).
+  What a test run collects is unmeasured.
+- Repeated calls accumulate counters.
 - `Enum.FunctionalTestResult` (`Passed`, `Warning`, `Error`) is not exposed
   by any member, so Rook does not use it.
 
 ## Limits and inference
 
-- In the Studio sessions no `ServerCollectResult` handler had run right after two accepted `Passed` calls, and the probe did not wait.
-  Rook gives the same count with deferred signals.
-  `Passed` firing nothing would fit too, so Rook keeps firing the event.
-  A probe that parents the test, calls `Passed`, `Error` and `Warn`, waits, then logs the events and both counters would settle it.
-- Not measured: the exact output text of `Passed`/`Pass`
-  and `Warn`, whether Studio increments the counters, and the collection
-  event payloads.
-  The `Failed`/`Error` text is the documented prefix; the `Warning: `
-  prefix comes from the Creator Hub example for `TestService:Warn(false,
-  ...)`, which the class description says is the same reporter.
+- `Passed` writes nothing and both counters and both texts match Studio (measured, `graphics` set).
 - Creator Hub's `Warn` description and example describe TestService's
   two-argument `Warn(condition, description)`.
   `FunctionalTest:Warn` declares a single `message` argument, which Rook

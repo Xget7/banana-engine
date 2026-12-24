@@ -1,4 +1,4 @@
-use super::verdicts::{Origin, complete, conditional, report};
+use super::verdicts::{Origin, report};
 use mlua::Lua;
 use rook_dom::{Change, Dom, InstanceId};
 use rook_types::Value;
@@ -12,8 +12,7 @@ use crate::runtime::world::MessageType;
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("FunctionalTest", "Pass" | "Passed") => passed,
-        ("FunctionalTest", "Failed") => failed,
-        ("FunctionalTest", "Error") => error,
+        ("FunctionalTest", "Failed" | "Error") => failed,
         ("FunctionalTest", "Warn") => warn,
         _ => return None,
     })
@@ -119,9 +118,7 @@ fn count(lua: &Lua, property: &str) -> ApiResult<()> {
 }
 
 fn passed(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let message = message(lua, this, a)?;
-    let origin = origin(lua);
-    complete(lua, &origin, &message);
+    message(lua, this, a)?;
     Outcome::ret(lua, ())
 }
 
@@ -138,20 +135,6 @@ fn failed(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-fn error(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let message = message(lua, this, a)?;
-    let origin = origin(lua);
-    report(
-        lua,
-        &origin,
-        MessageType::Error,
-        &format!("TestService: {message}"),
-    );
-    count(lua, "ErrorCount")?;
-    complete(lua, &origin, &message);
-    Outcome::ret(lua, ())
-}
-
 fn warn(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let message = message(lua, this, a)?;
     let origin = origin(lua);
@@ -159,10 +142,9 @@ fn warn(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         lua,
         &origin,
         MessageType::Warning,
-        &format!("Warning: {message}"),
+        &format!("TestService: {message}"),
     );
     count(lua, "WarnCount")?;
-    conditional(lua, &origin, false, &message);
     Outcome::ret(lua, ())
 }
 
@@ -238,17 +220,13 @@ mod tests {
                 "FunctionalTest 0 0",
                 "ERR TestService: failed one",
                 "ERR TestService: error one",
-                "WARN Warning: warn one",
+                "WARN TestService: warn one",
                 "nil",
                 "2 1",
-                "result passed one true true",
-                "result pass two true true",
-                "result error one true true",
-                "conditional false warn one true true",
                 "log FunctionalTest 0 0 MessageOutput",
                 "log TestService: failed one MessageError",
                 "log TestService: error one MessageError",
-                "log Warning: warn one MessageWarning",
+                "log TestService: warn one MessageWarning",
             ]
         );
     }
@@ -276,7 +254,7 @@ mod tests {
         assert_eq!(
             out,
             [
-                ",42,",
+                "",
                 "ERR TestService: {}",
                 "true nil",
                 "1",
@@ -321,7 +299,7 @@ mod tests {
                 "0 0 0",
                 "detached parent false Can't find TestService",
                 "a functional test",
-                "parented,removed",
+                "",
             ]
         );
     }
