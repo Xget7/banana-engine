@@ -16,8 +16,7 @@
   pointer-events: auto;
   border-radius: 18px;
   border: 1px solid var(--line);
-  background: linear-gradient(155deg, #303133ed, #191a1ce8 80%);
-  backdrop-filter: var(--glass-blur);
+  background: linear-gradient(155deg, #303133, #191a1c 80%);
   box-shadow: var(--shadow);
   overflow: hidden;
   font: var(--type-body);
@@ -28,7 +27,6 @@
 }
 #design-board::backdrop {
   background: #08080859;
-  backdrop-filter: blur(5px) saturate(65%);
 }
 #planner :is(.design-titlebar, .design-edit-actions, .design-actions) {
   display: flex;
@@ -453,7 +451,7 @@
   left: 0;
   right: 0;
   display: grid;
-  background: #252628ed;
+  background: #252628;
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 8px;
@@ -531,12 +529,10 @@
   box-shadow: none;
   border: 0;
   border-radius: 0;
-  backdrop-filter: none;
   overflow: auto;
 }
 #planner .starters button {
-  background: var(--glass);
-  backdrop-filter: var(--glass-blur);
+  background: var(--tile);
   color: white;
   font: var(--type-tag);
   height: 34px;
@@ -1222,12 +1218,11 @@
   height: 32px;
   border: 1px solid #ffffff4d;
   border-radius: 50%;
-  background: #2f3135cc;
+  background: var(--tile);
   color: #fff;
-  backdrop-filter: blur(6px);
 }
 #planner .review-photo .review-photo-close:hover {
-  background: #44474de0;
+  background: var(--tile-hover);
 }
 @media (pointer: coarse) {
   #planner .review-photo .review-photo-close {

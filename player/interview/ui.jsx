@@ -2189,19 +2189,28 @@ function useStanding({ work, crew: team }) {
 
   useEffect(() => {
     let settling;
-    function locate({ detail: { role, spot } }) {
-      if (spot) spots.current.set(role, spot);
-      else spots.current.delete(role);
-      put(role);
+    function settle() {
       settling ??= requestAnimationFrame(() => {
         settling = undefined;
         for (const role of nodes.current.keys()) put(role);
       });
     }
+    function locate({ detail: { role, spot } }) {
+      if (spot) spots.current.set(role, spot);
+      else spots.current.delete(role);
+      put(role);
+      settle();
+    }
+    const dragged = new MutationObserver(settle);
+    const bar = document.querySelector('.game-actions');
+    if (bar) dragged.observe(bar, { attributeFilter: ['style'] });
     document.addEventListener('banana-spot', locate);
+    addEventListener('resize', settle);
     return () => {
       cancelAnimationFrame(settling);
+      dragged.disconnect();
       document.removeEventListener('banana-spot', locate);
+      removeEventListener('resize', settle);
     };
   }, []);
   useLayoutEffect(() => {

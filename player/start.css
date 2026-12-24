@@ -64,7 +64,7 @@ p {
   font: var(--type-label);
 }
 p:not(:empty) {
-  background: #00104dcc;
+  background: #00104d;
 }
 @media (prefers-reduced-motion: no-preference) {
   .island {

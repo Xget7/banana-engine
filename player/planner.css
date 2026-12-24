@@ -6,7 +6,7 @@
 #planner {
   color-scheme: dark;
   font: var(--type-body);
-  --line: var(--glass-edge);
+  --line: var(--edge);
   --dim: #ffffffbf;
   --accent: var(--primary);
   --complete: #ebebec;
@@ -83,9 +83,8 @@
   gap: 8px;
   padding: 0 8px 8px;
   color: white;
-  background: linear-gradient(160deg, #393b40ed, #292b2ff5 72%);
-  backdrop-filter: var(--glass-blur);
-  border-right: 1px solid var(--glass-edge);
+  background: linear-gradient(160deg, #393b40, #292b2f 72%);
+  border-right: 1px solid var(--edge);
   box-shadow: 4px 0 20px #0001;
   --muted: #ffffffab;
 }
@@ -209,8 +208,7 @@
   border-radius: 50%;
   padding: 0;
   color: white;
-  background: #15161899;
-  backdrop-filter: blur(10px);
+  background: var(--graphite);
   box-shadow: inset 0 0 0 1px #ffffff30;
 }
 #planner .first-game .intro-dismiss:hover {
@@ -262,12 +260,6 @@
   grid-area: 2 / 1;
   background: var(--graphite);
   box-shadow: inset 0 1px #ffffff30;
-}
-@supports (backdrop-filter: blur(1px)) {
-  #planner .first-game[data-stage="idea"]::before {
-    background: #20212380;
-    backdrop-filter: var(--glass-blur);
-  }
 }
 #planner .first-game[data-stage="idea"] .intro-body {
   grid-area: 2 / 1;
@@ -772,8 +764,7 @@
   right: 18px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  background: var(--glass);
-  backdrop-filter: var(--glass-blur);
+  background: var(--tile);
   box-shadow: var(--panel-shadow);
   border-radius: 16px;
   z-index: 2;
@@ -963,17 +954,9 @@
 body:has(#planner) #models {
   border-radius: 16px;
   color: white;
-  background: var(--graphite);
+  background: var(--tile);
   border: 1px solid #ffffff24;
   box-shadow: 0 6px 24px #0002;
-}
-@supports (backdrop-filter: blur(1px)) {
-  #planner :is(form, output:not(:empty)),
-  #world-progress,
-  body:has(#planner) #models {
-    background-color: var(--glass);
-    backdrop-filter: var(--glass-blur);
-  }
 }
 #planner .emblem {
   width: 32px;
@@ -1007,13 +990,12 @@ body:has(#planner) #models {
 #planner form[aria-label] {
   isolation: isolate;
   letter-spacing: -0.01em;
-  background: #36383de6;
-  backdrop-filter: blur(24px);
+  background: var(--tile);
   border-radius: 1.25rem;
   border: none;
   box-shadow:
-    0 0 0 1px #ffffff24,
-    0 0 0 6px #ffffff0e,
+    0 0 0 1px #4b4f59,
+    0 0 0 6px var(--tile-hover),
     0 10px 28px -14px #0000009e,
     0 32px 70px -30px #000000e6;
 }
@@ -1050,8 +1032,8 @@ body:has(#planner) #models {
 }
 #planner form[aria-label]:focus-within {
   box-shadow:
-    0 0 0 1px #fff3,
-    0 0 0 6px #ffffff16,
+    0 0 0 1px #696e7a,
+    0 0 0 6px var(--tile-hover),
     0 12px 32px -14px #000000ad,
     0 34px 74px -28px #000000f0;
 }
@@ -1181,7 +1163,7 @@ body.immersive #return-editor {
   top: 0;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--glass);
+  background: var(--tile);
   color: #fff;
   opacity: 0;
   border: 0;
@@ -1485,8 +1467,7 @@ canvas.pointing {
   padding: 6px;
   gap: 6px;
   border-radius: 14px;
-  background: var(--glass);
-  backdrop-filter: var(--glass-blur);
+  background: var(--tile);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
 }

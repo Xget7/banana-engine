@@ -170,7 +170,7 @@ h1 {
   width: 115px;
   height: 10px;
   border-radius: 8px;
-  background: var(--glass-edge);
+  background: var(--edge);
   overflow: hidden;
 }
 .meter div {
@@ -212,7 +212,7 @@ section {
   min-width: 0;
   padding: 14px;
   border-radius: 22px;
-  background: var(--glass);
+  background: var(--tile);
   outline: 1px solid #ffffff10;
 }
 section.over {
@@ -343,7 +343,7 @@ article + article {
   width: 100%;
   padding: 25px 5px;
   color: var(--ink);
-  border: 2px dashed var(--glass-edge);
+  border: 2px dashed var(--edge);
   border-radius: 14px;
 }
 .list section {
@@ -371,10 +371,9 @@ dialog {
   padding: 18px;
   border-radius: 17px;
   color: var(--ink);
-  background: var(--glass);
-  backdrop-filter: var(--glass-blur);
+  background: var(--tile);
   box-shadow: var(--panel-shadow);
-  border: 1px solid var(--glass-edge);
+  border: 1px solid var(--edge);
   max-height: 90dvh;
   overscroll-behavior: contain;
 }
@@ -428,7 +427,7 @@ form .section button {
 }
 .views button[aria-pressed="true"] {
   background: var(--hover);
-  box-shadow: inset 0 0 0 1px var(--glass-edge);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 label {
   font: var(--type-tag);
@@ -464,7 +463,7 @@ select,
 input:not([type="checkbox"], .name) {
   font: var(--type-input);
   background: var(--chip);
-  border: 1px solid var(--glass-edge);
+  border: 1px solid var(--edge);
   border-radius: 10px;
   padding: 10px;
   width: 100%;

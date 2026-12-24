@@ -530,7 +530,15 @@ try {
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
   await read('requests.length=0');
   assert(await read("el('.go').disabled"));
-  assert.match(await read("getComputedStyle(el('form')).backdropFilter"), /blur/);
+  assert.deepEqual(
+    await read(`['form','.game-actions','aside','.go'].map(at=>{
+      const {backgroundColor,backgroundImage,backdropFilter,opacity}=getComputedStyle(el(at));
+      const alpha=[...(backgroundColor+backgroundImage).matchAll(/rgba\\(\\d+, \\d+, \\d+, ([\\d.]+)\\)/g)].map(([,part])=>+part);
+      return at+' '+backdropFilter+' '+opacity+' '+(backgroundImage==='none'?alpha.length:alpha.filter(part=>part>0).length);
+    })`),
+    ['form none 1 0', '.game-actions none 1 0', 'aside none 1 0', '.go none 1 0'],
+    'panels are solid',
+  );
   assert.equal(await read("el('.prompt textarea').placeholder"), 'What are we making?');
   const hierarchy = async () =>
     assert.ok(

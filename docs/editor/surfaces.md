@@ -51,7 +51,7 @@ Keep long titles readable in details and let secondary controls collapse before 
 
 Treat the **prompt card** as the reference for every floating editor panel.
 Use its shared surface in [planner.css](../../player/planner.css) for the composer, visual picker and model menu.
-Use the graphite background at 90% opacity, a 20 px radius and a 6 px translucent ring around the chat.
+Use a solid graphite background, a 20 px radius and a solid 6 px ring around the chat.
 Keep the send button muted while the input is empty.
 Use one composer for the opening idea, questions, errors and follow-ups.
 Name the robots on a request in its chat row, as in "VFX is on it", with the first one's face on the corner of the planner's.
@@ -161,8 +161,8 @@ Robots never collide, block a pick or change the exported place.
 
 ## Color and focus
 
-- Use graphite surfaces, solid over the scene's robots and chat, white text and a white primary action with dark lettering, except where a color below names the action.
-  Give Accept a green fill and the send button a blue one, both with white lettering, and make an empty send button solid grey with a grey arrow.
+- Use solid graphite surfaces without blur, white text and a white primary action with dark lettering, except where a color below names the action.
+  Give Accept a green fill and the send button a blue one, both with white lettering, and make an empty send button a solid muted blue with a pale blue arrow.
   Keep blue for fills, and use white for small icons, text and focus outlines on dark panels.
 - Give each color one meaning.
   Grey is work under way, lilac a robot that thinks, blue is send and point, saffron a repair, orange a robot that needs an answer, green finished work to review and keep, and red a failure or a removal.
@@ -252,7 +252,7 @@ The [composer test](../../player/tests/composer.mjs) checks the visible indicato
 ## 21 December 2026 | Does the HUD leave the active item reachable?
 
 BE-552 followed creator feedback that the HUD used too much color.
-The [composer](../../player/planner.css) and [task board](../../player/tickets.css) share graphite glass and white actions.
+The [composer](../../player/planner.css) and [task board](../../player/tickets.css) share solid graphite surfaces and white actions.
 The worker plan, since retired, used a translucent graphite gradient in the scene.
 The [interview test](../../player/tests/interview.mjs) checks the dim empty send button and a white arrow on blue once a message is ready.
 

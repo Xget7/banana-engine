@@ -10,9 +10,8 @@
   overflow: hidden;
   color: #fff;
   color-scheme: dark;
-  background: var(--glass);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-edge);
+  background: var(--tile);
+  border: 1px solid var(--edge);
   border-radius: 14px;
   box-shadow: var(--panel-shadow);
 }
@@ -49,7 +48,7 @@
 }
 #test-world > div {
   position: relative;
-  border-top: 1px solid var(--glass-edge);
+  border-top: 1px solid var(--edge);
   background: #1e2022;
 }
 #test-world iframe {
