@@ -33,6 +33,13 @@ mod topology;
 pub use ids::MeshAttr;
 
 impl Dom {
+    pub fn editable_mesh_count(&self) -> usize {
+        self.editable_meshes
+            .keys()
+            .filter(|id| !self.is_destroyed(**id))
+            .count()
+    }
+
     /// EditableMesh `id`'s geometry, if it holds one.
     pub fn editable_mesh(&self, id: InstanceId) -> Option<&EditableMesh> {
         self.check_not_freed(id);

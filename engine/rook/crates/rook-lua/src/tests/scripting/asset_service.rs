@@ -376,3 +376,39 @@ fn refusals_read_as_studio_words_them() {
         ],
     );
 }
+
+#[test]
+fn only_a_client_runs_out_of_editable_memory() {
+    for (client, expected) in [
+        (true, "8 EditableImage nil true"),
+        (false, "12 EditableImage EditableImage true"),
+    ] {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = client;
+        rt.run_source(
+            "Workspace.Script",
+            r#"
+            local service = game:GetService("AssetService")
+            local meshes = {}
+            for i = 1, 12 do
+                meshes[i] = service:CreateEditableMesh()
+                if not meshes[i] then
+                    break
+                end
+            end
+            local held = #meshes
+            local function image()
+                local made = service:CreateEditableImage({Size = Vector2.new(1024, 1024)})
+                return made and made.ClassName
+            end
+            local first, second = image(), image()
+            meshes[1]:Destroy()
+            print(held, first, second, service:CreateEditableMesh() ~= nil)
+            "#,
+            None,
+        )
+        .unwrap();
+        let lines: Vec<_> = rt.take_log().into_iter().map(|e| e.message).collect();
+        assert_eq!(lines, [expected], "client {client}");
+    }
+}

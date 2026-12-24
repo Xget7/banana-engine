@@ -15,6 +15,8 @@ not available offline`.
 Meshes still neither draw nor collide through MeshParts.
 A Decal or Texture whose `TextureContent` holds an `EditableImage` object draws that local image incrementally on its part, and an ImageLabel or ImageButton whose `ImageContent`, `HoverImageContent` or `PressedImageContent` holds one draws it in the GUI (see [editable-image.md](../meshes/editable-image.md#drawing-local-images-on-parts)).
 
+- A client has 80 MiB for editable meshes and images together: an image costs width x height x 4 bytes, a mesh 9.5 MiB, and `Destroy` frees it.
+  Past that, `CreateEditableMesh` and `CreateEditableImage` return nil; a server has no limit (measured, `sweep-rules2-memory`; the mesh cost is fitted to the counts, and what a mesh's geometry adds is unmeasured).
 - `CreateEditableMesh(options?)` returns a new empty `EditableMesh` with
   `FixedSize` false.
   Options must be `nil` or a dictionary; no option changes an empty

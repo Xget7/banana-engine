@@ -703,6 +703,14 @@ fn blend(d: i32, s: i32, mode: u32) -> i32 {
 }
 
 impl crate::Dom {
+    pub fn editable_image_bytes(&self) -> u64 {
+        self.editable_images
+            .iter()
+            .filter(|(id, _)| !self.is_destroyed(**id))
+            .map(|(_, image)| u64::from(image.width) * u64::from(image.height) * 4)
+            .sum()
+    }
+
     /// EditableImage `id`'s pixels, if it holds an image.
     pub fn editable_image(&self, id: crate::InstanceId) -> Option<&EditableImage> {
         self.check_not_freed(id);

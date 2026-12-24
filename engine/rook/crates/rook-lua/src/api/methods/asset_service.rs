@@ -257,8 +257,24 @@ fn is_content_uri(content: &LContent) -> bool {
             .is_some_and(|uri| uri.starts_with(OPAQUE_CONTENT_PREFIX))
 }
 
+const CLIENT_EDITABLE_BUDGET: u64 = 80 << 20;
+const EDITABLE_MESH_BYTES: u64 = 19 << 19;
+
+fn over_client_budget(lua: &Lua, added: u64) -> bool {
+    with_world(lua, |w| {
+        w.is_client
+            && w.dom.editable_image_bytes()
+                + w.dom.editable_mesh_count() as u64 * EDITABLE_MESH_BYTES
+                + added
+                > CLIENT_EDITABLE_BUDGET
+    })
+}
+
 fn create_editable_mesh(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let _ = options_arg(a, 0)?;
+    if over_client_budget(lua, EDITABLE_MESH_BYTES) {
+        return ret_instance(lua, None);
+    }
     let id = mutate(lua, |w| {
         let id = w.dom.create_by_name("EditableMesh")?;
         w.dom.editable_mesh_mut(id)?;
@@ -308,6 +324,9 @@ fn image_size(options: Option<&Table>) -> ApiResult<(u32, u32)> {
 fn create_editable_image(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let options = options_arg(a, 0)?;
     let (width, height) = image_size(options.as_ref())?;
+    if over_client_budget(lua, u64::from(width) * u64::from(height) * 4) {
+        return ret_instance(lua, None);
+    }
     let image = EditableImage::blank(width, height).map_err(|e| ScriptError(e.to_string()))?;
     let id = mutate(lua, |w| {
         let id = w.dom.create_by_name("EditableImage")?;
