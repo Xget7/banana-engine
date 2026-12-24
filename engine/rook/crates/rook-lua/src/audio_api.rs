@@ -233,6 +233,9 @@ fn ends(dom: &Dom, wire: InstanceId) -> Option<Connection> {
     let target = dom.string_property(wire, "TargetName").unwrap_or_default();
     let (_, outputs) = pins(dom.class_name(from))?;
     let (inputs, _) = pins(dom.class_name(to))?;
+    if dom.class_name(to) == "VideoDisplay" && dom.class_name(from) != "VideoPlayer" {
+        return None;
+    }
     (outputs.contains(&source.as_str()) && inputs.contains(&target.as_str())).then(|| Connection {
         wire,
         from,

@@ -1333,7 +1333,7 @@ fn video_display_api() {
             table.insert(events, string.format("%s:%s:%s:%s",
                 tostring(connected), pin, wire.Name, other.Name))
         end)
-        local player = Instance.new("AudioPlayer")
+        local player = Instance.new("VideoPlayer")
         player.Name = "Player"
         player.Parent = workspace
         local wire = Instance.new("Wire")
@@ -1357,7 +1357,7 @@ fn video_display_api() {
         d.WiringChanged:Connect(function(connected, pin, wire, other)
             table.insert(events, string.format("c:%s:%s:%s", tostring(connected), pin, other.ClassName))
         end)
-        local player = Instance.new("AudioPlayer")
+        local player = Instance.new("VideoPlayer")
         player.Parent = workspace
         local wire = Instance.new("Wire")
         wire.Parent = workspace
@@ -1390,7 +1390,7 @@ fn video_display_api() {
     let client_log = lines(client);
     for line in [
         "client pins Input 0",
-        "client wired true 1 c:true:Input:AudioPlayer",
+        "client wired true 1 c:true:Input:VideoPlayer",
     ] {
         assert!(
             client_log.contains(&line.to_owned()),

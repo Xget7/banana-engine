@@ -306,3 +306,19 @@ fn nothing_but_the_other_end_of_the_sound_hears_it() {
         &["1 0 0"],
     );
 }
+#[test]
+fn a_video_display_takes_wires_only_from_video() {
+    expect(
+        r#"
+            for _, class in { "AudioPlayer", "VideoPlayer" } do
+                local wire = Instance.new("Wire")
+                wire.SourceInstance = Instance.new(class, workspace)
+                wire.TargetInstance = Instance.new("VideoDisplay", workspace)
+                wire.Parent = workspace
+                print(class, wire.Connected)
+            end
+        "#,
+        1,
+        &["AudioPlayer false", "VideoPlayer true"],
+    );
+}
