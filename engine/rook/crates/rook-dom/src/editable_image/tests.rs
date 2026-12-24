@@ -982,6 +982,7 @@ fn projected_bounds_uv_and_degenerate_triangles_are_clipped() {
     }
 
     let sentinel = solid(4, 4, [0, 255, 0, 255]);
+    let red_square = solid(4, 4, [255, 0, 0, 255]);
     let mut outside_uv = EditableMesh::new(false);
     add_quad(
         &mut outside_uv,
@@ -997,7 +998,7 @@ fn projected_bounds_uv_and_degenerate_triangles_are_clipped() {
     sample_destination
         .sample_image_projected(&outside_uv, &red, identity_projector(), sample_brush())
         .unwrap();
-    assert_eq!(sample_destination.pixels(), sentinel.pixels());
+    assert_eq!(sample_destination.pixels(), red_square.pixels());
 
     let mut shifted = EditableMesh::new(false);
     add_quad(

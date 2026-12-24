@@ -118,11 +118,11 @@ centered at `Position`, spans `Size.X` by `Size.Y` along `right` and `up`,
 and reaches half of `Size.Z` to each side of that plane along `Direction`; `Up` points to the image's top.
 A surface exactly half of `Size.Z` past `Position` is painted and one exactly half before it is not, for both methods (measured, `studio-queue-8/meshes`, `image_projection_depth`).
 The `Size.X` and `Size.Y` bounds, the top-left decal mapping and the exact Studio projector basis are Inference because the Creator Hub only names the keys.
-Projector and mesh texture coordinates use the Creator Hub pixel-center
-convention: normalized coordinate `t` samples continuous pixel
-coordinate `t * size - 0.5`, clamped to the border texels, with bilinear
-filtering.
-Mesh UVs outside `0..1` are not sampled.
+Both methods read the nearest texel: normalized coordinate `t` reads texel
+`floor(t * size)`, clamped to the image, without filtering (measured,
+`rendering_geometry`, `filter` and `uv` rows).
+`DrawImageProjected` paints only the pixels whose centers the mesh UVs cover,
+and `SampleImageProjected` clamps a UV outside `0..1` to the border.
 Quads split along their `v0-v2` diagonal like `EditableMesh:Triangulate`
 when the mesh exposes its triangles.
 Each triangle's geometric winding normal decides whether it faces the
@@ -134,8 +134,8 @@ triangle's geometric normal.
 
 - `DrawImageProjected` rasterizes each front-facing triangle into this
   image using its UVs, interpolates the projector-plane coordinates and
-  depth, checks the projection box, samples `BrushConfig.Decal`
-  bilinearly and composites it.
+  depth, checks the projection box, samples the nearest texel of
+  `BrushConfig.Decal` and composites it.
   A surface behind another one is painted too (measured, `rendering_geometry`, `occlusion` rows).
   `BrushConfig` requires `Decal` as a live `EditableImage`, `FadeAngle` and `BlendIntensity`.
   `AlphaBlendType` and `ColorBlendType` may be left out (measured, `world-batches/uncaptured-meshes-collections-fluid`, `image_projection_fields`; Inference for the defaults, `Default` and `BlendSourceOver`).
@@ -148,7 +148,7 @@ triangle's geometric normal.
 - `SampleImageProjected` casts one orthographic ray per pixel of this
   image across the projector rectangle, finds the nearest front-facing
   triangle inside the depth range, interpolates its UV and samples
-  `sourceTexture` bilinearly.
+  the nearest texel of `sourceTexture`.
   When several front-facing surfaces project
   to one pixel, the first one along `Direction` wins.
   `brushConfig` requires `AlphaBlendType`, `ColorBlendType` and `FadeAngle`;

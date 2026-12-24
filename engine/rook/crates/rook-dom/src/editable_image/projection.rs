@@ -5,16 +5,16 @@
 //! The projector is orthographic. Its image plane is centered at
 //! `Position`, its `Size.X` and `Size.Y` span the decal's left-right and
 //! top-bottom axes, and the volume reaches half of `Size.Z` to each side of
-//! the plane along `Direction`, the far face included and the near face not. Pixel coordinates map UV and projector bounds as texture
-//! edges (texel centers at `(index + 0.5) / size`, clamped at the border),
-//! matching the Creator Hub's pixel-center convention. Exact Studio
-//! projection bounds, sampling and falloff remain Inference until measured.
+//! the plane along `Direction`, the far face included and the near face not.
+//! Pixel coordinates map UV and projector bounds as texture edges (pixel
+//! centers at `(index + 0.5) / size`), and textures are read by the nearest
+//! texel.
 
 use glam::{Vec2, Vec3};
 
 use crate::EditableMesh;
 
-use super::{EditableImage, ImageError, sample_image};
+use super::{EditableImage, ImageError};
 
 /// An orthographic projection volume in a mesh's local space.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -238,9 +238,14 @@ fn projected_triangles(triangles: Vec<Triangle>, projector: &Projector) -> Vec<P
     out
 }
 
-/// Clamp continuous pixel coordinates to the centers of `size` texels.
-fn texel_coordinate(normalized: f32, size: u32) -> f32 {
-    (normalized * size as f32 - 0.5).clamp(0.0, (size - 1) as f32)
+/// The texel that holds the normalized position, clamped to the image.
+fn texel(image: &EditableImage, x: f32, y: f32) -> [f32; 4] {
+    let index = |n: f32, size: u32| {
+        ((n * size as f32 + 1e-4).floor().max(0.0) as i64).min(i64::from(size) - 1)
+    };
+    image
+        .pixel(index(x, image.width), index(y, image.height))
+        .map(|byte| f32::from(byte) / 255.0)
 }
 
 impl EditableImage {
@@ -372,11 +377,7 @@ impl EditableImage {
                     }
                     let normalized_x = (h / projector.size.x + 0.5).clamp(0.0, 1.0);
                     let normalized_y = (0.5 - v / projector.size.y).clamp(0.0, 1.0);
-                    let sx = texel_coordinate(normalized_x, decal.width);
-                    let sy = texel_coordinate(normalized_y, decal.height);
-                    let Some(sample) = sample_image(decal, sx, sy, false) else {
-                        continue;
-                    };
+                    let sample = texel(decal, normalized_x, normalized_y);
                     let alpha = sample[3] * alpha_scale;
                     if !alpha.is_finite() {
                         continue;
@@ -467,10 +468,7 @@ impl EditableImage {
                 };
                 let triangle = &triangles[index].triangle;
                 let uv = interpolate_vec2(triangle.uvs, weights);
-                if !uv.is_finite()
-                    || !(-1e-5..=1.0 + 1e-5).contains(&uv.x)
-                    || !(-1e-5..=1.0 + 1e-5).contains(&uv.y)
-                {
+                if !uv.is_finite() {
                     continue;
                 }
                 let cos_theta = (-triangle.normal.dot(projector.direction)).clamp(-1.0, 1.0);
@@ -479,11 +477,7 @@ impl EditableImage {
                 if fade <= 0.0 {
                     continue;
                 }
-                let sx = texel_coordinate(uv.x.clamp(0.0, 1.0), source.width);
-                let sy = texel_coordinate(uv.y.clamp(0.0, 1.0), source.height);
-                let Some(sample) = sample_image(source, sx, sy, false) else {
-                    continue;
-                };
+                let sample = texel(source, uv.x, uv.y);
                 let alpha = sample[3] * fade;
                 if !alpha.is_finite() {
                     continue;
