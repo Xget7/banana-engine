@@ -471,7 +471,9 @@ impl ServerHost {
 
     /// The replicated changes since the last call, for each client in turn.
     /// Afterwards the server's journal is trimmed.
-    pub fn updates(&mut self) -> Vec<ToClient> {
+    pub fn updates(&mut self) -> Vec<(usize, ToClient)> {
+        let mut out = Vec::new();
+        self.route_outbox(&self.active(), &mut out);
         self.server.read_journal();
         self.note_changes();
         let updates = {
@@ -492,14 +494,16 @@ impl ServerHost {
                     }
                     ToClient::Updates { time, updates }
                 })
-                .collect()
+                .enumerate()
+                .collect::<Vec<_>>()
         };
+        out.extend(updates);
         self.settle_left();
         self.server.trim_journal();
         // What the looks put on wear is in these updates, so the clients
         // can hear of them from now.
         self.dressed.extend(self.server.runtime().take_dressed());
-        updates
+        out
     }
 
     fn note_changes(&mut self) {
@@ -634,9 +638,26 @@ impl ServerHost {
             .collect()
     }
 
+    fn replicate_until(&mut self, index: usize, at: u64, out: &mut Vec<(usize, ToClient)>) {
+        let w = self.server.runtime().world();
+        let link = &mut self.clients[index];
+        if link.player.is_none() {
+            return;
+        }
+        let updates = link.source.updates_until(&w.dom, at);
+        if !updates.is_empty() {
+            let time = w.scheduler.now();
+            out.push((index, ToClient::Updates { time, updates }));
+        }
+    }
+
     fn route_outbox(&mut self, active: &[usize], out: &mut Vec<(usize, ToClient)>) {
         let mut sends: Vec<(usize, RemoteKind)> = Vec::new();
-        for msg in self.server.runtime().take_outbox() {
+        let outbox = self.server.runtime().take_outbox_at();
+        if !outbox.is_empty() {
+            self.note_changes();
+        }
+        for (at, msg) in outbox {
             let RemoteMessage { remote, kind, args } = msg;
             let mut send = |index: usize, kind: RemoteKind| sends.push((index, kind));
             match kind {
@@ -680,6 +701,9 @@ impl ServerHost {
             }
             // The arguments are copied for each client but the last, which
             // takes them.
+            for &(index, _) in &sends {
+                self.replicate_until(index, at, out);
+            }
             let last = sends.pop();
             for (index, kind) in sends.drain(..) {
                 let message = RemoteMessage {

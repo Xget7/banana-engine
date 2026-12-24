@@ -306,7 +306,7 @@ pub struct World {
     /// Keyboard and mouse state (clients only).
     pub input: InputState,
     /// Remote calls waiting for the session to deliver them.
-    pub outbox: Vec<crate::net::RemoteMessage>,
+    pub outbox: Vec<(u64, crate::net::RemoteMessage)>,
     pub(crate) outbox_bytes: usize,
     pub message_limit: usize,
     pub unreliable_limit: usize,
@@ -679,6 +679,10 @@ impl World {
 
     pub(crate) fn take_timed_destroy(&mut self, id: InstanceId) -> bool {
         self.timed_destroys.remove(&id)
+    }
+
+    pub(crate) fn push_remote(&mut self, message: crate::net::RemoteMessage) {
+        self.outbox.push((self.dom.journal().end(), message));
     }
 
     pub fn push_log(&mut self, kind: MessageType, message: String) {

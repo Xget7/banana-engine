@@ -138,7 +138,8 @@ impl Delayed {
         self.route(MESSAGES);
         let now = self.slot(UPDATES);
         let updates = self.server.updates();
-        for (link, updates) in self.links.iter_mut().zip(updates) {
+        for (index, updates) in updates {
+            let link = &mut self.links[index];
             let frames = link.lag.down + link.lag.extra(self.frame);
             link.down.send(now, frames, Down::Message(updates));
         }

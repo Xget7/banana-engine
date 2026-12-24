@@ -20,6 +20,8 @@ pub struct Sink {
     /// resolve at its end.
     arrived: Vec<InstanceId>,
     offered: FxHashSet<InstanceId>,
+    returning: FxHashSet<InstanceId>,
+    awaiting_parent: FxHashSet<InstanceId>,
     cursor: u64,
 }
 
@@ -271,8 +273,11 @@ impl Sink {
     pub fn apply(&mut self, updates: &[Update], client: &mut Dom) {
         profiling::scope!("Sink::apply");
         self.observe_local(client);
-        let mut awaiting_parent = FxHashSet::default();
-        let mut placing = Placing::default();
+        let mut awaiting_parent = std::mem::take(&mut self.awaiting_parent);
+        let mut placing = Placing {
+            returning: std::mem::take(&mut self.returning),
+            ..Placing::default()
+        };
         for update in updates {
             match update {
                 Update::Place { parent, tree } => {
@@ -281,6 +286,9 @@ impl Sink {
                         awaiting_parent.extend(known);
                         continue;
                     };
+                    if let Some(c) = known {
+                        awaiting_parent.remove(&c);
+                    }
                     let c = if let Some(c) = known {
                         self.send_again(tree, client, c, &mut placing);
                         c
@@ -380,6 +388,11 @@ impl Sink {
             }
         }
         self.resolve_arrived(client, true);
+        let mapped = &self.to_server;
+        placing.returning.retain(|c| mapped.contains_key(c));
+        awaiting_parent.retain(|c| mapped.contains_key(c));
+        self.returning = placing.returning;
+        self.awaiting_parent = awaiting_parent;
         self.cursor = client.journal().end();
     }
 

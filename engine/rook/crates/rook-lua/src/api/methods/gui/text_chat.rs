@@ -55,7 +55,7 @@ fn chat_send(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let args = pack(lua, &a.rest(1))?;
     with_world(lua, |w| {
         let remote = w.dom.find_service("TextChatService");
-        w.outbox.push(RemoteMessage { remote, kind, args });
+        w.push_remote(RemoteMessage { remote, kind, args });
     });
     Outcome::ret(lua, ())
 }

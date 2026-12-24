@@ -77,8 +77,8 @@ impl Session {
         profiling::scope!("Session::step");
         self.server.step();
         self.route();
-        for (client, updates) in self.clients.iter_mut().zip(self.server.updates()) {
-            client.deliver(&updates);
+        self.replicate();
+        for client in &mut self.clients {
             client.step();
         }
         self.route();
@@ -90,9 +90,7 @@ impl Session {
     pub fn step_server(&mut self) {
         self.server.step();
         self.route();
-        for (client, updates) in self.clients.iter_mut().zip(self.server.updates()) {
-            client.deliver(&updates);
-        }
+        self.replicate();
     }
 
     /// One frame of every client, `dt` seconds long.
@@ -101,6 +99,12 @@ impl Session {
             client.step_by(dt);
         }
         self.route();
+    }
+
+    fn replicate(&mut self) {
+        for (index, msg) in self.server.updates() {
+            self.clients[index].deliver(&msg);
+        }
     }
 
     /// Deliver queued remote calls in both directions. Messages arrive in

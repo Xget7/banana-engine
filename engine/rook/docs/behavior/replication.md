@@ -175,8 +175,8 @@ Remote events and ClickDetector clicks also reach the server.
 - Payloads, rates and queues are limited as listed in [hosting](hosting.md#limits).
 - Events sent before a handler connects wait for it, on both sides, in their order (Creator Hub).
 - Studio delivers remote events between instance changes in the order the server made them, so an event naming an instance made earlier in the same frame arrives with it (measured in Studio 0.751, 2026-12-23, set `runtime-network-pair`, rows `BE-008 same frame 1`-`8`, `burst count` and `burst 1`-`10`).
-  Rook differs: it applies a frame's remote messages before its instance changes, so that argument arrives as nil.
-  Matching it needs the journal position recorded when a script fires the remote.
+  Rook does the same: a change arrives where it was first made, carrying the value it has when sent, and an instance made and destroyed around an event is added before it and removed after it.
+  Approximations, not measured: children parented into a new instance later in the frame arrive with it, and one moved out of view again in the same frame is not sent.
 
 ## Multiple clients and out-of-scope references
 

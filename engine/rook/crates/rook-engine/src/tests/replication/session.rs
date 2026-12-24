@@ -674,3 +674,81 @@ fn a_broadcast_reaches_only_the_clients_connected_when_it_was_fired() {
     );
     assert_eq!(lines(session.client(b).unwrap()), ["joined B"]);
 }
+
+#[test]
+fn remote_events_arrive_between_the_changes_in_the_order_the_server_made_them() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let rs = service(&server, "ReplicatedStorage");
+    add_under(&server, rs, "RemoteEvent", "Ev", "");
+    add_under(&server, rs, "RemoteEvent", "Go", "");
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Main",
+        r#"
+        local rs = game:GetService("ReplicatedStorage")
+        local shelf = Instance.new("Folder")
+        shelf.Name = "Shelf"
+        shelf.Parent = workspace
+        rs.Go.OnServerEvent:Connect(function(player)
+            local made = Instance.new("StringValue")
+            made.Value = "first"
+            made.Parent = shelf
+            rs.Ev:FireClient(player, "made", made)
+            made.Value = "second"
+            shelf:SetAttribute("Order", 1)
+            rs.Ev:FireClient(player, "attribute")
+            shelf:SetAttribute("Order", 2)
+            local brief = Instance.new("IntValue")
+            brief.Name = "Brief"
+            brief.Value = 7
+            brief.Parent = shelf
+            rs.Ev:FireClient(player, "brief")
+            brief:Destroy()
+            local secret = Instance.new("StringValue")
+            secret.Name = "Secret"
+            secret.Parent = shelf
+            rs.Ev:FireClient(player, "secret")
+            secret.Parent = game:GetService("ServerStorage")
+            secret.Value = "hidden"
+            secret:Destroy()
+            rs.Ev:FireClient(player, "end")
+        end)
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Client",
+        r#"
+        local rs = game:GetService("ReplicatedStorage")
+        local shelf = workspace:WaitForChild("Shelf")
+        shelf.ChildAdded:Connect(function(c)
+            print("added", c.Name, c.Value)
+        end)
+        shelf.ChildRemoved:Connect(function(c)
+            print("removed", c.Name)
+        end)
+        rs.Ev.OnClientEvent:Connect(function(label, made)
+            print(label, made and made.Value, shelf:GetAttribute("Order"))
+        end)
+        rs.Go:FireServer()
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(0.5);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "added Value second",
+            "made second nil",
+            "attribute nil 2",
+            "added Brief 7",
+            "brief nil 2",
+            "removed Brief",
+            "secret nil 2",
+            "end nil 2",
+        ]
+    );
+}

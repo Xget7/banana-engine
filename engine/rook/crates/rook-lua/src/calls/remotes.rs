@@ -9,6 +9,12 @@ use crate::{NetValue, RemoteMessage, Runtime};
 impl Runtime {
     /// Remote calls made since the last call, for the session to deliver.
     pub fn take_outbox(&self) -> Vec<RemoteMessage> {
+        (self.take_outbox_at().into_iter())
+            .map(|(_, message)| message)
+            .collect()
+    }
+
+    pub fn take_outbox_at(&self) -> Vec<(u64, RemoteMessage)> {
         let mut w = self.world_mut();
         w.outbox_bytes = 0;
         std::mem::take(&mut w.outbox)

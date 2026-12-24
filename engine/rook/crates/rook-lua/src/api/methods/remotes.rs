@@ -74,7 +74,7 @@ fn push(lua: &Lua, remote: InstanceId, kind: RemoteKind, args: &[LuaValue]) -> A
         }
     }
     with_world(lua, |w| {
-        w.outbox.push(RemoteMessage {
+        w.push_remote(RemoteMessage {
             remote: Some(remote),
             kind,
             args,
@@ -175,7 +175,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
                     Err(e) => (false, vec![NetValue::String(e.0.into_bytes())]),
                 };
                 with_world(lua, |w| {
-                    w.outbox.push(RemoteMessage {
+                    w.push_remote(RemoteMessage {
                         remote: None,
                         kind: RemoteKind::Reply { call, ok },
                         args,

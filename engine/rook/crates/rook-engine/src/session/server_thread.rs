@@ -310,7 +310,13 @@ fn frame(host: &mut ServerHost) -> Frame {
     let start = Instant::now();
     host.step();
     let mut messages: Vec<ToClient> = host.outgoing().into_iter().map(|(_, m)| m).collect();
-    messages.extend(host.updates().pop());
+    let sent = host.updates();
+    let last = sent.last().map(|&(index, _)| index);
+    messages.extend(
+        sent.into_iter()
+            .filter(|&(index, _)| Some(index) == last)
+            .map(|(_, m)| m),
+    );
     print_logs(host.server());
     Frame {
         messages,

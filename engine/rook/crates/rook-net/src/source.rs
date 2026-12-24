@@ -98,6 +98,10 @@ impl Source {
     }
 
     pub fn updates(&mut self, server: &Dom) -> Vec<Update> {
+        self.updates_until(server, server.journal().end())
+    }
+
+    pub fn updates_until(&mut self, server: &Dom, end: u64) -> Vec<Update> {
         profiling::scope!("Source::updates");
         let mut out = Vec::new();
         let mut destroyed = rustc_hash::FxHashSet::default();
@@ -105,9 +109,12 @@ impl Source {
         let mut hidden = false;
         let mut outdated = Vec::new();
         let visible = |id| self.visible(server, id);
-        let changes = server.journal().since(self.cursor);
-        rook_types::count!(JournalReadReplication, changes.len());
-        for change in changes {
+        let pending = server.journal().since(self.cursor);
+        let end = end.clamp(self.cursor, server.journal().end());
+        let count =
+            usize::try_from(end - self.cursor).map_or(pending.len(), |n| n.min(pending.len()));
+        rook_types::count!(JournalReadReplication, count);
+        for (position, change) in pending[..count].iter().enumerate() {
             match change {
                 Change::Reparented {
                     id,
@@ -135,6 +142,19 @@ impl Source {
                             parent,
                             tree: self.node(server, *id),
                         }),
+                        None if arrives
+                            && self.outlives_cut(
+                                server,
+                                (*id, new_ancestors),
+                                &pending[position + 1..],
+                                count - position - 1,
+                            ) =>
+                        {
+                            out.push(Update::Place {
+                                parent: new_ancestors[0],
+                                tree: self.node(server, *id),
+                            });
+                        }
                         _ => {
                             hidden = true;
                             out.push(Update::Hide(*id));
@@ -226,8 +246,26 @@ impl Source {
             self.echoes.retain(|(id, _), _| !destroyed.contains(id));
             self.adopted.retain(|id, _| !destroyed.contains(id));
         }
-        self.cursor = server.journal().end();
+        self.cursor = end;
         out
+    }
+
+    fn outlives_cut(
+        &self,
+        server: &Dom,
+        (id, ancestors): (InstanceId, &[InstanceId]),
+        later: &[Change],
+        cut: usize,
+    ) -> bool {
+        if !server.is_destroyed(id) || !self.admits(server, id, ancestors.first().copied()) {
+            return false;
+        }
+        let holds = |other: &InstanceId| *other == id || ancestors.contains(other);
+        let ended = later.iter().position(|change| match change {
+            Change::Destroying(other) | Change::Reparented { id: other, .. } => holds(other),
+            _ => false,
+        });
+        ended.is_some_and(|at| at >= cut && matches!(later[at], Change::Destroying(_)))
     }
 
     /// `id` and its visible subtree as the server has it now.
