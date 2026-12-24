@@ -553,3 +553,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A place that joins its parts on load no longer reads every earlier joint again for each new one: 10,000 parts close together start in 2.3 seconds instead of 31, and 20,000 in 2.7.
   A SurfaceGui or BillboardGui takes the light of a lamp added after it.
   No ticket got worse over 111 saved Studio sets, and the house picture is identical.
+- Remote events in order, 2026-12-24: simulation `06ff04d420025a28` installed, built from the engine tree of eaa2d1b4.
+  The renderer stays `e3925cdd132fd895`, and the previous files are in `graphics-before-remote-order`.
+  A remote event reaches a client between the instance changes around it, as Studio does.
+  No ticket got worse over 112 saved Studio sets, and the house picture is identical.
