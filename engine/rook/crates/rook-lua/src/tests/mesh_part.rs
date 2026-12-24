@@ -225,10 +225,6 @@ fn a_mesh_part_made_from_a_mesh_takes_its_size_and_hull() {
             local copy = assets:CreateMeshPartAsync(opaque)
             place(copy, 600)
             print("opaque", copy.Size, copy.MeshSize, copy.CollisionFidelity.Name, top(602, 1))
-            local inserted = game:GetService("InsertService"):CreateMeshPartAsync(content,
-                Enum.CollisionFidelity.Hull, Enum.RenderFidelity.Automatic)
-            place(inserted, 700)
-            print("insert", inserted.Size, inserted.MeshSize, top(702, 1))
             "#
         ),
         [
@@ -237,7 +233,6 @@ fn a_mesh_part_made_from_a_mesh_takes_its_size_and_hull() {
             "PreciseConvexDecomposition 4, 6, 2 4, 6, 2 PreciseConvexDecomposition 3 5.7 nil 24",
             "Box 4, 6, 2 4, 6, 2 Hull 6 6 nil 24",
             "opaque 4, 6, 2 4, 6, 2 Default 3",
-            "insert 4, 6, 2 4, 6, 2 3",
         ]
     );
 }

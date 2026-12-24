@@ -1,15 +1,12 @@
-use crate::api::methods::live_instance;
 use mlua::{Function, Lua, MultiValue, Value as LuaValue};
 use rook_content::ContentRef;
-use rook_dom::{InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent};
+use rook_dom::InstanceId;
 use rook_types::Content;
 
 use crate::api::methods::physics::mesh_part;
 use crate::api::methods::{RawMethod, mutate, ret_instance};
-use crate::runtime::ctx::args::{Args, borrow_clone, number_of};
+use crate::runtime::ctx::args::{Args, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
-use crate::types::LContent;
-use crate::types::content::object_id;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if owner != "InsertService" {
@@ -68,68 +65,37 @@ fn insert(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-fn mesh_id_arg(a: &Args, i: usize) -> ApiResult<LContent> {
+fn mesh_id_arg(a: &Args, i: usize) -> ApiResult<Content> {
     match a.get(i) {
         LuaValue::Nil => Err(a.missing(i)),
-        LuaValue::String(s) => Ok(LContent(Content::from_uri(s.to_string_lossy()))),
-        LuaValue::UserData(u) => {
-            borrow_clone::<LContent>(u).ok_or_else(|| a.cast_error(i, "Content"))
-        }
+        LuaValue::String(s) => Ok(Content::from_uri(s.to_string_lossy())),
         _ => Err(a.cast_error(i, "ContentId")),
     }
 }
 
-fn opaque_id(uri: &str) -> Option<u64> {
-    uri.strip_prefix(OPAQUE_CONTENT_PREFIX)?.parse().ok()
-}
-
-fn validate_mesh(lua: &Lua, content: &LContent) -> ApiResult<()> {
-    if let Some(uri) = content.0.as_uri() {
-        if let Some(id) = opaque_id(uri) {
-            return with_world(lua, |w| match w.dom.opaque_content(id) {
-                Some(OpaqueContent::Mesh(_)) => Ok(()),
-                Some(OpaqueContent::Image(_)) => Err(ScriptError(
-                    "Mesh content must reference an EditableMesh".into(),
-                )),
-                None => Err(ScriptError(
-                    "Opaque content is not held by this DataModel".into(),
-                )),
-            });
-        }
-        if uri.is_empty() {
-            return Err(ScriptError("Mesh content must not be empty".into()));
-        }
-        if ContentRef::parse(uri).is_none() {
-            return Err(ScriptError(format!(
+fn validate_mesh(content: &Content) -> ApiResult<()> {
+    match content.as_uri() {
+        Some(uri) if !uri.is_empty() => match ContentRef::parse(uri) {
+            Some(_) => Ok(()),
+            None => Err(ScriptError(format!(
                 "Mesh content \"{uri}\" is not a valid content id"
-            )));
-        }
-        return Ok(());
+            ))),
+        },
+        _ => Err(ScriptError("Mesh content must not be empty".into())),
     }
-    if let Some(reference) = content.0.as_object() {
-        let id = object_id(&reference)
-            .ok_or_else(|| ScriptError("Mesh content must reference an EditableMesh".into()))?;
-        if !live_instance(lua, id, "EditableMesh") {
-            return Err(ScriptError(
-                "Mesh content must reference an EditableMesh".into(),
-            ));
-        }
-        return Ok(());
-    }
-    Err(ScriptError("Mesh content must not be empty".into()))
 }
 
 fn create_mesh_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let content = mesh_id_arg(a, 0)?;
     let collision = a.enum_value(lua, 1, "CollisionFidelity")?;
     let render = a.enum_value(lua, 2, "RenderFidelity")?;
-    validate_mesh(lua, &content)?;
+    validate_mesh(&content)?;
     let fidelities = mesh_part::Fidelities {
         collision,
         render,
         fluid: None,
     };
-    let id = mutate(lua, |w| mesh_part::create(w, content.0, &fidelities))?;
+    let id = mutate(lua, |w| mesh_part::create(w, content, &fidelities))?;
     ret_instance(lua, Some(id))
 }
 
@@ -286,71 +252,35 @@ mod tests {
     }
 
     #[test]
-    fn create_mesh_part_uses_local_mesh_content() {
+    fn create_mesh_part_takes_a_content_id() {
         let out = run(r#"
-            local assets = game:GetService("AssetService")
             local insert = game:GetService("InsertService")
-            local mesh = assets:CreateEditableMesh()
-            local a = mesh:AddVertex(Vector3.new(0, 0, 0))
-            local b = mesh:AddVertex(Vector3.new(4, 0, 0))
-            local c = mesh:AddVertex(Vector3.new(0, 4, 0))
-            mesh:AddTriangle(a, b, c)
-            local mp = insert:CreateMeshPartAsync(Content.fromObject(mesh),
-                Enum.CollisionFidelity.Hull, Enum.RenderFidelity.Precise)
-            print("mesh", mp.ClassName, mp.Parent == nil, mp.MeshContent.Object == mesh,
-                mp.RenderFidelity.Name)
-            local plain = insert:CreateMeshPartAsync(Content.fromAssetId(123),
-                Enum.CollisionFidelity.Box, Enum.RenderFidelity.Automatic)
-            print("asset", plain.MeshContent.Uri, plain.RenderFidelity.Name)
-            "#);
-        assert_eq!(
-            out,
-            [
-                "mesh MeshPart true true Precise",
-                "asset rbxassetid://123 Automatic",
-            ]
-        );
-    }
-
-    #[test]
-    fn create_mesh_part_rejects_missing_and_malformed_content() {
-        let out = run(r#"
-            local assets = game:GetService("AssetService")
-            local insert = game:GetService("InsertService")
-            local image = assets:CreateEditableImage({Size = Vector2.new(8, 8)})
-            local mesh = assets:CreateEditableMesh()
-            local function attempt(f)
-                local ok, err = pcall(f)
-                print(ok, err)
+            local mesh = game:GetService("AssetService"):CreateEditableMesh()
+            local function attempt(...)
+                local ok, got = pcall(insert.CreateMeshPartAsync, insert, ...)
+                print(ok, if ok then got.MeshContent.Uri else got)
             end
-            attempt(function() return insert:CreateMeshPartAsync(Content.fromObject(image),
-                Enum.CollisionFidelity.Default, Enum.RenderFidelity.Automatic) end)
-            attempt(function() return insert:CreateMeshPartAsync(Content.none,
-                Enum.CollisionFidelity.Default, Enum.RenderFidelity.Automatic) end)
-            attempt(function() return insert:CreateMeshPartAsync("bad",
-                Enum.CollisionFidelity.Default, Enum.RenderFidelity.Automatic) end)
-            attempt(function() return insert:CreateMeshPartAsync(Content.fromUri("rbxrookopaque://999"),
-                Enum.CollisionFidelity.Default, Enum.RenderFidelity.Automatic) end)
-            local content = Content.fromObject(mesh)
-            mesh:Destroy()
-            attempt(function() return insert:CreateMeshPartAsync(content,
-                Enum.CollisionFidelity.Default, Enum.RenderFidelity.Automatic) end)
-            attempt(function() return insert:CreateMeshPartAsync(Content.fromAssetId(1)) end)
-            attempt(function() return insert:CreateMeshPartAsync(5,
-                Enum.CollisionFidelity.Default, Enum.RenderFidelity.Automatic) end)
-            attempt(function() return insert:CreateMeshPartAsync(Content.fromAssetId(1),
-                Enum.Material.Wood, Enum.RenderFidelity.Automatic) end)
-            attempt(function() return insert:CreateMeshPartAsync(Content.fromAssetId(1),
-                Enum.CollisionFidelity.Default, 5) end)
+            local box, render = Enum.CollisionFidelity.Box, Enum.RenderFidelity.Automatic
+            attempt("rbxassetid://123", box, render)
+            attempt(Content.fromObject(mesh), box, render)
+            attempt(Content.fromAssetId(1), box, render)
+            attempt(Content.none, box, render)
+            attempt("", box, render)
+            attempt("bad", box, render)
+            attempt("rbxassetid://1")
+            attempt(5, box, render)
+            attempt("rbxassetid://1", Enum.Material.Wood, render)
+            attempt("rbxassetid://1", box, 5)
             "#);
         assert_eq!(
             out,
             [
-                "false Mesh content must reference an EditableMesh",
+                "true rbxassetid://123",
+                "false Unable to cast Content to ContentId",
+                "false Unable to cast Content to ContentId",
+                "false Unable to cast Content to ContentId",
                 "false Mesh content must not be empty",
                 "false Mesh content \"bad\" is not a valid content id",
-                "false Opaque content is not held by this DataModel",
-                "false Mesh content must reference an EditableMesh",
                 "false Argument 2 missing or nil",
                 "false Unable to cast double to ContentId",
                 "false Unable to cast Material to CollisionFidelity",
