@@ -810,24 +810,42 @@ fn free_wheels_stay_still_on_a_long_floor() {
 
 #[test]
 fn a_deep_overlap_ends_within_a_frame_and_a_shallow_one_stays() {
-    for (edge, depth, left, both_free) in [
-        (2.0, 1.9, 0.05, false),
-        (2.0, 0.5, 0.05, false),
-        (2.0, 0.03, 0.03, false),
-        (8.0, 2.0, 0.05, true),
+    for (edge, depth, left, other, rested, share) in [
+        (2.0, 1.9, 0.05, None, false, 1.0),
+        (2.0, 0.5, 0.05, None, false, 1.0),
+        (2.0, 0.03, 0.03, None, false, 1.0),
+        (8.0, 2.0, 0.05, Some(1.0), false, 0.5),
+        (2.0, 1.0, 0.05, Some(10.0), false, 0.666),
+        (2.0, 1.0, 0.05, Some(1.0), true, 1.0),
     ] {
         let mut dom = Dom::new();
         super::aligners::weightless(&mut dom);
         let size = Vec3::splat(edge);
         let at = Vec3::new(0.0, 50.0, 0.0);
-        let held = part(&mut dom, at, size, !both_free);
-        let free = part(&mut dom, at + Vec3::X * (edge - depth), size, false);
+        let held = part(&mut dom, at, size, other.is_none());
+        if let Some(density) = other {
+            custom(&mut dom, held, density, 0.0, 0.0, 0.0, 0.0);
+        }
+        let into = at + Vec3::X * (edge - depth);
+        let apart = if rested { Vec3::X * edge } else { Vec3::ZERO };
+        let free = part(&mut dom, into + apart, size, false);
+        custom(&mut dom, free, 1.0, 0.0, 0.0, 0.0, 0.0);
         let mut physics = Physics::new();
+        if rested {
+            super::run(&mut physics, &mut dom, 1.0);
+            let there = Value::CFrame(CFrame::from_position(into));
+            set(&mut dom, free, "CFrame", there);
+        }
         super::run(&mut physics, &mut dom, 1.0 / 60.0);
         let now = edge - (position(&dom, free).x - position(&dom, held).x);
         let speed = super::movers::velocity(&dom, free).length();
+        let taken = (position(&dom, free).x - into.x) / (depth - left).max(f32::EPSILON);
         assert!((now - left).abs() < 0.015, "{edge} {depth}: {now}");
         assert!(speed < 0.5, "{edge} {depth}: {speed}");
+        assert!(
+            depth <= left || (taken - share).abs() < 0.03,
+            "{edge} {depth} {other:?} {rested}: {taken}"
+        );
     }
 }
 

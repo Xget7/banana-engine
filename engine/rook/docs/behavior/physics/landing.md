@@ -32,16 +32,19 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   This held for depths of 0.06 to 16 studs, parts of 0.2 to 32 studs, densities of 0.01 to 100, balls, a part resting on top under gravity, and two free parts.
 - Depths of 0.02 and 0.04 stay as they are.
 - A part whose `CFrame` a script sets into another, once or every frame, or a welded model `PivotTo` puts there, is separated the same way, and its velocity stays zero (server-owned 2-stud cubes and two-cube models, 0.2 to 1 stud deep).
-- Two free parts do not split the move by their masses: unanchored, the lighter takes 50% against an equal one, 55% against one twice as heavy and 66% against one ten times as heavy.
-  Moved by `CFrame`, the moved part takes 55% against an equal one and 70% against one ten times as heavy.
+- Two free parts split the move by their masses to the power -0.3: unanchored, the lighter takes 50% against an equal one, 55.2% against one twice as heavy, 66.6% against 10 times and 79.9% against 100 times.
+  Density ratios 2 to 100, size ratios up to 125, equal masses of different sizes, the X, Y and Z axes and off-center contacts all fit to 0.0002, so shape, size and inertia don't enter.
+  A welded pair counts with the mass of both parts.
+- A free part that has been asleep (60 and 180 frames at rest) stays where it is, and the other takes the whole move, whether its `CFrame` is set into it, it is created into it or it is unanchored into it.
+- A `CFrame` move into a part that rested only 2 to 30 frames has no single answer: in some sessions it splits like unanchoring, in others the resting part also falls by one step's gravity, as a part waking does, and takes less (37% against an equal one).
 - Every contact of a part is resolved together, not added up: a block sunk into four floor tiles and a welded row sunk into one floor rise by the depth less 0.05, a stack of two sunk parts ends with both contacts 0.05 deep, and a part sunk 0.5 and 0.2 into two facing walls ends equally deep in both.
 
 ## In Rook
 
-- On the first step after a body is made or moved by a script, its contacts are solved together until none is more than 0.05 studs deep, shared by mass, and the speed that step added along them is taken away.
+- On the first step after a body is made or moved by a script, its contacts are solved together until none is more than 0.05 studs deep, shared by mass to the power -0.3, and the speed that step added along them is taken away.
   Each round a body takes one move that satisfies all its contacts, halfway where two opposite ones can't both be, so the order of the contacts doesn't change the result.
   Approximation: it stops after 512 rounds, so a stack of 20 or more parts made inside one another keeps some overlap.
-  Approximation: the share by mass is not Studio's, which these rows give no rule for, so a heavy part moves less than in Studio.
+  A part asleep before the step stays where it is if the other one can move.
   Later steps leave contacts to Rapier, so a stack that sags under its load is not pushed apart.
   Rapier then goes on easing the rest out, so they end about 0.045 to 0.05 deep, not 0.0508, and can keep up to 0.75 studs/s where nothing pulls them back.
 - Approximation: assemblies held by a joint or constraint, characters, terrain and shapes made of several pieces (meshes, unions) keep Rapier's slow push; none of them was measured.
