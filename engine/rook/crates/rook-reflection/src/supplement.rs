@@ -291,9 +291,34 @@ pub(crate) fn not_cloned(class: &str, property: &str) -> bool {
     NOT_CLONED.contains(&(class, property))
 }
 
-static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 16]> = LazyLock::new(|| {
+static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 21]> = LazyLock::new(|| {
     let vector = |x, y, z| Variant::Vector3(Vector3::new(x, y, z));
     [
+        (
+            "ScreenshotHud",
+            "CloseWhenScreenshotTaken",
+            Variant::Bool(true),
+        ),
+        (
+            "ScreenshotHud",
+            "ExperienceNameOverlayEnabled",
+            Variant::Bool(true),
+        ),
+        (
+            "ScreenshotHud",
+            "HideCoreGuiForCaptures",
+            Variant::Bool(true),
+        ),
+        (
+            "ScreenshotHud",
+            "HidePlayerGuiForCaptures",
+            Variant::Bool(true),
+        ),
+        (
+            "ScreenshotHud",
+            "OverlayFont",
+            Variant::Enum(Enum::from_u32(3)),
+        ),
         ("AlignOrientation", "PrimaryAxis", vector(1.0, 0.0, 0.0)),
         ("AlignOrientation", "SecondaryAxis", vector(0.0, 1.0, 0.0)),
         ("Player", "Presence", Variant::Enum(Enum::from_u32(1))),
