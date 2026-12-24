@@ -144,7 +144,8 @@ The queued probes `angular_velocity`, `forces` and `springs` cover the pull and 
 The torsion rows of `springs` tilt the arm across the axis the spring leaves free, so they measure its torque.
 
 An enabled AnimationConstraint holds its parts in one assembly, with `Attachment0.CFrame * Transform` on `Attachment1.CFrame`.
-Studio held a part this way with `IsKinematic` false, its default, without sag (measured, set `avatars`, case `digits`).
+Studio held a part this way with `IsKinematic` false, its default (measured, set `avatars`, case `digits`).
+There its chain of three massless links sagged 0.01 stud under gravity; Rook does not sag.
 `IsKinematic`, `MaxForce`, `MaxTorque` and the strength and damping properties change nothing in Rook: a limp or soft joint is not simulated.
 
 Automated coverage: `rook-physics` tests `powered`, `aligners` and `places`.
