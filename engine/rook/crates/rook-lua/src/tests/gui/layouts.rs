@@ -68,9 +68,9 @@ fn custom_sort_functions_apply_and_fall_back() {
             "child 0,20 0,0 0,40",
             "desc 0,40 0,20 0,0",
             "asc 0,0 0,20 0,40",
-            "nondeterministic 0,0 0,20 0,40",
+            "nondeterministic 0,20 0,40 0,0",
             "raises false Custom sort callback generated an error: boom",
-            "errors 0,0 0,20 0,40",
+            "errors 0,20 0,40 0,0",
             "invalid false Unable to cast string to Function",
             "desc again 0,40 0,20 0,0",
             "clear false Empty sort function",
@@ -84,6 +84,49 @@ fn custom_sort_functions_apply_and_fall_back() {
             "wrong class false ApplyLayout is not a valid member of Frame \"Frame\"",
             "dot false Expected ':' not '.' calling member function ApplyLayout",
             "dot set false Expected ':' not '.' calling member function SetCustomSortFunction",
+        ],
+    );
+}
+
+/// Studio's orders for comparators that are not consistent.
+#[test]
+fn a_custom_sort_merges_children_as_studio_does() {
+    expect(
+        r#"
+        for _, names in { "ABCD", "ABCDE" } do
+            for _, kind in { "true", "false", "alternating" } do
+                local holder = Instance.new("Frame")
+                local layout = Instance.new("UIListLayout", holder)
+                for i = 1, #names do
+                    local frame = Instance.new("Frame", holder)
+                    frame.Name = string.sub(names, i, i)
+                    frame.Size = UDim2.fromOffset(100, 20)
+                end
+                layout.SortOrder = Enum.SortOrder.Custom
+                local flip = false
+                layout:SetCustomSortFunction(function()
+                    flip = not flip
+                    return if kind == "alternating" then flip else kind == "true"
+                end)
+                local items = {}
+                for _, child in holder:GetChildren() do
+                    if child:IsA("Frame") then table.insert(items, child) end
+                end
+                table.sort(items, function(a, b) return a.AbsolutePosition.Y < b.AbsolutePosition.Y end)
+                local out = ""
+                for _, item in items do out ..= item.Name end
+                print(kind, out)
+            end
+        end
+        "#,
+        0,
+        &[
+            "true DCBA",
+            "false ABCD",
+            "alternating CBDA",
+            "true EDCBA",
+            "false ABCDE",
+            "alternating CEBDA",
         ],
     );
 }

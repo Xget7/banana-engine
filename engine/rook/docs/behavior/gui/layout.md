@@ -167,7 +167,10 @@ Setting a function under Custom sorts at once.
 A callback that raises makes that call raise `Custom sort callback generated an error: <message>` (measured).
 The children keep the last custom order, a child added meanwhile goes last, and `ApplyLayout` raises the same text (measured, `studio-queue-5/input/custom_sort_errors`).
 With no earlier order Rook sorts by Name (Inference).
-The order an inconsistent callback gives differed between the two Studio sessions, so Rook doesn't copy it.
+The children are merged in neighbouring runs from `GetChildren` order, asking
+whether the later one goes first, which gives Studio's orders for callbacks
+that are not consistent: always true reverses them, always false keeps them
+(measured 2026-12-24, BE-283).
 The input is the visible children in child
 order with their Name and LayoutOrder plus the layout's SortOrder, so
 adding or removing a child or changing a child's Name, LayoutOrder or
@@ -182,14 +185,6 @@ now and fires Changed for the absolute bounds that moved, even if the
 input is unchanged; this is what observes a sort callback whose captured
 state changed.
 Its callback runs synchronously during the call.
-The
-callback ordering/consistency validation is Rook's own (Inference): the
-children are sorted with Luau's table.sort and the resulting relation is
-checked to be irreflexive, asymmetric and transitive.
-An erroring or
-non-deterministic callback falls back to Name order (ties in child order)
-without raising an error to the caller, matching creator-docs' statement
-that sorting should be deterministic or fall back to name order.
 Calling
 `SetCustomSortFunction` with a non-function, non-nil value raises
 `Unable to cast <kind> to Function`; calling either method as a dotted function raises

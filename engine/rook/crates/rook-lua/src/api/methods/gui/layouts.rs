@@ -40,69 +40,50 @@ impl LayoutSorts {
     }
 }
 
-/// Install the Luau helper that runs a sort function with table.sort. It
-/// reports failure (an erroring or inconsistent comparator) as nil, with
-/// the text of an error the comparator raised.
+/// Install the Luau helper that sorts as Studio does: a bottom-up merge of
+/// neighbouring runs, asking whether the later item goes first (measured
+/// with comparators that are not consistent). It returns nil and the text of
+/// an error the comparator raised.
 pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
-    let table: Table = lua.globals().get("table")?;
-    let sort: Function = table.get("sort")?;
     let pcall: Function = lua.globals().get("pcall")?;
-    let error: Function = lua.globals().get("error")?;
     let tostring: Function = lua.globals().get("tostring")?;
     let helper: Function = lua
         .load(
             r#"
-            local sort, pcall, error, tostring = ...
+            local pcall, tostring = ...
             return function(children, compare)
-                local cache, failure = {}, nil
-                local function cmp(a, b)
-                    local row = cache[a]
-                    if not row then
-                        row = {}
-                        cache[a] = row
-                    end
-                    local value = row[b]
-                    if value == nil then
-                        local ok, result = pcall(compare, a, b)
-                        if not ok then
-                            failure = tostring(result)
-                            error(failure, 0)
-                        end
-                        value = result and true or false
-                        row[b] = value
-                    end
-                    return value
-                end
-                local sorted = pcall(sort, children, cmp)
-                if not sorted then return nil, failure end
-                local ok, ordered = pcall(function()
-                    local n = #children
-                    for i = 1, n do
-                        if cmp(children[i], children[i]) then return false end
-                        for j = i + 1, n do
-                            if cmp(children[j], children[i]) then return false end
-                        end
-                    end
-                    for i = 1, n do
-                        for j = 1, n do
-                            if cmp(children[i], children[j]) then
-                                for k = 1, n do
-                                    if cmp(children[j], children[k]) and not cmp(children[i], children[k]) then
-                                        return false
-                                    end
+                local ok, sorted = pcall(function()
+                    local runs = {}
+                    for i = 1, #children do runs[i] = { children[i] } end
+                    while #runs > 1 do
+                        local merged = {}
+                        for r = 1, #runs, 2 do
+                            local left, right = runs[r], runs[r + 1] or {}
+                            local out, i, j = {}, 1, 1
+                            while i <= #left and j <= #right do
+                                if compare(right[j], left[i]) then
+                                    out[#out + 1] = right[j]
+                                    j += 1
+                                else
+                                    out[#out + 1] = left[i]
+                                    i += 1
                                 end
                             end
+                            table.move(left, i, #left, #out + 1, out)
+                            table.move(right, j, #right, #out + 1, out)
+                            merged[#merged + 1] = out
                         end
+                        runs = merged
                     end
-                    return true
+                    return runs[1] or {}
                 end)
-                if not ok or not ordered then return nil, failure end
-                return children
+                if not ok then return nil, tostring(sorted) end
+                return sorted
             end
             "#,
         )
         .set_name("=[rook] custom sort")
-        .call((sort, pcall, error, tostring))?;
+        .call((pcall, tostring))?;
     lua.set_named_registry_value("rook.custom_sort", helper)
 }
 
@@ -224,12 +205,12 @@ pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) -> Optio
             continue;
         }
         let order = match try_sort(lua, &input, &function) {
-            Ok(Sorted::Order(ids)) => ids,
-            Ok(Sorted::Raised(message)) => {
+            Ok(Ok(ids)) => ids,
+            Ok(Err(message)) => {
                 failure = Some(message);
                 kept_order(lua, id, &input)
             }
-            Ok(Sorted::Inconsistent) | Err(_) => name_order(&input),
+            Err(_) => name_order(&input),
         };
         let order_kept = order.clone();
         with_world(lua, |w| {
@@ -245,13 +226,12 @@ pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) -> Optio
     failure
 }
 
-enum Sorted {
-    Order(Vec<InstanceId>),
-    Inconsistent,
-    Raised(String),
-}
-
-fn try_sort(lua: &Lua, input: &CustomSortInput, function: &Function) -> mlua::Result<Sorted> {
+/// The sorted children, or the text of an error the function raised.
+fn try_sort(
+    lua: &Lua,
+    input: &CustomSortInput,
+    function: &Function,
+) -> mlua::Result<Result<Vec<InstanceId>, String>> {
     let children = lua.create_table_with_capacity(input.children.len(), 0)?;
     for (index, child) in input.children.iter().enumerate() {
         children.raw_set(index + 1, push_instance(lua, child.id)?)?;
@@ -260,22 +240,13 @@ fn try_sort(lua: &Lua, input: &CustomSortInput, function: &Function) -> mlua::Re
     let (sorted, failure): (Option<Table>, Option<String>) =
         helper.call((children, function.clone()))?;
     let Some(sorted) = sorted else {
-        return Ok(failure.map_or(Sorted::Inconsistent, Sorted::Raised));
+        return Ok(Err(failure.unwrap_or_default()));
     };
-    let expected: rustc_hash::FxHashSet<InstanceId> =
-        input.children.iter().map(|child| child.id).collect();
-    let mut ids = Vec::with_capacity(input.children.len());
-    for value in sorted.sequence_values::<mlua::AnyUserData>() {
-        let id = value?.borrow::<LuaInstance>()?.0;
-        if !expected.contains(&id) || ids.contains(&id) {
-            return Ok(Sorted::Inconsistent);
-        }
-        ids.push(id);
-    }
-    if ids.len() != expected.len() {
-        return Ok(Sorted::Inconsistent);
-    }
-    Ok(Sorted::Order(ids))
+    let ids = sorted
+        .sequence_values::<mlua::AnyUserData>()
+        .map(|value| Ok(value?.borrow::<LuaInstance>()?.0))
+        .collect::<mlua::Result<_>>()?;
+    Ok(Ok(ids))
 }
 
 fn kept_order(lua: &Lua, layout: InstanceId, input: &CustomSortInput) -> Vec<InstanceId> {
