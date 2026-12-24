@@ -536,3 +536,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A body that a script makes, unanchors or moves into another one is separated on the first step to 0.05 studs, as Studio does.
   Two free parts of unequal mass share the move differently from Studio, and stacks of 20 or more parts keep some overlap.
   No ticket got worse over 102 saved Studio sets, and the house picture is identical.
+- Pairs that keep their overlap, 2026-12-24: simulation `adbf943c3ffc7c4d` installed, built from the engine tree of 2f8d445.
+  The renderer stays `ee22dd1a23199652`, and the previous files are in `graphics-before-eased`.
+  A pair being separated keeps its own depth and stops where Studio stops, two overlapping characters part, and the parts keep their spin.
+  The move is shared by mass to the power -0.3, and a sleeping partner stays where it is.
+  Over 105 saved Studio sets three rows got worse, in BE-004 and the resting overlap, by rounding far from the origin, and the house picture is identical.
