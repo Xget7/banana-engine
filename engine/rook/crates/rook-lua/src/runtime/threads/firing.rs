@@ -57,9 +57,11 @@ pub(crate) fn fire_with(lua: &Lua, key: &SignalKey, args: impl Fn() -> Vec<LuaVa
 pub(crate) fn dispatch(lua: &Lua, start: u64) {
     if with_world(lua, |w| w.suppress_signals) {
         with_world(lua, |w| {
-            w.audio
-                .wiring
-                .replace(Some(crate::audio_api::wiring_now(&w.dom)));
+            let touched = (w.dom.journal().since(start).iter())
+                .any(|change| crate::audio_api::touches_wiring(&w.dom, change));
+            if touched {
+                crate::audio_api::reset_wiring(w);
+            }
         });
         return;
     }
