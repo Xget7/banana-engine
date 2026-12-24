@@ -163,8 +163,7 @@ pub(super) fn server_time_now(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<O
 
 /// Stored for the engine to call at shutdown.
 pub(super) fn bind_to_close(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let given = crate::runtime::ctx::args::type_name(a.get(0));
-    if a.len() > 0 && matches!(given.as_str(), "nil" | "userdata") {
+    if crate::runtime::ctx::args::type_name(a.get(0)) == "userdata" {
         if with_world(lua, |w| w.is_client) {
             return Err(ScriptError(
                 "BindToClose can only be called on the server.".into(),

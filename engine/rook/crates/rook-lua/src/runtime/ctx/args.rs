@@ -344,6 +344,7 @@ impl Args {
                 | (Check::Number | Check::User, LuaValue::Integer(_) | LuaValue::Number(_))
                 | (Check::Function, LuaValue::Function(_)) => {}
                 (Check::Function, LuaValue::Thread(_)) => break,
+                (Check::Function, v) if type_name(v) == "userdata" => {}
                 (Check::String, _) => drop(self.string(i)?),
                 (Check::Bool, _) => drop(self.required_bool(i)?),
                 (Check::Number, _) => drop(self.number(i)?),
