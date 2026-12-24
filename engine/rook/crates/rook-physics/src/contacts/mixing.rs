@@ -90,6 +90,23 @@ fn land_as_one(contacts: &mut Vec<SolverContact>) {
 /// gets: 0.05 lets every graze Studio ignores through.
 const SKIN: f32 = 0.05;
 
+/// How fast a body must move across the ground, in studs a second, to pay
+/// for [`Mixer`] in case it crosses from one floor to the next.
+pub(crate) const SLIDING: f32 = 0.2;
+
+/// Whether a sideways contact is one between a body and the next floor:
+/// the two overlap in height by no more than [`SKIN`], as a body resting on
+/// one floor does with the side of the one beside it
+/// (docs/behavior/physics/landing.md#in-rook).
+fn across_a_seam(normal: Vector, a: Aabb, b: Aabb) -> bool {
+    if normal.y.abs() >= 0.5 {
+        return false;
+    }
+    let overlap = a.maxs.y.min(b.maxs.y) - a.mins.y.max(b.mins.y);
+    let thinnest = (a.maxs.y - a.mins.y).min(b.maxs.y - b.mins.y);
+    overlap <= SKIN && overlap * 2.0 < thinnest
+}
+
 /// Sets each contact's friction and elasticity to the two parts' values
 /// averaged by their weights (measured in Studio), makes anchored parts
 /// with a velocity carry what touches them along, and lets a falling
@@ -99,6 +116,8 @@ const SKIN: f32 = 0.05;
 pub(crate) struct Mixer<'a> {
     /// [`crate::Physics::flying`]: the bodies only gravity moved.
     pub(crate) flying: &'a FxHashSet<RigidBodyHandle>,
+    pub(crate) landed: &'a [RigidBodyHandle],
+    pub(crate) sliding: &'a FxHashSet<RigidBodyHandle>,
     pub(crate) passing: &'a Passing,
     pub(crate) eased: &'a Eased,
     pub(crate) parts: &'a FxHashMap<ColliderHandle, InstanceId>,
@@ -107,6 +126,10 @@ pub(crate) struct Mixer<'a> {
 impl Mixer<'_> {
     fn is_flying(&self, body: Option<RigidBodyHandle>) -> bool {
         body.is_some_and(|b| self.flying.contains(&b))
+    }
+
+    fn is_sliding(&self, body: Option<RigidBodyHandle>) -> bool {
+        body.is_some_and(|b| self.sliding.contains(&b))
     }
 }
 
@@ -123,6 +146,18 @@ impl PhysicsHooks for Mixer<'_> {
 
     fn modify_solver_contacts(&self, context: &mut ContactModificationContext) {
         let falling = self.is_flying(context.rigid_body1) || self.is_flying(context.rigid_body2);
+        if self.is_sliding(context.rigid_body1) || self.is_sliding(context.rigid_body2) {
+            let parts = [context.collider1, context.collider2].map(|c| &context.colliders[c]);
+            if parts.iter().all(|c| c.shape().as_support_map().is_some()) {
+                let [a, b] = parts.map(Collider::compute_aabb);
+                if let Some(m) = context.rigid_mut()
+                    && across_a_seam(*m.normal, a, b)
+                {
+                    m.solver_contacts.clear();
+                    return;
+                }
+            }
+        }
         let [f1, fw1, e1, ew1] = unpack(context.colliders[context.collider1].user_data);
         let [f2, fw2, e2, ew2] = unpack(context.colliders[context.collider2].user_data);
         let belt = surface_velocity(context, context.rigid_body1)
@@ -133,6 +168,26 @@ impl PhysicsHooks for Mixer<'_> {
             .and_then(|pairs| pairs.iter().find(|(c, _)| *c == context.collider2))
             .map_or(0.0, |&(_, depth)| depth)
             .max(if falling { SKIN } else { 0.0 });
+        let weighted = [
+            (context.collider1, context.rigid_body1),
+            (context.collider2, context.rigid_body2),
+        ]
+        .into_iter()
+        .any(|(collider, body)| {
+            let body = body
+                .and_then(|b| context.bodies.get(b))
+                .map_or(0, |rb| rb.user_data);
+            !hooks_for(context.colliders[collider].user_data, body).is_empty()
+        });
+        let landed = [context.rigid_body1, context.rigid_body2]
+            .into_iter()
+            .any(|body| body.is_some_and(|b| self.landed.contains(&b)));
+        let eased = [context.collider1, context.collider2]
+            .iter()
+            .any(|c| self.eased.contains_key(c));
+        if !(falling || landed || weighted || eased) {
+            return;
+        }
         if let Some(m) = context.rigid_mut() {
             *m.friction = mix(f1, fw1, f2, fw2);
             *m.restitution = mix(e1, ew1, e2, ew2);

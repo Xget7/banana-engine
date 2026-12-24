@@ -15,7 +15,9 @@ use rook_dom::InstanceId;
 
 use crate::contacts::materials::{Properties, mix};
 
-pub(crate) use mixing::{Mixer, friction, hooks_for, pack, pack_velocity, unpack_velocity};
+pub(crate) use mixing::{
+    Mixer, SLIDING, friction, hooks_for, pack, pack_velocity, unpack_velocity,
+};
 pub(crate) use passing::Passing;
 pub(crate) use rolling::Rolling;
 pub use summaries::CollisionSummary;

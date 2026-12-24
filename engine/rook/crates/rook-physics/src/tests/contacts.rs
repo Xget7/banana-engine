@@ -955,3 +955,153 @@ fn several_contacts_on_one_new_body_push_it_once() {
         }
     }
 }
+
+type Floors<'a> = &'a [(Vec3, Vec3)];
+
+type Run<'a> = (
+    &'a str,
+    Floors<'a>,
+    &'a Mover,
+    Option<f32>,
+    Vec3,
+    Vec3,
+    Vec3,
+    f64,
+);
+
+enum Mover {
+    Cube,
+    Ball,
+    Wheel,
+}
+
+/// Where a mover sent at `velocity` over floors whose tops are at 0.5 is
+/// after `seconds`, and how far it has tipped, in degrees.
+fn slide(
+    floors: &[(Vec3, Vec3)],
+    mover: &Mover,
+    friction: Option<f32>,
+    start: Vec3,
+    velocity: Vec3,
+    belt: Vec3,
+    seconds: f64,
+) -> (Vec3, f32) {
+    let mut dom = Dom::new();
+    let v = |v| Value::Vector3(rook_types::Vector3(v));
+    let parts: Vec<InstanceId> = floors
+        .iter()
+        .map(|&(at, size)| part(&mut dom, at, size, true))
+        .collect();
+    let moving = block(&mut dom, start, false);
+    if let Mover::Ball = mover {
+        set(&mut dom, moving, "Shape", Value::Enum(0));
+    }
+    if let Mover::Wheel = mover {
+        let e = dom.database().enum_by_name("PartType").unwrap();
+        let cylinder = e.items.iter().find(|(n, _)| *n == "Cylinder").unwrap().1;
+        set(&mut dom, moving, "Shape", Value::Enum(cylinder));
+        let across = CFrame {
+            position: start,
+            rotation: Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2),
+        };
+        set(&mut dom, moving, "CFrame", Value::CFrame(across));
+    }
+    if let Some(friction) = friction {
+        for &id in parts.iter().chain([&moving]) {
+            custom(&mut dom, id, 1.0, friction, 0.0, 100.0, 100.0);
+        }
+    }
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 1.0);
+    for &id in &parts {
+        set(&mut dom, id, "AssemblyLinearVelocity", v(belt));
+    }
+    set(&mut dom, moving, "AssemblyLinearVelocity", v(velocity));
+    run(&mut physics, &mut dom, seconds);
+    let end = dom.cframe_property(moving, "CFrame").unwrap();
+    let tilt = if let Mover::Cube = mover {
+        end.rotation.y_axis.y.clamp(-1.0, 1.0).acos().to_degrees()
+    } else {
+        0.0
+    };
+    (end.position, tilt)
+}
+
+#[test]
+fn a_body_crosses_from_one_floor_to_the_next_as_over_one_floor() {
+    let slab = |x: f32, z: f32, w: f32, d: f32| (Vec3::new(x, 0.0, z), Vec3::new(w, 1.0, d));
+    let long = [slab(0.0, 0.0, 40.0, 40.0)];
+    let halves_x = [slab(-10.0, 0.0, 20.0, 40.0), slab(10.0, 0.0, 20.0, 40.0)];
+    let halves_z = [slab(0.0, -10.0, 40.0, 20.0), slab(0.0, 10.0, 40.0, 20.0)];
+    let quarters = [
+        slab(-10.0, -10.0, 20.0, 20.0),
+        slab(10.0, -10.0, 20.0, 20.0),
+        slab(-10.0, 10.0, 20.0, 20.0),
+        slab(10.0, 10.0, 20.0, 20.0),
+    ];
+    let tiles: Vec<_> = (0..10)
+        .map(|i| slab(-18.0 + 4.0 * i as f32, 0.0, 4.0, 40.0))
+        .collect();
+    let x = |speed| Vec3::new(speed, 0.0, 0.0);
+    let z = |speed| Vec3::new(0.0, 0.0, speed);
+    let both = |speed: f32| Vec3::new(speed, 0.0, speed) * std::f32::consts::FRAC_1_SQRT_2;
+    let (cube, ball, wheel) = (Mover::Cube, Mover::Ball, Mover::Wheel);
+    let (slick, default) = (Some(0.0), None);
+    let still = Vec3::ZERO;
+    let at = Vec3::new(-3.0, 1.5, 0.0);
+    let beside = Vec3::new(0.0, 1.5, -3.0);
+    let corner = Vec3::new(-3.0, 1.5, -2.5);
+    let near = Vec3::new(-1.5, 1.5, 0.0);
+    #[rustfmt::skip]
+    let rows: [Run; 11] = [
+        ("slick at 10", &halves_x, &cube, slick, at, x(10.0), still, 0.6),
+        ("slick at 40", &halves_x, &cube, slick, at, x(40.0), still, 0.25),
+        ("default friction at 10", &halves_x, &cube, default, near, x(10.0), still, 0.6),
+        ("default friction at 40", &halves_x, &cube, default, at, x(40.0), still, 0.25),
+        ("along z", &halves_z, &cube, slick, beside, z(10.0), still, 0.6),
+        ("diagonally", &quarters, &cube, slick, corner, both(14.0), still, 0.6),
+        ("4 stud tiles", &tiles, &cube, slick, at, x(10.0), still, 1.0),
+        ("ball", &halves_x, &ball, default, at, x(10.0), still, 0.6),
+        ("wheel", &halves_x, &wheel, default, at, x(10.0), still, 0.6),
+        ("wheel on tiles", &tiles, &wheel, default, at, x(20.0), still, 0.6),
+        ("carried by the floors", &halves_x, &cube, default, at, still, x(10.0), 0.8),
+    ];
+    for (name, floors, mover, friction, start, velocity, belt, seconds) in rows {
+        let whole = slide(&long, mover, friction, start, velocity, belt, seconds);
+        let parted = slide(floors, mover, friction, start, velocity, belt, seconds);
+        let off = if let Mover::Cube = mover { 0.1 } else { 0.2 };
+        assert!(
+            parted.0.distance(whole.0) < off && (parted.1 - whole.1).abs() < 2.0,
+            "{name}: {parted:?} against {whole:?}"
+        );
+    }
+
+    let low_step = [
+        slab(-10.0, 0.0, 20.0, 40.0),
+        (Vec3::new(10.0, 0.03, 0.0), Vec3::new(20.0, 1.0, 40.0)),
+    ];
+    let (end, tilt) = slide(&low_step, &cube, slick, at, x(10.0), still, 0.6);
+    assert!(end.x > 2.5 && tilt < 10.0, "a 0.03 step: {end} {tilt}");
+
+    let high_step = [
+        slab(-10.0, 0.0, 20.0, 40.0),
+        (Vec3::new(10.0, 0.5, 0.0), Vec3::new(20.0, 1.0, 40.0)),
+    ];
+    let wall = [
+        long[0],
+        (Vec3::new(1.0, 2.5, 0.0), Vec3::new(2.0, 4.0, 40.0)),
+    ];
+    let pane = [
+        long[0],
+        (Vec3::new(0.05, 2.5, 0.0), Vec3::new(0.1, 4.0, 40.0)),
+    ];
+    let stopped: [(&str, Floors, f32); 3] = [
+        ("a 0.5 step", &high_step, 10.0),
+        ("a wall", &wall, 40.0),
+        ("a thin wall", &pane, 100.0),
+    ];
+    for (name, floors, speed) in stopped {
+        let (end, _) = slide(floors, &cube, slick, at, x(speed), still, 0.3);
+        assert!(end.x < -0.8, "{name}: {end}");
+    }
+}

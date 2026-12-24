@@ -1,5 +1,7 @@
 use std::time::{Duration, Instant};
 
+use glam::Vec2;
+
 use super::*;
 use crate::assembly::bodies::{SLEEP_ACCELERATION, SLEEP_ACCELERATION_OVER};
 
@@ -99,6 +101,7 @@ impl Physics {
                 self.before_step.push((handle, rb.linvel(), rb.angvel()));
             }
             self.look_ahead_of_fast_bodies(h);
+            self.notice_sliding();
             self.touch.summaries.advance(f64::from(h));
             let recording = self.touch.summaries.recording();
             if recording {
@@ -107,6 +110,8 @@ impl Physics {
             let placed = self.take_placed();
             let mixer = contacts::Mixer {
                 flying: &self.flying,
+                landed: &self.landed,
+                sliding: &self.sliding,
                 passing: &self.passing,
                 eased: &self.eased,
                 parts: &self.colliders,
@@ -162,6 +167,25 @@ impl Physics {
                 && let Some(rb) = self.world.bodies.get_mut(handle)
             {
                 rb.set_soft_ccd_prediction(reach);
+            }
+        }
+    }
+
+    fn notice_sliding(&mut self) {
+        self.sliding.retain(|&b| self.world.bodies.get(b).is_some());
+        for i in 0..self.before_step.len() {
+            let (handle, v, _) = self.before_step[i];
+            let slides = Vec2::new(v.x, v.z).length_squared() > contacts::SLIDING.powi(2)
+                && self.world.bodies[handle].is_dynamic();
+            let changed = if slides {
+                self.sliding.insert(handle)
+            } else {
+                self.sliding.remove(&handle)
+            };
+            if changed {
+                for c in self.world.bodies[handle].colliders().to_vec() {
+                    self.set_hooks(c);
+                }
             }
         }
     }

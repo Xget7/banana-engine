@@ -440,7 +440,8 @@ impl Physics {
         let eased = self.eased.contains_key(&collider)
             && c.parent()
                 .is_some_and(|b| self.world.bodies.get(b).is_some_and(RigidBody::is_dynamic));
-        let mut hooks = if flying || eased {
+        let sliding = c.parent().is_some_and(|b| self.sliding.contains(&b));
+        let mut hooks = if flying || eased || sliding {
             ActiveHooks::MODIFY_SOLVER_CONTACTS
         } else {
             contacts::hooks_for(c.user_data, body)

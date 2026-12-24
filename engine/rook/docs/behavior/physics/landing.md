@@ -53,6 +53,7 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
 - Sliding without friction, a cube left deep doesn't keep that depth: it reads 0.03 at 10 studs/s, and 0.00 to 0.05 at 40, which differs between sessions.
   At 10 studs/s it crosses onto a second floor flush with the first without tilting, and tips 2 to 3 degrees onto one 0.03 higher.
   At 40 studs/s the sessions disagree: a cube passes flat in one and tumbles in another.
+  Onto a higher second floor at 10 studs/s it passes 0.03, passes 0.05 and 0.1 in some sessions only, and is stopped by 0.2 and 0.5.
 - Tipped onto another face by a force, cubes made 0, 0.04 and 0.2 into the floor all come to rest 0.02 to 0.044 deep.
 
 ## In Rook
@@ -71,7 +72,11 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   Characters are parted like parts, as is a union or mesh whose saved collision is one hull.
   Approximation: the two-cube bar `UnionAsync` makes offline is not one, so it keeps Rapier's push where Studio parts it like a part.
   A ball whose center sits exactly on a face is left where it is, where Studio pushes it out.
-- Approximation: a part sliding without friction from one anchored part onto another flush with it bounces back at 10 studs/s and tumbles at 40, though one long part carries it cleanly.
+- A body resting on one floor sits a little below its top (0.0014 studs), and Rapier, solving the next floor alone, met its side face there and stopped the body dead.
+  So a contact of a body moving across the ground faster than 0.2 studs/s is dropped where it points sideways and the two overlap in height by 0.05 or less (and by less than half of the thinner one).
+  Approximation: only between two convex shapes, so a floor made of a mesh or a several-piece union can still catch a body.
+  Approximation: such a body also goes up a step of 0.05 or less at any speed, where Studio at 40 studs/s can tumble onto it.
+- Approximation: a ball or cylinder rolling over a seam ends a little behind one on a single floor: 0.02 studs for one seam at 10 studs/s, 0.17 for a wheel over 4-stud tiles at 20, and a car loses up to 0.3.
 - Approximation: a cube 100 times as heavy set on a 2-stud cube sinks right through it, where Studio holds it.
 
 - Rapier solves bounce after the step, one pass over a contact's points in
@@ -86,6 +91,9 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   only bodies gravity alone moved over the last step have the hook. A body
   landing is one of those, one resting or driving along isn't, and the
   same places then showed no change over three rounds.
+  A body moving across the ground has it too, for seams: 200 cubes sliding
+  on tiles take 0.70 ms a step instead of 0.67, and 1,000 stacked cubes no
+  more than before.
 - Rapier keeps a contact's points while the shapes barely move, so a
   rolling cylinder's points trailed its axle and pushed it on: one lying on
   a flat floor picked up 1 stud/s^2, where Studio's stays at rest

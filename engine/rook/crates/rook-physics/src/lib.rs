@@ -233,6 +233,9 @@ pub struct Physics {
     /// reusing once it's off are ones it made without the falling body's
     /// changes.
     landed: Vec<RigidBodyHandle>,
+    /// Bodies moving across the ground, which [`contacts::Mixer`] keeps
+    /// from catching on the side of the next floor.
+    sliding: FxHashSet<RigidBodyHandle>,
     eased: contacts::Eased,
     kicked: Vec<(RigidBodyHandle, rapier3d::math::Vector)>,
     /// Which part each collider belongs to.
@@ -361,6 +364,7 @@ impl Physics {
             quarantined: Vec::new(),
             flying: FxHashSet::default(),
             landed: Vec::new(),
+            sliding: FxHashSet::default(),
             eased: contacts::Eased::default(),
             kicked: Vec::new(),
             colliders: FxHashMap::default(),
