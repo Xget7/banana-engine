@@ -271,14 +271,14 @@ impl Gui {
                 let found = dom.descendants(ws);
                 (self.overheads).note(dom, found.iter().copied());
                 self.in_world
-                    .extend(found.into_iter().filter(|&id| world::is_world_gui(dom, id)));
+                    .extend(found.into_iter().filter(|&id| world::laid_apart(dom, id)));
             }
             let player_gui =
                 (dom.local_player()).and_then(|p| dom.find_first_child_of_class(p, "PlayerGui"));
             if let Some(pg) = player_gui {
                 let found = dom.descendants(pg).into_iter();
                 self.in_world
-                    .extend(found.filter(|&id| world::is_world_gui(dom, id)));
+                    .extend(found.filter(|&id| world::laid_apart(dom, id)));
             }
             let holders = (dom.find_service("Workspace").into_iter()).chain(
                 dom.find_service("Players")
@@ -308,7 +308,7 @@ impl Gui {
                 self.messages.extend(messages);
                 let found = subtree.iter().copied();
                 self.in_world
-                    .extend(found.filter(|&id| world::is_world_gui(dom, id)));
+                    .extend(found.filter(|&id| world::laid_apart(dom, id)));
             }
             if let Change::Property { id, .. } = change
                 && draw::is_image(dom, *id)

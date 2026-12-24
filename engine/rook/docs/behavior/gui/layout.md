@@ -25,6 +25,8 @@ GUI pass in `rook-render/src/renderer/gui.rs`.
   anything but CoreUISafeInsets. Files migrate it to `ScreenInsets`, and
   only that replicates. Rook lays GUI out in these coordinates and moves
   it below the top bar when drawing.
+- A client lays out a ScreenGui in Workspace too, though nothing draws it:
+  turning a frame in one tells of its `AbsoluteRotation` (measured, BE-101).
 - A server has no top bar: its `ScreenPointToRay` and `ViewportPointToRay`
   agree (conformance `physics/queries`).
 - **The mouse** in GUI coordinates: `Mouse.X`/`Y`, `Mouse.ViewSizeY` and

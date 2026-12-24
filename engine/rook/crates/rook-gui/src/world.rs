@@ -23,6 +23,17 @@ pub(crate) fn is_world_gui(dom: &Dom, id: InstanceId) -> bool {
     matches!(dom.class_name(id), "SurfaceGui" | "BillboardGui")
 }
 
+/// Whether a client lays `id` out wherever the screens don't reach: a
+/// world GUI, or a ScreenGui in Workspace, which draws nothing (measured:
+/// its frames still tell of a turn).
+pub(crate) fn laid_apart(dom: &Dom, id: InstanceId) -> bool {
+    is_world_gui(dom, id)
+        || dom.class_name(id) == "ScreenGui"
+            && dom
+                .find_service("Workspace")
+                .is_some_and(|ws| dom.is_ancestor_of(ws, id))
+}
+
 /// Whether `gui` is somewhere a client draws world GUI from: Workspace or
 /// the local player's PlayerGui, however deep (measured: one inside a
 /// ScreenGui there draws).
