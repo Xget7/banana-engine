@@ -207,7 +207,9 @@ Inference, each to be measured by the queued probe named (harness `out/relay-cov
 - A motor acceleration high enough to reach twice the speed, or 1000, in one 240 Hz step counts as unlimited.
   The hinge's default of 500000 does (`hinge`, `sliders`).
 - A winch only pulls, reels nothing without a positive speed, and holds nothing without a positive force (`rope_rod`).
-- Measured in Studio (`rope_rod`): a winch moves `Length` toward `WinchTarget` at `WinchSpeed`, and with a `WinchForce` of 0 the rope holds nothing.
+- Measured in Studio (`physics-movers`): each step of 1/240 s a winch moves `Length` by `(R/480)² / (1 + R/240)` of the way left to `WinchTarget`, `R` being `WinchResponsiveness`, and by no more than `WinchSpeed` allows.
+  `WinchForce` and a slack rope change nothing, and with a force of 0 the rope holds nothing.
+  Studio under adaptive stepping takes fewer of these steps for some assemblies, which Rook does not copy.
 - `LimitAngle1` is measured from `Attachment1`'s X axis to the direction back to `Attachment0`.
   `rope_rod` measures it.
 - Twist limits need `LimitsEnabled` as well (`ball_universal` sets both).

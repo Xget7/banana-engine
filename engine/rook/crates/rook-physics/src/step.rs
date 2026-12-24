@@ -561,6 +561,8 @@ impl Physics {
     }
 }
 
+const WINCH_ARRIVED: f32 = 1e-3;
+
 fn reel(dom: &mut Dom, id: InstanceId, dt: f32) -> bool {
     if dom.class_name(id) != "RopeConstraint" || dom.bool_property(id, "WinchEnabled") != Some(true)
     {
@@ -569,7 +571,15 @@ fn reel(dom: &mut Dom, id: InstanceId, dt: f32) -> bool {
     let number = |name| dom.float_property(id, name).unwrap_or(0.0);
     let (length, target) = (number("Length"), number("WinchTarget").max(0.0));
     let most = number("WinchSpeed").max(0.0) * dt;
-    let next = length + (target - length).clamp(-most, most);
+    let sharp = number("WinchResponsiveness").max(0.0) / STEP_HZ as f32;
+    let closes = 0.25 * sharp * sharp / (1.0 + sharp);
+    let left = (target - length) * (1.0 - closes).powf(dt * STEP_HZ as f32);
+    let next = if left.abs() < WINCH_ARRIVED {
+        target
+    } else {
+        target - left
+    };
+    let next = length + (next - length).clamp(-most, most);
     if next != length {
         rook_dom::ignore_stale(dom.set_property_by_name(id, "Length", Value::Float32(next)));
     }

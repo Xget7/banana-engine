@@ -674,3 +674,19 @@ fn limits_hold_between_two_free_parts() {
     let (v0, v1) = (velocity(&dom, one).x, velocity(&dom, two).x);
     assert!((v0 - 4.0).abs() < 0.1 && v1.abs() < 0.1, "{v0} {v1}");
 }
+
+#[test]
+fn a_winch_closes_on_its_target_by_its_responsiveness_up_to_its_speed() {
+    for (length, target, speed, sharp, seconds, at) in [
+        (20.0, 4.0, 2.0, 45.0, 1.0, 18.0),
+        (8.0, 7.0, 8.0, 45.0, 0.5, 7.41),
+        (10.0, 4.0, 2.0, 5.0, 1.0, 9.85),
+    ] {
+        let mut props = winch(length, target, speed, 1e6).to_vec();
+        props.push(num("WinchResponsiveness", sharp));
+        let mut rig = hung("RopeConstraint", 6.0, &props);
+        rig.run(seconds);
+        let now = rig.dom.float_property(rig.held, "Length").unwrap();
+        assert!((now - at).abs() < 0.05, "{sharp}: {now}");
+    }
+}

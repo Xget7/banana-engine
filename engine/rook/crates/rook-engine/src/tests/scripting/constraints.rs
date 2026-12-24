@@ -376,9 +376,9 @@ fn a_winch_writes_its_rope_length() {
         local loose, dropped = winch(20, 10, 4, 0, 10)
         local idle = winch(30, 10, 4, 1e6, 0)
         task.wait(0.3)
-        print(near(reels.Length, 1), near(pays.Length, 1))
+        print(near(reels.Length, 0.5), near(pays.Length, 0.5))
         task.wait(2)
-        print(reels.Length, pays.Length, loose.Length, idle.Length, dropped.Position.Y < at.Y - 100)
+        print(near(reels.Length, 0.5), near(pays.Length, 0.5), near(loose.Length, 0.5), idle.Length, dropped.Position.Y < at.Y - 100)
     "##;
-    assert_eq!(rigged(source, 3.0), ["7 9", "4 12 4 10 true"]);
+    assert_eq!(rigged(source, 3.0), ["7.5 8.5", "4 12 4 10 true"]);
 }
