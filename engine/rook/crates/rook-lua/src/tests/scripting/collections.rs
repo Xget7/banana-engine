@@ -892,3 +892,24 @@ fn a_member_is_counted_when_announced_and_a_destroyed_root_takes_the_collection(
         ],
     );
 }
+
+#[test]
+fn a_tag_call_without_an_instance_is_about_the_service_itself() {
+    expect(
+        r#"
+        local cs = game:GetService("CollectionService")
+        cs:AddTag("One")
+        cs:AddTag(newproxy())
+        print(cs:HasTag("One"), cs:HasTag(newproxy()), cs:HasTag(5))
+        local own = cs:GetTags()
+        table.sort(own)
+        print(table.concat(own, ","), #cs:GetTags(5), #cs:GetTags(nil))
+        print(cs:GetTagged("nil")[1] == cs, cs:HasTag(nil, "One"), cs:HasTag(cs, "One"))
+        cs:RemoveTag("One")
+        cs:RemoveTag(newproxy())
+        print(#cs:GetTags())
+        "#,
+        0,
+        &["true true false", "One,nil 2 0", "true false true", "0"],
+    );
+}

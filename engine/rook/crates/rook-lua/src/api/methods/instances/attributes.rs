@@ -159,9 +159,6 @@ pub(super) fn get_tags(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outco
     Outcome::ret(lua, lua.create_sequence_from(tags)?)
 }
 
-/// What a CollectionService tag method gives for a nil instance, which
-/// has no tags: AddTag and RemoveTag do nothing and HasTag is false, the
-/// tag still required but not checked; GetTags is empty (measured).
 #[derive(Clone, Copy)]
 pub(super) enum NullTags {
     Nothing,
@@ -169,20 +166,20 @@ pub(super) enum NullTags {
     Empty,
 }
 
-/// CollectionService's forms of the tag methods, which take the instance
-/// first (creator-docs CollectionService).
 pub(super) fn collection_tag(
     lua: &Lua,
+    service: InstanceId,
     a: &Args,
     method: fn(&Lua, InstanceId, &Args) -> ApiResult<Outcome>,
     null: NullTags,
 ) -> ApiResult<Outcome> {
+    let names_an_instance = a.len() > 0
+        && (matches!(a.get(0), LuaValue::Nil) || matches!(a.opt_instance(0), Ok(Some(_))));
+    if !names_an_instance {
+        return method(lua, service, a);
+    }
     let rest = a.shifted(1);
-    let proxy = crate::runtime::ctx::args::type_name(a.get(0)) == "userdata";
-    let Some(instance) = a.object(0)? else {
-        if proxy && matches!(null, NullTags::Nothing) {
-            return Outcome::ret(lua, ());
-        }
+    let Some(instance) = a.opt_instance(0)? else {
         return match null {
             NullTags::Empty => Outcome::ret(lua, lua.create_table()?),
             _ if rest.len() == 0 => Err(rest.missing(0)),
@@ -232,14 +229,16 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Instance", "HasTag") => has_tag,
         ("Instance", "GetTags") => get_tags,
         ("CollectionService", "AddTag") => {
-            |l, _, a| collection_tag(l, a, add_tag, NullTags::Nothing)
+            |l, t, a| collection_tag(l, t, a, add_tag, NullTags::Nothing)
         }
         ("CollectionService", "RemoveTag") => {
-            |l, _, a| collection_tag(l, a, remove_tag, NullTags::Nothing)
+            |l, t, a| collection_tag(l, t, a, remove_tag, NullTags::Nothing)
         }
-        ("CollectionService", "HasTag") => |l, _, a| collection_tag(l, a, has_tag, NullTags::False),
+        ("CollectionService", "HasTag") => {
+            |l, t, a| collection_tag(l, t, a, has_tag, NullTags::False)
+        }
         ("CollectionService", "GetTags") => {
-            |l, _, a| collection_tag(l, a, get_tags, NullTags::Empty)
+            |l, t, a| collection_tag(l, t, a, get_tags, NullTags::Empty)
         }
         ("CollectionService", "GetTagged") => get_tagged,
         ("CollectionService", "GetAllTags") => get_all_tags,

@@ -40,6 +40,10 @@ or a value that isn't an Instance is
 
 CollectionService's forms number their arguments from the instance, so
 `CollectionService:AddTag(nil)` is `Argument 2 missing or nil`.
+A call whose first argument is neither an instance nor `nil` is the
+`Instance` method on the service itself: `CollectionService:HasTag("a")`
+asks whether the service has the tag, and `CollectionService:GetTags()`
+lists the service's own tags (measured in Studio 0.751).
 
 ## How Rook does it
 
