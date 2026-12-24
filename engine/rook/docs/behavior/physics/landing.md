@@ -37,7 +37,7 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
 - On the first step after a body is made or moved by a script, parts more than 0.05 studs into another are moved apart to 0.05, shared by mass, and the speed that step added between them is taken away.
   A moved part was not measured; only unanchoring into an overlap was (Inference).
   Later steps leave contacts to Rapier, so a stack that sags under its load is not pushed apart.
-  Rapier then goes on easing the rest out, so they end about 0.045 to 0.05 deep, not 0.0508, and can keep up to 0.3 studs/s.
+  Rapier then goes on easing the rest out, so they end about 0.045 to 0.05 deep, not 0.0508, and can keep up to 0.4 studs/s.
 - Approximation: assemblies held by a joint or constraint, characters, terrain and shapes made of several pieces (meshes, unions) keep Rapier's slow push; none of them was measured.
   A ball whose center sits exactly on a face is left where it is, where Studio pushes it out.
 
