@@ -143,13 +143,21 @@ fn material(v: Voxel) -> Mat {
     if v.is_solid() { v.material } else { Mat::Air }
 }
 
+fn units(byte: u8) -> u8 {
+    byte.saturating_add(1)
+}
+
+fn byte(units: u8) -> u8 {
+    if units == u8::MAX { units } else { units - 1 }
+}
+
 fn solid(v: Voxel) -> u8 {
-    if v.is_solid() { v.occupancy } else { 0 }
+    if v.is_solid() { units(v.occupancy) } else { 0 }
 }
 
 fn liquid(v: Voxel) -> u8 {
     if v.material == Mat::Water {
-        v.occupancy
+        units(v.occupancy)
     } else if v.occupancy == u8::MAX {
         0
     } else {
@@ -157,8 +165,8 @@ fn liquid(v: Voxel) -> u8 {
     }
 }
 
-fn fraction(byte: u8) -> f32 {
-    f32::from(byte) / 255.0
+fn fraction(byte: u8) -> f64 {
+    f64::from(byte) / 255.0
 }
 
 fn snapshot(lua: &Lua, this: InstanceId, min: IVec3, size: IVec3) -> Vec<Voxel> {
@@ -261,13 +269,13 @@ fn compose(mat: Mat, solid: u8, water: u8) -> Voxel {
         _ => (solid, water),
     };
     if solid > 0 {
-        let mut v = Voxel::new(mat, solid);
+        let mut v = Voxel::new(mat, byte(solid));
         if solid != u8::MAX {
             v.water = water;
         }
         v
     } else if water > 0 {
-        Voxel::new(Mat::Water, water)
+        Voxel::new(Mat::Water, byte(water))
     } else {
         Voxel::AIR
     }

@@ -164,7 +164,7 @@ fn channel_changes_invalidate_collision_and_update_serialized_terrain() {
     );
     s.step();
     let mixed = smooth_grid(&s).voxel(center);
-    assert_eq!((mixed.fill(), mixed.water_fill()), (0.5, 0.25));
+    assert_eq!((mixed.fill(), mixed.water_fill()), (127.0 / 256.0, 0.25));
     assert!(
         run(
             &s,
@@ -297,4 +297,44 @@ fn casts_on_flat_terrain_report_the_middle_of_the_contact() {
     )
     .unwrap();
     assert_eq!(lines(&s), ["2 2", "2 2 1"]);
+}
+
+#[test]
+fn channel_occupancy_converts_as_studio_does() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    s.start();
+    s.run_extra_script(
+        r#"
+        local T = workspace.Terrain
+        local one = Region3.new(Vector3.zero, Vector3.new(4, 4, 4))
+        local rock = {{{Enum.Material.Rock}}}
+        local function seen()
+            local _, o = T:ReadVoxels(one, 4)
+            local c = T:ReadVoxelChannels(one, 4, {"SolidOccupancy", "LiquidOccupancy"})
+            print(math.round(o[1][1][1] * 256), math.round(c.SolidOccupancy[1][1][1] * 255), math.round(c.LiquidOccupancy[1][1][1] * 255))
+        end
+        for _, row in {{1, 0}, {127, 0}, {255, 0}, {127, 255}, {0, 63}} do
+            T:WriteVoxelChannels(one, 4, {
+                SolidMaterial = rock,
+                SolidOccupancy = {{{row[1] / 255}}},
+                LiquidOccupancy = {{{row[2] / 255}}},
+            })
+            seen()
+        end
+        T:WriteVoxels(one, 4, rock, {{{0.5}}})
+        seen()
+        "#,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&s),
+        [
+            "1 1 0",
+            "127 127 0",
+            "256 255 0",
+            "127 127 255",
+            "63 0 63",
+            "128 128 0",
+        ]
+    );
 }

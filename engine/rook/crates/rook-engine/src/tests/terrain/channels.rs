@@ -23,7 +23,7 @@ fn voxel_channels_merge_partial_writes_and_preserve_mixed_water() {
             assert(c.LiquidOccupancy[1][1][1] == 0 and math.abs(c.LiquidOccupancy[1][1][2] - 63/255) < 1e-6)
             assert(math.abs(c.LiquidOccupancy[2][1][1] - 191/255) < 1e-6)
             local m,o = t:ReadVoxels(r,4)
-            assert(m[2][1][1] == Enum.Material.Water and o[2][1][1] == 0.75)
+            assert(m[2][1][1] == Enum.Material.Water and o[2][1][1] == 191/256)
             c.SolidMaterial[1][1][1] = air
             local only = t:ReadVoxelChannels(r,4,{"SolidMaterialIndex"})
             assert(only.SolidMaterial == nil and only.SolidMaterialIndex[1][1][1] ~= 0)
