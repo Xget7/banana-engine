@@ -690,3 +690,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   60 anchored bowls of 192 triangles cost about 1.5 ms more a step natively, measured on a loaded machine; creating one falls from 650 ms to 13 ms.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
   The first 240 steps of Clearview run at a median of 45.0 fps in three runs against 48.2 before, inside the spread between runs, 44 to 52.
+- Studio batch 29, 2026-12-25: simulation `70c8cea167803cb6` installed, built from the engine tree of 8f27b9f3.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch29`.
+  A WorldModel answers its queries wherever it is, `Mouse.Idle` fires each frame, the mouse wheel fires once for each unit scrolled, and `HealthChanged` fires when `MaxHealth` changes.
+  Data stores, memory stores and messaging refuse with the texts of Studio, and a data store keeps one version an hour for each key.
+  The textures a `WrapTarget` makes are closer to those of Studio, and are made only when a script asks for them.
+  Over 357 saved Studio sets six count fewer different rows and none counts more, leaving out one audio set that varies between runs.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at 42.2 and 41.9 fps against 38.6 and 43.9 before.
