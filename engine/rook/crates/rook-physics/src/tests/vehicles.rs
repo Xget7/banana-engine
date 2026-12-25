@@ -6,7 +6,7 @@ use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Metadata, Subscriber};
 
-use super::aligners::{attachment, constrain, rotation};
+use super::aligners::{attachment, constrain, rotation, weightless};
 use super::humanoids::{frames, standing};
 use super::movers::{spin, velocity};
 use super::*;
@@ -373,6 +373,10 @@ fn a_light_knuckle_steers_the_heavy_wheel_it_carries() {
 }
 
 fn parked(dom: &mut Dom, count: usize) -> Vec<InstanceId> {
+    cars(dom, count, 2.5, 4.0)
+}
+
+fn cars(dom: &mut Dom, count: usize, beside: f32, ahead: f32) -> Vec<InstanceId> {
     part(
         dom,
         Vec3::new(0.0, -0.5, 0.0),
@@ -387,9 +391,9 @@ fn parked(dom: &mut Dom, count: usize) -> Vec<InstanceId> {
     for car in 0..count {
         let at = Vec3::new(car as f32 * 20.0 - 500.0, 2.0, 0.0);
         let seat = part_of(dom, "VehicleSeat", at, Vec3::new(4.0, 1.0, 10.0), false);
-        for (x, z) in [(-1.0, -4.0), (1.0, -4.0), (-1.0, 4.0), (1.0, 4.0)] {
+        for (x, z) in [(-1.0, -ahead), (1.0, -ahead), (-1.0, ahead), (1.0, ahead)] {
             let size = Vec3::new(1.0, 4.0, 4.0);
-            let wheel = part(dom, at + Vec3::new(2.5 * x, 0.0, z), size, false);
+            let wheel = part(dom, at + Vec3::new(beside * x, 0.0, z), size, false);
             let held = |cf: CFrame, x: f32| CFrame {
                 position: Vec3::new(x, 0.0, z),
                 ..cf
@@ -401,7 +405,7 @@ fn parked(dom: &mut Dom, count: usize) -> Vec<InstanceId> {
                 &[
                     ("Part0", Value::Ref(Some(seat.to_ref()))),
                     ("Part1", Value::Ref(Some(wheel.to_ref()))),
-                    ("C0", Value::CFrame(held(turned, 2.0 * x))),
+                    ("C0", Value::CFrame(held(turned, (beside - 0.5) * x))),
                     (
                         "C1",
                         Value::CFrame(CFrame {
@@ -490,4 +494,35 @@ fn a_destroyed_seat_reports_no_hinges() {
     dom.destroy(seat).unwrap();
     run(&mut physics, &mut dom, 0.1);
     assert_eq!(detected(&dom), Some(0.0));
+}
+
+#[test]
+fn a_steering_seat_with_any_turn_speed_holds_its_inner_wheels() {
+    for (turn_speed, held) in [(0.0, 0), (0.25, 2), (1.0, 2)] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        let wheels = cars(&mut dom, 1, 3.5, 6.0);
+        weightless(&mut dom);
+        let home = dom.parent(wheels[0]).unwrap();
+        for part in dom.children(home).to_vec() {
+            if dom.bool_property(part, "Anchored") == Some(true) {
+                set(&mut dom, part, "CanCollide", Value::Bool(false));
+            }
+        }
+        run(&mut physics, &mut dom, 1.0 / 60.0);
+        let seat = *physics.vehicles.keys().next().unwrap();
+        set(&mut dom, seat, "TurnSpeed", Value::Float32(turn_speed));
+        set(&mut dom, seat, "Throttle", Value::Int32(1));
+        set(&mut dom, seat, "Steer", Value::Int32(1));
+        run(&mut physics, &mut dom, 0.3);
+        let spin = |part| {
+            let body = physics.body_of(part).unwrap();
+            physics.world.bodies[body].angvel()
+        };
+        let still = wheels
+            .iter()
+            .filter(|&&wheel| (spin(wheel) - spin(seat)).length() < 1.0)
+            .count();
+        assert_eq!(still, held, "TurnSpeed {turn_speed}");
+    }
 }

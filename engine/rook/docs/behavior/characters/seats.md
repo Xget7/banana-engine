@@ -64,12 +64,16 @@ Measured in Studio 2026-12-23 (`studio-queue-20/seatdrive`, probes `seat_drives_
 
 The floor of `seat_drive_law` is inside each car's model, so its `air` cars are lifted with their floor and are on the ground.
 
+A car's wheels sit about 0.05 studs deep in the floor while it drives, so its speed is the wheels' spin times 0.025 less than their radius: 7.39 studs/s for `MaxSpeed` 8 at radius 2, where Rook, whose wheels sit 0.001 deep, reaches 7.50 (`seat_settled`, Approximation).
+
 Inferred, from those rows:
 
 - Each joint turns at (`MaxSpeed` - 0.5) over the wheel's radius, half the wheel's larger size across the axle, with at most 1000 × `Torque` of torque.
   Only radius 2 reached its speed, and a car with radius 3 wheels accelerates about 16% faster than Studio's.
 - A joint turns about the seat's right axis, and one across that axis, as a steering column is, is left alone.
 - With steer and throttle each side's share of the speed is throttle -/+ steer × `TurnSpeed` (right/left), and a side that would turn against the throttle holds still.
+  A `TurnSpeed` above 0 and under 1 counts as 1: at `Torque` 0.3 a steering car stalls the same at 0.25, 1 and 4, and at 0 drives straight on both sides (`physics-settled`, probe `seat_settled`, 2026-12-25).
+  At `TurnSpeed` 0 Studio's steering car also reached 7.99 studs/s for `MaxSpeed` 8, where Rook's reaches 7.5 (Approximation).
   Steer alone turns the sides opposite ways.
   Studio turns harder than this at every `TurnSpeed` measured (Approximation).
   Its turning rows do not settle the wheel targets, as the wheel spins change sign between samples and between sessions while the car turns steadily.

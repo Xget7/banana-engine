@@ -52,7 +52,12 @@ impl Controls {
     }
 
     fn share(&self, side: f32) -> f32 {
-        let share = self.throttle - side * self.steer * self.turn_speed;
+        let turn = if self.turn_speed > 0.0 {
+            self.turn_speed.max(1.0)
+        } else {
+            0.0
+        };
+        let share = self.throttle - side * self.steer * turn;
         if share * self.throttle < 0.0 {
             0.0
         } else {
