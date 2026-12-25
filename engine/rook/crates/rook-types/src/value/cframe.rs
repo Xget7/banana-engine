@@ -421,6 +421,10 @@ fn fused_turn(rotation: Mat3, v: Vec3) -> Vec3 {
     )
 }
 
+fn fused_place(frame: CFrame, v: Vec3) -> Vec3 {
+    frame.position + fused_turn(frame.rotation, v)
+}
+
 fn fused_product(a: Mat3, b: Mat3) -> Mat3 {
     Mat3::from_cols(
         fused_turn(a, b.x_axis),
@@ -434,7 +438,7 @@ impl Mul for CFrame {
 
     fn mul(self, rhs: CFrame) -> CFrame {
         CFrame {
-            position: self.position + fused_turn(self.rotation, rhs.position),
+            position: fused_place(self, rhs.position),
             rotation: fused_product(self.rotation, rhs.rotation),
         }
     }
