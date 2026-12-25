@@ -124,6 +124,8 @@ Between two poses of a joint, the earlier pose's `EasingStyle` and `EasingDirect
 Before the first pose and after the last the joint holds them.
 
 A keyframe keeps its rotation as the three smallest parts of a unit quaternion, 15 bits each, so a joint's `Transform` reads the unpacked turn rather than the pose's own digits.
+The parts are packed in single precision, each a whole number of 1/(16383·√2) cut toward zero (measured, sets `platform-seven-animator`).
+A keyframe keeps its position as whole numbers of 1/32767 of its largest component, rounded down, so (1, 2, 3) reads (0.999969, 1.999939, 3) (measured, sets `platform-seven-animator` and `platform-seven-animator2`).
 Between two keyframes the quaternions are interpolated linearly and normalized when their dot product is above 0.9995, and spherically otherwise.
 The packing reproduces every measured digit; the threshold is Inference from two poses that a linear interpolation missed (harness `out/relay-coverage/uncaptured-20261222-engine-rows`, probe `animator_transform`, and `out/relay-coverage/uncaptured-20261222-cross-area`).
 

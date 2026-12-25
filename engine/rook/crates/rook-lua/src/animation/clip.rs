@@ -26,7 +26,7 @@ impl Turned {
 
     pub(crate) fn packed(cframe: CFrame) -> Self {
         Self {
-            position: cframe.position,
+            position: packed_position(cframe.position),
             rotation: packed(cframe.unit_quaternion()),
         }
     }
@@ -46,6 +46,15 @@ impl Turned {
 
 const NEARLY_SAME_TURN: f32 = 0.9995;
 const PACKED_STEPS: f32 = 16383.0;
+const PACKED_REACH: f32 = 32767.0;
+
+fn packed_position(position: Vec3) -> Vec3 {
+    let reach = position.abs().max_element();
+    if reach == 0.0 || !reach.is_finite() {
+        return position;
+    }
+    (position / reach * PACKED_REACH).floor() * reach / PACKED_REACH
+}
 
 fn packed(turn: Quat) -> Quat {
     let given = turn.to_array();
@@ -60,12 +69,13 @@ fn packed(turn: Quat) -> Quat {
         return Quat::IDENTITY;
     }
     let sign = if given[largest] < 0.0 { -1.0 } else { 1.0 };
+    let steps_of_one = PACKED_STEPS * std::f32::consts::SQRT_2;
     let mut kept = [0.0f32; 4];
     let mut squares = 0.0f32;
     for i in (0..4).filter(|&i| i != largest) {
-        let steps = f64::from(given[i] * sign) * std::f64::consts::SQRT_2 * f64::from(PACKED_STEPS);
-        kept[i] = steps.trunc() as f32 * std::f32::consts::FRAC_1_SQRT_2 / PACKED_STEPS;
-        squares += kept[i] * kept[i];
+        kept[i] = (given[i] * sign * steps_of_one).trunc() / steps_of_one;
+        let value = f64::from(kept[i]);
+        squares = (value * value + f64::from(squares)) as f32;
     }
     kept[largest] = (1.0 - squares).max(0.0).sqrt();
     Quat::from_array(kept)
@@ -232,5 +242,71 @@ impl Curve {
         }
         let alpha = ease(a.style, a.direction, (time - a.time) / span);
         a.pose.toward(b.pose, alpha as f32)
+    }
+}
+
+#[cfg(test)]
+mod packed_keys {
+    use super::*;
+    use glam::Mat3;
+
+    #[test]
+    fn a_keyframe_pose_reads_back_as_studio_packs_it() {
+        for (given, stored) in [
+            (
+                [
+                    1.0,
+                    2.0,
+                    3.0,
+                    -0.410_083_6,
+                    -0.193_857_82,
+                    0.891_207_4,
+                    0.479_740_44,
+                    0.7852,
+                    0.391_548_42,
+                    -0.775_680_8,
+                    0.588_115_8,
+                    -0.228_996_19,
+                ],
+                [
+                    0.999_969_5,
+                    1.999_939,
+                    3.0,
+                    -0.410_089_14,
+                    -0.193_812_2,
+                    0.891_215,
+                    0.479_696_7,
+                    0.785_251_44,
+                    0.391_498_83,
+                    -0.775_705_16,
+                    0.588_062_1,
+                    -0.229_052_07,
+                ],
+            ),
+            (
+                [-1.0, -2.0, 3.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+                [
+                    -1.000_061,
+                    -2.000_030_5,
+                    3.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                ],
+            ),
+        ] {
+            let key = Turned::packed(CFrame::from_components(given));
+            let read = CFrame {
+                position: key.position,
+                rotation: Mat3::from_quat(unit_turn(key.rotation)),
+            };
+            assert_eq!(read.components(), stored);
+        }
     }
 }
