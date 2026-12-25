@@ -219,11 +219,13 @@ fn web_and_localization_members_check_their_argument_first() {
         print(select(2, pcall(http.GetAsync, http, newproxy())))
         local words = Instance.new("LocalizationTable")
         print(select(2, pcall(words.SetEntries, words)))
+        print(Instance.new("BubbleChatMessageProperties").FontFace.Weight.Name)
     "#;
     let lines = [
         "Argument 1 missing or nil",
         "Invalid URL type, URL should be a string or secret.",
         "Argument 1 missing or nil",
+        "Medium",
     ];
     expect(source, 0, &lines);
     expect_client(source, 0, &lines);

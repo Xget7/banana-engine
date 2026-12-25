@@ -1,6 +1,8 @@
 use std::sync::LazyLock;
 
-use rbx_types::{BrickColor, Color3, Content, Enum, Variant, VariantType, Vector3};
+use rbx_types::{
+    BrickColor, Color3, Content, Enum, Font, FontStyle, FontWeight, Variant, VariantType, Vector3,
+};
 
 use crate::database::ClassFlags;
 
@@ -365,6 +367,15 @@ static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 22]> = LazyLock::new(
             Variant::Color3(Color3::new(1.0, 1.0, 1.0)),
         ),
         ("AudioDeviceInput", "Active", Variant::Bool(false)),
+        (
+            "BubbleChatMessageProperties",
+            "FontFace",
+            Variant::Font(Font::new(
+                "rbxasset://fonts/families/GothamSSm.json",
+                FontWeight::Medium,
+                FontStyle::Normal,
+            )),
+        ),
     ]
 });
 
