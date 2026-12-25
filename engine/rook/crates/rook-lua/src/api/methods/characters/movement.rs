@@ -743,7 +743,7 @@ fn active_event(state: State) -> Option<&'static str> {
         State::Freefall | State::Landed => FALLING,
         State::FallingDown => "FallingDown",
         State::GettingUp => "GettingUp",
-        State::Ragdoll => "Ragdoll",
+        State::Ragdoll | State::Physics => "Ragdoll",
         State::PlatformStanding => "PlatformStanding",
         State::Seated => "Seated",
         _ => return None,

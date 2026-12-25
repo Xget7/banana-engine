@@ -264,6 +264,19 @@ fn humanoid_events_come_in_studios_order() {
 }
 
 #[test]
+fn the_physics_state_tells_of_it_through_ragdoll() {
+    let local = r#"local seen = {}
+        h.Ragdoll:Connect(function(on) table.insert(seen, tostring(on)) end)
+        h:ChangeState(Enum.HumanoidStateType.Physics)
+        task.wait(0.2)
+        h:ChangeState(Enum.HumanoidStateType.GettingUp)
+        task.wait(0.2)
+        print("ragdoll " .. table.concat(seen, " "))"#;
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 1.5);
+    assert!(out.iter().any(|l| l == "ragdoll true false"), "{out:?}");
+}
+
+#[test]
 fn a_state_change_reaches_scripts_at_the_end_of_the_frame_that_asked() {
     let local = r#"local frame, seen, at, last, early = 0, nil, nil, nil, {}
         RunService.PreSimulation:Connect(function() frame += 1 end)

@@ -297,7 +297,8 @@ R6 steps were measured on a body from
   `FallingDown`, `GettingUp`, `Ragdoll`, `PlatformStanding` and `Seated`
   fire true on entering their state and false on leaving it;
   `FreeFalling` also covers Landed, and fires false and then true on going
-  from Freefall to Landed.
+  from Freefall to Landed. Physics fires `Ragdoll` as Ragdoll does
+  (measured 2026-12-25, probe set `be402-small`).
   All of them fire ahead of `StateChanged`, after the `Running(0)` of
   leaving `Running` (measured, sets `fall/states` and `fall/order`);
   `Running`,
