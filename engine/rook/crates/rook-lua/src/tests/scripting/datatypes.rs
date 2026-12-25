@@ -853,3 +853,18 @@ fn a_quaternion_given_to_cframe_new_is_made_unit_as_studio_does() {
         ],
     );
 }
+
+#[test]
+fn cframe_lerp_moves_from_the_start_towards_the_goal() {
+    rows(
+        r#"
+        local goal = CFrame.fromOrientation(y, z, x) + v
+        print(t((turn + u):Lerp(goal, 0.3).Position))
+        print(t(CFrame.new(1, 2, 3):Lerp(CFrame.new(4, 5, 7), math.huge).Position))
+        "#,
+        &[
+            "-3.52575207 -3.85850024 1.60307479",
+            "inf inf inf",
+        ],
+    );
+}

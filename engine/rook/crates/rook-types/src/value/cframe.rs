@@ -305,7 +305,7 @@ impl CFrame {
         let a = Quat::from_mat3(&self.rotation).normalize();
         let b = Quat::from_mat3(&goal.rotation).normalize();
         CFrame {
-            position: self.position.lerp(goal.position, alpha),
+            position: self.position + (goal.position - self.position) * alpha,
             rotation: Mat3::from_quat(a.slerp(b, alpha).normalize()),
         }
     }
