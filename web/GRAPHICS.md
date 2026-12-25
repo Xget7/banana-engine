@@ -674,3 +674,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `precise-probe` BE-024 goes from 98 to 104 of 276 on how composite shapes made overlapping part, and `behavior-runtime` BE-409 from 4 to 5 because `ServiceAdded` also fires for BadgeService on a client.
   At 60 studs a second a box sliding over such a face hops 0.3 to 0.7 studs in Studio and none in Rook.
   `check.mjs --tier correct` passes 23 of 23; the first 240 steps of Clearview run at a median of 34.9 fps in three runs against 35.2 before, inside the spread between runs, and Glasswake and the porch run at 60 fps.
+- Studio batch 27, 2026-12-25: simulation `d9d55bc50eea4f0e` installed, built from the engine tree of dee12f9e before one type got its name.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch27`.
+  Deaths and broken necks, player states, wrapped clothes, terrain paths and floating parts come closer to Studio.
+  Over 345 saved Studio sets one ticket counts one more different row: the `path` probe of `buoyancy` goes from 108 to 109 of 118.
+  In a played game the server goes on while an avatar and what it wears download; one step waited about 500 ms for them before.
+  An animation is read into its clip on a decode worker, where the main thread spent 35 to 74 ms on each of three of them, and a model a script loads is put back 2 ms a frame.
+  The first 240 steps of Clearview run at a median of 41.2 fps in three runs against 33.8 in two before, with a 95th percentile frame of 47 ms against 82.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
