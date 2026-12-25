@@ -51,11 +51,18 @@ loaded sound leaves the DataModel (`IsLoaded` turns false, `Playing`
 stays, time stops) and comes back, and for the new file when `SoundId`
 changes. A sound keeps its `TimePosition` across a change of `SoundId`
 and goes on from there once the new file loads. A failed file never fires
-it. A file a Sound or AudioPlayer has already loaded shows in the write of
+it. A file that a Sound or AudioPlayer in the DataModel holds loaded shows in the write of
 `SoundId` itself: `IsLoaded` is true with its `TimeLength`, and `Loaded`
 fires there; a new file or `""` reads false and 0, and a Sound outside the
 DataModel stays false (measured 0.751, set `media-animation`, probe
-`sound_cache`). Whether `Loaded` or `Played` comes first for a `Play` right after
+`sound_cache`). Once no sound in the DataModel holds a file, a later write
+reads false until the file loads again, which Rook does from the decoded
+audio it keeps, at the next update. Rook does this on a client only: the
+probe ran on one, and a play test's server shares its client's loaded
+files, so Studio can't show what a server drops (Inference: a server
+keeps them). A write in the same frame as the one
+that let it go still reads true (measured 0.751, probe `sound_release`,
+2026-12-25). Whether `Loaded` or `Played` comes first for a `Play` right after
 parenting depends on Studio's cache (it went both ways), so the case
 doesn't check the order.
 

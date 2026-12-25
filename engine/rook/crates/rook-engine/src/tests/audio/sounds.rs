@@ -459,6 +459,38 @@ fn a_new_sound_file_shows_in_the_write() {
 }
 
 #[test]
+fn a_client_drops_a_sound_file_no_sound_holds() {
+    let options = tone_options("sound-release");
+    let mut server = DataModel::new(&options).unwrap();
+    let write = "local tone = 'rbxasset://sounds/tone.wav' \
+         local function new() local s = Instance.new('Sound') s.Parent = workspace return s end \
+         local a = new() a.SoundId = tone task.wait(0.5) \
+         local b = new() b.SoundId = tone print('held', b.IsLoaded) b:Destroy() \
+         a.SoundId = '' a.SoundId = tone print('same frame', a.IsLoaded) \
+         a.SoundId = '' task.wait(0.2) a.SoundId = tone print('let go', a.IsLoaded) \
+         task.wait(0.2) print('later', a.IsLoaded)";
+    add_script(&server, "ServerScriptService", "Write", write);
+    add_local_script(&server, "Write", write);
+    server.start();
+    let mut session = Session::new(server, options);
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(2.0);
+    for (side, dm, let_go) in [
+        ("server", session.server(), "let go true"),
+        ("client", session.client(index).unwrap(), "let go false"),
+    ] {
+        let mut log = lines(dm);
+        log.retain(|l| {
+            ["held", "same", "let", "later"]
+                .iter()
+                .any(|k| l.starts_with(k))
+        });
+        let want = ["held true", "same frame true", let_go, "later true"];
+        assert_eq!(log, want, "{side}");
+    }
+}
+
+#[test]
 fn only_a_client_has_a_built_in_sound_in_the_write() {
     let options = tone_options("sound-built-in");
     let mut server = DataModel::new(&options).unwrap();

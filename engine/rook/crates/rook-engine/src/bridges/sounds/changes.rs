@@ -2,6 +2,7 @@
 //! changes applied, local sounds played and their events fired.
 
 use super::*;
+use rustc_hash::FxHashSet;
 
 impl DataModel {
     /// Note sounds that entered or left the DataModel or got a new
@@ -102,6 +103,8 @@ impl DataModel {
         let mut waveforms: Vec<(InstanceId, Option<Arc<Audio>>)> = Vec::new();
         dirty.sort();
         sounds.entered.clear();
+        let mut dropped = Vec::new();
+        let mut held = Vec::new();
         for id in dirty {
             if !dom.is_ancestor_of(root, id) {
                 if let Some(audio) = sounds.audio(id).cloned()
@@ -112,7 +115,8 @@ impl DataModel {
                         .push(playback::OneShot::new(dom, id, audio, None));
                 }
                 sounds.active.remove(&id);
-                if sounds.tracked.remove(&id).is_some() {
+                if let Some(was) = sounds.tracked.remove(&id) {
+                    dropped.extend(was);
                     let ready = if is_player(dom, id) {
                         "IsReady"
                     } else {
@@ -163,7 +167,10 @@ impl DataModel {
                     .clone(),
             };
             let fire = announced.is_none() || announced != r;
-            sounds.tracked.insert(id, r);
+            if let (Some(r), Load::Loaded(audio)) = (&r, &load) {
+                held.push((r.clone(), audio.clone()));
+            }
+            dropped.extend(sounds.tracked.insert(id, r).flatten());
             sounds.hearing.get_mut().touch(id);
             sounds.active.insert(id);
             apply(dom, id, &load, fire, events);
@@ -176,6 +183,13 @@ impl DataModel {
             }
         }
         shown.retain(|&id, _| dom.get(id).is_some() && dom.is_ancestor_of(root, id));
+        w.audio.files.extend(held);
+        if client && !dropped.is_empty() {
+            let used: FxHashSet<&ContentRef> = sounds.tracked.values().flatten().collect();
+            for r in dropped.iter().filter(|r| !used.contains(r)) {
+                w.audio.files.remove(r);
+            }
+        }
         w.audio.shown.extend(shown);
         for (id, audio) in waveforms {
             match audio {
