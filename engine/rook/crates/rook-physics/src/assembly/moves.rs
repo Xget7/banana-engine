@@ -77,6 +77,15 @@ impl crate::Physics {
         if !body.is_dynamic() || home.remote {
             return;
         }
+        let given = match impulse {
+            Impulse::Linear(v)
+            | Impulse::Angular(v)
+            | Impulse::Speed(v)
+            | Impulse::AtPosition(v, _) => v,
+        };
+        if !given.is_finite() {
+            return;
+        }
         let mut added = Kick::default();
         match impulse {
             Impulse::Linear(v) => added.linear = v,
@@ -87,9 +96,6 @@ impl crate::Physics {
                 added.angular = (at - body.center_of_mass()).cross(v);
             }
             Impulse::Speed(v) => added.speed = v,
-        }
-        if !added.linear.is_finite() || !added.angular.is_finite() || !added.speed.is_finite() {
-            return;
         }
         let kick = self.kicks.entry(home.asm.root()).or_default();
         kick.linear += added.linear;

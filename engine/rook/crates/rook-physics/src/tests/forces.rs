@@ -8,6 +8,7 @@ use rook_types::{CFrame, Value};
 
 use super::movers::{cube, hold, spin, velocity};
 use super::{block, child, part, position, run, set, v3};
+use crate::assembly::Impulse;
 use crate::{Command, Physics};
 
 #[test]
@@ -465,5 +466,35 @@ fn a_part_past_400_stops_at_a_thin_wall() {
         run(&mut physics, &mut dom, 0.5);
         let x = position(&dom, p).x;
         assert!(x < 0.0, "{speed} {x}");
+    }
+}
+
+#[test]
+fn a_bad_force_or_impulse_point_removes_the_part_as_in_studio() {
+    let push = Vec3::Y * 10.0;
+    for bad in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+        let mut dom = Dom::new();
+        let forced = cube(&mut dom, 0.0);
+        let a = child(&mut dom, "Attachment", forced, &[]);
+        child(
+            &mut dom,
+            "VectorForce",
+            forced,
+            &[
+                ("Attachment0", Value::Ref(Some(a.to_ref()))),
+                ("Force", v3(0.0, bad, 0.0)),
+            ],
+        );
+        let poked = cube(&mut dom, 20.0);
+        let struck = cube(&mut dom, 40.0);
+        let mut physics = Physics::new();
+        physics.sync(&mut dom);
+        let at = Vec3::new(bad, 0.0, 0.0);
+        physics.apply_impulse(&mut dom, poked, Impulse::AtPosition(push, at));
+        physics.apply_impulse(&mut dom, struck, Impulse::Linear(Vec3::Y * bad));
+        physics.apply_impulse(&mut dom, struck, Impulse::Angular(Vec3::Y * bad));
+        let lost = run(&mut physics, &mut dom, 0.1);
+        assert!(lost.contains(&forced) && lost.contains(&poked), "{bad}");
+        assert!(!lost.contains(&struck), "{bad}");
     }
 }

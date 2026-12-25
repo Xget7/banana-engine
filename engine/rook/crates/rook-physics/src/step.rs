@@ -200,7 +200,10 @@ impl Physics {
     fn notice_quarantine(&mut self) {
         let quarantine = self.world.quarantine();
         for body in quarantine.bodies() {
-            let root = self.bodies.get(body).map(|b| b.asm.root());
+            let lost = self.bodies.get(body);
+            let root = lost.map(|b| b.asm.root());
+            self.lost
+                .extend(lost.iter().flat_map(|b| &b.asm.members).map(|m| m.part));
             self.quarantined.push((Quarantined::Body, root));
         }
         for collider in quarantine.colliders() {
@@ -217,7 +220,7 @@ impl Physics {
             match what {
                 Quarantined::Body => tracing::error!(
                     target: "physics",
-                    "{name}: its assembly got a NaN or infinite position or velocity, so physics stopped simulating it"
+                    "{name}: its assembly got a NaN or infinite position or velocity, so it was removed from the world"
                 ),
                 Quarantined::Collider => tracing::error!(
                     target: "physics",
@@ -473,8 +476,8 @@ impl Physics {
 
     /// Turn motors toward their DesiredAngle, then write moving parts'
     /// CFrame and velocities into the DOM. Returns the parts that fell
-    /// below Workspace.FallenPartsDestroyHeight (the caller destroys them,
-    /// as Roblox does).
+    /// below Workspace.FallenPartsDestroyHeight or whose motion turned NaN or
+    /// infinite (the caller destroys them, as Roblox does).
     ///
     /// The writes don't fire Changed: Roblox doesn't fire property signals
     /// for physics-driven CFrame and velocity changes (Inference from the
@@ -487,7 +490,7 @@ impl Physics {
         };
         self.step_motors(dom, &props);
         self.write_constraint_readings(dom, &props);
-        let mut fallen = Vec::new();
+        let mut fallen = std::mem::take(&mut self.lost);
         let active = self.world.islands.active_bodies();
         let far = self.playback.moved().iter().copied();
         for handle in active.filter(|h| !self.playback.far(*h)).chain(far) {

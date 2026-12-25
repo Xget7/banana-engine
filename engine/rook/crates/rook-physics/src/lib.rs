@@ -226,6 +226,7 @@ pub struct Physics {
     steady: FxHashMap<RigidBodyHandle, (glam::Vec3, glam::Vec3)>,
     kicks: FxHashMap<InstanceId, assembly::moves::Kick>,
     quarantined: Vec<(step::Quarantined, Option<InstanceId>)>,
+    lost: Vec<InstanceId>,
     /// Bodies gravity alone moved over the last step, about to land if
     /// they land at all: only these pay for [`contacts::Mixer`].
     flying: FxHashSet<RigidBodyHandle>,
@@ -368,6 +369,7 @@ impl Physics {
             steady: FxHashMap::default(),
             kicks: FxHashMap::default(),
             quarantined: Vec::new(),
+            lost: Vec::new(),
             flying: FxHashSet::default(),
             landed: Vec::new(),
             sliding: FxHashSet::default(),

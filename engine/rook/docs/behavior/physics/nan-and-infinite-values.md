@@ -19,8 +19,18 @@ lets either reach a part.
 - **Size.** A Size with a NaN or infinite number in it is ignored; the
   part keeps its size. A negative axis reads back 0.001 (not yet Rook's).
 - **Velocity.** `AssemblyLinearVelocity`, `AssemblyAngularVelocity`,
-  `Velocity` and `RotVelocity` with a NaN or infinite number in them
-  write zero, the whole vector (`rook_physics::assembly::set_velocity`).
+  `Velocity` and `RotVelocity` with a NaN or infinite number in them are
+  ignored from Lua; the part keeps its velocity (measured 0.751 for
+  `AssemblyLinearVelocity` on a falling part, set `infinite-forces`).
+- **Forces and impulses** (measured 0.751, set `infinite-forces`). A
+  `VectorForce.Force` with a NaN or infinite number reads back as
+  written, and the part it pushes is removed from the world.
+  `ApplyImpulse` and `ApplyAngularImpulse` with one are ignored.
+  `ApplyImpulseAtPosition` with a good impulse at a bad position removes
+  the part. An anchored part's `AssemblyMass` is infinite, so a force
+  built from it removes the part once it is unanchored. Rook removes any
+  assembly whose motion turns NaN or infinite
+  (`rook_physics::Physics::write_back`).
 - A half turn of `Orientation` yaw or roll that comes from a zero matrix element
   reads 180, never -180 (measured 0.751 with `Orientation` set to `1e12, 0, 0`,
   set `physics`).
