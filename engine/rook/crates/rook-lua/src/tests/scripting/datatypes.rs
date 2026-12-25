@@ -283,3 +283,39 @@ fn datatypes_answer_to_their_short_member_names() {
         &["4 5 6 3 true", "3 -4 3 -4 5", "Bright blue 23", "1, 2, 3 0, 0.6, 0.8"],
     );
 }
+
+#[test]
+fn brick_colors_come_from_the_palette_and_the_capitalized_names() {
+    expect(
+        r#"
+        for _, index in { 0, 70, 127, 1.5, "3", true, 0 / 0 } do
+            print(BrickColor.palette(index).Number)
+        end
+        for _, index in { -1, -0.5, 127.5, "a" } do
+            print(select(2, pcall(BrickColor.palette, index)))
+        end
+        print(select(2, pcall(BrickColor.palette)))
+        print(BrickColor.New("Bright red"), BrickColor.New(21), BrickColor.New == BrickColor.new)
+        print(typeof(BrickColor.Random()), BrickColor.Random == BrickColor.random)
+        print(select(2, pcall(function() return BrickColor.New({}) end)))
+        "#,
+        0,
+        &[
+            "141",
+            "333",
+            "1003",
+            "107",
+            "26",
+            "301",
+            "141",
+            "palette index out of bounds (-1)",
+            "palette index out of bounds (-1)",
+            "palette index out of bounds (128)",
+            "Unable to cast string to int",
+            "Argument 1 missing or nil",
+            "Bright red Bright red false",
+            "BrickColor false",
+            "Workspace.Script:11: invalid argument #1 to 'New' (Color3 expected, got table)",
+        ],
+    );
+}

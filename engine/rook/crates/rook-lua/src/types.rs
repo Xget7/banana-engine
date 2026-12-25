@@ -47,11 +47,20 @@ pub(crate) fn err(msg: impl Into<String>) -> mlua::Error {
     mlua::Error::RuntimeError(msg.into())
 }
 
+pub(crate) fn located(lua: &Lua, message: impl std::fmt::Display) -> String {
+    match script_line(lua) {
+        Some((script, line)) => format!("{script}:{line}: {message}"),
+        None => message.to_string(),
+    }
+}
+
 pub(crate) fn wrong_first(lua: &Lua, expected: &str, got: &LuaValue) -> mlua::Error {
-    let place = script_line(lua).map_or_else(String::new, |(s, line)| format!("{s}:{line}: "));
-    err(format!(
-        "{place}invalid argument #1 to 'new' ({expected} expected, got {})",
-        type_name(got)
+    err(located(
+        lua,
+        format!(
+            "invalid argument #1 to 'new' ({expected} expected, got {})",
+            type_name(got)
+        ),
     ))
 }
 

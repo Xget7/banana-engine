@@ -1,4 +1,4 @@
-use crate::types::{err, wrong_first};
+use crate::types::{err, located};
 use std::sync::LazyLock;
 
 use mlua::{
@@ -8,7 +8,7 @@ use mlua::{
 use rbx_types::BrickColor;
 use rook_types::Color3;
 
-use crate::runtime::ctx::args::{Num, borrow_clone, cast_error, number_of};
+use crate::runtime::ctx::args::{Num, borrow_clone, cast_error, number_of, type_name};
 use crate::types::fmt_g;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -88,7 +88,7 @@ fn by_number(n: u16) -> BrickColor {
         .unwrap_or_else(|| BrickColor::from_number(DEFAULT_BRICK_COLOR).expect("194 exists"))
 }
 
-fn brick_new(lua: &Lua, args: MultiValue) -> mlua::Result<LBrickColor> {
+fn brick_new(lua: &Lua, args: MultiValue, name: &str) -> mlua::Result<LBrickColor> {
     let args = args.into_vec();
     let bc = match args.as_slice() {
         [LuaValue::UserData(u)] if let Some(c) = borrow_clone::<LColor3>(u) => {
@@ -99,7 +99,13 @@ fn brick_new(lua: &Lua, args: MultiValue) -> mlua::Result<LBrickColor> {
             (None, LuaValue::String(name)) => BrickColor::from_name(&name.to_string_lossy())
                 .unwrap_or_else(|| by_number(DEFAULT_BRICK_COLOR)),
             _ => {
-                return Err(wrong_first(lua, "Color3", one));
+                return Err(err(located(
+                    lua,
+                    format!(
+                        "invalid argument #1 to '{name}' (Color3 expected, got {})",
+                        type_name(one)
+                    ),
+                )));
             }
         },
         parts => {
@@ -132,6 +138,37 @@ impl UserData for LBrickColor {
         });
         m.add_meta_method(MetaMethod::ToString, |_, t, ()| Ok(t.0.to_string()));
     }
+}
+
+fn random_brick(lua: &Lua, _: MultiValue) -> mlua::Result<LBrickColor> {
+    let math: mlua::Table = lua.globals().get("math")?;
+    let random: mlua::Function = math.get("random")?;
+    let i: usize = random.call(ALL_BRICK_COLORS.len())?;
+    Ok(LBrickColor(ALL_BRICK_COLORS[i.saturating_sub(1)]))
+}
+
+const PALETTE: [u16; 128] = [
+    141, 301, 107, 26, 1012, 303, 1011, 304, 28, 1018, 302, 305, 306, 307, 308, 1021, 309, 310,
+    1019, 135, 102, 23, 1010, 312, 313, 37, 1022, 1020, 1027, 311, 315, 1023, 1031, 316, 151,
+    317, 318, 319, 1024, 314, 1013, 1006, 321, 322, 104, 1008, 119, 323, 324, 325, 320, 11, 1026,
+    1016, 1032, 1015, 327, 1005, 1009, 29, 328, 1028, 208, 45, 329, 330, 331, 1004, 21, 332,
+    333, 24, 334, 226, 1029, 335, 336, 342, 343, 338, 1007, 339, 133, 106, 340, 341, 1001, 1, 9,
+    1025, 337, 344, 345, 1014, 105, 346, 347, 348, 349, 1030, 125, 101, 350, 192, 351, 352, 353,
+    354, 1002, 5, 18, 217, 355, 356, 153, 357, 358, 359, 360, 38, 361, 362, 199, 194, 363, 364,
+    365, 1003,
+];
+
+fn from_palette(_: &Lua, index: LuaValue) -> mlua::Result<LBrickColor> {
+    let number = match &index {
+        LuaValue::Nil => return Err(err("Argument 1 missing or nil")),
+        LuaValue::Boolean(b) => f64::from(*b),
+        v => number_of(v).ok_or_else(|| err(cast_error(v, "int").0))?,
+    };
+    let at = number.round() as i32;
+    let Some(&brick) = usize::try_from(at).ok().and_then(|i| PALETTE.get(i)) else {
+        return Err(err(format!("palette index out of bounds ({at})")));
+    };
+    Ok(LBrickColor(by_number(brick)))
 }
 
 pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
@@ -182,7 +219,13 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     lua.globals().set("Color3", c3)?;
 
     let bc = lua.create_table()?;
-    bc.set("new", lua.create_function(brick_new)?)?;
+    for name in ["new", "New"] {
+        bc.set(
+            name,
+            lua.create_function(move |lua, args| brick_new(lua, args, name))?,
+        )?;
+    }
+    bc.set("palette", lua.create_function(from_palette)?)?;
     for (name, number) in [
         ("White", 1),
         ("Gray", 194),
@@ -198,15 +241,9 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
             lua.create_function(move |_, ()| Ok(LBrickColor(by_number(number))))?,
         )?;
     }
-    bc.set(
-        "random",
-        lua.create_function(|lua, ()| {
-            let math: mlua::Table = lua.globals().get("math")?;
-            let random: mlua::Function = math.get("random")?;
-            let i: usize = random.call(ALL_BRICK_COLORS.len())?;
-            Ok(LBrickColor(ALL_BRICK_COLORS[i.saturating_sub(1)]))
-        })?,
-    )?;
+    for name in ["random", "Random"] {
+        bc.set(name, lua.create_function(random_brick)?)?;
+    }
     lua.globals().set("BrickColor", bc)?;
     Ok(())
 }
