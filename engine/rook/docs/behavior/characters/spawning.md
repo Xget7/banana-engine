@@ -129,3 +129,11 @@ With breaking disabled all 15 survived.
 Rook uses classic motors for its generated rigs.
 Their release does not
 reproduce modern constraint timing or the exact trajectory of each limb.
+
+## RespawnLocation
+
+Measured in Studio 0.751 with the probe set `noop-spawn`. A player spawns at its
+`RespawnLocation` every time it may use that spawn. While the spawn is disabled,
+belongs to a team the player is not on, or is outside Workspace, the player
+spawns as without it. A part that is no SpawnLocation is refused, and destroying
+the spawn leaves the property set.

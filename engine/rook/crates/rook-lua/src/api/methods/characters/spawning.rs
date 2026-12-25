@@ -48,8 +48,12 @@ pub(super) fn spawn_point(
 ) -> (CFrame, Option<InstanceId>) {
     let drop = feet_below_root(&w.dom, body);
     let spawns = spawns_for(&w.dom, player);
-    let picked = (!spawns.is_empty())
-        .then(|| spawns[(w.spawn_random.next_f64() * spawns.len() as f64) as usize % spawns.len()]);
+    let chosen = (w.dom.ref_property(player, "RespawnLocation")).filter(|s| spawns.contains(s));
+    let picked = chosen.or_else(|| {
+        (!spawns.is_empty()).then(|| {
+            spawns[(w.spawn_random.next_f64() * spawns.len() as f64) as usize % spawns.len()]
+        })
+    });
     let at = picked.and_then(|s| {
         let cf = w.dom.cframe_property(s, "CFrame")?;
         let size = w.dom.vector3_property(s, "Size")?;

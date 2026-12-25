@@ -156,3 +156,41 @@ fn the_head_collides_on_a_body_that_wears_no_look_of_the_player() {
         ]
     );
 }
+
+#[test]
+fn a_players_respawn_location_is_used_while_it_may_spawn_there() {
+    let (rt, player) = player_with_a_rig();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local player = game:GetService("Players"):GetPlayers()[1]
+        local function spawnAt(x)
+            local s = Instance.new("SpawnLocation")
+            s.Anchored = true
+            s.Size = Vector3.new(6, 1, 6)
+            s.Position = Vector3.new(x, 0.5, 0)
+            s.Parent = workspace
+            return s
+        end
+        spawnAt(60)
+        local chosen = spawnAt(-60)
+        player.RespawnLocation = chosen
+        local loads = 0
+        player.CharacterAdded:Connect(function(character)
+            loads += 1
+            local count = loads
+            task.defer(function()
+                print(math.round(character.HumanoidRootPart.Position.X / 10))
+                if count == 4 then chosen.Enabled = false end
+            end)
+        end)
+        "#,
+        None,
+    )
+    .unwrap();
+    for _ in 0..6 {
+        rt.load_character(player).unwrap();
+        step(&rt);
+    }
+    assert_eq!(finish(&rt, 1), ["-6", "-6", "-6", "-6", "6", "6"]);
+}
