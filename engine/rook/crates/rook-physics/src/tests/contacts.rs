@@ -898,7 +898,13 @@ fn sunk_neighbors_that_only_touch_are_not_touching_parts() {
 
 #[test]
 fn a_freed_pair_ends_where_studio_leaves_it() {
-    for (depth, held) in [(1.0, false), (1.0, true), (0.5, false), (0.2, false)] {
+    for (depth, held, heavier, moved) in [
+        (1.0, false, 1.0, 0.475),
+        (1.0, true, 1.0, 0.0),
+        (0.5, false, 1.0, 0.225),
+        (0.2, false, 1.0, 0.075),
+        (1.0, false, 10.0, 0.6328),
+    ] {
         let mut dom = Dom::new();
         super::aligners::weightless(&mut dom);
         let at = Vec3::new(0.0, 50.0, 0.0);
@@ -909,13 +915,15 @@ fn a_freed_pair_ends_where_studio_leaves_it() {
             Vec3::splat(2.0),
             false,
         );
-        for id in [a, b] {
-            custom(&mut dom, id, 1.0, 0.0, 0.0, 0.0, 0.0);
+        for (id, density) in [(a, 1.0), (b, heavier)] {
+            custom(&mut dom, id, density, 0.0, 0.0, 0.0, 0.0);
         }
         let mut physics = Physics::new();
         super::run(&mut physics, &mut dom, 0.5);
         let left = 2.0 - (position(&dom, b).x - position(&dom, a).x);
+        let went = at.x - position(&dom, a).x;
         assert!((left - 0.05).abs() < 0.001, "{depth} {held}: {left}");
+        assert!((went - moved).abs() < 0.001, "{depth} {heavier}: {went}");
     }
 }
 
