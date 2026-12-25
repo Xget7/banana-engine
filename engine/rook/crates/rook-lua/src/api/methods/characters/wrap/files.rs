@@ -31,14 +31,26 @@ pub(crate) fn wait_for_meshes(
     args: &Args,
     holders: &[(InstanceId, &str)],
 ) -> ApiResult<Option<Outcome>> {
+    let uris: Vec<String> = holders
+        .iter()
+        .filter_map(|&(holder, property)| {
+            stored_content(lua, holder, property)?
+                .as_uri()
+                .map(str::to_owned)
+        })
+        .collect();
+    wait_for_uris(lua, this, method, args, &uris)
+}
+
+pub(crate) fn wait_for_uris(
+    lua: &Lua,
+    this: InstanceId,
+    method: &str,
+    args: &Args,
+    uris: &[String],
+) -> ApiResult<Option<Outcome>> {
     let mut missing = Vec::new();
-    for &(holder, property) in holders {
-        let Some(content) = stored_content(lua, holder, property) else {
-            continue;
-        };
-        let Some(uri) = content.as_uri() else {
-            continue;
-        };
+    for uri in uris {
         let known = uri.starts_with(OPAQUE_CONTENT_PREFIX)
             || with_world(lua, |w| {
                 w.dom.asset_mesh(uri).is_some() || w.content.lost_mesh(uri)
@@ -96,6 +108,7 @@ fn editable(mesh: &Mesh) -> Option<EditableMesh> {
             out.set_face_uvs(face, &[a, b, c]).ok()?;
         }
     }
+    out.remove_unused().ok()?;
     Some(out)
 }
 

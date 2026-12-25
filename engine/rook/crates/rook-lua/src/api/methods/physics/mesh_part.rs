@@ -36,7 +36,10 @@ pub(crate) fn runtime_mesh<'a>(dom: &'a Dom, content: &Content) -> Option<&'a Ed
     if let Some(reference) = content.as_object() {
         return dom.editable_mesh(rook_dom::content_object_id(&reference)?);
     }
-    let id = content.as_uri()?.strip_prefix(OPAQUE_CONTENT_PREFIX)?;
+    let uri = content.as_uri()?;
+    let Some(id) = uri.strip_prefix(OPAQUE_CONTENT_PREFIX) else {
+        return dom.asset_mesh(uri);
+    };
     match dom.opaque_content(id.parse().ok()?)? {
         OpaqueContent::Mesh(mesh) => Some(mesh),
         OpaqueContent::Image(_) => None,

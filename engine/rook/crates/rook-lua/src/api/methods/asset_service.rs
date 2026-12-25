@@ -3,6 +3,7 @@
 //! SurfaceAppearances, and clear errors for the web-backed calls.
 //! See `docs/behavior/meshes/asset-service.md`.
 
+use crate::api::methods::characters::wrap::files::wait_for_uris;
 use crate::api::methods::{dict_arg, live_instance, raw_key, tuple};
 use mlua::{IntoLua, Lua, Table, Value as LuaValue};
 use rbx_types::ContentType;
@@ -158,9 +159,11 @@ fn mesh_from_content(lua: &Lua, content: &LContent) -> ApiResult<EditableMesh> {
                 )),
             });
         }
-        return Err(ScriptError(format!(
-            "AssetService cannot load mesh content \"{uri}\" offline"
-        )));
+        return with_world(lua, |w| w.dom.asset_mesh(uri).cloned()).ok_or_else(|| {
+            ScriptError(format!(
+                "AssetService cannot load mesh content \"{uri}\" offline"
+            ))
+        });
     }
     if let Some(reference) = content.0.as_object() {
         return with_world(lua, |w| {
@@ -283,12 +286,32 @@ fn create_editable_mesh(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
     ret_instance(lua, Some(id))
 }
 
-fn create_editable_mesh_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+fn wait_for_mesh_file(
+    lua: &Lua,
+    this: InstanceId,
+    method: &str,
+    args: &Args,
+    content: &LContent,
+) -> ApiResult<Option<Outcome>> {
+    let uris: Vec<String> = content
+        .0
+        .as_uri()
+        .filter(|uri| uri.starts_with("rbxasset://"))
+        .map(str::to_owned)
+        .into_iter()
+        .collect();
+    wait_for_uris(lua, this, method, args, &uris)
+}
+
+fn create_editable_mesh_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let content = content_arg(a, 0)?;
     let fixed = match options_arg(a, 1)? {
         Some(t) => bool_option(&t, "FixedSize", true)?,
         None => true,
     };
+    if let Some(wait) = wait_for_mesh_file(lua, this, "CreateEditableMeshAsync", a, &content)? {
+        return Ok(wait);
+    }
     let source = mesh_from_content(lua, &content)?;
     let copy = source.copy_with_fixed_size(fixed);
     let id = mutate(lua, |w| {
@@ -390,10 +413,13 @@ fn faceless_mesh() -> ScriptError {
     )
 }
 
-fn create_mesh_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+fn create_mesh_part_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let content = content_arg(a, 0)?;
     let options = options_arg(a, 1)?;
     valid_mesh_content(lua, &content)?;
+    if let Some(wait) = wait_for_mesh_file(lua, this, "CreateMeshPartAsync", a, &content)? {
+        return Ok(wait);
+    }
     let collision = option_enum(
         lua,
         options.as_ref(),

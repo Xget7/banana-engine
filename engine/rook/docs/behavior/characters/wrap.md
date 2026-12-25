@@ -2,7 +2,7 @@
 
 Implemented 2026-12-20 from the Creator Hub snapshot
 2026-12-18T21:25:37Z and the 0.744.0.7441077 reflection database.
-Only the property writes are compared with Studio.
+The property writes, the argument rules and the refusals are compared with Studio; no deformed or transferred value is (see *Limits*).
 
 `WrapTarget` and `WrapDeformer` are creatable `BaseWrap`/`Instance`
 classes, and `WrapTextureTransfer` is an `Instance` used under a
@@ -40,17 +40,20 @@ Rook resolves a wrap's mesh content in this order:
 - A `Content` object reference to a live `EditableMesh`.
 - An opaque `Content` URI (`rbxrookopaque://...`) holding an
   `EditableMesh` copy made by `AssetService:CreateDataModelContentAsync`.
-- For `WrapTarget:CreateTextureInCageSpaceAsync`,
-  `CreateTextureInTargetSpaceAsync`,
-  `WrapTextureTransfer:PrepareProjectionMeshDataAsync`,
-  `WrapDeformer:CreateEditableMeshAsync` and `GetDeformedCFrameAsync`, any other
-  URI is
-  loaded as a mesh file by the engine's content loader (local file or cache
-  when offline). The call yields, and the DataModel keeps the full level of
-  detail for later calls (Studio returns both textures and prepares the
-  projection for an uploaded cage, measured 0.751, set `avatars`).
+- Any other URI is loaded as a mesh file by the engine's content loader (the
+  install for `rbxasset://`, a local file or the cache for the rest when
+  offline). The call yields, and the DataModel keeps the full level of detail
+  for later calls. `AssetService:CreateEditableMeshAsync` and
+  `CreateMeshPartAsync` load `rbxasset://` files the same way, so a part made
+  from one takes its size (measured, Studio 0.751, set `wrap-local`: `rbxasset://avatar/meshes/torso.mesh`
+  makes a 2 × 2 × 1 part).
 - A URI that does not load raises
-  `Wrap cannot load mesh content "<uri>" offline`.
+  `Wrap cannot load mesh content "<uri>" offline` from a wrap method, and
+  `AssetService cannot load mesh content "<uri>" offline` from `AssetService`.
+
+A script can set a `WrapDeformer` cage and no `WrapTarget` cage: writing it is
+refused and `SerializationService` is plugin only (measured, set
+`wrap-local-explore`).
 
 `MeshPart.MeshContent` is resolved the same way.
 A mesh content value that is empty, names an `EditableImage`, or names
@@ -62,11 +65,16 @@ origins compose is not documented (Inference).
 
 ## WrapDeformer
 
-`WrapDeformer:SetCageMeshContent(content, cageOrigin?)` validates that
-`content` is mesh content, stores it in `CageMeshContent`, and sets
-`CageOrigin` only when `cageOrigin` is given.
-A wrong argument type raises the standard argument error, and an
-invalid content raises the same errors as above.
+`WrapDeformer:SetCageMeshContent(content, cageOrigin?)` stores `content` in
+`CageMeshContent` and sets `CageOrigin` only when `cageOrigin` is given.
+`content` may be a Content, or a string or number taken as a URI, and
+`Content.none` clears it (measured, set `wrap-local`).
+A wrong argument type raises the standard argument error.
+
+Without a `MeshPart` parent holding a `WrapTarget`, both methods raise
+`WrapDeformer:<method>(): WrapDeformer has no WrapTarget. Must be parented to
+a MeshPart with a WrapTarget or WrapLayer.`, and with a `WrapTarget` that has
+no cage, `WrapDeformer:<method>(): Failed to fetch assets` (measured).
 
 `WrapDeformer:CreateEditableMeshAsync()` returns a new `EditableMesh`
 instance holding a fixed-size copy of the parent
@@ -141,10 +149,12 @@ Rook has no device editable memory budget, so the methods never return
 
 ## Limits
 
-- No Studio comparison was run: the deformation and transfer fields are
-  inferred from the Creator Hub descriptions, not measured.
-- Mesh assets load only when they are in-memory `EditableMesh` content;
-  uploaded asset IDs need the network and are not loaded.
+- The deformation and transfer fields are inferred from the Creator Hub
+  descriptions. The set `wrap-local-place` measures them with `rbxasset://`
+  cages saved in its own place, and waits for a Studio capture. It replaces
+  the rows of the `avatars` set probe `wraps`, whose rig cages are an uploaded
+  asset that an offline runner does not have.
+- Uploaded asset IDs need the network or the cache.
 - Nothing renders the deformed mesh, and no physics or collision changes.
 - Hidden surface removal, layered-clothing simulation and avatar
   appearance are not implemented.
