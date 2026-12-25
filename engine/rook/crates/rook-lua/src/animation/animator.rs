@@ -99,14 +99,12 @@ pub(crate) fn joint_pose(
     (!contributions.is_empty()).then(|| blend::blend(contributions))
 }
 
-/// Write the `Transform` of each joint of `animator`'s rig that a track
-/// poses; the others keep theirs, but for one an IKControl let go of.
+/// Write the `Transform` of each joint of `animator`'s rig that a track or
+/// an IKControl poses; the others keep theirs.
 fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
     let Some(model) = dom.parent(animator).and_then(|holder| dom.parent(holder)) else {
         return;
     };
-    let solved_before = a.solved.remove(&animator).unwrap_or_default();
-    let mut solved = Vec::new();
     let mut writes: Vec<(InstanceId, CFrame)> = Vec::new();
     let has_pose = a.animators.get(&animator).is_some_and(|tracks| {
         tracks.iter().any(|t| {
@@ -130,15 +128,8 @@ fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
         }
     }
     let animated = || writes.iter().copied().collect();
-    for (joint, transform) in ik::solve(dom, a, animator, dt, animated) {
-        solved.push(joint);
-        writes.push((joint, transform));
-    }
-    for joint in solved_before {
-        if !writes.iter().any(|(posed, _)| *posed == joint) && !dom.is_destroyed(joint) {
-            writes.push((joint, CFrame::IDENTITY));
-        }
-    }
+    let solved = ik::solve(dom, a, animator, dt, animated);
+    writes.extend(solved);
     for (joint, transform) in writes {
         if dom.cframe_property(joint, "Transform") != Some(transform) {
             rook_dom::ignore_stale(dom.set_property_by_name(
@@ -147,8 +138,5 @@ fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
                 Value::CFrame(transform),
             ));
         }
-    }
-    if !solved.is_empty() {
-        a.solved.insert(animator, solved);
     }
 }

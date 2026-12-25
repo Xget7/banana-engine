@@ -137,17 +137,27 @@ fn a_chain_from_the_hand_to_the_arm_keeps_its_animated_pose_at_no_weight() {
 }
 
 #[test]
-fn a_control_with_no_weight_and_no_track_rests() {
-    let out = arm(r#"
-        bend(90)
-        local ik = control(0, 1)
-        frames(20)
-        for _, track in animator:GetPlayingAnimationTracks() do track:Stop() end
-        ik.Weight = 0
-        frames(20)
-        print(at(parts.Hand.CFrame))
-        "#);
-    assert_eq!(out, ["0.0,-4.5,0.0", "done"]);
+fn a_control_that_lets_go_leaves_the_joints_where_it_put_them() {
+    for release in [
+        "ik.Weight = 0",
+        "ik.Enabled = false",
+        "ik.Target = nil",
+        "ik.EndEffector = nil",
+        "ik.Parent = workspace",
+        "ik:Destroy()",
+    ] {
+        let out = arm(&format!(
+            r#"
+            local ik = control(0, 1)
+            frames(20)
+            local solved = at(parts.Hand.CFrame)
+            {release}
+            frames(20)
+            print(solved ~= "0.0,-4.5,0.0", at(parts.Hand.CFrame) == solved)
+            "#
+        ));
+        assert_eq!(out, ["true true", "done"], "{release}");
+    }
 }
 
 fn solving(body: &str) -> Vec<String> {

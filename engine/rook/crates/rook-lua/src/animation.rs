@@ -64,9 +64,6 @@ pub(crate) struct Animations {
     /// taken when it was registered.
     pub(crate) registered_clips: FxHashMap<String, InstanceId>,
     pub(crate) length_from: FxHashMap<ClipKey, u64>,
-    /// The joints each Animator's IKControls solved at its last step, which
-    /// go back to rest when let go of.
-    pub(crate) solved: FxHashMap<InstanceId, Vec<InstanceId>>,
     pub(crate) ik: FxHashMap<InstanceId, crate::api::methods::characters::ik::Control>,
 }
 
@@ -120,7 +117,6 @@ impl Animations {
             }
         }
         self.registered_clips.retain(|_, &mut clip| clip != id);
-        self.solved.remove(&id);
         self.ik.remove(&id);
     }
 }

@@ -71,9 +71,7 @@ A part held by an anchor or by no joint keeps its own CFrame.
   A chain whose root and end are one part turns the joint holding that part, with a `GetChainCount` of 0 (measured, `studio-queue-5/avatar`, `ik_look_at`).
 - Zero-length bones, coincident pivots, or a non-finite target produce no
   write, so the pose stays as animated.
-  When a control is disabled or its
-  target becomes invalid, the joints it solved return to their previous
-  pose on the next step.
+- A control that lets go writes nothing: after `Weight` 0, `Enabled = false`, a cleared `Target` or `EndEffector`, being destroyed or leaving the rig, the joints keep the last `Transform` it gave them (Studio 0.751, set `joints-ik`).
 
 ## Tests
 
