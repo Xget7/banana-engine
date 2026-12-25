@@ -93,7 +93,8 @@ Measured with `UserInputService:CreateVirtualInput` in Studio
 0.751.0.7511598 Play on 2026-12-24 (probe set `interface-input/input2`).
 Real-mouse hover was not measured, so the pointer above keeps it.
 
-- A virtual cursor fires no `MouseEnter` or `MouseLeave`.
+- `SendMousePosition` fires `MouseEnter` and `MouseLeave` as a real mouse does
+  (measured 2026-12-25, probe set `virtual-hover`).
 - A GUI object that appears, moves or goes under a still virtual cursor hears
   nothing until the cursor moves (measured, `interface-input/pointer-clean`).
 - `MouseBehavior.LockCenter` reports the move to the center as `InputChanged`
@@ -114,6 +115,12 @@ Real-mouse hover was not measured, so the pointer above keeps it.
 - Nor do GUI objects: one a button jumps onto gets no `InputBegan` for
   the mouse's movement, and one a `UIDragDetector` drags gets none again
   while it follows the pointer (measured, BE-282).
+- The hover stays as it was until the next `SendMousePosition`, which fires the
+  `MouseEnter` and `MouseLeave` the jump left out, also at the same position.
+  Only the pressed button changes `GuiState`: Press, then Hover on a release
+  over it or Idle elsewhere (measured, `virtual-hover`).
+- An object hidden under a still virtual cursor goes to `GuiState` Idle at once
+  and hears `MouseLeave` on the next move off it (measured, `virtual-hover`).
 - A release over no button fires the pressed button's
   `MouseButton1Click`.
 - A button hidden while pressed leaves the release unprocessed.

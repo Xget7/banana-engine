@@ -379,6 +379,42 @@ fn what_appears_under_a_still_virtual_mouse_hears_it_when_it_moves() {
 }
 
 #[test]
+fn a_virtual_move_hovers_and_a_button_jump_only_presses() {
+    let out = touch_session(
+        r#"
+        for _, name in { "MouseEnter", "MouseLeave" } do
+            button[name]:Connect(function() print(name) end)
+        end
+        button:GetPropertyChangedSignal("GuiState"):Connect(function() print(button.GuiState.Name) end)
+        local inside, outside = Vector2.new(120, 130), Vector2.new(120, 330)
+        local function step(label, fn)
+            print(label)
+            fn()
+            task.wait(0.05)
+        end
+        local function press(at, down)
+            vi:SendMouseButton(at, Enum.UserInputType.MouseButton1, down)
+        end
+        step("over", function() vi:SendMousePosition(inside) end)
+        step("away", function() vi:SendMousePosition(outside) end)
+        step("jump down", function() press(inside, true) end)
+        step("up", function() press(inside, false) end)
+        step("over", function() vi:SendMousePosition(inside + Vector2.one) end)
+        step("down", function() press(inside, true) end)
+        step("jump up", function() press(outside, false) end)
+        step("away", function() vi:SendMousePosition(outside) end)
+        step("over", function() vi:SendMousePosition(inside) end)
+        step("hide", function() button.Visible = false end)
+        "#,
+    );
+    assert_eq!(
+        out.join(" "),
+        "over MouseEnter Hover away MouseLeave Idle jump down Press up Hover over MouseEnter \
+         down Press jump up Idle away MouseLeave over MouseEnter Hover hide Idle"
+    );
+}
+
+#[test]
 fn a_virtual_mouse_moves_on_after_what_it_was_over_is_collected() {
     let mut server = Server::new(&Options::default()).unwrap();
     let starter = service(&server, "StarterGui");

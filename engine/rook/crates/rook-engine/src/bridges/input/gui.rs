@@ -149,13 +149,13 @@ impl DataModel {
     }
 
     /// Set `id`'s `GuiState` from what the mouse is doing with it.
-    fn update_gui_state(&self, id: InstanceId) {
+    fn update_gui_state(&self, id: InstanceId, hits: &[InstanceId]) {
         let state = {
             let w = self.runtime.world();
             if w.dom.is_destroyed(id) {
                 return;
             }
-            let hovered = self.input.gui.hovered.contains(&id);
+            let hovered = hits.contains(&id);
             let pressed = self.input.gui.pressed.contains(&Some(id));
             if w.dom.bool_property(id, "Interactable") == Some(false) {
                 "NonInteractable"
@@ -193,7 +193,9 @@ impl DataModel {
         {
             hits.insert(0, dragged);
         }
-        let obj = obj.filter(|_| heard);
+        if !heard {
+            return hits;
+        }
         self.input.gui.hover_generation = self.runtime.world().gui.hit_generation();
         let old = std::mem::replace(&mut self.input.gui.hovered, hits.clone());
         let at = self.window_point();
@@ -205,20 +207,16 @@ impl DataModel {
             if gone {
                 continue;
             }
-            if !self.input.virtual_cursor {
-                self.fire(id, "MouseLeave", at);
-            }
+            self.fire(id, "MouseLeave", at);
             self.fire_object_input(id, "InputEnded", obj);
-            self.update_gui_state(id);
+            self.update_gui_state(id, &hits);
         }
         for &id in &hits {
             if !old.contains(&id) {
-                if !self.input.virtual_cursor {
-                    self.fire(id, "MouseEnter", at);
-                }
+                self.fire(id, "MouseEnter", at);
                 self.fire_object_input(id, "InputBegan", obj);
-                self.update_gui_state(id);
-            } else if moved && heard {
+                self.update_gui_state(id, &hits);
+            } else if moved {
                 self.fire(id, "MouseMoved", at);
                 self.fire_object_input(id, "InputChanged", obj);
             }
@@ -236,6 +234,11 @@ impl DataModel {
         if self.input.virtual_cursor {
             self.input.gui.hover_generation = generation;
             self.gui_hits();
+            for id in self.input.gui.hovered.clone() {
+                if !self.on_screen(id) {
+                    self.update_gui_state(id, &[]);
+                }
+            }
             return;
         }
         let obj = self.input.mouse_movement;
@@ -314,7 +317,7 @@ impl DataModel {
         self.input.gui.began[index] = hits.clone();
         if let Some(t) = button_target {
             self.input.gui.pressed[index] = Some(t);
-            self.update_gui_state(t);
+            self.update_gui_state(t, &hits);
         }
         if button == 1
             && is_box
@@ -364,7 +367,7 @@ impl DataModel {
             }
         }
         if let Some(p) = pressed {
-            self.update_gui_state(p);
+            self.update_gui_state(p, &hits);
         }
         let drag_ended = if button == 1 {
             let mouse = self.runtime.world().input.mouse;
