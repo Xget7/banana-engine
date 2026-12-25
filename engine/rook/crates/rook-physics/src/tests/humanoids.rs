@@ -141,6 +141,16 @@ pub(super) fn frames(
     reports
 }
 
+fn entered(dom: &mut Dom, physics: &mut Physics, drive: &Drive, count: u32) -> Vec<State> {
+    let mut states = Vec::new();
+    for _ in 0..count {
+        for report in frames(dom, physics, drive, 1) {
+            states.extend(report.changes.iter().map(|&(_, new)| new));
+        }
+    }
+    states
+}
+
 #[test]
 fn a_walk_gains_speed_in_proportion_to_the_mass_it_moves() {
     for (torso, after_five) in [(0, 13.7), (1, 16.0), (2, 16.0)] {
@@ -638,11 +648,12 @@ fn a_swimming_humanoid_is_floated_by_its_parts() {
 
 #[test]
 fn a_swimmer_leaves_the_water_state_above_the_surface_not_at_it() {
-    for (torso, height, state) in [
-        (true, 13.1, State::Swimming),
-        (true, 13.5, State::Freefall),
-        (false, 7.8, State::Swimming),
-        (false, 8.3, State::Freefall),
+    let up = [State::GettingUp, State::Running, State::Freefall];
+    for (torso, height, count, states) in [
+        (true, 13.1, 4, &up[..0]),
+        (true, 13.5, 4, &up[..]),
+        (false, 7.8, 2, &up[..0]),
+        (false, 8.3, 2, &up[2..]),
     ] {
         let mut dom = super::buoyancy::pool();
         let mut physics = Physics::new();
@@ -662,12 +673,8 @@ fn a_swimmer_leaves_the_water_state_above_the_surface_not_at_it() {
         assert_eq!(physics.humanoid_state(humanoid), Some(State::Swimming));
         let above = CFrame::from_position(Vec3::new(0.0, height, 0.0));
         set(&mut dom, root, "CFrame", Value::CFrame(above));
-        frames(&mut dom, &mut physics, &drive, 2);
-        assert_eq!(
-            physics.humanoid_state(humanoid),
-            Some(state),
-            "{torso} {height}"
-        );
+        let entered = entered(&mut dom, &mut physics, &drive, count);
+        assert_eq!(entered, states, "{torso} {height}");
     }
 }
 

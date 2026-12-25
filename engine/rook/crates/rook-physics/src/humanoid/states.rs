@@ -318,7 +318,7 @@ impl Physics {
             State::Swimming if !in_water => {
                 let low = self.root_pose(r).position - glam::Vec3::Y * SWIM_EXIT;
                 let held = d.torso && self.water_surface(low).is_some();
-                (!held).then_some(if c.forced {
+                (!held).then_some(if c.forced || d.torso {
                     State::GettingUp
                 } else if c.floor.is_some() {
                     State::Running

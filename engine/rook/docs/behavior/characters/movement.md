@@ -352,7 +352,8 @@ Measured in Studio 0.751.0.7511598, two sessions, on loose rigs in terrain water
 - Those fit 31/6 times the sum of the parts' volumes over the sum of their X by Z footprints.
 - A rig with root, torso and head floats with its root 0.75 under the surface and a lone root 0.4 under, their Archimedes depths.
 - A rig with a torso stays Swimming until its root's center is between 1.1 and 1.27 studs above the surface, then goes GettingUp, Running and Freefall, a frame each, and swims again once the center is under 0.55 to 0.9 above it.
-  Rook leaves at 1.2 and enters again when the center is under the surface, and fires only `Freefall` (Approximation).
+  Rook leaves at 1.2 and enters again when the center is under the surface (Approximation).
+- A rig with a torso that leaves the water goes to `GettingUp` first, whether it rose out or was moved out (measured, sets `platform-water-exit` and `player-states`).
 - A rig with no `Torso` or `UpperTorso` swims only while the voxel above its root's is water too: rising, it leaves Swimming where its root enters the top voxel, about 4 studs under the surface, and floating 0.4 under it stays in Freefall, still lifted by the water.
 - While an R6 rig swims or floats, Rook's water takes every part of it, those that don't collide and accessories too (Approximation).
 
