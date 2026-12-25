@@ -120,7 +120,26 @@ fn across_a_seam(normal: Vector, a: Aabb, b: Aabb) -> bool {
     overlap <= SKIN && overlap * 2.0 < thinnest
 }
 
-pub(crate) type Bounced = Mutex<Vec<(RigidBodyHandle, Vector, f32, f32)>>;
+#[derive(Clone, Copy)]
+pub(crate) struct Bounce {
+    out: Vector,
+    depth: f32,
+    approach: f32,
+}
+
+impl Bounce {
+    fn outranks(&self, other: &Self) -> bool {
+        let key = |b: &Self| [b.depth, b.out.y, b.out.x, b.out.z, b.approach];
+        let (a, b) = (key(self), key(other));
+        a.iter()
+            .zip(&b)
+            .map(|(a, b)| a.total_cmp(b))
+            .find(|order| order.is_ne())
+            .is_some_and(std::cmp::Ordering::is_gt)
+    }
+}
+
+pub(crate) type Bounced = Mutex<FxHashMap<RigidBodyHandle, Bounce>>;
 
 pub(crate) fn leave_bounces(
     bounced: &mut Bounced,
@@ -131,7 +150,15 @@ pub(crate) fn leave_bounces(
     let Ok(bounced) = bounced.get_mut() else {
         return;
     };
-    for (handle, out, depth, approach) in bounced.drain(..) {
+    for (
+        handle,
+        Bounce {
+            out,
+            depth,
+            approach,
+        },
+    ) in bounced.drain()
+    {
         let Some(rb) = bodies.get_mut(handle) else {
             continue;
         };
@@ -182,14 +209,13 @@ impl Mixer<'_> {
         }
     }
 
-    fn note_bounce(&self, body: RigidBodyHandle, out: Vector, depth: f32, approach: f32) {
+    fn note_bounce(&self, body: RigidBodyHandle, bounce: Bounce) {
         let Ok(mut bounced) = self.bounced.lock() else {
             return;
         };
-        match bounced.iter_mut().find(|(b, ..)| *b == body) {
-            Some(known) if known.2 < depth => *known = (body, out, depth, approach),
-            Some(_) => {}
-            None => bounced.push((body, out, depth, approach)),
+        let known = bounced.entry(body).or_insert(bounce);
+        if bounce.outranks(known) {
+            *known = bounce;
         }
     }
 
@@ -228,8 +254,10 @@ impl PhysicsHooks for Mixer<'_> {
         let belt = surface_velocity(context, context.rigid_body1)
             - surface_velocity(context, context.rigid_body2);
         let soft = falling && may_sink(context);
-        let landing = Self::alone_against_fixed(context)
-            .filter(|&(body, _)| falling && !soft && self.flying.contains(&body))
+        let landing = (falling && !soft)
+            .then(|| Self::alone_against_fixed(context))
+            .flatten()
+            .filter(|(body, _)| self.flying.contains(body))
             .and_then(|(body, sign)| {
                 let normal = *context.rigid()?.normal;
                 let approach = -context.bodies[body].linvel().dot(normal * sign);
@@ -269,7 +297,13 @@ impl PhysicsHooks for Mixer<'_> {
                 if let Some((body, sign, approach)) = landing {
                     let deepest = m.solver_contacts.iter().map(|c| -c.dist);
                     if let Some(depth) = deepest.reduce(f32::max) {
-                        self.note_bounce(body, *m.normal * sign, depth, approach);
+                        let out = *m.normal * sign;
+                        let bounce = Bounce {
+                            out,
+                            depth,
+                            approach,
+                        };
+                        self.note_bounce(body, bounce);
                     }
                 }
             }
