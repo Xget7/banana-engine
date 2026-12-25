@@ -265,6 +265,12 @@ fn a_custom_sort_runs_again_only_for_an_added_child_or_apply_layout() {
         step("removed")
         layout:ApplyLayout()
         step("applied")
+        add("D", 5):Destroy()
+        step("added and gone")
+        local folder = Instance.new("Folder")
+        folder.Parent = holder
+        add("E", 4).Parent = folder
+        step("added in a folder")
         "#,
         0,
         &[
@@ -277,6 +283,8 @@ fn a_custom_sort_runs_again_only_for_an_added_child_or_apply_layout() {
             "shown false 20",
             "removed false 0",
             "applied true 0",
+            "added and gone true 0",
+            "added in a folder true 0",
         ],
     );
 }

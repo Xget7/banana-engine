@@ -14,14 +14,12 @@ pub struct CustomSortChild {
     pub name: String,
 }
 
-/// What a custom sort sees: the layout's SortOrder, its visible GUI
-/// children through Folders in child order, and `members`, the hidden ones
-/// too, whose growth is what sorts again.
+/// What a custom sort sees: the layout's SortOrder and its visible GUI
+/// children through Folders, in child order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CustomSortInput {
     pub order: Option<&'static str>,
     pub children: Vec<CustomSortChild>,
-    pub members: Vec<InstanceId>,
 }
 
 impl Gui {
@@ -29,13 +27,11 @@ impl Gui {
     /// Folders and the layout's SortOrder), to tell when to call the
     /// script's sort function again.
     pub fn custom_sort_input(&self, dom: &Dom, layout: InstanceId) -> CustomSortInput {
-        let members = dom
+        let children = dom
             .parent(layout)
             .map(|parent| gui_children(dom, parent))
-            .unwrap_or_default();
-        let children = members
-            .iter()
-            .copied()
+            .unwrap_or_default()
+            .into_iter()
             .filter(|&id| visible(dom, id))
             .map(|id| CustomSortChild {
                 id,
@@ -45,7 +41,6 @@ impl Gui {
         CustomSortInput {
             order: dom.enum_item_property(layout, "SortOrder"),
             children,
-            members,
         }
     }
 

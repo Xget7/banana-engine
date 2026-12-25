@@ -180,7 +180,7 @@ The children are merged in neighbouring runs from `GetChildren` order, asking
 whether the later one goes first, which gives Studio's orders for callbacks
 that are not consistent: always true reverses them, always false keeps them
 (measured 2026-12-24, BE-283).
-Under `Custom` the function is called again only when the layout gains a GUI child (measured 2026-12-24, BE-283).
+Under `Custom` the function is called again only when the layout gains a GUI child, one destroyed in the same step included (measured 2026-12-24, BE-283).
 Switching `SortOrder` to `Custom`, and renaming, reordering, hiding, showing or removing a child, call nothing, and the children keep their last order.
 Before the first sort Studio's order differs between runs, and Rook keeps child order.
 The stored order is sorted before

@@ -4,7 +4,7 @@
 //! GUI as a custom order before layout.
 
 use mlua::{Function, Lua, Table, Value as LuaValue};
-use rook_dom::InstanceId;
+use rook_dom::{Change, Dom, InstanceId};
 use rook_gui::CustomSortInput;
 use rustc_hash::FxHashMap;
 
@@ -18,14 +18,14 @@ use crate::runtime::world::World;
 #[derive(Debug)]
 struct LayoutSort {
     function: Option<Function>,
-    /// The GUI children last seen; one not among them sorts again.
-    seen: Vec<InstanceId>,
+    /// A GUI child was parented here since the last sort.
+    added: bool,
     /// Sort though no child was added: a function not yet called.
     force: bool,
     kept: Vec<InstanceId>,
 }
 
-/// Per layout: the script's sort function and the children it has seen.
+/// Per layout: the script's sort function and what calls it again.
 #[derive(Debug, Default)]
 pub(crate) struct LayoutSorts {
     layouts: FxHashMap<InstanceId, LayoutSort>,
@@ -37,6 +37,35 @@ pub(crate) struct LayoutSorts {
 impl LayoutSorts {
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.layouts.remove(&id);
+    }
+
+    pub(crate) fn note_change(&mut self, dom: &Dom, change: &Change) {
+        if self.layouts.is_empty() {
+            return;
+        }
+        let Change::Reparented {
+            id,
+            new_ancestors,
+            subtree,
+            ..
+        } = change
+        else {
+            return;
+        };
+        let is_gui = |&id: &InstanceId| dom.is_a(id, "GuiObject");
+        let is_folder = |id: InstanceId| dom.class_name(id) == "Folder";
+        let brings = is_gui(id) || is_folder(*id) && subtree.iter().any(is_gui);
+        let holder = new_ancestors.iter().copied().find(|&a| !is_folder(a));
+        for (&layout, state) in &mut self.layouts {
+            let gains = if layout == *id {
+                holder.is_some()
+            } else {
+                brings && holder.is_some() && holder == dom.parent(layout)
+            };
+            state.added |= gains
+                && state.function.is_some()
+                && dom.enum_item_property(layout, "SortOrder") == Some("Custom");
+        }
     }
 }
 
@@ -112,14 +141,13 @@ fn set_custom_sort_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
     let clears = function.is_none();
     let (cleared, custom) = with_world(lua, |w| {
         let custom = sorts_custom(w, this);
-        let members = w.gui.custom_sort_input(&w.dom, this).members;
         let state = w.layout_sorts.layouts.entry(this).or_insert(LayoutSort {
             function: None,
-            seen: Vec::new(),
+            added: false,
             force: false,
             kept: Vec::new(),
         });
-        state.seen = members;
+        state.added = false;
         state.force = custom && !clears;
         let before = std::mem::replace(&mut state.function, function);
         (clears && before.is_some(), custom)
@@ -193,8 +221,7 @@ pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) -> Optio
             }
             let input = w.gui.custom_sort_input(&w.dom, id);
             let state = w.layout_sorts.layouts.get_mut(&id)?;
-            let added = input.members.iter().any(|id| !state.seen.contains(id));
-            state.seen.clone_from(&input.members);
+            let added = std::mem::take(&mut state.added);
             let function = state.function.clone()?;
             if input.order != Some("Custom") {
                 return None;

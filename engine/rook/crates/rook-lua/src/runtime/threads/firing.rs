@@ -143,6 +143,7 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
             custom_action = w.custom_events.note_change(&w.dom, change);
             lost_input = crate::api::methods::input_actions::note_change(w, change);
             w.procedural_models.note_change(&w.dom, change);
+            w.layout_sorts.note_change(&w.dom, change);
             stopped = crate::api::scripts::stopped_by(w, change);
             match change {
                 Change::Destroyed(id) => destroyed.push(*id),
