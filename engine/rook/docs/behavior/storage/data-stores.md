@@ -16,6 +16,10 @@ A scope over 50 characters raises `DataStore scope is too long`.
 `ListKeysAsync`, `ListVersionsAsync` and `ListDataStoresAsync` take a negative page size.
 Which size Studio uses for a negative page size is unmeasured, and Rook uses the default.
 
+## Listings
+
+`ListDataStoresAsync` lists standard stores only, so an ordered store is never listed.
+
 ## UpdateAsync
 
 A callback that returns nil cancels the update, and `UpdateAsync` returns one nil.

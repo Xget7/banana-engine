@@ -224,6 +224,7 @@ fn list_data_stores_prefix_pages_info_and_cursor() {
         assert(z:SetAsync("k", 1) ~= nil)
         assert(b:SetAsync("k", 2) ~= nil)
         assert(ba:SetAsync("k", 3) ~= nil)
+        service:GetOrderedDataStore("Beta_Ordered"):SetAsync("k", 4)
         local pages = service:ListDataStoresAsync("Beta", 1)
         print(pages.ClassName, pages:IsA("Pages"), pages.IsFinished, pages.Cursor)
         local first = pages:GetCurrentPage()

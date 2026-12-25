@@ -1447,7 +1447,7 @@ fn list_data_stores_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
     {
         let stores = handle.0.borrow();
         for (underlying, store) in &stores.stores {
-            if underlying.kind == StoreKind::Global {
+            if underlying.kind != StoreKind::Data {
                 continue;
             }
             let store = store.borrow();
