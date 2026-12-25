@@ -9,6 +9,7 @@ use rook_types::{CFrame, Color3, Region3int16, Value, Vector3, Vector3int16};
 
 use crate::api::methods::animation::node_definition::set_node_type;
 use crate::api::methods::characters::{ik, spawning, worn};
+use crate::api::methods::physics::models::pivot_of;
 use crate::types::color::closest_brick_color;
 
 mod animation;
@@ -437,7 +438,7 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
             // fallback needs part geometry and arrives with physics.
             match dom.ref_property(id, "PrimaryPart") {
                 Some(part) => Some(Value::CFrame(cframe(w, part))),
-                None => Some(Value::CFrame(CFrame::IDENTITY)),
+                None => Some(Value::CFrame(pivot_of(w, id))),
             }
         }
         _ => None,

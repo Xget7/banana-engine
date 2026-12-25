@@ -467,3 +467,18 @@ fn to_axis_angle_turns_the_short_way() {
     );
     assert_eq!(out, ["-1.00 145.00"]);
 }
+
+#[test]
+fn world_pivot_reads_the_box_pivot_while_none_is_stored() {
+    expect(
+        r#"
+        local m = Instance.new("Model")
+        local p = Instance.new("Part")
+        p.Position = Vector3.new(10, 5, 0)
+        p.Parent = m
+        print(m.WorldPivot.Position, m.WorldPivot == m:GetPivot())
+        "#,
+        0,
+        &["10, 5, 0 true"],
+    );
+}
