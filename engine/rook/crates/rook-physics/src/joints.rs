@@ -13,6 +13,7 @@ pub(crate) mod drives;
 pub(crate) mod movers;
 pub(crate) mod power;
 pub(crate) mod readings;
+pub(crate) mod soft;
 pub mod surfaces;
 pub(crate) mod vehicle;
 
@@ -39,6 +40,7 @@ pub enum JointKind {
     Hinge,
     Rigid,
     Animation,
+    Soft,
 }
 
 impl JointKind {
@@ -57,11 +59,11 @@ impl JointKind {
 
     /// Whether the joint makes its parts one assembly.
     pub fn is_rigid(self) -> bool {
-        self != Self::Hinge
+        !matches!(self, Self::Hinge | Self::Soft)
     }
 
     pub(crate) fn holds_attachments(self) -> bool {
-        matches!(self, Self::Rigid | Self::Animation)
+        matches!(self, Self::Rigid | Self::Animation | Self::Soft)
     }
 }
 
@@ -100,7 +102,7 @@ pub(crate) fn is_attachment(class: &str) -> bool {
     matches!(class, "Attachment" | "Bone")
 }
 
-fn held_by(dom: &Dom, rigid: InstanceId) -> [Option<(InstanceId, CFrame)>; 2] {
+pub(crate) fn held_by(dom: &Dom, rigid: InstanceId) -> [Option<(InstanceId, CFrame)>; 2] {
     ["Attachment0", "Attachment1"].map(|end| {
         let mut at = dom.ref_property(rigid, end)?;
         let mut frame = CFrame::IDENTITY;
@@ -165,9 +167,10 @@ pub fn active_joint(dom: &Dom, id: InstanceId) -> Option<Joint> {
             && dom
                 .find_service("JointsService")
                 .is_some_and(|js| dom.is_ancestor_of(js, id)));
+    let soft = kind == JointKind::Animation && dom.bool_property(id, "IsKinematic") != Some(true);
     placed.then_some(Joint {
         id,
-        kind,
+        kind: if soft { JointKind::Soft } else { kind },
         part0,
         part1,
     })
@@ -292,7 +295,7 @@ pub fn offset(dom: &Dom, j: &Joint) -> CFrame {
     if j.kind.holds_attachments() {
         let [f0, f1] = held_by(dom, j.id).map(|h| h.map_or(CFrame::IDENTITY, |(_, f)| f));
         let pose = match j.kind {
-            JointKind::Animation => posed_frame(dom, j.id),
+            JointKind::Animation | JointKind::Soft => posed_frame(dom, j.id),
             _ => CFrame::IDENTITY,
         };
         return f0 * pose * f1.inverse();
@@ -300,7 +303,7 @@ pub fn offset(dom: &Dom, j: &Joint) -> CFrame {
     placing_frame(dom, j.id, "C0") * middle(dom, j) * placing_frame(dom, j.id, "C1").inverse()
 }
 
-fn posed_frame(dom: &Dom, joint: InstanceId) -> CFrame {
+pub(crate) fn posed_frame(dom: &Dom, joint: InstanceId) -> CFrame {
     match dom.cframe_property(joint, "Transform") {
         Some(frame) if !frame.position.is_finite() || frame.rotation.is_nan() => frame,
         _ => held_frame(dom, joint, "Transform"),

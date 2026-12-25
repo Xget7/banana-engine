@@ -159,14 +159,21 @@ Inference:
 The queued probes `angular_velocity`, `forces` and `springs` cover the pull and the spin.
 The torsion rows of `springs` tilt the arm across the axis the spring leaves free, so they measure its torque.
 
-An enabled AnimationConstraint holds its parts in one assembly, with `Attachment0.CFrame * Transform` on `Attachment1.CFrame`.
-Studio held a part this way with `IsKinematic` false, its default (measured, set `avatars`, case `digits`).
-There its chain of three massless links sagged 0.01 stud under gravity; Rook does not sag.
-With `IsKinematic` false and both `MaxForce` and `MaxTorque` 0 it holds nothing, and it takes its parts back at once when one of them is set again.
-Studio lets the part fall then, holds it with `IsKinematic` true, and pulls it back over time (measured, set `constraint-limp`).
+A kinematic enabled AnimationConstraint holds its parts in one assembly, with `Attachment0.CFrame * Transform` on `Attachment1.CFrame`.
 
-Not simulated: with one limit 0, Studio frees only that half (`MaxTorque` 0 swings the part about its attachment; `MaxForce` 0 lets it fall), and Rook still holds both.
-Finite limits and the strength and damping properties change nothing in Rook, so it has no soft joint.
+With `IsKinematic` false, its default, it is a drive between two assemblies (measured, sets `animation-joints`, `constraint-limp`, `limp-sweep` and `joint-soft`):
+
+- The parts keep their own assemblies, `GetConnectedParts` returns each alone, and they collide with each other.
+- Once a 1/60 s step, each axis of the relative velocity moves toward 45 times what is left to the target, by at most `MaxForce` over the mass for a linear axis and `MaxTorque` over the inertia for an angular one.
+  Unhindered, three quarters of the error closes each 1/60 s.
+  No speed limit was found up to 573 studs/s and 1000 rad/s.
+- The limits hold per axis: a diagonal drive gets the whole limit on both axes.
+  Which frame those axes belong to is not measured, and Rook takes the first attachment's.
+- A part held by one sags under gravity and lets go when its limits cannot carry it.
+- With both `MaxForce` and `MaxTorque` 0 it holds nothing, and it takes its parts back when one of them is set again.
+
+Rook drives it with a motor on each axis in its 240 Hz steps, with the same closing rate and limits.
+While a limit binds, Studio covers about twice as much as Rook in the first 1/60 s, because Studio integrates the drive in one step.
 
 A kinematic one is a joint like a Motor6D (measured, set `animation-joints`): `GetJoints`, `Active`, `BreakJoints` and explosions see it, a part written by script carries the other, and `Part0`, `Part1`, `C0` and `C1` read from its attachments and refuse writes.
 A new attachment `CFrame` moves the parts at the next step.

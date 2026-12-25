@@ -646,7 +646,8 @@ impl Physics {
         self.sync(dom);
         let mut posed = FxHashSet::default();
         for j in std::mem::take(&mut self.held_poses) {
-            if let Some(&[p0, _]) = self.joints.get(&j)
+            if !self.retune_soft(dom, j)
+                && let Some(&[p0, _]) = self.joints.get(&j)
                 && let Some(h) = self.body_of(p0)
                 && posed.insert(h)
             {

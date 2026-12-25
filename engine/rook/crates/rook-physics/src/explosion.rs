@@ -110,6 +110,7 @@ impl Physics {
                                 | JointKind::Motor
                                 | JointKind::Motor6D
                                 | JointKind::Animation
+                                | JointKind::Soft
                         );
                         if breakable && !blast.joints.contains(&j.id) {
                             blast.joints.push(j.id);

@@ -1,6 +1,7 @@
 use crate::joints::constraints::SERVO_GAIN;
 use crate::joints::held_frame;
 use crate::joints::power::power;
+use crate::joints::soft;
 use crate::*;
 
 const ALONG: f32 = 0.99;
@@ -178,9 +179,30 @@ impl Physics {
         true
     }
 
+    pub(crate) fn retune_soft(&mut self, dom: &Dom, id: InstanceId) -> bool {
+        let Some(j) = active_joint(dom, id).filter(|j| j.kind == JointKind::Soft) else {
+            return false;
+        };
+        let Some(&handle) = self.hinges.get(&id) else {
+            return false;
+        };
+        let (Some((_, off0)), Some((_, off1))) = (self.frame_of(j.part0), self.frame_of(j.part1))
+        else {
+            return false;
+        };
+        let h = self.world.integration_parameters.dt;
+        let Some(held) = self.world.impulse_joints.get_mut(handle, true) else {
+            return false;
+        };
+        held.data = soft::joint(dom, id, [off0, off1], h);
+        true
+    }
+
     /// Join two bodies with a hinge (Rotate, RotateP, RotateV).
     pub(crate) fn add_hinge(&mut self, dom: &Dom, id: InstanceId) {
-        let Some(j) = active_joint(dom, id).filter(|j| j.kind == JointKind::Hinge) else {
+        let Some(j) =
+            active_joint(dom, id).filter(|j| matches!(j.kind, JointKind::Hinge | JointKind::Soft))
+        else {
             return;
         };
         let (Some((b0, off0)), Some((b1, off1))) = (self.frame_of(j.part0), self.frame_of(j.part1))
@@ -192,6 +214,13 @@ impl Physics {
         }
         self.joints.insert(id, [j.part0, j.part1]);
         if !self.joins_here(b0, b1) {
+            return;
+        }
+        if j.kind == JointKind::Soft {
+            let h = self.world.integration_parameters.dt;
+            let joint = soft::joint(dom, id, [off0, off1], h);
+            let handle = self.world.insert_impulse_joint(b0, b1, joint);
+            self.hinges.insert(id, handle);
             return;
         }
         let (c0, c1) = joints::hinge_frames(dom, &j);
