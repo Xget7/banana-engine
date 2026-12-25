@@ -357,6 +357,32 @@ fn a_rigid_align_position_arrives_at_once() {
     }
 }
 
+#[test]
+fn a_rigid_pull_off_center_gives_no_spin_of_its_own() {
+    for distance in [10.0, 3000.0] {
+        let mut dom = Dom::new();
+        weightless(&mut dom);
+        let (free, _, a0, _) = pair(&mut dom);
+        let off = CFrame::from_position(Vec3::new(0.0, 0.0, 1.0));
+        set(&mut dom, a0, "CFrame", Value::CFrame(off));
+        constrain(
+            &mut dom,
+            "AlignPosition",
+            a0,
+            None,
+            &[
+                ("Mode", Value::Enum(0)),
+                ("Position", v3(distance, 1000.0, 1.0)),
+                ("RigidityEnabled", Value::Bool(true)),
+            ],
+        );
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, FRAME);
+        let turning = spin(&dom, free).length();
+        assert!(turning < 0.01, "{distance}: {turning}");
+    }
+}
+
 fn quarter_turn() -> CFrame {
     CFrame {
         position: Vec3::ZERO,

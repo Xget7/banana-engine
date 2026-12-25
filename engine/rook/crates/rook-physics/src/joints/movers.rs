@@ -695,11 +695,10 @@ struct Push {
     /// Forces at points (force, world point).
     at: Vec<(Vec3, Vec3)>,
     /// What a rigid aligner gives at once, before the step: an impulse at
-    /// the center, impulses at points, and a turning one. A force is
+    /// the center and a turning one. A force is
     /// spread over the step by the solver, which moves the body with
     /// less than the velocity asked.
     sudden: Vec3,
-    sudden_at: Vec<(Vec3, Vec3)>,
     sudden_turn: Vec3,
     /// Whether the push wakes the body: holding still doesn't.
     wake: bool,
@@ -810,12 +809,9 @@ pub(crate) fn apply<'a>(
         // velocity given.
         if wake || !rb.is_sleeping() {
             let fastest = rb.linvel().length().max(RIGID_SPEED);
-            let rigid = push.sudden != Vec3::ZERO || !push.sudden_at.is_empty();
+            let rigid = push.sudden != Vec3::ZERO;
             rb.apply_impulse(push.sudden, wake);
             rb.apply_torque_impulse(push.sudden_turn, wake);
-            for (j, p) in push.sudden_at {
-                rb.apply_impulse_at_point(j, p, wake);
-            }
             if rigid && rb.linvel().length() > fastest {
                 rb.set_linvel(rb.linvel().normalize() * fastest, false);
             }
@@ -987,7 +983,8 @@ fn pushes<'a>(
                 let (v1, falls) = v1;
                 let pushed = carried.get(&body).map_or(Vec3::ZERO, |f| *f / s.mass);
                 let held = falls - gravity - pushed;
-                let (r0, r1) = if *at_center {
+                let under_way = approach.is_none() && err.length() > RIGID_SPEED * h;
+                let (r0, r1) = if *at_center || under_way {
                     (None, None)
                 } else {
                     (Some(p0), Some(p1))
@@ -1003,7 +1000,10 @@ fn pushes<'a>(
                         a.limit.hold(mass * (dv / h + held), rotation_of),
                         Vec3::ZERO,
                     ),
-                    None => (mass * held, mass * dv),
+                    None => {
+                        let whole = s.give(None) + back.map_or(Mat3::ZERO, |(_, o)| o.give(None));
+                        (mass * held, whole.inverse() * dv)
+                    }
                 };
                 let wake = err.length() > ALIGNED;
                 let mut pull = |b: RigidBodyHandle, at: Option<Vec3>, sign: f32| {
@@ -1012,7 +1012,7 @@ fn pushes<'a>(
                     match at {
                         Some(p) => {
                             push.at.push((sign * f, p));
-                            push.sudden_at.push((sign * sudden, p));
+                            push.sudden += sign * sudden;
                         }
                         None => {
                             push.force += sign * f;

@@ -114,6 +114,8 @@ Approximation, Rook's reading where the documentation is silent:
   It asks for no more speed than that force can stop within the gap left, so a high `Responsiveness` with a weak force neither overshoots nor arrives after a low one.
   AlignOrientation does the same with `MaxTorque`.
 - A rigid aligner gives the whole velocity at once, as an impulse, and arrives in one step.
+  A rigid AlignPosition gives it through the center of mass, so the impulse itself never turns the assembly, and while the goal is farther than a step can cover its holding force goes through the center too.
+  Once there, that force acts at the attachment, so an off-center part swings under gravity.
   A rigid aligner takes its assembly to no more than 400 studs a second, and nothing in Rook turns more than an eighth of a turn in a step (the physics library's limit), so a farther goal takes more steps, and the assembly stops dead on arriving.
   Studio does not do this to a goal 3,000 studs away (`studio-queue-23/speedcap`, probe `speed_past_400`, 60 frames): the part falls freely, drifts 0.0106 studs a frame toward the goal while its velocity reads 0, and turns 0.0022 rad/s faster each frame, the same for a light and a heavy part and within 0.0003 studs with the attachment 1 stud off center.
   Rook keeps its jump, as no rule for these numbers is known.
