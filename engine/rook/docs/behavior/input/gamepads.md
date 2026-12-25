@@ -86,8 +86,9 @@ pad connected came from the edit DataModel.
   and `Focus` when the window gains or loses focus. The change fires
   before the input's own event, and only when the type differs.
 - Before any input `GetLastInputType` reads `MouseMovement`, on the server and
-  the client of a Studio playtest (measured, `sweep-06-input`), so the mouse's
-  first movement fires no `LastInputTypeChanged` (Inference). What a device
+  the client of a Studio playtest (measured, `sweep-06-input`). The mouse's
+  first movement fires no `LastInputTypeChanged`; a first key and a first click
+  fire it (measured, `first-move`, `first-key`, `first-click`). What a device
   without a mouse reads is not measured.
 - A pad's button or a trigger's change counts. A thumbstick's change
   counts once the stick is at least 0.2 from center: pushes at 0.1765
