@@ -70,7 +70,7 @@ impl Joints {
     pub(super) fn of(&mut self, dom: &Dom, part: InstanceId) -> Rc<[Joint]> {
         self.0
             .entry(part)
-            .or_insert_with(|| links(dom, part).into())
+            .or_insert_with(|| part_joints(dom, part).into())
             .clone()
     }
 }

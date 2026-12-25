@@ -112,7 +112,7 @@ fn make_joints(lua: &Lua, parts: impl FnOnce(&World) -> Vec<InstanceId>) -> ApiR
 fn break_joints(lua: &Lua, parts: impl FnOnce(&World) -> Vec<InstanceId>) -> ApiResult<Outcome> {
     mutate(lua, |w| {
         for part in parts(w) {
-            for j in joints::part_joints(&w.dom, part) {
+            for j in joints::breakable_joints(&w.dom, part) {
                 w.dom.destroy(j.id)?;
             }
         }

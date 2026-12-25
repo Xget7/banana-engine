@@ -1407,7 +1407,7 @@ fn unjoin(w: &mut World, parts: &FxHashSet<InstanceId>) -> Vec<(InstanceId, bool
         if !live_instance(&w.dom, part) {
             continue;
         }
-        for joint in rook_physics::joints::part_joints(&w.dom, part) {
+        for joint in rook_physics::joints::breakable_joints(&w.dom, part) {
             if parts.contains(&joint.part0) == parts.contains(&joint.part1)
                 || held.iter().any(|(id, _)| *id == joint.id)
             {

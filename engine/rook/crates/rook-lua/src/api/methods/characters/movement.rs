@@ -776,7 +776,7 @@ pub(crate) fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {
             if !w.looks.death_rules.contains_key(&h) {
                 set(dom, part, "CanCollide", Value::Bool(true))?;
             }
-            for j in rook_physics::joints::part_joints(dom, part) {
+            for j in rook_physics::joints::breakable_joints(dom, part) {
                 if !dom.is_ancestor_of(model, j.other(part)) {
                     continue;
                 }

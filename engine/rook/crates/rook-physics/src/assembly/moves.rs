@@ -203,7 +203,8 @@ pub fn move_parts(
         }
         // A joint holds its parts by reference: a part nothing refers to
         // is alone in its assembly, which needn't be built to say so.
-        if dom.referrers(part).is_empty() {
+        let attached = |&at| !dom.referrers(at).is_empty();
+        if dom.referrers(part).is_empty() && !dom.children(part).iter().any(attached) {
             write_cframe(dom, part, cf)?;
             continue;
         }

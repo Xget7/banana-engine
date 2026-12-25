@@ -79,7 +79,7 @@ fn unjoin_from_outsiders(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
         let selected: FxHashSet<InstanceId> = parts.iter().copied().collect();
         let mut destroyed = FxHashSet::default();
         for part in parts {
-            for j in joints::part_joints(&w.dom, part) {
+            for j in joints::breakable_joints(&w.dom, part) {
                 if selected.contains(&j.part0) && selected.contains(&j.part1) {
                     continue;
                 }

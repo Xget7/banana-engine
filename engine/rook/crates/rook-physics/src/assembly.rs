@@ -28,7 +28,7 @@ use std::rc::Rc;
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::{CFrame, Value};
 
-use crate::joints::{Joint, links};
+use crate::joints::{Joint, part_joints};
 use crate::shape::is_part;
 
 #[derive(Debug, Clone, Copy)]
@@ -269,7 +269,7 @@ pub fn connected_parts(dom: &Dom, part: InstanceId, recursive: bool) -> Vec<Inst
     let mut next = 0;
     while next < parts.len() && (recursive || next == 0) {
         let p = parts[next];
-        for j in links(dom, p) {
+        for j in part_joints(dom, p) {
             if j.kind.is_rigid() && seen.insert(j.other(p)) {
                 parts.push(j.other(p));
             }

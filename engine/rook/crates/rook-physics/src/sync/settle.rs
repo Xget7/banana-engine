@@ -93,7 +93,7 @@ impl Physics {
             return;
         }
         profiling::scope!("Physics::settle_joints");
-        let joined = |part| joints::links(dom, part).iter().any(places);
+        let joined = |part| joints::part_joints(dom, part).iter().any(places);
         let db = dom.database();
         let unsettled = &mut self.unsettled;
         let mut changed = false;

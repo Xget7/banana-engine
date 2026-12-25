@@ -238,7 +238,8 @@ fn a_rigid_constraint_makes_one_assembly() {
         crate::assembly::connected_parts(&dom, one, true),
         [one, two]
     );
-    assert!(crate::joints::part_joints(&dom, one).is_empty());
+    let joints = crate::joints::part_joints(&dom, one);
+    assert_eq!(joints.iter().map(|j| j.id).collect::<Vec<_>>(), [held]);
     set(&mut dom, held, "Enabled", Value::Bool(false));
     run(&mut physics, &mut dom, 0.1);
     assert_ne!(physics.body_of(one), physics.body_of(two));

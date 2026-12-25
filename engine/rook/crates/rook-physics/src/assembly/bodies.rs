@@ -80,7 +80,8 @@ impl Physics {
         let mut seeds_and_neighbors = Vec::with_capacity(seeds.len());
         for part in seeds {
             seeds_and_neighbors.push(part);
-            seeds_and_neighbors.extend(joints::links(dom, part).iter().map(|j| j.other(part)));
+            seeds_and_neighbors
+                .extend(joints::part_joints(dom, part).iter().map(|j| j.other(part)));
         }
         let mut todo = Vec::with_capacity(seeds_and_neighbors.len());
         let mut simulated = FxHashSet::default();
@@ -224,7 +225,7 @@ impl Physics {
         asm.anchored
             && asm.members.len() == 1
             && asm.hinges.is_empty()
-            && joints::links(dom, root).is_empty()
+            && joints::part_joints(dom, root).is_empty()
             && still(props.linear_velocity)
             && still(props.angular_velocity)
     }

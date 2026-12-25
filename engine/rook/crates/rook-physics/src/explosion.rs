@@ -16,7 +16,7 @@ use rook_terrain::TerrainMaterial;
 use rook_terrain::grid::edit::Shape as Fill;
 use rustc_hash::FxHashMap;
 
-use crate::joints::{JointKind, part_joints};
+use crate::joints::{JointKind, breakable_joints};
 use crate::query::Filter;
 use crate::{Physics, shape};
 
@@ -99,7 +99,7 @@ impl Physics {
                     continue;
                 }
                 if breaks > 0.0 && reached.get(&part).is_some_and(|&d| d <= breaks) {
-                    for j in part_joints(dom, part) {
+                    for j in breakable_joints(dom, part) {
                         let breakable = matches!(
                             j.kind,
                             JointKind::Fixed | JointKind::Motor | JointKind::Motor6D

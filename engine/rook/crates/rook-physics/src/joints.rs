@@ -212,18 +212,16 @@ pub fn idle_torsion_angle(dom: &Dom, id: InstanceId) -> Option<f32> {
     )
 }
 
-/// Active joints attached to `part`, in the order they were attached.
+/// Active joints attached to `part`, in the order they were attached,
+/// then those holding one of its attachments.
 pub fn part_joints(dom: &Dom, part: InstanceId) -> Vec<Joint> {
     let mut seen = FxHashSet::default();
-    dom.referrers(part)
+    let mut out: Vec<Joint> = dom
+        .referrers(part)
         .iter()
         .filter(|(holder, _)| seen.insert(*holder))
         .filter_map(|&(holder, _)| active_joint(dom, holder))
-        .collect()
-}
-
-pub(crate) fn links(dom: &Dom, part: InstanceId) -> Vec<Joint> {
-    let mut out = part_joints(dom, part);
+        .collect();
     for &at in dom.children(part) {
         if !is_attachment(dom.class_name(at)) {
             continue;
@@ -234,6 +232,14 @@ pub(crate) fn links(dom: &Dom, part: InstanceId) -> Vec<Joint> {
             }
         }
     }
+    out
+}
+
+/// The joints that breaking a part's joints destroys: all but
+/// RigidConstraints.
+pub fn breakable_joints(dom: &Dom, part: InstanceId) -> Vec<Joint> {
+    let mut out = part_joints(dom, part);
+    out.retain(|j| j.kind != JointKind::Rigid);
     out
 }
 
@@ -338,6 +344,9 @@ pub fn hinge_frames(dom: &Dom, j: &Joint) -> (CFrame, CFrame) {
 /// now is: Roblox moves only that part and updates C0 or C1.
 pub fn reseat(dom: &mut Dom, part: InstanceId) -> Result<(), DomError> {
     for j in part_joints(dom, part) {
+        if j.kind.holds_attachments() {
+            continue;
+        }
         if j.kind == JointKind::WeldConstraint {
             capture_weld(dom, j.id)?;
             continue;

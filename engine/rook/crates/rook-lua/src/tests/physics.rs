@@ -1,5 +1,6 @@
 use crate::tests::*;
 
+mod animation_constraints;
 mod attachments;
 mod constraints;
 mod geometry_service;
