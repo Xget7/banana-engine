@@ -1524,3 +1524,17 @@ fn a_humanoids_state_decides_which_of_its_limbs_collide() {
     expected.sort_unstable();
     assert_eq!(got, expected);
 }
+
+#[test]
+fn asking_for_a_no_physics_running_state_asks_for_running() {
+    let local = r#"local seen = {}
+        h.StateChanged:Connect(function(_, new) table.insert(seen, new.Name) end)
+        for _, name in { "RunningNoPhysics", "StrafingNoPhysics" } do
+            h:ChangeState(Enum.HumanoidStateType[name])
+            frames(5)
+            table.insert(seen, h:GetState().Name)
+        end
+        print(table.concat(seen, " "))"#;
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 1.0);
+    assert!(out.iter().any(|l| l == "Running Running"), "{out:?}");
+}

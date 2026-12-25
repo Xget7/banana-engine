@@ -46,7 +46,10 @@ impl Physics {
     /// step, if the state is enabled.
     pub fn change_humanoid_state(&mut self, humanoid: InstanceId, state: State) {
         if let Some(c) = self.controllers.get_mut(&humanoid) {
-            c.requested = Some(state);
+            c.requested = Some(match state {
+                State::RunningNoPhysics | State::StrafingNoPhysics => State::Running,
+                other => other,
+            });
         }
     }
 

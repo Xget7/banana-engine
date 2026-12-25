@@ -280,6 +280,8 @@ R6 steps were measured on a body from
   (see [swimming](#swimming)).
 - Approximations: Flying holds height and steers as in the air;
   RunningNoPhysics and StrafingNoPhysics act as Running.
+  `ChangeState` to either of the two asks for `Running`, so a standing
+  Humanoid fires nothing (measured on a server, sets `fall/collide`).
 - Events: `StateChanged(old, new)`; `Jumping`, `FreeFalling`,
   `FallingDown`, `GettingUp`, `Ragdoll`, `PlatformStanding` and `Seated`
   fire true on entering their state and false on leaving it;
