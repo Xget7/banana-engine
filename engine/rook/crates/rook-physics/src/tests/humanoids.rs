@@ -34,6 +34,7 @@ fn climb_stairs(hz: u32) -> Vec<Vec3> {
         root_size: Vec3::new(2.0, 2.0, 1.0),
         standing_height: 3.0,
         r6: false,
+        torso: true,
         walk: Vec3::new(0.0, 0.0, -16.0),
         walk_speed: 16.0,
         jump: false,
@@ -95,6 +96,7 @@ pub(super) fn standing(dom: &mut Dom, physics: &mut Physics) -> Drive {
         root_size: size,
         standing_height: 3.0,
         r6: false,
+        torso: true,
         walk: Vec3::ZERO,
         walk_speed: 16.0,
         jump: false,
@@ -169,6 +171,7 @@ fn a_new_humanoid_in_the_air_falls_on_its_eighth_frame() {
         root_size: size,
         standing_height: 3.0,
         r6: false,
+        torso: true,
         walk: Vec3::ZERO,
         walk_speed: 16.0,
         jump: false,
@@ -244,6 +247,7 @@ fn a_new_humanoid_falling_toward_a_floor_is_not_held_up_by_it_early() {
         root_size: size,
         standing_height: 0.5,
         r6: false,
+        torso: true,
         walk: Vec3::ZERO,
         walk_speed: 16.0,
         jump: false,
@@ -572,28 +576,12 @@ fn a_character_moved_into_a_wall_is_parted_like_a_part() {
 }
 
 #[test]
-fn a_new_humanoid_reports_running_from_no_physics_unless_it_is_already_something_else() {
-    let swimming = vec![(State::Running, State::Swimming)];
-    let running = vec![(State::RunningNoPhysics, State::Running)];
-    for (mut dom, height, changes) in [
-        (Dom::new(), 3.0, running),
-        (super::buoyancy::pool(), 6.0, swimming),
-    ] {
-        let mut physics = Physics::new();
-        let mut drive = standing(&mut dom, &mut physics);
-        let start = CFrame::from_position(Vec3::new(0.0, height, 0.0));
-        set(&mut dom, drive.root, "CFrame", Value::CFrame(start));
-        (drive.walk, drive.jump) = (Vec3::ZERO, false);
-        frames(&mut dom, &mut physics, &drive, 1);
-        assert_eq!(physics.humanoid_reports(&dom)[0].changes, changes);
-        frames(&mut dom, &mut physics, &drive, 1);
-        assert_eq!(physics.humanoid_reports(&dom)[0].changes, []);
-    }
-}
-
-#[test]
 fn a_swimming_humanoid_is_floated_by_its_parts() {
-    for (head, speed, height) in [(false, 10.3, 11.6), (true, 8.6, 11.25)] {
+    for (head, torso, speed, height, state) in [
+        (false, true, 10.3, 11.6, State::Swimming),
+        (false, false, 10.3, 11.6, State::Freefall),
+        (true, true, 8.6, 11.25, State::Swimming),
+    ] {
         let mut dom = super::buoyancy::pool();
         let mut physics = Physics::new();
         let ws = dom.get_service("Workspace").unwrap();
@@ -619,7 +607,7 @@ fn a_swimming_humanoid_is_floated_by_its_parts() {
             }
         }
         let mut drive = standing(&mut Dom::new(), &mut Physics::new());
-        (drive.humanoid, drive.root) = (humanoid, root);
+        (drive.humanoid, drive.root, drive.torso) = (humanoid, root, torso);
         frames(&mut dom, &mut physics, &drive, 60);
         assert_eq!(physics.humanoid_state(humanoid), Some(State::Swimming));
         let rising = dom
@@ -627,7 +615,63 @@ fn a_swimming_humanoid_is_floated_by_its_parts() {
             .unwrap();
         assert!(near(rising.y, speed, 0.5), "{head}: {rising}");
         frames(&mut dom, &mut physics, &drive, 540);
+        assert_eq!(physics.humanoid_state(humanoid), Some(state));
         let y = position(&dom, root).y;
         assert!(near(y, height, 0.25), "{head}: {y}");
+    }
+}
+
+#[test]
+fn a_swimmer_leaves_the_water_state_above_the_surface_not_at_it() {
+    for (torso, height, state) in [
+        (true, 13.1, State::Swimming),
+        (true, 13.5, State::Freefall),
+        (false, 7.8, State::Swimming),
+        (false, 8.3, State::Freefall),
+    ] {
+        let mut dom = super::buoyancy::pool();
+        let mut physics = Physics::new();
+        let ws = dom.get_service("Workspace").unwrap();
+        let model = child(&mut dom, "Model", ws, &[]);
+        let humanoid = child(&mut dom, "Humanoid", model, &[]);
+        let root = part(
+            &mut dom,
+            Vec3::new(0.0, 6.0, 0.0),
+            Vec3::new(2.0, 2.0, 1.0),
+            false,
+        );
+        dom.set_parent(root, Some(model)).unwrap();
+        let mut drive = standing(&mut Dom::new(), &mut Physics::new());
+        (drive.humanoid, drive.root, drive.torso) = (humanoid, root, torso);
+        frames(&mut dom, &mut physics, &drive, 5);
+        assert_eq!(physics.humanoid_state(humanoid), Some(State::Swimming));
+        let above = CFrame::from_position(Vec3::new(0.0, height, 0.0));
+        set(&mut dom, root, "CFrame", Value::CFrame(above));
+        frames(&mut dom, &mut physics, &drive, 2);
+        assert_eq!(
+            physics.humanoid_state(humanoid),
+            Some(state),
+            "{torso} {height}"
+        );
+    }
+}
+
+#[test]
+fn a_new_humanoid_reports_running_from_no_physics_unless_it_is_already_something_else() {
+    let swimming = vec![(State::Running, State::Swimming)];
+    let running = vec![(State::RunningNoPhysics, State::Running)];
+    for (mut dom, height, changes) in [
+        (Dom::new(), 3.0, running),
+        (super::buoyancy::pool(), 6.0, swimming),
+    ] {
+        let mut physics = Physics::new();
+        let mut drive = standing(&mut dom, &mut physics);
+        let start = CFrame::from_position(Vec3::new(0.0, height, 0.0));
+        set(&mut dom, drive.root, "CFrame", Value::CFrame(start));
+        (drive.walk, drive.jump) = (Vec3::ZERO, false);
+        frames(&mut dom, &mut physics, &drive, 1);
+        assert_eq!(physics.humanoid_reports(&dom)[0].changes, changes);
+        frames(&mut dom, &mut physics, &drive, 1);
+        assert_eq!(physics.humanoid_reports(&dom)[0].changes, []);
     }
 }

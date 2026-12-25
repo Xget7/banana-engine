@@ -399,6 +399,9 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             root_size,
             standing_height: standing_height(dom, humanoid, model, root_size),
             r6: dom.enum_item_property(humanoid, "RigType") != Some("R15"),
+            torso: ["Torso", "UpperTorso"]
+                .iter()
+                .any(|&name| dom.find_first_child(model, name, false).is_some()),
             walk: dir * walk_speed,
             walk_speed,
             jump: b("Jump", false),

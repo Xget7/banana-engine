@@ -122,7 +122,7 @@ impl Physics {
                 v = air(v, walk, h);
                 if c.lift > 0.0 {
                     c.lift -= h;
-                } else {
+                } else if !c.afloat {
                     v += fall;
                 }
             }

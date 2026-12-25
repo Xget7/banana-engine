@@ -132,6 +132,7 @@ pub struct Drive {
     /// How high the root's center stands above the floor.
     pub standing_height: f32,
     pub r6: bool,
+    pub torso: bool,
     /// The horizontal velocity walking asks for: MoveDirection, or the
     /// way to WalkToPoint, times WalkSpeed.
     pub walk: glam::Vec3,
@@ -206,6 +207,7 @@ pub(crate) struct Controller {
     /// It left Seated and its root hasn't reached standing height yet.
     rising: bool,
     fresh: bool,
+    afloat: bool,
     /// A script's ChangeState, applied at the next step.
     requested: Option<State>,
     changes: Vec<(State, State)>,
@@ -232,6 +234,7 @@ impl Controller {
             lift: 0.0,
             rising: false,
             fresh: true,
+            afloat: false,
             requested: None,
             changes: Vec::new(),
             clear_jump: false,

@@ -4,6 +4,8 @@
 
 use super::*;
 
+const SWIM_EXIT: f32 = 1.2;
+
 /// A grounded state turns to Freefall after this long without a floor
 /// (measured: 0.1 s off a ledge, at any gravity).
 const COYOTE: f32 = 0.1;
@@ -273,13 +275,17 @@ impl Physics {
             } else {
                 State::Freefall
             }),
-            State::Swimming if !in_water => Some(if c.floor.is_some() {
-                State::Running
-            } else if c.forced {
-                State::GettingUp
-            } else {
-                State::Freefall
-            }),
+            State::Swimming if !in_water => {
+                let low = self.root_pose(r).position - glam::Vec3::Y * SWIM_EXIT;
+                let held = d.torso && self.water_surface(low).is_some();
+                (!held).then_some(if c.floor.is_some() {
+                    State::Running
+                } else if c.forced {
+                    State::GettingUp
+                } else {
+                    State::Freefall
+                })
+            }
             _ => None,
         }
     }

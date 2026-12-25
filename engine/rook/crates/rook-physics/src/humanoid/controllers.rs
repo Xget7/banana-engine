@@ -69,10 +69,11 @@ impl Physics {
             };
             if !c.drive.evaluate {
                 (c.floor, c.climb, c.water) = (None, None, None);
+                c.afloat = false;
             }
             if let Some(r) = self.rooted(c.drive.root) {
                 let holds = c.drive.evaluate && !c.about_to_sit();
-                self.hold(r.body, holds.then_some(c.state));
+                self.hold(r.body, holds.then_some(c.state), c.afloat);
                 if c.drive.evaluate && c.floor.is_none() {
                     self.sense(&mut c, &r);
                 }
@@ -81,14 +82,14 @@ impl Physics {
         }
         for c in old.values() {
             if let Some(r) = self.rooted(c.drive.root) {
-                self.hold(r.body, None);
+                self.hold(r.body, None, false);
             }
         }
     }
 
     pub(crate) fn swimming_r6(&self) -> Vec<RigidBodyHandle> {
         (self.controllers.values())
-            .filter(|c| c.state == State::Swimming && c.drive.r6)
+            .filter(|c| (c.state == State::Swimming || c.afloat) && c.drive.r6)
             .filter_map(|c| self.rooted(c.drive.root))
             .map(|r| r.body)
             .collect()
@@ -111,7 +112,7 @@ impl Physics {
     /// or Z still turns the body, and its gyroscopic pass makes more out of
     /// a spin about Y whenever the mass sits off to one side, as a tool or
     /// a hat puts it. So a locked body has neither.
-    pub(super) fn hold(&mut self, body: RigidBodyHandle, state: Option<State>) {
+    pub(super) fn hold(&mut self, body: RigidBodyHandle, state: Option<State>, afloat: bool) {
         let upright = state.is_some_and(State::upright);
         let rb = &mut self.world.bodies[body];
         let tilt = LockedAxes::ROTATION_LOCKED_X | LockedAxes::ROTATION_LOCKED_Z;
@@ -119,7 +120,8 @@ impl Physics {
             rb.set_enabled_rotations(!upright, true, !upright, true);
             rb.enable_gyroscopic_forces(!upright);
         }
-        let held = upright && state != Some(State::Swimming);
+        let floats = state == Some(State::Swimming) || afloat && state == Some(State::Freefall);
+        let held = upright && !floats;
         let gravity = if held { 0.0 } else { 1.0 };
         if rb.gravity_scale() != gravity {
             rb.set_gravity_scale(gravity, true);
@@ -167,7 +169,7 @@ impl Physics {
                 let before = c.state;
                 self.transition(c, &r, dt, ends_frame);
                 if c.state != before {
-                    self.hold(r.body, Some(c.state));
+                    self.hold(r.body, Some(c.state), c.afloat);
                 }
                 // After the states, which see how far it leaned before
                 // righting takes any of that back.
@@ -215,7 +217,13 @@ impl Physics {
             .floor
             .is_some_and(|f| f.y + height - root.position.y > states::STOOD_UP);
         c.climb = self.sense_climb(c, r.body, &root);
-        c.water = self.water_surface(root.position);
+        let reach = if c.drive.torso {
+            0.0
+        } else {
+            rook_terrain::VOXEL_STUDS
+        };
+        c.water = self.water_surface(root.position + glam::Vec3::Y * reach);
+        c.afloat = !c.drive.torso && self.water_surface(root.position).is_some();
     }
 
     pub fn controlled(&self) -> impl Iterator<Item = InstanceId> + '_ {
