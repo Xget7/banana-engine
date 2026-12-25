@@ -121,7 +121,8 @@ Its `SourceText` is the text as `FilterStringAsync` would filter it: unchanged o
 Only a server can call it.
 With no endpoint, `SourceLanguage` is `en-us` and there is no translation, as in Studio with an unpublished place.
 With an endpoint, `GetTranslationForLocale(locale)` and `GetTranslations()` give that same text for each requested locale (Inference).
-`Capture.CaptureTime` is newer than the dump and is missing.
+`Capture.CaptureTime` is missing: the 0.744 dump has it as a read-only `DateTime`, a type the pinned property table drops.
+A script cannot make a `Capture`, `ScreenshotCapture` or `VideoCapture` (measured, set `capture-trust`), so only a real capture gives one to read it from.
 `IntegrityService` is newer than the dump too: `GetService` answers it under the name `Instance`, with no members (measured).
 
 ## Not measured
