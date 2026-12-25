@@ -13,6 +13,7 @@ use super::http_options::{checked_options, has_scheme, refuse_private_address};
 use super::requests::{self as web, WebAnswer, WebRequest};
 use crate::api::instance::push_instance;
 use crate::api::methods::create_instance;
+use crate::api::methods::instances::attributes::name_argument;
 use crate::runtime::ctx::args::{Args, is_bare_userdata};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 use crate::runtime::scheduler::Queue;
@@ -246,7 +247,7 @@ fn generate_guid(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 fn url_encode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let bytes = match a.get(0) {
         LuaValue::String(s) => s.as_bytes().to_vec(),
-        _ => a.string(0)?.into_bytes(),
+        _ => name_argument(a, 0)?.into_bytes(),
     };
     let mut out = String::new();
     for b in bytes {

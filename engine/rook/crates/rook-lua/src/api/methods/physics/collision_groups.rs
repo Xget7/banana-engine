@@ -11,6 +11,7 @@ use rook_physics::contacts::groups::{self, CollisionGroups, GroupError, MAX_GROU
 use rook_types::Value;
 
 use super::{RawMethod, mutate};
+use crate::api::methods::instances::attributes::name_argument;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
@@ -77,14 +78,14 @@ fn workspace(lua: &Lua) -> ApiResult<InstanceId> {
 }
 
 fn register(lua: &Lua, target: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = name_argument(a, 0)?;
     deny_client(lua)?;
     edit(lua, target, |g| g.register(&name))?;
     Outcome::ret(lua, ())
 }
 
 fn unregister(lua: &Lua, target: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = name_argument(a, 0)?;
     deny_client(lua)?;
     if name.is_empty() {
         return Err(ScriptError(GroupError::EmptyName.to_string()));
@@ -118,7 +119,7 @@ fn are_collidable(lua: &Lua, target: InstanceId, a: &Args) -> ApiResult<Outcome>
 }
 
 fn is_registered(lua: &Lua, target: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = name_argument(a, 0)?;
     Outcome::ret(lua, read(lua, target).get(&name).is_some())
 }
 
@@ -163,7 +164,7 @@ fn create(lua: &Lua, target: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn group_id(lua: &Lua, target: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = name_argument(a, 0)?;
     let id = read(lua, target)
         .get(&name)
         .map(|g| g.id)

@@ -309,3 +309,16 @@ fn a_remote_without_a_parent_takes_a_call_from_either_side() {
         ],
     );
 }
+
+#[test]
+fn a_newproxy_names_the_collision_group_nil() {
+    expect(
+        r#"
+        local physics = game:GetService("PhysicsService")
+        physics:RegisterCollisionGroup(newproxy())
+        print(physics:IsCollisionGroupRegistered("nil"), physics:IsCollisionGroupRegistered(newproxy()))
+        "#,
+        0,
+        &["true true"],
+    );
+}
