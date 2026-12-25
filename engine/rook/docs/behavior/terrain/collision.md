@@ -55,6 +55,21 @@ water. A ball dropped on the slab's sloping edge rolls off.
   doesn't count. Listing Terrain in `IsRegion3EmptyWithIgnoreList`
   doesn't change this.
 
+*Contacts on edges* (Confirmed, Studio 0.751, set `terrain-edges`):
+
+- A ray or cast that lands on an edge two faces of the surface share
+  reports either face's normal. The same terrain at four places, on the
+  server and on the client, gave different faces, so Rook's choice is not
+  corrected.
+- A `Shapecast` of a `WedgePart` whose flat bottom lands on flat terrain
+  reports the face's normal, up, and the point under its center. A
+  `Blockcast`, and a `Shapecast` of a `Part` or a `CornerWedgePart`,
+  reported normal (0.53, 0.80, 0.27) at a corner of the shape when it
+  landed on a mesh vertex.
+
+Rook takes the face's normal for a wedge or another convex hull. Its
+normal for the box landing on a vertex is (0.30, 0.90, 0.30).
+
 *Rook* (`rook_physics::terrain`): each chunk's surface from
 `rook_terrain::mesh_chunk`, one triangle mesh per material on a fixed
 body, so parts rest on exactly the surface Rook draws, a hit's material

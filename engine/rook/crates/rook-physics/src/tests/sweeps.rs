@@ -804,6 +804,20 @@ fn growing_casts_meet_terrain() {
         assert_eq!(hit.part, terrain);
         assert_floor_hit(hit, 9.0 / (1.0 + gradient / 20.0), ground);
     }
+    let above = Vec3::new(102.0, ground + 14.0, 2.0);
+    let wedge = kind_of(&mut dom, 3, CFrame::from_position(above), Vec3::splat(4.0));
+    let shape = CastShape::Part {
+        part: wedge,
+        size: Vec3::splat(4.0),
+    };
+    let sweep = Sweep::new(shape, CFrame::from_position(above), Vec3::NEG_Y * 40.0);
+    let mut filter = Filter::default();
+    filter.instances.insert(terrain);
+    filter.include = true;
+    let hit = physics.sweep(&mut dom, &sweep, &filter).unwrap();
+    assert!((hit.normal - Vec3::Y).length() < 1e-3, "{:?}", hit.normal);
+    let under = Vec3::new(above.x, ground, above.z);
+    assert!((hit.position - under).length() < 1e-2, "{:?}", hit.position);
 }
 
 #[test]

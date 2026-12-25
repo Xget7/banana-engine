@@ -196,6 +196,13 @@ impl Physics {
                 }
                 best?
             };
+        let normal = if self.terrain.material(h).is_some()
+            && cast.shape.as_convex_polyhedron().is_some()
+        {
+            self.face_met(h, position, cast.dir).unwrap_or(normal)
+        } else {
+            normal
+        };
         let position = if self.terrain.material(h).is_some() {
             cast.under_centre(distance, position, normal)
                 .filter(|&under| self.on_terrain(under))
@@ -211,6 +218,13 @@ impl Physics {
             distance,
             material: self.material_of(dom, h, part),
         })
+    }
+
+    fn face_met(&self, collider: ColliderHandle, point: Vec3, dir: Vec3) -> Option<Vec3> {
+        let back = APART * 4.0;
+        let ray = Ray::new(point - dir * back, dir);
+        self.terrain_ray(collider, &ray, back * 2.0)
+            .map(|hit| hit.normal)
     }
 
     fn on_terrain(&self, point: Vec3) -> bool {
