@@ -14,12 +14,8 @@ pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         "Animation" => Value::Ref(Some(track.animation.to_ref())),
         "IsPlaying" => Value::Bool(track.playing),
         "Length" => {
-            let from = track.clip.and_then(|key| a.length_from.get(&key));
-            let ready = clip.filter(|_| match from {
-                Some(&frame) => w.scheduler.frame() >= frame || (w.is_client && track.playing),
-                None => track.stepped || w.is_client,
-            });
-            Value::Float32(ready.map_or(0.0, |c| c.length) as f32)
+            let arrived = a.arrived_clip(id, w.scheduler.frame(), w.is_client);
+            Value::Float32(arrived.map_or(0.0, |c| c.length) as f32)
         }
         "Looped" => Value::Bool(track.looped(clip)),
         "Priority" => Value::Enum(track.priority(clip)),

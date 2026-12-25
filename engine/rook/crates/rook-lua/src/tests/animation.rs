@@ -177,6 +177,7 @@ fn keyframes_markers_and_loops_fire_as_they_are_passed() {
             track.KeyframeReached:Connect(function(name) print("keyframe", name) end)
             track:GetMarkerReachedSignal("Hit"):Connect(function(value) print("marker", value) end)
             track.DidLoop:Connect(function() print("loop") end)
+            task.wait()
             print(track:GetTimeOfKeyframe("Step"))
             track:Play(0)
             frames(65)
@@ -1884,5 +1885,22 @@ fn tween_create_counts_its_arguments_before_reading_them() {
         "#,
         1,
         &["Argument 2 missing or nil"],
+    );
+}
+
+#[test]
+fn a_clip_still_loading_refuses_keyframe_times_as_an_invalid_format() {
+    expect(
+        &rig(r#"
+            local track = humanoid:LoadAnimation(sequence(true, true))
+            print(select(2, pcall(track.GetTimeOfKeyframe, track, "Nope")))
+            task.wait()
+            print(select(2, pcall(track.GetTimeOfKeyframe, track, "Nope")))
+        "#),
+        5,
+        &[
+            "Invalid operation for this animation format.",
+            "Could not find a keyframe by that name!",
+        ],
     );
 }

@@ -82,6 +82,20 @@ impl Animations {
         self.clip(self.tracks.get(&track)?.clip)
     }
 
+    pub(crate) fn arrived_clip(
+        &self,
+        track: InstanceId,
+        frame: u64,
+        is_client: bool,
+    ) -> Option<&Arc<Clip>> {
+        let held = self.tracks.get(&track)?;
+        let from = held.clip.and_then(|key| self.length_from.get(&key));
+        self.track_clip(track).filter(|_| match from {
+            Some(&first) => frame >= first || (is_client && held.playing),
+            None => held.stepped || is_client,
+        })
+    }
+
     /// The tracks of `animator` a script can still reach, and destroyed
     /// ones still playing, in load order.
     pub(crate) fn tracks_of(&self, dom: &Dom, animator: InstanceId) -> Vec<InstanceId> {

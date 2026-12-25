@@ -63,6 +63,7 @@ Without them characters don't animate, and the log says so once.
 - `Looped` and `Priority` start as the sequence's, and setting them on the track overrides it.
 - `TimePosition` can be set; it is kept within the clip (Inference), and a track with no length keeps what is written (measured).
 - `GetTimeOfKeyframe(name)` returns the earliest keyframe of that name, and errors with `Could not find a keyframe by that name!` otherwise (measured).
+  While the clip has not arrived, as in the frame a registered sequence is loaded, it raises `Invalid operation for this animation format.` (measured).
 - A detached Animator loads tracks; `LoadAnimation` given anything but an Animation raises `LoadAnimation requires an Animation object` (measured).
 - `GetParameter(key)` returns the value last set with `SetParameter(key, value)`, or nil, and `GetParameterDefaults()` is empty because Rook reads KeyframeSequences, never animation graphs (Confirmed: creator-docs AnimationTrack:GetParameter, GetParameterDefaults and SetParameter).
   On 2026-12-20, Studio 0.751.0.7511598 retained the value across

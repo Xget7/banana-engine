@@ -120,15 +120,20 @@ fn marker_signal(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 /// `GetTimeOfKeyframe(name)`: the first keyframe of that name's time.
-/// Inference: the error for a name the clip lacks, and for a clip that
-/// hasn't loaded.
 fn time_of_keyframe(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
-    let time = with_world(lua, |w| w.animation.track_clip(this)?.time_of(&name));
+    let time = with_world(lua, |w| {
+        w.animation
+            .arrived_clip(this, w.scheduler.frame(), w.is_client)
+            .map(|clip| clip.time_of(&name))
+    });
     match time {
-        Some(t) => Outcome::ret(lua, t),
-        None => Err(ScriptError(
+        Some(Some(t)) => Outcome::ret(lua, t),
+        Some(None) => Err(ScriptError(
             "Could not find a keyframe by that name!".into(),
+        )),
+        None => Err(ScriptError(
+            "Invalid operation for this animation format.".into(),
         )),
     }
 }
