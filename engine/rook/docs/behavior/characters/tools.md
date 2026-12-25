@@ -66,6 +66,15 @@ raised arm comes from the Animate script's `toolnone` animation.
   later (four Heartbeats); Rook's server makes the same weld at once and
   the client keeps the one it made, which the server's then stands for.
 
+- An R6 Humanoid grips only while its Torso holds a joint named `Right
+  Shoulder`: a `Motor6D`, enabled or not, or a `Weld`. With the joint
+  destroyed, renamed, moved into the arm or replaced by a
+  `WeldConstraint`, `EquipTool` parents the Tool to the character and
+  nothing else happens: no grip, no `Equipped`, the Handle still collides,
+  and taking it out again fires no `Unequipped`. A Tool already held fires
+  `Unequipped` when it leaves. R15 needs no joint on the hand, only the
+  `RightHand` part (measured 0.751.0.7511598, set `be029-armjoint`).
+
 ## Leaving the hand
 
 Whenever a held Tool leaves the character, for any parent (the Backpack,

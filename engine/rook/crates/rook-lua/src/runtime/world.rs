@@ -332,6 +332,7 @@ pub struct World {
     /// Tools a client's scripts moved between its player's Backpack and
     /// character, or dropped, for the server to repeat.
     pub(crate) tool_moves: Vec<crate::api::methods::tools::ToolMove>,
+    pub(crate) gripless_tools: rustc_hash::FxHashSet<InstanceId>,
     /// Tool activations that fired here, for the other side to fire.
     pub(crate) tool_activations: Vec<crate::api::methods::tools::Activation>,
     /// ProximityPrompts shown and held here (clients only).
@@ -592,6 +593,7 @@ impl World {
             unreliable_limit: crate::net::UNRELIABLE_LIMIT,
             kick_requests: Vec::new(),
             tool_moves: Vec::new(),
+            gripless_tools: Default::default(),
             tool_activations: Vec::new(),
             prompts: Default::default(),
             content: Default::default(),

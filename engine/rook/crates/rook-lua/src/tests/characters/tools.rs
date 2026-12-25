@@ -17,6 +17,14 @@ local function npc(rig)
     local hand = Instance.new("Part")
     hand.Name = rig == Enum.HumanoidRigType.R15 and "RightHand" or "Right Arm"
     hand.Parent = m
+    if rig == Enum.HumanoidRigType.R6 then
+        local torso = Instance.new("Part")
+        torso.Name, torso.Anchored = "Torso", true
+        local shoulder = Instance.new("Motor6D")
+        shoulder.Name = "Right Shoulder"
+        shoulder.Parent = torso
+        torso.Parent = m
+    end
     m.Parent = workspace
     return m, h, root, hand
 end
@@ -158,6 +166,37 @@ fn r15_grip_comes_from_the_attachment() {
             "0,-0.15,0.1,1,0,0,0,0,1,0,-1,0",
             "0,-0.2,0,1,0,0,0,0,1,0,-1,0",
             "true nil",
+        ],
+    );
+}
+
+/// Measured (0.751, set `be029-armjoint`): an R6 Humanoid grips only while
+/// its Torso holds a joint named `Right Shoulder`; R15 asks for no joint.
+#[test]
+fn r6_grips_only_with_the_right_shoulder() {
+    expect_npc(
+        r#"
+        local m, h, _, hand = npc(Enum.HumanoidRigType.R6)
+        local t = tool("T", true)
+        t.Equipped:Connect(function() print("equipped") end)
+        t.Unequipped:Connect(function() print("unequipped") end)
+        local function row()
+            print(t.Parent == m, t.Handle.CanCollide, hand:FindFirstChild("RightGrip") ~= nil)
+        end
+        h:EquipTool(t)
+        row()
+        m.Torso["Right Shoulder"]:Destroy()
+        h:EquipTool(t)
+        row()
+        h:UnequipTools()
+        print(t.Parent)
+        "#,
+        &[
+            "equipped",
+            "true false true",
+            "unequipped",
+            "true true false",
+            "nil",
         ],
     );
 }

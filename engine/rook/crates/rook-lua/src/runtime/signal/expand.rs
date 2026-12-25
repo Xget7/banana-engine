@@ -252,6 +252,7 @@ pub(crate) fn expand<H: Clone>(
     signals: &Signals<H>,
     collections: &Collections,
     dom: &Dom,
+    gripless: &rustc_hash::FxHashSet<InstanceId>,
 ) -> Vec<Step> {
     let mut lighting = Vec::new();
     lighting_changed(change, signals, dom, &mut lighting);
@@ -351,7 +352,8 @@ pub(crate) fn expand<H: Clone>(
                 );
             }
             let held = |parent: &Option<InstanceId>| {
-                parent.is_some_and(|p| crate::api::methods::tools::hears_hold(dom, *id, p))
+                !gripless.contains(id)
+                    && parent.is_some_and(|p| crate::api::methods::tools::hears_hold(dom, *id, p))
             };
             let workspace = dom.find_service("Workspace");
             let in_world = |ancestors: &[InstanceId]| {
@@ -394,6 +396,7 @@ pub(crate) fn expand<H: Clone>(
                 if d != *id
                     && joined_world
                     && !left_world
+                    && !gripless.contains(&d)
                     && dom
                         .parent(d)
                         .is_some_and(|p| crate::api::methods::tools::hears_hold(dom, d, p))
@@ -438,7 +441,16 @@ mod tests {
             .journal()
             .since(start)
             .iter()
-            .flat_map(|c| expand(c, &[], &s, &Collections::default(), &dom))
+            .flat_map(|c| {
+                expand(
+                    c,
+                    &[],
+                    &s,
+                    &Collections::default(),
+                    &dom,
+                    &Default::default(),
+                )
+            })
             .collect();
         assert_eq!(
             steps

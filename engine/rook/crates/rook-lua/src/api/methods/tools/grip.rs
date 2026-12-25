@@ -61,6 +61,16 @@ pub(super) fn hand(dom: &Dom, character: InstanceId) -> Option<(InstanceId, CFra
     Some((hand, c0))
 }
 
+pub(super) fn joined(dom: &Dom, character: InstanceId) -> bool {
+    let r6 = dom
+        .find_first_child_of_class(character, "Humanoid")
+        .is_some_and(|h| dom.enum_item_property(h, "RigType") != Some("R15"));
+    !r6 || dom
+        .find_first_child(character, "Torso", false)
+        .and_then(|torso| dom.find_first_child(torso, "Right Shoulder", false))
+        .is_some_and(|joint| dom.is_a(joint, "JointInstance"))
+}
+
 /// The grip holding `tool`'s Handle, if one does.
 pub(crate) fn find(dom: &Dom, tool: InstanceId) -> Option<InstanceId> {
     let handle = handle(dom, tool)?;

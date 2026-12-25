@@ -184,6 +184,7 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
                 &w.signals,
                 &w.collections,
                 &w.dom,
+                &w.gripless_tools,
             );
             steps.extend(edge);
             Some(steps)
@@ -267,7 +268,14 @@ pub(crate) fn fire_firing(lua: &Lua, firing: &Firing) {
 pub(crate) fn fire_change(lua: &Lua, id: InstanceId, property: PropertyId) {
     let change = Change::Property { id, property };
     let steps = with_world(lua, |w| {
-        crate::runtime::signal::expand(&change, &[], &w.signals, &w.collections, &w.dom)
+        crate::runtime::signal::expand(
+            &change,
+            &[],
+            &w.signals,
+            &w.collections,
+            &w.dom,
+            &w.gripless_tools,
+        )
     });
     for step in steps {
         if let Step::Fire(firing) = step {

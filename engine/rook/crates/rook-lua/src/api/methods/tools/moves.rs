@@ -43,13 +43,16 @@ pub(crate) fn before(lua: &Lua, id: InstanceId, parent: Option<InstanceId>) -> O
     let leaving = with_world(lua, |w| {
         w.dom.is_a(id, "Tool").then(|| Leaving {
             parent: w.dom.parent(id),
-            held_by: holder(&w.dom, id),
+            held_by: gripped_by(w, id),
         })
     })?;
     if let Some(character) = leaving.held_by
         && parent != Some(character)
     {
         grip::release(lua, id, character);
+    }
+    if let Some(character) = parent {
+        with_world(lua, |w| note_grip(w, id, character));
     }
     Some(leaving)
 }
@@ -58,7 +61,7 @@ pub(crate) fn before(lua: &Lua, id: InstanceId, parent: Option<InstanceId>) -> O
 /// `Equipped` (measured), and a client notes the moves of its own Tools
 /// for the server.
 pub(crate) fn after(lua: &Lua, tool: InstanceId, leaving: Leaving) {
-    let held_by = with_world(lua, |w| holder(&w.dom, tool));
+    let held_by = with_world(lua, |w| gripped_by(w, tool));
     if let Some(character) = held_by
         && leaving.held_by != Some(character)
     {
@@ -70,6 +73,23 @@ pub(crate) fn after(lua: &Lua, tool: InstanceId, leaving: Leaving) {
         super::retire_mice(w, tool);
         note_move(w, tool, leaving.parent);
     });
+}
+
+fn gripped_by(w: &World, tool: InstanceId) -> Option<InstanceId> {
+    holder(&w.dom, tool).filter(|_| !w.gripless_tools.contains(&tool))
+}
+
+fn note_grip(w: &mut World, tool: InstanceId, character: InstanceId) {
+    if !super::is_character(&w.dom, character) {
+        return;
+    }
+    let needs = super::handle(&w.dom, tool).is_some()
+        && w.dom.bool_property(tool, "RequiresHandle") != Some(false);
+    if needs && !grip::joined(&w.dom, character) {
+        w.gripless_tools.insert(tool);
+    } else {
+        w.gripless_tools.remove(&tool);
+    }
 }
 
 /// A player's character and Backpack, by either.
