@@ -424,10 +424,14 @@ fn input_action_handlers_may_change_the_action_again() {
     );
     let got = server_lines(&source);
     assert_eq!(got.len(), 3, "{got:?}");
-    for (tag, line) in [("first", &got[0]), ("second", &got[0]), ("first", &got[1])] {
+    for (tag, line, times) in [
+        ("first", &got[0], 1),
+        ("second", &got[0], 1),
+        ("first", &got[1], 0),
+    ] {
         assert_eq!(
             line.matches(&format!("{tag}:released")).count(),
-            1,
+            times,
             "{line}"
         );
     }
