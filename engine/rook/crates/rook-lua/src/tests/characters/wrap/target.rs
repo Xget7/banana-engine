@@ -168,6 +168,7 @@ fn target_rejects_bad_inputs() {
         print("bounds", pcall(function() target:CreateTextureInCageSpaceAsync(input, {{MinUVBounds = 1}}) end))
         print("range", pcall(function() target:CreateTextureInCageSpaceAsync(input, {{MinUVBounds = Vector2.new(1, 1), MaxUVBounds = Vector2.new(0, 0)}}) end))
         print("noTransfer", pcall(function() identity.Target:CreateTextureInTargetSpaceAsync(input) end))
+        print("nilTransfer", pcall(function() identity.Target:CreateTextureInTargetSpaceAsync(input, nil) end))
         print("notTransfer", pcall(function() identity.Target:CreateTextureInTargetSpaceAsync(input, workspace) end))
         print("loose", pcall(function() identity.Target:CreateTextureInTargetSpaceAsync(input, workspace.Loose) end))
         print("other", pcall(function() identity.Target:CreateTextureInTargetSpaceAsync(input, body.OtherDecal.OtherTransfer) end))
@@ -203,6 +204,7 @@ fn target_rejects_bad_inputs() {
             "bounds false Unable to cast double to Vector2",
             "range false MaxUVBounds must be greater than MinUVBounds on both axes",
             "noTransfer false Argument 2 missing or nil",
+            "nilTransfer false Argument 2 missing or nil",
             "notTransfer false Parameter 2 must be WrapTextureTransfer",
             "loose false WrapTextureTransfer must be parented to a Decal",
             "other false WrapTextureTransfer's Decal must be parented to the same MeshPart as the WrapTarget",

@@ -273,6 +273,9 @@ fn create_texture_in_cage_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
 
 fn create_texture_in_target_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let texture_id = image_arg(lua, a, 0)?;
+    if a.get(1).is_nil() {
+        return Err(ScriptError("Argument 2 missing or nil".into()));
+    }
     let transfer = instance_arg(lua, a, 1, "WrapTextureTransfer")?;
     let parent = mesh_part_parent(lua, this, "WrapTarget")?;
     check_transfer_parent(lua, transfer, parent)?;
