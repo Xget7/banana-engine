@@ -113,6 +113,52 @@ fn a_tool_joins_starter_gear_only_beside_the_first_character() {
 }
 
 #[test]
+fn a_dead_players_body_keeps_no_joint_made_later() {
+    let (rt, player) = player_with_a_rig();
+    rt.load_character(player).unwrap();
+    step(&rt);
+    let humanoid = {
+        let w = rt.world();
+        let character = w.dom.ref_property(player, "Character").unwrap();
+        w.dom
+            .find_first_child_of_class(character, "Humanoid")
+            .unwrap()
+    };
+    assert!(rt.mark_died(humanoid));
+    rt.run_source(
+        "Workspace.Join",
+        r#"
+        local c = game.Players:GetPlayers()[1].Character
+        for _, class in {"Weld", "Motor6D", "WeldConstraint", "BallSocketConstraint"} do
+            local joint = Instance.new(class)
+            joint.Name = "Made" .. class
+            if joint:IsA("BallSocketConstraint") then
+                local a, b = Instance.new("Attachment", c.Head), Instance.new("Attachment", c.HumanoidRootPart)
+                joint.Attachment0, joint.Attachment1 = a, b
+            else
+                joint.Part0, joint.Part1 = c.Head, c.HumanoidRootPart
+            end
+            joint.Parent = c
+        end
+        "#,
+        None,
+    )
+    .unwrap();
+    rt.process_deaths();
+    rt.run_source(
+        "Workspace.Check",
+        r#"
+        local c = game.Players:GetPlayers()[1].Character
+        print(c:FindFirstChild("MadeWeld"), c:FindFirstChild("MadeMotor6D"))
+        print(c.MadeWeldConstraint.Enabled, c.MadeBallSocketConstraint.Enabled)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 0), ["nil nil", "false true"]);
+}
+
+#[test]
 fn a_spawned_humanoid_takes_whether_its_joints_break_from_the_starter_player() {
     let (rt, player) = player_with_a_rig();
     rt.run_source(

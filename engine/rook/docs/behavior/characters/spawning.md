@@ -127,6 +127,16 @@ Rook uses classic motors for its generated rigs.
 Their release does not
 reproduce modern constraint timing or the exact trajectory of each limb.
 
+A dead player's body keeps releasing its joints. A `Weld` or `Motor6D`
+made in it after death, also one between two parts that are no limbs, is
+gone at the next frame, a `WeldConstraint` is disabled and a
+`BallSocketConstraint` stays. So a dead R15 character that equips a Tool
+fires `Equipped` and loses the grip at once, and a dead R6 one, without
+its `Right Shoulder`, fires nothing (measured 0.751.0.7511598, sets
+`be029-deadjoint` and `be029-deadequip`). Server NPCs made with
+`CreateHumanoidModelFromDescription` kept their joints on death in
+`be029-deadequip`; Rook breaks them, unresolved.
+
 ## RespawnLocation
 
 Measured in Studio 0.751 with the probe set `noop-spawn`. A player spawns at its

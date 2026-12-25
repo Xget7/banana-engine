@@ -1059,6 +1059,53 @@ pub(crate) fn keep_dead(lua: &Lua) -> ApiResult<()> {
             set(&mut w.dom, h, "Health_XML", Value::Float32(0.0))
         })?;
     }
+    for model in with_world(lua, |w| dead_players_bodies(w)) {
+        mutate(lua, |w| {
+            for part in w.dom.descendants(model) {
+                if w.dom.is_a(part, "BasePart") {
+                    release_joints(&mut w.dom, model, part)?;
+                }
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+fn dead_players_bodies(w: &World) -> Vec<InstanceId> {
+    let dom = &w.dom;
+    let Some(players) = dom.find_service("Players").filter(|_| !w.is_client) else {
+        return Vec::new();
+    };
+    dom.children(players)
+        .iter()
+        .filter_map(|&player| dom.ref_property(player, "Character"))
+        .filter(|&model| {
+            !dom.is_destroyed(model)
+                && dom
+                    .find_first_child_of_class(model, "Humanoid")
+                    .is_some_and(|h| w.movement.died.contains(&h) && breaks_joints(dom, model, h))
+        })
+        .collect()
+}
+
+fn breaks_joints(dom: &Dom, model: InstanceId, h: InstanceId) -> bool {
+    dom.bool_property(h, "BreakJointsOnDeath") != Some(false)
+        && !root_part(dom, model)
+            .is_some_and(|root| dom.bool_property(root, "Anchored") == Some(true))
+}
+
+fn release_joints(dom: &mut Dom, model: InstanceId, part: InstanceId) -> Result<(), DomError> {
+    for j in rook_physics::joints::breakable_joints(dom, part) {
+        if !dom.is_ancestor_of(model, j.other(part)) {
+            continue;
+        }
+        if j.kind == rook_physics::joints::JointKind::WeldConstraint {
+            set(dom, j.id, "Enabled", Value::Bool(false))?;
+        } else {
+            dom.destroy(j.id)?;
+        }
+    }
     Ok(())
 }
 
@@ -1093,10 +1140,7 @@ fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {
         let Some(model) = dom.parent(h) else {
             return Ok(());
         };
-        if dom.bool_property(h, "BreakJointsOnDeath") == Some(false)
-            || root_part(dom, model)
-                .is_some_and(|root| dom.bool_property(root, "Anchored") == Some(true))
-        {
+        if !breaks_joints(dom, model, h) {
             return Ok(());
         }
         if let Some(applied) = w.looks.colliders.remove(&h) {
@@ -1111,16 +1155,7 @@ fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {
             if !w.looks.death_rules.contains_key(&h) {
                 set(dom, part, "CanCollide", Value::Bool(true))?;
             }
-            for j in rook_physics::joints::breakable_joints(dom, part) {
-                if !dom.is_ancestor_of(model, j.other(part)) {
-                    continue;
-                }
-                if j.kind == rook_physics::joints::JointKind::WeldConstraint {
-                    set(dom, j.id, "Enabled", Value::Bool(false))?;
-                } else {
-                    dom.destroy(j.id)?;
-                }
-            }
+            release_joints(dom, model, part)?;
         }
         Ok(())
     })
