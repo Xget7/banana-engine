@@ -89,7 +89,42 @@ The limit is the cost of a physics step with moving parts. Milliseconds per
 not, and its inside is solid: rays on a bowl, a torus and an L read the true
 surface, unchanged by `Anchored`, and `GetPartsInPart` finds a small part inside
 the wall and none in the hollow (measured 0.751, set `precise-probe`). Rook cuts
-such a mesh along its own faces into exact convex pieces.
+such a mesh along its own faces into exact convex pieces when the cut stays
+within 48 pieces.
+
+Above 48 pieces Studio still keeps the exact surface and Rook does not: the cut
+stops there and the mesh is broken up by VHACD. The limit counts pieces, never
+time, so a server and a client build the same shape.
+
+The limit against main, medians of 5 to 9 runs on a loaded machine: 20 moving
+or 200 anchored copies of one mesh with 100 balls, dev build.
+
+| Mesh | Pieces | Creation | Moving step | Anchored step |
+| --- | --- | --- | --- | --- |
+| torus, 96 triangles | 34 | under 10 ms (main 340) | 1.24x | 0.81x |
+| torus, 192 triangles | 45 | under 20 ms (main 340) | 1.35x to 1.45x | 0.94x to 1.02x |
+| torus, 7 by 12 sides | 46 | | 1.34x | 1.14x |
+| torus, 7 by 13 sides | 47 | | 2.00x | 0.84x |
+| `bowl192` | 48 | 13 ms (main 650) | 1.8x | 2.5x |
+| L shape, 20 to 1,280 triangles | 2 | as main | as main | as main |
+| torus, 2,000 triangles | over | as main | as main | as main |
+| torus, 10,000 triangles | over | as main (600 ms) | | |
+
+Rows of BE-024 that differ in both Studio sessions, by limit:
+
+| Limit | `precise-probe` | `meshes-decomposition` |
+| --- | --- | --- |
+| main | 112 | 131 |
+| 46 | 96 | 121 |
+| 48 | 72 | 115 |
+| 256 | 72 | 113 |
+| none | 72 | 109 |
+
+No limit both keeps every `precise-probe` row and holds moving steps within 1.5
+times main, since a torus of 47 pieces already costs twice. Piece count predicts
+step time poorly: tori of 53 to 66 pieces cost 1.23 to 1.47 times. At 256 a bowl
+of 1,088 triangles costs 7 times when moving, and without a limit the pieces of
+a 10,000 triangle torus took 25 s to merge.
 
 Known differences:
 
@@ -97,7 +132,7 @@ Known differences:
   VHACD fills part of their hollow and they sit up to 1.7 studs off their
   surface.
 - An exact cut has more pieces than VHACD made, which costs more in a step when
-  such parts move and rest on each other (see the table).
+  such parts move and rest on each other (see the tables).
 - Where Studio's `Default` is a little off a flat face (up to 0.75 stud on a
   U), Rook's cut is exact.
 - Open meshes are not cut. With `PreciseConvexDecomposition` an open mesh that

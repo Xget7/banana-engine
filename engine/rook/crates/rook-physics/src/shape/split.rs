@@ -10,7 +10,7 @@ const THICKNESS: f64 = 1e-5;
 const WORK: usize = 1_000_000;
 const CANDIDATES: usize = 12;
 const VOLUME_ERROR: f64 = 0.01;
-const EXACT_PIECES: usize = 8192;
+const EXACT_PIECES: usize = 48;
 const EXACT_WORK: usize = 100_000_000;
 const CONVEX_ERROR: f64 = 1e-4;
 
@@ -477,6 +477,15 @@ mod tests {
             ("nine separate corners", comb(9), None),
         ] {
             assert_eq!(split(&soup, 16).map(|p| p.len()), pieces, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_decomposed_mesh_is_cut_exactly_only_up_to_the_piece_limit() {
+        use super::super::mesh::{MeshHulls, mesh_hulls};
+        for (teeth, exact) in [(24, true), (25, false)] {
+            let pieces = mesh_hulls(&comb(teeth), MeshHulls::Decomposed).len();
+            assert_eq!(pieces == 2 * teeth, exact, "{teeth} corners: {pieces}");
         }
     }
 
