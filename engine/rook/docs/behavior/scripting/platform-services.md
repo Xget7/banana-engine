@@ -25,7 +25,7 @@ A side refusal has the text Studio gives for that member (`SIDE_TEXTS` in `api/m
 | MarketplaceService | `GetUserSubscriptionDetailsAsync`, `GetUserSubscriptionPaymentHistoryAsync`, `PromptBulkPurchase`, `PromptRobuxTransferAsync` | `GetSubscriptionProductInfoAsync` | `GetDeveloperProductsAsync`, `GetProductInfo`, `GetProductInfoAsync`, `GetRobloxSubscriptionDetailsAsync`, `GetUserSubscriptionStatusAsync`, `GetUsersPriceLevelsAsync`, `OpenShop`, `PlayerOwnsBundle`, `PlayerOwnsBundleAsync`, `RankProductsAsync`, `RecommendTopProductsAsync` and the other `Prompt` methods |
 | ModerationService | `CreateReviewableContentAsync` | | |
 | OpenCloudService | `InvokeAsync` | | |
-| PointsService | | | `AwardPoints`, `GetAwardablePoints`, `GetGamePointBalance`, `GetPointBalance` |
+| PointsService | | | `AwardPoints`, `GetGamePointBalance`, `GetPointBalance` |
 | PolicyService | `CanViewBrandProjectAsync` | | |
 | TeleportService | `GetPlayerPlaceInstanceAsync`, `ReserveServer`, `ReserveServerAsync`, `TeleportAsync`, `TeleportPartyAsync`, `TeleportToPrivateServer` for a place id other than 0 | | `PromptExperienceDetailsAsync`, `Teleport`, `TeleportToPlaceInstance`, `TeleportToSpawnByName` for a place id other than 0 |
 | RecommendationService | `GetRecommendationItemAsync`, `RegisterItemAsync`, `UpdateItemAsync` | | `GenerateItemListAsync`, `RemoveItemAsync` |
@@ -36,6 +36,8 @@ A refused prompt fires none of its finished events.
 
 Studio sent `RemoveItemAsync` with a table to Roblox and raised the web answer (`HTTP 400` or `403`); Rook raises the offline error.
 Studio's server answered `HTTP 403 (Forbidden)` to `GetPlayerPlaceInstanceAsync` for user 0, which is Roblox's web answer; Rook raises the offline error.
+
+`PointsService:GetAwardablePoints` returns 2147483647 on both sides (read in Studio 0.751 Play of an unpublished place).
 
 ## Members with an answer
 

@@ -159,7 +159,6 @@ const WEB: &Calls = &[
         "",
         &[
             ("AwardPoints", "1, 5"),
-            ("GetAwardablePoints", ""),
             ("GetGamePointBalance", "1"),
             ("GetPointBalance", "1"),
         ],

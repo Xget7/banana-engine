@@ -212,12 +212,7 @@ const METHODS: &[Group] = &[
         "PointsService",
         Either,
         Unavailable,
-        &[
-            "AwardPoints",
-            "GetAwardablePoints",
-            "GetGamePointBalance",
-            "GetPointBalance",
-        ],
+        &["AwardPoints", "GetGamePointBalance", "GetPointBalance"],
     ),
     (
         "PolicyService",

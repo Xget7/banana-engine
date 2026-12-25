@@ -217,6 +217,9 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if (owner, name) == ("VoiceChatService", "GetChatGroupsAsync") {
         return Some(chat_groups);
     }
+    if (owner, name) == ("PointsService", "GetAwardablePoints") {
+        return Some(|lua, _, _| Outcome::ret(lua, f64::from(i32::MAX)));
+    }
     METHODS
         .iter()
         .any(|&(class, method, _)| (class, method) == (owner, name))
