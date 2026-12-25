@@ -510,6 +510,28 @@ fn a_dropped_box_rebounds_as_high_as_in_studio() {
     assert_eq!(touches, 5, "{tops:?}");
 }
 
+#[test]
+fn a_perfectly_elastic_ball_never_gains_height() {
+    let mut dom = Dom::new();
+    let ground = floor(&mut dom);
+    let ball = block(&mut dom, Vec3::new(0.0, 6.0, 0.0), false);
+    set(&mut dom, ball, "Shape", Value::Enum(0));
+    for part in [ground, ball] {
+        custom(&mut dom, part, 0.7, 0.3, 1.0, 1.0, 1.0);
+    }
+    let mut physics = Physics::new();
+    let mut highest = 0f32;
+    for frame in 0..480 {
+        physics.sync(&mut dom);
+        physics.step(1.0 / 60.0);
+        physics.write_back(&mut dom);
+        if frame > 60 {
+            highest = highest.max(position(&dom, ball).y - 1.5);
+        }
+    }
+    assert!((3.0..=4.5).contains(&highest), "{highest}");
+}
+
 /// Measured: a 2-stud ball dropped past a brick's edge drops straight when
 /// it misses the brick or overlaps its edge by a few thousandths, and
 /// catches the edge and rolls away when it overlaps by 0.06 or more (in

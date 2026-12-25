@@ -118,21 +118,32 @@ fn across_a_seam(normal: Vector, a: Aabb, b: Aabb) -> bool {
     overlap <= SKIN && overlap * 2.0 < thinnest
 }
 
-pub(crate) type Bounced = Mutex<Vec<(RigidBodyHandle, Vector, f32)>>;
+pub(crate) type Bounced = Mutex<Vec<(RigidBodyHandle, Vector, f32, f32)>>;
 
-pub(crate) fn leave_bounces(bounced: &mut Bounced, bodies: &mut RigidBodySet, h: f32) {
+pub(crate) fn leave_bounces(
+    bounced: &mut Bounced,
+    bodies: &mut RigidBodySet,
+    gravity: Vector,
+    h: f32,
+) {
     let Ok(bounced) = bounced.get_mut() else {
         return;
     };
-    for (handle, out, depth) in bounced.drain(..) {
+    for (handle, out, depth, approach) in bounced.drain(..) {
         let Some(rb) = bodies.get_mut(handle) else {
             continue;
         };
         let speed = rb.linvel().dot(out);
-        if speed > 0.0 {
-            let at = rb.translation() + out * (depth.max(0.0) + speed * h);
-            rb.set_translation(at, false);
+        let time = (h - (-depth).max(0.0) / approach).clamp(0.0, h);
+        let lift = depth.max(0.0);
+        let against = (-gravity.dot(out) * rb.gravity_scale()).max(0.0);
+        let cost = 2.0 * against * (lift + speed * time);
+        if speed <= 0.0 || speed * speed <= cost {
+            continue;
         }
+        let kept = speed.min((approach * approach - cost).max(0.0).sqrt());
+        rb.set_linvel(rb.linvel() + out * (kept - speed), false);
+        rb.set_translation(rb.translation() + out * (lift + kept * time), false);
     }
 }
 
@@ -169,14 +180,14 @@ impl Mixer<'_> {
         }
     }
 
-    fn note_bounce(&self, body: RigidBodyHandle, out: Vector, depth: f32) {
+    fn note_bounce(&self, body: RigidBodyHandle, out: Vector, depth: f32, approach: f32) {
         let Ok(mut bounced) = self.bounced.lock() else {
             return;
         };
         match bounced.iter_mut().find(|(b, ..)| *b == body) {
-            Some(known) if known.2 < depth => *known = (body, out, depth),
+            Some(known) if known.2 < depth => *known = (body, out, depth, approach),
             Some(_) => {}
-            None => bounced.push((body, out, depth)),
+            None => bounced.push((body, out, depth, approach)),
         }
     }
 
@@ -217,10 +228,10 @@ impl PhysicsHooks for Mixer<'_> {
         let grazing = falling && grazes(context);
         let landing = Self::alone_against_fixed(context)
             .filter(|&(body, _)| falling && !grazing && self.flying.contains(&body))
-            .filter(|&(body, sign)| {
-                context
-                    .rigid()
-                    .is_some_and(|m| (context.bodies[body].linvel()).dot(*m.normal * sign) < 0.0)
+            .and_then(|(body, sign)| {
+                let normal = *context.rigid()?.normal;
+                let approach = -context.bodies[body].linvel().dot(normal * sign);
+                (approach > 0.0).then_some((body, sign, approach))
             });
         let allowed = self
             .eased
@@ -253,10 +264,10 @@ impl PhysicsHooks for Mixer<'_> {
             *m.restitution = mix(e1, ew1, e2, ew2);
             if *m.restitution > 0.0 {
                 land_as_one(m.solver_contacts);
-                if let Some((body, sign)) = landing {
+                if let Some((body, sign, approach)) = landing {
                     let deepest = m.solver_contacts.iter().map(|c| -c.dist);
                     if let Some(depth) = deepest.reduce(f32::max) {
-                        self.note_bounce(body, *m.normal * sign, depth);
+                        self.note_bounce(body, *m.normal * sign, depth, approach);
                     }
                 }
             }

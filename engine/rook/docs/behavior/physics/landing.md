@@ -127,8 +127,10 @@ Rook's solver also rebounds at elasticity times the speed at the start of the im
 A speed read after the frame is lower by the gravity of the frame's later steps.
 The 0.05 stud sink allowance held a small rebound inside the floor, so it applies only to grazing contacts.
 In the step it bounces, Studio also lifts the box out of the floor and moves it at the rebound speed: from 4.5 studs it rises 1.227, 0.342, 0.094 and 0.012.
-Rook does the same for a falling body that lands on anchored parts only, and rises 1.233, 0.349, 0.111 and 0.037.
-At elasticity 1 a box or ball climbs from 4.76 to 7.84 studs in 8 seconds. Studio's sessions disagree there: one holds at 4.55, the other climbs from 5.05, the ball to 11.08 (probe `rest_apex`).
+Rook does the same for a falling body that lands on anchored parts only, and rises 1.233, 0.349, 0.111 and 0.034.
+The lift and the move cost no more energy than the part came in with, so nothing gains height at elasticity 1.
+Taking their whole cost out of the rebound instead gave 1.097, 0.296 and 0.077 and only four touches.
+At elasticity 1 a box or ball falls from 4.45 to 3.61 studs in 8 seconds. Studio's sessions disagree there: one holds at 4.55, the other climbs from 5.05, the ball to 11.08 (probe `rest_apex`).
 Approximation: a body that lands on another moving body stays as deep as it hit.
 Approximation: a part that has bounced rests on the surface, 0.001 to 0.002 studs higher than in Studio.
 Approximation: a box dropped from 0.05 rises 0.018 and Rook reports touching until the faces are 0.02 apart, so it begins touching once where Studio's does three times.
