@@ -593,3 +593,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Bound calls check their arguments in the order and with the messages of Studio, and terrain, navigation, input and script calls answer as Studio does in more cases.
   Over 152 saved Studio sets one ticket looks worse, `scripts` BE-297, whose capture is spoiled; its clean capture `pointer-clean` has no differing row.
   `check.mjs --tier correct` passes 23 of 23, Glasswake runs at 60 fps, and Clearview at 25.5 fps in two runs against 22.9 before, inside the spread between runs.
+- Studs in relief, 2026-12-24: simulation `85834e7498812be0` and renderer `eef1476027981cbb` installed, built from the engine tree of aeec4d05.
+  The previous files are in `graphics-before-studs`.
+  Studs, inlets, the weld lattice and Universal take their relief from the normal strip of the install, so lamps and the sun light their edges as in Studio.
+  Over four blocks with one pattern each, the mean error against Studio fell from 14, 10, 11 to 5, 5, 6 of 255 behind them and from 7, 5, 5 to 2, 2, 2 up close.
+  `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at 23.2 fps in two runs against 21.2 before, inside the spread between runs.
