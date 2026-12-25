@@ -1,14 +1,24 @@
+use std::cell::RefCell;
+
 use glam::Vec3;
 use rapier3d::parry::transformation::try_convex_hull;
 use rapier3d::parry::transformation::vhacd::{VHACD, VHACDParameters};
 use rapier3d::prelude::*;
 use rook_types::Hull;
+use rustc_hash::FxHashMap;
 
 const FLAT: f32 = 1e-4;
 const SPLIT_PIECES: usize = 16;
 const SHEET_PATCHES: usize = 16;
+const KEPT_CUTS: usize = 64;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+type CutKey = (MeshHulls, Vec<u32>);
+
+thread_local! {
+    static CUTS: RefCell<FxHashMap<CutKey, Vec<Hull>>> = RefCell::default();
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MeshHulls {
     Whole,
     Approximate,
@@ -16,6 +26,26 @@ pub enum MeshHulls {
 }
 
 pub fn mesh_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
+    let bits = triangles
+        .iter()
+        .flatten()
+        .flat_map(|p| p.to_array().map(f32::to_bits))
+        .collect();
+    let key = (detail, bits);
+    if let Some(hulls) = CUTS.with_borrow(|cuts| cuts.get(&key).cloned()) {
+        return hulls;
+    }
+    let hulls = cut_hulls(triangles, detail);
+    CUTS.with_borrow_mut(|cuts| {
+        if cuts.len() >= KEPT_CUTS {
+            cuts.clear();
+        }
+        cuts.insert(key, hulls.clone());
+    });
+    hulls
+}
+
+fn cut_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
     let points: Vec<Vector> = triangles.iter().flatten().copied().collect();
     let Some(whole) = hull(&points) else {
         return Vec::new();
