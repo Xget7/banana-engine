@@ -689,6 +689,36 @@ fn scene_analysis_script_memory_leaves_out_scripts_without_code() {
 }
 
 #[test]
+fn script_memory_lists_no_core_script_to_a_game_script() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    {
+        let mut w = rt.world_mut();
+        for service in ["CoreGui", "CorePackages", "ReplicatedStorage"] {
+            let parent = w.dom.get_service(service).unwrap();
+            let module = w.dom.create_by_name("ModuleScript").unwrap();
+            let source = rook_types::Value::String("return 1".into());
+            w.dom
+                .set_property_by_name(module, "Source", source)
+                .unwrap();
+            w.dom.set_parent(module, Some(parent)).unwrap();
+        }
+    }
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local listed = {}
+        for _, child in game:GetService("SceneAnalysisService"):GetScriptMemoryAsync().Children do
+            table.insert(listed, child.Name)
+        end
+        print(table.concat(listed, " "))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 0), ["ReplicatedStorage"]);
+}
+
+#[test]
 fn game_scripts_cannot_write_a_scripts_source() {
     const REFUSED: &str =
         "false The current thread cannot write 'Source' (lacking capability PluginOrOpenCloud)";

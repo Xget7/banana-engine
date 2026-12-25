@@ -16,6 +16,7 @@ use rook_types::{Material, MeshHost, MeshKind, MeshLook, MeshType, PartShape};
 use crate::animation::clip::{Clip, Curve, Key, Marker, Named};
 use crate::animation::{ClipKey, ClipState};
 use crate::api::methods::RawMethod;
+use crate::api::methods::instances::internal_services;
 use crate::api::scripts::memory_category;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};
@@ -215,7 +216,12 @@ fn get_script_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let services = with_world(lua, |w| {
         let mut services: BTreeMap<String, (ScriptPaths, ScriptPaths)> = BTreeMap::new();
         let root = w.dom.root();
-        for id in w.dom.descendants(root) {
+        let shown = w
+            .dom
+            .children(root)
+            .iter()
+            .filter(|&&service| !internal_services::concealed(lua, w, service));
+        for id in shown.flat_map(|&service| w.dom.descendants(service)) {
             if !w.dom.is_a(id, "LuaSourceContainer") {
                 continue;
             }
