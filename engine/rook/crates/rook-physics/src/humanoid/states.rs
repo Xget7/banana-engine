@@ -20,8 +20,12 @@ pub(super) fn legless(d: &Drive) -> bool {
 /// height, and 0.05 (measured landing slowly with HipHeight 0.5 to 4 and
 /// root heights 1.4 to 3: 1.11 for the default R15 body, within 0.02).
 fn landing(d: &Drive) -> f32 {
-    let legs = d.standing_height - d.root_size.y / 2.0;
-    0.4 * legs + 0.13 * d.root_size.y + 0.05
+    landing_reach(d.standing_height, d.root_size.y)
+}
+
+pub(super) fn landing_reach(standing_height: f32, root_height: f32) -> f32 {
+    let legs = standing_height - root_height / 2.0;
+    0.4 * legs + 0.13 * root_height + 0.05
 }
 
 /// A root getting up has stood once it's within this of standing height

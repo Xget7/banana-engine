@@ -5,7 +5,7 @@
 
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Dom, DomError, InstanceId};
-use rook_physics::humanoid::{Drive, Report, State};
+use rook_physics::humanoid::{Bystander, Drive, Report, State};
 use rook_reflection::database;
 use rook_types::{Value, Vector3};
 
@@ -325,6 +325,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
         .unwrap_or(196.2);
     let facing = camera_facing(w);
     let mut drives = Vec::new();
+    let mut bystanders = Vec::new();
     for humanoid in ids {
         let dom = &w.dom;
         let Some(model) = dom.parent(humanoid).filter(|&m| dom.is_a(m, "Model")) else {
@@ -339,7 +340,8 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
         let seated = w.seats.seat_of(humanoid).is_some();
         let held = (anchored || seated) && w.physics.answers_for(dom, root)
             || seated && super::is_own_character(w, model);
-        if !w.physics.simulates(root) && !held {
+        let bystander = !w.physics.simulates(root) && !held;
+        if bystander && anchored {
             continue;
         }
         let (Some(root_cf), Some(root_size)) = (
@@ -350,6 +352,16 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
         };
         let f = |name, default| dom.float_property(humanoid, name).unwrap_or(default);
         let b = |name, default| dom.bool_property(humanoid, name).unwrap_or(default);
+        if bystander {
+            if let Some(root_size) = dom.vector3_property(root, "Size") {
+                bystanders.push(Bystander {
+                    root,
+                    root_size,
+                    standing_height: standing_height(dom, humanoid, model, root_size),
+                });
+            }
+            continue;
+        }
         let walk_speed = walk_speed(dom, humanoid);
         // A changed WalkToPoint or WalkToPart starts a walk, as MoveTo does
         // (Inference: both are writable, and replicate from a server).
@@ -402,6 +414,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             evaluate: b("EvaluateStateMachine", true) && !w.physics.is_managed(root),
         });
     }
+    w.physics.watch_bystanders(bystanders);
     drives
 }
 

@@ -3,6 +3,7 @@
 
 use mlua::IntoLuaMulti;
 use rook_dom::InstanceId;
+use rustc_hash::FxHashMap;
 
 use crate::Runtime;
 use crate::runtime::ctx::ScriptError;
@@ -85,6 +86,16 @@ impl Runtime {
         self.guarded(|| {
             crate::runtime::threads::fire(&self.lua, &SignalKey::event(instance, event), &args)
         });
+    }
+
+    pub fn humanoids_listening_for_touches(&self) -> FxHashMap<InstanceId, InstanceId> {
+        let mut w = self.world_mut();
+        let w = &mut *w;
+        let ids = w.physics.humanoids(&w.dom);
+        ids.into_iter()
+            .filter(|&h| w.signals.has_connections(&SignalKey::event(h, "Touched")))
+            .filter_map(|h| Some((w.dom.parent(h)?, h)))
+            .collect()
     }
 
     pub fn update_sensor(&self, sensor: InstanceId) {

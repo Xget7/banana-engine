@@ -42,3 +42,51 @@ impl Physics {
         self.floor_under(Feeler::Body(body), &foot)
     }
 }
+
+impl Physics {
+    pub fn watch_bystanders(&mut self, bystanders: Vec<Bystander>) {
+        self.bystanders = bystanders;
+    }
+
+    pub(crate) fn stand_on_floors(&mut self) {
+        let mine = self.controllers.values().filter_map(|c| {
+            let d = &c.drive;
+            let floor = c.floor.filter(|_| c.state.grounded())?;
+            let root = self.root_pose(&self.rooted(d.root)?).position.y;
+            over(root, floor.y, d.standing_height, d.root_size.y).then_some((d.root, floor.part))
+        });
+        let theirs = self
+            .bystanders
+            .iter()
+            .filter_map(|&b| Some((b.root, self.floor_of_remote(b)?)));
+        let pairs: Vec<_> = mine.chain(theirs).collect();
+        let parts = &self.parts;
+        self.touch.stand(pairs, |p| parts.contains_key(&p));
+    }
+
+    fn floor_of_remote(&self, of: Bystander) -> Option<InstanceId> {
+        let body = self.body_of(of.root)?;
+        let b = self.bodies.get(&body)?;
+        if !b.remote || b.asm.anchored {
+            return None;
+        }
+        let offset = b.asm.members.iter().find(|m| m.part == of.root)?.offset;
+        let root = self.root_pose(&Rooted { body, offset });
+        let half = of.root_size * 0.5;
+        let start = half.y - RESTING_SINK;
+        let reach = states::landing_reach(of.standing_height, of.root_size.y);
+        let foot = Footprint {
+            frame: root,
+            half,
+            start,
+            length: of.standing_height - start + reach,
+        };
+        let floor = self.floor_under(Feeler::Body(body), &foot)?;
+        over(root.position.y, floor.y, of.standing_height, of.root_size.y).then_some(floor.part)
+    }
+}
+
+fn over(root: f32, floor: f32, standing_height: f32, root_height: f32) -> bool {
+    let above = root - (floor + standing_height);
+    -standing_height < above && above <= states::landing_reach(standing_height, root_height)
+}

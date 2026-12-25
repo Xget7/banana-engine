@@ -57,6 +57,7 @@ impl EventHandler for Collector {
 pub(crate) struct Tracker {
     /// Touching pairs, lower id first.
     touching: FxHashSet<(InstanceId, InstanceId)>,
+    stood: FxHashSet<(InstanceId, InstanceId)>,
     /// Colliders removed since the last step: Rapier reports their
     /// contacts ending after they're gone.
     retired: FxHashMap<ColliderHandle, InstanceId>,
@@ -104,7 +105,7 @@ impl Tracker {
                 CollisionEvent::Started(..) => {
                     if let Some(pos) = removed.iter().position(|p| *p == pair) {
                         removed.swap_remove(pos);
-                    } else if self.touching.insert(pair) {
+                    } else if self.touching.insert(pair) && !self.stood.contains(&pair) {
                         self.push(pair, true);
                     }
                 }
@@ -116,7 +117,7 @@ impl Tracker {
                     }
                 }
                 CollisionEvent::Stopped(..) => {
-                    if self.touching.remove(&pair) {
+                    if self.touching.remove(&pair) && !self.stood.contains(&pair) {
                         self.push(pair, false);
                     }
                 }
@@ -124,11 +125,37 @@ impl Tracker {
         }
         for pair in removed {
             self.touching.remove(&pair);
-            if in_world(pair.0) && in_world(pair.1) {
+            if !self.stood.contains(&pair) && in_world(pair.0) && in_world(pair.1) {
                 self.push(pair, false);
             }
         }
         self.retired.clear();
+    }
+
+    pub(crate) fn stand(
+        &mut self,
+        pairs: impl IntoIterator<Item = (InstanceId, InstanceId)>,
+        in_world: impl Fn(InstanceId) -> bool,
+    ) {
+        let next: FxHashSet<_> = pairs
+            .into_iter()
+            .map(|(a, b)| (a.min(b), a.max(b)))
+            .collect();
+        let mut left: Vec<_> = self.stood.difference(&next).copied().collect();
+        let mut came: Vec<_> = next.difference(&self.stood).copied().collect();
+        left.sort_unstable();
+        came.sort_unstable();
+        for pair in left {
+            if !self.touching.contains(&pair) && in_world(pair.0) && in_world(pair.1) {
+                self.push(pair, false);
+            }
+        }
+        for pair in came {
+            if !self.touching.contains(&pair) {
+                self.push(pair, true);
+            }
+        }
+        self.stood = next;
     }
 
     /// Forget a part that left the world.

@@ -297,6 +297,7 @@ pub struct Physics {
     trusses: FxHashSet<InstanceId>,
     /// The Humanoids this world drives, in id order.
     controllers: BTreeMap<InstanceId, humanoid::Controller>,
+    bystanders: Vec<humanoid::Bystander>,
     managers: manager::Managers,
     /// Assemblies holding a VehicleSeat with a live Humanoid occupant,
     /// kept awake as Roblox documents (creator-docs sleep system).
@@ -402,6 +403,7 @@ impl Physics {
             humanoid_ids: FxHashSet::default(),
             trusses: FxHashSet::default(),
             controllers: BTreeMap::new(),
+            bystanders: Vec::new(),
             managers: manager::Managers::default(),
             seated_vehicle_seats: FxHashSet::default(),
             vehicles: BTreeMap::new(),
@@ -503,6 +505,7 @@ impl Physics {
     /// firing first on the part made first, as in Studio (whatever the
     /// order the parts entered Workspace in).
     pub fn take_touches(&mut self, dom: &Dom) -> Vec<contacts::Touch> {
+        self.stand_on_floors();
         let mut touches = self.touch.take();
         for t in &mut touches {
             if dom.creation_order(t.other) < dom.creation_order(t.part) {

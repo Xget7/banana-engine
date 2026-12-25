@@ -367,6 +367,11 @@ impl DataModel {
             self.runtime.sense_first(sensor);
         }
         self.runtime.humanoids_stepped(humanoids);
+        let listening = if touches.is_empty() {
+            Default::default()
+        } else {
+            self.runtime.humanoids_listening_for_touches()
+        };
         // Both parts fire, the lower id first (observed: the part made
         // first fired first in Studio; the real order is unknown).
         for t in touches {
@@ -380,6 +385,9 @@ impl DataModel {
                     if let Ok(other) = self.runtime.push_instance(other) {
                         self.runtime.fire_event(part, event, other);
                     }
+                }
+                if t.began && !listening.is_empty() {
+                    self.humanoid_touched(&listening, part, other);
                 }
                 let is_spawn = self.runtime.world().dom.is_a(part, "SpawnLocation");
                 if server && t.began && is_spawn {
@@ -407,6 +415,31 @@ impl DataModel {
                     self.set_property(humanoid, "Health_XML", Value::Float32(0.0));
                 }
             }
+        }
+    }
+
+    fn humanoid_touched(
+        &self,
+        listening: &FxHashMap<InstanceId, InstanceId>,
+        limb: InstanceId,
+        other: InstanceId,
+    ) {
+        let humanoid = {
+            let w = self.runtime.world();
+            let dom = &w.dom;
+            let Some(model) = dom.parent(limb) else {
+                return;
+            };
+            let worn =
+                |holder| dom.is_a(holder, "Accoutrement") && dom.parent(holder) == Some(model);
+            let own = dom.parent(other).is_some_and(|p| p == model || worn(p));
+            listening.get(&model).copied().filter(|_| !own)
+        };
+        if let Some(humanoid) = humanoid
+            && let Ok(other) = self.runtime.push_instance(other)
+            && let Ok(limb) = self.runtime.push_instance(limb)
+        {
+            self.runtime.fire_event(humanoid, "Touched", (other, limb));
         }
     }
 

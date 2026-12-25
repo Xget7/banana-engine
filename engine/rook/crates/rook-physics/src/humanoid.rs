@@ -175,6 +175,13 @@ pub struct Report {
     pub clear_sit: bool,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct Bystander {
+    pub root: InstanceId,
+    pub root_size: glam::Vec3,
+    pub standing_height: f32,
+}
+
 #[derive(Debug)]
 pub(crate) struct Controller {
     drive: Drive,
