@@ -1904,3 +1904,19 @@ fn a_clip_still_loading_refuses_keyframe_times_as_an_invalid_format() {
         ],
     );
 }
+
+#[test]
+fn registering_no_instance_as_a_keyframe_sequence_gives_studios_id() {
+    expect(
+        r#"
+            local provider = game:GetService("KeyframeSequenceProvider")
+            print(provider:RegisterKeyframeSequence(newproxy()))
+            print(select(2, pcall(provider.RegisterKeyframeSequence, provider)))
+        "#,
+        1,
+        &[
+            "8e136ca3d52a9fe1f9aae9ad345b1595",
+            "Argument 1 missing or nil",
+        ],
+    );
+}

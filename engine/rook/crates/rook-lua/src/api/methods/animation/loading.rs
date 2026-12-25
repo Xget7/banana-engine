@@ -9,6 +9,7 @@ use crate::api::instance::push_instance;
 use crate::api::methods::web::pages;
 use crate::api::methods::{RawMethod, mutate, ret_instance, ret_instances};
 use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::args::is_bare_userdata;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -28,9 +29,12 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
                 None => ret_instances(lua, &[]),
             }
         }
-        ("KeyframeSequenceProvider", "RegisterKeyframeSequence") => {
-            |lua, _, a| register_content(lua, a, "Instance")
-        }
+        ("KeyframeSequenceProvider", "RegisterKeyframeSequence") => |lua, _, a| {
+            if is_bare_userdata(a.get(0)) {
+                return Outcome::ret(lua, "8e136ca3d52a9fe1f9aae9ad345b1595");
+            }
+            register_content(lua, a, "Instance")
+        },
         ("KeyframeSequenceProvider", "RegisterActiveKeyframeSequence") => {
             |lua, _, a| refuse_active(lua, a, "Instance")
         }
