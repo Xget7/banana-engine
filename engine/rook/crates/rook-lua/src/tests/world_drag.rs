@@ -16,17 +16,21 @@ fn drag_detector_methods_reference_frame_and_axis_views() {
         local p = part:GetPivot()
         local f = det:GetReferenceFrame()
         print("parent", near(f.Position, p.Position), near(det.Axis, Vector3.new(0, 1, 0)),
-            near(det.Orientation, Vector3.new(0, 0, 0)), near(det.SecondaryAxis, Vector3.new(0, 0, 1)),
-            near(det.WorldAxis, Vector3.new(0, 1, 0)), near(det.WorldSecondaryAxis, Vector3.new(0, 0, 1)))
+            near(det.Orientation, Vector3.new(0, 180, 90)), near(det.SecondaryAxis, Vector3.new(1, 0, 0)),
+            near(det.WorldAxis, Vector3.new(0, 1, 0)), near(det.WorldSecondaryAxis, Vector3.new(1, 0, 0)))
+        det.Axis = Vector3.new(1, 0, 0)
+        print("turned", near(det.SecondaryAxis, Vector3.new(0, -1, 0)))
+        det.SecondaryAxis = Vector3.new(1, 2, 3)
+        print("second", near(det.SecondaryAxis, Vector3.new(0, 2, 3).Unit))
         det.Orientation = Vector3.new(0, 90, 0)
-        print("sync", near(det.Axis, Vector3.new(0, 1, 0)),
-            near(det.SecondaryAxis, Vector3.new(1, 0, 0)),
+        print("sync", near(det.Axis, Vector3.new(0, 0, -1)),
+            near(det.SecondaryAxis, Vector3.new(0, 1, 0)),
             near(det.WorldSecondaryAxis, det.SecondaryAxis))
         det.Axis = Vector3.new(1, 0, 0)
         print("axis", near(det.Axis, Vector3.new(1, 0, 0)), near(det.WorldAxis, Vector3.new(1, 0, 0)),
             math.abs(det.SecondaryAxis:Dot(det.Axis)) < 1e-4)
         det.Orientation = Vector3.new(0, 0, 0)
-        print("reset", near(det.Axis, Vector3.new(0, 1, 0)), near(det.SecondaryAxis, Vector3.new(0, 0, 1)))
+        print("reset", near(det.Axis, Vector3.new(1, 0, 0)), near(det.SecondaryAxis, Vector3.new(0, 1, 0)))
         local ref = Instance.new("Part")
         ref.CFrame = CFrame.new(1, 2, 3) * CFrame.Angles(0, math.pi / 2, 0)
         ref.Parent = workspace
@@ -95,6 +99,8 @@ fn drag_detector_methods_reference_frame_and_axis_views() {
         2,
         &[
             "parent true true true true true true",
+            "turned true",
+            "second true",
             "sync true true true",
             "axis true true true",
             "reset true true",

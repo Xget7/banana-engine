@@ -141,25 +141,16 @@ fn unit_axis(v: Vec3) -> Option<Vec3> {
 }
 
 fn orient_axis(old: Mat3, axis: Vec3) -> Option<Mat3> {
-    let y = unit_axis(axis)?;
-    let project = |v: Vec3| unit_axis(v - y * v.dot(y));
-    let x = project(old.x_axis)
-        .or_else(|| project(old.z_axis))
-        .or_else(|| project(Vec3::X))
-        .or_else(|| project(Vec3::Z))?;
-    let z = x.cross(y).normalize();
-    Some(Mat3::from_cols(x, y, z))
+    let x = unit_axis(axis)?;
+    let y =
+        unit_axis(old.y_axis - x * old.y_axis.dot(x)).or_else(|| unit_axis(old.z_axis.cross(x)))?;
+    Some(Mat3::from_cols(x, y, x.cross(y).normalize()))
 }
 
 fn orient_secondary(old: Mat3, secondary: Vec3) -> Option<Mat3> {
-    let z = unit_axis(secondary)?;
-    let project = |v: Vec3| unit_axis(v - z * v.dot(z));
-    let y = project(old.y_axis)
-        .or_else(|| project(old.x_axis))
-        .or_else(|| project(Vec3::Y))
-        .or_else(|| project(Vec3::X))?;
-    let x = y.cross(z).normalize();
-    Some(Mat3::from_cols(x, y, z))
+    let x = old.x_axis;
+    let y = unit_axis(secondary - x * secondary.dot(x))?;
+    Some(Mat3::from_cols(x, y, x.cross(y).normalize()))
 }
 
 fn orientation_degrees(rotation: Mat3) -> Vector3 {
@@ -177,7 +168,14 @@ fn axis_cframe(dom: &rook_dom::Dom, detector: InstanceId) -> CFrame {
         .vector3_property(detector, "Orientation")
         .unwrap_or(Vec3::ZERO);
     let r = |d: f32| d.to_radians();
-    CFrame::from_orientation(r(orientation.x), r(orientation.y), r(orientation.z))
+    let mut frame = CFrame::from_orientation(r(orientation.x), r(orientation.y), r(orientation.z));
+    let settled = |v: f32| if v.abs() < 1e-6 { 0.0 } else { v };
+    frame.rotation = Mat3::from_cols(
+        frame.rotation.x_axis.to_array().map(settled).into(),
+        frame.rotation.y_axis.to_array().map(settled).into(),
+        frame.rotation.z_axis.to_array().map(settled).into(),
+    );
+    frame
 }
 
 pub(crate) fn reference_frame(w: &World, detector: InstanceId) -> CFrame {
@@ -433,7 +431,7 @@ fn propose(
             let start_vec = {
                 let s = anchor_local - pivot;
                 let p = s - axis * s.dot(axis);
-                unit_axis(p).unwrap_or(config.basis.x_axis)
+                unit_axis(p).unwrap_or(config.basis.y_axis)
             };
             let cur_point = ray_plane(o, d, pivot, axis).unwrap_or(anchor_local);
             let p = cur_point - pivot;
@@ -496,12 +494,12 @@ fn apply_limits(config: StyleConfig, limits: Limits, proposed: CFrame, style: &s
     if style == "RotateAxis" && limits.max_angle > limits.min_angle {
         let axis = unit_axis(config.axis).unwrap_or(Vec3::Y);
         let delta = result.rotation * config.drag_frame.rotation.transpose();
-        let basis = unit_axis(delta * config.basis.x_axis)
+        let basis = unit_axis(delta * config.basis.y_axis)
             .or_else(|| unit_axis(delta * config.basis.z_axis))
-            .unwrap_or(config.basis.x_axis);
+            .unwrap_or(config.basis.y_axis);
         let angle = axis
-            .dot(config.basis.x_axis.cross(basis))
-            .atan2(config.basis.x_axis.dot(basis))
+            .dot(config.basis.y_axis.cross(basis))
+            .atan2(config.basis.y_axis.dot(basis))
             .to_degrees();
         let clamped = angle.clamp(limits.min_angle, limits.max_angle);
         let turn = Mat3::from_axis_angle(axis, clamped.to_radians());
@@ -692,7 +690,7 @@ pub(crate) fn continue_drag(
         let axis = dom
             .vector3_property(detector, "Axis")
             .filter(|v| v.length() > 1e-6)
-            .unwrap_or(basis.y_axis);
+            .unwrap_or(basis.x_axis);
         let style_fn = if style == "Scriptable" {
             w.world_drags.style_fns.get(&detector).cloned()
         } else {
@@ -1075,7 +1073,7 @@ fn restart_drag(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
             .dom
             .vector3_property(this, "Axis")
             .filter(|v| v.length() > 1e-6)
-            .unwrap_or(basis.y_axis);
+            .unwrap_or(basis.x_axis);
         let style = drag_style(&w.dom, this);
         let origin = rbx_vector(active.last_ray.origin);
         let dir = unit_axis(rbx_vector(active.last_ray.direction)).unwrap_or(Vec3::NEG_Z);
@@ -1126,7 +1124,7 @@ pub(crate) fn handle_property_set(
             let orientation = orientation_degrees(rotation);
             Some(
                 w.dom
-                    .set_property_by_name(id, "Axis", value_vector(rotation.y_axis))
+                    .set_property_by_name(id, "Axis", value_vector(rotation.x_axis))
                     .and_then(|()| {
                         w.dom
                             .set_property_by_name(id, "Orientation", Value::Vector3(orientation))
@@ -1135,7 +1133,7 @@ pub(crate) fn handle_property_set(
                         w.dom.set_property_by_name(
                             id,
                             "SecondaryAxis",
-                            value_vector(rotation.z_axis),
+                            value_vector(rotation.y_axis),
                         )
                     }),
             )
@@ -1148,13 +1146,13 @@ pub(crate) fn handle_property_set(
                     .set_property_by_name(id, "Orientation", value.clone())
                     .and_then(|()| {
                         w.dom
-                            .set_property_by_name(id, "Axis", value_vector(rotation.y_axis))
+                            .set_property_by_name(id, "Axis", value_vector(rotation.x_axis))
                     })
                     .and_then(|()| {
                         w.dom.set_property_by_name(
                             id,
                             "SecondaryAxis",
-                            value_vector(rotation.z_axis),
+                            value_vector(rotation.y_axis),
                         )
                     }),
             )
@@ -1166,10 +1164,10 @@ pub(crate) fn handle_property_set(
             let orientation = orientation_degrees(rotation);
             Some(
                 w.dom
-                    .set_property_by_name(id, "SecondaryAxis", value_vector(rotation.z_axis))
+                    .set_property_by_name(id, "SecondaryAxis", value_vector(rotation.y_axis))
                     .and_then(|()| {
                         w.dom
-                            .set_property_by_name(id, "Axis", value_vector(rotation.y_axis))
+                            .set_property_by_name(id, "Axis", value_vector(rotation.x_axis))
                     })
                     .and_then(|()| {
                         w.dom
@@ -1201,7 +1199,7 @@ pub(crate) fn derived_property(w: &World, id: InstanceId, name: &str) -> Option<
             let (source, default) = if name == "WorldAxis" {
                 ("Axis", Vec3::Y)
             } else {
-                ("SecondaryAxis", Vec3::Z)
+                ("SecondaryAxis", Vec3::X)
             };
             let local = w.dom.vector3_property(id, source).unwrap_or(default);
             Some(value_vector(reference.rotation * local))

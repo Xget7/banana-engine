@@ -50,8 +50,6 @@ const DEFAULTS: &[(&str, &str, Value)] = &[
     // Confirmed: creator-docs, and Studio 0.742 (the database says false).
     ("SoundService", "RespectFilteringEnabled", Value::Bool(true)),
     ("Stats", "MemoryTrackingEnabled", Value::Bool(true)),
-    // Creator Hub: Axis defaults to world Y, Orientation to (0, 0, 0);
-    // the database leaves these computed views at zero.
     (
         "DragDetector",
         "Axis",
@@ -60,12 +58,12 @@ const DEFAULTS: &[(&str, &str, Value)] = &[
     (
         "DragDetector",
         "Orientation",
-        Value::Vector3(rook_types::Vector3::new(0.0, 0.0, 0.0)),
+        Value::Vector3(rook_types::Vector3::new(-0.0, 180.0, 90.0)),
     ),
     (
         "DragDetector",
         "SecondaryAxis",
-        Value::Vector3(rook_types::Vector3::new(0.0, 0.0, 1.0)),
+        Value::Vector3(rook_types::Vector3::new(1.0, 0.0, 0.0)),
     ),
 ];
 
