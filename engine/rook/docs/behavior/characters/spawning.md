@@ -16,8 +16,12 @@ Measured in a Baseplate playtest by respawning one player with
   with only a team spawn, a neutral player spawned as with none).
   Rook picks one of them at random (creator-docs; its own generator, so
   runs repeat).
-- A spawn of up to 64 square studs (10 × 6, 6 × 10, 8 × 8) put every player exactly at its center, and a larger one (10 × 10, 12 × 6, 20 × 6, 12 × 12, 20 × 20) scattered them on both axes, up to 1 stud from the edges (8 spawns at each size, two sessions, probe `spawnpad`, 2026-12-25).
-  Rook does the same (where it switches between 64 and 72 square studs is Inference).
+- Players appear anywhere on the spawn's top up to 1 stud from its edges
+  when what is left after that margin is more than 36 square studs, and
+  at its center otherwise: centered on 6x6, 8x8, 10x6, 11x6, 16x4, 14x5,
+  17.5x4 and 36x2, scattered on 8.4x8, 7x10, 12x6, 10x10 and larger
+  (measured in Studio 0.751, probes `members-spawn*`; 36 is the limit
+  that fits every size measured).
 - The root part appears 0.01 studs above standing height: the body's
   lowest point 0.01 above the spawn's top (measured: 4.0175 over a top at
   1 for an avatar whose root stands 3.0075 above its feet, then settling

@@ -39,9 +39,8 @@ fn spawns_for(dom: &Dom, player: InstanceId) -> Vec<InstanceId> {
 }
 
 /// Where `body`'s root part goes for `player`, and the spawn it's on: a
-/// random one of the spawns it may use, a random spot on its top (1 stud
-/// in from the edges), or its center on a small one, raised clear of other
-/// parts the body would stand in.
+/// random one of the spawns it may use, a spot on its top, raised clear of
+/// other parts the body would stand in.
 pub(super) fn spawn_point(
     w: &mut World,
     player: InstanceId,
@@ -54,11 +53,15 @@ pub(super) fn spawn_point(
     let at = picked.and_then(|s| {
         let cf = w.dom.cframe_property(s, "CFrame")?;
         let size = w.dom.vector3_property(s, "Size")?;
-        let scattered = size.x * size.z > 64.0;
+        let inner = |extent: f32| (extent - 2.0).max(0.0);
+        let scatters = inner(size.x) * inner(size.z) > 36.0;
         let mut offset = |extent: f32| {
-            let range = (extent / 2.0 - 1.0).max(0.0);
             let r = w.spawn_random.next_f64() as f32 * 2.0 - 1.0;
-            if scattered { r * range } else { 0.0 }
+            if scatters {
+                r * inner(extent) / 2.0
+            } else {
+                0.0
+            }
         };
         let (x, z) = (offset(size.x), offset(size.z));
         let top = cf * CFrame::from_position(Vec3::new(x, size.y / 2.0, z));

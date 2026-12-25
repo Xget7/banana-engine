@@ -60,6 +60,38 @@ fn r6_characters_stand_on_their_spawn() {
     );
 }
 
+#[test]
+fn a_spawn_scatters_players_only_with_room_past_a_stud_margin() {
+    for (x, z, scatters) in [
+        (6.0, 6.0, false),
+        (8.0, 8.0, false),
+        (10.0, 6.0, false),
+        (14.0, 5.0, false),
+        (36.0, 2.0, false),
+        (8.4, 8.0, true),
+        (7.0, 10.0, true),
+        (12.0, 6.0, true),
+        (12.0, 12.0, true),
+    ] {
+        let setup = format!(
+            r#"local s = Instance.new("SpawnLocation")
+            s.Anchored = true
+            s.Size = Vector3.new({x}, 1, {z})
+            s.Position = Vector3.new(10, 0.5, 20)
+            s.Parent = workspace
+            "#
+        );
+        let names = ["A", "B", "C", "D"];
+        let session = session_with(&setup, &names, 1.0 / 60.0, &Options::default());
+        let server = session.server();
+        let off_center = names.iter().any(|name| {
+            let at = position(server, character(server, name).1);
+            (at.x - 10.0).abs() > 0.05 || (at.z - 20.0).abs() > 0.05
+        });
+        assert_eq!(off_center, scatters, "{x} by {z}");
+    }
+}
+
 /// R15 bodies are Roblox's rig file, read through content.
 #[test]
 fn r15_characters_come_from_the_rig_file() {
