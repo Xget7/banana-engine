@@ -337,3 +337,6 @@ Two more native replays (`phase1` and `phase2` in the harness folder) gave the s
 
 Later that day the client step moved after `PreRender` and the value on the frame a repeat's delay ends was corrected, from the `clock_raw` captures.
 The replays are in `clock-fixed` in the harness folder.
+
+`TweenService:Create` given one argument raises `Argument 2 missing or nil`,
+whatever that argument is (measured).

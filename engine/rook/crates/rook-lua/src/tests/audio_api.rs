@@ -306,6 +306,7 @@ fn nothing_but_the_other_end_of_the_sound_hears_it() {
         &["1 0 0"],
     );
 }
+
 #[test]
 fn a_video_display_takes_wires_only_from_video() {
     expect(

@@ -100,6 +100,9 @@ pins exist (names are case-sensitive), both ends and the wire are in the
 DataModel (ServerStorage is fine), the wire doesn't join an instance to
 itself, and it doesn't close a loop.
 Destroying the VideoDisplay a wire targets leaves it connected (measured 0.751).
+A VideoDisplay takes a wire only from a VideoPlayer (measured: none from an
+AudioPlayer). A new AudioPlayer's cached file reads `IsReady`
+true in the write of `Asset`, and `AudioDeviceInput.Active` reads false.
 Of two wires making a loop, the
 second reads false (Inference for longer loops: the ones made first
 win).

@@ -61,7 +61,7 @@ Without them characters don't animate, and the log says so once.
   Set to its end at speed 0 it fires `Stopped` alone and keeps its pose (measured).
   Studio also fired `DidLoop` between `Stopped` and `Ended` in two of three measured ends; Rook doesn't, no rule being known.
 - `Looped` and `Priority` start as the sequence's, and setting them on the track overrides it.
-- `TimePosition` can be set; it is kept within the clip (Inference).
+- `TimePosition` can be set; it is kept within the clip (Inference), and a track with no length keeps what is written (measured).
 - `GetTimeOfKeyframe(name)` returns the earliest keyframe of that name, and errors with `Could not find a keyframe by that name!` otherwise (measured).
 - A detached Animator loads tracks; `LoadAnimation` given anything but an Animation raises `LoadAnimation requires an Animation object` (measured).
 - `GetParameter(key)` returns the value last set with `SetParameter(key, value)`, or nil, and `GetParameterDefaults()` is empty because Rook reads KeyframeSequences, never animation graphs (Confirmed: creator-docs AnimationTrack:GetParameter, GetParameterDefaults and SetParameter).
@@ -106,7 +106,7 @@ A Pose's name is the part its joint moves (`Part1` of the Motor6D), and its pare
 - The clip's length is its last keyframe's `Time`.
 - `KeyframeSequence.Priority` defaults to Action, the class default in the API dump.
 - `KeyframeReached` fires for keyframes whose name isn't the default `Keyframe` (Confirmed: creator-docs AnimationTrack.KeyframeReached).
-- `GetMarkerReachedSignal(name)` fires with the marker's `Value` as a KeyframeMarker of that name is passed.
+- `GetMarkerReachedSignal(name)` fires with the marker's `Value` as a KeyframeMarker of that name is passed. The signal reads `Signal <name>Reached`.
   A keyframe's markers fire before its name, and what lies at time 0 fires once the track moves (measured, probe `anim_tracks`).
 - Keyframes, markers and `DidLoop` fire in the order play passes them, backward at a negative speed; a loop that passes the end reaches the keyframes at the start again (Inference).
 - A Pose of `Weight` 0 keys nothing: it only holds the poses under it, which key their joints, and its own joint goes on between the keyframes that key it (Confirmed: DevForum announcement "Animation Bug Fix", 2018, poses "with a weight of zero be ignored when the animation plays").
@@ -166,3 +166,6 @@ The harness probe `studio-queue-3/newer-members/animation_player` asks which mem
   The local probes in `conformance/cases/animation/` and the required contract are listed in its README.
 - `Animator:ApplyJointVelocities` covers Motor6D joints only; AnimationConstraint inputs, animation graphs and loops crossing a clip boundary during the derivative sample are not covered.
 - `Animator:StepAnimations` has no separate Plugin execution context in Rook yet; the command bar and compiled Roblox code are permitted and game scripts are denied.
+
+`LoadAnimation` checks its argument before the receiver's place in the
+DataModel, and the `AvatarAnimationRules` overrides default to -1 (measured).

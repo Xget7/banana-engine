@@ -51,7 +51,11 @@ loaded sound leaves the DataModel (`IsLoaded` turns false, `Playing`
 stays, time stops) and comes back, and for the new file when `SoundId`
 changes. A sound keeps its `TimePosition` across a change of `SoundId`
 and goes on from there once the new file loads. A failed file never fires
-it. Whether `Loaded` or `Played` comes first for a `Play` right after
+it. A file a Sound or AudioPlayer has already loaded shows in the write of
+`SoundId` itself: `IsLoaded` is true with its `TimeLength`, and `Loaded`
+fires there; a new file or `""` reads false and 0, and a Sound outside the
+DataModel stays false (measured 0.751, set `media-animation`, probe
+`sound_cache`). Whether `Loaded` or `Played` comes first for a `Play` right after
 parenting depends on Studio's cache (it went both ways), so the case
 doesn't check the order.
 
