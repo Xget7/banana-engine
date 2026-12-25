@@ -3290,3 +3290,24 @@ fn agent_arguments_and_waypoints_answer_as_studio_does() {
     "#,
     );
 }
+
+#[test]
+fn occlusion_from_a_waypoint_ignores_what_is_behind_it_unless_it_stands_on_it() {
+    scene(
+        r#"
+        box(0, 40, 0, 80, 1, 80)
+        local a, b = Vector3.new(-15, 40.5, 0), Vector3.new(15, 40.5, 0)
+        for _, case in {{x = 0, from = {2, -1}}, {x = 15, from = {2, 2}}} do
+            local p = service:CreatePath({AgentRadius = 1, WaypointSpacing = math.huge})
+            assert(#route(p, a, b, math.huge) == 2)
+            local wall = box(case.x, 44, 0, 0.2, 8, 2)
+            local fresh = service:CreatePath({AgentRadius = 1, WaypointSpacing = math.huge})
+            fresh:ComputeAsync(a, b)
+            assert(p:CheckOcclusionAsync(1) == case.from[1], p:CheckOcclusionAsync(1))
+            assert(p:CheckOcclusionAsync(2) == case.from[2], p:CheckOcclusionAsync(2))
+            wall:Destroy()
+            task.wait()
+        end
+    "#,
+    );
+}

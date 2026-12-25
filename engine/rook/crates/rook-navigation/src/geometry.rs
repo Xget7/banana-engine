@@ -85,6 +85,26 @@ struct Wall {
 }
 
 impl Wall {
+    fn covers(&self, p: Vec2) -> bool {
+        let q = project(self.axis, p);
+        self.area.lo.cmplt(q).all() && q.cmplt(self.area.hi).all()
+    }
+
+    fn overlaps_cell(&self, lo: Vec2) -> bool {
+        let hi = lo + Vec2::ONE;
+        let turned =
+            [lo, Vec2::new(hi.x, lo.y), Vec2::new(lo.x, hi.y), hi].map(|p| project(self.axis, p));
+        let Rect { lo: a, hi: b } = self.area;
+        let own = [a, Vec2::new(b.x, a.y), Vec2::new(a.x, b.y), b]
+            .map(|q| self.axis * q.x + self.axis.perp() * q.y);
+        let apart = |points: [Vec2; 4], lo: Vec2, hi: Vec2| {
+            let least = points.into_iter().reduce(Vec2::min).unwrap_or(lo);
+            let most = points.into_iter().reduce(Vec2::max).unwrap_or(hi);
+            least.cmpge(hi).any() || most.cmple(lo).any()
+        };
+        !apart(turned, a, b) && !apart(own, lo, hi)
+    }
+
     fn world(area: Rect) -> Self {
         Self {
             axis: Vec2::X,
@@ -109,6 +129,8 @@ impl Wall {
         }
     }
 }
+
+const CELL_SLACK: f32 = 1e-3;
 
 #[derive(Clone, Copy, Debug)]
 struct Surface {
@@ -1483,6 +1505,15 @@ impl Geometry {
             });
         }
         Self::build(dom, &parts, ground, agent)
+    }
+
+    pub(super) fn covered(&self, point: Vec3) -> bool {
+        self.walls.iter().any(|wall| wall.covers(point.xz()))
+    }
+
+    pub(super) fn occupied_cell(&self, point: Vec3) -> bool {
+        let lo = (point.xz() + Vec2::splat(CELL_SLACK)).floor();
+        self.walls.iter().any(|wall| wall.overlaps_cell(lo))
     }
 
     pub(super) fn clear(&self, a: Vec3, b: Vec3) -> bool {

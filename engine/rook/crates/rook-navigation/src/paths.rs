@@ -28,6 +28,21 @@ pub struct Waypoint {
 #[derive(Debug)]
 pub struct InvalidStart;
 
+#[derive(Clone, Copy, Debug, Default)]
+struct Standing {
+    near: bool,
+    covered: bool,
+}
+
+impl Standing {
+    fn read(world: &Geometry, point: Vec3) -> Self {
+        Self {
+            near: world.occupied_cell(point),
+            covered: world.covered(point),
+        }
+    }
+}
+
 #[derive(Debug)]
 struct PathState {
     agent: Agent,
@@ -36,6 +51,7 @@ struct PathState {
     actions: Vec<Action>,
     labels: Vec<Option<Arc<str>>>,
     blocked: Vec<bool>,
+    at_waypoint: Vec<Standing>,
     revision: u64,
     tracked: bool,
     retained: bool,
@@ -152,6 +168,7 @@ impl PathState {
             .with_occlusion_coverage(self.agent.radius);
             for i in run {
                 let from = self.points[i.saturating_sub(1).max(first)];
+                self.at_waypoint[i] = Standing::read(&world, self.points[i]);
                 let blocked = !world.clear(from, self.points[i]);
                 if blocked != self.blocked[i] && (blocked || reshaped) {
                     self.blocked[i] = blocked;
@@ -188,6 +205,7 @@ impl PathState {
             .with_occlusion_coverage(self.agent.radius);
             for i in run {
                 let from = self.points[i.saturating_sub(1).max(first)];
+                self.at_waypoint[i] = Standing::read(&world, self.points[i]);
                 self.blocked[i] = world.initial_contact(from, self.points[i]);
             }
         }
@@ -301,6 +319,7 @@ impl Navigation {
                 actions: Vec::new(),
                 labels: Vec::new(),
                 blocked: Vec::new(),
+                at_waypoint: Vec::new(),
                 revision: 0,
                 tracked: false,
                 retained: false,
@@ -572,6 +591,7 @@ impl Navigation {
                 }
             }
             state.blocked = vec![false; state.points.len()];
+            state.at_waypoint = vec![Standing::default(); state.points.len()];
             region = Some(Bounds::around(&state.points, start, finish));
             succeeded = !state.points.is_empty();
             let status = if succeeded { SUCCESS } else { NO_PATH };
@@ -645,11 +665,16 @@ impl Navigation {
         Ok(state
             .blocked
             .iter()
+            .zip(&state.at_waypoint)
             .zip(&state.actions)
             .enumerate()
             .skip(from)
-            .find(|&(i, (&blocked, action))| {
-                blocked || (matches!(action, Action::Custom(_)) && i >= start as usize)
+            .find(|&(i, ((&blocked, at), action))| {
+                let behind = i == from && i > 0;
+                if behind {
+                    return at.covered;
+                }
+                blocked || at.near || (matches!(action, Action::Custom(_)) && i >= start as usize)
             })
             .map(|(i, _)| i + 1))
     }

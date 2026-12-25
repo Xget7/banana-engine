@@ -12,26 +12,29 @@ In that case it stays blocked.
 
 ## Where CheckOcclusionAsync looks
 
-Studio does not report a wall that only crosses the middle of a segment.
-Rook sweeps the whole segment, so it reports such walls.
-The rule Studio follows is not known.
+The segment that ends at a waypoint is also occluded by anything in the 1 stud world cell that holds the waypoint.
+A walk that starts from a waypoint counts the segment behind it only when something covers the waypoint itself.
+`Blocked` does not follow the second rule.
 
 A straight path from x = -25 to 25 has waypoints every 4 studs, so numbers 6, 7 and 8 stand at x = -5, -1 and 3.
 A wall 0.2 thick was added across it at each x, and `CheckOcclusionAsync` was called from waypoints 1 to 10.
 
 | Wall x | Studio's answers | Rook's answers |
 | --- | --- | --- |
-| -5 | 6 from 1 to 6, then -1 | 6 from 1 to 6, 7 from 7 |
-| -4.5, -4 | 6 from 1 to 5, 7 from 6 | 7 from 1 to 7 |
-| -3.5 to -1.5 | -1 | 7 from 1 to 7 |
-| -1 | 7 from 1 to 7 | 7 from 1 to 7, 8 from 8 |
-| -0.5, 0 | 7 from 1 to 6, 8 from 7 | 8 from 1 to 8 |
-| 0.5 to 2.5 | -1 | 8 from 1 to 8 |
-| 3 | 8 from 1 to 8 | 8 from 1 to 8, 9 from 9 |
+| -5 | 6 from 1 to 6, then -1 | the same |
+| -4.5, -4 | 6 from 1 to 5, 7 from 6 | the same |
+| -3.5 to -1.5 | -1 | 7 from 1 to 6 |
+| -1 | 7 from 1 to 7 | the same |
+| -0.5, 0 | 7 from 1 to 6, 8 from 7 | the same |
+| 0.5 to 2.5 | -1 | 8 from 1 to 7 |
+| 3 | 8 from 1 to 8 | the same |
 
-With a door 2 thick at x = 0, the waypoints are the same in both.
-Studio answers 7 from 1 to 6 and 8 from 7, and fires `Blocked` with 8 only.
-Rook answers 8.
+With a door 2 thick at x = 0, Studio answers 7 from 1 to 6 and 8 from 7, and fires `Blocked` with 8 only.
+
+Studio does not report the walls in the middle of a segment in this table, and Rook does.
+The rule Studio follows there is not known.
+Waiting 2 seconds before the call does not change the answers.
+When 79 walls were added in one step, Studio did report walls 1.25 to 1.75 studs past a waypoint.
 
 ## The cost at which a link is left
 
