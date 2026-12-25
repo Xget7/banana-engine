@@ -243,6 +243,8 @@ fn a_name_the_engine_knows_that_is_no_service_answers_nil() {
         ("Touched", "nil"),
         ("Material", "nil"),
         ("Plastic", "nil"),
+        ("PlayerDataRecord", "err"),
+        ("PlayerDataRecordConfig", "err"),
         ("", "err"),
         ("PART", "err"),
         ("Part ", "err"),

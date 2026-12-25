@@ -130,7 +130,11 @@ static NAMES: LazyLock<rustc_hash::FxHashSet<&'static str>> = LazyLock::new(|| {
         let events = class.events.iter().map(|event| event.name.as_str());
         calls.map(|call| call.name.as_str()).chain(events)
     });
-    classes.chain(enums).chain(members).collect()
+    classes
+        .chain(enums)
+        .chain(members)
+        .filter(|name| !supplement::NOT_CLASSES.contains(name))
+        .collect()
 });
 
 pub fn is_engine_name(name: &str) -> bool {

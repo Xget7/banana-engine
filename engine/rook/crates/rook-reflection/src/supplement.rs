@@ -380,6 +380,8 @@ static OBSERVED_DEFAULTS: LazyLock<Vec<(&str, &str, Variant)>> = LazyLock::new(|
     ]
 });
 
+pub(crate) const NOT_CLASSES: [&str; 2] = ["PlayerDataRecord", "PlayerDataRecordConfig"];
+
 pub(crate) const NOT_MEMBERS: [(&str, &str); 2] =
     [("Model", "Scale"), ("Terrain", "MaterialColors")];
 

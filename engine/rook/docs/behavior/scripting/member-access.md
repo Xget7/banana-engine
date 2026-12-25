@@ -56,6 +56,7 @@ The harness probes `plugin_debug`, `plugin_service`, `remote_commands`, `script_
 a name the engine knows that is not a service answers `nil`, and any other raises `'<name>' is not a valid Service name`.
 Known names include classes, abstract and creatable, and members, enums and enum items, by exact case.
 Rook takes these from its API data.
+`PlayerDataRecord` and `PlayerDataRecordConfig` are in that data and unknown to Studio 0.751, so they raise.
 Studio also answers `nil` for some strings Rook does not know, such as `x`, `true`, `string` and `workspace`.
 Its `GetService("Player")` and `GetService("AuroraScript")` raise creation errors, which Rook does not.
 
