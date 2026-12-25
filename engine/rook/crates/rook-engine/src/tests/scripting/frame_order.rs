@@ -129,3 +129,18 @@ fn scripts_start_among_the_signals() {
     assert_eq!(on_server(SCRIPT_EVENTS), expected);
     assert_eq!(on_client(SCRIPT_EVENTS), expected);
 }
+
+#[test]
+fn the_game_clock_signals_its_changes_on_the_server() {
+    let rows = on_server(
+        r#"local heard = {}
+        workspace:GetPropertyChangedSignal("DistributedGameTime"):Connect(function() heard.property = true end)
+        workspace.Changed:Connect(function(name) if name == "DistributedGameTime" then heard.changed = true end end)
+        game.ItemChanged:Connect(function(item, name)
+            if item == workspace and name == "DistributedGameTime" then heard.item = true end
+        end)
+        task.wait(1)
+        log(heard.property, heard.changed, heard.item)"#,
+    );
+    assert_eq!(rows, ["true true true"]);
+}

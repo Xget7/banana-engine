@@ -5,11 +5,35 @@ use rook_dom::InstanceId;
 
 use crate::Runtime;
 use crate::api::properties::stored_property;
+use crate::runtime::signal::{SignalKey, SignalKind};
 use crate::runtime::world::World;
 
 impl Runtime {
     /// Move interpolating cameras and keep a Scriptable camera's Focus
     /// (clients, each frame after RenderStepped).
+    pub fn game_clock_moved(&self) {
+        let Some((workspace, root, property)) = ({
+            let w = self.world();
+            w.dom.find_service("Workspace").and_then(|ws| {
+                let property = w.dom.property_id(ws, "DistributedGameTime")?;
+                Some((ws, w.dom.root(), property))
+            })
+        }) else {
+            return;
+        };
+        let changed = SignalKey {
+            instance: workspace,
+            kind: SignalKind::Property(property),
+        };
+        self.guarded(|| {
+            crate::runtime::threads::fire(&self.lua, &changed, &[]);
+        });
+        self.fire_event(workspace, "Changed", "DistributedGameTime");
+        if let Ok(workspace) = self.push_instance(workspace) {
+            self.fire_event(root, "ItemChanged", (workspace, "DistributedGameTime"));
+        }
+    }
+
     pub fn step_cameras(&self) {
         self.guarded(|| {
             crate::api::methods::camera::moves::step(&self.lua);

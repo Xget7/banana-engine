@@ -45,6 +45,7 @@ impl DataModel {
             // Inference: before scripts resume, so one that waited a frame
             // sees its players moved off a removed or recolored team.
             self.runtime.keep_teams();
+            self.runtime.game_clock_moved();
         }
         if self.role == Role::Server {
             self.lay_out_gui();

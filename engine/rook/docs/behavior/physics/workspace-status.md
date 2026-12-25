@@ -35,6 +35,7 @@ The native runner uses an isolated fixture without the full Glasswake map.
 ## Game time and falling parts
 
 `DistributedGameTime` counts the seconds the game has run (creator-docs).
+On the server each frame signals its change: `GetPropertyChangedSignal`, `Changed` and `game.ItemChanged` (Studio 0.751). On a client `ItemChanged` doesn't report it.
 A written value reads back until the next frame, and the clock is left as it was (measured, `studio-queue-5/properties`, `distributed_time_write`).
 
 `FallHeightEnabled` false keeps parts that fall below `FallenPartsDestroyHeight` (creator-docs).
