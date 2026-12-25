@@ -31,6 +31,12 @@ Studio appends a `RequestId` to some refusals of the hosted service, and Rook ha
 `ListItemsAsync` with a count of 0 raises the expiration refusal, which is what Studio does.
 An empty sorted map bound raises `InternalError: Unknown Error.`
 
+## Hash map pages
+
+`ListItemsAsync` pages follow the service's partitions, so a page may be empty or short while `IsFinished` is false.
+Rook's pages are full and in key order.
+Advancing past the last page raises `InternalError: Unknown Error.`
+
 ## Sorted map bounds
 
 A bound with a key and no sort key stands where an item without a sort key would, after every sort key.

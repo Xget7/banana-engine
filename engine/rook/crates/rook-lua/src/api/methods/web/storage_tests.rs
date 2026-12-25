@@ -193,7 +193,7 @@ fn refusals_use_studio_texts() {
             false,
             r#"local pages = game:GetService("MemoryStoreService"):GetHashMap("m"):ListItemsAsync(1)
             pages:AdvanceToNextPageAsync()"#,
-            "false No pages to advance to",
+            "false InternalError: Unknown Error.",
         ),
     ] {
         rt.world_mut().is_client = client;

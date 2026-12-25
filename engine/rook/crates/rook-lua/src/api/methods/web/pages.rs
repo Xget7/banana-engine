@@ -295,10 +295,15 @@ fn current_page(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 fn advance_page(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let class = page_class(lua, this).unwrap_or_default();
     ensure_server(lua, &class)?;
+    let past_end = if class == "MemoryStoreHashMapPages" {
+        "InternalError: Unknown Error."
+    } else {
+        "No pages to advance to"
+    };
     let (finished, cursor) = with_world(lua, |world| {
         let listing = world.listings.get_mut(&this)?;
         if listing.is_finished() {
-            return Some(Err(ScriptError("No pages to advance to".into())));
+            return Some(Err(ScriptError(past_end.into())));
         }
         listing.offset = listing.end();
         Some(Ok((listing.is_finished(), listing.cursor())))

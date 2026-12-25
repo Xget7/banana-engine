@@ -20,6 +20,9 @@ Which size Studio uses for a negative page size is unmeasured, and Rook uses the
 
 `ListDataStoresAsync` lists standard stores only, so an ordered store is never listed.
 
+`ListKeysAsync` pages follow the service's partitions, so a page may be empty or short while `IsFinished` is false.
+Rook's pages are full and in key order.
+
 ## UpdateAsync
 
 A callback that returns nil cancels the update, and `UpdateAsync` returns one nil.

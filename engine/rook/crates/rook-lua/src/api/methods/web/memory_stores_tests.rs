@@ -89,7 +89,7 @@ fn hash_map_roundtrip_copy_isolation_and_pages() {
             "1",
             "false 2",
             "true 1",
-            "false No pages to advance to",
+            "false InternalError: Unknown Error.",
             "true 1",
             "",
             "true 4",
