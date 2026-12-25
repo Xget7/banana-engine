@@ -54,22 +54,25 @@ fn transform_model(
     from: CFrame,
     to: CFrame,
 ) -> Result<(), DomError> {
-    let (from, to) = (from.rigid(), to.rigid());
-    let moved = |c: CFrame| to * from.to_object_space(c);
-    let moves: Vec<_> = parts_of(w, model)
-        .into_iter()
-        .map(|part| (part, moved(part_cframe(w, part))))
-        .collect();
-    assembly::move_parts(&mut w.dom, moves)?;
+    move_model_parts(w, model, from, to)?;
     if let Some(p) = w.dom.optional_cframe_property(model, "WorldPivotData") {
-        let pid = w
-            .dom
-            .property_id(model, "WorldPivotData")
-            .ok_or(DomError::Stale)?;
-        w.dom
-            .set_property(model, pid, Value::OptionalCFrame(Some(moved(p))))?;
+        store_pivot(w, model, to.rigid() * from.rigid().to_object_space(p))?;
     }
     Ok(())
+}
+
+fn move_model_parts(
+    w: &mut World,
+    model: InstanceId,
+    from: CFrame,
+    to: CFrame,
+) -> Result<(), DomError> {
+    let (from, to) = (from.rigid(), to.rigid());
+    let moves: Vec<_> = parts_of(w, model)
+        .into_iter()
+        .map(|part| (part, to * from.to_object_space(part_cframe(w, part))))
+        .collect();
+    assembly::move_parts(&mut w.dom, moves)
 }
 
 pub(super) fn get_pivot(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -148,7 +151,7 @@ pub(super) fn get_model_cframe(lua: &Lua, this: InstanceId, _: &Args) -> ApiResu
 pub(super) fn translate_by(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let v = a.vector3(0)?;
     mutate(lua, |w| {
-        transform_model(w, this, CFrame::IDENTITY, CFrame::from_position(v.0))
+        move_model_parts(w, this, CFrame::IDENTITY, CFrame::from_position(v.0))
     })?;
     Outcome::ret(lua, ())
 }
@@ -166,10 +169,9 @@ pub(super) fn model_move_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
         if !in_workspace || parts.is_empty() {
             return Ok(());
         }
-        let from = match primary_part(w, this) {
-            Some(p) => cframe(w, p).position,
-            None => bounding_box(w, this).0.position,
-        };
+        let primary = primary_part(w, this);
+        let pivot = pivot_of(w, this);
+        let from = primary.map_or(pivot.position, |p| cframe(w, p).position);
         let shift = target.0 - from;
         let moved: Vec<_> = parts
             .into_iter()
@@ -177,12 +179,14 @@ pub(super) fn model_move_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
             .collect();
         let w = &mut *w;
         let rise = w.physics.rise_out_of_parts(&mut w.dom, &moved);
-        transform_model(
-            w,
-            this,
-            CFrame::IDENTITY,
-            CFrame::from_position(shift + glam::Vec3::Y * rise),
-        )
+        let shift = shift + glam::Vec3::Y * rise;
+        let by = CFrame::from_position(shift);
+        if primary.is_some() {
+            return transform_model(w, this, CFrame::IDENTITY, by);
+        }
+        move_model_parts(w, this, CFrame::IDENTITY, by)?;
+        let position = pivot.position + shift;
+        store_pivot(w, this, CFrame { position, ..pivot })
     })?;
     Outcome::ret(lua, ())
 }

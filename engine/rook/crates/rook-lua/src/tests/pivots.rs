@@ -505,3 +505,24 @@ fn pivot_to_stores_the_target_of_a_model_without_a_primary_part() {
         &["true true", "true"],
     );
 }
+
+#[test]
+fn translate_by_leaves_a_stored_pivot_and_move_to_measures_from_it() {
+    expect(
+        r#"
+        local m = Instance.new("Model")
+        local p = Instance.new("Part")
+        p.Anchored = true
+        p.Position = Vector3.new(0, 100, 0)
+        p.Parent = m
+        m.Parent = workspace
+        m.WorldPivot = CFrame.new(0, 90, 0)
+        m:TranslateBy(Vector3.new(0, 5, 0))
+        print(p.Position, m.WorldPivot.Position)
+        m:MoveTo(Vector3.new(30, 200, 0))
+        print(p.Position, m.WorldPivot.Position)
+        "#,
+        0,
+        &["0, 105, 0 0, 90, 0", "30, 215, 0 30, 200, 0"],
+    );
+}
