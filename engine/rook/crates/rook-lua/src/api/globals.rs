@@ -196,12 +196,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     // Roblox's profiler and memory-category marks: no profiler to feed.
     let debug: Table = g.get("debug")?;
     let noop = lua.create_function(|_, _: MultiValue| Ok(()))?;
-    for name in [
-        "profilebegin",
-        "profileend",
-        "setmemorycategory",
-        "resetmemorycategory",
-    ] {
+    for name in ["profilebegin", "profileend"] {
         debug.set(name, noop.clone())?;
     }
     protected_calls(lua)?;

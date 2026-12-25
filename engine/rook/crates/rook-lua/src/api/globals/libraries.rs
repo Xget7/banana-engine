@@ -3,11 +3,13 @@ use mlua::{Buffer, Function, Lua, MultiValue, Table, Value as LuaValue, Vector};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::runtime::ctx::args::number_of;
+use crate::runtime::ctx::errors::script_line;
 use crate::types::{err, located, wrong_argument};
 
 pub(super) fn install(lua: &Lua) -> mlua::Result<()> {
     vector_buffers(lua)?;
-    graphemes(lua)
+    graphemes(lua)?;
+    memory_categories(lua)
 }
 
 fn integer(
@@ -145,6 +147,53 @@ fn graphemes(lua: &Lua) -> mlua::Result<()> {
                     None => MultiValue::new(),
                 })
             })
+        })?,
+    )
+}
+
+fn script_name(lua: &Lua) -> String {
+    script_line(lua)
+        .and_then(|(path, _)| path.rsplit('.').next().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn memory_category(lua: &Lua, categories: &Table) -> mlua::Result<String> {
+    match categories.raw_get::<Option<String>>(lua.current_thread())? {
+        Some(category) => Ok(category),
+        None => Ok(script_name(lua)),
+    }
+}
+
+fn memory_categories(lua: &Lua) -> mlua::Result<()> {
+    let debug: Table = lua.globals().get("debug")?;
+    let categories = lua.create_table()?;
+    let weak = lua.create_table()?;
+    weak.raw_set("__mode", "k")?;
+    categories.set_metatable(Some(weak))?;
+    let of = categories.clone();
+    debug.set(
+        "getmemorycategory",
+        lua.create_function(move |lua, _: MultiValue| memory_category(lua, &of))?,
+    )?;
+    let of = categories.clone();
+    debug.set(
+        "setmemorycategory",
+        lua.create_function(move |lua, category: String| {
+            let before = memory_category(lua, &of)?;
+            of.raw_set(lua.current_thread(), category)?;
+            Ok(before)
+        })?,
+    )?;
+    debug.set(
+        "resetmemorycategory",
+        lua.create_function(move |lua, _: MultiValue| {
+            categories.raw_set(lua.current_thread(), LuaValue::Nil)
+        })?,
+    )?;
+    debug.set(
+        "dumpcodesize",
+        lua.create_function(|_, _: MultiValue| {
+            Err::<(), _>(err("dumpcodesize can only be called from CommandBar"))
         })?,
     )
 }

@@ -526,3 +526,20 @@ fn text_splits_into_grapheme_clusters() {
         ],
     );
 }
+
+#[test]
+fn a_thread_names_its_memory_category() {
+    expect(
+        r#"
+        print(debug.getmemorycategory())
+        print(debug.setmemorycategory("Paths"), debug.getmemorycategory())
+        coroutine.wrap(function() debug.setmemorycategory("Inner") end)()
+        print(debug.getmemorycategory())
+        debug.resetmemorycategory()
+        print(debug.getmemorycategory())
+        print(select(2, pcall(debug.dumpcodesize)))
+        "#,
+        0,
+        &["Script", "Script Paths", "Paths", "Script", "dumpcodesize can only be called from CommandBar"],
+    );
+}
