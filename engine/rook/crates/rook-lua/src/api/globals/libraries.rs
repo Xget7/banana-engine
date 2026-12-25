@@ -1,10 +1,13 @@
 use mlua::{Buffer, Function, Lua, MultiValue, Table, Value as LuaValue, Vector};
 
+use unicode_segmentation::UnicodeSegmentation;
+
 use crate::runtime::ctx::args::number_of;
 use crate::types::{err, located, wrong_argument};
 
 pub(super) fn install(lua: &Lua) -> mlua::Result<()> {
-    vector_buffers(lua)
+    vector_buffers(lua)?;
+    graphemes(lua)
 }
 
 fn integer(
@@ -70,4 +73,78 @@ fn vector_buffers(lua: &Lua) -> mlua::Result<()> {
         )?;
     }
     Ok(())
+}
+
+fn clusters(text: &[u8]) -> Vec<(usize, usize)> {
+    let mut read = String::with_capacity(text.len());
+    let mut origins = Vec::with_capacity(text.len() + 1);
+    let mut at = 0;
+    for chunk in text.utf8_chunks() {
+        for c in chunk.valid().chars() {
+            read.push(c);
+            origins.extend(at..at + c.len_utf8());
+            at += c.len_utf8();
+        }
+        if !chunk.invalid().is_empty() {
+            read.push(char::REPLACEMENT_CHARACTER);
+            origins.extend([at; 3]);
+            at += chunk.invalid().len();
+        }
+    }
+    origins.push(at);
+    read.grapheme_indices(true)
+        .map(|(start, cluster)| (origins[start] + 1, origins[start + cluster.len()]))
+        .collect()
+}
+
+fn position(value: i64, length: usize) -> Option<usize> {
+    match value {
+        0 => Some(1),
+        1.. => usize::try_from(value).ok(),
+        _ => usize::try_from(value + length as i64 + 1)
+            .ok()
+            .filter(|at| *at >= 1),
+    }
+}
+
+fn graphemes(lua: &Lua) -> mlua::Result<()> {
+    const NAME: &str = "graphemes";
+    let library: Table = lua.globals().get("utf8")?;
+    library.set(
+        NAME,
+        lua.create_function(|lua, args: MultiValue| -> mlua::Result<Function> {
+            let text = match args.get(0) {
+                Some(value @ (LuaValue::String(_) | LuaValue::Integer(_) | LuaValue::Number(_))) => {
+                    lua.coerce_string(value.clone())?
+                }
+                _ => None,
+            };
+            let Some(text) = text else {
+                return Err(wrong_argument(lua, NAME, 1, "string", args.get(0)));
+            };
+            let bytes = text.as_bytes();
+            let bound = |at: usize, default: i64| match args.get(at) {
+                None | Some(LuaValue::Nil) => Ok(default),
+                Some(_) => integer(lua, &args, at, NAME),
+            };
+            let from = position(bound(1, 1)?, bytes.len());
+            let to = position(bound(2, -1)?, bytes.len());
+            let kept: Vec<_> = match (from, to) {
+                (Some(from), Some(to)) => clusters(&bytes)
+                    .into_iter()
+                    .filter(|&(start, end)| end >= from && start <= to)
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let mut rest = kept.into_iter();
+            lua.create_function_mut(move |_, _: MultiValue| {
+                Ok(match rest.next() {
+                    Some((start, end)) => {
+                        MultiValue::from_iter([LuaValue::Number(start as f64), LuaValue::Number(end as f64)])
+                    }
+                    None => MultiValue::new(),
+                })
+            })
+        })?,
+    )
 }

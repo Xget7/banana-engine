@@ -3973,6 +3973,7 @@ dependencies = [
  "slotmap",
  "tracing",
  "unicode-normalization",
+ "unicode-segmentation",
  "zstd",
 ]
 

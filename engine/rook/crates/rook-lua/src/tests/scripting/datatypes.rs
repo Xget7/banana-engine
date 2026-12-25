@@ -503,3 +503,26 @@ fn buffers_read_and_write_float_vectors() {
         ],
     );
 }
+
+#[test]
+fn text_splits_into_grapheme_clusters() {
+    expect(
+        r#"
+        local function split(...) local out = {} for a, b in utf8.graphemes(...) do out[#out + 1] = a .. "-" .. b end return "[" .. table.concat(out, " ") .. "]" end
+        print(split("a\r\nb"), split("\u{1F468}\u{200D}\u{1F469}x"), split("\u{1F1E6}\u{1F1F7}\u{1F1FA}"), split("\u{915}\u{94D}\u{937}"))
+        local s = "ae\u{301}b\u{301}c"
+        for _, i in { 0, 3, 5, -2, -8, -9, 9 } do io = nil print(split(s, i)) end
+        for _, j in { 0, 2, -1, -8, -9, 9 } do print(split(s, 1, j)) end
+        print(split(s, 1.5, 2.5), split(12), split(""))
+        print(select(2, pcall(function() return utf8.graphemes() end)))
+        "#,
+        0,
+        &[
+            "[1-1 2-3 4-4] [1-11 12-12] [1-8 9-12] [1-9]",
+            "[1-1 2-4 5-7 8-8]", "[2-4 5-7 8-8]", "[5-7 8-8]", "[5-7 8-8]", "[1-1 2-4 5-7 8-8]", "[]", "[]",
+            "[1-1]", "[1-1 2-4]", "[1-1 2-4 5-7 8-8]", "[1-1]", "[]", "[1-1 2-4 5-7 8-8]",
+            "[1-1 2-4] [1-1 2-2] []",
+            "Workspace.Script:8: missing argument #1 to 'graphemes' (string expected)",
+        ],
+    );
+}
