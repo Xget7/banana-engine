@@ -86,6 +86,36 @@ fn water_slows_a_part_by_its_cross_section_and_leaves_its_spin() {
 }
 
 #[test]
+fn water_drags_a_partly_sunk_block_by_its_leading_half_as_studio_does() {
+    let rows = [
+        (0.25, 0.591, 0.254),
+        (0.5, 1.039, 0.105),
+        (0.75, 0.893, 0.57),
+        (1.25, 0.941, 0.94),
+    ];
+    for (share, down, up) in rows {
+        let speed_after = |speed: f32| {
+            let mut dom = pool();
+            let id = cube(
+                &mut dom,
+                Vec3::new(0.0, SURFACE + 2.0 - 4.0 * share, 0.0),
+                0.5,
+            );
+            set(&mut dom, id, "AssemblyLinearVelocity", v3(0.0, speed, 0.0));
+            run(&mut Physics::new(), &mut dom, 1.0 / 60.0);
+            dom.vector3_property(id, "AssemblyLinearVelocity")
+                .unwrap()
+                .y
+        };
+        let still = speed_after(0.0);
+        for (speed, studio) in [(-2.0, down), (2.0, up)] {
+            let drag = (speed_after(speed) - speed - still) / (-speed * 5.85 / 60.0);
+            assert!((drag - studio).abs() < 0.05, "{share} {speed}: {drag}");
+        }
+    }
+}
+
+#[test]
 fn water_rights_a_long_part() {
     let mut dom = pool();
     let id = part(

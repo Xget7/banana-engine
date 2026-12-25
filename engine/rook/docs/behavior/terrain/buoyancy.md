@@ -21,6 +21,9 @@ A top voxel half full puts the surface halfway up it.
 *Drag* (Confirmed): water slows a part in proportion to its speed and to the area it presents, whatever its mass.
 The force is about 11.7 times the area in square studs times the speed, so a neutral 4-stud cube loses its speed at 2.9 per second, an 8-stud one at 1.5 and a 2-stud one at 6.
 A ball uses its circle's area.
+On a partly sunk box, sideways drag follows the share under water, but vertical drag comes from the half that leads (Studio 0.751, sets `water-entry` and `water-partial`):
+sinking, it grows with how much of the lower half is under water, full at a share of 0.5;
+rising, with how much of the upper half is, nothing below 0.5.
 Water doesn't slow spin: a part spinning under water keeps 93% of its spin after 1.5 s, as in air.
 
 *Righting* (Confirmed): a long part turns to lie on its long side, and a plank dropped at 45° lands flat.
@@ -41,7 +44,7 @@ Inference: a floating assembly sleeps on its speed alone.
 The lift is the volume of each collider below the water's level in the voxel column under its center.
 It is applied at the center of volume, moved by where the water covers eight sample points of the part's box, each taken as filled evenly from bottom to top.
 That gives a cube no torque at any angle and a long part a righting one.
-The drag is at each collider's center, scaled by the share of it under water.
+The drag is at each collider's center, scaled by the share of it under water, except that a box's vertical drag takes the leading half's share (balls, cylinders and wedges weren't measured partly sunk).
 Bodies with gravity off, such as an upright character, get neither.
 A swimming Humanoid keeps its gravity and is lifted by its parts; water drags only its rise, and its `WalkSpeed` sets the rest (see [movement](../characters/movement.md#swimming)).
 Rook keeps a floating body awake while it accelerates, so it rests within 0.01 studs of the Archimedes depth, not up to 0.04 off it.

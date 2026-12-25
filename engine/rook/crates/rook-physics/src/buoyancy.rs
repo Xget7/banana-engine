@@ -80,11 +80,17 @@ impl Physics {
                     let half = local.half_extents();
                     let center = pose * whole.local_com;
                     let lean = solid::lean(middle, turn, half, &levels);
+                    let mut held_back = drag(shape, turn, half) * share;
+                    if shape.as_cuboid().is_some() {
+                        let sinking = rb.velocity_at_point(center).y < 0.0;
+                        let vertical = leading_share(share, sinking) / share;
+                        held_back = Mat3::from_diagonal(Vec3::new(1.0, vertical, 1.0)) * held_back;
+                    }
                     wetted.push(Wetted {
                         body: handle,
                         lift: -gravity * (WATER_DENSITY * whole.mass() * share),
                         lift_at: center + lean,
-                        drag: drag(shape, turn, half) * share,
+                        drag: held_back,
                         drag_at: center,
                     });
                 }
@@ -118,6 +124,12 @@ impl Physics {
             self.forced.push(of_body[0].body);
         }
     }
+}
+
+fn leading_share(share: f32, sinking: bool) -> f32 {
+    let lower = share * 2.0;
+    let half = if sinking { lower } else { lower - 1.0 };
+    half.clamp(0.0, 1.0)
 }
 
 fn drag(shape: &dyn Shape, turn: Mat3, half: Vec3) -> Mat3 {
