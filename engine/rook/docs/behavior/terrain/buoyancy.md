@@ -5,7 +5,7 @@ Checked against Studio 0.751 on 2026-12-24, in Play, with the sets `buoyancy` an
 ## What Studio does
 
 *Lift* (Confirmed): an unanchored part floats as Archimedes says, with water of density 1.
-Cubes of density 0.1, 0.35, 0.5, 0.7, 0.9 and 0.95 settle with exactly that share of their height under water.
+Cubes of density 0.1, 0.35, 0.5, 0.7, 0.9 and 0.95 settle with that share of their height under water (see *Where it rests* for how closely).
 Balls, cylinders and wedges settle by the volume of their real shape.
 The lift scales with `Workspace.Gravity`, so settled heights don't change at 50 or 400.
 A part lighter than water by nothing (density 1) drifts down slowly from where it was dropped.
@@ -28,6 +28,13 @@ A cube of density 0.5 turned 20° stays turned.
 
 *Sleep* (Confirmed): a floating part comes to rest, and wakes when its water is filled or drained.
 
+*Where it rests* (measured, Studio 0.751, sets `platform-seven-buoyancy` and `platform-seven-buoyancy2`, two captures each): a resting cube sits up to 0.04 studs off the Archimedes depth, above or below it.
+Eight equal blocks of one run rest at the same depth.
+The depth changes with the height the block came from: the center of a 4-stud cube of density 0.8 rests 1.218 below the surface from one start and 1.177 from another.
+At density 0.5, 4-stud cubes rest at 0.021 to 0.030 above it, and 2 and 8 stud ones at 0.014 above and 0.023 below.
+At 0.03 studs off, such a block is accelerating at more than 2 studs/s², far over the rate that keeps an [assembly awake](../physics/sleeping.md) on dry land.
+Inference: a floating assembly sleeps on its speed alone.
+
 ## Rook
 
 `rook_physics` adds the forces each 240 Hz step, to the awake bodies it simulates.
@@ -36,6 +43,7 @@ It is applied at the center of volume, moved by where the water covers eight sam
 That gives a cube no torque at any angle and a long part a righting one.
 The drag is at each collider's center, scaled by the share of it under water.
 Bodies with gravity off, such as an upright character, get neither.
+Rook keeps a floating body awake while it accelerates, so it rests within 0.01 studs of the Archimedes depth, not up to 0.04 off it.
 
 *Approximations and gaps*:
 
