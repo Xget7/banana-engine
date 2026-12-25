@@ -137,7 +137,8 @@ fn options_bounds(options: Option<&Table>, cage: &[Triangle]) -> ApiResult<(Vec2
     }
     if max.x <= min.x || max.y <= min.y {
         return Err(ScriptError(
-            "MaxUVBounds must be greater than MinUVBounds on both axes".into(),
+            "CreateTextureInCageSpaceAsync: MaxUVBounds must be greater than MinUVBounds in both x and y."
+                .into(),
         ));
     }
     Ok((min, max))

@@ -202,7 +202,7 @@ fn target_rejects_bad_inputs() {
             "unknown false Unrecognized option 'Foo'",
             "key false Unable to cast Array to Dictionary",
             "bounds false Unable to cast double to Vector2",
-            "range false MaxUVBounds must be greater than MinUVBounds on both axes",
+            "range false CreateTextureInCageSpaceAsync: MaxUVBounds must be greater than MinUVBounds in both x and y.",
             "noTransfer false Argument 2 missing or nil",
             "nilTransfer false Argument 2 missing or nil",
             "notTransfer false Parameter 2 must be WrapTextureTransfer",
