@@ -683,12 +683,14 @@ pub(super) fn fit_accessory(
     handle: InstanceId,
     held_by: InstanceId,
 ) -> Result<(), DomError> {
-    if dom.enum_item_property(humanoid, "RigType") != Some("R15")
-        || dom.bool_property(humanoid, "AutomaticScalingEnabled") == Some(false)
-    {
+    if dom.bool_property(humanoid, "AutomaticScalingEnabled") == Some(false) {
         return Ok(());
     }
-    let scales = requested_scales(dom, humanoid).0;
+    let scales = if dom.enum_item_property(humanoid, "RigType") == Some("R15") {
+        requested_scales(dom, humanoid).0
+    } else {
+        Scales::UNSCALED
+    };
     let name = dom.name(held_by).to_owned();
     rescale_part(dom, handle, &name, Scales::UNSCALED, scales).map(drop)
 }

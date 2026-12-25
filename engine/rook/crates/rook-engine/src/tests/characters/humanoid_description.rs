@@ -263,12 +263,21 @@ fn an_accessory_takes_the_scale_of_the_part_it_hangs_from() {
             local s = handle.Size
             print(label, string.format("%.3f,%.3f,%.3f %.3f", s.X, s.Y, s.Z, own.Position.Y))
         end
+        local spare = hat:Clone()
         h:AddAccessory(hat)
         show("worn")
         h.HeadScale.Value = 1.5
         show("bigger")
         h.HeadScale.Value = 1
         show("back")
+        local old = Instance.new("Model")
+        local six = Instance.new("Humanoid")
+        six.RigType = Enum.HumanoidRigType.R6
+        six.Parent = old
+        head:Clone().Parent = old
+        old.Parent = workspace
+        six:AddAccessory(spare)
+        print("R6", spare.Handle.Size, spare.Handle.OriginalSize.Value)
         "#,
     );
     server.start();
@@ -281,6 +290,7 @@ fn an_accessory_takes_the_scale_of_the_part_it_hangs_from() {
             "worn 0.969,0.983,0.969 -0.491",
             "bigger 1.453,1.474,1.453 -0.737",
             "back 0.969,0.983,0.969 -0.491",
+            "R6 1, 1, 1 1, 1, 1",
         ]
     );
     let _ = std::fs::remove_dir_all(dir);

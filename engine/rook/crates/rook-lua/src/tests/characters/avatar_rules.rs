@@ -223,11 +223,11 @@ fn accessory_rules_strip_sound_effects_and_emissives() {
             "true",
             "false",
             "true nil",
-            "Attachment Weld ModuleScript ParticleEmitter Sparkles PointLight SpotLight Smoke Trail Fire Beam 3",
+            "Attachment Vector3Value Weld ModuleScript ParticleEmitter Sparkles PointLight SpotLight Smoke Trail Fire Beam 3",
             "true nil",
-            "Attachment Weld ModuleScript Beam 0",
+            "Attachment Vector3Value Weld ModuleScript Beam 0",
             "Attachment Attachment SurfaceAppearance Sound Fire",
-            "Attachment Weld Sound",
+            "Attachment Vector3Value Weld Sound",
         ],
     );
 }
