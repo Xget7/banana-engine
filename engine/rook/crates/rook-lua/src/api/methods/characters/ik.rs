@@ -452,14 +452,14 @@ fn goal(dom: &Dom, control: InstanceId, limb: Option<&Limb>, weight: f32) -> Opt
     if kind == POSITION {
         aim.rotation = effector.rotation;
     }
-    let mut raw = aim * frame("EndEffectorOffset").inverse() * to_wrist;
+    let mut held = aim * frame("EndEffectorOffset").inverse();
     if kind == ROTATION {
-        raw.position = wrist.position;
+        held.position = effector.position;
     }
-    let raw = wrist.lerp(raw, weight);
+    let effector = effector.lerp(held, weight);
     Some(Goal {
-        raw,
-        effector: raw * to_wrist.inverse(),
+        raw: effector * to_wrist,
+        effector,
     })
 }
 
@@ -689,15 +689,6 @@ impl Limb {
         });
     }
 
-    fn turn_in_place(&mut self, rotation: Mat3) {
-        let about = self.effector.position;
-        let turn = rotation * self.wrist.rotation.transpose();
-        self.place_wrist(CFrame {
-            position: about + turn * (self.wrist.position - about),
-            rotation,
-        });
-    }
-
     fn place_wrist(&mut self, at: CFrame) {
         let moved = at * self.wrist.inverse();
         if let Some(end) = self.held.last_mut() {
@@ -749,9 +740,7 @@ fn solve_control(
     let mut solved = limb.clone();
     let goal = limb.base.inverse() * goal;
     let whole = count == 1 && kind != LOOK_AT;
-    if whole && kind == ROTATION {
-        solved.turn_in_place(goal.rotation);
-    } else if whole {
+    if whole {
         solved.place_wrist(goal);
     } else if matches!(kind, TRANSFORM | POSITION)
         && !reach(dom, control, &mut solved, goal.position)
@@ -783,7 +772,15 @@ fn solve_control(
     (first..count)
         .map(|i| (limb.joints[i], transform(&solved, i)))
         .filter(|(_, transform)| transform.position.is_finite() && transform.rotation.is_finite())
+        .map(|(joint, transform)| (joint, orthonormal(transform)))
         .collect()
+}
+
+fn orthonormal(cf: CFrame) -> CFrame {
+    CFrame {
+        position: cf.position,
+        rotation: Mat3::from_quat(Quat::from_mat3(&cf.rotation).normalize()),
+    }
 }
 
 fn reach(dom: &Dom, control: InstanceId, limb: &mut Limb, goal: Vec3) -> bool {

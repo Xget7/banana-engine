@@ -507,3 +507,68 @@ fn a_chain_of_one_joint_is_given_the_whole_target_pose() {
         ],
     );
 }
+
+const STACK: &str = r#"
+    local function stack(count, kind, x)
+        local model = Instance.new("Model")
+        model.Parent = workspace
+        local parts, joints = { part(model, "Base", x, 0, 0) }, {}
+        for i = 1, count do
+            parts[i + 1] = part(model, "Limb" .. i, x, 2 * i, 0)
+            parts[i + 1].Anchored = false
+            joints[i] = motor("Joint" .. i, parts[i], parts[i + 1])
+            joints[i].C0, joints[i].C1 = CFrame.new(0, 1, 0), CFrame.new(0, -1, 0)
+        end
+        local humanoid = Instance.new("Humanoid")
+        humanoid.Parent = model
+        local animator = Instance.new("Animator")
+        animator.Parent = humanoid
+        local target = Instance.new("Part")
+        target.Anchored = true
+        target.CFrame = CFrame.new(x + 2, count + 1, 0) * CFrame.Angles(0, 0, 1)
+        if count == 1 then
+            target.CFrame = CFrame.new(x + 2, 2, 0) * CFrame.Angles(0, 0, 1)
+        end
+        target.Parent = model
+        local ik = Instance.new("IKControl")
+        ik.Type = Enum.IKControlType[kind]
+        ik.SmoothTime = 0
+        ik.ChainRoot, ik.EndEffector, ik.Target = parts[1], parts[count + 1], target
+        local function read()
+            local out = {}
+            for i, joint in joints do
+                local p = joint.Transform.Position
+                local _, _, turn = joint.Transform:ToOrientation()
+                out[i] = string.format("%.2f,%.2f/%.0f", p.X, p.Y, math.deg(turn))
+            end
+            return table.concat(out, " ")
+        end
+        return { ik = ik, humanoid = humanoid, animator = animator, joints = joints, read = read, last = parts[count + 1], x = x }
+    end
+"#;
+
+#[test]
+fn a_weight_moves_the_end_effector_that_share_of_the_way() {
+    expect(
+        &format!(
+            r#"
+        {RIG}{STACK}
+        for _, count in {{ 1, 2 }} do
+            local rig = stack(count, "Transform", count * 20)
+            rig.ik.Weight = 0.5
+            task.wait()
+            rig.ik.Parent = rig.humanoid
+            task.wait()
+            local raw = rig.ik:GetRawFinalTarget().Position
+            print(count, string.format("%.2f,%.2f", raw.X - rig.x, raw.Y))
+            for _ = 1, 60 do task.wait() end
+            if count == 1 then
+                print(rig.read())
+            end
+        end
+        "#
+        ),
+        200,
+        &["1 1.48,1.12", "2.84,0.46/57", "2 1.48,2.62"],
+    );
+}
