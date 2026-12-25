@@ -146,3 +146,21 @@ No solver setting gives Studio's numbers (tried on Rook's towers):
 - The allowed linear error changes nothing.
 
 Inference: matching it takes a contact that gives way freely to about 0.05 and then stiffens, which would be a contact hook on resting pairs and is not built.
+
+### The stiffening contact hook, tried and not built
+
+Measured 2026-12-25 on Rook's towers: the hook made a resting contact deeper than a free depth push as if it were several times deeper past that depth.
+
+| Free depth, factor | Top drop of 10 at 1 s | Top drop of 20 at 1 s | Deepest contact of 20 |
+|---|---|---|---|
+| off | 0.502 | 2.107 | 0.207 |
+| 0.045, 4 | 0.386 | 1.151 | 0.086 |
+| 0.05, 6 | 0.396 | 1.097 | 0.077 |
+| 0.055, 6 | 0.415 | 1.160 | 0.081 |
+| 0.1, 8 | 0.502 | 1.603 | 0.114 |
+| Studio | 0.474 and 0.496 | 1.12 and 1.15 | 0.061 and 0.062 |
+
+The tower of 20 matches, the tower of 10 ends shallower than Studio's, and the tower of 5 is untouched.
+It fails on cost: a hooked pair loses Rapier's contact reuse, and the hook alone, with a factor of 1, took the median step of 1,000 stacked cubes (100 towers of 10) from 15.2 to 32.3 ms on a loaded machine.
+With 0.055 and 6 the medians of 12 interleaved runs were 20.7 ms for 13.3 (stacked), 2.0 for 1.8 (falling boxes) and 2.1 for 2.3 (sliding cubes), with runs spreading over a factor of 2 to 3.
+A free depth of 0.1 leaves towers of 10 unhooked, so the stacked scene costs the same within that spread, but only the taller towers change and not enough.
