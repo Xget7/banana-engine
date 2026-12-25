@@ -28,7 +28,13 @@ lets either reach a part.
   `ApplyImpulse` and `ApplyAngularImpulse` with one are ignored.
   `ApplyImpulseAtPosition` with a good impulse at a bad position removes
   the part. An anchored part's `AssemblyMass` is infinite, so a force
-  built from it removes the part once it is unanchored. Rook removes any
+  built from it removes the part once it is unanchored; while anchored the
+  part stays.
+- **Movers** (measured 0.751, set `infinite-movers`). A NaN or infinite
+  `Torque.Torque`, `LinearVelocity.VectorVelocity`,
+  `AngularVelocity.AngularVelocity`, one-attachment
+  `AlignPosition.Position` or `AlignOrientation.CFrame` reads back as
+  written and removes the part. Rook removes any
   assembly whose motion turns NaN or infinite
   (`rook_physics::Physics::write_back`).
 - A half turn of `Orientation` yaw or roll that comes from a zero matrix element

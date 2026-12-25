@@ -1031,6 +1031,14 @@ fn pushes<'a>(
                 reaction,
                 approach,
             } => {
+                if let Goal::World(cf) = goal
+                    && !cf.rotation.is_finite()
+                {
+                    let push = pushes.entry(body).or_default();
+                    push.wake = true;
+                    push.sudden_turn = Vec3::NAN;
+                    continue;
+                }
                 let r0 = world_frame.rotation;
                 let (r1, w1, back) = match goal {
                     Goal::World(cf) => (cf.rotation, Vec3::ZERO, None),

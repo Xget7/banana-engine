@@ -470,7 +470,7 @@ fn a_part_past_400_stops_at_a_thin_wall() {
 }
 
 #[test]
-fn a_bad_force_or_impulse_point_removes_the_part_as_in_studio() {
+fn a_bad_force_point_or_goal_removes_the_part_as_in_studio() {
     let push = Vec3::Y * 10.0;
     for bad in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
         let mut dom = Dom::new();
@@ -487,6 +487,19 @@ fn a_bad_force_or_impulse_point_removes_the_part_as_in_studio() {
         );
         let poked = cube(&mut dom, 20.0);
         let struck = cube(&mut dom, 40.0);
+        let aligned = cube(&mut dom, 60.0);
+        let a = child(&mut dom, "Attachment", aligned, &[]);
+        let goal = CFrame::angles(bad, 0.0, 0.0);
+        child(
+            &mut dom,
+            "AlignOrientation",
+            aligned,
+            &[
+                ("Attachment0", Value::Ref(Some(a.to_ref()))),
+                ("Mode", Value::Enum(0)),
+                ("CFrame", Value::CFrame(goal)),
+            ],
+        );
         let mut physics = Physics::new();
         physics.sync(&mut dom);
         let at = Vec3::new(bad, 0.0, 0.0);
@@ -495,6 +508,7 @@ fn a_bad_force_or_impulse_point_removes_the_part_as_in_studio() {
         physics.apply_impulse(&mut dom, struck, Impulse::Angular(Vec3::Y * bad));
         let lost = run(&mut physics, &mut dom, 0.1);
         assert!(lost.contains(&forced) && lost.contains(&poked), "{bad}");
+        assert!(lost.contains(&aligned), "{bad}");
         assert!(!lost.contains(&struck), "{bad}");
     }
 }
