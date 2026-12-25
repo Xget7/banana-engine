@@ -17,6 +17,8 @@ The code is `api/methods/offline.rs`.
 `GenerateAvatar2DPreviewAsync`, `GenerateAvatarAsync`, `PromptCreateMakeupAsync`, `PromptSelectAvatarGenerationImageAsync` and `RequestAvatarGenerationSessionAsync` belong to the server, `LoadAvatar2DPreviewAsync` to a client.
 The remaining ones raise the refusal on both sides: `AutoSetupAvatarAsync`, `GetBatchTokenDetailsAsync`, `GetValidationRules`, `LoadGeneratedAvatarAsync`, `PromptCreateAvatarAssetAsync`, `PromptCreateAvatarAsync` and the three `ValidateUGC` methods.
 With nothing passed, the three `ValidateUGC` methods raise `Argument 2 missing or nil`, and a server's `LoadAvatar2DPreviewAsync` raises `AvatarCreationService:LoadAvatarPreviewImageAsync should only be called on the client.` (measured in Studio 0.751 Play).
+Given an id it cannot load, `LoadGeneratedAvatarAsync` raises `Unable to find id.` on a server and `Unexpected Error.` on a client, and a client's `LoadAvatar2DPreviewAsync` raises `Unexpected Error.` (measured, `sweep-rules-services`, `rules_hosted`, with `true` as the id).
+
 `PrepareAvatarForPreviewAsync` needs no server.
 For a model that passes the checks it returns nothing and adds `NoCollisionConstraint`s (measured, `studio-queue-26/avatar-prepare`, two equal sessions on each side).
 Each is named `<Part1 name>NoCollision`, is a child of its `Part0` and is enabled.

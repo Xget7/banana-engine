@@ -85,6 +85,8 @@ fn avatar_creation_fails_instead_of_inventing_an_avatar() {
                 "false LoadAvatarPreviewImageAsync should only be called on the client.".to_owned()
             }
             "prepared" => "true nil".to_owned(),
+            _ if client && name.starts_with("Load") => "false Unexpected Error.".to_owned(),
+            _ if name == "LoadGeneratedAvatarAsync" => "false Unable to find id.".to_owned(),
             _ => offline(name),
         })
         .collect()

@@ -262,7 +262,14 @@ fn web_service(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         .find(|&&(class, method, _)| (class, method) == (owner, name))
         .map_or(Side::Either, |&(.., side)| side);
     require_side(lua, side, &member)?;
-    Err(unavailable(&member))
+    let client = with_world(lua, |w| w.is_client);
+    Err(match name {
+        "LoadAvatar2DPreviewAsync" | "LoadGeneratedAvatarAsync" if client => {
+            ScriptError("Unexpected Error.".into())
+        }
+        "LoadGeneratedAvatarAsync" => ScriptError("Unable to find id.".into()),
+        _ => unavailable(&member),
+    })
 }
 
 fn chat_groups(_: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
