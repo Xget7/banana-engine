@@ -68,7 +68,10 @@ R6 steps were measured on a body from
 ## Walking
 
 - The velocity closes on `WalkSpeed` with 2% of the gap left after one
-  60 Hz frame, starting and stopping alike (no ramp).
+  60 Hz frame, starting and stopping alike, but changes by no more than 58.8
+  studs per second squared for each unit of the assembly's mass (checked on
+  Studio 0.751 on 2026-12-25: rigs of mass 2.8 to 25 on the server, with massless
+  parts not counted, and a player character of mass 12).
 - Up a 30° slope it walks at `WalkSpeed` along the surface: 13.9 across
   and 7.8 up, the root lagging about 0.3 below standing height.
 - Past `MaxSlopeAngle` (40, against a 50° wedge) it can't climb: it

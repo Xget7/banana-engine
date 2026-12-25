@@ -101,7 +101,7 @@ fn walking_reaches_walk_speed() {
         print(("stop %.3f"):format(r.AssemblyLinearVelocity.Magnitude))"#;
     let out = drive("", "CFrame.new(0, 3, 0)", local, 1.5);
     let walk = numbers(&out, "walk");
-    assert!(near(walk[0], 7.96, 0.1), "{out:?}");
+    assert!(near(walk[0], 7.86, 0.05), "{out:?}");
     assert!(near(walk[1], 16.0, 0.01), "{out:?}");
     assert!(near(walk[2], 3.0, 0.02), "{out:?}");
     assert!(numbers(&out, "stop")[0] < 0.01, "{out:?}");

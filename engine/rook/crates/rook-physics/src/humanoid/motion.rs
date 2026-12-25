@@ -7,6 +7,7 @@ use super::*;
 /// On a floor, the velocity closes on its target at this rate per second
 /// (measured: 98% of the way in one 60 Hz frame, starting or stopping).
 const GROUND_RATE: f32 = 235.0;
+const GROUND_ACCEL_PER_MASS: f32 = 58.8;
 
 /// In the air (and water), the most the velocity changes per second
 /// (measured: 2.38 studs/s per frame turning a jump around).
@@ -68,6 +69,7 @@ impl Physics {
         let gravity = self.world.gravity;
         let turn = turns(c.state) && !self.movers_turn(r.body);
         let rb = &mut self.world.bodies[r.body];
+        let most = GROUND_ACCEL_PER_MASS * rb.mass() * h;
         let mut v = rb.linvel();
         let walk = c.drive.walk;
         // The controller applies gravity itself, where the state falls
@@ -98,7 +100,9 @@ impl Physics {
                             v = air(v, want, h);
                         } else {
                             let keep = (-GROUND_RATE * h).exp();
-                            let hv = want + (horizontal(v) - want) * keep;
+                            let closed = want + (horizontal(v) - want) * keep;
+                            let gained = (closed - horizontal(v)).clamp_length_max(most);
+                            let hv = horizontal(v) + gained;
                             v = glam::Vec3::new(hv.x, v.y, hv.z);
                         }
                         let rises = c.rising || c.state == State::GettingUp;

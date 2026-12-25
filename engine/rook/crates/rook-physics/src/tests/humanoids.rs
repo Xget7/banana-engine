@@ -125,6 +125,36 @@ pub(super) fn frames(dom: &mut Dom, physics: &mut Physics, drive: &Drive, count:
 }
 
 #[test]
+fn a_walk_gains_speed_in_proportion_to_the_mass_it_moves() {
+    for (torso, after_five) in [(0, 13.7), (1, 16.0), (2, 16.0)] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        let mut drive = standing(&mut dom, &mut physics);
+        for _ in 0..torso {
+            let at = position(&dom, drive.root);
+            let body = part(&mut dom, at, drive.root_size, false);
+            let model = dom.parent(drive.root).unwrap();
+            dom.set_parent(body, Some(model)).unwrap();
+            let ends = [
+                ("Part0", Value::Ref(Some(drive.root.to_ref()))),
+                ("Part1", Value::Ref(Some(body.to_ref()))),
+            ];
+            child(&mut dom, "WeldConstraint", drive.root, &ends);
+        }
+        frames(&mut dom, &mut physics, &drive, 30);
+        drive.walk = Vec3::X * 16.0;
+        let mut at = [0.0; 2];
+        for x in &mut at {
+            frames(&mut dom, &mut physics, &drive, 2);
+            *x = position(&dom, drive.root).x;
+        }
+        frames(&mut dom, &mut physics, &drive, 1);
+        let speed = (position(&dom, drive.root).x - at[1]) * 60.0;
+        assert!(near(speed, after_five, 1.5), "{torso}: {speed}");
+    }
+}
+
+#[test]
 fn a_new_humanoid_in_the_air_falls_on_its_eighth_frame() {
     let mut dom = Dom::new();
     let ws = dom.get_service("Workspace").unwrap();
