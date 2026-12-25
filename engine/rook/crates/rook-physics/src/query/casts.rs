@@ -196,13 +196,12 @@ impl Physics {
                 }
                 best?
             };
-        let normal = if self.terrain.material(h).is_some()
-            && cast.shape.as_convex_polyhedron().is_some()
-        {
-            self.face_met(h, position, cast.dir).unwrap_or(normal)
-        } else {
-            normal
-        };
+        let normal =
+            if self.terrain.material(h).is_some() && cast.shape.as_convex_polyhedron().is_some() {
+                self.face_met(h, position, cast.dir).unwrap_or(normal)
+            } else {
+                normal
+            };
         let position = if self.terrain.material(h).is_some() {
             cast.under_centre(distance, position, normal)
                 .filter(|&under| self.on_terrain(under))
