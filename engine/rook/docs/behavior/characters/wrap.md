@@ -2,7 +2,7 @@
 
 Implemented 2026-12-20 from the Creator Hub snapshot
 2026-12-18T21:25:37Z and the 0.744.0.7441077 reflection database.
-The property writes, the argument rules and the refusals are compared with Studio; no deformed or transferred value is (see *Limits*).
+The property writes, the argument rules, the refusals and the texture bake are compared with Studio (see *Limits*).
 
 `WrapTarget` and `WrapDeformer` are creatable `BaseWrap`/`Instance`
 classes, and `WrapTextureTransfer` is an `Instance` used under a
@@ -127,11 +127,12 @@ The parent MeshPart needs mesh content and the target needs cage content.
 minimum on both axes raise an error.
 Omitted bounds come from the cage's UV bounds.
 
-Each cage corner is projected to the closest point on the parent mesh
-surface, which gives it a target-space UV.
-A cage UV texel interpolates those target UVs across its cage triangle
-and samples the input image bilinearly with clamped edges.
-Texels outside every cage triangle stay transparent.
+Each corner of a parent mesh triangle takes the UV of the closest point
+on the cage.
+The triangle is drawn at those cage UVs and samples the input image at its
+own mesh UVs.
+Texels outside every drawn triangle stay transparent, and the first triangle
+in mesh face order keeps a texel.
 
 `WrapTarget:CreateTextureInTargetSpaceAsync(texture, wrapTextureTransfer)`
 returns a new `EditableImage` in the parent MeshPart's UV space.
@@ -142,22 +143,29 @@ whose UVs are not shared with it; no shared UVs raises an error.
 `UVMinBound` and `UVMaxBound` bound the input cage-space image, with
 non-finite values falling back to the cage's UV bounds.
 
-Each target UV texel finds its mesh triangle, interpolates a position on
-it, finds the closest point on the cage, and samples the input image
-there.
-Texels outside the mesh UV layout, or mapping outside the cage UV bounds,
-stay transparent.
+Each parent mesh triangle is drawn at its own UVs and samples the input
+image at the cage UVs of its corners.
+A corner's alpha is `smoothstep(-0.05, 0.05, d)`, where `d` is its distance
+inside the window in window units, and alpha is interpolated across the
+triangle, so paint fades out at the window edge.
 
-Both texture methods keep the input image's size for the output image
-(Inference; the Creator Hub does not state a size) and sample bilinearly
-on straight RGBA with clamped edges.
+Both methods read the other UV space through a window: the bounds with V
+mirrored, from `min.u` to `max.u` and from `1 - max.v` to `1 - min.v`.
+They read input texel `i` at coordinate `i` (not `i + 0.5`), bilinearly, with
+clamped edges, and keep the input image's size.
+
+These rules are measured (Studio 0.751, set `wrap-pixels`: the torso, right
+leg and left arm meshes as their own cages).
+Where a cage has several UVs at one position, Rook takes the one the most
+cage triangles there use, and on a tie the first in face order.
+Studio's choice at those seams follows a rule the captures do not determine,
+so pixels there differ.
 Rook has no device editable memory budget, so the methods never return
 `nil`; an invalid image size fails instead.
 
 ## Limits
 
-- The deformation and transfer fields are inferred from the Creator Hub
-  descriptions. The set `wrap-local-place` measures them with `rbxasset://`
+- The deformation field is inferred from the Creator Hub descriptions. The set `wrap-local-place` measures them with `rbxasset://`
   cages saved in its own place, and waits for a Studio capture. It replaces
   the rows of the `avatars` set probe `wraps`, whose rig cages are an uploaded
   asset that an offline runner does not have.

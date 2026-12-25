@@ -66,84 +66,103 @@ end
 "#;
 
 #[test]
-fn target_transfers_texture_to_cage_space() {
-    let lines = run_in(
-        scene(),
-        &format!(
-            r#"
-        {IMAGE}
-        local input = image(4, 1, {{
-            {{0, 0, 255, 0, 0}},
-            {{1, 0, 0, 255, 0}},
-            {{2, 0, 0, 0, 255}},
-            {{3, 0, 255, 255, 255}},
-        }})
-        local target = workspace.Body.Target
-        local out = target:CreateTextureInCageSpaceAsync(input)
-        print("size", out.Size, out.ClassName)
-        pixels(out, 4, 1)
-        local bounded = target:CreateTextureInCageSpaceAsync(input, {{MinUVBounds = Vector2.new(0, 0), MaxUVBounds = Vector2.new(0.5, 0.5)}})
-        print("bounded", bounded.Size)
-        pixels(bounded, 4, 1)
-        "#
+fn bake_follows_studio_rules() {
+    let square = [
+        Vec2::new(0.0, 0.0),
+        Vec2::new(1.0, 0.0),
+        Vec2::new(1.0, 1.0),
+        Vec2::new(0.0, 1.0),
+    ];
+    let cases: [(&str, [Vec2; 4], &str, [&str; 4]); 6] = [
+        (
+            "cage space draws the mesh in the mirrored window and reads texel i at i",
+            square.map(|uv| uv * Vec2::new(1.0, 0.75) + Vec2::new(0.0, 0.25)),
+            "return target:CreateTextureInCageSpaceAsync(input)",
+            ["0 0 0 0", "30 10 0 255", "30 70 0 255", "30 130 0 255"],
         ),
-    );
-    assert_eq!(
-        lines,
-        [
-            "size 4, 1 EditableImage",
-            "px 0 0 0 0 255 255",
-            "px 1 0 255 255 255 255",
-            "px 2 0 255 255 255 255",
-            "px 3 0 255 255 255 255",
-            "bounded 4, 1",
-            "px 0 0 0 64 191 255",
-            "px 1 0 64 64 255 255",
-            "px 2 0 191 191 255 255",
-            "px 3 0 255 255 255 255",
-        ]
-    );
-}
-
-#[test]
-fn target_transfers_texture_to_target_space() {
-    let lines = run_in(
-        scene(),
-        &format!(
-            r#"
-        {IMAGE}
-        local input = image(2, 2, {{
-            {{0, 0, 255, 0, 0}},
-            {{1, 0, 0, 255, 0}},
-            {{0, 1, 0, 0, 255}},
-            {{1, 1, 255, 255, 255}},
-        }})
-        local identity = workspace.Identity
-        local out = identity.Target:CreateTextureInTargetSpaceAsync(input, identity.Decal.Transfer)
-        print("size", out.Size)
-        pixels(out, 2, 2)
-        local transfer = identity.Decal.Transfer
-        transfer.UVMinBound = Vector2.new(0.5, 0.5)
-        transfer.UVMaxBound = Vector2.new(1, 1)
-        local bounded = identity.Target:CreateTextureInTargetSpaceAsync(input, transfer)
-        pixels(bounded, 2, 2)
-        "#
+        (
+            "cage space mirrors the given bounds too",
+            square,
+            "return target:CreateTextureInCageSpaceAsync(input, {MinUVBounds = Vector2.new(0, 0.5), MaxUVBounds = Vector2.new(1, 1)})",
+            ["30 15 0 255", "30 45 0 255", "30 75 0 255", "30 105 0 255"],
         ),
-    );
-    assert_eq!(
-        lines,
-        [
-            "size 2, 2",
-            "px 0 0 255 0 0 255",
-            "px 1 0 0 255 0 255",
-            "px 0 1 0 0 255 255",
-            "px 1 1 255 255 255 255",
-            "px 0 0 0 0 0 0",
-            "px 1 0 0 0 0 0",
-            "px 0 1 0 0 0 0",
-            "px 1 1 128 128 128 255",
-        ]
-    );
+        (
+            "cage space keeps what the first mesh triangle drew",
+            square,
+            "return target:CreateTextureInCageSpaceAsync(input)",
+            ["30 30 0 255", "30 90 0 255", "30 150 0 255", "30 180 0 255"],
+        ),
+        (
+            "target space halves alpha at the window edge",
+            square,
+            "return target:CreateTextureInTargetSpaceAsync(input, transfer)",
+            ["30 30 0 128", "30 90 0 128", "30 150 0 128", "30 180 0 128"],
+        ),
+        (
+            "target space is opaque well inside the window",
+            square.map(|uv| uv * 0.5 + Vec2::splat(0.25)),
+            "transfer.UVMinBound = Vector2.zero; transfer.UVMaxBound = Vector2.one; return target:CreateTextureInTargetSpaceAsync(input, transfer)",
+            [
+                "75 75 0 255",
+                "75 105 0 255",
+                "75 135 0 255",
+                "75 165 0 255",
+            ],
+        ),
+        (
+            "target space outside the window is transparent",
+            square,
+            "transfer.UVMinBound = Vector2.new(0.5, 0.5); transfer.UVMaxBound = Vector2.one; return target:CreateTextureInTargetSpaceAsync(input, transfer)",
+            ["0 0 0 0", "0 0 0 0", "0 0 0 0", "0 0 0 0"],
+        ),
+    ];
+    for (name, cage_uvs, call, expected) in cases {
+        let mut dom = Dom::new();
+        let mesh = square_mesh(&mut dom, "Mesh", square);
+        let part = mesh_part(&mut dom, "Body", mesh);
+        if name.contains("first mesh triangle") {
+            let editable = dom.editable_mesh_mut(mesh).unwrap();
+            let corners = editable.triangles();
+            for face in corners {
+                let ids = face.positions.map(|p| editable.add_vertex(p).unwrap());
+                let uvs = face
+                    .uvs
+                    .map(|uv| editable.add_uv(uv * 0.1 + Vec2::splat(0.9)).unwrap());
+                let added = editable.add_face(&ids).unwrap();
+                editable.set_face_uvs(added, &uvs).unwrap();
+            }
+        }
+        let cage = square_mesh(&mut dom, "Cage", cage_uvs);
+        let target = wrap_child(&mut dom, part, "WrapTarget", "Target");
+        set_cage(&mut dom, target, Some(cage));
+        let decal = wrap_child(&mut dom, part, "Decal", "Decal");
+        wrap_child(&mut dom, decal, "WrapTextureTransfer", "Transfer");
+        let lines = run_in(
+            dom,
+            &format!(
+                r#"
+            {IMAGE}
+            local colors = {{}}
+            for y = 0, 3 do
+                for x = 0, 3 do
+                    table.insert(colors, {{x, y, x * 60, y * 60, 0}})
+                end
+            end
+            local input = image(4, 4, colors)
+            local target = workspace.Body.Target
+            local transfer = workspace.Body.Decal.Transfer
+            local out = (function()
+                {call}
+            end)()
+            for y = 0, 3 do
+                local b = out:ReadPixelsBuffer(Vector2.new(0, y), Vector2.new(1, 1))
+                print(buffer.readu8(b, 0), buffer.readu8(b, 1), buffer.readu8(b, 2), buffer.readu8(b, 3))
+            end
+            "#
+            ),
+        );
+        assert_eq!(lines, expected, "{name}");
+    }
 }
 
 #[test]

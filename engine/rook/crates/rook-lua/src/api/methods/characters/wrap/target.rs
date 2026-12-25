@@ -4,8 +4,7 @@ use rook_dom::{EditableImage, EditableMesh, InstanceId};
 use rook_types::CFrame;
 
 use super::field::{
-    UV_TOLERANCE, barycentric, closest_on_triangle, inside, interpolate, interpolate_uv, placed,
-    uv_area,
+    UV_TOLERANCE, barycentric, closest_on_triangle, inside, interpolate_uv, placed, uv_area,
 };
 use super::files::{file_mesh, wait_for_meshes};
 use super::{
@@ -23,6 +22,8 @@ pub(super) fn native(name: &str) -> Option<RawMethod> {
         _ => return None,
     })
 }
+
+const FADE_HALF_WIDTH: f32 = 0.05;
 
 #[derive(Clone, Copy)]
 struct Triangle {
@@ -58,16 +59,30 @@ fn uv_bounds(triangles: &[Triangle]) -> Option<(Vec2, Vec2)> {
 }
 
 fn closest_uv(triangles: &[Triangle], point: Vec3) -> Option<Vec2> {
-    let mut best: Option<(f32, Vec2)> = None;
+    let mut nearest = f32::INFINITY;
+    let mut tied: Vec<(Vec2, usize)> = Vec::new();
     for triangle in triangles {
-        if let Some((hit, weights)) = closest_on_triangle(point, triangle.positions) {
-            let distance = hit.distance_squared(point);
-            if best.is_none_or(|(best_distance, _)| distance < best_distance) {
-                best = Some((distance, interpolate_uv(triangle.uvs, weights.to_array())));
-            }
+        let Some((hit, weights)) = closest_on_triangle(point, triangle.positions) else {
+            continue;
+        };
+        let distance = hit.distance_squared(point);
+        if distance > nearest {
+            continue;
+        }
+        if distance < nearest {
+            nearest = distance;
+            tied.clear();
+        }
+        let uv = interpolate_uv(triangle.uvs, weights.to_array());
+        match tied.iter_mut().find(|(other, _)| *other == uv) {
+            Some((_, count)) => *count += 1,
+            None => tied.push((uv, 1)),
         }
     }
-    best.map(|(_, uv)| uv)
+    tied.into_iter()
+        .rev()
+        .max_by_key(|&(_, count)| count)
+        .map(|(uv, _)| uv)
 }
 
 fn source_image(lua: &Lua, id: InstanceId) -> ApiResult<EditableImage> {
@@ -81,8 +96,8 @@ fn sample(image: &EditableImage, uv: Vec2) -> [u8; 4] {
     }
     let width = image.width() as f32;
     let height = image.height() as f32;
-    let x = (uv.x * width - 0.5).clamp(0.0, width - 1.0);
-    let y = (uv.y * height - 0.5).clamp(0.0, height - 1.0);
+    let x = (uv.x * width).clamp(0.0, width - 1.0);
+    let y = (uv.y * height).clamp(0.0, height - 1.0);
     let x0 = x.floor() as i64;
     let y0 = y.floor() as i64;
     let x1 = (x0 + 1).min(width as i64 - 1);
@@ -102,6 +117,81 @@ fn sample(image: &EditableImage, uv: Vec2) -> [u8; 4] {
         }
     }
     out.map(|value| value.round().clamp(0.0, 255.0) as u8)
+}
+
+struct Window {
+    min: Vec2,
+    size: Vec2,
+}
+
+impl Window {
+    fn mirrored((min, max): (Vec2, Vec2)) -> Self {
+        Self {
+            min: Vec2::new(min.x, 1.0 - max.y),
+            size: max - min,
+        }
+    }
+
+    fn locate(&self, uv: Vec2) -> Vec2 {
+        (uv - self.min) / self.size
+    }
+}
+
+fn cage_uvs(cage: &[Triangle], triangle: &Triangle) -> Option<[Vec2; 3]> {
+    let [a, b, c] = triangle.positions.map(|p| closest_uv(cage, p));
+    Some([a?, b?, c?])
+}
+
+fn edge_alpha(input: Vec2) -> f32 {
+    let depth = input.min(Vec2::ONE - input).min_element();
+    let t = ((depth + FADE_HALF_WIDTH) / (2.0 * FADE_HALF_WIDTH)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+struct Canvas {
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+    taken: Vec<bool>,
+}
+
+impl Canvas {
+    fn new(width: u32, height: u32) -> Self {
+        let count = width as usize * height as usize;
+        Self {
+            width,
+            height,
+            pixels: vec![0; count * 4],
+            taken: vec![false; count],
+        }
+    }
+
+    fn draw(&mut self, uvs: [Vec2; 3], mut color: impl FnMut([f32; 3]) -> [u8; 4]) {
+        if uv_area(uvs[0], uvs[1], uvs[2]) <= f32::EPSILON {
+            return;
+        }
+        let size = Vec2::new(self.width as f32, self.height as f32);
+        let low = uvs[0].min(uvs[1]).min(uvs[2]) * size - Vec2::ONE;
+        let high = uvs[0].max(uvs[1]).max(uvs[2]) * size + Vec2::ONE;
+        let low = low.max(Vec2::ZERO).min(size).as_uvec2();
+        let high = high.max(Vec2::ZERO).min(size).as_uvec2();
+        for y in low.y..high.y {
+            for x in low.x..high.x {
+                let i = y as usize * self.width as usize + x as usize;
+                if self.taken[i] {
+                    continue;
+                }
+                let at = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) / size;
+                let Some(weights) = barycentric(at, uvs[0], uvs[1], uvs[2]) else {
+                    return;
+                };
+                if inside(weights, 1e-5) {
+                    self.taken[i] = true;
+                    self.pixels[i * 4..i * 4 + 4].copy_from_slice(&color(weights));
+                }
+            }
+        }
+    }
 }
 
 fn options_bounds(options: Option<&Table>, cage: &[Triangle]) -> ApiResult<(Vec2, Vec2)> {
@@ -184,9 +274,10 @@ fn check_transfer_parent(lua: &Lua, transfer: InstanceId, mesh_part: InstanceId)
     })
 }
 
-fn new_image(lua: &Lua, width: u32, height: u32, pixels: &[u8]) -> ApiResult<Outcome> {
-    let mut image = EditableImage::blank(width, height).map_err(|e| ScriptError(e.to_string()))?;
-    image.pixels_mut().copy_from_slice(pixels);
+fn new_image(lua: &Lua, canvas: &Canvas) -> ApiResult<Outcome> {
+    let mut image = EditableImage::blank(canvas.width, canvas.height)
+        .map_err(|e| ScriptError(e.to_string()))?;
+    image.pixels_mut().copy_from_slice(&canvas.pixels);
     let id = mutate(lua, |w| {
         let id = w.dom.create_by_name("EditableImage")?;
         *w.dom.editable_image_mut(id)? = image;
@@ -220,56 +311,25 @@ fn create_texture_in_cage_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
     if cage_surface.is_empty() {
         return Err(ScriptError("WrapTarget cage mesh has no faces".into()));
     }
-    let (min, max) = options_bounds(options.as_ref(), &cage_surface)?;
+    let window = Window::mirrored(options_bounds(options.as_ref(), &cage_surface)?);
     let texture = source_image(lua, texture_id)?;
-    let mut mapped = Vec::new();
-    for triangle in &cage_surface {
-        let mut target_uv = [Vec2::ZERO; 3];
-        let mut matched = true;
-        for i in 0..3 {
-            match closest_uv(&mesh_surface, triangle.positions[i]) {
-                Some(uv) => target_uv[i] = uv,
-                None => {
-                    matched = false;
-                    break;
-                }
-            }
-        }
-        if matched && uv_area(target_uv[0], target_uv[1], target_uv[2]) > f32::EPSILON {
-            mapped.push((triangle.uvs, target_uv));
-        }
+    let mut canvas = Canvas::new(texture.width(), texture.height());
+    let mut mapped = false;
+    for triangle in &mesh_surface {
+        let Some(uvs) = cage_uvs(&cage_surface, triangle) else {
+            continue;
+        };
+        mapped |= uv_area(uvs[0], uvs[1], uvs[2]) > f32::EPSILON;
+        canvas.draw(uvs.map(|uv| window.locate(uv)), |weights| {
+            sample(&texture, interpolate_uv(triangle.uvs, weights))
+        });
     }
-    if mapped.is_empty() {
+    if !mapped {
         return Err(ScriptError(
             "WrapTarget cage mesh does not map to the parent mesh UVs".into(),
         ));
     }
-    let width = texture.width();
-    let height = texture.height();
-    let mut pixels = vec![0u8; width as usize * height as usize * 4];
-    for y in 0..height {
-        for x in 0..width {
-            let uv = min
-                + (max - min)
-                    * Vec2::new(
-                        (x as f32 + 0.5) / width as f32,
-                        (y as f32 + 0.5) / height as f32,
-                    );
-            let mut color = [0; 4];
-            for (cage_uvs, target_uvs) in &mapped {
-                let Some(weights) = barycentric(uv, cage_uvs[0], cage_uvs[1], cage_uvs[2]) else {
-                    continue;
-                };
-                if inside(weights, 1e-5) {
-                    color = sample(&texture, interpolate_uv(*target_uvs, weights));
-                    break;
-                }
-            }
-            let i = (y as usize * width as usize + x as usize) * 4;
-            pixels[i..i + 4].copy_from_slice(&color);
-        }
-    }
-    new_image(lua, width, height, &pixels)
+    new_image(lua, &canvas)
 }
 
 fn create_texture_in_target_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -318,43 +378,25 @@ fn create_texture_in_target_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiR
     if cage_surface.is_empty() {
         return Err(ScriptError("WrapTarget cage mesh has no faces".into()));
     }
-    let (min, max) = transfer_bounds(lua, transfer, &cage_surface);
+    let window = Window::mirrored(transfer_bounds(lua, transfer, &cage_surface));
     let texture = source_image(lua, texture_id)?;
     let mesh_surface = surface(&mesh, CFrame::IDENTITY);
     if mesh_surface.is_empty() {
         return Err(ScriptError("MeshPart has no mesh faces".into()));
     }
-    let width = texture.width();
-    let height = texture.height();
-    let mut pixels = vec![0u8; width as usize * height as usize * 4];
-    for y in 0..height {
-        for x in 0..width {
-            let uv = Vec2::new(
-                (x as f32 + 0.5) / width as f32,
-                (y as f32 + 0.5) / height as f32,
-            );
-            let mut color = [0; 4];
-            for triangle in &mesh_surface {
-                let Some(weights) =
-                    barycentric(uv, triangle.uvs[0], triangle.uvs[1], triangle.uvs[2])
-                else {
-                    continue;
-                };
-                if !inside(weights, 1e-5) {
-                    continue;
-                }
-                let position = interpolate(triangle.positions, weights);
-                if let Some(cage_uv) = closest_uv(&cage_surface, position) {
-                    let input = (cage_uv - min) / (max - min);
-                    if (0.0..=1.0).contains(&input.x) && (0.0..=1.0).contains(&input.y) {
-                        color = sample(&texture, input);
-                    }
-                }
-                break;
-            }
-            let i = (y as usize * width as usize + x as usize) * 4;
-            pixels[i..i + 4].copy_from_slice(&color);
-        }
+    let mut canvas = Canvas::new(texture.width(), texture.height());
+    for triangle in &mesh_surface {
+        let Some(uvs) = cage_uvs(&cage_surface, triangle) else {
+            continue;
+        };
+        let inputs = uvs.map(|uv| window.locate(uv));
+        let alphas = inputs.map(edge_alpha);
+        canvas.draw(triangle.uvs, |weights| {
+            let mut color = sample(&texture, interpolate_uv(inputs, weights));
+            let alpha: f32 = alphas.iter().zip(weights).map(|(a, w)| a * w).sum();
+            color[3] = (f32::from(color[3]) * alpha).round().clamp(0.0, 255.0) as u8;
+            if color[3] == 0 { [0; 4] } else { color }
+        });
     }
-    new_image(lua, width, height, &pixels)
+    new_image(lua, &canvas)
 }
