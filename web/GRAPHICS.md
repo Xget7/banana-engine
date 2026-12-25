@@ -588,3 +588,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   With `LightingStyle` Realistic, the ground stops the light that comes from below the horizon.
   An AnimationConstraint holds its parts, DataStore budgets start and refill as in Studio, a path end moves off a refused material, and GUI, text, localization and catalog calls answer as Studio does in more cases.
   No ticket got worse over 132 saved Studio sets, `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at 24.2 fps in two runs, as before.
+- Studio batch 14, 2026-12-24: simulation `92086138400ed2df` installed, built from the engine tree of 253261ce.
+  The renderer stays `17c63c12a31572e2`, and the previous files are in `graphics-before-batch15`.
+  Bound calls check their arguments in the order and with the messages of Studio, and terrain, navigation, input and script calls answer as Studio does in more cases.
+  Over 152 saved Studio sets one ticket looks worse, `scripts` BE-297, whose capture is spoiled; its clean capture `pointer-clean` has no differing row.
+  `check.mjs --tier correct` passes 23 of 23, Glasswake runs at 60 fps, and Clearview at 25.5 fps in two runs against 22.9 before, inside the spread between runs.
