@@ -379,6 +379,43 @@ fn what_appears_under_a_still_virtual_mouse_hears_it_when_it_moves() {
 }
 
 #[test]
+fn a_virtual_mouse_moves_on_after_what_it_was_over_is_collected() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    let source = format!(
+        r#"{TOUCH}
+        button.Visible = false
+        local function to(x) vi:SendMousePosition(Vector2.new(x, 130)) end
+        do
+            local over = Instance.new("Frame")
+            over.Position, over.Size = button.Position, button.Size
+            over.Parent = script.Parent
+            task.wait(0.05)
+            to(120)
+            task.wait(0.05)
+            over.BackgroundColor3 = Color3.new(1, 0, 0)
+            over:Destroy()
+        end
+        task.wait(1)
+        to(122)
+        task.wait(0.05)
+        print("moved")
+        "#
+    );
+    add_under(&server, screen, "LocalScript", "Touch", &source);
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Touch", 1).unwrap();
+    session.run_for(0.6);
+    let client = session.client_mut(index).unwrap();
+    client.runtime.lua().gc_collect().unwrap();
+    client.runtime.lua().gc_collect().unwrap();
+    session.run_for(1.0);
+    assert_eq!(lines(session.client(index).unwrap()), ["moved"]);
+}
+
+#[test]
 fn a_locked_virtual_mouse_reports_the_center() {
     let out = touch_session(
         r#"

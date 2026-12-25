@@ -194,7 +194,11 @@ impl DataModel {
         let old = std::mem::replace(&mut self.input.gui.hovered, hits.clone());
         let at = self.window_point();
         for &id in old.iter().filter(|id| !hits.contains(id)) {
-            if self.runtime.world().dom.is_destroyed(id) {
+            let gone = {
+                let w = self.runtime.world();
+                !w.dom.contains(id) || w.dom.is_destroyed(id)
+            };
+            if gone {
                 continue;
             }
             if !self.input.virtual_cursor {
@@ -222,7 +226,12 @@ impl DataModel {
     /// if it had moved there (Inference: Roblox checks each frame).
     pub(crate) fn refresh_gui_hover(&mut self) {
         let generation = self.runtime.world().gui.hit_generation();
-        if generation == self.input.gui.hover_generation || self.input.virtual_cursor {
+        if generation == self.input.gui.hover_generation {
+            return;
+        }
+        if self.input.virtual_cursor {
+            self.input.gui.hover_generation = generation;
+            self.gui_hits();
             return;
         }
         let obj = self.input.mouse_movement;
