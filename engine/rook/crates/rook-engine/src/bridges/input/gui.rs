@@ -119,6 +119,10 @@ impl DataModel {
         })
     }
 
+    pub(super) fn gui_holds_hover(&self) -> bool {
+        self.any_active(&self.input.gui.hovered)
+    }
+
     pub(super) fn gui_covers_active(&self) -> bool {
         let hits = self.gui_hits();
         self.any_active(&hits)

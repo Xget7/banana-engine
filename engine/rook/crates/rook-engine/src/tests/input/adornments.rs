@@ -167,3 +167,32 @@ fn a_part_the_cursor_is_leaving_is_not_hovered() {
     );
     assert_eq!(printed, ["done"]);
 }
+
+#[test]
+fn gui_with_the_mouse_leaves_the_detector_hover_as_it_was() {
+    let printed = heard(
+        r#"
+        local target = part(Vector3.new(4, 4, 4), 0)
+        local detector = Instance.new("ClickDetector")
+        detector.MaxActivationDistance = 1000
+        detector.Parent = target
+        hear("part", detector, { "MouseHoverEnter", "MouseHoverLeave" })
+        local cover = Instance.new("TextButton")
+        cover.Size = UDim2.fromOffset(40, 40)
+        cover.AnchorPoint = Vector2.new(0.5, 0.5)
+        cover.Position = UDim2.fromOffset(center.X, center.Y - 58)
+        cover.Parent = script.Parent
+        task.wait(0.1)
+        move(away)
+        move(center)
+        print("covered")
+        cover.Visible = false
+        move(center + Vector2.new(2, 2))
+        cover.Visible = true
+        task.wait(0.1)
+        move(center)
+        print("done")
+        "#,
+    );
+    assert_eq!(printed, ["covered", "part MouseHoverEnter Probe", "done"]);
+}
