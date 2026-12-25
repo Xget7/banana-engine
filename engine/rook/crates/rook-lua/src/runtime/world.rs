@@ -438,6 +438,7 @@ pub struct World {
     /// Running scripts and the environment each runs in, so they don't
     /// start twice and stopping one can find its threads.
     pub(crate) started: FxHashMap<InstanceId, Table>,
+    pub(crate) ran: FxHashSet<InstanceId>,
     /// Whether scripts start as they get where they run: from the moment
     /// the DataModel starts its own.
     pub runs_scripts: bool,
@@ -637,6 +638,7 @@ impl World {
             suppress_signals: false,
             dispatched: None,
             started: FxHashMap::default(),
+            ran: FxHashSet::default(),
             runs_scripts: false,
             starting: FxHashSet::default(),
             nested_starts: 0,
@@ -840,6 +842,7 @@ impl World {
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.forget_keeping_scripts(id);
         self.started.remove(&id);
+        self.ran.remove(&id);
         self.timed_destroys.remove(&id);
     }
 

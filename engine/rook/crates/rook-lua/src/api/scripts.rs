@@ -145,7 +145,10 @@ pub(crate) fn run_script(lua: &Lua, id: InstanceId) -> bool {
     let _ = lua.set_memory_category("main");
     match thread {
         Ok(thread) => {
-            with_world(lua, |w| w.started.insert(id, env));
+            with_world(lua, |w| {
+                w.started.insert(id, env);
+                w.ran.insert(id);
+            });
             crate::runtime::threads::resume(lua, &thread, ());
             true
         }
@@ -527,7 +530,10 @@ fn require(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
         report_load_error(lua, module, crate::runtime::ctx::lua_error_message(&e));
         ScriptError(LOAD_FAILED.into())
     })?;
-    with_world(lua, |w| w.modules.loading.insert(module, thread));
+    with_world(lua, |w| {
+        w.modules.loading.insert(module, thread);
+        w.ran.insert(module);
+    });
     let runner: Function = lua.named_registry_value("rook.module_runner")?;
     Ok(Outcome::Call(
         runner,

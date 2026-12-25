@@ -223,7 +223,7 @@ fn get_script_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
             .iter()
             .filter(|&&service| !internal_services::concealed(lua, w, service));
         for id in shown.flat_map(|&service| w.dom.descendants(service)) {
-            if !w.dom.is_a(id, "LuaSourceContainer") {
+            if !w.ran.contains(&id) || !w.dom.is_a(id, "LuaSourceContainer") {
                 continue;
             }
             let path = w.dom.full_name(id);

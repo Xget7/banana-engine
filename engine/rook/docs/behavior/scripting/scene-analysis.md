@@ -31,8 +31,10 @@ Anything matching no row is counted under `Unclassified`.
 
 `ScriptMemory`, with `Size` the bytes the listed scripts hold: their code and their Luau heap.
 Every `LuaSourceContainer` descendant of the DataModel is grouped by the first segment of its dotted full name, then into `ModuleScripts` (anything that is a `ModuleScript`) or `Scripts`.
-A script with no code is left out: Studio did not list a ModuleScript and a Script made by `Instance.new`, never given a Source and never run (measured).
-Whether Studio lists a script that has a Source but never ran is not measured, so Rook lists it.
+Only scripts that have run on this side are listed: a required ModuleScript, and a Script or LocalScript that started here, which stays listed after it finishes (measured, Studio 0.751, set `analysis-scripts`, server and client).
+A module nobody required, a disabled script, a script placed where it cannot run and the `StarterPlayerScripts` template on the server are left out.
+Whether a script disabled or stopped after it ran stays listed is not measured; Rook lists it while it is in the DataModel.
+A script with no code is left out too.
 A leaf's `Size` is the length of the bytecode Rook runs when the script came compiled, otherwise the byte length of its `Source`.
 A running script's heap is added to its leaf, counted by the Luau memory category its threads inherit, after a full collection, so it rises and falls with what the script holds (measured, `sweep-rules-services` and `sweep-rules2-memory`).
 A required module's allocations count for the script that required it, a signal handler's thread may count for none, and past 254 scripts the rest share the unlisted heap.

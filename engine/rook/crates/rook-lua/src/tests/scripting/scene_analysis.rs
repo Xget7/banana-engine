@@ -653,27 +653,49 @@ fn scene_analysis_denies_creation_and_rejects_invalid_triangle_calls() {
 }
 
 #[test]
-fn scene_analysis_script_memory_leaves_out_scripts_without_code() {
-    let source = format!(
+fn script_memory_lists_only_the_scripts_that_ran() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let mut scripts = Vec::new();
+    for (class, name) in [
+        ("ModuleScript", "Required"),
+        ("ModuleScript", "Unrequired"),
+        ("Script", "Finished"),
+        ("Script", "NeverRun"),
+    ] {
+        let mut w = rt.world_mut();
+        let parent = w.dom.get_service("ReplicatedStorage").unwrap();
+        let script = w.dom.create_by_name(class).unwrap();
+        w.dom.set_name(script, name.to_owned()).unwrap();
+        let source = rook_types::Value::String("return 1".into());
+        w.dom
+            .set_property_by_name(script, "Source", source)
+            .unwrap();
+        w.dom.set_parent(script, Some(parent)).unwrap();
+        scripts.push(script);
+    }
+    rt.run_script(scripts[2]);
+    rt.run_source(
+        "Workspace.Script",
         r#"
-        local service = game:GetService("SceneAnalysisService")
-        {FIND}
-        local util = Instance.new("ModuleScript")
-        util.Name = "Util"
-        util.Parent = game:GetService("ReplicatedStorage")
-        local main = Instance.new("Script")
-        main.Name = "Main"
-        main.Parent = game:GetService("ReplicatedStorage")
-        print(find(service:GetScriptMemoryAsync(), "ReplicatedStorage") == nil)
-        util.Source = "return 1"
-        local entry = find(service:GetScriptMemoryAsync(), "ReplicatedStorage")
-        print(#entry.Children, entry.Children[1].Name, entry.Children[1].Children[1].Name)
-        "#
-    );
-    expect_core(
-        &source,
-        3,
-        &["true", "1 ModuleScripts ReplicatedStorage.Util"],
+        require(game:GetService("ReplicatedStorage").Required)
+        local listed = {}
+        local function walk(node)
+            if node.Children then
+                for _, child in node.Children do walk(child) end
+            else
+                table.insert(listed, node.Name)
+            end
+        end
+        walk(game:GetService("SceneAnalysisService"):GetScriptMemoryAsync())
+        table.sort(listed)
+        print(table.concat(listed, " "))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 2),
+        ["ReplicatedStorage.Finished ReplicatedStorage.Required"]
     );
 }
 
@@ -695,6 +717,7 @@ fn script_memory_lists_no_core_script_to_a_game_script() {
     rt.run_source(
         "Workspace.Script",
         r#"
+        require(game:GetService("ReplicatedStorage"):FindFirstChildOfClass("ModuleScript"))
         local listed = {}
         for _, child in game:GetService("SceneAnalysisService"):GetScriptMemoryAsync().Children do
             table.insert(listed, child.Name)
