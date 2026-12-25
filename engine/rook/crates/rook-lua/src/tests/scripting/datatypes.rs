@@ -793,3 +793,19 @@ fn angles_read_back_from_a_cframe_round_as_studio_does_and_lock_near_the_poles()
         ],
     );
 }
+
+#[test]
+fn the_axis_and_angle_of_a_cframe_come_from_its_matrix() {
+    rows(
+        r#"
+        print(t(turn:ToAxisAngle()))
+        print(t(CFrame.Angles(math.pi, 0, 0):ToAxisAngle()))
+        print(t(CFrame.identity:ToAxisAngle()))
+        "#,
+        &[
+            "0.761233389 -0.623028636 0.179886475 1.56212544",
+            "1 -0 0 3.14159274",
+            "1 0 0 0",
+        ],
+    );
+}

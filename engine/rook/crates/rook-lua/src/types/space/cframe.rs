@@ -149,8 +149,7 @@ impl LCFrame {
     }
 
     fn to_axis_angle(self) -> (Vector, f32) {
-        let turn = Quat::from_mat3(&self.0.rotation);
-        let (axis, angle) = if turn.w < 0.0 { -turn } else { turn }.to_axis_angle();
+        let (axis, angle) = self.0.to_axis_angle();
         (lv(axis), angle)
     }
 }

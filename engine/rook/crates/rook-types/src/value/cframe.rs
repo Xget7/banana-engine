@@ -397,6 +397,15 @@ impl CFrame {
         unit_turn(Quat::from_array(q))
     }
 
+    pub fn to_axis_angle(&self) -> (Vec3, f32) {
+        let (axis, angle) = axis_angle(self.rotation);
+        if axis == Vec3::ZERO {
+            (Vec3::X, angle)
+        } else {
+            (axis, angle)
+        }
+    }
+
     pub fn through_quaternion(self) -> CFrame {
         CFrame {
             position: self.position,
@@ -467,22 +476,27 @@ pub fn unit_turn(q: Quat) -> Quat {
 }
 
 fn rotation_vector(rotation: Mat3) -> Vec3 {
+    let (axis, angle) = axis_angle(rotation);
+    axis * angle
+}
+
+fn axis_angle(rotation: Mat3) -> (Vec3, f32) {
     if rotation.is_nan() {
-        return Vec3::NAN;
+        return (Vec3::NAN, f32::NAN);
     }
     let m = rotation.transpose().to_cols_array_2d();
     let cosine = (0.5 * (m[0][0] + m[1][1] + m[2][2] - 1.0)).clamp(-1.0, 1.0);
     let angle = f64::from(cosine).acos() as f32;
     if angle <= 0.0 {
-        return Vec3::ZERO;
+        return (Vec3::ZERO, 0.0);
     }
     if angle < std::f32::consts::PI {
         let axis = Vec3::new(m[2][1] - m[1][2], m[0][2] - m[2][0], m[1][0] - m[0][1]);
         let length = (axis.x * axis.x + axis.y * axis.y + axis.z * axis.z).sqrt();
         if length == 0.0 {
-            return Vec3::ZERO;
+            return (Vec3::ZERO, angle);
         }
-        return axis * (1.0 / length) * angle;
+        return (axis * (1.0 / length), angle);
     }
     let (i, j, k) = largest_diagonal(&m);
     let mut axis = [0.0; 3];
@@ -490,7 +504,7 @@ fn rotation_vector(rotation: Mat3) -> Vec3 {
     let over = 0.5 / axis[i];
     axis[j] = over * m[i.min(j)][i.max(j)];
     axis[k] = over * m[i.min(k)][i.max(k)];
-    Vec3::from_array(axis) * angle
+    (Vec3::from_array(axis), angle)
 }
 
 fn turned_by(vector: Vec3) -> Mat3 {
