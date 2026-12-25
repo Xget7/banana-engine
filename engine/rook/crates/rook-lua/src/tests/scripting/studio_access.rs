@@ -322,3 +322,24 @@ fn a_newproxy_names_the_collision_group_nil() {
         &["true true"],
     );
 }
+
+#[test]
+fn the_core_gui_configurations_come_with_their_service() {
+    expect(
+        r#"
+        print(game:FindFirstChildWhichIsA("PlayerListConfiguration", true))
+        local config = game:GetService("CoreGuiConfiguration")
+        for _, class in { "PlayerListConfiguration", "SelfViewConfiguration", "CapturesViewConfiguration" } do
+            local held = config:FindFirstChildOfClass(class)
+            print(held.Name, held.Open, config[class], (pcall(Instance.new, class)))
+        end
+        "#,
+        0,
+        &[
+            "nil",
+            "PlayerListConfiguration true nil false",
+            "SelfViewConfiguration false nil false",
+            "CapturesViewConfiguration false nil false",
+        ],
+    );
+}

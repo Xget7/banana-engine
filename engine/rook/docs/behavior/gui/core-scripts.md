@@ -749,3 +749,10 @@ Next tests: compare these defaults, errors, event order and callback
 timing against Studio 0.749+ on a client and server; measure native toast
 and inspect-menu geometry before drawing them; connect selection groups
 to M19's gamepad navigation.
+
+## CoreGuiConfiguration
+
+`CoreGuiConfiguration` is a service a place does not hold until `GetService` asks for it.
+It then holds a `CapturesViewConfiguration`, a `PlayerListConfiguration` and a `SelfViewConfiguration`, each named after its class, which `Instance.new` refuses to make.
+`PlayerListConfiguration.Open` starts true and the other two false.
+The service's properties of those names read nil, and `GetService` of one of the three returns nil without an error (Studio 0.751, set `sweep-coreui`; the last is not done in Rook).

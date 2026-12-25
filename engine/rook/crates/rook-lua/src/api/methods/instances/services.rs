@@ -35,6 +35,11 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
             if name == "ControllerService" {
                 crate::api::methods::controller::ensure_humanoid_controller(w, id)?;
             }
+            if name == "CoreGuiConfiguration" {
+                for class in CORE_GUI_CONFIGURATIONS {
+                    w.dom.provide(id, class, class)?;
+                }
+            }
             return Ok(id);
         }
         if let Some(found) = w.dom.find_first_child_of_class(this, &name) {
@@ -47,6 +52,12 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
     })?;
     ret_instance(lua, Some(id))
 }
+
+const CORE_GUI_CONFIGURATIONS: [&str; 3] = [
+    "CapturesViewConfiguration",
+    "PlayerListConfiguration",
+    "SelfViewConfiguration",
+];
 
 fn command_bar_only(name: &str) -> bool {
     matches!(

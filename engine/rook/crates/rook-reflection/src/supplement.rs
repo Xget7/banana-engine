@@ -297,6 +297,7 @@ pub(crate) fn not_cloned(class: &str, property: &str) -> bool {
 static OBSERVED_DEFAULTS: LazyLock<Vec<(&str, &str, Variant)>> = LazyLock::new(|| {
     let vector = |x, y, z| Variant::Vector3(Vector3::new(x, y, z));
     vec![
+        ("PlayerListConfiguration", "Open", Variant::Bool(true)),
         (
             "ScreenshotHud",
             "CloseWhenScreenshotTaken",
