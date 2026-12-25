@@ -419,8 +419,11 @@ impl<F: Fn(Vec3, Vec3) -> Option<Route>> Router<'_, F> {
             actions: Vec::new(),
             cost: 0.0,
         };
-        for (link, mut leg) in legs.into_iter().rev() {
-            if let (Some(link), Some(first)) = (link, leg.actions.first_mut()) {
+        let from_entry = departs_on_a_link(&legs);
+        for (order, (link, mut leg)) in legs.into_iter().rev().enumerate() {
+            if order == 1 && from_entry {
+                leave_out_the_exit(&mut leg);
+            } else if let (Some(link), Some(first)) = (link, leg.actions.first_mut()) {
                 *first = Action::Custom(link);
             }
             route.points.append(&mut leg.points);
@@ -430,6 +433,26 @@ impl<F: Fn(Vec3, Vec3) -> Option<Route>> Router<'_, F> {
         route.cost = super::search::path_length(&route.points);
         (route.points.len() <= MAX_WAYPOINTS).then_some(route)
     }
+}
+
+fn departs_on_a_link(legs: &[(Option<usize>, Route)]) -> bool {
+    legs.len() > 1 && legs.last().is_some_and(|(_, leg)| leg.points.len() == 1)
+}
+
+fn leave_out_the_exit(leg: &mut Route) {
+    let turns = |at: usize| {
+        let points = &leg.points;
+        let before = (points[at] - points[0]).normalize_or_zero();
+        before.dot((points[at + 1] - points[at]).normalize_or_zero()) < 1.0 - 1e-4
+    };
+    let last = leg.points.len() - 1;
+    if last == 0 {
+        return;
+    }
+    let corner = (1..last).find(|&at| turns(at)).unwrap_or(last);
+    leg.points.drain(..corner);
+    leg.supports.drain(..corner);
+    leg.actions.drain(..corner);
 }
 
 #[cfg(test)]
@@ -532,6 +555,20 @@ mod tests {
             assert!(
                 !route.actions.iter().any(|a| matches!(a, Action::Custom(_))),
                 "{cost}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_path_from_a_link_entry_has_no_custom_waypoint() {
+        let dom = islands(Vec3::new(10.0, 1.0, 0.5));
+        for finish in [30.0, 50.0] {
+            let (start, end) = (Vec3::new(-30.0, 0.0, 0.5), Vec3::new(finish, 0.0, 0.5));
+            let route = search::find_path(&dom, &mut Physics::new(), start, end, &agent()).unwrap();
+            assert_eq!(route.actions, [Action::Walk, Action::Walk], "{finish}");
+            assert_eq!(
+                route.points.iter().map(|p| p.x).collect::<Vec<_>>(),
+                [-30.0, finish]
             );
         }
     }

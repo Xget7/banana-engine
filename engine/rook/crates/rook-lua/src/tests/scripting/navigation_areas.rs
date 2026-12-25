@@ -479,7 +479,7 @@ fn a_link_works_from_where_the_agent_stands_on_it() {
         local points = reaches(at(-30, 0, 0.5), at(30, 0, 0.5))
         assert(#points == 2, "count " .. #points)
         assert(points[1].Action == Enum.PathWaypointAction.Walk and points[1].Position == at(-30, 0, 0.5))
-        assert(points[2].Action == Enum.PathWaypointAction.Custom and points[2].Label == "Ferry")
+        assert(points[2].Action == Enum.PathWaypointAction.Walk and points[2].Position == at(30, 0, 0.5))
         "#,
     );
 }
