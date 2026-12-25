@@ -9,6 +9,10 @@ pub(super) type FingerId = (InstanceId, i64);
 
 const TAP_SLOP: f32 = 8.0;
 
+fn screen_point((x, y): (f32, f32)) -> (i32, i32) {
+    (x as i32, y as i32)
+}
+
 #[derive(Debug)]
 pub(super) struct Finger {
     id: FingerId,
@@ -100,10 +104,13 @@ impl DataModel {
         let hits = self.gui_hits_at(at);
         let target = self.press_target(&hits);
         self.leave_text_box(target, object);
+        let is_box = target.is_some_and(|t| self.runtime.world().dom.is_a(t, "TextBox"));
+        if !is_box && let Some(button) = target {
+            self.fire(button, "MouseButton1Down", screen_point(at));
+        }
         for &hit in &hits {
             self.fire_object_input(hit, "InputBegan", object);
         }
-        let is_box = target.is_some_and(|t| self.runtime.world().dom.is_a(t, "TextBox"));
         if is_box && let Some(text_box) = target {
             let (x, y) = gui_point(at);
             self.focus_by_click(text_box, Vec2::new(x, y));
@@ -153,22 +160,24 @@ impl DataModel {
         let object = self.touch_object(finger.object, UserInputState::End, at, (0.0, 0.0));
         let gui_took = self.any_active(&finger.began);
         let hits = self.gui_hits_at(at);
-        if let Some(button) = finger.button
-            && self.press_target(&hits) == Some(button)
-        {
-            self.activate_button(button, object);
+        let over = self
+            .press_target(&hits)
+            .filter(|&t| self.runtime.world().dom.is_a(t, "GuiButton"));
+        if let Some(button) = over {
+            self.fire(button, "MouseButton1Up", screen_point(at));
+            if finger.button == Some(button) {
+                self.activate_button(button, object);
+                self.fire(button, "MouseButton1Click", ());
+            }
         }
         for &hit in &finger.began {
             if !self.runtime.world().dom.is_destroyed(hit) {
                 self.fire_object_input(hit, "InputEnded", object);
             }
         }
-        if finger
+        let tapped = finger
             .start
-            .is_some_and(|s| Vec2::from(s).distance(Vec2::from(at)) <= TAP_SLOP)
-        {
-            self.tap(&finger.began, &hits, at, gui_took);
-        }
+            .is_some_and(|s| Vec2::from(s).distance(Vec2::from(at)) <= TAP_SLOP);
         if let Some(detector) = finger.detector
             && !self.any_active(&hits)
             && self.detector_at(at) == Some(detector)
@@ -178,6 +187,10 @@ impl DataModel {
                 kind: ClickKind::Click,
             });
         }
-        self.deliver_touch(["InputEnded", "TouchEnded"], object, gui_took)
+        let processed = self.deliver_touch(["InputEnded", "TouchEnded"], object, gui_took);
+        if tapped {
+            self.tap(&finger.began, &hits, at, gui_took);
+        }
+        processed
     }
 }

@@ -54,6 +54,7 @@ fn bindings_take_keys_by_priority_then_newest() {
             "new Begin",
             "high End",
             "new End",
+            "new Cancel",
             "high Begin",
             "old Begin",
             "high End",
@@ -274,6 +275,12 @@ fn context_action_customizes_touch_buttons() {
         local image = button:FindFirstChildWhichIsA("ImageLabel")
         local label = button:FindFirstChildWhichIsA("TextLabel")
         print("props", image and image.Image, label and label.Text)
+        print("look", button.Name, button.Image, image.Name, label.Name,
+            label.TextSize, label.Font.Name, math.round(button.Parent.Size.X.Scale * 100))
+        cas:SetTitle("act", "")
+        cas:SetImage("act", "")
+        local emptied = cas:GetBoundActionInfo("act")
+        print("emptied", emptied.title, emptied.image, label.Text == "")
         cas:UnbindAction("act")
         print("gone", cas:GetButton("act"),
             cas:GetBoundActionInfo("act").title,
@@ -311,6 +318,8 @@ fn context_action_customizes_touch_buttons() {
             "position 0 10 0 20",
             "after Do it Use rbxassetid://123 true 2000 true 1",
             "props rbxassetid://123 Use",
+            "look ContextActionButton https://www.roblox.com/asset/?id=97166444 ActionIcon ActionTitle 18 SourceSansBold 30",
+            "emptied nil nil true",
             "gone nil nil nil",
             "unbound ok",
         ]
@@ -341,6 +350,15 @@ fn context_action_touch_buttons_are_capped_at_seven() {
             if cas:GetButton("a" .. i) then count += 1 end
         end
         print("count", count, #cas:GetButton("a1").Parent:GetChildren())
+        local function at(name)
+            local p = cas:GetButton(name).Position
+            return p.X.Offset .. "," .. p.Y.Offset
+        end
+        print("slots", at("a1"), at("a2"), at("a3"), at("a4"), at("a5"), at("a6"), at("a7"))
+        cas:UnbindAction("a3")
+        cas:BindAction("again", function() end, true)
+        print("refilled", at("again"))
+        cas:UnbindAction("again")
         cas:UnbindAction("a1")
         cas:BindAction("b", function() end, true, Enum.KeyCode.G)
         print("reused", cas:GetButton("b") ~= nil, cas:GetButton("a1"),
@@ -366,7 +384,62 @@ fn context_action_touch_buttons_are_capped_at_seven() {
     session.run_for(0.1);
     assert_eq!(
         lines(session.client(index).unwrap()),
-        ["count 7 7", "reused true nil 7"]
+        [
+            "count 7 7",
+            "slots 123,70 30,60 180,160 85,-25 185,-25 185,260 216,65",
+            "refilled 180,160",
+            "reused true nil 6",
+        ]
+    );
+}
+
+#[test]
+fn a_binding_cancels_the_action_it_covers_replaces_or_unbinds() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Covers",
+        r#"
+        local cas = game:GetService("ContextActionService")
+        local heard = {}
+        local function hear(name, state, object)
+            table.insert(heard, name .. " " .. state.Name .. " " .. object.UserInputType.Name)
+        end
+        local function step(label, fn)
+            fn()
+            print(label, table.concat(heard, ", "))
+            table.clear(heard)
+        end
+        step("first", function() cas:BindAction("one", hear, false, Enum.KeyCode.P) end)
+        step("covers", function() cas:BindAction("two", hear, false, Enum.KeyCode.P) end)
+        step("below", function()
+            cas:BindActionAtPriority("low", hear, false, 1, Enum.KeyCode.P)
+        end)
+        step("unbinds", function() cas:UnbindAction("one") end)
+        step("moves", function() cas:BindAction("two", hear, false, Enum.KeyCode.Q) end)
+        step("same input", function() cas:BindAction("two", hear, false, Enum.KeyCode.Q) end)
+        step("all", function() cas:UnbindAllActions() end)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Binder", 1).unwrap();
+    session.run_for(0.2);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "first ",
+            "covers one Cancel None",
+            "below ",
+            "unbinds one Cancel None",
+            "moves two Cancel None",
+            "same input two Cancel None, two Cancel None",
+            "all ",
+        ]
     );
 }
 
@@ -677,6 +750,65 @@ fn input_type_binds_activation_binds_and_the_action_list_take_and_refuse_argumen
             "deactivate true ",
             "deactivate bad false Unable to cast string to UserInputType",
             "listed H",
+        ]
+    );
+}
+
+#[test]
+fn a_finger_on_a_touch_button_presses_its_action() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Press",
+        r#"
+        local uis = game:GetService("UserInputService")
+        local cas = game:GetService("ContextActionService")
+        while not uis.TouchEnabled do task.wait() end
+        cas:BindAction("act", function(_, state, object)
+            print("action", state.Name, object.UserInputType.Name)
+        end, true)
+        local button = cas:GetButton("act")
+        local function image()
+            return string.sub(button.Image, -3)
+        end
+        for _, name in { "InputBegan", "InputEnded", "Activated", "MouseButton1Down",
+            "MouseButton1Up", "MouseButton1Click", "TouchTap" } do
+            button[name]:Connect(function() print(name, image()) end)
+        end
+        uis.InputBegan:Connect(function(_, processed) print("service began", processed) end)
+        uis.InputEnded:Connect(function(_, processed) print("service ended", processed) end)
+        task.wait(0.1)
+        local vi = uis:CreateVirtualInput()
+        vi.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+        local at = button.AbsolutePosition + button.AbsoluteSize / 2
+        vi:SendTouch(1, Enum.UserInputState.Begin, at)
+        task.wait(0.1)
+        vi:SendTouch(1, Enum.UserInputState.End, at)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Toucher", 1).unwrap();
+    session.input(index, InputEvent::TouchScreen);
+    session.run_for(1.0);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "MouseButton1Down 444",
+            "InputBegan 444",
+            "action Begin Touch",
+            "service began true",
+            "MouseButton1Up 756",
+            "Activated 756",
+            "MouseButton1Click 756",
+            "InputEnded 756",
+            "action End Touch",
+            "service ended true",
+            "TouchTap 444",
         ]
     );
 }

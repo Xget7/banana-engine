@@ -37,6 +37,30 @@ script. Earlier rules (priority, the stack, `Pass`) follow creator-docs.
   `UnbindAllActions` sends no Cancel (measured 2026-12-24,
   `interface-input/devices`).
 
+## Touch buttons
+
+Measured in Studio 0.751.0.7511598 on 2026-12-25 with the device
+emulator's phone (viewport 801x413), in `interface-input/cas-touch` and
+`interface-input/touch-button`.
+
+- A `ScreenGui` `ContextActionGui` (`ResetOnSpawn` false, `ZIndexBehavior`
+  Global) holds the `Frame` `ContextButtonFrame`, size (0.3, 0.5) at
+  (0.7, 0.5). Its buttons are `ImageButton`s named `ContextActionButton`,
+  45x45 on this screen, each with the children `ActionIcon` and
+  `ActionTitle`. The size on a large screen isn't measured.
+- There are seven positions, and a new button takes the lowest free one.
+- A press raises the button's `MouseButton1Down` and `InputBegan`, then
+  calls the action with `Begin` and the touch's `InputObject`, then raises
+  the service's `InputBegan`, processed.
+- A release raises `MouseButton1Up`, `Activated`, `InputEnded`, the
+  action's `End`, the service's `InputEnded` and then `TouchTap`.
+- The button shows image 97166444, and 97166756 from after its
+  `InputBegan` listeners until after its `InputEnded` listeners.
+- Binding over a key or a held input calls the covered action with
+  `Cancel`, and `UnbindAction` calls the unbound action with `Cancel`.
+- Studio's `stackOrder` counts the bindings the PlayerModule made first
+  (9 in Studio, 1 in Rook without it).
+
 ## Customization and local tool icons
 
 Not yet checked against Studio (2026-12-18, implemented from creator-docs
@@ -50,14 +74,10 @@ ContextActionService and verified by Rook tests only).
   arguments raise the usual argument error.
 - Touch buttons are made by `BindAction` when `createTouchButton` is true
   and `UserInputService.TouchEnabled` is true: a ScreenGui
-  `ContextActionGui` in PlayerGui holds a Frame `ContextButtonFrame`, and
-  up to seven ImageButtons named after their actions live in it.
-  Each has
-  ImageLabel and TextLabel children. `SetImage` writes the ImageLabel's
-  `Image`, `SetTitle` its TextLabel's `Text`, and `SetPosition` the
-  ImageButton's `Position` (all Inference; no touch device was measured).
-  Unbinding destroys its button and frees a slot; `GetButton` returns the
-  ImageButton or nil.
+  `ContextActionGui`, as above. `SetImage` writes `ActionIcon`'s `Image`,
+  `SetTitle` `ActionTitle`'s `Text`, and `SetPosition` the button's
+  `Position`. Unbinding destroys its button and frees a slot; `GetButton`
+  returns the button or nil.
 - `GetCurrentLocalToolIcon` returns the `TextureId` of the first Tool the
   local player's character holds.
   A client with no Tool held gets an empty string (measured in Studio
@@ -80,8 +100,8 @@ event.
 - The menu's Cancel isn't sent yet: Rook's menu is Roblox's CoreScripts',
   and the Cancel belongs to M19 step 4 with the rest of
   ContextActionService.
-  Streaming/gesture touches aren't implemented, so
-  touch buttons exist only when the property is enabled by the host.
+  The host sends touches only to `VirtualInput`, so a player's finger
+  reaches a button only once the host has a touch input event.
 
 `GetBoundActionInfo` and `GetAllBoundActionInfo` carry `createTouchButton`
 only for an action bound with a touch button (measured, `audit-members`).

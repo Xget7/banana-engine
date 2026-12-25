@@ -199,7 +199,9 @@ Valid sends and target restrictions below have only offline coverage.
   One VirtualInput holds at most 32 fingers, and freeing it lifts them.
   The finger keeps one InputObject from `Begin` to `End`.
   The elements under it when it goes down get `InputBegan`, `InputChanged` and `InputEnded`, then UserInputService fires its own event followed by `TouchStarted`, `TouchMoved` or `TouchEnded`.
-  Lifting it over the button it went down on activates the button, a TextBox takes focus, and a ClickDetector is clicked when the finger lifts over it.
+  A button it goes down on raises `MouseButton1Down` before its `InputBegan`.
+  Lifting it over a button raises `MouseButton1Up`; over the button it went down on, `Activated` and `MouseButton1Click` follow (measured, `interface-input/touch-gestures`).
+  A TextBox takes focus, and a ClickDetector is clicked when the finger lifts over it.
   The last input type and the preferred input become Touch.
   The error texts for a bad id, state, position or finger are Studio's, and a server gives them too.
   A finger that lifts within 8 pixels of where it went down raises `TouchTap` on the elements under it and on UserInputService (Studio for a still tap; the distance is Inference).

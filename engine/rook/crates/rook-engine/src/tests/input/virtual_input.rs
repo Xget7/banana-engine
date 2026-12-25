@@ -632,9 +632,9 @@ fn a_virtual_finger_touches_the_screen() {
             "TouchMoved Touch Change 125, 128, 0 5, -2, 0 true true",
             "activated true 0",
             "button End",
+            "TouchEnded Touch End 125, 128, 0 0, 0, 0 true true",
             "tap 1 125, 128",
             "uis tap 125, 128 true",
-            "TouchEnded Touch End 125, 128, 0 0, 0, 0 true true",
         ]
     );
 }

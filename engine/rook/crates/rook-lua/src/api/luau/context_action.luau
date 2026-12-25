@@ -14,10 +14,21 @@ local DEFAULT_PRIORITY = 2000 -- Enum.ContextActionPriority.Default
 
 local stacks = { core = {}, game = {} }
 local count = 0
--- Inputs a binding sank and hasn't seen end, by InputObject; a binding
--- still in progress gets Cancel when it's unbound or another action is
--- bound over it (creator-docs ContextActionService:BindAction).
+-- Inputs a binding sank and hasn't seen end, by InputObject.
 local active = {}
+
+local BUTTON_IMAGE = "https://www.roblox.com/asset/?id=97166444"
+local PRESSED_IMAGE = "https://www.roblox.com/asset/?id=97166756"
+local SLOTS = {
+  UDim2.fromOffset(123, 70),
+  UDim2.fromOffset(30, 60),
+  UDim2.fromOffset(180, 160),
+  UDim2.fromOffset(85, -25),
+  UDim2.fromOffset(185, -25),
+  UDim2.fromOffset(185, 260),
+  UDim2.fromOffset(216, 65),
+}
+local slots = {}
 
 local api = {}
 
@@ -80,6 +91,10 @@ local function destroy_button(b)
   b.button = nil
   b.image_label = nil
   b.text_label = nil
+  if b.slot then
+    slots[b.slot] = nil
+    b.slot = nil
+  end
   if button then
     pcall(function()
       button:Destroy()
@@ -105,16 +120,11 @@ local function send_cancel(b)
   end)
 end
 
-local function cancel_active(b)
-  local objects = {}
+local function release(b)
   for object, bound in active do
     if bound == b then
-      table.insert(objects, object)
+      active[object] = nil
     end
-  end
-  for _, object in objects do
-    active[object] = nil
-    send_cancel(b)
   end
 end
 
@@ -124,7 +134,8 @@ function api.unbind(kind, name)
   if i then
     local b = table.remove(stack, i)
     destroy_button(b)
-    cancel_active(b)
+    release(b)
+    send_cancel(b)
   end
 end
 
@@ -167,44 +178,84 @@ local function touch_button_frame()
   if not screen or not screen:IsA("ScreenGui") then
     screen = new_instance("ScreenGui")
     set_internal(screen, "Name", "ContextActionGui")
+    set_internal(screen, "ResetOnSpawn", false)
+    set_internal(screen, "ZIndexBehavior", Enum.ZIndexBehavior.Global)
     set_internal(screen, "Parent", gui)
   end
   local frame = screen:FindFirstChild("ContextButtonFrame")
   if not frame or not frame:IsA("Frame") then
     frame = new_instance("Frame")
     set_internal(frame, "Name", "ContextButtonFrame")
+    set_internal(frame, "Size", UDim2.fromScale(0.3, 0.5))
+    set_internal(frame, "Position", UDim2.fromScale(0.7, 0.5))
+    set_internal(frame, "BackgroundTransparency", 1)
     set_internal(frame, "Parent", screen)
   end
   return frame
 end
 
-local function make_touch_button(frame, name)
-  local existing = 0
-  for _, child in frame:GetChildren() do
-    if child:IsA("ImageButton") then
-      existing += 1
+local function free_slot()
+  for i = 1, #SLOTS do
+    if not slots[i] then
+      return i
     end
   end
-  if existing >= 7 then
-    return nil
+  return nil
+end
+
+local function make_touch_button(b, frame)
+  local slot = free_slot()
+  if not slot then
+    return
   end
   local button = new_instance("ImageButton")
-  set_internal(button, "Name", name)
-  set_internal(button, "Size", UDim2.fromOffset(70, 70))
-  set_internal(button, "Position", UDim2.new(0, 0, 0, 0))
+  set_internal(button, "Name", "ContextActionButton")
+  set_internal(button, "Size", UDim2.fromOffset(45, 45))
+  set_internal(button, "Position", SLOTS[slot])
+  set_internal(button, "BackgroundTransparency", 1)
+  set_internal(button, "Image", BUTTON_IMAGE)
   local image = new_instance("ImageLabel")
-  set_internal(image, "Name", "ImageLabel")
-  set_internal(image, "Size", UDim2.fromScale(1, 1))
+  set_internal(image, "Name", "ActionIcon")
+  set_internal(image, "Size", UDim2.fromScale(0.65, 0.65))
+  set_internal(image, "Position", UDim2.fromScale(0.175, 0.175))
   set_internal(image, "BackgroundTransparency", 1)
   set_internal(image, "Parent", button)
   local label = new_instance("TextLabel")
-  set_internal(label, "Name", "TextLabel")
+  set_internal(label, "Name", "ActionTitle")
   set_internal(label, "Size", UDim2.fromScale(1, 1))
   set_internal(label, "BackgroundTransparency", 1)
-  set_internal(label, "Text", name)
+  set_internal(label, "Text", "")
+  set_internal(label, "TextSize", 18)
+  set_internal(label, "Font", Enum.Font.SourceSansBold)
+  set_internal(label, "TextColor3", Color3.new(1, 1, 1))
+  set_internal(label, "TextStrokeTransparency", 0)
+  set_internal(label, "TextWrapped", true)
   set_internal(label, "Parent", button)
   set_internal(button, "Parent", frame)
-  return button, image, label
+  local function press(object, image_shown)
+    if object.UserInputType ~= Enum.UserInputType.Touch then
+      return
+    end
+    set_internal(button, "Image", image_shown)
+    if typeof(b.fn) == "function" then
+      task.spawn(b.fn, b.name, object.UserInputState, object)
+    end
+  end
+  button.InputBegan:Connect(function(object)
+    if object.UserInputState == Enum.UserInputState.Begin then
+      active[object] = b
+      press(object, PRESSED_IMAGE)
+    end
+  end)
+  button.InputEnded:Connect(function(object)
+    if active[object] == b then
+      active[object] = nil
+      press(object, BUTTON_IMAGE)
+    end
+  end)
+  slots[slot] = true
+  b.slot = slot
+  b.button, b.image_label, b.text_label = button, image, label
 end
 
 local function outranks(a, b)
@@ -214,31 +265,49 @@ local function outranks(a, b)
   return a.order > b.order
 end
 
--- Cancel bindings whose held input this new action now takes over.
-local function cancel_overlapping(b)
-  local doomed = {}
-  for object, bound in active do
-    if bound ~= b and outranks(b, bound) and matches_input(b, object) then
-      if not table.find(doomed, bound) then
-        table.insert(doomed, bound)
+local function canonical(want)
+  if typeof(want) == "string" then
+    return string.upper(want)
+  end
+  if typeof(want) == "EnumItem" and want.EnumType == Enum.KeyCode then
+    return want.Name
+  end
+  return want
+end
+
+local function takes(b, want)
+  for _, other in b.inputs do
+    if canonical(other) == canonical(want) then
+      return true
+    end
+  end
+  return false
+end
+
+local function covered_by(stack, b)
+  local covered = {}
+  local function add(bound)
+    if bound ~= b and outranks(b, bound) and not table.find(covered, bound) then
+      table.insert(covered, bound)
+    end
+  end
+  for _, want in b.inputs do
+    for _, bound in stack do
+      if bound ~= b and takes(bound, want) then
+        add(bound)
+        break
       end
     end
   end
-  for _, bound in doomed do
-    cancel_active(bound)
+  for object, bound in active do
+    if matches_input(b, object) then
+      add(bound)
+    end
   end
+  return covered
 end
 
 function api.bind(kind, name, fn, touch, priority, ...)
-  local i = find(stacks[kind], name)
-  if i then
-    for _, bound in active do
-      if bound == stacks[kind][i] then
-        send_cancel(bound)
-      end
-    end
-  end
-  api.unbind(kind, name)
   if typeof(priority) == "EnumItem" then
     priority = priority.Value
   end
@@ -251,19 +320,19 @@ function api.bind(kind, name, fn, touch, priority, ...)
     inputs = { ... },
     order = count,
   }
+  local covered = covered_by(stacks[kind], b)
+  for _, bound in covered do
+    release(bound)
+    send_cancel(bound)
+  end
+  api.unbind(kind, name)
   local stack = stacks[kind]
   table.insert(stack, b)
-  table.sort(stack, function(a, c)
-    if a.priority ~= c.priority then
-      return a.priority > c.priority
-    end
-    return a.order > c.order
-  end)
-  cancel_overlapping(b)
+  table.sort(stack, outranks)
   if touch and touch_enabled() then
     local frame = touch_button_frame()
     if frame then
-      b.button, b.image_label, b.text_label = make_touch_button(frame, name)
+      make_touch_button(b, frame)
     end
   end
 end
@@ -340,7 +409,7 @@ end
 function api.set_image(name, image)
   local b = find_binding(name)
   if b then
-    b.image = image
+    b.image = image ~= "" and image or nil
     update_button(b, "image_label", "Image", image)
   end
 end
@@ -348,7 +417,7 @@ end
 function api.set_title(name, title)
   local b = find_binding(name)
   if b then
-    b.title = title
+    b.title = title ~= "" and title or nil
     update_button(b, "text_label", "Text", title)
   end
 end
