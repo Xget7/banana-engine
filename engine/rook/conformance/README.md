@@ -78,6 +78,9 @@ saying it is not a Studio baseline.
 Compare it with a later Studio
 recording; never copy it into `expected/`.
 
+Cases run without Roblox's CoreScripts and PlayerModule, so nothing moves the camera after the character.
+Set `ROOK_CORE_SCRIPTS=on` and `ROOK_ROBLOX_INSTALL` to a folder holding `ExtraContent` to run them as Studio's Play does.
+
 Observed client cases run at 800 by 600 at 1x.
 With `--captured-display` they run at the display the folder's `display.txt` records, in one line written like an expectation's:
 

@@ -180,8 +180,10 @@ fn options() -> Options {
     config
         .folders
         .extend(std::env::var_os("ROBLOX_PACKAGES").map(PathBuf::from));
+    let content = Arc::new(rook_content::Resolver::new(config));
     Options {
-        content: Some(Arc::new(rook_content::Resolver::new(config))),
+        core_scripts: rook_engine::settings::core_scripts(None, &content),
+        content: Some(content),
         ..Options::default()
     }
 }
