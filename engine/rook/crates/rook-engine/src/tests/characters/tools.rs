@@ -462,7 +462,7 @@ fn a_tool_the_client_made_has_no_grip_and_is_held_only_by_its_own_character() {
             local grip = model["Right Arm"]:FindFirstChild("RightGrip")
             model.Humanoid:UnequipTools()
             task.wait(0.2)
-            print(name, grip == nil, table.concat(events, " "))
+            print(name, grip == nil, tool.Parent == nil, table.concat(events, " "))
         end"#,
     );
     server.start();
@@ -471,5 +471,8 @@ fn a_tool_the_client_made_has_no_grip_and_is_held_only_by_its_own_character() {
     session.run_for(2.0);
     let mut out = lines(session.client(0).unwrap());
     out.sort();
-    assert_eq!(out, ["other true ", "own true equipped unequipped"]);
+    assert_eq!(
+        out,
+        ["other true true ", "own true false equipped unequipped"]
+    );
 }

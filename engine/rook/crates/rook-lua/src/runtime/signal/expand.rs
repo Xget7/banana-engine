@@ -351,7 +351,7 @@ pub(crate) fn expand<H: Clone>(
                 );
             }
             let held = |parent: &Option<InstanceId>| {
-                parent.is_some_and(|p| crate::api::methods::tools::holder_at(dom, *id, p).is_some())
+                parent.is_some_and(|p| crate::api::methods::tools::hears_hold(dom, *id, p))
             };
             let workspace = dom.find_service("Workspace");
             let in_world = |ancestors: &[InstanceId]| {
@@ -394,7 +394,9 @@ pub(crate) fn expand<H: Clone>(
                 if d != *id
                     && joined_world
                     && !left_world
-                    && crate::api::methods::tools::holder(dom, d).is_some()
+                    && dom
+                        .parent(d)
+                        .is_some_and(|p| crate::api::methods::tools::hears_hold(dom, d, p))
                 {
                     local_tool(dom, &mut steps, d, dom.parent(d), "LocalToolEquipped");
                     steps.fire(d, SignalKind::Event("Equipped"), FireArgs::Mouse);
