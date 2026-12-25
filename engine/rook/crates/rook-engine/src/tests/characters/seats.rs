@@ -131,7 +131,14 @@ fn seats_refuse_as_roblox_does() {
         print("other", a.Occupant == other.Humanoid)
         task.wait(3.2)
         b:Sit(h)
-        print("later", b.Occupant == h)"#;
+        print("later", b.Occupant == h)
+        h.Sit = false
+        local v = Instance.new("VehicleSeat")
+        v.Anchored = true
+        v.Position = Vector3.new(40, 50, 0)
+        v.Parent = workspace
+        v:Sit(h)
+        print("standing", v.Occupant == h, b.Occupant, h.SeatPart == v)"#;
     let (server, _) = play(setup, "", 5.0);
     for line in [
         "proxy true",
@@ -141,6 +148,7 @@ fn seats_refuse_as_roblox_does() {
         "again nil",
         "other true",
         "later true",
+        "standing true nil true",
     ] {
         assert!(server.iter().any(|l| l == line), "{line}: {server:?}");
     }

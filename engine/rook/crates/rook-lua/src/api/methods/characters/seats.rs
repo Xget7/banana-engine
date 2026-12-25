@@ -378,6 +378,16 @@ pub(super) fn sit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         return Outcome::ret(lua, ());
     }
     let humanoid = a.instance(0)?;
+    let leaving = with_world(lua, |w| {
+        let standing =
+            w.dom.get(humanoid).is_some() && w.dom.bool_property(humanoid, "Sit") == Some(false);
+        w.seats
+            .held(|s| s.humanoid == humanoid && s.seat != this)
+            .filter(|_| standing)
+    });
+    if let Some((weld, s)) = leaving {
+        vacate(lua, weld, s);
+    }
     enum Does {
         Nothing,
         Warns,

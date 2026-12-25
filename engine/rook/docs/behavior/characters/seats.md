@@ -36,6 +36,7 @@ A seat holds a character by a `Weld` named `SeatWeld`, parented to the seat, wit
 - The Humanoid leaves the seat when it leaves the Seated state: a jump, `Sit` turned off, or death.
   Whoever simulates the Humanoid ends the sitting: a client destroys its copy of the weld and tells the server, as Roblox's client does.
 - `Occupant` and `Sit` clear at once.
+- A script that turned `Sit` off can seat the Humanoid on another seat at once, before it has left the first (measured in Studio 0.751 Play, probe `behavior-tools`).
 - A seat refuses the Humanoid that left it for 3 seconds, per character and per seat (creator-docs, Seat).
   Another seat takes it at once, so a jump out of a car can land a character on the car's next seat.
 
