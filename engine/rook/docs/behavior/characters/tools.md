@@ -49,6 +49,8 @@ Equipping welds the Handle to the right hand; nothing else on the arm
 changes (the R6 `Right Shoulder` keeps its `C0` and `DesiredAngle`). The
 raised arm comes from the Animate script's `toolnone` animation.
 
+- A Tool a client script made gets no `RightGrip`.
+  In the client's own character it still fires `Equipped` and `Unequipped`; in a rig the client made it fires neither (measured, set `fall/client-tool`; a server Tool the client equips on another rig is not measured).
 - A `Weld` named `RightGrip` in the hand: `RightHand` on an R15
   Humanoid, `Right Arm` otherwise, found by name (a renamed hand gets no
   grip). `Part0` is the hand, `Part1` the Handle.

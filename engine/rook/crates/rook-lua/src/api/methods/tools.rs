@@ -60,9 +60,19 @@ pub(crate) fn holder_at(dom: &Dom, tool: InstanceId, parent: InstanceId) -> Opti
     if !dom.is_a(tool, "Tool") || !is_character(dom, parent) {
         return None;
     }
+    if let Some(player) = dom.local_player()
+        && client_made(dom, tool)
+        && dom.ref_property(player, "Character") != Some(parent)
+    {
+        return None;
+    }
     let held = dom.bool_property(tool, "RequiresHandle") == Some(false)
         || (handle(dom, tool).is_some() && grip::hand(dom, parent).is_some());
     held.then_some(parent)
+}
+
+fn client_made(dom: &Dom, tool: InstanceId) -> bool {
+    dom.get(tool).is_some_and(|i| !i.is_replicated())
 }
 
 /// The character holding `tool`, if one is.

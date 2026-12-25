@@ -106,6 +106,9 @@ pub(super) fn hold(lua: &Lua, tool: InstanceId, character: InstanceId) {
             return Ok(());
         };
         set(w, handle, "CanCollide", Value::Bool(false))?;
+        if w.is_client && super::client_made(&w.dom, tool) {
+            return Ok(());
+        }
         let Some((hand, c0)) = hand(&w.dom, character) else {
             return Ok(());
         };

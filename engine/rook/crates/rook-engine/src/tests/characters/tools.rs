@@ -435,3 +435,41 @@ fn unequipping_a_dead_character_returns_its_tool() {
         ]
     );
 }
+
+#[test]
+fn a_tool_the_client_made_has_no_grip_and_is_held_only_by_its_own_character() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_local_script(
+        &server,
+        "Make",
+        r#"local player = game.Players.LocalPlayer
+        local character = player.Character or player.CharacterAdded:Wait()
+        character:WaitForChild("Right Arm")
+        task.wait(0.5)
+        character.Archivable = true
+        local dummy = character:Clone()
+        dummy.Parent = workspace
+        for name, model in { own = character, other = dummy } do
+            local tool = Instance.new("Tool")
+            local handle = Instance.new("Part")
+            handle.Name, handle.Parent = "Handle", tool
+            local events = {}
+            tool.Equipped:Connect(function() table.insert(events, "equipped") end)
+            tool.Unequipped:Connect(function() table.insert(events, "unequipped") end)
+            model.Humanoid:EquipTool(tool)
+            task.wait(0.2)
+            local grip = model["Right Arm"]:FindFirstChild("RightGrip")
+            model.Humanoid:UnequipTools()
+            task.wait(0.2)
+            print(name, grip == nil, table.concat(events, " "))
+        end"#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(2.0);
+    let mut out = lines(session.client(0).unwrap());
+    out.sort();
+    assert_eq!(out, ["other true ", "own true equipped unequipped"]);
+}
