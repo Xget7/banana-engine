@@ -170,7 +170,9 @@ pub(super) fn find_route(
         snapshot,
         agent,
         finish,
-        least: agent.costs.values().copied().fold(1.0, f32::min),
+        least: (agent.costs.iter())
+            .filter(|(area, _)| snapshot.links().iter().all(|link| *link.label != **area))
+            .fold(1.0, |least, (_, &cost)| least.min(cost)),
         crossings,
         stops: Vec::new(),
         open: Vec::new(),
@@ -308,7 +310,11 @@ impl<F: Fn(Vec3, Vec3) -> Option<Route>> Router<'_, F> {
             Goal::Crossing(index) => {
                 let crossing = &self.crossings[index];
                 let rest = crossing.to.distance(self.finish) * self.least;
-                (crossing.from, crossing.toll + rest)
+                let straight = crossing.from.distance(self.finish) * self.least;
+                (
+                    crossing.from,
+                    (crossing.toll + rest).max(straight + USE_COST),
+                )
             }
         }
     }
@@ -503,6 +509,31 @@ mod tests {
             walk(30.0),
         ];
         assert_eq!(found, Some(expected));
+    }
+
+    #[test]
+    fn a_cheap_link_beside_a_clear_walk_is_not_taken() {
+        for cost in [0.1, 0.5, 1.0] {
+            let mut dom = Dom::new();
+            let ground = floor(
+                &mut dom,
+                Vec3::new(0.0, -1.0, 0.0),
+                Vec3::new(100.0, 2.0, 24.0),
+            );
+            let ends = [-8.0, 8.0].map(|x| (ground, Vec3::new(x, 1.0, 0.5)));
+            link(&mut dom, ends);
+            let agent = Agent {
+                costs: [(String::new(), cost)].into(),
+                ..agent()
+            };
+            let (start, finish) = (Vec3::new(-20.0, 0.0, 0.5), Vec3::new(20.0, 0.0, 0.5));
+            let route =
+                search::find_path(&dom, &mut Physics::new(), start, finish, &agent).unwrap();
+            assert!(
+                !route.actions.iter().any(|a| matches!(a, Action::Custom(_))),
+                "{cost}"
+            );
+        }
     }
 
     #[test]
