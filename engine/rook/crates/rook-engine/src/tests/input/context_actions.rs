@@ -586,3 +586,46 @@ fn context_action_cancels_in_progress_bindings() {
         ]
     );
 }
+
+#[test]
+fn a_held_action_hears_cancel_twice_when_rebound() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Watch",
+        r#"
+        local cas = game:GetService("ContextActionService")
+        local vi = game:GetService("UserInputService"):CreateVirtualInput()
+        local function bind(tag)
+            cas:BindAction("a", function(_, state) print(tag, state.Name) end, false, Enum.KeyCode.E)
+        end
+        local function key(down)
+            vi:SendKey(down, Enum.KeyCode.E)
+            task.wait(0.05)
+        end
+        task.wait(0.05)
+        bind("first")
+        key(true)
+        bind("second")
+        task.wait(0.05)
+        key(false)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Watcher", 1).unwrap();
+    session.run_for(1.0);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "first Begin",
+            "first Cancel",
+            "first Cancel",
+            "second End",
+        ]
+    );
+}

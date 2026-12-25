@@ -97,6 +97,14 @@ local function cancel_object()
   return o
 end
 
+local function send_cancel(b)
+  task.spawn(function()
+    if typeof(b.fn) == "function" then
+      b.fn(b.name, Enum.UserInputState.Cancel, cancel_object())
+    end
+  end)
+end
+
 local function cancel_active(b)
   local objects = {}
   for object, bound in active do
@@ -106,11 +114,7 @@ local function cancel_active(b)
   end
   for _, object in objects do
     active[object] = nil
-    task.spawn(function()
-      if typeof(b.fn) == "function" then
-        b.fn(b.name, Enum.UserInputState.Cancel, cancel_object())
-      end
-    end)
+    send_cancel(b)
   end
 end
 
@@ -224,6 +228,14 @@ local function cancel_overlapping(b)
 end
 
 function api.bind(kind, name, fn, touch, priority, ...)
+  local i = find(stacks[kind], name)
+  if i then
+    for _, bound in active do
+      if bound == stacks[kind][i] then
+        send_cancel(bound)
+      end
+    end
+  end
   api.unbind(kind, name)
   if typeof(priority) == "EnumItem" then
     priority = priority.Value

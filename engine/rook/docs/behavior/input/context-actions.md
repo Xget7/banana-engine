@@ -33,6 +33,8 @@ script. Earlier rules (priority, the stack, `Pass`) follow creator-docs.
   None, Position zero) when it is unbound or replaced, or when another
   action is bound over the same input (creator-docs ContextActionService:
   BindAction; Inference for the overlap rule when priorities differ).
+- Binding a held action's name again cancels it twice (measured 2026-12-24,
+  `interface-input/devices`).
 
 ## Customization and local tool icons
 
