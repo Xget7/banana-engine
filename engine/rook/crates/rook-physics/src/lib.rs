@@ -238,7 +238,7 @@ pub struct Physics {
     /// from catching on the side of the next floor.
     sliding: FxHashSet<RigidBodyHandle>,
     eased: contacts::Eased,
-    placed_turned: FxHashMap<RigidBodyHandle, rapier3d::math::Rotation>,
+    placed_at: FxHashMap<RigidBodyHandle, rapier3d::math::Pose>,
     kicked: Vec<(RigidBodyHandle, rapier3d::math::Vector)>,
     /// Which part each collider belongs to.
     pub(crate) colliders: FxHashMap<ColliderHandle, InstanceId>,
@@ -370,7 +370,7 @@ impl Physics {
             landed: Vec::new(),
             sliding: FxHashSet::default(),
             eased: contacts::Eased::default(),
-            placed_turned: FxHashMap::default(),
+            placed_at: FxHashMap::default(),
             kicked: Vec::new(),
             colliders: FxHashMap::default(),
             groups: CollisionGroups::default(),

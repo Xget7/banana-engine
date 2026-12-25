@@ -90,13 +90,13 @@ fn settle(contacts: &[Sunk], bodies: usize) -> Vec<Vector> {
 impl Physics {
     pub(crate) fn take_placed(&mut self) -> Speeds {
         let bodies = &self.world.bodies;
-        let turned = &mut self.placed_turned;
-        turned.clear();
+        let placed_at = &mut self.placed_at;
+        placed_at.clear();
         self.placed
             .drain()
             .filter_map(|h| {
                 let body = bodies.get(h)?;
-                turned.insert(h, *body.rotation());
+                placed_at.insert(h, *body.position());
                 Some((h, (body.linvel(), body.angvel())))
             })
             .collect()
@@ -126,7 +126,7 @@ impl Physics {
                 }
             }
         }
-        self.unturn(placed);
+        self.undo_push(placed);
         let mut bodies = Vec::new();
         let mut index = FxHashMap::default();
         let mut contacts = Vec::new();
@@ -195,17 +195,34 @@ impl Physics {
         self.kicked = pushed;
     }
 
-    fn unturn(&mut self, placed: &Speeds) {
-        let sunk: Vec<RigidBodyHandle> = self
-            .pairs_of(placed)
-            .filter_map(|pair| self.overlap(pair, placed))
-            .filter(|overlap| overlap.dist < -SUNK - KEPT)
-            .flat_map(|overlap| overlap.handles.into_iter().flatten())
-            .collect();
-        for handle in sunk {
-            if let Some(&turned) = self.placed_turned.get(&handle) {
-                self.world.bodies[handle].set_rotation(turned, false);
+    fn undo_push(&mut self, placed: &Speeds) {
+        let mut pushed: FxHashMap<RigidBodyHandle, Vector> = FxHashMap::default();
+        for pair in self.pairs_of(placed) {
+            let Some(overlap) = self.overlap(pair, placed) else {
+                continue;
+            };
+            if overlap.dist >= -SUNK - KEPT {
+                continue;
             }
+            let outs = [-overlap.normal, overlap.normal];
+            for (handle, out) in overlap.handles.into_iter().zip(outs) {
+                let Some((handle, was)) = handle.and_then(|h| Some((h, self.placed_at.get(&h)?)))
+                else {
+                    continue;
+                };
+                let moved = self.world.bodies[handle].translation() - was.translation;
+                let by = out * moved.dot(out).max(0.0);
+                let largest = pushed.entry(handle).or_default();
+                if by.length_squared() > largest.length_squared() {
+                    *largest = by;
+                }
+            }
+        }
+        for (handle, by) in pushed {
+            let turned = self.placed_at[&handle].rotation;
+            let body = &mut self.world.bodies[handle];
+            body.set_translation(body.translation() - by, false);
+            body.set_rotation(turned, false);
         }
     }
 
