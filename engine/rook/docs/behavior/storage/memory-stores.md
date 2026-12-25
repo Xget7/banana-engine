@@ -7,6 +7,8 @@ None of this is a result from a live Roblox server.
 
 A hash map read that finds nothing, a cancelled hash map update and a queue read that finds nothing return no values.
 A sorted map read that finds nothing returns `nil nil`.
+A queue read identifier is 32 lower case hex digits.
+Rook derives it from the count of reads in the run.
 
 ## Names and limits
 

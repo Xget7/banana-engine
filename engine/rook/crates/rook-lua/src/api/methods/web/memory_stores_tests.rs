@@ -309,11 +309,11 @@ fn queue_priority_invisibility_retry_and_expiry() {
         print(queue:GetSizeAsync(), queue:GetSizeAsync(true))
 
         local first, id = queue:ReadAsync(2, false, 0)
-        print(#(first or {}), first[1].n, first[2], type(id), #id > 0)
+        print(#(first or {}), first[1].n, first[2], type(id), #id == 32 and not string.find(id, "[^0-9a-f]"))
         first[1].n = 77
         print(queue:GetSizeAsync(), queue:GetSizeAsync(true))
         local second, id2 = queue:ReadAsync(5, false, 0)
-        print(#(second or {}), second[1], second[2])
+        print(#(second or {}), second[1], second[2], id2 ~= id)
         print(queue:GetSizeAsync(), queue:GetSizeAsync(true))
 
         task.wait(2.1)
@@ -366,7 +366,7 @@ fn queue_priority_invisibility_retry_and_expiry() {
             "4 4",
             "2 1 high string true",
             "4 2",
-            "2 mid low2",
+            "2 mid low2 true",
             "4 0",
             "retry 4 1",
             "after_expired_remove 4",

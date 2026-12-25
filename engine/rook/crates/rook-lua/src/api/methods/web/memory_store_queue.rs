@@ -166,7 +166,12 @@ fn next_read_id(lua: &Lua) -> ApiResult<String> {
     let handle = state(lua)?;
     let mut state = handle.0.borrow_mut();
     state.next_read_id += 1;
-    Ok(format!("read-{}", state.next_read_id))
+    let hash = blake3::hash(&state.next_read_id.to_le_bytes());
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&hash.as_bytes()[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 fn read_result(lua: &Lua, values: &[Json], id: String) -> ApiResult<(mlua::Table, String)> {
