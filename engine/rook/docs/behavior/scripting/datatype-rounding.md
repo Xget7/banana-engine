@@ -53,3 +53,10 @@ and the edge values named here.
   between opposite vectors, where Studio gives `3.1415925`.
 - `lookAlong` with a direction whose squared length overflows, where Studio gives
   NaN.
+
+A NaN prints as `nan` through `string.format`, whatever its sign bit, and a
+`utf8.graphemes` cluster of broken bytes ends with the byte that breaks the
+sequence, when a lead byte started one (probe set `runtime-graphemes`).
+`CFrame.lookAt` and `lookAlong` along a direction too long to normalize give NaN
+right and up vectors (probe set `datatype-rounding-edges`).
+

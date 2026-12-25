@@ -199,9 +199,9 @@ impl CFrame {
         let across = look.cross(up.normalize());
         let right = if across.length() < PARALLEL {
             if look.x.abs() > look.y.abs() {
-                look.cross(Vec3::Y)
+                look.cross(Vec3::Y).normalize()
             } else {
-                look.cross(Vec3::X)
+                look.cross(Vec3::X).normalize()
             }
         } else {
             across.normalize()
@@ -688,6 +688,8 @@ mod tests {
         assert!((right(5e-7) + Vec3::X).length() < 1e-6);
         // A zero up gives NaN, as Studio's does.
         assert!(at(Vec3::ZERO, Vec3::NEG_Z, Vec3::ZERO)[3].is_nan());
+        let huge = at(Vec3::ZERO, Vec3::new(1e20, 1e20, 0.0), Vec3::Y);
+        assert!(huge[3].is_nan() && huge[5] == 0.0);
     }
 
     #[test]
