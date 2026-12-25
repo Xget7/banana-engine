@@ -87,6 +87,9 @@ pad connected came from the edit DataModel.
   `InputChanged`, with Delta zero; `InputEnded` fires each time it
   returns to 0, after its `InputChanged`, even when the pull never
   reached 1 and no `InputBegan` came.
+- `IsGamepadButtonDown` is true from the `InputChanged` that reaches 1
+  (measured in Studio 0.751.0.7511598 with the controller emulator,
+  `interface-input/gamepad-emulated`).
 
 ## Which input is in use
 

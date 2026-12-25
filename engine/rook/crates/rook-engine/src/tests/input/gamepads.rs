@@ -212,7 +212,7 @@ fn pad_input_reaches_scripts_as_studio_sends_it() {
             "InputChanged Thumbstick1 0, 0.25, 0 0, 0.125, 0 true false",
             "InputEnded Thumbstick1 0, 0, 0 0, -0.25, 0 true false",
             "InputChanged ButtonR2 0, 0, 0.5 0, 0, 0.5 true false",
-            "InputChanged ButtonR2 0, 0, 1 0, 0, 0.5 true false",
+            "InputChanged ButtonR2 0, 0, 1 0, 0, 0.5 true true",
             "InputBegan ButtonR2 0, 0, 1 0, 0, 0 true true",
             "InputChanged ButtonR2 0, 0, 0 0, 0, -1 true true",
             "InputEnded ButtonR2 0, 0, 0 0, 0, 0 true false",

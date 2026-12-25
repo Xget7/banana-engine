@@ -221,22 +221,28 @@ impl DataModel {
             (UserInputState::Change, "InputChanged")
         };
         self.update_input_object(obj, state, position, delta);
-        let mut processed = self.deliver(event, obj, false);
-        if let GamepadAxis::Trigger(_) = axis {
-            let pull = position.z();
-            let began = self.runtime.world().input.gamepads[pad].is_down(key);
-            let edge = if pull >= 1.0 && !began {
-                Some((true, UserInputState::Begin, "InputBegan"))
-            } else if pull == 0.0 {
-                Some((false, UserInputState::End, "InputEnded"))
-            } else {
-                None
-            };
-            if let Some((down, state, event)) = edge {
-                self.runtime.world_mut().input.gamepads[pad].set_down(key, down);
-                self.update_input_object(obj, state, position, Vector3::new(0.0, 0.0, 0.0));
-                processed = self.deliver(event, obj, false);
+        let edge = match axis {
+            GamepadAxis::Trigger(_) => {
+                let pull = position.z();
+                let began = self.runtime.world().input.gamepads[pad].is_down(key);
+                if pull >= 1.0 && !began {
+                    self.runtime.world_mut().input.gamepads[pad].set_down(key, true);
+                    Some((UserInputState::Begin, "InputBegan"))
+                } else if pull == 0.0 {
+                    Some((UserInputState::End, "InputEnded"))
+                } else {
+                    None
+                }
             }
+            _ => None,
+        };
+        let mut processed = self.deliver(event, obj, false);
+        if let Some((state, event)) = edge {
+            if state == UserInputState::End {
+                self.runtime.world_mut().input.gamepads[pad].set_down(key, false);
+            }
+            self.update_input_object(obj, state, position, Vector3::new(0.0, 0.0, 0.0));
+            processed = self.deliver(event, obj, false);
         }
         processed
     }
