@@ -99,8 +99,6 @@ pub(crate) fn joint_pose(
     (!contributions.is_empty()).then(|| blend::blend(contributions))
 }
 
-/// Write the `Transform` of each joint of `animator`'s rig that a track or
-/// an IKControl poses. A playing track puts the others back to identity.
 fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
     let Some(model) = dom.parent(animator).and_then(|holder| dom.parent(holder)) else {
         return;
