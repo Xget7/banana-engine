@@ -124,6 +124,8 @@ impl Controller {
         self.clear_jump |= jumps;
         if (requested || jumps) && self.enter(State::Jumping) {
             self.launch = true;
+        } else if jumps && !self.drive.client && !self.enabled(State::Jumping) {
+            self.launch = self.enter(State::Freefall);
         }
         requested || jumps
     }
@@ -333,7 +335,7 @@ impl Physics {
     }
 
     pub(super) fn launch(&mut self, c: &mut Controller, r: &Rooted) {
-        if !std::mem::take(&mut c.launch) || c.state != State::Jumping {
+        if !std::mem::take(&mut c.launch) || !matches!(c.state, State::Jumping | State::Freefall) {
             return;
         }
         let floor = c.floor.as_ref().map_or(glam::Vec3::ZERO, |f| f.velocity);

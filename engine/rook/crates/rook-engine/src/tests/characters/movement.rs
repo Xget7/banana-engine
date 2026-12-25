@@ -152,7 +152,7 @@ fn jumping_reaches_its_height() {
 #[test]
 fn a_humanoid_the_server_simulates_jumps_as_studio_measured() {
     let setup = r#"local RunService = game:GetService("RunService")
-        local function jump(x, power, value)
+        local function jump(x, power, value, disabled)
             local model = Instance.new("Model")
             local root = Instance.new("Part")
             root.Name = "HumanoidRootPart"
@@ -169,12 +169,17 @@ fn a_humanoid_the_server_simulates_jumps_as_studio_measured() {
             model.Parent = workspace
             task.wait(1)
             local y0, top = root.Position.Y, root.Position.Y
+            local states = {}
+            h:SetStateEnabled(Enum.HumanoidStateType.Jumping, not disabled)
+            h.StateChanged:Connect(function(_, new) table.insert(states, new.Name) end)
             h.Jump = true
             for _ = 1, 60 do RunService.Heartbeat:Wait(); top = math.max(top, root.Position.Y) end
             print(("rise %.3f"):format(top - y0))
+            print(x .. " " .. states[1])
         end
         jump(10, false, 7.2)
-        jump(20, true, 50)"#;
+        jump(20, true, 50)
+        jump(30, false, 7.2, true)"#;
     let server = Server::new(&Options::default()).unwrap();
     add_script(
         &server,
@@ -185,14 +190,19 @@ fn a_humanoid_the_server_simulates_jumps_as_studio_measured() {
     let mut server = server;
     server.start();
     let mut session = Session::new(server, Options::default());
-    session.run_for(5.0);
+    session.run_for(7.0);
     let out = lines(session.server());
+    assert!(out.iter().any(|l| l == "10 Jumping"), "{out:?}");
+    assert!(out.iter().any(|l| l == "30 Freefall"), "{out:?}");
     let rises: Vec<f32> = out
         .iter()
         .filter_map(|l| l.strip_prefix("rise ")?.parse().ok())
         .collect();
     assert!(
-        rises.len() == 2 && near(rises[0], 7.307, 0.02) && near(rises[1], 7.269, 0.02),
+        rises.len() == 3
+            && near(rises[0], 7.307, 0.02)
+            && near(rises[1], 7.269, 0.02)
+            && near(rises[2], 7.307, 0.02),
         "{out:?}"
     );
 }
