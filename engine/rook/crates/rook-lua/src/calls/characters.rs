@@ -17,12 +17,16 @@ impl Runtime {
         self.world_mut().movement.died.insert(h)
     }
 
-    pub fn process_deaths(&self) {
+    pub fn replace_characters(&self) {
         use crate::api::methods::characters::movement;
         if let Err(e) = self.guarded(|| movement::replace_characters(&self.lua)) {
             self.world_mut()
                 .push_log(MessageType::Error, format!("HumanoidState: {e}"));
         }
+    }
+
+    pub fn process_deaths(&self) {
+        use crate::api::methods::characters::movement;
         if let Err(e) = self.guarded(|| movement::lose_heads(&self.lua)) {
             self.world_mut()
                 .push_log(MessageType::Error, format!("RequiresNeck: {e}"));

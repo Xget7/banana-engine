@@ -137,7 +137,7 @@ the spawn leaves the property set.
 
 ## A character that replaces another
 
-On the server a player's new character that replaces an earlier one fires `StateChanged(Running, FallingDown)` in the frame it arrives and `StateChanged(FallingDown, Running)` 4 to 5 frames later (Rook: 4), with the limbs colliding in between; the client sees only `StateChanged(RunningNoPhysics, Running)` (measured, sets `player-states`, `limb-respawn`, `limb-npc`).
+On the server a player's new character that replaces an earlier one fires `StateChanged(Running, FallingDown)` before the simulation of the frame after it arrives and `StateChanged(FallingDown, Running)` 4 to 5 frames later (Rook: 4), with the limbs colliding in between; the client sees only `StateChanged(RunningNoPhysics, Running)` (measured, sets `player-states`, `limb-respawn`, `limb-npc`).
 
 ## A death the client causes
 

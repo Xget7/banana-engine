@@ -67,6 +67,7 @@ impl DataModel {
         self.runtime.step_run_service_animation(dt);
         self.runtime.step_animations(dt);
         self.fire(rs, "Stepped", (now, dt));
+        self.runtime.replace_characters();
         self.fire(rs, "PreSimulation", simulated);
         self.runtime.step_controls(dt);
         self.runtime.keep_seats();
