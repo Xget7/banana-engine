@@ -294,10 +294,7 @@ fn wrap_methods_load_their_meshes_from_files() {
     );
     s.start();
     let log = step_until(&mut s, |log| log.len() >= 4);
-    assert_eq!(
-        log[..3],
-        ["true 16, 16", "true 16, 16", "0"]
-    );
+    assert_eq!(log[..3], ["true 16, 16", "true 16, 16", "0"]);
     assert!(
         log[3].ends_with("Wrap cannot load mesh content \"rbxasset://meshes/none.mesh\" offline"),
         "{log:?}"

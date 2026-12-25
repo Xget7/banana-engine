@@ -199,9 +199,7 @@ fn create_texture_in_cage_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
     let options = optional_dict(a, 1)?;
     let parent = mesh_part_parent(lua, this, "WrapTarget")?;
     let holders = [(parent, "MeshContent"), (this, "CageMeshContent")];
-    if let Some(wait) =
-        wait_for_meshes(lua, this, "CreateTextureInCageSpaceAsync", a, &holders)?
-    {
+    if let Some(wait) = wait_for_meshes(lua, this, "CreateTextureInCageSpaceAsync", a, &holders)? {
         return Ok(wait);
     }
     if has_no_mesh(lua, parent, "MeshContent") || has_no_mesh(lua, this, "CageMeshContent") {
@@ -283,8 +281,7 @@ fn create_texture_in_target_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiR
         (this, "CageMeshContent"),
         (transfer, "ReferenceCageMeshContent"),
     ];
-    if let Some(wait) =
-        wait_for_meshes(lua, this, "CreateTextureInTargetSpaceAsync", a, &holders)?
+    if let Some(wait) = wait_for_meshes(lua, this, "CreateTextureInTargetSpaceAsync", a, &holders)?
     {
         return Ok(wait);
     }
@@ -292,9 +289,10 @@ fn create_texture_in_target_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiR
     let cage = file_mesh(lua, this, "CageMeshContent", "WrapTarget")?;
     let origin = with_world(lua, |w| cage_origin(&w.dom, this));
     let mut cage_surface = surface(&cage, origin);
-    let reference = match stored_content(lua, transfer, "ReferenceCageMeshContent")
-        .and_then(|c| c.as_uri().and_then(|uri| with_world(lua, |w| w.dom.asset_mesh(uri).cloned())))
-    {
+    let reference = match stored_content(lua, transfer, "ReferenceCageMeshContent").and_then(|c| {
+        c.as_uri()
+            .and_then(|uri| with_world(lua, |w| w.dom.asset_mesh(uri).cloned()))
+    }) {
         Some(mesh) => Some(mesh),
         None => optional_stored_mesh(lua, transfer, "ReferenceCageMeshContent")?,
     };
