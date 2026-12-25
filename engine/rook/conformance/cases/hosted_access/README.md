@@ -31,7 +31,7 @@ they do not distinguish a playtest from an edit session here.
 | --- | --- |
 | `context.luau` | The identity flags and the service singletons that exist in a server session. |
 | `service_creation.luau` | A service is a locked child of the DataModel: `GetService`/`FindService` work, `Instance.new` and reparenting do not. |
-| `client_hosted_denied.luau` | DataStore, MemoryStore, Messaging and Config service-level members on a local script; each must raise `InvalidClientAccess`. |
+| `client_hosted_denied.luau` | DataStore, MemoryStore, Messaging and Config service-level members on a local script; each must be refused with the service's own text. |
 | `client_http_and_privileged.luau` | HTTP helpers versus script HTTP, the privileged HTTP primitives, and hosted members that answer locally on a client. |
 | `server_http_refused.luau` | `HttpService:GetAsync`, `PostAsync` and `RequestAsync` refused on a server; JSON, GUID and URL encoding still work. |
 | `server_privileged_members.luau` | RobloxScript, Plugin and LocalUser members across services, denied by capability on a game server. |
