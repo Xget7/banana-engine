@@ -688,3 +688,44 @@ fn the_server_hears_the_states_of_a_clients_jump_and_death() {
         ]
     );
 }
+
+#[test]
+fn a_character_that_replaces_another_falls_down_for_a_moment_on_the_server() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Watch",
+        r#"
+        local floor = Instance.new("Part")
+        floor.Anchored, floor.Size = true, Vector3.new(400, 1, 400)
+        floor.Position = Vector3.new(0, -0.5, 0)
+        floor.Parent = workspace
+        local p = game.Players.PlayerAdded:Wait()
+        local function watch(label, c)
+            c:WaitForChild("Humanoid").StateChanged:Connect(function(old, new)
+                print(label, old.Name, new.Name)
+            end)
+        end
+        watch("first", p.Character or p.CharacterAdded:Wait())
+        task.wait(0.5)
+        p.CharacterAdded:Connect(function(c) watch("second", c) end)
+        p:LoadCharacter()
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(3.0);
+    let said = lines(session.server());
+    assert!(
+        !said.contains(&"first Running FallingDown".to_owned()),
+        "{said:?}"
+    );
+    assert_eq!(
+        said[1..3],
+        ["second Running FallingDown", "second FallingDown Running"],
+        "{said:?}"
+    );
+}

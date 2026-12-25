@@ -37,6 +37,7 @@ const SPEED_STEP: f32 = 0.1;
 /// `Enum.Material.Air`, the FloorMaterial with no floor.
 const AIR: u32 = 1792;
 const JUMP_POWER_SCALE: f32 = 1.06;
+const FALLEN_ON_ARRIVAL: f64 = 3.5 / 60.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Walk {
@@ -54,6 +55,8 @@ pub(crate) struct Movement {
     necked: rustc_hash::FxHashMap<InstanceId, Option<InstanceId>>,
     own_states: Vec<(InstanceId, State)>,
     reported: rustc_hash::FxHashMap<InstanceId, State>,
+    arrived: rustc_hash::FxHashMap<InstanceId, InstanceId>,
+    rising: Vec<(InstanceId, f64)>,
     walks: rustc_hash::FxHashMap<InstanceId, Walk>,
     /// States SetStateEnabled turned off, as `State::bit`s.
     disabled: rustc_hash::FxHashMap<InstanceId, u32>,
@@ -72,6 +75,8 @@ impl Movement {
         self.headed.remove(&id);
         self.necked.remove(&id);
         self.reported.remove(&id);
+        self.arrived.remove(&id);
+        self.rising.retain(|&(h, _)| h != id);
         for joint in self.necked.values_mut() {
             joint.take_if(|joint| *joint == id);
         }
@@ -870,6 +875,51 @@ fn report_state(lua: &Lua, h: InstanceId, state: State) -> ApiResult<()> {
             clear_sit: false,
         },
     )?)
+}
+
+pub(crate) fn replace_characters(lua: &Lua) -> ApiResult<()> {
+    let (falling, risen) = with_world(lua, |w| {
+        if w.is_client {
+            return Default::default();
+        }
+        let players = w.dom.find_service("Players");
+        let characters: Vec<(InstanceId, InstanceId)> = (players.iter())
+            .flat_map(|&players| w.dom.children(players))
+            .filter_map(|&player| {
+                let model = w.dom.ref_property(player, "Character")?;
+                let humanoid = w.dom.find_first_child_of_class(model, "Humanoid")?;
+                in_workspace(&w.dom, humanoid).then_some((player, humanoid))
+            })
+            .collect();
+        let now = w.scheduler.now();
+        let mut falling = Vec::new();
+        for (player, humanoid) in characters {
+            let before = w.movement.arrived.insert(player, humanoid);
+            if before.is_some_and(|before| before != humanoid)
+                && w.physics.humanoid_state(humanoid).is_none()
+            {
+                w.movement.rising.push((humanoid, now + FALLEN_ON_ARRIVAL));
+                falling.push(humanoid);
+            }
+        }
+        let due = |&mut (_, at): &mut (InstanceId, f64)| at <= now;
+        let risen: Vec<InstanceId> = (w.movement.rising.extract_if(.., due))
+            .map(|(h, _)| h)
+            .collect();
+        (falling, risen)
+    });
+    for h in falling {
+        report_state(lua, h, State::FallingDown)?;
+    }
+    for h in risen {
+        let still = with_world(lua, |w| {
+            w.movement.reported.get(&h) == Some(&State::FallingDown)
+        });
+        if still {
+            report_state(lua, h, State::Running)?;
+        }
+    }
+    Ok(())
 }
 
 fn simulated_by_its_client(w: &World, h: InstanceId) -> bool {

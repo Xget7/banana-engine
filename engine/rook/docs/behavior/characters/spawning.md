@@ -135,6 +135,10 @@ belongs to a team the player is not on, or is outside Workspace, the player
 spawns as without it. A part that is no SpawnLocation is refused, and destroying
 the spawn leaves the property set.
 
+## A character that replaces another
+
+On the server a player's new character that replaces an earlier one fires `StateChanged(Running, FallingDown)` in the frame it arrives and `StateChanged(FallingDown, Running)` 4 to 5 frames later (Rook: 4), with the limbs colliding in between; the client sees only `StateChanged(RunningNoPhysics, Running)` (measured, sets `player-states`, `limb-respawn`, `limb-npc`).
+
 ## A death the client causes
 
 A client that sets its character's `Health` to 0, calls `BreakJoints` or `ChangeState(Dead)` dies on the server one frame later: `Health` 0, `Died`, `StateChanged(Running, Dead)` and the usual respawn.
