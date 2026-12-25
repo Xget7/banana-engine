@@ -22,6 +22,7 @@ impl SceneCache {
             for parts in self.waiting.values_mut() {
                 parts.retain(|p| !changes.collected.contains(p));
             }
+            self.ranking.retain(|p| !changes.collected.contains(p));
         }
         self.note_voxels(changes);
         if changes.full {

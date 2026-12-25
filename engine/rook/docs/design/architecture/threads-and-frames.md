@@ -68,6 +68,7 @@ A frame has 16.7 ms at 60 Hz, and a stage that does all of a burst in the frame 
 | Burst | Queue and budget | Standard followed |
 |---|---|---|
 | Mesh files and images arriving, and the parts waiting for them | `SceneCache`'s arrivals (`rook-scene/src/content/arrivals.rs`), nearest the camera first, 2 ms a frame; that bounds the hand-over and instance uploads behind them too | Time-sliced streaming (Unreal `s.AsyncLoadingTimeLimit`) |
+| Files still loading, ranked again when the camera moves | `rook-scene/src/content/ranking.rs`, 8,192 waiting parts a frame; a new ranking starts once the last one ends | Time-sliced work queue |
 | Files going to the GPU | `GpuCache` (`rook-render/src/gpu/cache.rs`), 2 ms and 24 MB a frame | Unity's `asyncUploadTimeSlice` and `asyncUploadBufferSize` |
 | Images outgrowing the image table | Sized to its most slots (65,536, its 16-bit slots) at startup where the device binds arrays part full, so no pipeline is made again mid-play | A bindless descriptor heap sized at startup (D3D12 and Vulkan descriptor indexing) |
 | Light blockers to mark | `blockers.rs`, 1 ms a frame | Time-sliced work queue |

@@ -3,6 +3,7 @@ pub(super) mod images;
 pub(crate) mod installed;
 pub(super) mod loader;
 pub(super) mod pending;
+pub(super) mod ranking;
 pub(super) mod report;
 #[cfg(feature = "spatial-loading-lab")]
 pub(super) mod spatial;

@@ -100,6 +100,8 @@ pub struct SceneCache {
     focus: Vec3,
     /// Where the camera was when the waiting files were last ranked.
     ranked_from: Vec3,
+    /// The ranking under way, a frame's share at a time.
+    ranking: content::ranking::Ranking<FileRef>,
     /// Where the part being looked at is (files it asks for are ranked by
     /// its distance from `focus`).
     near: Vec3,
@@ -173,6 +175,7 @@ impl SceneCache {
             arrivals: Default::default(),
             focus: camera,
             ranked_from: camera,
+            ranking: Default::default(),
             near: camera,
             shown: FxHashMap::default(),
             poses: Vec::new(),

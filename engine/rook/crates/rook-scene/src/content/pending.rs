@@ -1,5 +1,6 @@
 use crate::*;
 use content::arrivals::ARRIVALS_BUDGET;
+use content::ranking::RANKED_PER_FRAME;
 use content::report::Wanter;
 use rook_content::Failure;
 
@@ -174,30 +175,37 @@ impl SceneCache {
     /// what's around it loads first.
     pub(crate) fn follow_camera(&mut self, dom: &Dom, camera: Vec3) {
         self.focus = camera;
-        if self.waiting.is_empty() || camera.distance(self.ranked_from) < RERANK {
-            return;
+        if self.ranking.is_done() {
+            if self.waiting.is_empty() || camera.distance(self.ranked_from) < RERANK {
+                return;
+            }
+            self.ranked_from = camera;
+            self.ranking.start(self.waiting.keys().cloned());
         }
         profiling::scope!("SceneCache::follow_camera");
-        self.ranked_from = camera;
-        for (key, parts) in &self.waiting {
-            #[cfg(feature = "spatial-loading-lab")]
-            if !self.files.started(key) {
-                continue;
-            }
-            let nearest = parts
-                .iter()
-                .filter_map(|&id| {
-                    if self.is_terrain(id) {
-                        return Some(0.0);
-                    }
-                    let cf = dom.cframe_property(id, "CFrame")?;
-                    Some(camera.distance(cf.position))
-                })
-                .reduce(f32::min);
-            if let Some(priority) = nearest {
-                self.files.set_priority(key, priority);
-            }
-        }
+        let mut ranking = std::mem::take(&mut self.ranking);
+        ranking.advance(
+            RANKED_PER_FRAME,
+            |key| {
+                #[cfg(feature = "spatial-loading-lab")]
+                if !self.files.started(key) {
+                    return Vec::new();
+                }
+                (self.waiting.get(key)).map_or_else(Vec::new, |p| p.iter().copied().collect())
+            },
+            |id| {
+                if self.is_terrain(id) {
+                    return Some(0.0);
+                }
+                let position = match self.index.get(&id) {
+                    Some(&i) => self.scene.parts[i].position,
+                    None => dom.cframe_property(id, "CFrame")?.position,
+                };
+                Some(camera.distance(position))
+            },
+            |key, priority| self.files.set_priority(key, priority),
+        );
+        self.ranking = ranking;
     }
 
     pub(crate) fn settle(&mut self, part: InstanceId, mesh: InstanceId, settled: Settled) {
