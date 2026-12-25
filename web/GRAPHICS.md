@@ -648,3 +648,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   No ticket got worse over 244 saved Studio sets.
   The branch searched every read model pivot on each change of the world, some 28 ms a frame with 2000 models and 2000 changes; 720f36c5 searches them only when an instance changes parent, and the same scene costs what it did before.
   `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at a median of 23.7 fps in three runs against 23.6 before, inside the spread between runs.
+- Studio batch 24, 2026-12-25: simulation `7f50c0deafa0e8c4` installed, built from the engine tree of 6e3b675b.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch24`.
+  A Humanoid changes state and fires its events at the end of the frame as in Studio, floats by the buoyancy of its parts, and spawns at the center of a small SpawnLocation; a bouncing part leaves the floor at its rebound speed in the same step, two sunk parts split by mass, a written `Transform` waits for the next physics step, a path is occluded by what shares the cell of a waypoint, and the meshes of a wrap cage load through the content loader.
+  Over 274 saved Studio sets seven tickets count more different rows.
+  `ik-weight2` BE-107 goes from 41 to 50, because the joint did not move before and its weight curve is still missing.
+  `sweep-rules3` BE-409 goes from 1 to 3 on a threshold of 0.5, `sweep-rules2-motion` BE-402 from 0 to 1 on which body part touches first, and `terrain-navigation_wedge` BE-026 from 3 to 4 on a box of 3.99 studs over a hole of 4.
+  `sweep-rules-characters` BE-402 goes from 7 to 8 on a row that Studio itself does not repeat, `physics-overlap-load` BE-407 from 137 to 138 by chance, and `physics-rest` BE-004 from 551 to 553, whose cause is still open.
+  `check.mjs --tier correct` passes 23 of 23, and Clearview runs at a median of 23.7 fps in three runs against 23.5 before, inside the spread between runs.
+  The porch runs at 60 fps, and so does Glasswake in four of five runs; the fifth gave 51 fps, with a mean simulation step of 1.7 ms against 1.4 to 1.5 in the others.
