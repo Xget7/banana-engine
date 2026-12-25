@@ -6,6 +6,7 @@ use rook_types::Hull;
 
 const FLAT: f32 = 1e-4;
 const SPLIT_PIECES: usize = 16;
+const SHEET_PATCHES: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeshHulls {
@@ -28,6 +29,9 @@ pub fn mesh_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
     if kept {
         return vec![whole];
     }
+    if convex && detail == MeshHulls::Approximate {
+        return sheet_patches(triangles).unwrap_or_else(|| vec![whole]);
+    }
     if !convex && let Some(pieces) = super::split::split(triangles, SPLIT_PIECES) {
         return pieces;
     }
@@ -37,11 +41,44 @@ pub fn mesh_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
     let split = VHACD::decompose(&VHACDParameters::default(), &points, &faces, true);
     let parts = split.compute_primitive_intersections(&points, &faces);
     let pieces: Vec<Hull> = parts.iter().filter_map(|part| hull(part)).collect();
-    if pieces.is_empty() || convex && pieces.len() < parts.len() {
+    if pieces.is_empty() {
         vec![whole]
     } else {
         pieces
     }
+}
+
+fn sheet_patches(triangles: &[[Vec3; 3]]) -> Option<Vec<Hull>> {
+    let center = |t: &[Vec3; 3]| (t[0] + t[1] + t[2]) / 3.0;
+    let spread = |patch: &[[Vec3; 3]]| {
+        let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        for p in patch.iter().map(center) {
+            low = low.min(p);
+            high = high.max(p);
+        }
+        high - low
+    };
+    let mut patches = vec![triangles.to_vec()];
+    while patches.len() < SHEET_PATCHES {
+        let widest = patches
+            .iter()
+            .enumerate()
+            .filter(|(_, patch)| patch.len() > 1)
+            .map(|(i, patch)| (i, spread(patch)))
+            .max_by(|a, b| a.1.max_element().total_cmp(&b.1.max_element()));
+        let Some((i, size)) = widest else {
+            break;
+        };
+        let axis = size.max_position();
+        let patch = &mut patches[i];
+        patch.sort_by(|a, b| center(a)[axis].total_cmp(&center(b)[axis]));
+        let upper = patch.split_off(patch.len() / 2);
+        patches.push(upper);
+    }
+    patches
+        .iter()
+        .map(|patch| hull(&patch.iter().flatten().copied().collect::<Vec<_>>()))
+        .collect()
 }
 
 pub fn box_hull(low: Vec3, high: Vec3) -> Option<Hull> {
@@ -230,6 +267,7 @@ mod tests {
             (&open_box, MeshHulls::Approximate, true),
         ] {
             let hulls = mesh_hulls(mesh, detail);
+            assert!(hulls.len() <= 16, "{detail:?} {}", hulls.len());
             assert_eq!(
                 inside(&hulls, Vec3::new(0.0, 0.5, 0.1)),
                 filled,

@@ -95,9 +95,10 @@ Known differences:
 - Open meshes are not cut. With `PreciseConvexDecomposition` an open mesh that
   lies on its own hull, such as a single-sheet box or bowl, is that one hull, as
   in Studio. A box dropped on Rook's lid sinks into it (see below).
-- With `Default` such a sheet goes to VHACD, and keeps the pieces only when none
-  of them comes out flat: the bowl keeps its hollow and the box its lid
-  (Approximation: the rule is fitted to those two shapes).
+- With `Default` such a sheet is halved by its triangles into 16 patches, one
+  hull each, and is one hull when a patch is flat: the bowl keeps its hollow and
+  the box its lid (Approximation: the rule is fitted to those two shapes). VHACD
+  took 240 to 640 ms on such a sheet.
 - A cylinder part lying on a face with more than four corners still sinks into
   it where it is outside the face's first four corners (see below). A mesh or
   union against terrain voxels is left to Parry too.
