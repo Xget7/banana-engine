@@ -109,8 +109,9 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
 - Rapier stops every overlap at once, and extends a contact in a straight
   line within the step, so a ball passing an edge it barely overlaps (or
   misses by less than Rapier's 0.02-stud lookahead) took a sideways
-  shove and spin from it. The hook lets a falling body's contacts sink
-  0.05 studs before they push back, which lets through the brushes Studio
+  shove and spin from it. The hook lets a falling body's grazing contacts
+  (it moves more across them than into them) sink 0.05 studs before they
+  push back, which lets through the brushes Studio
   ignores and still catches overlaps of 0.06 or more (Approximation: the
   in-between cases always pass). A body that has just landed keeps the
   hook one more step without that allowance, because Rapier goes on
@@ -121,7 +122,10 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
 
 Measured 0.751, set `physics-rest`, probe `rest_contacts`, two captures.
 A 2 stud Plastic box dropped on an anchored floor rebounds at about half its impact speed every time in Studio (41.7 to 20.8, 21.7 to 10.8, 12.1 to 6.0, 7.1 to 3.5 studs a second), so it touches the floor five times before it rests.
-Rook rebounds at 0.44, then 0.38, then 0.36 and touches three times.
+Without gravity it rebounds at elasticity times the impact speed, within 0.4%, for elasticity 0 to 1 and speeds of 1 to 80 studs a second, and not at all at 0.5 (probe `rest_bounce`).
+Rook's solver also rebounds at elasticity times the speed at the start of the impact step.
+A speed read after the frame is lower by the gravity of the frame's later steps.
+The 0.05 stud sink allowance held a small rebound inside the floor, so it applies only to grazing contacts.
 Two boxes resting face to face keep equal tilts in Studio.
 In Rook, two that start 0.05 studs inside the floor do not list each other in `GetTouchingParts`: parting moves each to its resting depth, so neither falls onto it and tilts.
 

@@ -476,6 +476,37 @@ fn a_box_dropped_flat_lands_flat() {
     }
 }
 
+fn drop_on_the_floor() -> (Vec<f32>, usize) {
+    let mut dom = Dom::new();
+    floor(&mut dom);
+    let b = block(&mut dom, Vec3::new(0.0, 6.0, 0.0), false);
+    let mut physics = Physics::new();
+    let (mut tops, mut touches) = (Vec::new(), 0);
+    let (mut last, mut rising) = (4.5, false);
+    for _ in 0..480 {
+        physics.sync(&mut dom);
+        physics.step(1.0 / 240.0);
+        physics.write_back(&mut dom);
+        touches += physics
+            .take_touches(&dom)
+            .iter()
+            .filter(|t| t.began)
+            .count();
+        let height = position(&dom, b).y - 1.5;
+        if rising && height <= last {
+            tops.push(last);
+        }
+        (rising, last) = (height > last, height);
+    }
+    (tops, touches)
+}
+
+#[test]
+fn a_small_rebound_leaves_the_floor() {
+    let (tops, _) = drop_on_the_floor();
+    assert!(tops[2] > 0.03, "{tops:?}");
+}
+
 /// Measured: a 2-stud ball dropped past a brick's edge drops straight when
 /// it misses the brick or overlaps its edge by a few thousandths, and
 /// catches the edge and rolls away when it overlaps by 0.06 or more (in
