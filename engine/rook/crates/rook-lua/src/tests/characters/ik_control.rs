@@ -464,3 +464,46 @@ fn a_look_at_whose_ends_are_one_part_turns_the_joint_holding_it() {
         &["0 0.000,0.707,-0.707"],
     );
 }
+
+#[test]
+fn a_chain_of_one_joint_is_given_the_whole_target_pose() {
+    expect(
+        &format!(
+            r#"
+        {RIG}
+        for i, kind in {{ "Position", "Transform", "Rotation" }} do
+            local model = Instance.new("Model")
+            model.Parent = workspace
+            local base = part(model, "Base", i * 20, 0, 0)
+            local limb = part(model, "Limb", i * 20, 2, 0)
+            limb.Anchored = false
+            local joint = motor("Joint", base, limb)
+            joint.C0, joint.C1 = CFrame.new(0, 1, 0), CFrame.new(0, -1, 0)
+            local humanoid = Instance.new("Humanoid")
+            humanoid.Parent = model
+            local animator = Instance.new("Animator")
+            animator.Parent = humanoid
+            local target = Instance.new("Part")
+            target.Anchored = true
+            target.CFrame = CFrame.new(i * 20 + 2, 2, 0) * CFrame.Angles(0, 0, 0.5)
+            target.Parent = model
+            local ik = Instance.new("IKControl")
+            ik.Type = Enum.IKControlType[kind]
+            ik.SmoothTime = 0
+            ik.ChainRoot, ik.EndEffector, ik.Target = base, limb, target
+            ik.Parent = humanoid
+            for _ = 1, 10 do task.wait() end
+            local p = joint.Transform.Position
+            local _, _, turn = joint.Transform:ToOrientation()
+            print(kind, ik:GetChainCount(), string.format("%.2f,%.2f %.1f", p.X, p.Y, turn))
+        end
+        "#
+        ),
+        40,
+        &[
+            "Position 0 2.00,0.00 0.0",
+            "Transform 0 2.48,0.12 0.5",
+            "Rotation 0 0.48,0.12 0.5",
+        ],
+    );
+}

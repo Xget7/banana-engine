@@ -683,16 +683,28 @@ impl Limb {
     }
 
     fn turn_wrist(&mut self, rotation: Mat3) {
-        let turned = CFrame {
+        self.place_wrist(CFrame {
             position: self.wrist.position,
             rotation,
-        };
-        let moved = turned * self.wrist.inverse();
+        });
+    }
+
+    fn turn_in_place(&mut self, rotation: Mat3) {
+        let about = self.effector.position;
+        let turn = rotation * self.wrist.rotation.transpose();
+        self.place_wrist(CFrame {
+            position: about + turn * (self.wrist.position - about),
+            rotation,
+        });
+    }
+
+    fn place_wrist(&mut self, at: CFrame) {
+        let moved = at * self.wrist.inverse();
         if let Some(end) = self.held.last_mut() {
             *end = moved * *end;
         }
         self.effector = moved * self.effector;
-        self.wrist = turned;
+        self.wrist = at;
     }
 }
 
@@ -729,18 +741,25 @@ fn solve_control(
     let kind = dom.enum_property(control, "Type").unwrap_or(TRANSFORM);
     let solves = match kind {
         LOOK_AT => count >= 1,
-        _ => (2..=3).contains(&count),
+        _ => (1..=3).contains(&count),
     };
     if !solves || !limb.joints.iter().all(|&j| posable(dom, j)) {
         return Vec::new();
     }
     let mut solved = limb.clone();
     let goal = limb.base.inverse() * goal;
-    if matches!(kind, TRANSFORM | POSITION) && !reach(dom, control, &mut solved, goal.position) {
+    let whole = count == 1 && kind != LOOK_AT;
+    if whole && kind == ROTATION {
+        solved.turn_in_place(goal.rotation);
+    } else if whole {
+        solved.place_wrist(goal);
+    } else if matches!(kind, TRANSFORM | POSITION)
+        && !reach(dom, control, &mut solved, goal.position)
+    {
         return Vec::new();
     }
     match kind {
-        TRANSFORM | ROTATION => solved.turn_wrist(goal.rotation),
+        TRANSFORM | ROTATION if !whole => solved.turn_wrist(goal.rotation),
         LOOK_AT => {
             let Some(target) = dom
                 .ref_property(control, "Target")
