@@ -134,8 +134,10 @@ function api.unbind_all(kind)
   for _, b in old do
     destroy_button(b)
   end
-  for _, b in old do
-    cancel_active(b)
+  for object, bound in active do
+    if table.find(old, bound) then
+      active[object] = nil
+    end
   end
 end
 

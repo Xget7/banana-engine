@@ -588,7 +588,7 @@ fn context_action_cancels_in_progress_bindings() {
 }
 
 #[test]
-fn a_held_action_hears_cancel_twice_when_rebound() {
+fn a_held_action_hears_cancel_twice_when_rebound_and_none_when_all_are_unbound() {
     let mut server = Server::new(&Options::default()).unwrap();
     let starter = service(&server, "StarterGui");
     let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
@@ -613,6 +613,10 @@ fn a_held_action_hears_cancel_twice_when_rebound() {
         bind("second")
         task.wait(0.05)
         key(false)
+        key(true)
+        cas:UnbindAllActions()
+        task.wait(0.05)
+        key(false)
         "#,
     );
     server.start();
@@ -626,6 +630,7 @@ fn a_held_action_hears_cancel_twice_when_rebound() {
             "first Cancel",
             "first Cancel",
             "second End",
+            "second Begin",
         ]
     );
 }
