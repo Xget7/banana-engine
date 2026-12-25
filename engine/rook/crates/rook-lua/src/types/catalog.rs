@@ -13,6 +13,7 @@ const NAME: &str = "CatalogSearchParams";
 pub(crate) struct LCatalogSearchParams {
     keyword: String,
     creator: String,
+    creator_id: i64,
     min_price: i64,
     max_price: i64,
     limit: i64,
@@ -31,6 +32,7 @@ impl Default for LCatalogSearchParams {
         Self {
             keyword: String::new(),
             creator: String::new(),
+            creator_id: 0,
             min_price: 0,
             max_price: i32::MAX.into(),
             limit: 30,
@@ -97,6 +99,7 @@ impl LCatalogSearchParams {
         Ok(match key {
             "SearchKeyword" => LuaValue::String(lua.create_string(&self.keyword)?),
             "CreatorName" => LuaValue::String(lua.create_string(&self.creator)?),
+            "CreatorId" => LuaValue::Number(self.creator_id as f64),
             "MinPrice" => LuaValue::Number(self.min_price as f64),
             "MaxPrice" => LuaValue::Number(self.max_price as f64),
             "Limit" => LuaValue::Number(self.limit as f64),
@@ -116,6 +119,10 @@ impl LCatalogSearchParams {
         match key {
             "SearchKeyword" => self.keyword = text(v)?,
             "CreatorName" => self.creator = text(v)?,
+            "CreatorId" => {
+                self.creator_id =
+                    whole(v).map_err(|e| ScriptError(crate::types::located(lua, e.0)))?;
+            }
             "MinPrice" => self.min_price = whole(v)?,
             "MaxPrice" => self.max_price = whole(v)?,
             "Limit" => self.limit = whole(v)?,

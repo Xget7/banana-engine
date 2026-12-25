@@ -444,3 +444,26 @@ fn vectors_take_the_extremes_and_name_their_directions() {
         ],
     );
 }
+
+#[test]
+fn a_catalog_search_keeps_a_whole_creator_id() {
+    expect(
+        r#"
+        local params = CatalogSearchParams.new()
+        print(params.CreatorId)
+        for _, value in { 5, -3, 2.7, "7", 0 / 0 } do
+            params.CreatorId = value
+            print(params.CreatorId)
+        end
+        print(params == CatalogSearchParams.new())
+        params.CreatorId = 4
+        print(params == CatalogSearchParams.new())
+        print(select(2, pcall(function() params.CreatorId = true end)))
+        "#,
+        0,
+        &[
+            "0", "5", "-3", "2", "7", "0", "true", "false",
+            "Workspace.Script:11: invalid argument #3 (number expected, got boolean)",
+        ],
+    );
+}
