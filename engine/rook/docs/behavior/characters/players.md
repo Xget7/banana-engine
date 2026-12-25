@@ -43,6 +43,8 @@ number, a non-`HumanoidDescription` first argument, or an invalid enum
 argument.
 The deprecated names behave like their `Async` counterparts.
 
+`NumPlayers` and `numPlayers` count the Players, on the server and the client (measured in Studio 0.751 Play on a client with one player, probe `sweep-04`).
+
 ## Friends and profile configuration
 
 - `Players:GetFriendsAsync(userId)` returns a `FriendPages` whose entries

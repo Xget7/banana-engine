@@ -218,6 +218,10 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     {
         return Some(v);
     }
+    if matches!(name, "NumPlayers" | "numPlayers") && dom.class_name(id) == "Players" {
+        let players = dom.children(id).iter().filter(|&&c| dom.is_a(c, "Player"));
+        return Some(Value::Int32(players.count() as i32));
+    }
     if let Some(target) = view(w, id, name, SAME_AS) {
         return dom.property_by_name(id, target);
     }

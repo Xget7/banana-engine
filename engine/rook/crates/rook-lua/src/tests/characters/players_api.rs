@@ -706,3 +706,29 @@ fn members_rook_lacks_check_their_arguments_before_they_refuse() {
         ],
     );
 }
+
+#[test]
+fn num_players_counts_the_players() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    {
+        let mut w = rt.world_mut();
+        w.is_client = true;
+        let players = w.dom.find_service("Players").unwrap();
+        for _ in 0..2 {
+            let player = w.dom.create_by_name("Player").unwrap();
+            w.dom.set_parent(player, Some(players)).unwrap();
+        }
+        let other = w.dom.create_by_name("Folder").unwrap();
+        w.dom.set_parent(other, Some(players)).unwrap();
+    }
+    rt.run_source(
+        "Workspace.LocalScript",
+        r#"
+        local players = game:GetService("Players")
+        print(players.NumPlayers, players.numPlayers)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 0), ["2 2"]);
+}
