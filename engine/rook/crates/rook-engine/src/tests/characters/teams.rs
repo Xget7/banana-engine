@@ -1,10 +1,7 @@
-//! Teams:RebalanceTeams in a two-client session: team membership and
-//! replicated player counts through kick and removal (creator-docs Teams).
-
 use crate::tests::*;
 
 #[test]
-fn rebalance_teams_moves_players_and_replicates_through_kick() {
+fn team_membership_replicates_through_a_kick_that_rebalance_leaves_uneven() {
     let mut server = Server::new(&Options::default()).unwrap();
     use_r6(&server);
     add_script(
@@ -73,10 +70,10 @@ fn rebalance_teams_moves_players_and_replicates_through_kick() {
         "start Red=A,C Blue=B,D",
         "unbalanced Red=C Blue=A,B,D",
         "rebalance",
-        "balanced Red=C,D Blue=A,B",
+        "balanced Red=C Blue=A,B,D",
         "leave A",
-        "afterLeave Red=C,D Blue=B",
-        "again Red=C,D Blue=B",
+        "afterLeave Red=C Blue=B,D",
+        "again Red=C Blue=B,D",
     ] {
         assert!(
             log.contains(&line.to_owned()),
@@ -85,7 +82,7 @@ fn rebalance_teams_moves_players_and_replicates_through_kick() {
     }
     let b = lines(session.client(1).unwrap());
     assert!(b.contains(&"B start true Blue 2".to_owned()), "{b:?}");
-    assert!(b.contains(&"B end Blue 1 2".to_owned()), "{b:?}");
+    assert!(b.contains(&"B end Blue 2 2".to_owned()), "{b:?}");
     assert!(!session.is_connected(0));
     assert!(session.is_connected(1));
 }

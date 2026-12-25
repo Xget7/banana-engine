@@ -122,21 +122,3 @@ fn a_team_loses_a_player_who_leaves_the_game() {
     );
     assert_eq!(server, ["joined Red+Ann Red+Ben", "left Red-Ben"]);
 }
-
-#[test]
-fn rebalancing_reports_the_player_it_moves() {
-    let (server, _) = joined(
-        r#"
-        task.wait(1)
-        flush("joined")
-        Teams:RebalanceTeams()
-        flush("rebalanced")
-        "#,
-        &["Ann", "Ben"],
-        false,
-    );
-    assert_eq!(
-        server,
-        ["joined Red+Ann Red+Ben", "rebalanced Red-Ben Blue+Ben"]
-    );
-}

@@ -49,8 +49,6 @@ fn is_custom(w: &crate::runtime::world::World, effect: InstanceId) -> bool {
     w.dom.enum_property(effect, "Type") == Some(custom_type())
 }
 
-/// `HapticEffect:Play` and `Stop`: without haptic hardware nothing plays and
-/// Ended never fires (measured).
 pub(super) fn play_or_stop(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }

@@ -1,12 +1,7 @@
-//! Teams:RebalanceTeams evens team sizes deterministically and rejects
-//! callers that are not the Teams service (creator-docs Teams).
-
-use rook_dom::InstanceId;
-
 use crate::tests::*;
 
 #[test]
-fn rebalance_teams_evens_players_and_leaves_neutral_players_alone() {
+fn rebalance_teams_moves_nobody() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let teams = rt.world_mut().dom.get_service("Teams").unwrap();
     let players = rt.world_mut().dom.get_service("Players").unwrap();
@@ -17,51 +12,24 @@ fn rebalance_teams_evens_players_and_leaves_neutral_players_alone() {
         id
     };
     let red = team("Red");
-    let blue = team("Blue");
-    let _green = team("Green");
-    let add = |name: &str, team: Option<InstanceId>| {
+    team("Blue");
+    for _ in 0..3 {
         let id = rt.world_mut().dom.create_by_name("Player").unwrap();
-        rt.world_mut().dom.set_name(id, name.into()).unwrap();
         rt.world_mut().dom.set_parent(id, Some(players)).unwrap();
-        if let Some(team) = team {
-            crate::api::methods::characters::spawning::join_team(
-                &mut rt.world_mut().dom,
-                id,
-                Some(team),
-            )
-            .unwrap();
-        }
-        id
-    };
-    add("A", Some(red));
-    add("B", Some(red));
-    add("C", Some(red));
-    add("D", Some(blue));
-    add("E", Some(red));
-    add("F", None);
+        crate::api::methods::characters::spawning::join_team(
+            &mut rt.world_mut().dom,
+            id,
+            Some(red),
+        )
+        .unwrap();
+    }
     rt.run_source(
         "Workspace.Script",
         r#"
         local Teams = game:GetService("Teams")
-        local function show(label)
-            local out = {}
-            for _, team in Teams:GetTeams() do
-                local names = {}
-                for _, p in team:GetPlayers() do table.insert(names, p.Name) end
-                table.sort(names)
-                table.insert(out, team.Name .. "=" .. table.concat(names, ","))
-            end
-            print(label, table.concat(out, " "))
-        end
-        show("before")
-        print("result", Teams:RebalanceTeams())
-        show("after")
-        Teams:RebalanceTeams()
-        show("again")
-        local neutral = game:GetService("Players"):FindFirstChild("F")
-        print("neutral", neutral.Team == nil, neutral.Neutral)
-        print("team-denied", pcall(function() return Teams.Red:RebalanceTeams() end))
-        print("dot", pcall(function() return Teams.RebalanceTeams() end))
+        print(select('#', Teams:RebalanceTeams(1, "two")), #Teams.Red:GetPlayers(), #Teams.Blue:GetPlayers())
+        print(pcall(function() return Teams.Red:RebalanceTeams() end))
+        print(pcall(function() return Teams.RebalanceTeams() end))
         "#,
         None,
     )
@@ -69,39 +37,11 @@ fn rebalance_teams_evens_players_and_leaves_neutral_players_alone() {
     assert_eq!(
         finish(&rt, 0),
         [
-            "before Red=A,B,C,E Blue=D Green=",
-            "result",
-            "after Red=A,B Blue=C,D Green=E",
-            "again Red=A,B Blue=C,D Green=E",
-            "neutral true true",
-            "team-denied false RebalanceTeams is not a valid member of Team \"Teams.Red\"",
-            "dot false Expected ':' not '.' calling member function RebalanceTeams",
+            "0 3 0",
+            "false RebalanceTeams is not a valid member of Team \"Teams.Red\"",
+            "false Expected ':' not '.' calling member function RebalanceTeams",
         ]
     );
-}
-
-#[test]
-fn rebalance_teams_leaves_a_client_players_local_teams_alone_without_error() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    rt.world_mut().is_client = true;
-    rt.run_source(
-        "Workspace.LocalScript",
-        r#"
-        local Teams = game:GetService("Teams")
-        print("no teams", Teams:RebalanceTeams())
-        local red = Instance.new("Team")
-        red.Name = "Red"
-        red.Parent = Teams
-        local blue = Instance.new("Team")
-        blue.Name = "Blue"
-        blue.Parent = Teams
-        print("empty", Teams:RebalanceTeams())
-        print("counts", #Teams.Red:GetPlayers(), #Teams.Blue:GetPlayers())
-        "#,
-        None,
-    )
-    .unwrap();
-    assert_eq!(finish(&rt, 0), ["no teams", "empty", "counts 0 0"]);
 }
 
 #[test]

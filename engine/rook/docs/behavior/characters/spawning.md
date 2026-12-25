@@ -67,21 +67,14 @@ they are (measured in Studio Play on 2026-12-25).
     Rook moves them once a frame, before scripts resume (Inference: the
     cases read it a frame later).
 - `Team.PlayerAdded` fires when a player's `Team` becomes that team with `Neutral` false, and `Team.PlayerRemoved` when the player turns neutral, joins another team or leaves the game (creator-docs, not measured).
-  Every way of changing teams above fires them, `Teams:RebalanceTeams()` included, the old team's `PlayerRemoved` before the new team's `PlayerAdded` (Inference).
+  Every way of changing teams above fires them, the old team's `PlayerRemoved` before the new team's `PlayerAdded` (Inference).
 - `Team:GetPlayers()` lists the players on it, and errors for a team not
   in Teams. The order of the Changed signals these fire isn't followed
   (Studio fires `TeamColor` twice on joining a team).
-- `Teams:RebalanceTeams()` is deprecated in Creator Hub ("does not work
-  correctly"), but its stated operation is implemented 2026-12-19 as an
-  Inference, not Studio measured: among the `Team` children of `Teams`,
-  players already on one of those teams are redistributed deterministically
-  until team sizes differ by at most one, moving the most recently parented
-  player from the first largest team to the first smallest team.
-  Neutral
-  players stay neutral; one team or none leaves membership unchanged; a
-  client's call only changes its local copies.
-  Extra arguments are ignored
-  like other parameterless methods.
+- `Teams:RebalanceTeams()` moves nobody, fires nothing, returns nothing and
+  ignores extra arguments, with uneven, neutral and non auto assignable
+  players on two or three teams (measured in Studio 0.751 with three clients,
+  set `multi-client/rebalance`, and with one player, set `rebalance-one`).
 - Touching a non-neutral SpawnLocation with `AllowTeamChangeOnTouch`
   puts the character's player on the spawn's team (creator-docs; on the
   server, where touches of a client's character are seen).
