@@ -552,6 +552,8 @@ fn sphere_casts_report_travel_and_skip_parts_they_start_in() {
     .unwrap();
     assert!((hit.distance - 8.5).abs() < 1e-2, "{hit:?}");
     assert!(cast(&mut physics, &mut dom, CastShape::Sphere(1.0), -9.0).is_none());
+    let hit = cast(&mut physics, &mut dom, CastShape::Sphere(0.0), 0.0).unwrap();
+    assert!((hit.distance - 9.5).abs() < 1e-4, "{hit:?}");
 }
 
 #[test]

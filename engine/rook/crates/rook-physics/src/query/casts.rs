@@ -245,7 +245,7 @@ impl Physics {
                 // A sphere's margin scales with its radius.
                 let radius = radius + margin;
                 margin = 0.0;
-                SharedShape::ball(radius.max(shape::MIN_PART_SIZE))
+                SharedShape::ball(radius.max(TINY_RADIUS))
             }
             CastShape::Block(size) => {
                 let h = size.max(Vec3::splat(shape::MIN_PART_SIZE)) * 0.5;
@@ -464,6 +464,7 @@ impl PreparedSweep {
 }
 
 const TOUCH: f32 = 1e-4;
+const TINY_RADIUS: f32 = 1e-5;
 
 fn convex_pieces(shape: &dyn Shape, visit: &mut dyn FnMut(&Pose, &dyn Shape)) {
     match shape.as_compound() {
