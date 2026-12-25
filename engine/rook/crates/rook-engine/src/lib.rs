@@ -198,6 +198,8 @@ struct Content {
     /// Loader tickets to the request ids of assets scripts load
     /// (`require(assetId)`, `InsertService:LoadAsset`).
     assets: FxHashMap<rook_content::Ticket, u64>,
+    /// Loader tickets to the animation assets Animators play.
+    animations: FxHashMap<rook_content::Ticket, i64>,
     /// Loader tickets to the GUI's font files by asset id.
     fonts: FxHashMap<rook_content::Ticket, String>,
     /// Models scripts loaded, going in a slice a frame in the order they

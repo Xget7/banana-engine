@@ -60,6 +60,17 @@ impl Runtime {
         std::mem::take(&mut self.world_mut().assets.version_outbox)
     }
 
+    /// Animation assets Animators play, asked for since the last call.
+    pub fn take_animation_requests(&self) -> Vec<i64> {
+        std::mem::take(&mut self.world_mut().assets.animation_outbox)
+    }
+
+    /// Deliver an animation asset as `read_animation` packed it, or `None`
+    /// when it didn't load: its tracks move their rigs from the next step.
+    pub fn deliver_animation(&self, asset: i64, clip: Option<&[u8]>) {
+        crate::animation::loaded(&mut self.world_mut().animation, asset, clip);
+    }
+
     /// Deliver a fetched asset: the waiting call gets `model`, a Model
     /// holding its instances, and the threads waiting for it resume.
     pub fn deliver_asset(&self, request: u64, model: AssetModel) {

@@ -1,8 +1,10 @@
 //! How a Pose eases toward the next one of its joint: `PoseEasingStyle`
 //! and `PoseEasingDirection` (docs/behavior/characters/animation.md#easing).
 
+use serde::{Deserialize, Serialize};
+
 /// `Enum.PoseEasingStyle`, by item name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub(crate) enum Style {
     #[default]
     Linear,
@@ -16,7 +18,7 @@ pub(crate) enum Style {
 }
 
 /// `Enum.PoseEasingDirection`, by item name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub(crate) enum Direction {
     #[default]
     In,

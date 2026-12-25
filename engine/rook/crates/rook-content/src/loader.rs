@@ -13,7 +13,7 @@ mod queue;
 mod workers;
 
 use workers::*;
-pub use workers::{set_decode_threads, set_script_compiler};
+pub use workers::{AnimationReader, set_animation_reader, set_decode_threads, set_script_compiler};
 
 use rustc_hash::FxHashMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -125,6 +125,11 @@ pub enum Want {
     /// put in): the worker reads it into [`Fetched::model`]; bytes that
     /// aren't a place or model file fail with [`FailureKind::Invalid`].
     Model,
+    /// An animation asset: the worker reads its first KeyframeSequence into
+    /// what [`set_animation_reader`]'s function makes of the file, leaving
+    /// that in [`Fetched::bytes`]; a file without one fails with
+    /// [`FailureKind::Invalid`].
+    Animation,
 }
 
 impl Want {

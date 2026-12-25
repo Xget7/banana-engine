@@ -11,9 +11,12 @@ pub mod resolver;
 
 use decode::{audio, image, mesh};
 
+pub use loader::{
+    AnimationReader, Loader, Ticket, Want, idle_since, set_animation_reader, set_decode_threads,
+    set_script_compiler,
+};
 #[cfg(target_os = "emscripten")]
 pub use loader::{AsyncDecoder, begin_load_frame, load_progress, set_async_decoder};
-pub use loader::{Loader, Ticket, Want, idle_since, set_decode_threads, set_script_compiler};
 pub use reference::{ContentRef, MaterialMap, Target, Thumbnail, ThumbnailKind, image_url_rewrite};
 pub use resolver::{Config, ProviderKind, Resolver};
 
@@ -78,7 +81,8 @@ pub struct Source {
 #[derive(Debug, Clone)]
 pub struct Fetched {
     /// The file; empty when a [`Loader`] decoded it as a sound
-    /// ([`Want::Audio`]).
+    /// ([`Want::Audio`]), and the clip read from it when it was asked for
+    /// an animation ([`Want::Animation`]).
     pub bytes: Arc<[u8]>,
     /// BLAKE3 of the bytes (as resolved, even once freed).
     pub hash: blake3::Hash,

@@ -1,5 +1,5 @@
-//! Where tracks' clips come from: asset ids, fetched through the same
-//! queue as `InsertService:LoadAsset`, and clips registered with
+//! Where tracks' clips come from: asset ids, read into clips on the
+//! content loader's workers, and clips registered with
 //! `KeyframeSequenceProvider` or `AnimationClipProvider`.
 
 use std::sync::Arc;
@@ -220,29 +220,26 @@ pub(crate) fn request(w: &mut World, key: ClipKey) {
     }
 }
 
-/// An animation asset arrived: `model` holds its instances. Its first
-/// KeyframeSequence is the clip; the model goes.
-pub(crate) fn loaded(
-    dom: &mut Dom,
-    animations: &mut Animations,
-    id: i64,
-    model: Option<InstanceId>,
-) {
-    let state = model
-        .and_then(|m| {
-            (dom.descendants(m).into_iter()).find(|&d| dom.class_name(d) == "KeyframeSequence")
-        })
-        .map_or(ClipState::Failed, |sequence| {
-            ClipState::Ready(Arc::new(Clip::read(dom, sequence)))
-        });
+/// What a decode worker makes of an animation's file
+/// (`rook_content::Want::Animation`): the clip of its first
+/// KeyframeSequence, packed for [`loaded`].
+pub fn read_animation(file: &[u8]) -> Option<Vec<u8>> {
+    let file = rook_formats::load(file).ok()?;
+    let mut dom = Dom::new();
+    let model = dom.create_by_name("Model").ok()?;
+    rook_formats::into_dom(file.dom, &mut dom, model);
+    let sequence =
+        (dom.descendants(model).into_iter()).find(|&d| dom.class_name(d) == "KeyframeSequence")?;
+    rmp_serde::to_vec(&Clip::read(&dom, sequence)).ok()
+}
+
+/// An animation asset arrived: `clip` is what [`read_animation`] packed.
+pub(crate) fn loaded(animations: &mut Animations, id: i64, clip: Option<&[u8]>) {
+    let state = clip
+        .and_then(|packed| rmp_serde::from_slice(packed).ok())
+        .map_or(ClipState::Failed, |clip| ClipState::Ready(Arc::new(clip)));
     if let ClipState::Failed = state {
         tracing::debug!(asset = id, "animation asset held no KeyframeSequence");
     }
     animations.clips.insert(ClipKey::Asset(id), state);
-    if let Some(m) = model {
-        let journaled = dom.journal().is_enabled();
-        dom.journal_mut().set_enabled(false);
-        rook_dom::ignore_stale(dom.destroy(m));
-        dom.journal_mut().set_enabled(journaled);
-    }
 }

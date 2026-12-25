@@ -26,6 +26,7 @@ pub struct AssetRequests {
     /// Asset ids to fetch, by request id, since the engine last took them.
     pub(crate) outbox: Vec<(u64, i64)>,
     pub(crate) version_outbox: Vec<(u64, i64)>,
+    pub(crate) animation_outbox: Vec<i64>,
     waiting: FxHashMap<u64, Waiter>,
     /// What `require` found for each asset id: its MainModule, or the
     /// error every later `require` of it raises.
@@ -40,8 +41,6 @@ pub struct AssetRequests {
 enum Waiter {
     LoadAsset(Thread),
     Require(i64),
-    /// An Animator's clip (`crate::animation`): no thread waits.
-    Animation(i64),
     /// An asset a character's look wears (`characters::dressing`).
     Look {
         dressing: u64,
@@ -77,7 +76,7 @@ impl AssetRequests {
 
     /// Fetch an animation's asset for `crate::animation::loaded`.
     pub(crate) fn queue_animation(&mut self, asset: i64) {
-        self.queue(asset, Waiter::Animation(asset));
+        self.animation_outbox.push(asset);
     }
 
     /// Fetch an animation asset `KeyframeSequenceProvider:GetKeyframeSequenceAsync`
@@ -229,9 +228,6 @@ pub(crate) fn deliver(lua: &Lua, request: u64, result: AssetModel) {
         return;
     };
     match waiter {
-        Waiter::Animation(id) => with_world(lua, |w| {
-            crate::animation::loaded(&mut w.dom, &mut w.animation, id, result.ok())
-        }),
         Waiter::KeyframeSequence { thread, asset } => match result {
             Ok(model) => {
                 let found = with_world(lua, |w| {

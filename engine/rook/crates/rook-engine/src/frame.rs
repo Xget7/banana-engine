@@ -4,7 +4,12 @@ use super::*;
 /// frame: about 4 ms at the ~185 ns each measured on a 5,000-instance
 /// model, Unity's per-frame integration budget at below-normal background
 /// loading priority. Counted rather than timed, so runs repeat exactly.
-pub(crate) const PLACED_PER_FRAME: usize = 20_000;
+/// A browser takes four times as long for each.
+pub(crate) const PLACED_PER_FRAME: usize = if cfg!(target_os = "emscripten") {
+    5_000
+} else {
+    20_000
+};
 
 impl DataModel {
     /// Run one frame.
@@ -217,6 +222,7 @@ impl DataModel {
         let mut results = self.runtime.take_content_answers();
         let assets = self.runtime.take_asset_requests();
         let versions = self.runtime.take_asset_version_requests();
+        let animations = self.runtime.take_animation_requests();
         let fonts = self.runtime.world_mut().gui.take_font_requests();
         let content = &mut self.content;
         let mut sounds_done = Vec::new();
@@ -224,10 +230,12 @@ impl DataModel {
             && results.is_empty()
             && assets.is_empty()
             && versions.is_empty()
+            && animations.is_empty()
             && sound_files.is_empty()
             && fonts.is_empty()
             && content.tickets.is_empty()
             && content.assets.is_empty()
+            && content.animations.is_empty()
             && content.fonts.is_empty()
             && content.placing.is_empty()
             && self.sounds.tickets.is_empty()
@@ -273,6 +281,16 @@ impl DataModel {
                 None => assets_done.push((request, Err(rook_content::FailureKind::NotFound))),
             }
         }
+        for asset in animations {
+            match u64::try_from(asset).ok().filter(|&id| id > 0) {
+                Some(id) => {
+                    let r = rook_content::ContentRef::Asset { id, version: None };
+                    let ticket = loader.request_as(r, rook_content::Want::Animation);
+                    content.animations.insert(ticket, asset);
+                }
+                None => self.runtime.deliver_animation(asset, None),
+            }
+        }
         for r in sound_files {
             let ticket = loader.request_as(r.clone(), rook_content::Want::Audio);
             self.sounds.tickets.insert(ticket, r);
@@ -300,6 +318,9 @@ impl DataModel {
                 meshes_done.push((request, mesh, outcome.is_ok()));
             } else if let Some(request) = content.assets.remove(&ticket) {
                 assets_done.push((request, read_asset(outcome)));
+            } else if let Some(asset) = content.animations.remove(&ticket) {
+                let clip = outcome.ok().map(|f| f.bytes);
+                self.runtime.deliver_animation(asset, clip.as_deref());
             } else if let Some(r) = self.sounds.tickets.remove(&ticket) {
                 sounds_done.push((r, outcome));
             } else if let Some(url) = content.fonts.remove(&ticket) {

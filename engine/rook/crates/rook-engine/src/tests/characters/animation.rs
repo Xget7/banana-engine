@@ -114,12 +114,12 @@ fn a_starter_character_scripts_animate_replaces_the_default() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// An Animate that plays a looping clip moves the joint's Transform on
-/// the client, frame after frame, and physics carries the posed part.
+/// An Animate that plays a looping clip, registered by a script or from an
+/// asset's file, moves the joint's Transform on the client, frame after
+/// frame, and physics carries the posed part.
 #[test]
 fn a_playing_track_moves_the_characters_joint_on_its_client() {
-    let source = r#"
-        local humanoid = script.Parent:WaitForChild("Humanoid")
+    let registered = r#"
         local s = Instance.new("KeyframeSequence")
         for i, x in { 0, 1, 0 } do
             local k = Instance.new("Keyframe")
@@ -133,13 +133,58 @@ fn a_playing_track_moves_the_characters_joint_on_its_client() {
             k:AddPose(top)
             s:AddKeyframe(k)
         end
-        local a = Instance.new("Animation")
-        a.AnimationId = game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(s)
-        humanoid:LoadAnimation(a):Play(0)
-        print("playing")
+        local id = game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(s)
     "#;
-    let dir = install("animate-play", source);
-    let mut session = session_with("", &["A"], 0.2, &install_options(&dir));
+    moves_the_joint("animate-play", registered);
+    moves_the_joint("animate-asset", r#"local id = "rbxassetid://5""#);
+}
+
+fn turning_clip() -> String {
+    let keyframes: String = [(0.0, 0.0f32), (0.5, 1.0), (1.0, 0.0)]
+        .map(|(time, yaw)| {
+            let (sin, cos) = yaw.sin_cos();
+            format!(
+                r#"<Item class="Keyframe"><Properties><float name="Time">{time}</float></Properties>
+                <Item class="Pose"><Properties><string name="Name">HumanoidRootPart</string></Properties>
+                <Item class="Pose"><Properties><string name="Name">LowerTorso</string>
+                <CoordinateFrame name="CFrame"><X>0</X><Y>0</Y><Z>0</Z><R00>{cos}</R00><R01>0</R01><R02>{sin}</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>{}</R20><R21>0</R21><R22>{cos}</R22></CoordinateFrame>
+                </Properties></Item></Item></Item>"#,
+                -sin
+            )
+        })
+        .concat();
+    format!(
+        r#"<roblox version="4"><Item class="KeyframeSequence"><Properties/>{keyframes}</Item></roblox>"#
+    )
+}
+
+fn moves_the_joint(name: &str, id: &str) {
+    let source = format!(
+        r#"{id}
+        local a = Instance.new("Animation")
+        a.AnimationId = id
+        local track = script.Parent:WaitForChild("Humanoid"):LoadAnimation(a)
+        track:Play(0)
+        repeat task.wait() until track.Length > 0
+        print("playing")"#
+    );
+    let dir = install(name, &source);
+    let mut config = rook_content::Config::empty();
+    config.cache_dir = Some(dir.join("cache"));
+    config.install = rook_content::resolver::install::Install::at(
+        &dir,
+        rook_content::resolver::install::InstallKind::Custom,
+    );
+    let resolver = rook_content::Resolver::new(config);
+    let cache = resolver.cache().unwrap();
+    cache
+        .put("asset-5", turning_clip().as_bytes(), "test://5")
+        .unwrap();
+    let options = Options {
+        content: Some(Arc::new(resolver)),
+        ..Options::default()
+    };
+    let mut session = session_with("", &["A"], 0.2, &options);
     let client = session.client_mut(0).unwrap();
     step_until(client, |out| out.iter().any(|l| l == "playing"));
     let joint = |dm: &DataModel| {
@@ -163,7 +208,7 @@ fn a_playing_track_moves_the_characters_joint_on_its_client() {
     };
     let mut seen = Vec::new();
     for _ in 0..4 {
-        for _ in 0..8 {
+        for _ in 0..7 {
             session.step();
         }
         seen.push(joint(session.client(0).unwrap()));

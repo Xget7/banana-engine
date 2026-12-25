@@ -461,27 +461,3 @@ fn parameters_read_back_across_playback_and_go_with_a_forgotten_track() {
     a.forget(t);
     assert!(a.tracks.is_empty(), "a freed track takes its parameters");
 }
-
-#[test]
-fn a_loaded_animation_model_goes_without_journal_entries_and_is_freed() {
-    let mut dom = Dom::new();
-    let mut animations = Animations::default();
-    let model = add(&mut dom, None, "Model", "Model");
-    let sequence = add(&mut dom, Some(model), "KeyframeSequence", "Clip");
-    let keyframe = add(&mut dom, Some(sequence), "Keyframe", "Keyframe");
-    let root = add(&mut dom, Some(keyframe), "Pose", "HumanoidRootPart");
-    let torso = add(&mut dom, Some(root), "Pose", "LowerTorso");
-    let start = dom.journal().end();
-    loaded(&mut dom, &mut animations, 5, Some(model));
-    assert_eq!(dom.journal().since(start), []);
-    assert!(dom.journal().is_enabled());
-    assert!(matches!(
-        animations.clips.get(&ClipKey::Asset(5)),
-        Some(ClipState::Ready(_))
-    ));
-    let made = [model, sequence, keyframe, root, torso];
-    assert!(made.iter().all(|&id| dom.is_destroyed(id)));
-    dom.announce_collectable(|_| false);
-    let freed = dom.free_collected(|_| false);
-    assert!(made.iter().all(|id| freed.contains(id)));
-}

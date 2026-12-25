@@ -6,8 +6,8 @@
 //! The parts: a sequence read into a [`clip::Clip`], a track's playback
 //! ([`track::Track`]), how a joint's tracks blend ([`blend`]), and how
 //! poses ease ([`easing`]). Here are the World's state and the step that
-//! ties them to the DOM. Clips from asset ids load through the same
-//! queue as `InsertService:LoadAsset` (`AssetRequests`), so a track
+//! ties them to the DOM. Clips from asset ids are read on the content
+//! loader's workers (`rook_content::Want::Animation`), so a track
 //! plays without waiting and moves its rig once its clip arrives.
 
 mod animator;
@@ -19,6 +19,7 @@ pub(crate) mod track;
 mod velocities;
 
 pub(crate) use animator::{solve_controls, step, step_animator};
+pub use loading::read_animation;
 pub(crate) use loading::{
     animation_id, animation_url, clip_key, delay_length, is_animation_clip_id, is_temporary_id,
     loaded, register_animation_clip, request, retrieve_animation_clip, retrieve_keyframe_sequence,

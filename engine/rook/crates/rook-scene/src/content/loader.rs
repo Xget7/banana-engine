@@ -353,7 +353,7 @@ impl Files {
                         let kept = *blake3::hash(&[&hash[..], b"color map"].concat()).as_bytes();
                         f.image.map(|i| Loaded::Image(ImageHash(kept), i))
                     }
-                    Want::Bytes | Want::Audio | Want::Model => None,
+                    Want::Bytes | Want::Audio | Want::Model | Want::Animation => None,
                 };
                 loaded.ok_or_else(|| Failure::new(FailureKind::Invalid, "not a mesh or an image"))
             });

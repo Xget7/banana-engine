@@ -6,6 +6,7 @@ use rbx_dom_weak::{
     types::{Ref, Variant},
 };
 use rook_formats::{Format, Loaded};
+use serde::de::DeserializeOwned;
 
 type Node = (Ref, Ref, Ustr, String, UstrMap<Variant>);
 
@@ -16,53 +17,94 @@ pub(crate) fn encode(bytes: &[u8]) -> Option<Vec<u8>> {
     if model.legacy.is_some() || !model.skipped.is_empty() {
         return None;
     }
-    let rows: Vec<_> = model
-        .dom
-        .descendants()
-        .map(|node| {
-            (
-                node.referent(),
-                node.parent(),
-                node.class,
-                &node.name,
-                &node.properties,
-            )
-        })
-        .collect();
-    rmp_serde::to_vec(&rows).ok()
+    let mut packet = rmp_serde::to_vec(&model.dom.descendants().count()).ok()?;
+    for node in model.dom.descendants() {
+        let row = (
+            node.referent(),
+            node.parent(),
+            node.class,
+            &node.name,
+            &node.properties,
+        );
+        rmp_serde::encode::write(&mut packet, &row).ok()?;
+    }
+    Some(packet)
 }
 
-pub(crate) fn restore(original: &[u8], packet: &[u8]) -> Option<Loaded> {
-    let format = Format::detect(original)?;
-    let mut rows = rmp_serde::from_slice::<Vec<Node>>(packet).ok()?.into_iter();
-    let build = |(id, _, class, name, properties): Node| {
-        InstanceBuilder::new(class)
-            .with_referent(id)
-            .with_name(name)
-            .with_properties(properties)
-    };
-    let root = rows.next()?;
-    if root.0.is_none() || root.1.is_some() {
-        return None;
-    }
-    let mut dom = WeakDom::new(build(root));
-    for row in rows {
-        if row.0.is_none() || dom.get_by_ref(row.0).is_some() || dom.get_by_ref(row.1).is_none() {
+pub(crate) struct Restoring {
+    format: Format,
+    packet: Vec<u8>,
+    at: usize,
+    left: usize,
+    dom: WeakDom,
+}
+
+impl Restoring {
+    pub(crate) fn new(original: &[u8], packet: Vec<u8>) -> Option<Self> {
+        let format = Format::detect(original)?;
+        let mut at = 0;
+        let count: usize = read(&packet, &mut at)?;
+        let root: Node = read(&packet, &mut at)?;
+        if root.0.is_none() || root.1.is_some() {
             return None;
         }
-        dom.insert(row.1, build(row));
+        Some(Self {
+            format,
+            at,
+            left: count.checked_sub(1)?,
+            dom: WeakDom::new(build(root)),
+            packet,
+        })
     }
-    Some(Loaded {
-        format,
-        dom,
-        legacy: None,
-        skipped: Vec::new(),
-    })
+
+    pub(crate) fn advance(&mut self, rows: usize) -> Option<bool> {
+        for _ in 0..rows.min(self.left) {
+            let row: Node = read(&self.packet, &mut self.at)?;
+            if row.0.is_none()
+                || self.dom.get_by_ref(row.0).is_some()
+                || self.dom.get_by_ref(row.1).is_none()
+            {
+                return None;
+            }
+            self.dom.insert(row.1, build(row));
+            self.left -= 1;
+        }
+        Some(self.left == 0)
+    }
+
+    pub(crate) fn finish(self) -> Loaded {
+        Loaded {
+            format: self.format,
+            dom: self.dom,
+            legacy: None,
+            skipped: Vec::new(),
+        }
+    }
+}
+
+fn read<T: DeserializeOwned>(packet: &[u8], at: &mut usize) -> Option<T> {
+    let mut rest = packet.get(*at..)?;
+    let value = rmp_serde::from_read(&mut rest).ok()?;
+    *at = packet.len() - rest.len();
+    Some(value)
+}
+
+fn build((id, _, class, name, properties): Node) -> InstanceBuilder {
+    InstanceBuilder::new(class)
+        .with_referent(id)
+        .with_name(name)
+        .with_properties(properties)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn restore(original: &[u8], packet: &[u8]) -> Option<Loaded> {
+        let mut restoring = Restoring::new(original, packet.to_vec())?;
+        while !restoring.advance(1)? {}
+        Some(restoring.finish())
+    }
 
     #[test]
     fn skipped_xml_properties_require_the_full_reader() {

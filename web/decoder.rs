@@ -4,7 +4,9 @@
 mod model;
 use rook_content::decode::{audio::Audio, image::Image, mesh::Mesh};
 use rook_content::{AsyncDecoder, Fetched, Want};
-use std::{sync::Arc, task::Poll};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+use std::{cell::RefCell, sync::Arc, task::Poll};
 
 unsafe extern "C" {
     fn decoder_start(kind: u32, data: *const u8, len: usize) -> u32;
@@ -19,6 +21,14 @@ const AUDIO: u32 = 4;
 const MODEL: u32 = 5;
 const MATERIAL: u32 = 6;
 const COLOR_MAP: u32 = 7;
+const ANIMATION: u32 = 8;
+
+const RESTORE_SLICE: Duration = Duration::from_millis(2);
+const RESTORE_ROWS: usize = 16;
+
+thread_local! {
+    static RESTORING: RefCell<HashMap<u32, model::Restoring>> = RefCell::default();
+}
 
 pub(super) fn install() {
     rook_content::set_async_decoder(AsyncDecoder {
@@ -32,6 +42,7 @@ pub(super) fn install() {
                 Want::ColorMap => COLOR_MAP,
                 Want::Audio => AUDIO,
                 Want::Model => MODEL,
+                Want::Animation => ANIMATION,
                 _ => return Poll::Ready(None),
             };
             // SAFETY: the host copies input synchronously before returning.
@@ -43,12 +54,18 @@ pub(super) fn install() {
             }
         },
         poll,
-        // SAFETY: the host only forgets the opaque handle.
-        cancel: |id| unsafe { decoder_cancel(id) },
+        cancel: |id| {
+            RESTORING.with_borrow_mut(|all| all.remove(&id));
+            // SAFETY: the host only forgets the opaque handle.
+            unsafe { decoder_cancel(id) }
+        },
     });
 }
 
 fn poll(id: u32, want: Want, file: &mut Fetched) -> Poll<bool> {
+    if RESTORING.with_borrow(|all| all.contains_key(&id)) {
+        return restore(id, file);
+    }
     let mut len = 0;
     // SAFETY: host.js returns a malloc allocation of exactly len bytes
     // or null for a pending job (len=0) or a failed job (len=1).
@@ -79,14 +96,40 @@ fn poll(id: u32, want: Want, file: &mut Fetched) -> Poll<bool> {
                 file.audio.is_some()
             }
             Want::Model => {
-                file.model = model::restore(&file.bytes, bytes).map(Arc::new);
-                file.model.is_some()
+                let restoring = model::Restoring::new(&file.bytes, bytes.to_vec());
+                super::free(ptr.cast());
+                let Some(restoring) = restoring else {
+                    return Poll::Ready(false);
+                };
+                RESTORING.with_borrow_mut(|all| all.insert(id, restoring));
+                return restore(id, file);
+            }
+            Want::Animation => {
+                file.bytes = Arc::from(bytes);
+                true
             }
             _ => false,
         };
         super::free(ptr.cast());
         Poll::Ready(ok)
     }
+}
+
+fn restore(id: u32, file: &mut Fetched) -> Poll<bool> {
+    let began = Instant::now();
+    RESTORING.with_borrow_mut(|all| {
+        let restoring = all.get_mut(&id).expect("a model being restored");
+        let done = loop {
+            match restoring.advance(RESTORE_ROWS) {
+                Some(false) if began.elapsed() < RESTORE_SLICE => {}
+                Some(false) => return Poll::Pending,
+                done => break done.is_some(),
+            }
+        };
+        let restored = all.remove(&id).filter(|_| done);
+        file.model = restored.map(|model| Arc::new(model.finish()));
+        Poll::Ready(done)
+    })
 }
 
 pub(super) fn decode_asset(kind: u32) -> usize {
@@ -108,6 +151,7 @@ pub(super) fn decode_asset(kind: u32) -> usize {
                 .ok()
                 .and_then(|audio| audio.prepared()),
             MODEL => model::encode(&s.input),
+            ANIMATION => rook_lua::read_animation(&s.input),
             MATERIAL => rook_content::materials::build_recipe(&s.input)
                 .ok()
                 .and_then(|image| rmp_serde::to_vec(&image).ok()),

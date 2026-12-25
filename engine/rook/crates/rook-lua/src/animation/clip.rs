@@ -8,14 +8,33 @@
 use glam::{Quat, Vec3};
 use rook_dom::{Dom, InstanceId};
 use rook_types::{CFrame, unit_turn};
+use serde::{Deserialize, Serialize};
 
 use super::CORE;
 use super::easing::{Direction, Style, ease};
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(from = "[f32; 7]", into = "[f32; 7]")]
 pub(crate) struct Turned {
     pub(crate) position: Vec3,
     pub(crate) rotation: Quat,
+}
+
+impl From<[f32; 7]> for Turned {
+    fn from([x, y, z, turn @ ..]: [f32; 7]) -> Self {
+        Self {
+            position: Vec3::new(x, y, z),
+            rotation: Quat::from_array(turn),
+        }
+    }
+}
+
+impl From<Turned> for [f32; 7] {
+    fn from(turned: Turned) -> Self {
+        let Vec3 { x, y, z } = turned.position;
+        let [i, j, k, w] = turned.rotation.to_array();
+        [x, y, z, i, j, k, w]
+    }
 }
 
 impl Turned {
@@ -82,7 +101,7 @@ fn packed(turn: Quat) -> Quat {
 }
 
 /// One pose of a joint.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Key {
     pub(crate) time: f64,
     pub(crate) pose: Turned,
@@ -94,7 +113,7 @@ pub(crate) struct Key {
 /// The poses of the joint between the parts named `part0` and `part1`:
 /// a Pose's name is its part's, and its parent Pose's name the part the
 /// joint holds it to.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Curve {
     pub(crate) part0: String,
     pub(crate) part1: String,
@@ -102,21 +121,21 @@ pub(crate) struct Curve {
 }
 
 /// A Keyframe with a name of its own, which `KeyframeReached` reports.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Named {
     pub(crate) time: f64,
     pub(crate) name: String,
 }
 
 /// A KeyframeMarker: its name picks the signal, its value is passed.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Marker {
     pub(crate) time: f64,
     pub(crate) name: String,
     pub(crate) value: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub(crate) struct Clip {
     /// The last keyframe's time, in seconds.
     pub(crate) length: f64,

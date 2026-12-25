@@ -26,8 +26,8 @@ impl Use {
             Want::Mesh => self.mesh,
             Want::Image | Want::Texture(_) | Want::ColorMap => self.image,
             Want::Audio => self.audio,
-            // No property holds a model scripts load.
-            Want::Bytes | Want::Model => 0,
+            // No property holds a model scripts load, and none asks for a clip.
+            Want::Bytes | Want::Model | Want::Animation => 0,
         }
     }
 }
@@ -148,7 +148,7 @@ fn collect_uses(dom: &rbx_dom_weak::WeakDom) -> BTreeMap<String, Use> {
                 Want::Mesh => u.mesh += 1,
                 Want::Image | Want::Texture(_) | Want::ColorMap => u.image += 1,
                 Want::Audio => u.audio += 1,
-                Want::Bytes | Want::Model => {}
+                Want::Bytes | Want::Model | Want::Animation => {}
             }
         }
     }

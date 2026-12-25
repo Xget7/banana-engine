@@ -255,6 +255,8 @@ self.onmessage = async ({ data: { query, user, place, view, density, foreground 
     if (booting) M._profile(1);
     const t3 = now();
     r.scripts = M._load();
+    // A paced test repeats its steps exactly, unless its query says `realtime`.
+    if (live && (!query.includes('paced') || query.includes('realtime'))) M._real_time?.();
     r.loadJoin = now() - t3;
     const logs = () =>
       M.UTF8ToString(M._logs() >>> 0)

@@ -19,6 +19,7 @@ mod types;
 pub mod user_settings;
 pub mod virtual_input;
 
+pub use animation::read_animation;
 pub use api::methods::camera::rays::{Lens, rolled, viewport_ray};
 pub use api::methods::characters::movement::disabled_states as humanoid_disabled_states;
 pub use api::methods::characters::movement::drives as humanoid_drives;
@@ -76,6 +77,7 @@ impl Runtime {
     pub fn new(dom: Dom, clock: Clock) -> mlua::Result<Self> {
         let lua = Lua::new();
         rook_content::set_script_compiler(bytecode::precompile);
+        rook_content::set_animation_reader(read_animation);
         let world = Rc::new(RefCell::new(World::new(dom, clock)));
         ctx::Ctx::install(&lua, world.clone())?;
 

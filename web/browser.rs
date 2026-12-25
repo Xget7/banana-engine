@@ -344,6 +344,13 @@ pub fn load() -> u32 {
         count as u32
     })
 }
+/// The loaded place is played along with real time: its server goes on
+/// while an avatar and what it wears download, instead of the step that
+/// needs them holding up the page until they arrive.
+#[unsafe(no_mangle)]
+pub fn real_time() {
+    with(|s| s.session.as_mut().unwrap().set_lockstep(false));
+}
 /// Loads the reserved bytes as a place that stands still: none of its
 /// scripts start, nobody joins and no step runs. That is how a place is
 /// when Roblox runs a task's script in it (Open Cloud's Luau execution),

@@ -142,16 +142,11 @@ fn scene_analysis_animation_memory_dedupes_clips_and_lists_owners() {
         None,
     )
     .unwrap();
-    let requests = rt.take_asset_requests();
-    assert_eq!(requests.len(), 1);
-    let model = {
-        let mut w = rt.world_mut();
-        let model = w.dom.create_by_name("Model").unwrap();
-        let sequence = w.dom.create_by_name("KeyframeSequence").unwrap();
-        w.dom.set_parent(sequence, Some(model)).unwrap();
-        model
-    };
-    rt.deliver_asset(requests[0].0, Ok(model));
+    assert_eq!(rt.take_animation_requests(), [42]);
+    let clip = crate::read_animation(
+        br#"<roblox version="4"><Item class="KeyframeSequence"><Properties/></Item></roblox>"#,
+    );
+    rt.deliver_animation(42, clip.as_deref());
     let source = format!(
         r#"
         local service = game:GetService("SceneAnalysisService")

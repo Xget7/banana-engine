@@ -3954,6 +3954,7 @@ dependencies = [
  "mlua",
  "profiling",
  "rbx_types",
+ "rmp-serde",
  "rook-audio",
  "rook-content",
  "rook-dom",

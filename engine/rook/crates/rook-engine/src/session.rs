@@ -29,6 +29,12 @@ impl Session {
         }
     }
 
+    /// Whether the session is stepped only when told (the default) rather
+    /// than along with real time ([`ServerHost::set_lockstep`]).
+    pub fn set_lockstep(&mut self, on: bool) {
+        self.server.set_lockstep(on);
+    }
+
     pub fn server(&self) -> &DataModel {
         self.server.server()
     }

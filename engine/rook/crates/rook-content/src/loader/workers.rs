@@ -31,7 +31,7 @@ pub(super) fn needs_decoding(want: Want, fetched: &Fetched) -> bool {
         Want::Bytes => false,
         // Material textures come decoded.
         Want::Image | Want::Texture(_) | Want::ColorMap => fetched.image.is_none(),
-        Want::Mesh | Want::Audio | Want::Model => true,
+        Want::Mesh | Want::Audio | Want::Model | Want::Animation => true,
     }
 }
 
@@ -88,6 +88,11 @@ pub(super) fn decode(want: Want, mut fetched: Fetched) -> Outcome {
                 model.script_sources().for_each(compile);
             }
             fetched.model = Some(Arc::new(model));
+        }
+        Want::Animation => {
+            profiling::scope!("decode animation");
+            let clip = ANIMATION_READER.get().and_then(|read| read(&fetched.bytes));
+            fetched.bytes = clip.ok_or_else(|| invalid(&"no KeyframeSequence"))?.into();
         }
     }
     Ok(fetched)
@@ -159,6 +164,17 @@ pub(super) static SCRIPT_COMPILER: OnceLock<fn(&str)> = OnceLock::new();
 /// compiles nothing on the engine thread. The first call sets it.
 pub fn set_script_compiler(compile: fn(&str)) {
     _ = SCRIPT_COMPILER.set(compile);
+}
+
+pub type AnimationReader = fn(&[u8]) -> Option<Vec<u8>>;
+
+pub(super) static ANIMATION_READER: OnceLock<AnimationReader> = OnceLock::new();
+
+/// Have the decode workers turn each animation file ([`Want::Animation`])
+/// into the clip `read` packs, so the engine thread makes no instances of
+/// it. The first call sets it.
+pub fn set_animation_reader(read: AnimationReader) {
+    _ = ANIMATION_READER.set(read);
 }
 
 /// Run the calling thread at below-normal priority, so background work
