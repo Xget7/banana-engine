@@ -540,3 +540,35 @@ fn an_empty_model_has_its_box_at_its_pivot() {
         &["1, 2, 3 0, 0, 0"],
     );
 }
+
+#[test]
+fn a_model_without_a_stored_pivot_keeps_the_turn_of_its_widest_part_until_it_gains_or_loses_a_descendant()
+ {
+    expect(
+        r#"
+        local function part(m, size, yaw)
+            local p = Instance.new("Part")
+            p.Anchored = true
+            p.Size = size
+            p.CFrame = CFrame.Angles(0, math.rad(yaw), 0)
+            p.Parent = m
+            return p
+        end
+        local function turn(m) return math.round(math.deg(select(2, m:GetPivot():ToOrientation()))) end
+        local m = Instance.new("Model")
+        local tall = part(m, Vector3.new(2, 10, 2), 30)
+        part(m, Vector3.new(6, 1, 6), 10)
+        print(turn(m))
+        tall.Size = Vector3.new(20, 1, 20)
+        print(turn(m))
+        Instance.new("Folder").Parent = m
+        print(turn(m))
+        local tied = Instance.new("Model")
+        part(tied, Vector3.new(4, 4, 4), 20)
+        part(tied, Vector3.new(4, 4, 4), 70)
+        print(turn(tied))
+        "#,
+        0,
+        &["10", "10", "30", "20"],
+    );
+}

@@ -524,6 +524,7 @@ pub struct World {
     /// primary parts.
     pub(crate) procedural_models: crate::api::methods::procedural_models::ProceduralModels,
     pub(crate) functional_tests: crate::api::methods::core::functional_test::FunctionalTests,
+    pub(crate) model_turns: crate::api::methods::physics::models::ModelTurns,
     /// Where CustomLog writes its files; set by the host from the data folder.
     pub logs_dir: Option<std::path::PathBuf>,
     /// `ReplicatedFirst:RemoveDefaultLoadingScreen` was called on this
@@ -680,6 +681,7 @@ impl World {
             custom_logs: Default::default(),
             procedural_models,
             functional_tests: Default::default(),
+            model_turns: Default::default(),
             logs_dir: None,
             default_loading_screen_removed: false,
             network_replicators: FxHashMap::default(),
@@ -922,6 +924,7 @@ impl World {
         self.custom_logs.forget(id);
         self.procedural_models.forget(id);
         self.functional_tests.forget(id);
+        self.model_turns.forget(id);
         self.persistent_players.remove(&id);
         self.persistent_players.retain(|_, list| {
             list.retain(|p| *p != id);

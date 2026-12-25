@@ -1,7 +1,10 @@
 use mlua::Lua;
+use rook_dom::Change;
 use rook_dom::{DomError, InstanceId};
 use rook_physics::assembly::{self};
 use rook_types::{CFrame, NumberRange, NumberSequence, NumberSequenceKeypoint, Value, Vector3};
+use rustc_hash::FxHashMap;
+use std::cell::RefCell;
 
 use crate::api::instance::{settle_joints, settle_joints_within};
 use crate::api::methods::{RawMethod, mutate, ret_instances};
@@ -19,6 +22,57 @@ pub(super) fn parts_of(w: &World, model: InstanceId) -> Vec<InstanceId> {
         .into_iter()
         .filter(|d| w.dom.is_a_class(*d, part_ids().class))
         .collect()
+}
+
+#[derive(Default, Debug)]
+pub(crate) struct ModelTurns(RefCell<FxHashMap<InstanceId, (u64, InstanceId)>>);
+
+impl ModelTurns {
+    fn pick(&self, w: &World, model: InstanceId) -> Option<InstanceId> {
+        let journal = w.dom.journal();
+        let mut picks = self.0.borrow_mut();
+        let kept = picks.get(&model).copied().filter(|&(seen, _)| {
+            !(seen..journal.end())
+                .filter_map(|at| journal.get(at))
+                .any(|change| moves_within(change, model))
+        });
+        let part = kept.map(|(_, part)| part).or_else(|| widest_part(w, model));
+        match part {
+            Some(part) => picks.insert(model, (journal.end(), part)),
+            None => picks.remove(&model),
+        };
+        part
+    }
+
+    pub(crate) fn note_change(&mut self, change: &Change) {
+        self.0
+            .get_mut()
+            .retain(|model, _| !moves_within(change, *model));
+    }
+
+    pub(crate) fn forget(&mut self, model: InstanceId) {
+        self.0.get_mut().remove(&model);
+    }
+}
+
+fn moves_within(change: &Change, model: InstanceId) -> bool {
+    matches!(change, Change::Reparented { old_ancestors, new_ancestors, .. }
+        if old_ancestors.contains(&model) || new_ancestors.contains(&model))
+}
+
+fn widest_part(w: &World, model: InstanceId) -> Option<InstanceId> {
+    let mut widest: Option<(InstanceId, f32)> = None;
+    for part in parts_of(w, model) {
+        let size = (w.dom)
+            .read_property(part, part_ids().size, Value::as_vector3)
+            .unwrap_or(glam::Vec3::ONE);
+        let reach = part_cframe(w, part).box_reach(size);
+        let area = reach.x * reach.z;
+        if widest.is_none_or(|(_, most)| area > most * (1.0 + 1e-6)) {
+            widest = Some((part, area));
+        }
+    }
+    widest.map(|(part, _)| part)
 }
 
 fn primary_part(w: &World, model: InstanceId) -> Option<InstanceId> {
@@ -199,7 +253,8 @@ pub(super) fn model_move_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
 fn bounding_box(w: &World, model: InstanceId) -> (CFrame, Vector3) {
     let turn = match primary_part(w, model) {
         Some(p) => Some(cframe(w, p)),
-        None => w.dom.optional_cframe_property(model, "WorldPivotData"),
+        None => (w.dom.optional_cframe_property(model, "WorldPivotData"))
+            .or_else(|| w.model_turns.pick(w, model).map(|p| part_cframe(w, p))),
     };
     let basis = match turn {
         Some(c) => CFrame {
