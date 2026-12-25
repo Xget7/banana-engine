@@ -642,3 +642,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   No ticket got worse over 223 saved Studio sets.
   `CreateMeshPartAsync` on an open convex surface now takes 240 to 640 ms under Default fidelity against 1 to 20 ms before, about what an open wavy surface took already; a place that is loaded does not go through it.
   `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at a median of 23.4 fps in three runs against 22.9 before, inside the spread between runs.
+- Studio batch 23, 2026-12-25: simulation `cf0333805698e4ee` installed, built from the engine tree of 720f36c5.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch23`.
+  `Humanoid.Touched` fires and reports the floor a humanoid stands on, a rig built with AnimationConstraint animates and solves as a Motor6D one, an IKControl works anywhere under its rig, and the pivot of a model without a PrimaryPart follows the rules of Studio.
+  No ticket got worse over 244 saved Studio sets.
+  The branch searched every read model pivot on each change of the world, some 28 ms a frame with 2000 models and 2000 changes; 720f36c5 searches them only when an instance changes parent, and the same scene costs what it did before.
+  `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at a median of 23.7 fps in three runs against 23.6 before, inside the spread between runs.
