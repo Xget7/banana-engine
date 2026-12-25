@@ -706,3 +706,10 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 364 saved Studio sets thirteen count fewer different rows and none counts more, leaving out the audio set that varies between runs.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
   The first 240 steps of Clearview run at a median of 44.6 fps in five runs against 43.3 before, inside the spread between runs, 41 to 53.
+- Studio batch 31, 2026-12-25: simulation `d2914277b0d88592` installed, built from the engine tree of 89ae4748.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch31`.
+  A `WrapDeformer` carries its offsets by distance to the cage, and `IsGamepadButtonDown` is true inside the `InputChanged` that reaches 1.
+  Queue read ids, data store listings, page ends and request budgets follow Studio.
+  Over 367 saved Studio sets none counts more different rows; the only count that fell is of the audio set that varies between runs.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at a median of 44.5 fps in three runs against 43.1 before.
