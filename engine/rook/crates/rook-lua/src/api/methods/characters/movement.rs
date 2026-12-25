@@ -386,6 +386,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             walk_speed,
             jump: b("Jump", false),
             jump_speed,
+            client: w.is_client,
             anchored,
             max_slope: f("MaxSlopeAngle", 89.0).to_radians(),
             auto_rotate: b("AutoRotate", true),

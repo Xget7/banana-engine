@@ -44,7 +44,8 @@ const STANDS_UP_Y: f32 = 0.7;
 
 /// Gravity stays off this long after a jump (measured: the launch frame
 /// rose as if the first half of it were weightless).
-const JUMP_LIFT: f32 = 1.0 / 120.0;
+const CLIENT_JUMP_LIFT: f32 = 1.0 / 120.0;
+const SERVER_JUMP_LIFT: f32 = 1.0 / 240.0;
 
 impl Controller {
     /// The states of a Humanoid whose root nothing here can move, once a
@@ -267,7 +268,11 @@ impl Physics {
             let mut v = rb.linvel();
             v.y = floor.y + c.drive.jump_speed;
             rb.set_linvel(v, true);
-            c.lift = JUMP_LIFT;
+            c.lift = if c.drive.client {
+                CLIENT_JUMP_LIFT
+            } else {
+                SERVER_JUMP_LIFT
+            };
         }
     }
 }

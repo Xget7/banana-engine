@@ -149,6 +149,53 @@ fn jumping_reaches_its_height() {
     );
 }
 
+#[test]
+fn a_humanoid_the_server_simulates_jumps_as_studio_measured() {
+    let setup = r#"local RunService = game:GetService("RunService")
+        local function jump(x, power, value)
+            local model = Instance.new("Model")
+            local root = Instance.new("Part")
+            root.Name = "HumanoidRootPart"
+            root.Size = Vector3.new(2, 2, 1)
+            root.Position = Vector3.new(x, 3, 0)
+            root.Parent = model
+            local h = Instance.new("Humanoid")
+            h.RequiresNeck = false
+            h.HipHeight = 2
+            h.UseJumpPower = power
+            h[if power then "JumpPower" else "JumpHeight"] = value
+            h.Parent = model
+            model.PrimaryPart = root
+            model.Parent = workspace
+            task.wait(1)
+            local y0, top = root.Position.Y, root.Position.Y
+            h.Jump = true
+            for _ = 1, 60 do RunService.Heartbeat:Wait(); top = math.max(top, root.Position.Y) end
+            print(("rise %.3f"):format(top - y0))
+        end
+        jump(10, false, 7.2)"#;
+    let server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Jumps",
+        &format!("{FLOOR}\n{setup}"),
+    );
+    let mut server = server;
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.run_for(5.0);
+    let out = lines(session.server());
+    let rises: Vec<f32> = out
+        .iter()
+        .filter_map(|l| l.strip_prefix("rise ")?.parse().ok())
+        .collect();
+    assert!(
+        rises.len() == 1 && near(rises[0], 7.307, 0.02),
+        "{out:?}"
+    );
+}
+
 /// A client drawn at 144 Hz walks at WalkSpeed and jumps as high as at
 /// 60 (Inference: Roblox simulates in 240 Hz steps whatever the frame
 /// rate; Studio's playtest client ran at 60, so only that is measured).
