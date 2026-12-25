@@ -467,3 +467,39 @@ fn a_catalog_search_keeps_a_whole_creator_id() {
         ],
     );
 }
+
+#[test]
+fn buffers_read_and_write_float_vectors() {
+    expect(
+        r#"
+        for _, width in { 2, 3 } do
+            local read, write = buffer["readvectorf32x" .. width], buffer["writevectorf32x" .. width]
+            local b = buffer.create(width * 4 + 1)
+            write(b, 1, vector.create(1.5, -2, 3))
+            print(read(b, 1), buffer.readf32(b, 5), read(b, 1.9))
+            print(select(2, pcall(function() return read(b, 2) end)))
+            print(select(2, pcall(function() return write(b, -1, vector.zero) end)))
+            print(select(2, pcall(function() return write(b, 0, 5) end)))
+            print(select(2, pcall(function() return read("abc", 0) end)))
+            local short = buffer.create(width * 4)
+            pcall(write, short, 4, vector.one)
+            print(buffer.readu32(short, 4))
+        end
+        "#,
+        0,
+        &[
+            "1.5, -2, 0 -2 1.5, -2, 0",
+            "Workspace.Script:7: buffer access out of bounds",
+            "Workspace.Script:8: buffer access out of bounds",
+            "Workspace.Script:9: invalid argument #3 to 'writevectorf32x2' (vector expected, got number)",
+            "Workspace.Script:10: invalid argument #1 to 'readvectorf32x2' (buffer expected, got string)",
+            "0",
+            "1.5, -2, 3 -2 1.5, -2, 3",
+            "Workspace.Script:7: buffer access out of bounds",
+            "Workspace.Script:8: buffer access out of bounds",
+            "Workspace.Script:9: invalid argument #3 to 'writevectorf32x3' (vector expected, got number)",
+            "Workspace.Script:10: invalid argument #1 to 'readvectorf32x3' (buffer expected, got string)",
+            "0",
+        ],
+    );
+}

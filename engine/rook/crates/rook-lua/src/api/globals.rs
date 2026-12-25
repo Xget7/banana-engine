@@ -10,6 +10,7 @@ use unicode_normalization::UnicodeNormalization;
 
 mod getfenv;
 mod instance_new;
+mod libraries;
 mod new_name;
 mod output;
 mod scheduling;
@@ -204,6 +205,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
         debug.set(name, noop.clone())?;
     }
     protected_calls(lua)?;
+    libraries::install(lua)?;
     g.set("shared", lua.create_table()?)?;
     g.set("Instance", instance_table(lua)?)?;
 
