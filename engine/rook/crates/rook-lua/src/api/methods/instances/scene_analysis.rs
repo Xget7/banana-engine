@@ -17,6 +17,7 @@ use crate::animation::clip::{Clip, Curve, Key, Marker, Named};
 use crate::animation::{ClipKey, ClipState};
 use crate::api::methods::RawMethod;
 use crate::api::methods::instances::internal_services;
+use crate::api::methods::web::http::resume_next;
 use crate::api::scripts::memory_category;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};
@@ -267,7 +268,7 @@ fn get_script_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
         total += service_size;
         children.push(branch(lua, &service, service_size, groups)?);
     }
-    Outcome::ret(lua, branch(lua, "ScriptMemory", total, children)?)
+    resume_next(lua, branch(lua, "ScriptMemory", total, children)?)
 }
 
 fn clip_bytes(clip: &Clip) -> u64 {

@@ -83,7 +83,7 @@ fn scene_analysis_script_memory_groups_scripts_by_service_and_type() {
         print(name, total >= under, under > 0)
         "#
     );
-    expect_core(&source, 0, &["ReplicatedStorage.Util true true"]);
+    expect_core(&source, 2, &["ReplicatedStorage.Util true true"]);
 }
 
 #[test]
@@ -118,13 +118,7 @@ fn scene_analysis_script_memory_counts_what_a_script_holds() {
         .set_parent(script, Some(workspace))
         .unwrap();
     rt.run_script(script);
-    assert_eq!(
-        rt.take_log()
-            .into_iter()
-            .map(|entry| entry.message)
-            .collect::<Vec<_>>(),
-        ["8 0"]
-    );
+    assert_eq!(finish(&rt, 4), ["8 0"]);
 }
 
 #[test]
@@ -683,7 +677,7 @@ fn scene_analysis_script_memory_leaves_out_scripts_without_code() {
     );
     expect_core(
         &source,
-        0,
+        3,
         &["true", "1 ModuleScripts ReplicatedStorage.Util"],
     );
 }
@@ -715,7 +709,7 @@ fn script_memory_lists_no_core_script_to_a_game_script() {
         None,
     )
     .unwrap();
-    assert_eq!(finish(&rt, 0), ["ReplicatedStorage"]);
+    assert_eq!(finish(&rt, 2), ["ReplicatedStorage"]);
 }
 
 #[test]
@@ -733,5 +727,19 @@ fn game_scripts_cannot_write_a_scripts_source() {
         "#,
         0,
         &[REFUSED, REFUSED, REFUSED, "true"],
+    );
+}
+
+#[test]
+fn reading_script_memory_yields() {
+    expect(
+        r#"
+        local resumed = false
+        task.defer(function() resumed = true end)
+        game:GetService("SceneAnalysisService"):GetScriptMemoryAsync()
+        print(resumed)
+        "#,
+        1,
+        &["true"],
     );
 }

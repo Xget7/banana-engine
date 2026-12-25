@@ -8,7 +8,7 @@ A value on this page is still Rook's own count, not a Studio observation.
 `SceneAnalysisService` is a `NotCreatable`, `Service`, `NotReplicated` class under Instance.
 `game:GetService("SceneAnalysisService")` returns it, while `Instance.new("SceneAnalysisService")` is denied.
 The six query methods take no arguments and are documented with Security None, so game scripts may call them.
-They are declared as yielding; Rook answers at once because every value comes from the local process.
+They are declared as yielding. `GetScriptMemoryAsync` resumes at the next task step, so reads in a row do not add up to the script timeout; with core scripts one read walks their whole heap and takes seconds. Rook answers the others at once.
 Call them with `:`, and pass no `self` of another class.
 
 The pinned reflection for Roblox 0.744.0.7441077 lists the same six methods with the `Yields` tag and no security level.

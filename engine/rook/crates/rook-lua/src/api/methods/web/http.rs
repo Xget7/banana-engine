@@ -263,7 +263,7 @@ fn url_encode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 /// The local JSON work done, resumed at the next task step. The API dump
 /// tags `JSONEncodeAsync` and `JSONDecodeAsync` Yields; the step is
 /// inferred from the other local Yields calls (`Path:ComputeAsync`).
-fn resume_next(lua: &Lua, value: impl IntoLuaMulti) -> ApiResult<Outcome> {
+pub(crate) fn resume_next(lua: &Lua, value: impl IntoLuaMulti) -> ApiResult<Outcome> {
     let job = Job::Resume {
         thread: lua.current_thread(),
         args: value.into_lua_multi(lua)?.into_vec(),
