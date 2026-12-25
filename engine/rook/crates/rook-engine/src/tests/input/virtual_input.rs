@@ -331,6 +331,11 @@ fn a_virtual_button_jumps_in_its_delta_and_never_hovers() {
         vi:SendMousePosition(outside)
         task.wait(0.05)
         press(outside, false)
+        button.MouseButton2Up:Connect(function() print("MouseButton2Up") end)
+        vi:SendMouseButton(outside, Enum.UserInputType.MouseButton2, true)
+        task.wait(0.05)
+        vi:SendMouseButton(inside, Enum.UserInputType.MouseButton2, false)
+        task.wait(0.05)
         "#,
     );
     assert_eq!(
@@ -339,7 +344,8 @@ fn a_virtual_button_jumps_in_its_delta_and_never_hovers() {
             "began 120 188",
             "MouseButton1Click",
             "began 0 -200",
-            "moved"
+            "moved",
+            "began 0 0"
         ]
     );
 }

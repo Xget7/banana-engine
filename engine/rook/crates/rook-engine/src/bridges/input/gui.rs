@@ -370,7 +370,9 @@ impl DataModel {
             {
                 self.fire(t, "SecondaryActivated", obj);
             }
-            self.fire(t, up, at);
+            if clicked || button == 1 {
+                self.fire(t, up, at);
+            }
             if clicked && button == 1 {
                 self.activate_button(t, obj);
             }

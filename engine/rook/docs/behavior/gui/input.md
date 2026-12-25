@@ -66,7 +66,9 @@ hover images in `draw/objects/frame.rs` and `draw/objects/image.rs`, the caret i
   activations come within about half a second of each other (0.465 s
   counted, 0.534 s didn't). Released over another button: that one fires
   `MouseButton1Up` only, the pressed one `InputEnded`; no Click or
-  `Activated` anywhere.
+  `Activated` anywhere. A button that was not pressed hears
+  `MouseButton1Up` from such a release, never `MouseButton2Up` (measured
+  2026-12-25, probe set `be036-causes`).
 - **Button 2** does the same with `MouseButton2Down`, `Up` and `Click`,
   and its own Press state; it never fires `Activated`.
   A click released over the pressed button also fires `SecondaryActivated`
