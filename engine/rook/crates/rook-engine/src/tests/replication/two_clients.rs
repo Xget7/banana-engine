@@ -1507,8 +1507,8 @@ fn reference_written_while_hidden_binds_clients_and_late_join() {
         .unwrap();
     session.run_for(0.1);
     for index in [a, b, c, d] {
-        assert_reference_to_destroyed(session.client(index).unwrap(), "Link", "Target");
-        assert_reference_to_destroyed(session.client(index).unwrap(), "StoredLink", "Target");
+        assert_reference_to_hidden(session.client(index).unwrap(), "Link", "Target");
+        assert_reference_to_hidden(session.client(index).unwrap(), "StoredLink", "Target");
         assert_reference_to(session.client(index).unwrap(), "OtherLink", Some("Other"));
     }
     let e = session.join("E", 5).unwrap();

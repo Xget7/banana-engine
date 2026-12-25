@@ -183,7 +183,7 @@ Remote events and ClickDetector clicks also reach the server.
 - Studio delivers the queued events inside `Connect`, and so does Rook (rows `BE-406 queued at connect` and `queued later`).
 - Studio delivers remote events between instance changes in the order the server made them, so an event naming an instance made earlier in the same frame arrives with it (measured in Studio 0.751, 2026-12-23, set `runtime-network-pair`, rows `BE-008 same frame 1`-`8`, `burst count` and `burst 1`-`10`).
   Rook does the same: a change arrives where it was first made, carrying the value it has when sent, and an instance made and destroyed around an event is added before it and removed after it.
-  Approximations, not measured: children parented into a new instance later in the frame arrive with it, and one moved out of view again in the same frame is not sent.
+  Studio differs in two cases Rook does not match: a child parented into a new instance later in the frame arrives after it, not with it, and an instance moved out of view again in the same frame still arrives and then leaves (measured, set `replication-one`, row `BE-030 same frame`).
 
 ## Multiple clients and out-of-scope references
 
@@ -208,7 +208,7 @@ reference tests.
   Until it returns the copy receives nothing: no property, attribute, tag or child of the original, a remote argument naming it arrives as nil in both directions, and a reference the server writes to it while it is out of view reads nil.
   A reference property whose target hasn't arrived yet points at nil until it does (creator-docs `ObjectValue.Value`), through the server id kept in `rook_net::Sink`.
   Destroying a target changes no property that points at it, so a client that saw the target keeps its destroyed copy there and `Changed` stays silent, while a client that joins later reads nil (measured in two Studio runs, 2026-12-21).
-  A target destroyed while it was out of sight is destroyed on the client too, and the reference keeps that destroyed copy (Inference).
+  A target destroyed while it was out of sight is not destroyed on the client: the copy stays parented to nil with the client's attributes and children, fires no `Destroying`, can be parented again, and the reference keeps it (measured in Studio 0.751, set `replication-one`, rows `BE-030 destroyed while hidden`).
 - Instances regrouped under a new parent keep their client copies, whether the parent enters Workspace before or after they move into it, and also when their old parent is destroyed in the same frame.
   Before, the client built second copies and left the first ones orphaned, so held references and tags pointed at parts the server no longer updated.
 - A client that simulated a part is sent the server's return to a pose that client once sent, after the server has moved the part elsewhere or hidden it.

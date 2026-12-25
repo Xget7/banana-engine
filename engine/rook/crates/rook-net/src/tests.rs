@@ -262,7 +262,9 @@ fn a_copy_kept_out_of_sight_holds_its_references_until_it_returns_or_is_destroye
     r.sync(&server, &mut client);
     server.destroy(target).unwrap();
     r.sync(&server, &mut client);
-    assert!(client.is_destroyed(copy));
+    assert!(!client.is_destroyed(copy));
+    assert_eq!(client.parent(copy), None);
+    assert_eq!(client.parent(mine), Some(copy));
     assert_eq!(client.ref_property(holder, "Value"), Some(copy));
 }
 

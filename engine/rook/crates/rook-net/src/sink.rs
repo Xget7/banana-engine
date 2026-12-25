@@ -177,15 +177,10 @@ impl Sink {
         Some(c)
     }
 
-    fn destroy_hidden(&mut self, client: &mut Dom, server: InstanceId) {
+    fn forget_hidden(&mut self, server: InstanceId) {
         self.refs.drop_target(server);
-        let Some(c) = self.hidden.remove(&server) else {
-            return;
-        };
-        self.hidden_copies.remove(&c);
-        if !client.is_destroyed(c) && client.parent(c).is_none() {
-            self.unmap_subtree(client, c);
-            warn_failed(client.destroy(c), client, c, "destroying");
+        if let Some(c) = self.hidden.remove(&server) {
+            self.hidden_copies.remove(&c);
         }
     }
 
@@ -313,7 +308,7 @@ impl Sink {
                             warn_failed(client.destroy(c), client, c, "destroying");
                         }
                     } else {
-                        self.destroy_hidden(client, *id);
+                        self.forget_hidden(*id);
                     }
                 }
                 Update::Name { id, name } => {
