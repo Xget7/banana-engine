@@ -149,8 +149,6 @@ impl CFrame {
         self.to_euler_angles(RotationOrder::Xyz)
     }
 
-    /// The angles about X, Y and Z that turn in `order` to this rotation. Within
-    /// 5e-7 of a pole the last angle of the order is 0 (Observed: Studio 0.751).
     pub fn to_euler_angles(&self, order: RotationOrder) -> (f32, f32, f32) {
         const POLE: f32 = 1.0 - 5e-7;
         let [first, middle, last] = order.axes();
@@ -192,8 +190,6 @@ impl CFrame {
         Self::facing(at, (target - at).normalize(), up)
     }
 
-    /// `CFrame.lookAlong(at, direction, up)`: the direction is used as given,
-    /// without first adding it to `at` (Observed: Studio 0.751).
     pub fn look_along(at: Vec3, direction: Vec3, up: Vec3) -> Self {
         Self::facing(at, Vector3(direction).unit().0, up)
     }
