@@ -28,10 +28,10 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             }
         }
         ("KeyframeSequenceProvider", "RegisterKeyframeSequence") => {
-            |lua, _, a| register_content(lua, a, "KeyframeSequence")
+            |lua, _, a| register_content(lua, a, "Instance")
         }
         ("KeyframeSequenceProvider", "RegisterActiveKeyframeSequence") => {
-            |lua, _, a| refuse_active(lua, a, "KeyframeSequence")
+            |lua, _, a| refuse_active(lua, a, "Instance")
         }
         ("KeyframeSequenceProvider", "GetKeyframeSequenceAsync") => get_keyframe_sequence_async,
         ("AnimationClipProvider", "RegisterAnimationClip") => {

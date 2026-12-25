@@ -911,8 +911,8 @@ fn keyframe_sequence_provider_rejects_invalid_ids() {
             print(missing, reason)
             local s = Instance.new("KeyframeSequence")
             local id = provider:RegisterKeyframeSequence(s)
-            local ok, err = pcall(function() return provider:RegisterKeyframeSequence(Instance.new("Part")) end)
-            print(ok, err)
+            print(#provider:RegisterKeyframeSequence(Instance.new("Folder")))
+            print(select(2, pcall(function() return provider:RegisterActiveKeyframeSequence(Instance.new("Folder")) end)))
             print(provider:GetKeyframeSequenceAsync(id) ~= provider:GetKeyframeSequenceAsync(id))
         "#,
         0,
@@ -923,7 +923,8 @@ fn keyframe_sequence_provider_rejects_invalid_ids() {
             "false KeyframeSequenceProvider:GetKeyframeSequenceAsync() failed: \"not a content id\" is not an animation content id",
             "false Unable to cast Array to ContentId",
             "false Argument 1 missing or nil",
-            "false Unable to cast value to Object",
+            "32",
+            "Usage error: RegisterActiveKeyframeSequence can only be used in Solo mode.",
             "true",
         ],
     );
