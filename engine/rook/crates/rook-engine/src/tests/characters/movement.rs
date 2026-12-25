@@ -204,14 +204,16 @@ fn getting_up_takes_one_frame_upright_and_three_from_lying() {
         h.StateChanged:Connect(function(old, new)
             if new == Enum.HumanoidStateType.GettingUp then up = frame end
             if old == Enum.HumanoidStateType.GettingUp then table.insert(took, frame - up) end
-            if #took == 2 then print("up", took[1], took[2]) end
+            if #took == 3 then print("up", took[1], took[2], took[3]) end
         end)
         h:ChangeState(Enum.HumanoidStateType.Ragdoll)
         task.wait(1)
         r.CFrame *= CFrame.Angles(math.pi / 2, 0, 0)
-        h:ChangeState(Enum.HumanoidStateType.Ragdoll)"#;
-    let out = drive("", "CFrame.new(0, 3, 0)", local, 2.5);
-    assert_eq!(numbers(&out, "up"), [1.0, 3.0], "{out:?}");
+        h:ChangeState(Enum.HumanoidStateType.Ragdoll)
+        task.wait(1)
+        h:ChangeState(Enum.HumanoidStateType.FallingDown)"#;
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 6.5);
+    assert_eq!(numbers(&out, "up"), [1.0, 3.0, 1.0], "{out:?}");
 }
 
 #[test]

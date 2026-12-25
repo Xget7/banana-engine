@@ -233,7 +233,7 @@ impl Physics {
                 let stood = c
                     .floor
                     .is_none_or(|f| f.y + d.standing_height - root <= STOOD_UP);
-                (c.time >= long && !fallen() && stood).then_some(State::Running)
+                (c.time >= long && !fallen() && (stood || !c.tipped)).then_some(State::Running)
             }
             State::Jumping => Some(State::Freefall),
             State::Freefall if in_water => Some(State::Swimming),
