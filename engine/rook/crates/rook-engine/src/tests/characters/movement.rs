@@ -588,12 +588,12 @@ fn a_standing_humanoid_damps_a_torque_about_the_vertical() {
 
 #[test]
 fn a_body_stands_on_the_legs_it_has_and_on_none() {
-    let setup = r#"for i, case in { { 0, 0.5 }, { 2, 0.5 }, { 0, 0 } } do
-            local legs, hip = table.unpack(case)
+    let setup = r#"for i, case in { { 0, 0.5 }, { 2, 0.5 }, { 0, 0 }, { 0, 0, "R15", 1.6 }, { 0, 0, "R15", 1 } } do
+            local legs, hip, rig, height = table.unpack(case)
             local model = Instance.new("Model")
             local root = Instance.new("Part")
             root.Name, root.Size = "HumanoidRootPart", Vector3.new(2, 2, 1)
-            root.Position = Vector3.new(20 * i, 6, 0)
+            root.Position = Vector3.new(20 * i, height or 6, 0)
             root.Parent = model
             if legs > 0 then
                 local leg = Instance.new("Part")
@@ -605,11 +605,11 @@ fn a_body_stands_on_the_legs_it_has_and_on_none() {
                 weld.Part0, weld.Part1, weld.Parent = root, leg, root
             end
             local h = Instance.new("Humanoid")
-            h.RigType, h.HipHeight, h.RequiresNeck = Enum.HumanoidRigType.R6, hip, false
+            h.RigType, h.HipHeight, h.RequiresNeck = Enum.HumanoidRigType[rig or "R6"], hip, false
             h.Parent = model
             model.Parent = workspace
             root:SetNetworkOwner(nil)
-            task.delay(2, function() print(("legs %d hip %.1f %.1f %s"):format(legs, hip, root.Position.Y, h:GetState().Name)) end)
+            task.delay(2, function() print(((i == 5 and "R15 at rest %.0s%.0s" or "legs %d hip %.1f ") .. "%.1f %s"):format(legs, hip, root.Position.Y, h:GetState().Name)) end)
         end"#;
     let mut server = Server::new(&Options::default()).unwrap();
     add_script(
@@ -626,6 +626,8 @@ fn a_body_stands_on_the_legs_it_has_and_on_none() {
         "legs 0 hip 0.5 1.5 Running",
         "legs 2 hip 0.5 3.5 Running",
         "legs 0 hip 0.0 1.0 Running",
+        "legs 0 hip 0.0 1.0 Freefall",
+        "R15 at rest 1.0 Running",
     ] {
         assert!(out.iter().any(|l| l == line), "{line}: {out:?}");
     }

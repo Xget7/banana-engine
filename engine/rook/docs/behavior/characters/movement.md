@@ -62,6 +62,11 @@ R6 steps were measured on a body from
   landed only on a frame's last step, so a fast impact can bounce without
   Landed (measured: falls of 4 and 15 studs landed twice; the 60-stud
   one still differs in Rook by one bounce).
+- An R15 root with no legs that has once been beyond that reach is not
+  supported again: dropped from 0.3 or 2 studs it has landed before the
+  0.1 s runs out, and still goes to Freefall and stays there.
+  In Freefall its FloorMaterial is Air.
+  R6 lands as above.
 - A floor that moves carries the character at once, whether it's a moving
   part or an anchored part with a velocity (a conveyor).
 

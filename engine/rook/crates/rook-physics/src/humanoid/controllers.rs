@@ -217,6 +217,7 @@ impl Physics {
                 let floor_material = c
                     .floor
                     .as_ref()
+                    .filter(|_| !(c.airborne && c.state == State::Freefall))
                     .map(|f| self.material_of(dom, f.collider, f.part));
                 Report {
                     humanoid: c.drive.humanoid,

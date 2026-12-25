@@ -127,15 +127,17 @@ impl Physics {
     pub(super) fn transition(&mut self, c: &mut Controller, r: &Rooted, dt: f32, ends_frame: bool) {
         c.time += dt;
         let root = self.root_pose(r).position.y;
-        let supported = c.floor.is_some_and(|f| {
-            let held = c.settling || legless(&c.drive);
-            !held || root - (f.y + c.drive.standing_height) <= landing(&c.drive)
-        });
+        let supported = !c.airborne
+            && c.floor.is_some_and(|f| {
+                let held = c.settling || legless(&c.drive);
+                !held || root - (f.y + c.drive.standing_height) <= landing(&c.drive)
+            });
         if supported {
             c.unsupported = 0.0;
             c.settling = false;
         } else {
             c.unsupported += dt;
+            c.airborne |= legless(&c.drive) && !c.drive.r6;
         }
         if let Some(asked) = c.asked() {
             self.enter(c, r, asked);

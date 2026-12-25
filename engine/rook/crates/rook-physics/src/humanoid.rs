@@ -191,6 +191,7 @@ pub(crate) struct Controller {
     /// Seconds a grounded state has gone without a floor.
     unsupported: f32,
     settling: bool,
+    airborne: bool,
     forced: bool,
     tipped: bool,
     floor: Option<Floor>,
@@ -218,6 +219,7 @@ impl Controller {
             time: 0.0,
             unsupported: -states::SPAWN_GRACE,
             settling: true,
+            airborne: false,
             forced: false,
             tipped: false,
             floor: None,
