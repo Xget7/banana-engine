@@ -278,6 +278,7 @@ fn build_projection(inputs: &TransferInputs) -> Result<EditableMesh, TextureTran
     }
     let (min, max) = resolve_bounds(inputs.uv_min, inputs.uv_max, &cage)?;
     let span = max - min;
+    let window = Vec2::new(min.x, 1.0 - max.y);
     cage.retain(|triangle| {
         let center = (triangle.uvs[0] + triangle.uvs[1] + triangle.uvs[2]) / 3.0;
         center.cmpge(min).all() && center.cmple(max).all()
@@ -327,7 +328,7 @@ fn build_projection(inputs: &TransferInputs) -> Result<EditableMesh, TextureTran
                 covered = false;
                 break;
             };
-            uvs[index] = ((uv - min) / span).clamp(Vec2::ZERO, Vec2::ONE);
+            uvs[index] = (uv - window) / span;
         }
         if !covered {
             continue;

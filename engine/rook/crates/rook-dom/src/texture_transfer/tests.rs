@@ -93,6 +93,31 @@ fn prepares_projection_from_local_meshes() {
 }
 
 #[test]
+fn projection_reads_the_bounds_with_v_mirrored() {
+    let mut f = fixture();
+    f.dom
+        .set_property_by_name(
+            f.transfer,
+            "UVMaxBound",
+            Value::Vector2(Vector2::new(1.0, 2.0)),
+        )
+        .unwrap();
+    f.dom.prepare_texture_transfer(f.transfer).unwrap();
+    let uvs: Vec<Vec2> = f
+        .dom
+        .texture_transfer_mesh(f.transfer)
+        .unwrap()
+        .triangles()
+        .iter()
+        .flat_map(|triangle| triangle.uvs)
+        .collect();
+    let low = uvs.iter().fold(Vec2::INFINITY, |a, b| a.min(*b));
+    let high = uvs.iter().fold(Vec2::NEG_INFINITY, |a, b| a.max(*b));
+    assert!((low - Vec2::new(0.0, 0.5)).length() < 1e-5, "{low:?}");
+    assert!((high - Vec2::ONE).length() < 1e-5, "{high:?}");
+}
+
+#[test]
 fn reference_cage_prunes_and_rejects_disjoint_uvs() {
     let mut f = fixture();
     let reference = quad_mesh(&mut f.dom, Vec2::ZERO, 0.2);

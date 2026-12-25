@@ -163,6 +163,13 @@ so pixels there differ.
 Rook has no device editable memory budget, so the methods never return
 `nil`; an invalid image size fails instead.
 
+`WrapTextureTransfer:PrepareProjectionMeshDataAsync` gives the projection
+mesh the cage UVs seen through the same mirrored window, so
+`DrawImageProjected` paints cage space as the texture methods read it
+(measured: with mesh and cage equal, the right leg's projected pixels are the
+same set as Studio's).
+The torso and left arm still draw fewer pixels than Studio does.
+
 ## Limits
 
 - The deformation field is inferred from the Creator Hub descriptions. The set `wrap-local-place` measures them with `rbxasset://`
