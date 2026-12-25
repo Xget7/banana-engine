@@ -41,6 +41,10 @@ Measured in a Baseplate playtest by respawning one player with
 - A spawn with a `Duration` gives the new character a ForceField for that
   many seconds (creator-docs; measured: the default 10 gave one, 0 none).
 
+Each spawned Humanoid takes `StarterPlayer.CharacterBreakJointsOnDeath` as
+its `BreakJointsOnDeath`; changing the setting leaves living characters as
+they are (measured in Studio Play on 2026-12-25).
+
 ## Teams
 
 - A player joins with `Neutral` true and `TeamColor` White (measured in

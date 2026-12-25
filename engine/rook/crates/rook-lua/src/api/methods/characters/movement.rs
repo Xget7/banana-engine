@@ -776,6 +776,7 @@ pub(super) fn apply_starter_settings(dom: &mut Dom, character: InstanceId) -> Re
         ("CharacterUseJumpPower", "UseJumpPower"),
         ("CharacterMaxSlopeAngle", "MaxSlopeAngle"),
         ("AutoJumpEnabled", "AutoJumpEnabled"),
+        ("CharacterBreakJointsOnDeath", "BreakJointsOnDeath"),
     ] {
         let Some(id) = dom.property_id(sp, from) else {
             continue;

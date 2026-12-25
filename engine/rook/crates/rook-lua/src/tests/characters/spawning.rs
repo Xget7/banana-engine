@@ -113,6 +113,25 @@ fn a_tool_joins_starter_gear_only_beside_the_first_character() {
 }
 
 #[test]
+fn a_spawned_humanoid_takes_whether_its_joints_break_from_the_starter_player() {
+    let (rt, player) = player_with_a_rig();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local player = game:GetService("Players"):GetPlayers()[1]
+        game:GetService("StarterPlayer").CharacterBreakJointsOnDeath = false
+        player.CharacterAdded:Connect(function(character)
+            print(character:FindFirstChildOfClass("Humanoid").BreakJointsOnDeath)
+        end)
+        "#,
+        None,
+    )
+    .unwrap();
+    rt.load_character(player).unwrap();
+    assert_eq!(finish(&rt, 1), ["false"]);
+}
+
+#[test]
 fn the_head_collides_on_a_body_that_wears_no_look_of_the_player() {
     let (rt, _) = player_with_a_rig();
     rt.run_source(
