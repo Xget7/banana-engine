@@ -1,6 +1,6 @@
 use mlua::{
-    Function, Lua, MetaMethod, MultiValue, UserData, UserDataFields, UserDataMethods, UserDataRef,
-    Value as LuaValue,
+    AnyUserData, Function, Lua, MetaMethod, MultiValue, UserData, UserDataFields, UserDataMethods,
+    UserDataRef, Value as LuaValue,
 };
 use rook_dom::InstanceId;
 
@@ -91,14 +91,23 @@ fn wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     clippy::needless_pass_by_value,
     reason = "Luau calls it through mlua, which hands it over"
 )]
-fn new(_: &Lua, args: MultiValue) -> mlua::Result<LInstanceHandle> {
-    match args.front() {
-        None | Some(LuaValue::Nil) => Ok(LInstanceHandle(None)),
-        Some(LuaValue::UserData(u)) => borrowed_id(u)
-            .map(|id| LInstanceHandle(Some(id)))
-            .map_err(|_| err(format!("{NAME}.new expects an Instance argument"))),
-        Some(_) => Err(err(format!("{NAME}.new expects an Instance argument"))),
+fn new(lua: &Lua, args: MultiValue) -> mlua::Result<AnyUserData> {
+    let id = match args.front() {
+        None | Some(LuaValue::Nil) => None,
+        Some(LuaValue::UserData(u)) => Some(
+            borrowed_id(u).map_err(|_| err(format!("{NAME}.new expects an Instance argument")))?,
+        ),
+        Some(_) => return Err(err(format!("{NAME}.new expects an Instance argument"))),
+    };
+    handle(lua, id)
+}
+
+fn handle(lua: &Lua, id: Option<InstanceId>) -> mlua::Result<AnyUserData> {
+    let handle = lua.create_userdata(LInstanceHandle(id))?;
+    if let Some(id) = id {
+        handle.set_user_value(push_instance(lua, id)?)?;
     }
+    Ok(handle)
 }
 
 pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {

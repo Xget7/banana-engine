@@ -710,6 +710,31 @@ fn an_instance_handle_points_at_its_instance_or_at_nothing() {
 }
 
 #[test]
+fn an_instance_handle_keeps_its_destroyed_target_through_a_collection() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+            local part = Instance.new("Part")
+            part.Name = "Kept"
+            shared.handle = InstanceHandle.new(part)
+            part:Destroy()
+        "#,
+        None,
+    )
+    .unwrap();
+    for _ in 0..3 {
+        rt.lua().gc_collect().unwrap();
+        let end = rt.world().dom.journal().end();
+        rt.trim_journal(end);
+    }
+    rt.run_source("Workspace.Script", "print(shared.handle:Get().Name)", None)
+        .unwrap();
+    let out: Vec<_> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert_eq!(out, ["Kept"]);
+}
+
+#[test]
 fn the_old_globals_answer_as_they_do_to_a_game_script() {
     expect(
         r#"
