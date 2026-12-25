@@ -16,6 +16,12 @@ per kind, so each acts as its Roblox datatype:
   BasePart.CustomPhysicalProperties), and setting it to nil unsets it
   (measured in Studio 0.748).
 - Two with the same members compare equal.
+- Faces reads `Top`, `Bottom`, `Left`, `Right`, `Back` and `Front` as booleans.
+  Axes reads those and `X`, `Y` and `Z`, where each face answers for its axis.
+  Writing one is refused: `X member of Axes is read-only and cannot be assigned to`.
+- Both constructors read a string as nothing. `Faces.new` refuses an item of
+  another enum with `Faces.new expects Enum.NormalId inputs` (measured in
+  Studio 0.751, 2026-12-25).
 - Reading a member they don't have is an error with the key quoted
   ([datatype errors](datatype-errors.md#members-a-datatype-doesnt-have)).
 

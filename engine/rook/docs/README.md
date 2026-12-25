@@ -135,6 +135,7 @@
     - [Data store option objects](behavior/scripting/data-store-options.md): metadata and experimental features on both sides, and when the limits apply
     - [Datatype errors](behavior/scripting/datatype-errors.md): their messages in `pcall`
     - [Encoding](behavior/scripting/encoding.md): EncodingService's Base64 and zstd, and their errors
+    - [Datatype and library members](behavior/scripting/datatype-members.md): what the less common ones answer, and what Rook leaves different
     - [Faces, Axes and PhysicalProperties](behavior/scripting/faces-and-axes.md): their `typeof` and printing
     - [FunctionalTest](behavior/scripting/functional-test.md): result methods' output, counters and collection events
     - [JSON](behavior/scripting/json.md): which tables `JSONEncode` writes as arrays
