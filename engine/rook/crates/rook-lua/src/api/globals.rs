@@ -14,6 +14,7 @@ mod libraries;
 mod new_name;
 mod output;
 mod scheduling;
+mod string_format;
 
 use instance_new::instance_table;
 pub(crate) use instance_new::refusal as creation_refusal;

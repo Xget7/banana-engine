@@ -916,3 +916,21 @@ fn a_part_reads_its_orientation_and_rotation_to_three_decimals() {
         ],
     );
 }
+
+#[test]
+fn string_format_writes_a_nan_without_a_sign() {
+    expect(
+        r#"
+        local zero = 0
+        print(string.format("%g %.2f %s", zero / zero, -(zero / zero), "x"), ("%g"):format(zero / zero))
+        print(pcall(string.format, "%d"))
+        print(select(2, pcall(function() return string.format("%d", "a") end)))
+        "#,
+        0,
+        &[
+            "nan nan x nan",
+            "false missing argument #2",
+            "Workspace.Script:5: invalid argument #2 to 'format' (number expected, got string)",
+        ],
+    );
+}

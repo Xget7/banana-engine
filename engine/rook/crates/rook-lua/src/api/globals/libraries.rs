@@ -9,6 +9,7 @@ use crate::types::{err, located, wrong_argument};
 pub(super) fn install(lua: &Lua) -> mlua::Result<()> {
     vector_buffers(lua)?;
     graphemes(lua)?;
+    super::string_format::install(lua)?;
     memory_categories(lua)
 }
 
