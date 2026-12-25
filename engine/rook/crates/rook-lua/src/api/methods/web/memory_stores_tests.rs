@@ -198,7 +198,6 @@ fn hash_map_invalid_inputs_and_limits() {
         cycle.self = cycle
         check("set_cycle", "Unable to convert value to json", function() hash:SetAsync("k", cycle, 30) end)
         check("set_large", "ItemValueSizeTooLarge", function() hash:SetAsync("k", string.rep("x", 32769), 30) end)
-        check("set_exp_zero", "InvalidExpirationTime", function() hash:SetAsync("k", 1, 0) end)
         check("set_exp_neg", "InvalidExpirationTime", function() hash:SetAsync("k", 1, -1) end)
         check("set_exp_big", "InvalidExpirationTime", function() hash:SetAsync("k", 1, 3888001) end)
         check("set_exp_type", "int64", function() hash:SetAsync("k", 1, "bad") end)
@@ -210,7 +209,7 @@ fn hash_map_invalid_inputs_and_limits() {
             hash:UpdateAsync("k", function() return workspace end, 30)
         end)
         check("update_bad_exp", "InvalidExpirationTime", function()
-            hash:UpdateAsync("k", function() return 1 end, 0)
+            hash:UpdateAsync("k", function() return 1 end, -1)
         end)
 
         check("remove_missing", "Argument 1", function() hash:RemoveAsync() end)
@@ -236,7 +235,6 @@ fn hash_map_invalid_inputs_and_limits() {
             "set_instance false true",
             "set_cycle false true",
             "set_large false true",
-            "set_exp_zero false true",
             "set_exp_neg false true",
             "set_exp_big false true",
             "set_exp_type false true",
@@ -398,15 +396,12 @@ fn queue_invalid_inputs_and_limits() {
             print(label, ok, type(e) == "string" and string.find(e, fragment, 1, true) ~= nil)
         end
 
-        check("get_queue_empty", "InvalidRequest", function() service:GetQueue("") end)
         check("get_queue_nil", "Argument 1", function() service:GetQueue() end)
-        check("get_queue_timeout_neg", "InvalidRequest", function() service:GetQueue("queue_bad", -1) end)
         check("get_queue_timeout_type", "Unable to cast string to int", function() service:GetQueue("queue_bad", "bad") end)
 
         check("add_nil", "Unable to convert value to json", function() queue:AddAsync(nil, 30) end)
         check("add_instance", "Unable to convert value to json", function() queue:AddAsync(workspace, 30) end)
         check("add_large", "ItemValueSizeTooLarge", function() queue:AddAsync(string.rep("x", 32769), 30) end)
-        check("add_exp_zero", "InvalidExpirationTime", function() queue:AddAsync("v", 0) end)
         check("add_exp_neg", "InvalidExpirationTime", function() queue:AddAsync("v", -5) end)
         check("add_exp_big", "InvalidExpirationTime", function() queue:AddAsync("v", 3888001) end)
         check("add_exp_missing", "Argument 2", function() queue:AddAsync("v") end)
@@ -437,14 +432,11 @@ fn queue_invalid_inputs_and_limits() {
         "#,
         0,
         &[
-            "get_queue_empty false true",
             "get_queue_nil false true",
-            "get_queue_timeout_neg false true",
             "get_queue_timeout_type false true",
             "add_nil false true",
             "add_instance false true",
             "add_large false true",
-            "add_exp_zero false true",
             "add_exp_neg false true",
             "add_exp_big false true",
             "add_exp_missing false true",
@@ -694,7 +686,6 @@ fn sorted_map_invalid_inputs_and_limits() {
         check("set_nil", "Unable to convert value to json", function() map:SetAsync("k", nil, 30) end)
         check("set_instance", "Unable to convert value to json", function() map:SetAsync("k", workspace, 30) end)
         check("set_large", "ItemValueSizeTooLarge", function() map:SetAsync("k", string.rep("x", 32769), 30) end)
-        check("set_exp_zero", "InvalidExpirationTime", function() map:SetAsync("k", 1, 0) end)
         check("set_exp_big", "InvalidExpirationTime", function() map:SetAsync("k", 1, 3888001) end)
         check("set_sort_table", "Unable to convert sortKey", function() map:SetAsync("k", 1, 30, {}) end)
         check("set_sort_bool", "Unable to convert sortKey", function() map:SetAsync("k", 1, 30, true) end)
@@ -758,7 +749,6 @@ fn sorted_map_invalid_inputs_and_limits() {
             "set_nil false true",
             "set_instance false true",
             "set_large false true",
-            "set_exp_zero false true",
             "set_exp_big false true",
             "set_sort_table false true",
             "set_sort_bool false true",
@@ -842,13 +832,9 @@ fn service_getters_are_stable_and_validate_inputs() {
             local ok, e = pcall(f)
             print(label, ok, type(e) == "string" and string.find(e, fragment, 1, true) ~= nil)
         end
-        check("hash_empty", "InvalidRequest", function() service:GetHashMap("") end)
-        check("queue_empty", "InvalidRequest", function() service:GetQueue("") end)
-        check("sorted_empty", "InvalidRequest", function() service:GetSortedMap("") end)
         check("hash_missing", "Argument 1", function() service:GetHashMap() end)
         check("queue_missing", "Argument 1", function() service:GetQueue() end)
         check("sorted_missing", "Argument 1", function() service:GetSortedMap() end)
-        check("queue_negative", "InvalidRequest", function() service:GetQueue("q", -1) end)
         check("queue_bad_timeout", "Unable to cast string to int", function() service:GetQueue("q", "bad") end)
         print("queue_zero", service:GetQueue("q0", 0) ~= nil)
         "#,
@@ -857,13 +843,9 @@ fn service_getters_are_stable_and_validate_inputs() {
             "MemoryStoreHashMap service_hash true",
             "MemoryStoreQueue service_queue true false",
             "MemoryStoreSortedMap service_sorted true",
-            "hash_empty false true",
-            "queue_empty false true",
-            "sorted_empty false true",
             "hash_missing false true",
             "queue_missing false true",
             "sorted_missing false true",
-            "queue_negative false true",
             "queue_bad_timeout false true",
             "queue_zero true",
         ],
@@ -1077,12 +1059,10 @@ fn distributed_counter_invalid_inputs_and_limits() {
             local ok, e = pcall(f)
             print(label, ok, type(e) == "string" and string.find(e, fragment, 1, true) ~= nil)
         end
-        check("service_empty", "InvalidRequest", function() service:GetDistributedCounter("") end)
         check("service_missing", "Argument 1", function() service:GetDistributedCounter() end)
         check("inc_missing_delta", "Argument 1", function() counter:IncrementAsync() end)
         check("inc_missing_expiration", "Argument 2", function() counter:IncrementAsync(1) end)
         check("inc_delta_type", "int64", function() counter:IncrementAsync("x", 60) end)
-        check("inc_expiration_zero", "InvalidExpirationTime", function() counter:IncrementAsync(1, 0) end)
         check("inc_expiration_high", "InvalidExpirationTime", function() counter:IncrementAsync(1, 3888001) end)
         print("unchanged", counter:GetAsync())
         counter:IncrementAsync(9223372036854775807, 60)
@@ -1091,12 +1071,10 @@ fn distributed_counter_invalid_inputs_and_limits() {
         "#,
         0,
         &[
-            "service_empty false true",
             "service_missing false true",
             "inc_missing_delta false true",
             "inc_missing_expiration false true",
             "inc_delta_type false true",
-            "inc_expiration_zero false true",
             "inc_expiration_high false true",
             "unchanged 0",
             "overflow false true",

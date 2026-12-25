@@ -290,9 +290,7 @@ fn view_for(lua: &Lua, this: InstanceId) -> ApiResult<DataStoreView> {
 
 fn validate_store_name(name: &str) -> ApiResult<()> {
     match name.chars().count() {
-        0 => Err(ScriptError(
-            "InvalidRequest: Data store name must be between 1 and 50 characters.".into(),
-        )),
+        0 => Err(ScriptError("DataStore name can't be empty string".into())),
         count if count > MAX_STORE_NAME => Err(ScriptError("DataStore name is too long".into())),
         _ => Ok(()),
     }
@@ -300,9 +298,7 @@ fn validate_store_name(name: &str) -> ApiResult<()> {
 
 fn validate_scope(scope: &str) -> ApiResult<()> {
     if scope.chars().count() > MAX_SCOPE {
-        return Err(ScriptError(
-            "InvalidRequest: Scope must be 50 characters or fewer.".into(),
-        ));
+        return Err(ScriptError("DataStore scope is too long".into()));
     }
     Ok(())
 }
@@ -1283,12 +1279,8 @@ fn list_keys_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
     ensure_server(lua, CLIENT_DENIED)?;
     let prefix = a.opt_string(0)?.unwrap_or_default();
     let page_size = opt_int_arg(a, 1, 0)?;
-    let page_size = if page_size == 0 {
+    let page_size = if page_size <= 0 {
         50
-    } else if page_size < 1 {
-        return Err(ScriptError(
-            "InvalidRequest: PageSize must be within a predefined range.".into(),
-        ));
     } else {
         page_size as usize
     };
@@ -1334,12 +1326,8 @@ fn list_versions_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     let min_date = opt_int_arg(a, 2, 0)?;
     let max_date = opt_int_arg(a, 3, 0)?;
     let page_size = opt_int_arg(a, 4, 0)?;
-    let page_size = if page_size == 0 {
+    let page_size = if page_size <= 0 {
         1024
-    } else if page_size < 1 {
-        return Err(ScriptError(
-            "InvalidRequest: PageSize must be within a predefined range.".into(),
-        ));
     } else {
         page_size as usize
     };
@@ -1413,12 +1401,8 @@ fn list_data_stores_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
     ensure_server(lua, CLIENT_DENIED)?;
     let prefix = a.opt_string(0)?.unwrap_or_default();
     let page_size = opt_int_arg(a, 1, 0)?;
-    let page_size = if page_size == 0 {
+    let page_size = if page_size <= 0 {
         32
-    } else if page_size < 1 {
-        return Err(ScriptError(
-            "InvalidRequest: PageSize must be within a predefined range.".into(),
-        ));
     } else {
         page_size as usize
     };

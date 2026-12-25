@@ -8,3 +8,10 @@ None of this is a result from a live Roblox server.
 A read or removal that finds nothing returns no values, not `nil nil`.
 `IncrementAsync` on a standard or global store returns the value and a `DataStoreKeyInfo`.
 `OrderedDataStore` calls return the value alone, and its `SetAsync` returns nothing.
+
+## Names and page sizes
+
+An empty store name raises `DataStore name can't be empty string`.
+A scope over 50 characters raises `DataStore scope is too long`.
+`ListKeysAsync`, `ListVersionsAsync` and `ListDataStoresAsync` take a negative page size.
+Which size Studio uses for a negative page size is unmeasured, and Rook uses the default.

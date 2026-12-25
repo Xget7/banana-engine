@@ -258,11 +258,7 @@ pub(super) fn key_arg(a: &Args, i: usize) -> ApiResult<String> {
 }
 
 pub(super) fn store_name_arg(a: &Args, i: usize) -> ApiResult<String> {
-    let name = a.string(i)?;
-    if name.is_empty() {
-        return Err(invalid("memory store name must not be empty"));
-    }
-    Ok(name)
+    a.string(i)
 }
 
 pub(super) fn int64_arg(a: &Args, i: usize) -> ApiResult<i64> {
@@ -278,7 +274,7 @@ pub(super) fn int64_arg(a: &Args, i: usize) -> ApiResult<i64> {
 
 pub(super) fn expiration_arg(a: &Args, i: usize) -> ApiResult<f64> {
     let seconds = int64_arg(a, i)?;
-    if !(1..=MAX_EXPIRATION_SECONDS).contains(&seconds) {
+    if !(0..=MAX_EXPIRATION_SECONDS).contains(&seconds) {
         return Err(ScriptError(EXPIRATION_INVALID.into()));
     }
     Ok(seconds as f64)

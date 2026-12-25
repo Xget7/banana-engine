@@ -240,8 +240,6 @@ fn list_data_stores_prefix_pages_info_and_cursor() {
         print(table.concat(names, ","), #names)
         local empty_pages = service:ListDataStoresAsync("Missing")
         print(empty_pages.IsFinished, #empty_pages:GetCurrentPage())
-        local invalid = pcall(function() service:ListDataStoresAsync("", -1) end)
-        print("invalid", invalid)
         "#,
         0,
         &[
@@ -254,7 +252,6 @@ fn list_data_stores_prefix_pages_info_and_cursor() {
             "true 1 true",
             "Beta,Beta_Alt,Zeta 3",
             "true 0",
-            "invalid false",
         ],
     );
 }
@@ -937,5 +934,45 @@ fn storage_calls_return_as_many_values_as_studio_does() {
         "##,
         0,
         &["0 0 0", "2 2 2", "0 1 1", "1 1", "0 2 0"],
+    );
+}
+
+#[test]
+fn storage_names_and_limits_studio_accepts_or_refuses() {
+    expect(
+        r#"
+        local stores = game:GetService("DataStoreService")
+        local memory = game:GetService("MemoryStoreService")
+        local data = stores:GetDataStore("limits")
+        local calls = {
+            function() stores:GetDataStore("") end,
+            function() stores:GetDataStore("limits", string.rep("s", 51)) end,
+            function() data:ListKeysAsync("", -1) end,
+            function() data:ListVersionsAsync("k", Enum.SortDirection.Ascending, nil, nil, -1) end,
+            function() stores:ListDataStoresAsync("", -1) end,
+            function() memory:GetHashMap("") end,
+            function() memory:GetSortedMap("") end,
+            function() memory:GetQueue("", -1) end,
+            function() memory:GetHashMap("limits"):SetAsync("k", 1, 0) end,
+            function() memory:GetQueue("limits"):AddAsync(1, 0) end,
+        }
+        for _, call in calls do
+            local ok, problem = pcall(call)
+            print(ok and "ok" or problem)
+        end
+        "#,
+        0,
+        &[
+            "DataStore name can't be empty string",
+            "DataStore scope is too long",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+        ],
     );
 }

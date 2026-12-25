@@ -20,7 +20,7 @@ use super::memory_store_hash::HashMapStore;
 use super::memory_store_queue::{QueueStore, ReadWaiter};
 use super::memory_store_sorted::SortedMapStore;
 use super::memory_store_value::{
-    CLIENT_DENIED, expiration_arg, int64_arg, invalid, reached, store_name_arg,
+    CLIENT_DENIED, expiration_arg, int64_arg, reached, store_name_arg,
 };
 use crate::api::instance::push_instance;
 use crate::runtime::ctx::args::Args;
@@ -189,9 +189,6 @@ fn get_queue(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     ensure_server(lua, CLIENT_DENIED)?;
     let name = store_name_arg(a, 0)?;
     let timeout = super::memory_store_value::opt_int_arg(a, 1, 30)?;
-    if timeout < 0 {
-        return Err(invalid("invisibilityTimeout must be non-negative"));
-    }
     let handle = state(lua)?;
     let cache_key = format!("queue\0{name}\0{timeout}");
     if let Some(id) = handle.0.borrow().queue_cache.get(&cache_key).copied()
