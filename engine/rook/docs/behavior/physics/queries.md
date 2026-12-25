@@ -632,3 +632,5 @@ The first check skips a wall where a route along X crosses a tile line within 1 
 Studio left such walls unreported at 1 stud below, 0.25 studs above and 1 stud above the corner, and reported one 4 studs away.
 On the corner itself, two sessions disagreed.
 Distances between 1 and 4 studs are unmeasured.
+
+`Spherecast` with a radius below 0 raises `Invalid Radius. Must be greater than or equal to 0, got -1.000000.` (measured 0.751, set `physics`, probe `gaps/shapes`).

@@ -783,3 +783,15 @@ fn a_joint_frame_with_an_infinite_position_is_stored_as_identity() {
         &["0, 0, 0 0, 0, 0", "0, 0, 0 0, 0, 0"],
     );
 }
+
+#[test]
+fn a_spherecast_refuses_a_negative_radius() {
+    expect(
+        r#"
+        local ok, why = pcall(workspace.Spherecast, workspace, Vector3.zero, -1, -Vector3.yAxis)
+        print(why)
+        "#,
+        0,
+        &["Invalid Radius. Must be greater than or equal to 0, got -1.000000."],
+    );
+}

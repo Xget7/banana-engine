@@ -399,6 +399,11 @@ fn blockcast(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 fn spherecast(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (position, radius, dir) = (vector(a, 0)?, a.number(1)? as f32, vector(a, 2)?);
+    if radius < 0.0 {
+        return Err(ScriptError(format!(
+            "Invalid Radius. Must be greater than or equal to 0, got {radius:.6}."
+        )));
+    }
     let params = raycast_params(a, 3)?;
     let cf = CFrame::from_position(position);
     cast(lua, this, (CastShape::Sphere(radius), cf, dir), &params)
