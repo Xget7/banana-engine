@@ -193,6 +193,24 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
             })?,
         )?;
     }
+    g.set(
+        "stats",
+        lua.create_function(|lua, _: MultiValue| {
+            let id = with_world(lua, |w| w.dom.get_service("Stats"))
+                .map_err(|e| mlua::Error::RuntimeError(e.to_string()))?;
+            push_instance(lua, id)
+        })?,
+    )?;
+    for name in ["PluginManager", "DebuggerManager"] {
+        g.set(
+            name,
+            lua.create_function(move |_, _: MultiValue| {
+                Err::<(), _>(crate::types::err(format!(
+                    "The current thread cannot call '{name}' (lacking capability Plugin)"
+                )))
+            })?,
+        )?;
+    }
     // Roblox's profiler and memory-category marks: no profiler to feed.
     let debug: Table = g.get("debug")?;
     let noop = lua.create_function(|_, _: MultiValue| Ok(()))?;

@@ -674,3 +674,20 @@ fn an_instance_handle_points_at_its_instance_or_at_nothing() {
         ],
     );
 }
+
+#[test]
+fn the_old_globals_answer_as_they_do_to_a_game_script() {
+    expect(
+        r#"
+        print(stats() == game:GetService("Stats"), typeof(stats()))
+        print(pcall(PluginManager))
+        print(pcall(DebuggerManager))
+        "#,
+        0,
+        &[
+            "true Instance",
+            "false The current thread cannot call 'PluginManager' (lacking capability Plugin)",
+            "false The current thread cannot call 'DebuggerManager' (lacking capability Plugin)",
+        ],
+    );
+}
