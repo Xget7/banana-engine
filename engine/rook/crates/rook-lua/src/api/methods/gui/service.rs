@@ -15,6 +15,7 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
+use crate::runtime::world::World;
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
@@ -105,6 +106,14 @@ impl State {
         {
             self.inspect_menu = None;
         }
+    }
+}
+
+impl World {
+    pub fn mouse_freed(&self) -> bool {
+        self.gui_service.emotes_menu_open
+            || self.gui_service.inspect_menu.is_some()
+            || self.gui.modal_shown(&self.dom)
     }
 }
 

@@ -848,3 +848,54 @@ fn a_repeated_key_begins_nothing_and_core_keys_are_refused() {
         ]
     );
 }
+
+#[test]
+fn a_modal_button_or_a_core_menu_refuses_a_locked_delta() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Virtual",
+        r#"
+        local uis = game:GetService("UserInputService")
+        local gui = game:GetService("GuiService")
+        local vi = uis:CreateVirtualInput()
+        uis.MouseBehavior = Enum.MouseBehavior.LockCenter
+        local function check(label)
+            task.wait(0.05)
+            print(label, (pcall(vi.SendMouseDelta, vi, Vector2.new(3, -2))))
+        end
+        local modal = Instance.new("TextButton")
+        modal.Size = UDim2.fromOffset(20, 20)
+        modal.Modal = true
+        modal.Parent = script.Parent
+        check("modal")
+        modal:Destroy()
+        check("modal gone")
+        gui:SetEmotesMenuOpen(true)
+        check("emotes")
+        gui:SetEmotesMenuOpen(false)
+        gui:InspectPlayerFromHumanoidDescription(Instance.new("HumanoidDescription"), "x")
+        check("inspect")
+        gui:CloseInspectMenu()
+        check("closed")
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Virtual", 1).unwrap();
+    session.run_for(1.0);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "modal false",
+            "modal gone true",
+            "emotes false",
+            "inspect false",
+            "closed true",
+        ]
+    );
+}

@@ -124,7 +124,8 @@ impl DataModel {
 
     /// How the window should hold the mouse: as
     /// `UserInputService.MouseBehavior` says, unless a shown GuiButton is
-    /// `Modal` or a TextBox has focus (Inference: typing frees it).
+    /// `Modal`, the emotes or inspect menu is open, or a TextBox has focus
+    /// (Inference: typing frees it).
     pub fn mouse_lock(&self) -> MouseLock {
         // Asked first: it borrows the World itself.
         let typing = self.runtime.focused_text_box().is_some();
@@ -138,7 +139,7 @@ impl DataModel {
             Some("LockCurrentPosition") => MouseLock::InPlace,
             _ => return MouseLock::Free,
         };
-        if typing || w.gui.modal_shown(&w.dom) {
+        if typing || w.mouse_freed() {
             return MouseLock::Free;
         }
         lock

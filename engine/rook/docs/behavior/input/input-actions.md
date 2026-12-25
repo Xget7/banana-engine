@@ -182,7 +182,9 @@ Valid sends and target restrictions below have only offline coverage.
   queues a move to its position and a press or release, refusing a button
   already in that state (including earlier presses still queued);
   `SendMouseDelta` requires `LockCenter` or `LockCurrentPosition` and the
-  main viewport; `SendPointerAction` reads `Wheel`, `Pan` and `Pinch`,
+  main viewport, and is refused while a `Modal` button is shown or the emotes or inspect
+  menu is open, but not while a TextBox has focus (measured,
+  `members-lock-modal`; that the window cursor is freed with it is Inference); `SendPointerAction` reads `Wheel`, `Pan` and `Pinch`,
   returns without injecting when all are zero, whatever `ScreenInsets` is, and otherwise injects a
   wheel change and/or `UserInputService.PointerAction`.
 - Queued events are drained at the start of the client's next frame

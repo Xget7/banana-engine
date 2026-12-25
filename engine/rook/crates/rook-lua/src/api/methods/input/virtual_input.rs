@@ -355,6 +355,7 @@ pub(super) fn send_mouse_delta(lua: &Lua, this: InstanceId, a: &Args) -> ApiResu
             .find_service("UserInputService")
             .and_then(|uis| w.dom.enum_item_property(uis, "MouseBehavior"))
             .is_some_and(|mode| mode == "LockCenter" || mode == "LockCurrentPosition")
+            && !w.mouse_freed()
     });
     if !locked {
         return Err(ScriptError(
