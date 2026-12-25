@@ -418,12 +418,9 @@ fn turned_by(vector: Vec3) -> Mat3 {
 }
 
 fn fused_product(a: Mat3, b: Mat3) -> Mat3 {
-    let along = |v: Vec3| {
-        a.z_axis.mul_add(
-            Vec3::splat(v.z),
-            a.y_axis.mul_add(Vec3::splat(v.y), a.x_axis * v.x),
-        )
-    };
+    let step =
+        |a: Vec3, b: f32, sum: Vec3| (a.as_dvec3() * f64::from(b) + sum.as_dvec3()).as_vec3();
+    let along = |v: Vec3| step(a.z_axis, v.z, step(a.y_axis, v.y, a.x_axis * v.x));
     Mat3::from_cols(along(b.x_axis), along(b.y_axis), along(b.z_axis))
 }
 
@@ -680,7 +677,11 @@ mod tests {
             c[3..].copy_from_slice(&rows);
             let cleaned = CFrame::from_components(c).orthonormalize().components();
             assert!(cleaned[3..].iter().any(|v| v.is_nan()));
-            assert!(cleaned[3..].iter().all(|v| !v.is_nan() || v.is_sign_positive()));
+            assert!(
+                cleaned[3..]
+                    .iter()
+                    .all(|v| !v.is_nan() || v.is_sign_positive())
+            );
         }
     }
 
