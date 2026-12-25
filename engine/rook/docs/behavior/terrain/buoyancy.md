@@ -43,6 +43,7 @@ It is applied at the center of volume, moved by where the water covers eight sam
 That gives a cube no torque at any angle and a long part a righting one.
 The drag is at each collider's center, scaled by the share of it under water.
 Bodies with gravity off, such as an upright character, get neither.
+A swimming Humanoid keeps its gravity and is lifted by its parts; water drags only its rise, and its `WalkSpeed` sets the rest (see [movement](../characters/movement.md#swimming)).
 Rook keeps a floating body awake while it accelerates, so it rests within 0.01 studs of the Archimedes depth, not up to 0.04 off it.
 
 *Approximations and gaps*:
@@ -50,5 +51,5 @@ Rook keeps a floating body awake while it accelerates, so it rests within 0.01 s
 - The righting torque is fitted to what parts do, not measured as a number.
 - Studio pushes a slab that falls off the water's edge sideways by several studs, and Rook drops it straight.
 - MeshParts and unions displace the volume of their collision hulls, which isn't compared with Studio.
-- Characters swim by their own rules, and ragdolls and dead characters haven't been compared.
+- A character's swimming speed comes from its Humanoid, and ragdolls and dead characters haven't been compared.
 - Water currents and `CustomPhysicalProperties` of terrain don't exist in Rook.

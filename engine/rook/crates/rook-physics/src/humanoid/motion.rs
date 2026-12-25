@@ -57,11 +57,8 @@ const CLIMB_SHARE: f32 = 0.7;
 const CLIMB_HOLD: f32 = 1.5;
 const CLIMB_SNAP: f32 = 20.0;
 
-/// Swimming goes at this share of WalkSpeed (measured: about 11.8 at 16),
-/// floating with the root this far under the surface (measured: 0.45).
+/// Swimming goes at this share of WalkSpeed (measured: about 11.8 at 16).
 const SWIM_SHARE: f32 = 0.74;
-const FLOAT_DEPTH: f32 = 0.45;
-const FLOAT_RATE: f32 = 6.0;
 
 impl Physics {
     pub(super) fn steer(&mut self, c: &mut Controller, r: &Rooted, h: f32) {
@@ -142,10 +139,7 @@ impl Physics {
             }
             State::Swimming => {
                 let mut want = walk * SWIM_SHARE;
-                if let Some(surface) = c.water {
-                    let below = surface - FLOAT_DEPTH - root.position.y;
-                    want.y = below * FLOAT_RATE;
-                }
+                want.y = v.y;
                 let dv = (want - v).clamp_length_max(AIR_ACCEL * h);
                 v += dv;
             }

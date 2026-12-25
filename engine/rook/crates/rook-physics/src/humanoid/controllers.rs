@@ -86,6 +86,14 @@ impl Physics {
         }
     }
 
+    pub(crate) fn swimming_r6(&self) -> Vec<RigidBodyHandle> {
+        (self.controllers.values())
+            .filter(|c| c.state == State::Swimming && c.drive.r6)
+            .filter_map(|c| self.rooted(c.drive.root))
+            .map(|r| r.body)
+            .collect()
+    }
+
     /// The root body of `root`, when this world simulates it.
     pub(crate) fn rooted(&self, root: InstanceId) -> Option<Rooted> {
         let body = self.body_of(root)?;
@@ -98,8 +106,8 @@ impl Physics {
     }
 
     /// Hold the body as `state` does: upright states lock its tilt (it may
-    /// still turn about Y) and take over its gravity; the rest leave it to
-    /// physics. Rapier's locks only stop forces: velocity already about X
+    /// still turn about Y) and take over its gravity, but for Swimming,
+    /// which water and gravity move; the rest leave it to physics. Rapier's locks only stop forces: velocity already about X
     /// or Z still turns the body, and its gyroscopic pass makes more out of
     /// a spin about Y whenever the mass sits off to one side, as a tool or
     /// a hat puts it. So a locked body has neither.
@@ -111,7 +119,8 @@ impl Physics {
             rb.set_enabled_rotations(!upright, true, !upright, true);
             rb.enable_gyroscopic_forces(!upright);
         }
-        let gravity = if upright { 0.0 } else { 1.0 };
+        let held = upright && state != Some(State::Swimming);
+        let gravity = if held { 0.0 } else { 1.0 };
         if rb.gravity_scale() != gravity {
             rb.set_gravity_scale(gravity, true);
         }
@@ -157,7 +166,7 @@ impl Physics {
                 self.sense(c, &r);
                 let before = c.state;
                 self.transition(c, &r, dt, ends_frame);
-                if c.state.upright() != before.upright() {
+                if c.state != before {
                     self.hold(r.body, Some(c.state));
                 }
                 // After the states, which see how far it leaned before
@@ -233,7 +242,7 @@ impl Physics {
             {
                 asked = true;
                 if c.state.upright() != before.upright() {
-                    self.hold(r.body, Some(c.state));
+                    self.hold(r.body, Some(c.state), c.afloat);
                 }
             }
         }

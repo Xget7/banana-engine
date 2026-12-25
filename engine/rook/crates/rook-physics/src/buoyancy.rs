@@ -47,6 +47,7 @@ impl Physics {
             awake.sort_unstable_by_key(|h| h.into_raw_parts());
             awake.dedup();
         }
+        let whole_rigs = self.swimming_r6();
         for handle in awake {
             let Some(rb) = self.world.bodies.get(handle) else {
                 continue;
@@ -56,7 +57,7 @@ impl Physics {
             }
             for &c in rb.colliders() {
                 let co = &self.world.colliders[c];
-                if !co.is_enabled() || co.is_sensor() {
+                if !co.is_enabled() || co.is_sensor() && !whole_rigs.contains(&handle) {
                     continue;
                 }
                 let mut parts = Vec::new();
@@ -105,8 +106,12 @@ impl Physics {
             } else {
                 1.0
             };
+            let steered = rb.locked_axes().contains(LockedAxes::ROTATION_LOCKED_X);
             for w in of_body {
-                let drag = -(w.drag * rb.velocity_at_point(w.drag_at)) * held;
+                let mut drag = -(w.drag * rb.velocity_at_point(w.drag_at)) * held;
+                if steered {
+                    (drag.x, drag.z) = (0.0, 0.0);
+                }
                 rb.add_force_at_point(w.lift, w.lift_at, false);
                 rb.add_force_at_point(drag, w.drag_at, false);
             }

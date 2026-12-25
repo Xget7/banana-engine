@@ -145,8 +145,9 @@ R6 steps were measured on a body from
   over the top.
   Climbing draws the root in to 1.5 studs but doesn't push
   it out.
-- In terrain water it's Swimming: the root floats about half a stud under
-  the surface and swims at about 11.8 (`WalkSpeed` 16).
+- In terrain water it's Swimming: water and gravity move it up and down (see
+  [swimming](#swimming)), a character floats with its root about half a stud
+  under the surface, and it swims at about 11.8 (`WalkSpeed` 16).
   A jump at the
   surface goes Jumping, Freefall, and back to Swimming in the water.
 
@@ -264,7 +265,7 @@ R6 steps were measured on a body from
   Approximation:
   Roblox's sensor isn't documented.
 - Swimming starts when the root's center is in a voxel of water (or a
-  solid voxel's water), and floats toward 0.45 under the surface.
+  solid voxel's water).
 - Approximations: Flying holds height and steers as in the air;
   RunningNoPhysics and StrafingNoPhysics act as Running.
 - Events: `StateChanged(old, new)`; `Jumping`, `FreeFalling`,
@@ -313,6 +314,16 @@ A Humanoid whose root part is anchored from the start goes from `Running` to `Fa
 
 A new Humanoid fires `StateChanged(RunningNoPhysics, Running)` on its first frame, with `GetState` reading `Running` before it.
 One that goes to another state on that frame, as in water, fires only `StateChanged(Running, Swimming)` (measured, set `platform-water-spawn`, loose server rigs).
+
+## Swimming
+
+Measured in Studio 0.751.0.7511598, two sessions, on loose rigs in terrain water with parts of density 0.7 (sets `platform-water-rise`, `-rise2`, `-rig`, `-exit`):
+
+- A swimming rig rises at a constant speed by the buoyancy and drag of its parts, those that don't collide included: a lone 2x2x1 root at 10.33 studs/s, a 4x2x1 root the same, a 2x4x1 root at 20.62, root, torso and head at 8.61, and with four limbs at 9.29.
+  Where a limb is welded or jointed to the root doesn't change the speed.
+- Those fit 31/6 times the sum of the parts' volumes over the sum of their X by Z footprints.
+- A rig with root, torso and head floats with its root 0.75 under the surface and a lone root 0.4 under, their Archimedes depths.
+- R6 limbs don't collide in Rook, so its water takes every part of a swimming R6 rig, accessories too (Approximation).
 
 ## A forced state in the air
 

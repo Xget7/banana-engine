@@ -590,3 +590,44 @@ fn a_new_humanoid_reports_running_from_no_physics_unless_it_is_already_something
         assert_eq!(physics.humanoid_reports(&dom)[0].changes, []);
     }
 }
+
+#[test]
+fn a_swimming_humanoid_is_floated_by_its_parts() {
+    for (head, speed, height) in [(false, 10.3, 11.6), (true, 8.6, 11.25)] {
+        let mut dom = super::buoyancy::pool();
+        let mut physics = Physics::new();
+        let ws = dom.get_service("Workspace").unwrap();
+        let model = child(&mut dom, "Model", ws, &[]);
+        let humanoid = child(&mut dom, "Humanoid", model, &[]);
+        let size = Vec3::new(2.0, 2.0, 1.0);
+        let at = Vec3::new(0.0, -6.0, 0.0);
+        let root = part(&mut dom, at, size, false);
+        dom.set_parent(root, Some(model)).unwrap();
+        if head {
+            let limbs = [
+                (Vec3::ZERO, size),
+                (Vec3::Y * 1.5, Vec3::new(2.0, 1.0, 1.0)),
+            ];
+            for (offset, size) in limbs {
+                let limb = part(&mut dom, at + offset, size, false);
+                dom.set_parent(limb, Some(model)).unwrap();
+                let ends = [
+                    ("Part0", Value::Ref(Some(root.to_ref()))),
+                    ("Part1", Value::Ref(Some(limb.to_ref()))),
+                ];
+                child(&mut dom, "WeldConstraint", root, &ends);
+            }
+        }
+        let mut drive = standing(&mut Dom::new(), &mut Physics::new());
+        (drive.humanoid, drive.root) = (humanoid, root);
+        frames(&mut dom, &mut physics, &drive, 60);
+        assert_eq!(physics.humanoid_state(humanoid), Some(State::Swimming));
+        let rising = dom
+            .vector3_property(root, "AssemblyLinearVelocity")
+            .unwrap();
+        assert!(near(rising.y, speed, 0.5), "{head}: {rising}");
+        frames(&mut dom, &mut physics, &drive, 540);
+        let y = position(&dom, root).y;
+        assert!(near(y, height, 0.25), "{head}: {y}");
+    }
+}
