@@ -6,7 +6,7 @@
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_physics::humanoid::{Bystander, Drive, Report, State, Unseated};
-use rook_physics::joints::{endpoints, part_joints};
+use rook_physics::joints::{active_joint, endpoints, part_joints};
 use rook_reflection::database;
 use rook_types::{Value, Vector3};
 
@@ -51,7 +51,7 @@ pub(crate) struct Walk {
 pub(crate) struct Movement {
     pub(crate) died: rustc_hash::FxHashSet<InstanceId>,
     headed: rustc_hash::FxHashSet<InstanceId>,
-    necked: rustc_hash::FxHashSet<InstanceId>,
+    necked: rustc_hash::FxHashMap<InstanceId, Option<InstanceId>>,
     own_deaths: Vec<InstanceId>,
     walks: rustc_hash::FxHashMap<InstanceId, Walk>,
     /// States SetStateEnabled turned off, as `State::bit`s.
@@ -70,6 +70,9 @@ impl Movement {
         self.died.remove(&id);
         self.headed.remove(&id);
         self.necked.remove(&id);
+        for joint in self.necked.values_mut() {
+            joint.take_if(|joint| *joint == id);
+        }
         self.walks.remove(&id);
         self.disabled.remove(&id);
         self.speeds.remove(&id);
@@ -795,7 +798,8 @@ pub(crate) fn lose_heads(lua: &Lua) -> ApiResult<()> {
                 continue;
             }
             let head = w.dom.find_first_child(model, "Head", false);
-            let necked = head.is_some_and(|head| has_neck(&w.dom, h, model, head));
+            let held = w.movement.necked.get(&h).copied().flatten();
+            let joint = head.and_then(|head| neck(&w.dom, h, model, head, held));
             let beheaded = match head {
                 Some(_) => {
                     w.movement.headed.insert(h);
@@ -803,11 +807,12 @@ pub(crate) fn lose_heads(lua: &Lua) -> ApiResult<()> {
                 }
                 None => w.movement.headed.remove(&h),
             };
-            let broken = if necked {
-                w.movement.necked.insert(h);
-                false
-            } else {
-                w.movement.necked.remove(&h)
+            let broken = match joint {
+                Some(joint) => {
+                    w.movement.necked.insert(h, Some(joint));
+                    false
+                }
+                None => w.movement.necked.remove(&h).is_some(),
             };
             if (beheaded || broken) && w.dom.bool_property(h, "RequiresNeck") != Some(false) {
                 lost.push(h);
@@ -827,27 +832,44 @@ fn own_character(dom: &Dom) -> Option<InstanceId> {
     dom.ref_property(dom.local_player()?, "Character")
 }
 
-fn has_neck(dom: &Dom, humanoid: InstanceId, model: InstanceId, head: InstanceId) -> bool {
+fn neck(
+    dom: &Dom,
+    humanoid: InstanceId,
+    model: InstanceId,
+    head: InstanceId,
+    held: Option<InstanceId>,
+) -> Option<InstanceId> {
     let r15 = dom.enum_item_property(humanoid, "RigType") == Some("R15");
     let torso_name = if r15 { "UpperTorso" } else { "Torso" };
-    let Some(torso) = dom.find_first_child(model, torso_name, false) else {
-        return false;
-    };
-    if !r15 {
-        return part_joints(dom, head)
-            .iter()
-            .any(|joint| joint.other(head) == torso);
-    }
+    let torso = dom.find_first_child(model, torso_name, false)?;
     let joins = |joint: InstanceId| {
+        if dom.is_destroyed(joint) {
+            return false;
+        }
+        if !r15 {
+            return active_joint(dom, joint)
+                .is_some_and(|j| (j.part0 == head || j.part1 == head) && j.other(head) == torso);
+        }
         matches!(dom.class_name(joint), "Motor6D" | "AnimationConstraint") && {
             let ends = endpoints(dom, joint);
             ends.contains(&Some(head)) && ends.contains(&Some(torso))
         }
     };
-    (dom.referrers(head).iter()).any(|&(holder, _)| !dom.is_destroyed(holder) && joins(holder))
-        || [head, torso]
-            .iter()
-            .any(|&part| dom.children(part).iter().any(|&child| joins(child)))
+    if let Some(held) = held.filter(|&joint| joins(joint)) {
+        return Some(held);
+    }
+    if !r15 {
+        return (part_joints(dom, head).iter())
+            .find(|joint| joint.other(head) == torso)
+            .map(|joint| joint.id);
+    }
+    (dom.referrers(head).iter().map(|&(holder, _)| holder))
+        .chain(
+            [head, torso]
+                .iter()
+                .flat_map(|&p| dom.children(p).iter().copied()),
+        )
+        .find(|&joint| joins(joint))
 }
 
 pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
