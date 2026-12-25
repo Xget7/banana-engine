@@ -104,6 +104,11 @@ Observed in Studio 0.741, where `MakeJoints` still works;
   tries first and the later tries again if that made no joint, so a
   slope joins if either side would (Part0 is then the later caller).
 
+`BreakJoints` removes a WeldConstraint.
+In Studio 0.751 the first such call of a fresh Play session leaves the weld parented and disabled instead, and `MakeJoints` enables it again, so `GetJoints` counts it (measured 2026-12-25 in two sessions, one calling at once and one after 8 seconds).
+Rook removes it on every call.
+The 2 joints of `behavior-physics` `BasePart.MakeJoints` are two such welds, not surface joints.
+
 Places saved before `Workspace.ExplicitAutoJoints` existed have their
 parts joined this way when they load.
 Parts a script parents into
