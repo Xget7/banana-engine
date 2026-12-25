@@ -31,6 +31,8 @@ Observed in Studio unless marked otherwise:
   It turns like a BodyGyro (TurnP, TurnD, MaxTorque) toward a direction between the target's (CartoonFactor 1) and its thrust's (0).
   Within TargetRadius it fires ReachedTarget and holds still until Abort.
   Rook applies the thrust in shorter steps for a part so light that one step would pass MaxSpeed, where Studio's own velocity reading jitters.
+  Open: such a part (1 stud, default MaxThrust) keeps its nose near level on a level flight in Studio, and Rook tilts it up toward the thrust it holds at MaxSpeed. With MaxThrust 200 or 400 both tilt alike (sets `joints-rocket` and `joints-rocket-aim`).
+  Open: a 4 stud cube too heavy to hover pitches up and falls about a tenth of a second sooner in Studio.
 - A BodyPosition fires ReachedTarget when its Parent comes within 0.1 studs of Position, and not again until Position changes (creator-docs, not measured).
   An anchored Parent never fires it, writing the same Position again doesn't rearm it, and a Parent already at its target counts as arriving on the next step (Inference).
 - An assembly a mover only holds in place (a BodyGyro or BodyPosition
