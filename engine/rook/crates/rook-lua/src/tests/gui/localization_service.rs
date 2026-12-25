@@ -156,3 +156,16 @@ fn translator_calls_refuse_what_studio_refuses() {
         ]
     );
 }
+
+#[test]
+fn a_table_of_contents_that_is_not_a_list_is_refused_in_studio_words() {
+    expect(
+        r#"
+        local words = Instance.new("LocalizationTable")
+        print(select(2, pcall(function() words:SetEntries(5) end)))
+        print(select(2, pcall(function() words:SetContents({}) end)))
+        "#,
+        0,
+        &["entries was not an array.", "Root is not an array"],
+    );
+}
