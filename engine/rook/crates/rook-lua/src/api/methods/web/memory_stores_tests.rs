@@ -646,7 +646,7 @@ fn sorted_map_sorting_bounds_updates_and_expiry() {
             "k3",
             "s1,s2,s3",
             "s3,s4,s5,sText",
-            "s5,sText",
+            "",
             "a,b",
             "c,d",
             "first nil nil",

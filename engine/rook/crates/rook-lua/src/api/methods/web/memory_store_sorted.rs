@@ -83,7 +83,9 @@ fn above_lower(key: &str, sort_key: Option<&SortKey>, bound: &Bound) -> bool {
         (Some(bound_key), Some(bound_sort)) => {
             compare_items(key, sort_key, bound_key, Some(bound_sort)) == Ordering::Greater
         }
-        (Some(bound_key), None) => key > bound_key.as_str(),
+        (Some(bound_key), None) => {
+            compare_items(key, sort_key, bound_key, None) == Ordering::Greater
+        }
         (None, Some(bound_sort)) => {
             compare_sort_keys(sort_key, Some(bound_sort)) == Ordering::Greater
         }
@@ -96,7 +98,7 @@ fn below_upper(key: &str, sort_key: Option<&SortKey>, bound: &Bound) -> bool {
         (Some(bound_key), Some(bound_sort)) => {
             compare_items(key, sort_key, bound_key, Some(bound_sort)) == Ordering::Less
         }
-        (Some(bound_key), None) => key < bound_key.as_str(),
+        (Some(bound_key), None) => compare_items(key, sort_key, bound_key, None) == Ordering::Less,
         (None, Some(bound_sort)) => compare_sort_keys(sort_key, Some(bound_sort)) == Ordering::Less,
         (None, None) => true,
     }

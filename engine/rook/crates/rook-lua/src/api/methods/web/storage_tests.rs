@@ -1182,3 +1182,27 @@ fn storage_refusals_use_the_published_place_texts() {
         );
     }
 }
+
+#[test]
+fn a_sorted_map_bound_places_a_missing_sort_key_last() {
+    expect(
+        r#"
+        local sorted = game:GetService("MemoryStoreService"):GetSortedMap("bounds")
+        sorted:SetAsync("a", 1, 60, 2)
+        sorted:SetAsync("b", 2, 60, 1)
+        sorted:SetAsync("c", 3, 60, "t")
+        sorted:SetAsync("d", 4, 60)
+        local function range(lower, upper)
+            local out = {}
+            for _, item in sorted:GetRangeAsync(Enum.SortDirection.Ascending, 10, lower, upper) do
+                table.insert(out, item.key)
+            end
+            print(table.concat(out, ","))
+        end
+        range({ key = "a" })
+        range(nil, { key = "d" })
+        "#,
+        0,
+        &["d", "b,a,c"],
+    );
+}
