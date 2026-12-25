@@ -225,7 +225,10 @@ impl CFrame {
     /// component bit for bit; the order of the operations matters).
     pub fn orthonormalize(&self) -> CFrame {
         let dot = |a: Vec3, b: Vec3| a.x * b.x + a.y * b.y + a.z * b.z;
-        let unit = |v: Vec3| v * (1.0 / dot(v, v).sqrt());
+        let unit = |v: Vec3| {
+            let unit = v * (1.0 / dot(v, v).sqrt());
+            if unit.is_nan() { Vec3::NAN } else { unit }
+        };
         let Mat3 {
             x_axis,
             y_axis,
@@ -667,6 +670,17 @@ mod tests {
             ),
         ] {
             assert_eq!(found.components()[3..], rows);
+        }
+    }
+
+    #[test]
+    fn a_rotation_that_cannot_be_cleaned_has_unsigned_nans() {
+        for rows in [[0.0; 9], [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]] {
+            let mut c = [0.0; 12];
+            c[3..].copy_from_slice(&rows);
+            let cleaned = CFrame::from_components(c).orthonormalize().components();
+            assert!(cleaned[3..].iter().any(|v| v.is_nan()));
+            assert!(cleaned[3..].iter().all(|v| !v.is_nan() || v.is_sign_positive()));
         }
     }
 
