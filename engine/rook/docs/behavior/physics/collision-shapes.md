@@ -69,8 +69,8 @@ triangles:*
   an open bowl flat at the rim. `Default` caps the box and keeps a hollow in
   the bowl.
 
-Rook cuts a closed mesh along its own faces when that gives 16 pieces or fewer,
-for both settings. The pieces then follow the surface exactly. A larger or open
+Under `Default` Rook cuts a closed mesh along its own faces when that gives 16
+pieces or fewer. The pieces then follow the surface exactly. A larger or open
 mesh is broken up by VHACD instead. A mesh with thousands of faces may also go
 to VHACD when the cut costs too much to finish.
 
@@ -85,11 +85,19 @@ The limit is the cost of a physics step with moving parts. Milliseconds per
 | 128 | 0.69 | 9.6 | 0.58 |
 | 784 | 4.2 | 24 | 1.9 |
 
+`PreciseConvexDecomposition` follows a closed mesh's own surface, anchored or
+not, and its inside is solid: rays on a bowl, a torus and an L read the true
+surface, unchanged by `Anchored`, and `GetPartsInPart` finds a small part inside
+the wall and none in the hollow (measured 0.751, set `precise-probe`). Rook cuts
+such a mesh along its own faces into exact convex pieces.
+
 Known differences:
 
-- Curved concave meshes usually need more than 16 pieces, so VHACD fills part
-  of their hollow and they sit up to 1.7 studs off their surface, where Studio
-  is within 0.12 with `PreciseConvexDecomposition`.
+- Curved concave meshes usually need more than 16 pieces, so under `Default`
+  VHACD fills part of their hollow and they sit up to 1.7 studs off their
+  surface.
+- An exact cut has more pieces than VHACD made, which costs more in a step when
+  such parts move and rest on each other (see the table).
 - Where Studio's `Default` is a little off a flat face (up to 0.75 stud on a
   U), Rook's cut is exact.
 - Open meshes are not cut. With `PreciseConvexDecomposition` an open mesh that

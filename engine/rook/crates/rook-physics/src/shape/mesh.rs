@@ -32,7 +32,12 @@ pub fn mesh_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
     if convex && detail == MeshHulls::Approximate {
         return sheet_patches(triangles).unwrap_or_else(|| vec![whole]);
     }
-    if !convex && let Some(pieces) = super::split::split(triangles, SPLIT_PIECES) {
+    let cut = match detail {
+        _ if convex => None,
+        MeshHulls::Decomposed => super::split::split_exact(triangles),
+        _ => super::split::split(triangles, SPLIT_PIECES),
+    };
+    if let Some(pieces) = cut {
         return pieces;
     }
     let faces: Vec<[u32; 3]> = (0..triangles.len() as u32)
@@ -244,6 +249,25 @@ mod tests {
             })
             .filter(|[a, b, c]| (*b - *a).cross(*c - *a).length() > 1e-4)
             .collect()
+    }
+
+    #[test]
+    fn a_decomposed_torus_collides_on_its_own_surface() {
+        let profile: Vec<(f32, f32)> = (0..=6)
+            .map(|i| {
+                let t = std::f32::consts::TAU * (i % 6) as f32 / 6.0;
+                (5.0 + 1.5 * t.cos(), 1.5 * t.sin())
+            })
+            .collect();
+        let torus = lathe(&profile, 16, 0.0);
+        let hulls = mesh_hulls(&torus, MeshHulls::Decomposed);
+        for &[a, b, c] in &torus {
+            let on = (a + b + c) / 3.0;
+            let tube = Vec3::new(on.x, 0.0, on.z).normalize() * 5.0;
+            let toward = (tube - on).normalize() * 0.02;
+            assert!(inside(&hulls, on + toward), "under {on}");
+            assert!(!inside(&hulls, on - toward), "over {on}");
+        }
     }
 
     #[test]

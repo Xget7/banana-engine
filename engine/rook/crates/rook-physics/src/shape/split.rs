@@ -10,6 +10,9 @@ const THICKNESS: f64 = 1e-5;
 const WORK: usize = 1_000_000;
 const CANDIDATES: usize = 12;
 const VOLUME_ERROR: f64 = 0.01;
+const EXACT_PIECES: usize = 8192;
+const EXACT_WORK: usize = 100_000_000;
+const CONVEX_ERROR: f64 = 1e-4;
 
 #[derive(Clone, Copy)]
 struct Plane {
@@ -45,10 +48,82 @@ struct Surface {
 }
 
 pub(super) fn split(triangles: &[[Vec3; 3]], limit: usize) -> Option<Vec<Hull>> {
+    cut(triangles, limit, WORK)
+}
+
+pub(super) fn split_exact(triangles: &[[Vec3; 3]]) -> Option<Vec<Hull>> {
+    cut(triangles, EXACT_PIECES, EXACT_WORK).map(merged)
+}
+
+struct Piece {
+    hull: Hull,
+    volume: f64,
+    low: Vec3,
+    high: Vec3,
+}
+
+impl Piece {
+    fn new(hull: Hull) -> Self {
+        let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        for &p in &hull.positions {
+            low = low.min(Vec3::from_array(p));
+            high = high.max(Vec3::from_array(p));
+        }
+        Self {
+            volume: hull_volume(&hull),
+            hull,
+            low,
+            high,
+        }
+    }
+
+    fn joined(&self, other: &Self, near: f32) -> Option<Self> {
+        let apart =
+            self.low.cmpgt(other.high + near).any() || other.low.cmpgt(self.high + near).any();
+        if apart {
+            return None;
+        }
+        let points: Vec<Vector> = [&self.hull, &other.hull]
+            .iter()
+            .flat_map(|hull| hull.positions.iter().map(|&p| Vec3::from_array(p)))
+            .collect();
+        let whole = Self::new(super::mesh::hull(&points)?);
+        (whole.volume <= (self.volume + other.volume) * (1.0 + CONVEX_ERROR)).then_some(whole)
+    }
+}
+
+fn merged(hulls: Vec<Hull>) -> Vec<Hull> {
+    let mut pieces: Vec<Piece> = hulls.into_iter().map(Piece::new).collect();
+    let size = pieces
+        .iter()
+        .fold(0.0_f32, |size, p| size.max((p.high - p.low).max_element()));
+    let near = WELD * size;
+    let mut changed = true;
+    while changed {
+        changed = false;
+        let mut i = 0;
+        while i < pieces.len() {
+            let mut j = i + 1;
+            while j < pieces.len() {
+                if let Some(whole) = pieces[i].joined(&pieces[j], near) {
+                    pieces[i] = whole;
+                    pieces.swap_remove(j);
+                    changed = true;
+                } else {
+                    j += 1;
+                }
+            }
+            i += 1;
+        }
+    }
+    pieces.into_iter().map(|p| p.hull).collect()
+}
+
+fn cut(triangles: &[[Vec3; 3]], limit: usize, budget: usize) -> Option<Vec<Hull>> {
     let surface = closed_surface(triangles)?;
     let eps = THICKNESS * (surface.high - surface.low).max_element();
     let bounds = box_cell(surface.low, surface.high);
-    let pieces: Vec<Hull> = solid_cells(surface.faces, bounds, eps, limit)?
+    let pieces: Vec<Hull> = solid_cells(surface.faces, bounds, eps, limit, budget)?
         .into_iter()
         .filter_map(|cell| {
             let points: Vec<Vector> = cell.iter().flatten().map(|p| p.as_vec3()).collect();
@@ -180,7 +255,13 @@ fn box_cell(low: DVec3, high: DVec3) -> Cell {
     .collect()
 }
 
-fn solid_cells(faces: Vec<Face>, bounds: Cell, eps: f64, limit: usize) -> Option<Vec<Cell>> {
+fn solid_cells(
+    faces: Vec<Face>,
+    bounds: Cell,
+    eps: f64,
+    limit: usize,
+    budget: usize,
+) -> Option<Vec<Cell>> {
     let mut solid = Vec::new();
     let mut open = VecDeque::from([(faces, bounds)]);
     let mut work = 0;
@@ -189,7 +270,7 @@ fn solid_cells(faces: Vec<Face>, bounds: Cell, eps: f64, limit: usize) -> Option
             return None;
         }
         let chosen = splitter(&faces, eps, &mut work);
-        if work > WORK {
+        if work > budget {
             return None;
         }
         let plane = faces[chosen].plane;
