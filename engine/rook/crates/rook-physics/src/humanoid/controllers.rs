@@ -53,6 +53,12 @@ impl Physics {
         }
     }
 
+    pub fn reenter_humanoid(&mut self, humanoid: InstanceId) {
+        if let Some(c) = self.controllers.get_mut(&humanoid) {
+            c.fresh = true;
+        }
+    }
+
     /// Take this frame's drives: Humanoids missing from `drives` are no
     /// longer controlled, and their bodies may turn freely again.
     pub fn drive_humanoids(&mut self, drives: Vec<Drive>) {

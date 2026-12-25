@@ -339,6 +339,7 @@ A Humanoid whose root part is anchored from the start goes from `Running` to `Fa
 
 A new Humanoid fires `StateChanged(RunningNoPhysics, Running)` on its first frame, with `GetState` reading `Running` before it.
 One that goes to another state on that frame, as in water, fires only `StateChanged(Running, Swimming)` (measured, set `platform-water-spawn`, loose server rigs).
+An R15 NPC set to `Parent = nil` and back to Workspace in the same frame fires `StateChanged(RunningNoPhysics, Running)` again (measured, set `limb-npc`; R6 and other states are unmeasured).
 
 ## Swimming
 

@@ -558,6 +558,7 @@ pub(crate) fn entered_workspace(lua: &Lua, h: InstanceId) -> Result<(), DomError
     with_world(lua, |w| {
         if in_workspace(&w.dom, h) {
             collide_for_state(w, h, State::Running)?;
+            w.physics.reenter_humanoid(h);
         }
         Ok(())
     })

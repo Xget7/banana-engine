@@ -319,6 +319,17 @@ fn a_new_humanoid_and_a_seat_exit_report_in_the_frame_studio_does() {
             tick:Disconnect()
             model:Destroy()
         end
+        local ground = Instance.new("Part")
+        ground.Anchored, ground.Size, ground.Position = true, Vector3.new(40, 1, 40), Vector3.new(900, -0.5, 0)
+        ground.Parent = workspace
+        local model, humanoid = rig(900, 1.5)
+        task.wait(0.5)
+        humanoid.StateChanged:Connect(function(old, new) print("back", old.Name, new.Name) end)
+        model.Parent = nil
+        model.Parent = workspace
+        task.wait(0.3)
+        model:Destroy()
+        ground:Destroy()
         for _, anchored in { true, false } do
             local function seat(x)
                 local s = Instance.new("Seat")
@@ -357,6 +368,7 @@ fn a_new_humanoid_and_a_seat_exit_report_in_the_frame_studio_does() {
             "spawned water Swimming 1",
             "spawned air Running 1",
             "spawned air Freefall 8",
+            "back RunningNoPhysics Running",
             "reseat true true true",
             "reseat false true true",
         ]
