@@ -12,6 +12,10 @@ fn errors_are_plain_strings() {
         print(e)
         ok, e = pcall(function() workspace.Parent = nil end)
         print(e)
+        ok, e = pcall(function() game:GetService("DataStoreService").Parent = workspace end)
+        print(e)
+        ok, e = pcall(function() game:GetService("MemoryStoreService").Parent = nil end)
+        print(e)
         "#,
         0,
         &[
@@ -19,6 +23,8 @@ fn errors_are_plain_strings() {
             "Unable to assign property Size. Vector3 expected, got string",
             "Unable to create an Instance of type \"NotAClass\"",
             "The Parent property of Workspace is locked, current parent: Game, new parent NULL",
+            "Cannot change Parent of type DataStoreService",
+            "The Parent property of MemoryStoreService is locked, current parent: Game, new parent NULL",
         ],
     );
 }

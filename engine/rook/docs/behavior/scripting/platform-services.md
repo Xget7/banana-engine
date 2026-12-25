@@ -105,6 +105,8 @@ What either answers for a real asset is unmeasured, and Rook returns `false`.
 
 Measured in Studio 0.751.0.7511598, unpublished place, set `be010-access`, two Play sessions.
 `HttpRbxApiService:RequestLimitedAsync` is not refused by capability, and with no argument it raises `Argument 1 missing or nil`; what a real call answers is unmeasured, and Rook raises that it is not implemented.
+Assigning the `Parent` of `BadgeService`, `DataStoreService`, `HttpService`, `Lighting`, `MarketplaceService`, `MessagingService`, `ReplicatedStorage`, `ServerScriptService`, `ServerStorage`, `SoundService` or `Teams` raises `Cannot change Parent of type` and the class.
+`CollectionService`, `Debris`, `MemoryStoreService`, `Players`, `RunService`, `StarterGui`, `TweenService` and `Workspace` raise the locked-Parent error, and other services are unmeasured.
 
 ## HTTP secrets, streams and requests
 

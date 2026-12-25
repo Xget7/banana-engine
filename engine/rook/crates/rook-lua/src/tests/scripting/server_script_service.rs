@@ -22,14 +22,14 @@ fn server_script_service_identity_and_scriptability() {
         local newOk, newErr = pcall(function() return Instance.new("ServerScriptService") end)
         print("new", newOk, newErr)
         local parentOk, parentErr = pcall(function() sss.Parent = workspace end)
-        print("parent", parentOk, string.find(tostring(parentErr), "locked", 1, true) ~= nil)
+        print("parent", parentOk, (string.gsub(tostring(parentErr), "^[^ ]+:%d+: ", "")))
         "##,
         0,
         &[
             "ServerScriptService ServerScriptService true true true true",
             "ServerScriptService true",
             "new false Unable to create an Instance of type \"ServerScriptService\"",
-            "parent false true",
+            "parent false Cannot change Parent of type ServerScriptService",
         ],
     );
 }

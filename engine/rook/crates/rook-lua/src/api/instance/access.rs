@@ -294,6 +294,30 @@ impl Refused {
     }
 }
 
+const PARENT_REFUSED_BY_TYPE: [&str; 11] = [
+    "BadgeService",
+    "DataStoreService",
+    "HttpService",
+    "Lighting",
+    "MarketplaceService",
+    "MessagingService",
+    "ReplicatedStorage",
+    "ServerScriptService",
+    "ServerStorage",
+    "SoundService",
+    "Teams",
+];
+
+fn parent_refusal(lua: &Lua, id: InstanceId, error: rook_dom::DomError) -> ScriptError {
+    if matches!(error, rook_dom::DomError::ParentLocked { .. }) {
+        let class = with_world(lua, |w| w.dom.class_name(id).to_owned());
+        if PARENT_REFUSED_BY_TYPE.contains(&class.as_str()) {
+            return ScriptError(format!("Cannot change Parent of type {class}"));
+        }
+    }
+    error.into()
+}
+
 fn replaced_camera(lua: &Lua, id: InstanceId, name: &str, to: &Value) -> Option<InstanceId> {
     let Value::Ref(Some(to)) = to else {
         return None;
@@ -429,7 +453,7 @@ fn write(
         {
             return Ok(Err(e));
         }
-        return Ok(result.map_err(ScriptError::from));
+        return Ok(result.map_err(|e| parent_refusal(lua, id, e)));
     }
     let replaced_camera = replaced_camera(lua, id, name, &converted);
     let selection = properties::selection::before(lua, id, name, &converted);

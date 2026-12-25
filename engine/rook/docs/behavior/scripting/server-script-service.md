@@ -16,7 +16,7 @@ Rook creates it as a default DataModel service:
 - `Instance.new("ServerScriptService")` raises
   `Unable to create an Instance of type "ServerScriptService"`.
 - Its `Parent` is locked to the DataModel; assigning another parent raises
-  the locked-Parent error.
+  `Cannot change Parent of type ServerScriptService`.
 - Children live on the server only. `rook-net`'s replication visibility skips
   classes whose reflection flags say NotReplicated, so clients do not receive
   the service's contents.
