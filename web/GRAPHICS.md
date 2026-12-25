@@ -625,3 +625,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 198 saved Studio sets one looks worse, `fall/jump-repeat` BE-029: the default jump now peaks at 7.307 studs as in Studio instead of 7.532, but R6 at a gravity of 60 peaks at 15.088 where Studio reads 15.265, which Rook gave before.
   A method call on an instance costs up to 48 ns more, near the noise of the measure.
   `check.mjs --tier correct` passes 23 of 23, Glasswake runs at 60 fps, the porch at 60 fps in five alternating pairs of runs on a loaded machine, and Clearview at a median of 22.1 fps in five runs against 22.4 before, inside the spread between runs.
+- Studio batch 19, 2026-12-25: simulation `cae97357f5678303` installed, built from the engine tree of bb3c12d5.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch20`.
+  CFrame products, inverses and object space round as in Studio, a model turned many times in place stays there, HandleAdornments, Handles and ArcHandles under PlayerGui fire their mouse events, and a value that is no number is stored as 0 in a number property.
+  No ticket got worse over 207 saved Studio sets but the sound levels of `media-animation`, by one row; the same levels move by 0.01 between runs of one build.
+  `PivotTo` on a model of 200 parts costs about 12 % more, some 0.1 microseconds a part, in a debug build.
+  `check.mjs --tier correct` passes 23 of 23, Glasswake runs at 59 fps, the porch at 58 and 59 fps against 60 before on a loaded machine, and Clearview at a median of 23.9 fps in three runs against 23.4 before, inside the spread between runs.
