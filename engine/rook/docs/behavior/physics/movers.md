@@ -23,12 +23,14 @@ Observed in Studio unless marked otherwise:
   BodyGyro's gains act at a quarter strength, on the sine of the angle,
   and its MaxTorque limits angular *acceleration*: a cube 2 or 4 studs
   wide speeds up by the same 1 rad/s² per unit of MaxTorque.
-- RocketPropulsion, once fired, flies straight at its target at
-  MaxSpeed, holding against gravity, with at most MaxThrust (ThrustP
-  made no difference). It turns like a BodyGyro (TurnP, TurnD,
-  MaxTorque) toward a direction between the target's (CartoonFactor 1)
-  and its thrust's (0). Within TargetRadius it fires ReachedTarget and
-  holds still until Abort.
+- RocketPropulsion, once fired, thrusts with at most MaxThrust on each world axis, whatever way its part faces and whatever its MaxTorque (Studio 0.751, set `sweep-rocket`).
+  The thrust is the force that holds the weight plus as much as is left toward the target, the two together MaxThrust long; where that length can't be reached, all of it goes straight up.
+  A target below a part too heavy to hover can leave the part of it left over pointing away from the target, so the rocket backs off while it falls.
+  A drag of MaxThrust times (speed/MaxSpeed)² against the velocity comes off the thrust before each axis is clamped to MaxThrust, so the top speed is MaxSpeed times the square root of the share left toward the target: 20.7 of 30 studs/s for a 4 stud plastic cube with MaxThrust 10000.
+  ThrustP and ThrustD made no difference.
+  It turns like a BodyGyro (TurnP, TurnD, MaxTorque) toward a direction between the target's (CartoonFactor 1) and its thrust's (0).
+  Within TargetRadius it fires ReachedTarget and holds still until Abort.
+  Rook applies the thrust in shorter steps for a part so light that one step would pass MaxSpeed, where Studio's own velocity reading jitters.
 - A BodyPosition fires ReachedTarget when its Parent comes within 0.1 studs of Position, and not again until Position changes (creator-docs, not measured).
   An anchored Parent never fires it, writing the same Position again doesn't rearm it, and a Parent already at its target counts as arriving on the next step (Inference).
 - An assembly a mover only holds in place (a BodyGyro or BodyPosition

@@ -129,7 +129,7 @@ fn rocket_flies_to_its_target_once_fired() {
     let dir = (Vec3::new(100.0, 1000.0, 0.0) - position(&dom, p)).normalize();
     assert!((v.length() - 30.0).abs() < 1.5, "{v}");
     assert!(v.normalize().dot(dir) > 0.999, "{v} {dir}");
-    assert!(position(&dom, p).y > start.y - 0.5);
+    assert!(position(&dom, p).y > start.y - 1.0);
     assert!(physics.take_reached().is_empty());
 
     run(&mut physics, &mut dom, 3.5);
@@ -142,6 +142,60 @@ fn rocket_flies_to_its_target_once_fired() {
     physics.command(Command::AbortRocket(rocket));
     run(&mut physics, &mut dom, 0.5);
     assert!(velocity(&dom, p).y < -90.0);
+}
+
+#[test]
+fn rocket_spends_its_thrust_against_gravity_first() {
+    let far_side = Vec3::new(200.0, 0.0, 0.0);
+    let far_up = Vec3::new(0.0, 200.0, 0.0);
+    for (thrust, offset, wanted) in [
+        (4000.0, far_side, Vec3::new(0.0, -107.5, 0.0)),
+        (10000.0, far_side, Vec3::new(20.7, 0.0, 0.0)),
+        (10000.0, far_up, Vec3::new(0.0, 10.4, 0.0)),
+        (40000.0, far_side, Vec3::new(29.6, 0.0, 0.0)),
+    ] {
+        let mut dom = Dom::new();
+        let start = Vec3::new(0.0, 1000.0, 0.0);
+        let target = part(&mut dom, start + offset, Vec3::ONE, true);
+        let p = part(&mut dom, start, Vec3::splat(4.0), false);
+        let rocket = child(
+            &mut dom,
+            "RocketPropulsion",
+            p,
+            &[
+                ("Target", Value::Ref(Some(target.to_ref()))),
+                ("MaxThrust", Value::Float32(thrust)),
+            ],
+        );
+        let mut physics = Physics::new();
+        physics.command(Command::FireRocket(rocket));
+        run(&mut physics, &mut dom, 1.0);
+        let v = velocity(&dom, p);
+        assert!(v.distance(wanted) < 2.0, "{thrust} {offset}: {v}");
+    }
+}
+
+#[test]
+fn rocket_too_weak_to_hover_backs_away_from_a_target_below_it() {
+    let mut dom = Dom::new();
+    let target = part(&mut dom, Vec3::new(10.0, 1000.0, 0.0), Vec3::ONE, true);
+    let p = part(
+        &mut dom,
+        Vec3::new(0.0, 1000.0, 0.0),
+        Vec3::splat(4.0),
+        false,
+    );
+    let rocket = child(
+        &mut dom,
+        "RocketPropulsion",
+        p,
+        &[("Target", Value::Ref(Some(target.to_ref())))],
+    );
+    let mut physics = Physics::new();
+    physics.command(Command::FireRocket(rocket));
+    run(&mut physics, &mut dom, 1.0);
+    let x = position(&dom, p).x;
+    assert!((-2.0..-1.0).contains(&x), "{x}");
 }
 
 #[test]

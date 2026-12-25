@@ -929,13 +929,11 @@ fn pushes<'a>(
                 let to = *target - world_frame.position;
                 let dist = to.length();
                 let dir = if dist > 1e-6 { to / dist } else { look };
-                let desired = if dist > *radius {
-                    dir * *max_speed
+                let thrust = if dist > *radius {
+                    rocket_thrust(s, dir, *max_speed, max_thrust.abs(), gravity, h)
                 } else {
-                    Vec3::ZERO
+                    (s.mass * (-s.v / h - gravity)).clamp_length_max(max_thrust.abs())
                 };
-                let thrust =
-                    (s.mass * ((desired - s.v) / h - gravity)).clamp_length_max(max_thrust.abs());
                 pushes.entry(body).or_default().force += thrust;
                 let aim = (*cartoon * dir + (1.0 - *cartoon) * thrust.normalize_or(dir))
                     .normalize_or(dir);
@@ -1222,6 +1220,37 @@ fn pushes<'a>(
         }
     }
     pushes
+}
+
+fn rocket_thrust(
+    s: &State,
+    dir: Vec3,
+    max_speed: f32,
+    max_thrust: f32,
+    gravity: Vec3,
+    h: f32,
+) -> Vec3 {
+    let weight = -gravity * s.mass;
+    let along = weight.dot(dir);
+    let reach = along * along - weight.length_squared() + max_thrust * max_thrust;
+    let drive = if reach >= 0.0 {
+        weight + dir * (reach.sqrt() - along)
+    } else {
+        weight.normalize_or(dir) * max_thrust
+    };
+    let top = max_speed.max(1e-3);
+    let steps = (max_thrust / s.mass * h / top).ceil().clamp(1.0, 16.0);
+    let dt = h / steps;
+    let mut v = s.v;
+    let mut total = Vec3::ZERO;
+    for _ in 0..steps as u32 {
+        let drag = v.normalize_or_zero() * max_thrust * (v.length() / top).powi(2);
+        let limit = Vec3::splat(max_thrust);
+        let thrust = (drive - drag).clamp(-limit, limit);
+        v += (thrust / s.mass + gravity) * dt;
+        total += thrust;
+    }
+    total / steps
 }
 
 /// Where a rocket's part is relative to its target's radius, to fire
