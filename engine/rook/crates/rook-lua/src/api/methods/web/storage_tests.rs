@@ -107,7 +107,6 @@ fn data_store_methods_deny_client_calls() {
             function() service:GetGlobalDataStore() end,
             function() service:GetOrderedDataStore("client") end,
             function() service:ListDataStoresAsync() end,
-            function() service:SetRateLimitForRequestType(Enum.DataStoreRequestType.StandardRead, 1, 0) end,
             function() datastore_guard_store:GetAsync("k") end,
             function() datastore_guard_store:SetAsync("k", 2) end,
             function() datastore_guard_store:UpdateAsync("k", function(v) return v end) end,
@@ -133,7 +132,17 @@ fn data_store_methods_deny_client_calls() {
     )
     .unwrap();
     let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(out, vec!["false true"; 21]);
+    assert_eq!(out, vec!["false true"; 20]);
+    rt.run_source_in(
+        "datastore_guard",
+        "client_limit",
+        r#"print(pcall(function()
+            game:GetService("DataStoreService"):SetRateLimitForRequestType(Enum.DataStoreRequestType.StandardRead, 1, 0)
+        end))"#,
+    )
+    .unwrap();
+    let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert_eq!(out, ["true"]);
 }
 
 #[test]
@@ -154,11 +163,6 @@ fn refusals_use_studio_texts() {
             true,
             r#"game:GetService("DataStoreService"):SetRateLimitForRequestType(Enum.DataStoreRequestType.GetAsync, 100, 10)"#,
             "false SetRateLimitForRequestType: proposed base limit 100 for DataStoreRequestType.GetAsync is out of range [0, 60].",
-        ),
-        (
-            true,
-            r#"game:GetService("DataStoreService"):SetRateLimitForRequestType(Enum.DataStoreRequestType.GetAsync, 60, 10)"#,
-            "false DataStore can't be accessed from client",
         ),
         (
             true,

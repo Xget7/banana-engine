@@ -38,3 +38,8 @@ Errors carry the hosted service's code: `101` empty key name, `102` key name ove
 A value of metadata between 251 and 300 characters is unmeasured, and Rook still refuses it with `AttributeSizeTooLarge`.
 `BatchGetAsync` on a store that is not ordered raises its error as a JSON object naming `BatchGetUnsupportedOperation`.
 The error for an ordered value that is a fraction is unmeasured.
+
+## From a client
+
+`GetRequestBudgetForRequestType` and `SetRateLimitForRequestType` are accepted, and every other member is refused.
+Whether a limit set by a client changes anything on the server is unmeasured, and in Rook it does not.

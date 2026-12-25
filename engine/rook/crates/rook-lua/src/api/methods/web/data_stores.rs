@@ -1666,7 +1666,6 @@ fn set_rate_limit(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
             "InvalidRequest: perPlayerLimit must be 0..{max_per_player}."
         )));
     }
-    ensure_server(lua, CLIENT_DENIED)?;
     let handle = state(lua)?;
     let players = player_count(lua);
     let now = with_world(lua, |world| world.scheduler.now());
