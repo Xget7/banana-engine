@@ -127,6 +127,12 @@ Approximation, Rook's reading where the documentation is silent:
 - An aligner farther than 0.01 studs or radians from its goal keeps its assembly awake, so one something blocks never sleeps; at its goal the assembly sleeps like any resting one.
   A LinearVelocity keeps its assembly awake with any nonzero target, like BodyVelocity.
 
+Measured 2026-12 (`physics`, `aligner_curve`): 3000 studs from the origin an AlignPosition in Rook keeps 0.05 studs a second where Studio reads 0 after a second, and at the origin Rook reads 0.
+32-bit positions there step by 0.00024 studs, about what such a speed moves in a substep.
+
+Measured 2026-12 (`movers-first`): a part, mover or controller made after a frame has moved 3 substeps of 1/240 s more in Studio than the frames since account for.
+Giving every new body those 3 substeps of gravity made 9 of the 20 replayed sets differ in more rows, so it is not the rule for all bodies, and Rook does not do it.
+
 ## AngularVelocity, LineForce and TorsionSpringConstraint
 
 Added 2026-12-22 from the Creator Hub class references; not compared in Studio.

@@ -53,6 +53,8 @@ Inference (`controller_ground`):
   A root rising faster than 10 studs a second is left free (Approximation).
 - A falling root stops at the first step at or under the offset.
   Studio steps the controller less often than Rook and catches a fast fall up to 0.1 studs lower (Approximation).
+  Measured in Studio 2026-12 (`physics-rise`): a root let go 0.005 above its offset rests 0.0016 above it, one let go 0.02 above rests 0.0005 under it, and Rook rests at 0.0027 and 0.0091 under.
+  Studio's two rests are whole steps of 1/240 s of fall that add the speed before moving; Rapier's substeps fall less, and no one stop height gives both.
 - An `AccelerationTime` or `DecelerationTime` of 0 is limited by friction alone.
 - Friction limits the push along the floor to the mixed friction squared times the force that holds the root up (measured at 0.1, 0.3, 0.5, 1 and 2, `physics-movers`).
 - The floor takes the opposite force at the point the sensor hit. It wakes a sleeping floor only when it would accelerate it by 0.25 studs/s² or more ([sleeping](sleeping.md)): a floating floor of 5000 mass under a root of 4 falls 0.16 studs/s² and stops after half a second (`controller_ground`).

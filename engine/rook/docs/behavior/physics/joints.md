@@ -226,6 +226,9 @@ Inference, each to be measured by the queued probe named (harness `out/relay-cov
   Its mass stays its own.
 - A joint is as stiff as a contact at 250 radians a second, which leaves a hinged part 0.05 studs inside an anchored one, as Studio 0.742 recorded.
 
+Measured 2026-12 (`physics`, `ball_universal`): a BallSocketConstraint with `MaxFrictionTorque` 1e6 holds a bar pushed by its own weight where it was in Studio, and in Rook the bar turns 20 degrees in 4 seconds.
+A motor 10,000 times stiffer creeps as fast, so the creep is what Rapier's solver leaves behind, and it stays open.
+
 ### Motored wheels
 
 Measured in Studio 0.751 (set `car-speeds`): a car on four 3-stud cylinder wheels, `HingeConstraint` motors at w rad/s, 8 copies each.
