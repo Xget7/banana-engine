@@ -407,3 +407,32 @@ fn a_capsule_part_keeps_its_shape_and_counts_as_a_block() {
         &["Capsule 8, 4, 4 89.6 2"],
     );
 }
+
+#[test]
+fn a_parts_extents_are_the_box_its_shape_fills_and_never_under_a_twentieth_of_a_stud() {
+    expect(
+        r#"
+        for _, case in {
+            { "Block", Vector3.new(0.01, 5, 0.03) },
+            { "Wedge", Vector3.new(0.06, 0.04, 2) },
+            { "Ball", Vector3.new(4, 2, 3) },
+            { "Ball", Vector3.new(0.01, 5, 0.03) },
+            { "Cylinder", Vector3.new(0.06, 0.04, 2) },
+        } do
+            local part = Instance.new("Part")
+            part.Shape = Enum.PartType[case[1]]
+            part.Size = case[2]
+            local e = part.ExtentsSize
+            print(string.format("%s %g %g %g", case[1], e.X, e.Y, e.Z))
+        end
+        "#,
+        0,
+        &[
+            "Block 0.05 5 0.05",
+            "Wedge 0.06 0.05 2",
+            "Ball 2 2 2",
+            "Ball 0.05 0.05 0.05",
+            "Cylinder 0.06 0.05 0.05",
+        ],
+    );
+}

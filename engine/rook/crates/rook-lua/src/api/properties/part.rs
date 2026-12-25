@@ -7,7 +7,7 @@ use rook_dom::{Dom, DomError, InstanceId};
 use rook_physics::assembly::{self};
 use rook_physics::{geometry, joints};
 use rook_reflection::PropertyId;
-use rook_types::{CFrame, Value, Vector3};
+use rook_types::{CFrame, PartShape, Value, Vector3};
 
 use crate::api::methods::physics::geometry_offset;
 use crate::runtime::world::World;
@@ -57,7 +57,11 @@ pub(super) fn derived(w: &World, id: InstanceId, name: &str) -> Option<Value> {
             }
             Value::CFrame(frame)
         }
-        "ExtentsSize" => Value::Vector3(Vector3(dom.vector3_property(id, "Size")?)),
+        "ExtentsSize" => {
+            let shape = PartShape::of(dom.class_name(id), dom.enum_property(id, "Shape"));
+            let size = dom.vector3_property(id, "Size")?;
+            Value::Vector3(Vector3(shape.extent(size).max(glam::Vec3::splat(0.05))))
+        }
         "Mass" => Value::Float32(w.physics.part_mass(dom, id)),
         "CenterOfMass" => Value::Vector3(Vector3(w.physics.local_center_of_mass(dom, id))),
         "CurrentPhysicalProperties" => {
