@@ -92,10 +92,15 @@ Known differences:
   is within 0.12 with `PreciseConvexDecomposition`.
 - Where Studio's `Default` is a little off a flat face (up to 0.75 stud on a
   U), Rook's cut is exact.
-- Open meshes are not cut. Rays on an open box and an open bowl match
-  `PreciseConvexDecomposition`, but a box dropped on Rook's open bowl rests 0.9
-  stud lower than on Studio's, and with `Default` Rook fills the hollow that
-  Studio keeps.
+- Open meshes are not cut. With `PreciseConvexDecomposition` an open mesh that
+  lies on its own hull, such as a single-sheet box or bowl, is that one hull, as
+  in Studio. A box dropped on Rook's lid sinks into it (see below).
+- With `Default` such a sheet goes to VHACD, and keeps the pieces only when none
+  of them comes out flat: the bowl keeps its hollow and the box its lid
+  (Approximation: the rule is fitted to those two shapes).
+- A part resting on a flat hull face with more than four corners sinks into it,
+  about 0.25 stud a second on 8 and 16 corner lids, under every fidelity. Parry
+  keeps four corners of a face for contacts (Inference that this is the cause).
 
 ## Unions
 

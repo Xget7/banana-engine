@@ -60,6 +60,10 @@ pub(super) fn split(triangles: &[[Vec3; 3]], limit: usize) -> Option<Vec<Hull>> 
     (matches && !pieces.is_empty()).then_some(pieces)
 }
 
+pub(super) fn is_solid(triangles: &[[Vec3; 3]]) -> bool {
+    closed_surface(triangles).is_some()
+}
+
 fn hull_volume(hull: &Hull) -> f64 {
     let at = |i: u32| Vec3::from_array(hull.positions[i as usize]).as_dvec3();
     let origin = at(0);

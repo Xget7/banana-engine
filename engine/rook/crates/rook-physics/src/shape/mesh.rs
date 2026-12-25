@@ -10,6 +10,7 @@ const SPLIT_PIECES: usize = 16;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeshHulls {
     Whole,
+    Approximate,
     Decomposed,
 }
 
@@ -18,22 +19,25 @@ pub fn mesh_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
     let Some(whole) = hull(&points) else {
         return Vec::new();
     };
-    if detail == MeshHulls::Whole || is_convex(triangles, &whole) {
+    let convex = is_convex(triangles, &whole);
+    let kept = match detail {
+        MeshHulls::Whole => true,
+        MeshHulls::Approximate => convex && super::split::is_solid(triangles),
+        MeshHulls::Decomposed => convex,
+    };
+    if kept {
         return vec![whole];
     }
-    if let Some(pieces) = super::split::split(triangles, SPLIT_PIECES) {
+    if !convex && let Some(pieces) = super::split::split(triangles, SPLIT_PIECES) {
         return pieces;
     }
     let faces: Vec<[u32; 3]> = (0..triangles.len() as u32)
         .map(|i| [3 * i, 3 * i + 1, 3 * i + 2])
         .collect();
     let split = VHACD::decompose(&VHACDParameters::default(), &points, &faces, true);
-    let pieces: Vec<Hull> = split
-        .compute_primitive_intersections(&points, &faces)
-        .iter()
-        .filter_map(|piece| hull(piece))
-        .collect();
-    if pieces.is_empty() {
+    let parts = split.compute_primitive_intersections(&points, &faces);
+    let pieces: Vec<Hull> = parts.iter().filter_map(|part| hull(part)).collect();
+    if pieces.is_empty() || convex && pieces.len() < parts.len() {
         vec![whole]
     } else {
         pieces
@@ -184,6 +188,53 @@ mod tests {
         for x in [2.0, 3.0, 5.0] {
             assert!(inside(&split, Vec3::new(x, 0.99, 0.0)), "under {x}");
             assert!(!inside(&split, Vec3::new(x, 1.01, 0.0)), "over {x}");
+        }
+    }
+
+    fn lathe(profile: &[(f32, f32)], around: u32, turn: f32) -> Vec<[Vec3; 3]> {
+        let at = |i: u32, k: usize| {
+            let angle = turn + std::f32::consts::TAU * (i % around) as f32 / around as f32;
+            let (radius, y) = profile[k];
+            Vec3::new(radius * angle.cos(), y, radius * angle.sin())
+        };
+        (0..around)
+            .flat_map(|i| (1..profile.len()).map(move |k| (i, k)))
+            .flat_map(|(i, k)| {
+                [
+                    [at(i, k - 1), at(i, k), at(i + 1, k)],
+                    [at(i, k - 1), at(i + 1, k), at(i + 1, k - 1)],
+                ]
+            })
+            .filter(|[a, b, c]| (*b - *a).cross(*c - *a).length() > 1e-4)
+            .collect()
+    }
+
+    #[test]
+    fn default_fidelity_hollows_an_open_bowl_and_keeps_a_lid_on_an_open_box() {
+        let profile: Vec<(f32, f32)> = (0..=6)
+            .map(|i| {
+                let t = std::f32::consts::FRAC_PI_2 * i as f32 / 6.0;
+                (6.0 * t.sin(), 3.0 - 6.0 * t.cos())
+            })
+            .collect();
+        let bowl = lathe(&profile, 16, 0.0);
+        let corner = 4.0 * std::f32::consts::SQRT_2;
+        let open_box = lathe(
+            &[(0.0, -2.0), (corner, -2.0), (corner, 2.0)],
+            4,
+            std::f32::consts::FRAC_PI_4,
+        );
+        for (mesh, detail, filled) in [
+            (&bowl, MeshHulls::Approximate, false),
+            (&bowl, MeshHulls::Decomposed, true),
+            (&open_box, MeshHulls::Approximate, true),
+        ] {
+            let hulls = mesh_hulls(mesh, detail);
+            assert_eq!(
+                inside(&hulls, Vec3::new(0.0, 0.5, 0.1)),
+                filled,
+                "{detail:?}"
+            );
         }
     }
 

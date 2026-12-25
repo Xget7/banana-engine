@@ -20,6 +20,7 @@ use crate::runtime::world::World;
 
 const HULL: u32 = 1;
 const BOX: u32 = 2;
+const PRECISE: u32 = 3;
 const MIN_SIDE: f32 = 0.001;
 const MIN_VOLUME: f32 = 1e-6;
 const HALF_SHEET: f32 = 2e-6;
@@ -192,10 +193,10 @@ fn collision_hulls(mesh: &EditableMesh, fidelity: u32, weighed: bool) -> Vec<Hul
             .collect();
     }
     let triangles: Vec<[Vec3; 3]> = mesh.triangles().iter().map(|t| t.positions).collect();
-    let detail = if fidelity == HULL {
-        MeshHulls::Whole
-    } else {
-        MeshHulls::Decomposed
+    let detail = match fidelity {
+        HULL => MeshHulls::Whole,
+        PRECISE => MeshHulls::Decomposed,
+        _ => MeshHulls::Approximate,
     };
     mesh_hulls(&triangles, detail)
 }
