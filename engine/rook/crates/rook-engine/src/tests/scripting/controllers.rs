@@ -906,3 +906,24 @@ fn a_ground_controller_stands_up_as_a_spring_its_torque_cannot_always_stop() {
     "##;
     assert_eq!(rigged(source, 1.5), ["true", "true true"]);
 }
+
+#[test]
+fn a_standing_root_leaves_a_floor_it_barely_accelerates_asleep() {
+    let source = r##"
+        local function floating(size)
+            local r = rig("GroundController", { floor = { Anchored = false, Size = size } })
+            make("VectorForce", r.floor, {
+                Attachment0 = make("Attachment", r.floor),
+                RelativeTo = Enum.ActuatorRelativeTo.World,
+                ApplyAtCenterOfMass = true,
+                Force = V(0, r.floor:GetMass() * workspace.Gravity, 0),
+            })
+            return r
+        end
+        local heavy = floating(V(50, 2, 50))
+        local light = floating(V(10, 2, 10))
+        task.wait(1.5)
+        print(heavy.floor.AssemblyLinearVelocity.Y == 0, light.floor.AssemblyLinearVelocity.Y < -1)
+    "##;
+    assert_eq!(rigged(source, 2.0), ["true true"]);
+}

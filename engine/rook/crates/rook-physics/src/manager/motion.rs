@@ -3,6 +3,7 @@ use std::f32::consts::{PI, TAU};
 use glam::{Mat3, Quat, Vec3};
 
 use super::*;
+use crate::assembly::bodies::SLEEP_ACCELERATION;
 
 const LIFT_SPEED: f32 = 10.0;
 const HELD_SHARE: f32 = 0.01;
@@ -305,7 +306,8 @@ impl Physics {
             return;
         };
         if let Some(rb) = self.world.bodies.get_mut(other).filter(|b| b.is_dynamic()) {
-            rb.add_force_at_point(-force, against.hit, true);
+            let wakes = force.length() >= SLEEP_ACCELERATION * rb.mass();
+            rb.add_force_at_point(-force, against.hit, wakes);
             self.forced.push(other);
         }
     }

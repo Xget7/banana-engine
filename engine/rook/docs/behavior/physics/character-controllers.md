@@ -55,7 +55,7 @@ Inference (`controller_ground`):
   Studio steps the controller less often than Rook and catches a fast fall up to 0.1 studs lower (Approximation).
 - An `AccelerationTime` or `DecelerationTime` of 0 is limited by friction alone.
 - Friction limits the push along the floor to the mixed friction squared times the force that holds the root up (measured at 0.1, 0.3, 0.5, 1 and 2, `physics-movers`).
-- The floor takes the opposite force at the point the sensor hit.
+- The floor takes the opposite force at the point the sensor hit. It wakes a sleeping floor only when it would accelerate it by 0.25 studs/s² or more ([sleeping](sleeping.md)): a floating floor of 5000 mass under a root of 4 falls 0.16 studs/s² and stops after half a second (`controller_ground`).
 - Speed is relative to the floor, so a moving or conveyor floor carries the root.
 - Turning has no torque limit, because the class has no property for one.
 - Standing up closes 24.4 of the remaining angle a second, up to `BalanceSpeed`, and `BalanceMaxTorque` limits how fast it starts and stops, so a weak one swings past upright (`physics-movers`).
