@@ -146,7 +146,12 @@ pub(super) fn get_teams(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outc
 /// The policies for a player with no restrictions (creator-docs
 /// PolicyService:GetPolicyInfoForPlayerAsync lists the keys): a local
 /// session has no region or age to restrict by.
-pub(super) fn policy_info(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+pub(super) fn policy_info(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if a.opt_instance(0).ok().flatten().is_none() {
+        return Err(ScriptError(
+            "Argument 1 is invalid: expected 'Instance' instance type".into(),
+        ));
+    }
     let t = lua.create_table()?;
     t.set("AreAdsAllowed", true)?;
     t.set("ArePaidRandomItemsRestricted", false)?;

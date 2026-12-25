@@ -107,6 +107,7 @@ Studio may open one for a server that answers; Rook does not.
 
 `RequestAsync` shares the option and private address checks.
 It refuses permission as `GetAsync` and `PostAsync` do: `Http requests can only be executed by game server` on a client, and `HTTP requests are not enabled. Enable via Experience Settings` on a server.
+`PolicyService:GetPolicyInfoForPlayerAsync` refuses an argument that is not an instance with `Argument 1 is invalid: expected 'Instance' instance type` (rows `BE-410`).
 
 Unmeasured, so Inference: private addresses other than `127.0.0.1`, header values that are numbers, and a `Body` with no `Method`.
 
