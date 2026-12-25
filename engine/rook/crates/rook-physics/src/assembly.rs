@@ -41,6 +41,13 @@ pub struct Member {
     link: Option<(Joint, usize)>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placing {
+    Alone,
+    Assembly,
+    Nothing,
+}
+
 #[derive(Debug, Clone)]
 pub struct Assembly {
     /// Root first, then the others in breadth-first order from it.
@@ -121,6 +128,33 @@ impl Assembly {
 
     pub fn root(&self) -> InstanceId {
         self.members[0].part
+    }
+
+    pub fn placing(dom: &Dom, part: InstanceId) -> Placing {
+        let attached = |&at| !dom.referrers(at).is_empty();
+        if !dom.children(part).iter().any(attached) {
+            return Placing::Alone;
+        }
+        let Some(asm) = Self::of(dom, part) else {
+            return Placing::Alone;
+        };
+        let by_attachments = |m: &Member, from: Option<usize>| {
+            m.link.as_ref().is_some_and(|(j, at)| {
+                j.kind.holds_attachments() && from.is_none_or(|from| from == *at)
+            })
+        };
+        if asm.root() == part {
+            if asm.members.iter().any(|m| by_attachments(m, Some(0))) {
+                return Placing::Assembly;
+            }
+        } else if asm
+            .members
+            .iter()
+            .any(|m| m.part == part && by_attachments(m, None))
+        {
+            return Placing::Nothing;
+        }
+        Placing::Alone
     }
 
     pub fn offset_of(&self, part: InstanceId) -> Option<CFrame> {

@@ -33,7 +33,7 @@ use crate::runtime::world::World;
 pub(crate) use clock::set_clock;
 pub(crate) use mouse::copy_icon;
 pub(crate) use part::{cframe, part_cframe, part_ids, set_cframe};
-use part::{half_turns_up, orientation, radians, rotation, saved_fidelity, set_cframe_alone};
+use part::{half_turns_up, orientation, radians, rotation, saved_fidelity, set_placement};
 use sound::set_sound;
 pub(crate) use text::{text_bounds_font, text_bounds_size};
 pub(crate) use views::referent_class;
@@ -709,19 +709,19 @@ pub(crate) fn set(
         ("Position", Value::Vector3(p)) if w.dom.is_a(id, "BasePart") => {
             let mut c = cframe(w, id);
             c.position = p.0;
-            Some(set_cframe_alone(w, id, c))
+            Some(set_placement(w, id, c))
         }
         ("Orientation", Value::Vector3(v)) if w.dom.is_a(id, "BasePart") => {
             let mut c = cframe(w, id);
             let r = radians;
             c.rotation = CFrame::from_orientation(r(v.x()), r(v.y()), r(v.z())).rotation;
-            Some(set_cframe_alone(w, id, c))
+            Some(set_placement(w, id, c))
         }
         ("Rotation", Value::Vector3(v)) if w.dom.is_a(id, "BasePart") => {
             let mut c = cframe(w, id);
             let r = radians;
             c.rotation = CFrame::angles(r(v.x()), r(v.y()), r(v.z())).rotation;
-            Some(set_cframe_alone(w, id, c))
+            Some(set_placement(w, id, c))
         }
         (
             "PrimaryAxis" | "SecondaryAxis" | "PrimaryTangentAxis" | "SecondaryTangentAxis",

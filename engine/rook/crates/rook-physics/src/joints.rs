@@ -60,7 +60,7 @@ impl JointKind {
         self != Self::Hinge
     }
 
-    fn holds_attachments(self) -> bool {
+    pub(crate) fn holds_attachments(self) -> bool {
         matches!(self, Self::Rigid | Self::Animation)
     }
 }

@@ -4,7 +4,7 @@
 use std::sync::LazyLock;
 
 use rook_dom::{Dom, DomError, InstanceId};
-use rook_physics::assembly::{self};
+use rook_physics::assembly::{self, Assembly, Placing};
 use rook_physics::{geometry, joints};
 use rook_reflection::PropertyId;
 use rook_types::{CFrame, PartShape, Value, Vector3};
@@ -107,6 +107,14 @@ pub(super) fn set_cframe_alone(w: &mut World, id: InstanceId, c: CFrame) -> Resu
     w.dom
         .set_property(id, pid, Value::CFrame(c.written().rigid()))?;
     joints::reseat(&mut w.dom, id)
+}
+
+pub(super) fn set_placement(w: &mut World, id: InstanceId, c: CFrame) -> Result<(), DomError> {
+    match Assembly::placing(&w.dom, id) {
+        Placing::Alone => set_cframe_alone(w, id, c),
+        Placing::Assembly => set_cframe(w, id, c),
+        Placing::Nothing => Ok(()),
+    }
 }
 
 /// In degrees, with no negative zeros: a new part's `Orientation` and

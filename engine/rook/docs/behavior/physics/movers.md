@@ -163,6 +163,7 @@ A kinematic one is a joint like a Motor6D (measured, set `animation-joints`): `G
 A new attachment `CFrame` moves the parts at the next step.
 Its `Transform` fires no change signal.
 A `Transform` write reaches the part in the next physics step, between `PreSimulation` and `PostSimulation`, on a Motor6D too (measured, set `joint-gaps-timing`).
+A `Position`, `Orientation` or `Rotation` write on the root of an assembly joined through attachments moves the whole assembly, and on a part those joints hold it does nothing; with a Motor6D, Weld or WeldConstraint the same write moves that part alone (measured, same set).
 
 Automated coverage: `rook-physics` tests `powered`, `aligners`, `places` and `holding`, and `rook-lua` tests `animation_constraints`.
 

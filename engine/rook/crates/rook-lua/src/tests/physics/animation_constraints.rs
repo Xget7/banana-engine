@@ -164,3 +164,52 @@ fn building_a_rig_keeps_the_constraint_that_names_a_joint() {
         &["0 true true 0, 2, 0"],
     );
 }
+
+#[test]
+fn a_position_write_moves_the_assembly_from_its_root_and_nothing_from_the_held_part() {
+    let source = format!(
+        r#"{PAIR}
+        for _, class in {{ "Motor6D", "AnimationConstraint", "RigidConstraint" }} do
+            local m, a, b = pair(class)
+            local function show()
+                print(class, math.round(a.Position.X), math.round(b.Position.X))
+            end
+            b.Position += Vector3.new(3, 0, 0)
+            show()
+            b.Orientation = Vector3.new(0, 0, 90)
+            print(class, b.Orientation.Z)
+            a.Position += Vector3.new(4, 0, 0)
+            show()
+            a.Anchored = false
+            print(class, a.AssemblyRootPart.Name)
+            m:Destroy()
+        end
+        local m, a, b = pair("AnimationConstraint")
+        a.Anchored = false
+        a.Position += Vector3.new(3, 0, 0)
+        print(a.Position.X, b.Position.X)
+        b.Position += Vector3.new(5, 0, 0)
+        print(a.Position.X, b.Position.X)
+        "#
+    );
+    expect(
+        &source,
+        0,
+        &[
+            "Motor6D 0 3",
+            "Motor6D 90",
+            "Motor6D 4 3",
+            "Motor6D Limb",
+            "AnimationConstraint 0 0",
+            "AnimationConstraint 0",
+            "AnimationConstraint 4 4",
+            "AnimationConstraint Limb",
+            "RigidConstraint 0 0",
+            "RigidConstraint 0",
+            "RigidConstraint 4 4",
+            "RigidConstraint Limb",
+            "0 0",
+            "5 5",
+        ],
+    );
+}
