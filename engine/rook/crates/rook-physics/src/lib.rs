@@ -340,7 +340,9 @@ impl Physics {
         // places.
         world.integration_parameters.max_ccd_substeps = 0;
         world.integration_parameters.normalized_max_linear_velocity = f32::MAX;
-        world.narrow_phase.set_query_dispatcher(contacts::Rolling);
+        world
+            .narrow_phase
+            .set_query_dispatcher(contacts::Rolling::default());
         // At the origin, so a static part's place on it is its CFrame.
         let shared = world.insert_body(RigidBodyBuilder::fixed());
         Self {

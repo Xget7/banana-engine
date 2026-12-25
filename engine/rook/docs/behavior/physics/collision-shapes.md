@@ -98,9 +98,29 @@ Known differences:
 - With `Default` such a sheet goes to VHACD, and keeps the pieces only when none
   of them comes out flat: the bowl keeps its hollow and the box its lid
   (Approximation: the rule is fitted to those two shapes).
-- A part resting on a flat hull face with more than four corners sinks into it,
-  about 0.25 stud a second on 8 and 16 corner lids, under every fidelity. Parry
-  keeps four corners of a face for contacts (Inference that this is the cause).
+- A cylinder part lying on a face with more than four corners still sinks into
+  it where it is outside the face's first four corners (see below). A mesh or
+  union against terrain voxels is left to Parry too.
+
+## Faces with more than four corners
+
+Studio rests every box on prisms of 6 to 32 sides, and slides one across them at
+16 studs a second without leaving the face and at 60 with hops of up to 0.7 stud
+(probe set `wide-faces`). Parry clips contacts against the first four corners of
+a face only, so a box outside them was left with one contact point and sank,
+about 0.15 to 0.25 stud a second.
+
+Rook clips such a pair itself (`contacts/faces.rs`), from the whole of both
+faces, and keeps up to four points of the result: the deepest, the farthest from
+it, and the one on each side that widens the area most. A point keeps the ids of
+the face corners and edges it came from, so it keeps its impulse from step to
+step. It does so only when a face in contact has more than four corners, for a
+box or convex hull against a box or convex hull, pieces of meshes and unions
+included. Parry still picks the normal. Every other pair is Parry's own.
+
+A standing R6 or R15 Humanoid rested at its height on these faces before, since
+the floor is felt by rays (`humanoid/floor.rs`), which see the whole face, and
+none of its colliding parts touches it.
 
 ## Unions
 

@@ -192,6 +192,128 @@ fn parts_fall_through_a_unions_gaps() {
     let _ = boxed;
 }
 
+fn prism(sides: u32, radius: f32, at: Vec3) -> Hull {
+    let positions = (0..sides)
+        .flat_map(|i| {
+            let (sin, cos) = (std::f32::consts::TAU * i as f32 / sides as f32).sin_cos();
+            [-1.0, 1.0].map(|y| (at + Vec3::new(radius * cos, y, radius * sin)).to_array())
+        })
+        .collect();
+    let mut indices = Vec::new();
+    for i in 1..sides - 1 {
+        indices.extend([1, 2 * i + 3, 2 * i + 1, 0, 2 * i, 2 * i + 2]);
+    }
+    for i in 0..sides {
+        let j = (i + 1) % sides;
+        indices.extend([2 * i, 2 * i + 1, 2 * j + 1, 2 * i, 2 * j + 1, 2 * j]);
+    }
+    Hull { positions, indices }
+}
+
+fn hulled(dom: &mut Dom, at: Vec3, size: Vec3, hulls: &[Hull], anchored: bool) -> InstanceId {
+    let id = part_of(dom, "MeshPart", O + at, size, anchored);
+    set(dom, id, "InitialSize", v3(size.x, size.y, size.z));
+    saved(dom, id, Value::BinaryString(physics::encode(hulls).into()));
+    id
+}
+
+#[test]
+fn parts_rest_anywhere_on_a_face_with_many_corners() {
+    let lid = |sides| vec![prism(sides, 6.0, Vec3::ZERO)];
+    let pair = vec![
+        prism(16, 3.0, Vec3::X * -3.0),
+        prism(16, 3.0, Vec3::X * 3.0),
+    ];
+    let spots = [
+        (0.0, 0.0),
+        (-3.0, 0.0),
+        (3.0, 1.0),
+        (0.0, -3.0),
+        (0.0, 3.0),
+        (3.5, -2.5),
+        (-2.5, 3.0),
+    ];
+    let spread = [(-3.0, 0.0), (3.0, 0.0), (-3.0, 1.5), (3.0, -1.5)];
+    let cases = [
+        ("6 sides", lid(6), Vec3::new(12.0, 2.0, 12.0), &spots[..]),
+        ("8 sides", lid(8), Vec3::new(12.0, 2.0, 12.0), &spots[..]),
+        ("16 sides", lid(16), Vec3::new(12.0, 2.0, 12.0), &spots[..]),
+        ("32 sides", lid(32), Vec3::new(12.0, 2.0, 12.0), &spots[..]),
+        ("5 sides", lid(5), Vec3::new(12.0, 2.0, 12.0), &spots[..3]),
+        ("two hulls", pair, Vec3::new(12.0, 2.0, 6.0), &spread[..]),
+    ];
+    for (name, hulls, size, spots) in cases {
+        let mut dom = Dom::new();
+        hulled(&mut dom, Vec3::ZERO, size, &hulls, true);
+        let boxes: Vec<_> = spots
+            .iter()
+            .map(|&(x, z)| part(&mut dom, O + Vec3::new(x, 2.0, z), Vec3::ONE, false))
+            .collect();
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 3.0);
+        for (id, spot) in boxes.into_iter().zip(spots) {
+            let height = position(&dom, id).y - O.y;
+            assert!((height - 1.5).abs() < 0.05, "{name} at {spot:?}: {height}");
+        }
+    }
+}
+
+#[test]
+fn a_part_with_many_corners_rests_on_another() {
+    let round = |sides| [prism(sides, 1.0, Vec3::ZERO)];
+    for (under, over) in [(16, 6), (16, 16), (4, 8)] {
+        let mut dom = Dom::new();
+        hulled(
+            &mut dom,
+            Vec3::ZERO,
+            Vec3::new(12.0, 2.0, 12.0),
+            &[prism(under, 6.0, Vec3::ZERO)],
+            true,
+        );
+        let tops = [(0.0, 0.0), (-2.5, 0.0), (1.0, 2.5)].map(|(x, z)| {
+            let at = Vec3::new(x, 2.5, z);
+            hulled(&mut dom, at, Vec3::splat(2.0), &round(over), false)
+        });
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 3.0);
+        for id in tops {
+            let height = position(&dom, id).y - O.y;
+            assert!((height - 2.0).abs() < 0.05, "{over} on {under}: {height}");
+        }
+    }
+}
+
+#[test]
+fn a_part_slides_across_a_face_with_many_corners_without_sinking_or_hopping() {
+    for (sides, speed) in [(8, 16.0), (8, 60.0), (16, 16.0), (16, 60.0), (32, 60.0)] {
+        let mut dom = Dom::new();
+        hulled(
+            &mut dom,
+            Vec3::ZERO,
+            Vec3::new(40.0, 2.0, 40.0),
+            &[prism(sides, 20.0, Vec3::ZERO)],
+            true,
+        );
+        let boxes = [0.0, 2.0, -4.0, 7.0]
+            .map(|z| part(&mut dom, O + Vec3::new(-15.0, 1.5, z), Vec3::ONE, false));
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.5);
+        for id in boxes {
+            set(&mut dom, id, "AssemblyLinearVelocity", v3(speed, 0.0, 0.0));
+        }
+        for _ in 0..90 {
+            run(&mut physics, &mut dom, 1.0 / 60.0);
+            for id in boxes {
+                let height = position(&dom, id).y - O.y;
+                assert!(
+                    (1.45..2.2).contains(&height),
+                    "{sides} sides at {speed}: {height}"
+                );
+            }
+        }
+    }
+}
+
 /// A moving part that doesn't collide keeps its box (for speed).
 #[test]
 fn moving_non_colliding_parts_keep_their_box() {

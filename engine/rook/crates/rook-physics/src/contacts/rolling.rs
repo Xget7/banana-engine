@@ -1,4 +1,7 @@
-use rapier3d::parry::query::details::NormalConstraints;
+use rapier3d::parry::query::details::{
+    NormalConstraints, contact_manifolds_composite_shape_composite_shape,
+    contact_manifolds_composite_shape_shape,
+};
 use rapier3d::parry::query::{
     ClosestPoints, Contact, ContactManifold, ContactManifoldsWorkspace, DefaultQueryDispatcher,
     NonlinearRigidMotion, PersistentQueryDispatcher, QueryDispatcher, ShapeCastHit,
@@ -9,12 +12,28 @@ use rapier3d::prelude::{
     ContactData, ContactManifoldData, Pose, Real, ShapeType, TrackedContact, Vector,
 };
 
+use super::faces;
+
 const TURNED: Real = 1.0e-5;
 const ROLLING: Real = 0.1;
 
-pub(crate) struct Rolling;
+#[derive(Default)]
+pub(crate) struct Rolling {
+    of_pieces: bool,
+}
 
-type Manifold = ContactManifold<ContactManifoldData, ContactData>;
+pub(super) type Manifold = ContactManifold<ContactManifoldData, ContactData>;
+
+fn compounded(g1: &dyn Shape, g2: &dyn Shape) -> bool {
+    let types = [g1.shape_type(), g2.shape_type()];
+    types.contains(&ShapeType::Compound)
+        && !types.iter().any(|t| {
+            matches!(
+                t,
+                ShapeType::HalfSpace | ShapeType::HeightField | ShapeType::Voxels
+            )
+        })
+}
 
 fn rolls(g1: &dyn Shape, g2: &dyn Shape) -> bool {
     g1.shape_type() == ShapeType::Cylinder || g2.shape_type() == ShapeType::Cylinder
@@ -200,6 +219,45 @@ impl PersistentQueryDispatcher<ContactManifoldData, ContactData> for Rolling {
                 .iter_mut()
                 .for_each(|m| refresh_if_turned(pos12, m));
         }
+        if compounded(g1, g2) {
+            let pieces = Rolling { of_pieces: true };
+            match (g1.as_composite_shape(), g2.as_composite_shape()) {
+                (Some(first), Some(second)) => {
+                    contact_manifolds_composite_shape_composite_shape(
+                        &pieces, pos12, first, second, prediction, manifolds, workspace,
+                    );
+                    return Ok(());
+                }
+                (Some(first), None) => {
+                    contact_manifolds_composite_shape_shape(
+                        &pieces, pos12, first, g2, prediction, manifolds, workspace, false,
+                    );
+                    return Ok(());
+                }
+                (None, Some(second)) => {
+                    let back = pos12.inverse();
+                    contact_manifolds_composite_shape_shape(
+                        &pieces, &back, second, g1, prediction, manifolds, workspace, true,
+                    );
+                    return Ok(());
+                }
+                (None, None) => {}
+            }
+        }
+        if faces::needs_whole_faces(g1, g2) {
+            if manifolds.is_empty() {
+                manifolds.push(Manifold::new());
+            }
+            return self.contact_manifold_convex_convex(
+                pos12,
+                g1,
+                g2,
+                None,
+                None,
+                prediction,
+                &mut manifolds[0],
+            );
+        }
         DefaultQueryDispatcher.contact_manifolds(pos12, g1, g2, prediction, manifolds, workspace)
     }
 
@@ -213,9 +271,10 @@ impl PersistentQueryDispatcher<ContactManifoldData, ContactData> for Rolling {
         prediction: Real,
         manifold: &mut Manifold,
     ) -> Result<(), Unsupported> {
-        if rolls(g1, g2) {
+        if !self.of_pieces && rolls(g1, g2) {
             refresh_if_turned(pos12, manifold);
         }
+        let old = faces::needs_whole_faces(g1, g2).then(|| manifold.points.clone());
         DefaultQueryDispatcher.contact_manifold_convex_convex(
             pos12,
             g1,
@@ -224,6 +283,10 @@ impl PersistentQueryDispatcher<ContactManifoldData, ContactData> for Rolling {
             normal_constraints2,
             prediction,
             manifold,
-        )
+        )?;
+        if let Some(old) = old {
+            faces::whole_faces(pos12, g1, g2, prediction, &old, manifold);
+        }
+        Ok(())
     }
 }
