@@ -46,7 +46,8 @@ water. A ball dropped on the slab's sloping edge rolls off.
   surface (its bottom 0.05 studs below it) or sits inside the terrain (a
   4-stud block whose top meets the slab's surface from below), even with
   `CanCollide` off and nothing connected to `Touched`. Not 0.5 studs
-  above it, nor in water.
+  above it, nor in water, nor when the whole part is 1 stud or more
+  under the surface (measured 0.751.0.7511598, set `be004-buried`).
 - **`IsRegion3Empty`** tests voxels, not the surface: a box overlapping
   any voxel that isn't air, water included, by even 0.01 studs isn't
   empty, though the voxel's surface may be over a stud away (a corner of

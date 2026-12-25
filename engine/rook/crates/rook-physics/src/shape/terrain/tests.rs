@@ -208,6 +208,13 @@ fn bounds_queries_skip_terrain_and_touching_parts_find_it() {
         physics.touching_parts(&mut dom, probe, false),
         vec![terrain]
     );
+    for (at, size) in [(43.0, 4.0), (42.0, 2.0)] {
+        let under = Vec3::new(90.0, at, 10.0);
+        let buried = part(&mut dom, "Part", under, Vec3::splat(size), true);
+        let touched = physics.touching_parts(&mut dom, buried, false);
+        assert!(touched.is_empty(), "{size}-stud part at {at}: {touched:?}");
+        dom.destroy(buried).unwrap();
+    }
     // Off the surface, or in water: nothing.
     dom.set_property_by_name(
         probe,

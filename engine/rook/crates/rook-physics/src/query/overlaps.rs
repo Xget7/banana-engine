@@ -209,7 +209,7 @@ impl Physics {
                 Some(_) if self.terrain.is_water(h) => false,
                 Some(_) => {
                     let touching = overlaps(&*shape, &pose, co);
-                    if !touching {
+                    if !touching && overlaps_within(&*shape, &pose, co, MEETS) {
                         buried_in = Some(other);
                     }
                     touching
@@ -242,6 +242,8 @@ impl Physics {
 /// small: 0.00018 studs of overlap didn't count, 0.0002 did, for
 /// `GetPartsInPart`, `GetTouchingParts` and `ArePartsTouchingOthers` alike).
 pub(crate) const OVERLAP: f32 = 1.9e-4;
+
+const MEETS: f32 = 0.01;
 
 /// Whether `shape` at `pose` overlaps a collider by more than [`OVERLAP`].
 pub(super) fn overlaps(shape: &dyn Shape, pose: &Pose, co: &Collider) -> bool {
