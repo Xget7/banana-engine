@@ -598,3 +598,10 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Studs, inlets, the weld lattice and Universal take their relief from the normal strip of the install, so lamps and the sun light their edges as in Studio.
   Over four blocks with one pattern each, the mean error against Studio fell from 14, 10, 11 to 5, 5, 6 of 255 behind them and from 7, 5, 5 to 2, 2, 2 up close.
   `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at 23.2 fps in two runs against 21.2 before, inside the spread between runs.
+- Older places' lighting and Studio batch 15, 2026-12-24: simulation `8f9e53c61b947351` installed, built from the engine tree of d7588ea1.
+  The renderer stays `eef1476027981cbb`, and the previous files are in `graphics-before-batch16`.
+  A place saved before `LightingStyle` changes its Lighting once on opening, as Studio does: style, quality, `Brightness`, exposure, and the Retro tone curve with a Bloom where Studio adds them.
+  Over three views of Glasswake saved the old way, the mean error against Studio fell from 19, 18, 17 to 7, 10, 8 of 255, from 25, 27, 23 to 13, 18, 15 and from 21, 20, 19 to 10, 12, 10; places with the new properties draw as before.
+  Over 162 saved Studio sets two look worse: `buoyancy` by one row, the price of the terrain contact skin, and the sound levels of `media-animation`, by 0.01 in a replay in real time on a loaded machine.
+  400 parts falling on terrain take 2.2 s of processor for 20 s of play against 2.1 s before.
+  `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at 20.9 fps in two runs against 21.6 before, inside the spread between runs.
