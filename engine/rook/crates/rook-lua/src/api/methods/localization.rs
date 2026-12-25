@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{RawMethod, mutate, ret_instances};
 use crate::api::instance::push_instance;
+use crate::api::methods::script_context;
 use crate::runtime::ctx::args::{Args, cast_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
@@ -204,8 +205,10 @@ fn translator_for_locale(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
 
 /// The CoreScripts' own tables (clients running them).
 fn corescript_localizations(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let allowed = script_context::may_use_capability(lua);
     let tables = with_world(lua, |w| {
         w.core_scripts
+            .filter(|_| allowed)
             .map(|folder| {
                 w.dom
                     .children(folder)
