@@ -615,3 +615,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch17`.
   A generated R15 Humanoid gets its six body scale values, a path stays on a clear walk instead of a cheap link, a custom sort is called for a child added and destroyed in the same step, and virtual mouse, touch and held actions answer as Studio does in more cases.
   No ticket got worse over 165 saved Studio sets, `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at 23.4 fps in two runs against 23.1 before, inside the spread between runs.
+- Studio batch 17, 2026-12-25: simulation `409e2ddfa1e9d0af` installed, built from the engine tree of 319cf0df.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch18`.
+  A color becomes the BrickColor that Studio picks, a sound whose file is already loaded reads loaded in the write of `SoundId`, a CustomEventReceiver keeps its last value, a lookup by name goes past a hidden service, and animation and tween calls check their arguments as Studio does in more cases.
+  No ticket got worse over 176 saved Studio sets, `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 59 to 60 fps, and Clearview at 22.8 fps in two runs against 22.6 before, inside the spread between runs.
