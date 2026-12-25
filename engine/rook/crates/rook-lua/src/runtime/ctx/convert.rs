@@ -111,12 +111,9 @@ pub(crate) fn from_lua(lua: &Lua, v: &LuaValue, ty: PropertyType) -> Result<Valu
             let loose_number = |v: &LuaValue| {
                 if v.is_nil() {
                     nil_number(lua);
-                    return Some(0.0);
+                    return 0.0;
                 }
-                if matches!(v, LuaValue::Table(_) | LuaValue::UserData(_)) {
-                    return Some(0.0);
-                }
-                loose_number(v)
+                loose_number(v).unwrap_or(0.0)
             };
             Ok(match vt {
                 // Confirmed (conformance instance/property_coercion): booleans
@@ -124,12 +121,10 @@ pub(crate) fn from_lua(lua: &Lua, v: &LuaValue, ty: PropertyType) -> Result<Valu
                 VariantType::Bool => {
                     Value::Bool(!matches!(v, LuaValue::Nil | LuaValue::Boolean(false)))
                 }
-                VariantType::Float32 => Value::Float32(loose_number(v).ok_or_else(fail)? as f32),
-                VariantType::Float64 => Value::Float64(loose_number(v).ok_or_else(fail)?),
-                VariantType::Int32 => {
-                    Value::Int32(rook_types::int32(loose_number(v).ok_or_else(fail)?))
-                }
-                VariantType::Int64 => Value::Int64(loose_number(v).ok_or_else(fail)? as i64),
+                VariantType::Float32 => Value::Float32(loose_number(v) as f32),
+                VariantType::Float64 => Value::Float64(loose_number(v)),
+                VariantType::Int32 => Value::Int32(rook_types::int32(loose_number(v))),
+                VariantType::Int64 => Value::Int64(loose_number(v) as i64),
                 VariantType::String => Value::String(lua_string(v).ok_or_else(fail)?),
                 VariantType::ContentId => Value::ContentId(lua_string(v).ok_or_else(fail)?.into()),
                 VariantType::BinaryString => {

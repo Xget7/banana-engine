@@ -373,7 +373,9 @@ fn clothing_rules_accept_current_and_pinned_property_names() {
             assert(c[pinned] == 12, pinned)
             c[pinned] = 0
             assert(c[current] == 0, current)
-            assert(not pcall(function() c[current] = {} end), current)
+            c[current] = 12
+            c[current] = {}
+            assert(c[current] == 0, current)
         end
         print("ok")
         "#,

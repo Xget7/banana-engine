@@ -135,7 +135,7 @@ mod tests {
     }
 
     #[test]
-    fn a_table_or_userdata_written_to_a_number_is_zero_within_the_propertys_limits() {
+    fn a_value_that_is_no_number_written_to_a_number_is_zero_within_the_propertys_limits() {
         let rt = runtime(false);
         let out = run(
             &rt,
@@ -150,7 +150,7 @@ mod tests {
             } do
                 local object, property = row[1], row[2]
                 local after = {}
-                for _, value in { newproxy(), {}, "sweep", 9 } do
+                for _, value in { newproxy(), {}, "sweep", Vector3.one, print, 9 } do
                     object[property] = 0.5
                     object[property] = value
                     table.insert(after, object[property])
@@ -162,10 +162,10 @@ mod tests {
         assert_eq!(
             out,
             [
-                "TextSize 1 1 1 9",
-                "TextStrokeTransparency 0 0 0 1",
-                "BackgroundTransparency 0 0 0 9",
-                "TextSize 0 0 0 9",
+                "TextSize 1 1 1 1 1 9",
+                "TextStrokeTransparency 0 0 0 0 0 1",
+                "BackgroundTransparency 0 0 0 0 0 9",
+                "TextSize 0 0 0 0 0 9",
             ]
         );
     }
