@@ -92,6 +92,20 @@ fn a_reading_follows_an_anchored_part_a_script_moves() {
 }
 
 #[test]
+fn a_distance_reads_zero_once_an_end_is_destroyed() {
+    for (class, name) in DISTANCES {
+        let mut dom = Dom::new();
+        let [_, load, held] = joined(&mut dom, class, Vec3::X * 3.0, CFrame::IDENTITY, &[]);
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.1);
+        assert!(number(&dom, held, name) > 1.0, "{class}");
+        dom.destroy(load).unwrap();
+        run(&mut physics, &mut dom, 0.1);
+        assert_eq!(number(&dom, held, name), 0.0, "{class}");
+    }
+}
+
+#[test]
 fn a_torsion_spring_reads_its_tilt() {
     let mut dom = Dom::new();
     let limp = [

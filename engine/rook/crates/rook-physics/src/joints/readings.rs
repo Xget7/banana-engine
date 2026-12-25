@@ -50,6 +50,16 @@ impl Reading {
         self.read_at = None;
     }
 
+    pub(crate) fn clear(&self, dom: &mut Dom, props: &Readable, id: InstanceId) {
+        let property = match self.reads {
+            Reads::Rope => props.rope_distance,
+            Reads::Rod => props.rod_distance,
+            Reads::Spring => props.spring_length,
+            _ => return,
+        };
+        rook_dom::ignore_stale(dom.set_property(id, property, Value::Float32(0.0)));
+    }
+
     pub(crate) fn write(
         &mut self,
         dom: &mut Dom,

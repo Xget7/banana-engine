@@ -251,6 +251,7 @@ Added 2026-12-22 from the Creator Hub class references; not compared in Studio.
 `rook_physics::joints::readings` writes them after each frame, in the server's world and in an owner's alike.
 
 - `CurrentDistance` of ropes and rods and `CurrentLength` of springs are the distance between the attachments.
+  Once an end is destroyed the reading is 0 (measured for a RopeConstraint whose load fell past `FallenPartsDestroyHeight`, set `physics` `rope_rod`; rods and springs by Inference).
 - `CurrentAngle` of a TorsionSpringConstraint is the angle in degrees between the two secondary axes, disabled or not (`springs`).
 - `WorldRotationAxis` of a CylindricalConstraint is `Attachment0`'s X axis turned by the exact `InclinationAngle`, in world space, though the joint itself turns about the nearest quarter turn (Inference; `sliders`).
 - `Active` is true while the constraint is enabled and it and both of its parts are in Workspace.

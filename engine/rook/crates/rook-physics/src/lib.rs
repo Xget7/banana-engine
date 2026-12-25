@@ -275,6 +275,7 @@ pub struct Physics {
     constraints: FxHashMap<InstanceId, BuiltConstraint>,
     stepped: BTreeSet<InstanceId>,
     readings: BTreeMap<InstanceId, Reading>,
+    parted: Vec<(InstanceId, Reading)>,
     /// Driven revolute joints: RotateV, RotateP and HingeConstraints.
     drives: FxHashMap<InstanceId, Driven>,
     /// Bodies added or moved since the last step, whose colliders queries
@@ -404,6 +405,7 @@ impl Physics {
             constraints: FxHashMap::default(),
             stepped: BTreeSet::new(),
             readings: BTreeMap::new(),
+            parted: Vec::new(),
             drives: FxHashMap::default(),
             stale: FxHashSet::default(),
             placed: FxHashSet::default(),

@@ -371,9 +371,13 @@ impl Physics {
             Reading::of(spec, [f0, f1])
         });
         match reading {
-            Some(reading) => self.readings.insert(id, reading),
-            None => self.readings.remove(&id),
-        };
+            Some(reading) => {
+                self.readings.insert(id, reading);
+            }
+            None => self
+                .parted
+                .extend(self.readings.remove(&id).map(|r| (id, r))),
+        }
     }
 
     pub(crate) fn write_active(&self, dom: &mut Dom, props: &Props, dirty: &FxHashSet<InstanceId>) {

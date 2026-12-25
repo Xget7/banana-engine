@@ -577,6 +577,11 @@ impl Physics {
     }
 
     fn write_constraint_readings(&mut self, dom: &mut Dom, props: &Props) {
+        for (id, reading) in std::mem::take(&mut self.parted) {
+            if !self.readings.contains_key(&id) {
+                reading.clear(dom, &props.readable, id);
+            }
+        }
         for (&id, reading) in &mut self.readings {
             reading.write(dom, &props.readable, id, &self.world.bodies);
         }
