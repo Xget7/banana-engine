@@ -44,7 +44,7 @@ fn a_load_announces_the_character_first_and_keeps_one_retired_body() {
         local loads = {}
         player:GetPropertyChangedSignal("Character"):Connect(function() print("changed") end)
         player.CharacterAdded:Connect(function(c)
-            print("added", player.Character == c, c.Head.CanCollide)
+            print("added", player.Character == c)
             table.insert(loads, c)
             c.Destroying:Connect(function() print("destroying", table.find(loads, c)) end)
         end)
@@ -59,12 +59,12 @@ fn a_load_announces_the_character_first_and_keeps_one_retired_body() {
     assert_eq!(
         finish(&rt, 1),
         [
-            "added true false",
+            "added true",
             "changed",
-            "added true false",
+            "added true",
             "changed",
             "destroying 1",
-            "added true false",
+            "added true",
             "changed",
         ]
     );
@@ -120,18 +120,39 @@ fn the_head_collides_on_a_body_that_wears_no_look_of_the_player() {
         r#"
         local player = game:GetService("Players"):GetPlayers()[1]
         player.CharacterAdded:Connect(function(c) print(c.Head.CanCollide) end)
+        local function loaded()
+            print("loaded", player.Character.Head.CanCollide)
+        end
         player:LoadCharacter()
+        loaded()
         player.CanLoadCharacterAppearance = false
         player:LoadCharacter()
+        loaded()
         player.CanLoadCharacterAppearance = true
         player:LoadCharacterWithHumanoidDescription(Instance.new("HumanoidDescription"))
+        loaded()
         local named = Instance.new("HumanoidDescription")
         named.Head = 1
         player.CanLoadCharacterAppearance = false
-        player:LoadCharacterWithHumanoidDescription(named)
+        task.spawn(function()
+            player:LoadCharacterWithHumanoidDescription(named)
+        end)
+        loaded()
         "#,
         None,
     )
     .unwrap();
-    assert_eq!(finish(&rt, 5), ["false", "true", "true", "false"]);
+    assert_eq!(
+        finish(&rt, 5),
+        [
+            "true",
+            "loaded false",
+            "true",
+            "loaded true",
+            "true",
+            "loaded true",
+            "true",
+            "loaded false"
+        ]
+    );
 }

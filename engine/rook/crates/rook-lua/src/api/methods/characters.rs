@@ -520,12 +520,15 @@ fn spawn_character_with(
             w.dom.set_parent(old, None)
         })?;
     }
-    let character = mutate(lua, |w| {
+    let (character, head_to_quiet) = mutate(lua, |w| {
         let first = w.spawned.insert(player);
         if !first {
             w.reloaded.insert(player);
         }
-        let character = match look_ref {
+        let rigs::Body {
+            model: character,
+            head_to_quiet,
+        } = match look_ref {
             Some((_, avatar)) => rigs::body_with(w, player, avatar)?,
             None => match rules {
                 Some(rules) => rigs::body_with_rule(w, player, rules.rig)?,
@@ -577,7 +580,7 @@ fn spawn_character_with(
         let dom = &mut w.dom;
         refill_backpack(dom, player, first)?;
         reset_player_gui(dom, player, first)?;
-        Ok(character)
+        Ok((character, head_to_quiet))
     })?;
     let assigned = with_world(lua, |w| -> Result<_, DomError> {
         let start = w.dom.journal().end();
@@ -594,6 +597,10 @@ fn spawn_character_with(
     );
     crate::runtime::threads::dispatch_range(lua, assigned);
     mutate(lua, |w| {
+        if let Some(head) = head_to_quiet.filter(|&head| !w.dom.is_destroyed(head)) {
+            w.dom
+                .set_property_by_name(head, "CanCollide", Value::Bool(false))?;
+        }
         let workspace = w.dom.find_service("Workspace").ok_or(DomError::Stale)?;
         w.dom.set_parent(character, Some(workspace))
     })?;

@@ -52,11 +52,16 @@ pub(super) fn build(w: &mut World, rig_type: RigType) -> Result<InstanceId, DomE
     }
 }
 
+pub(super) struct Body {
+    pub model: InstanceId,
+    pub head_to_quiet: Option<InstanceId>,
+}
+
 /// A new, detached body for `player`, named after it, with its root part at
 /// the origin: StarterPlayer's StarterCharacter as it is (creator-docs
 /// StarterPlayer), else the rig the game's avatar setting picks (the
 /// player's own with PlayerChoice) dressed in the player's look.
-pub(super) fn body(w: &mut World, player: InstanceId) -> Result<InstanceId, DomError> {
+pub(super) fn body(w: &mut World, player: InstanceId) -> Result<Body, DomError> {
     body_with_rule(w, player, RigChoice::Experience)
 }
 
@@ -64,7 +69,7 @@ pub(super) fn body_with_rule(
     w: &mut World,
     player: InstanceId,
     choice: RigChoice,
-) -> Result<InstanceId, DomError> {
+) -> Result<Body, DomError> {
     let avatar = w.avatars.get(&player).cloned().unwrap_or_default();
     let wears_head = player_rules::loads_appearance(&w.dom, player);
     body_with_choice(w, player, &avatar, choice, wears_head)
@@ -74,7 +79,7 @@ pub(super) fn body_with(
     w: &mut World,
     player: InstanceId,
     avatar: &Avatar,
-) -> Result<InstanceId, DomError> {
+) -> Result<Body, DomError> {
     let wears_head = avatar.worn.singles[4] != 0;
     body_with_choice(w, player, avatar, RigChoice::Experience, wears_head)
 }
@@ -85,7 +90,8 @@ fn body_with_choice(
     avatar: &Avatar,
     choice: RigChoice,
     wears_head: bool,
-) -> Result<InstanceId, DomError> {
+) -> Result<Body, DomError> {
+    let mut head_to_quiet = None;
     let starter = w
         .dom
         .find_service("StarterPlayer")
@@ -99,11 +105,8 @@ fn body_with_choice(
                 (RigType::R15, Some(source)) => (source.0)(&mut w.dom, RigType::R15),
                 _ => None,
             };
-            if wears_head
-                && let Some(head) = built.and_then(|m| w.dom.find_first_child(m, "Head", false))
-            {
-                w.dom
-                    .set_property_by_name(head, "CanCollide", Value::Bool(false))?;
+            if wears_head {
+                head_to_quiet = built.and_then(|m| w.dom.find_first_child(m, "Head", false));
             }
             let model = match built {
                 Some(model) => model,
@@ -120,7 +123,10 @@ fn body_with_choice(
         w.dom
             .set_property_by_name(model, "PrimaryPart", Value::Ref(Some(root.to_ref())))?;
     }
-    Ok(model)
+    Ok(Body {
+        model,
+        head_to_quiet,
+    })
 }
 
 /// StarterPlayer's avatar setting (`GameSettingsAvatar`, from the game's
