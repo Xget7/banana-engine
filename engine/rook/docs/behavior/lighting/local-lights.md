@@ -75,7 +75,7 @@ center.
 
 Measured against Studio on 2026-12-24 on a house with a pendant PointLight (Brightness 0.7, Range 18) and two porch lanterns (Brightness 0.6, Range 9), all with `Shadows` off, four views in Soft and in Realistic.
 
-A place is Realistic when its saved `LightingStyle` is Realistic, or its `Technology` is Future.
+A place is Realistic when its `LightingStyle` is Realistic, which [opening it](opening.md) settles from what the file saved.
 In such a place every light with `Shadows` off leaves the voxels and is lit in the surface shader, and so are the nearest lights with `Shadows` on (below).
 Soft keeps the voxel grid, and its pictures are the same to the pixel as before this path existed.
 

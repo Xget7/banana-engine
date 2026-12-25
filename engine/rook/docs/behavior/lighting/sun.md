@@ -111,9 +111,8 @@ hour before its own tint.
 
 Checked against Studio 0.744 on 2026-10-26, in the Baseplate (LightingStyle
 Soft), by `screen_capture` with `PrioritizeLightingQuality` set from a
-script each way. Studio no longer has `Lighting.Technology`: every place
-gets the same lighting, whatever a file saved (scripts still can't read
-the hidden property).
+script each way. Studio no longer has `Lighting.Technology`: a file's saved
+value only decides how [opening it](opening.md) changes the place.
 
 **`PrioritizeLightingQuality` picks how the sun shadows** (Observed):
 
@@ -156,7 +155,7 @@ the hidden property).
 in `shaders/lighting.wgsl`; Approximation, fitted): with `LightingStyle`
 Realistic or `PrioritizeLightingQuality` on, three 2048² shadow map cascades
 out to 600 studs, fading from 480.
-A place that saves neither property takes them from `Technology` (Inference).
+[Opening a place](opening.md) settles both properties from what the file saved.
 The filter is `0.15 + 0.5 * sqrt(ShadowSoftness)` studs wide, held to 1 to 5
 texels of the cascade.
 At `ShadowSoftness` 0.2, Studio's pictures of 2026-12-24 show the same edges as Rook's: 18 and 16 pixels across the spawn plate's shadow on the Baseplate, 13 and 17 on its far side, and 2 on a leg's shadow on the plate (Confirmed at this one setting).

@@ -19,6 +19,7 @@ mod rigs;
 mod scripts;
 pub mod session;
 pub mod settings;
+mod unified_lighting;
 
 pub use bridges::camera::{CameraView, MouseLock, SavedCamera};
 pub use bridges::input::{

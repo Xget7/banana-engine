@@ -14,6 +14,9 @@ impl DataModel {
         let journaling = dom.journal().is_enabled();
         dom.journal_mut().set_enabled(false);
         ensure_terrain(&mut dom);
+        if let Err(e) = crate::unified_lighting::migrate(&mut dom) {
+            tracing::warn!("changing the place's lighting to the unified one failed: {e}");
+        }
         if rook_physics::joints::surfaces::joins_on_load(&dom)
             && let Err(e) = rook_physics::joints::surfaces::make_joints_on_load(&mut dom)
         {

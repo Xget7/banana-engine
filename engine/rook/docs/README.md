@@ -95,6 +95,7 @@
     - [The sun](behavior/lighting/sun.md)
     - [The sky over the day](behavior/lighting/sky.md): its tint at dawn and dusk, and what it reaches
     - [Atmosphere](behavior/lighting/atmosphere.md): StartDistance
+    - [Opening an older place](behavior/lighting/opening.md): how Studio changes its Lighting, and what Rook saves
     - [LightingChanged](behavior/lighting/changed.md): the event's sources and its skyChanged flag
     - [Tone mapping](behavior/lighting/tone-mapping.md): Studio's HDR blending, Neon's glow, ColorGrading's curves and fog
     - [Post-processing](behavior/lighting/post-processing.md): Bloom, ColorCorrection, SunRays, Blur and DepthOfField, by quality level

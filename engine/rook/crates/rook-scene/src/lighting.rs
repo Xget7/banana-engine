@@ -106,22 +106,13 @@ fn saved(dom: &Dom, lighting: InstanceId, name: &str) -> bool {
 }
 
 fn realistic(dom: &Dom, lighting: InstanceId) -> bool {
-    if saved(dom, lighting, "LightingStyle") {
-        dom.enum_item_property(lighting, "LightingStyle") == Some("Realistic")
-    } else {
-        dom.enum_item_property(lighting, "Technology") == Some("Future")
-    }
+    saved(dom, lighting, "LightingStyle")
+        && dom.enum_item_property(lighting, "LightingStyle") == Some("Realistic")
 }
 
 fn sun_shadow_maps(dom: &Dom, lighting: InstanceId) -> bool {
-    let quality = if saved(dom, lighting, "PrioritizeLightingQuality") {
-        dom.bool_property(lighting, "PrioritizeLightingQuality") == Some(true)
-    } else {
-        matches!(
-            dom.enum_item_property(lighting, "Technology"),
-            Some("ShadowMap" | "Future")
-        )
-    };
+    let quality = saved(dom, lighting, "PrioritizeLightingQuality")
+        && dom.bool_property(lighting, "PrioritizeLightingQuality") == Some(true);
     realistic(dom, lighting) || quality
 }
 
