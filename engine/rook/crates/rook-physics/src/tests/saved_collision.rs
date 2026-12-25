@@ -255,3 +255,18 @@ fn simulations_of_one_place_share_its_saved_shapes() {
     shape_of(&mut later, &mut later_dom, later_part);
     assert_eq!(ray_at(&mut later, &mut later_dom, 0.0), None);
 }
+
+#[test]
+fn a_union_created_into_a_part_is_parted_like_a_part() {
+    let mut dom = Dom::new();
+    super::aligners::weightless(&mut dom);
+    let wall = part_of(&mut dom, "Part", O, Vec3::splat(2.0), true);
+    let free = union(&mut dom, Vec3::new(3.0, 0.0, 0.0), false);
+    saved(&mut dom, free, gap());
+    let mut physics = Physics::new();
+    super::run(&mut physics, &mut dom, 1.0);
+    let now = position(&dom, free).x - position(&dom, wall).x;
+    let speed = super::movers::velocity(&dom, free).length();
+    assert!((now - 3.95).abs() < 0.01, "{now}");
+    assert!(speed < 0.01, "{speed}");
+}

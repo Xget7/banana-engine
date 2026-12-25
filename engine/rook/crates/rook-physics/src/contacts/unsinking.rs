@@ -1,5 +1,6 @@
 use rapier3d::prelude::{
-    Collider, ColliderHandle, ContactPair, RigidBody, RigidBodyHandle, SolverFlags, Vector,
+    Collider, ColliderHandle, ContactPair, JointAxesMask, RigidBody, RigidBodyHandle, SolverFlags,
+    Vector,
 };
 use rustc_hash::FxHashMap;
 
@@ -335,6 +336,22 @@ impl Physics {
         })
     }
 
+    fn held_along(&self, body: RigidBodyHandle, way: Vector) -> bool {
+        let linear = [
+            (JointAxesMask::LIN_X, Vector::X),
+            (JointAxesMask::LIN_Y, Vector::Y),
+            (JointAxesMask::LIN_Z, Vector::Z),
+        ];
+        let joints = &self.world.impulse_joints;
+        joints.attached_joints(body).any(|(first, _, _, joint)| {
+            let turned =
+                self.world.bodies[first].position().rotation * joint.data.local_frame1.rotation;
+            linear.iter().any(|&(axis, along)| {
+                joint.data.locked_axes.contains(axis) && (turned * along).dot(way).abs() > ALONG
+            })
+        })
+    }
+
     fn overlap(&self, pair: &ContactPair, placed: &Speeds) -> Option<Overlap> {
         let co1 = self.world.colliders.get(pair.collider1)?;
         let co2 = self.world.colliders.get(pair.collider2)?;
@@ -342,16 +359,11 @@ impl Physics {
         if handles[0] == handles[1] || !handles.iter().flatten().any(|h| placed.contains_key(h)) {
             return None;
         }
-        let plain = |c: &Collider| !c.is_sensor() && c.shape().as_composite_shape().is_none();
+        let plain = |c: &Collider| !c.is_sensor();
         let terrain = [pair.collider1, pair.collider2]
             .iter()
             .any(|&c| self.terrain.material(c).is_some());
-        let joints = &self.world.impulse_joints;
-        let held = handles
-            .iter()
-            .flatten()
-            .any(|&b| joints.attached_joints(b).next().is_some());
-        if terrain || held || !plain(co1) || !plain(co2) {
+        if terrain || !plain(co1) || !plain(co2) {
             return None;
         }
         let [r1, r2] = handles.map(|h| h.map(|h| &self.world.bodies[h]));
@@ -380,6 +392,8 @@ impl Physics {
             })
             .flat_map(|m| {
                 let normal = m.data.normal;
+                let first = first * m.subshape_pos1().copied().unwrap_or_default();
+                let second = second * m.subshape_pos2().copied().unwrap_or_default();
                 m.points.iter().map(move |p| {
                     let dist = (second * p.local_p2 - first * p.local_p1).dot(normal);
                     (dist, normal)
@@ -387,6 +401,13 @@ impl Physics {
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .filter(|(_, normal)| normal.dot(outward) >= 0.0)?;
+        if handles
+            .iter()
+            .flatten()
+            .any(|&b| self.held_along(b, normal))
+        {
+            return None;
+        }
         Some(Overlap {
             colliders: [pair.collider1, pair.collider2],
             handles,

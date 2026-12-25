@@ -965,6 +965,40 @@ fn a_part_created_into_another_rests_as_deep_as_studio_leaves_it() {
 }
 
 #[test]
+fn a_jointed_part_freed_along_its_joint_is_parted_like_a_part() {
+    for class in ["RopeConstraint", "PrismaticConstraint"] {
+        let mut dom = Dom::new();
+        super::aligners::weightless(&mut dom);
+        let at = Vec3::new(0.0, 50.0, 0.0);
+        part(&mut dom, at, Vec3::splat(2.0), true);
+        let into = at + Vec3::X * 1.0;
+        let hold = part(&mut dom, into + Vec3::Y * 8.0, Vec3::ONE, true);
+        let free = part(&mut dom, into, Vec3::splat(2.0), false);
+        custom(&mut dom, free, 1.0, 0.0, 0.0, 0.0, 0.0);
+        let [a, b] = [(hold, -8.0), (free, 0.0)].map(|(parent, y)| {
+            let frame = Value::CFrame(CFrame::from_position(Vec3::Y * y));
+            child(&mut dom, "Attachment", parent, &[("CFrame", frame)])
+        });
+        child(
+            &mut dom,
+            class,
+            free,
+            &[
+                ("Attachment0", Value::Ref(Some(a.to_ref()))),
+                ("Attachment1", Value::Ref(Some(b.to_ref()))),
+                ("Length", Value::Float32(40.0)),
+            ],
+        );
+        let mut physics = Physics::new();
+        super::run(&mut physics, &mut dom, 1.0);
+        let now = position(&dom, free).x - at.x;
+        let speed = super::movers::velocity(&dom, free).length();
+        assert!((now - 1.95).abs() < 0.01, "{class}: {now}");
+        assert!(speed < 0.01, "{class}: {speed}");
+    }
+}
+
+#[test]
 fn sunk_neighbors_that_only_touch_are_not_touching_parts() {
     for x in [9200.0, 10400.0] {
         let mut dom = Dom::new();

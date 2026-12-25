@@ -47,6 +47,7 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   One held by a ball socket swings out instead, 0.199 studs from 0.2 deep and 1.205 from 1 deep.
 - A cube sunk into the top of filled terrain stays where it is.
   Sunk into its side, it was thrown 2 studs from 0.2 deep and stayed from 1 deep.
+- In Rook a union of several pieces keeps 0.05 deep on every face, a ball socket is left to the solver, and so is terrain (Approximation).
 - MeshParts were not measured.
 - Under a later load (2-stud cubes, a floor, a part 1, 10 or 100 times as heavy set on top without speed), a cube made 0.04 or 0.2 into the floor stays 0.042 or 0.050 deep for 300 frames.
   A cube that fell 2 studs rests 0.050 deep too, and one made exactly on the floor 0.005.
