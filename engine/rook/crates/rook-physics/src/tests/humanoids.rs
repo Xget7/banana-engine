@@ -712,3 +712,23 @@ fn a_humanoid_with_no_jump_power_keeps_the_jump_it_is_asked_for() {
             .all(|r| !r.clear_jump && r.state == State::Running)
     );
 }
+
+fn beside_a_truss() -> (Dom, Physics, Drive) {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let mut drive = standing(&mut dom, &mut physics);
+    let at = Vec3::new(-2.5, 4.5, 0.0);
+    super::part_of(&mut dom, "TrussPart", at, Vec3::new(2.0, 8.0, 2.0), true);
+    drive.walk = Vec3::new(-16.0, 0.0, 0.0);
+    (dom, physics, drive)
+}
+
+#[test]
+fn a_climber_leaves_the_top_of_a_truss_through_running() {
+    let (mut dom, mut physics, drive) = beside_a_truss();
+    let entered = entered(&mut dom, &mut physics, &drive, 90);
+    assert_eq!(
+        entered[..3],
+        [State::Climbing, State::Running, State::Freefall]
+    );
+}

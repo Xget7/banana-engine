@@ -149,6 +149,7 @@ R6 steps were measured on a body from
   (11.2), with the root's center held 1.5 studs from the face.
   With no
   input it holds still, still Climbing.
+  At the top it goes to `Running` for a frame and then `Freefall` (measured, set `player-states`).
 - A 2-stud truss lying on the floor is climbed in hops (Observed
   2026-10-27): Climbing from 1.64 studs off its face until the root is
   4.7 up (0.15 s), Running forward at 16 while the legs pull it down, then
