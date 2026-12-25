@@ -414,13 +414,23 @@ fn turned_by(vector: Vec3) -> Mat3 {
     )
 }
 
+fn fused_product(a: Mat3, b: Mat3) -> Mat3 {
+    let along = |v: Vec3| {
+        a.z_axis.mul_add(
+            Vec3::splat(v.z),
+            a.y_axis.mul_add(Vec3::splat(v.y), a.x_axis * v.x),
+        )
+    };
+    Mat3::from_cols(along(b.x_axis), along(b.y_axis), along(b.z_axis))
+}
+
 impl Mul for CFrame {
     type Output = CFrame;
 
     fn mul(self, rhs: CFrame) -> CFrame {
         CFrame {
             position: self.position + self.rotation * rhs.position,
-            rotation: self.rotation * rhs.rotation,
+            rotation: fused_product(self.rotation, rhs.rotation),
         }
     }
 }
@@ -583,6 +593,80 @@ mod tests {
             let world = Vector3::new(along, 100.0, -along);
             let found = turned(99.5).point_to_object_space(world);
             assert_eq!(found, Vector3::new(local[0], local[1], local[2]));
+        }
+    }
+
+    #[test]
+    fn rotations_compose_as_studio_rounds_them() {
+        let turn = |r: [f32; 9]| {
+            let mut c = [0.0; 12];
+            c[3..].copy_from_slice(&r);
+            CFrame::from_components(c)
+        };
+        let first = turn([
+            0.936293423,
+            -0.18979606,
+            0.295520216,
+            0.295773596,
+            0.87983799,
+            -0.372025549,
+            -0.189400941,
+            0.435732126,
+            0.879923165,
+        ]);
+        let second = turn([
+            0.838386655,
+            -0.259343386,
+            0.47942555,
+            0.542472005,
+            0.482865036,
+            -0.687434018,
+            -0.0532163382,
+            0.836410463,
+            0.545514047,
+        ]);
+        let third = turn([
+            0.707105517,
+            -0.0,
+            0.70710808,
+            0.0,
+            1.0,
+            -0.0,
+            -0.70710808,
+            0.0,
+            0.707105517,
+        ]);
+        for (found, rows) in [
+            (
+                first * second,
+                [
+                    0.666290343,
+                    -0.0872911811,
+                    0.740565658,
+                    0.745058,
+                    0.0369700044,
+                    -0.665974319,
+                    0.030754976,
+                    0.995496631,
+                    0.0896697044,
+                ],
+            ),
+            (
+                second * third.inverse(),
+                [
+                    0.931833565,
+                    -0.259343386,
+                    -0.253825545,
+                    -0.1025052,
+                    0.482865036,
+                    -0.869674742,
+                    0.348107815,
+                    0.836410463,
+                    0.423365682,
+                ],
+            ),
+        ] {
+            assert_eq!(found.components()[3..], rows);
         }
     }
 
