@@ -742,9 +742,7 @@ fn solve_control(
     let whole = count == 1 && kind != LOOK_AT;
     if whole {
         solved.place_wrist(goal);
-    } else if matches!(kind, TRANSFORM | POSITION)
-        && !reach(dom, control, &mut solved, goal.position)
-    {
+    } else if kind != LOOK_AT && !reach(dom, control, &mut solved, goal.position) {
         return Vec::new();
     }
     match kind {
@@ -761,7 +759,6 @@ fn solve_control(
         }
         _ => {}
     }
-    let first = if kind == ROTATION { count - 1 } else { 0 };
     let transform = |of: &Limb, i: usize| {
         let (joint, near) = (of.joints[i], of.parts[i]);
         let motion = pivot(dom, joint, near, of.held[i]).inverse()
@@ -769,7 +766,7 @@ fn solve_control(
             * joint_frames(dom, joint, near).1;
         outward(dom, joint, near, motion)
     };
-    (first..count)
+    (0..count)
         .map(|i| (limb.joints[i], transform(&solved, i)))
         .filter(|(_, transform)| transform.position.is_finite() && transform.rotation.is_finite())
         .map(|(joint, transform)| (joint, orthonormal(transform)))

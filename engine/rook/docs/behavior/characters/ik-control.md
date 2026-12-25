@@ -22,7 +22,7 @@ The solver was compared on an animated four-part arm (harness `out/relay-coverag
 - `IKControl:GetRawFinalTarget()` and `IKControl:GetSmoothedFinalTarget()` return what the last animation step aimed at, and the identity CFrame until an Animator has stepped the control (measured).
   An Animator steps the controls beside it even when it never loaded a track (measured); Rook asks for it to be under a WorldRoot (Inference).
 - The raw target is where the chain's last joint has to be, not the end effector: `Target.CFrame * Offset * EndEffectorOffset:Inverse()`, carried from the end effector to the frame of the last joint on its part, and blended from where that frame is by `Weight` clamped to 0..1 (measured).
-  `Position` keeps the end effector's animated rotation, and `Rotation` keeps the joint's place and takes only the target's rotation (measured).
+  `Position` keeps the end effector's animated rotation, and `Rotation` keeps the end effector's place and takes only the target's rotation (measured).
   `LookAt` gives the target's own position with the animated rotation (measured).
   Without a `Target` it is the identity CFrame (Inference).
 - A disabled control gives the animated frame of the last joint, as `Weight` 0 does (measured).
@@ -62,7 +62,7 @@ A part held by an anchor or by no joint keeps its own CFrame.
 - `Pole` picks the bend plane when it has a position off the chain axis;
   without one the chain keeps its current bend plane.
 - `Position` leaves the last joint as animated, so the end effector turns with the bone before it (measured).
-  `Transform` also turns it to the target's rotation, and `Rotation` turns only the last joint (measured).
+  `Transform` also turns it to the target's rotation, and `Rotation` does the same with the end effector held where it is, bending the other joints when the end effector sits past the last joint (measured, sets `ik_solve` and `ik-weight`).
 - `LookAt` turns every joint of the chain toward the target, root first: joint `i` of `n` takes `i/n` of what is left to turn, and a `LookAt` chain may be longer than three joints.
   A second pass over the joints runs when more than about 0.1 degree is left.
   Both probes' 156 rows fit this within 0.001 degree (measured 2026-12-23, `studio-queue-21/mixed`, probe `ik_look_at_angles`, and `studio-queue-7/avatar`, probe `ik_look_at_share`); the 0.1 is Fitted.

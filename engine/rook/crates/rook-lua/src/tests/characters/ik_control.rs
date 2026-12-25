@@ -539,7 +539,8 @@ const STACK: &str = r#"
             for i, joint in joints do
                 local p = joint.Transform.Position
                 local _, _, turn = joint.Transform:ToOrientation()
-                out[i] = string.format("%.2f,%.2f/%.0f", p.X, p.Y, math.deg(turn))
+                local text = string.format("%.2f,%.2f/%.0f", p.X, p.Y, math.deg(turn))
+                out[i] = string.gsub(text, "%-0%.00", "0.00")
             end
             return table.concat(out, " ")
         end
@@ -570,5 +571,23 @@ fn a_weight_moves_the_end_effector_that_share_of_the_way() {
         ),
         200,
         &["1 1.48,1.12", "2.84,0.46/57", "2 1.48,2.62"],
+    );
+}
+
+#[test]
+fn a_rotation_control_keeps_the_end_of_a_longer_chain_where_it_was() {
+    expect(
+        &format!(
+            r#"
+        {RIG}{STACK}
+        local rig = stack(2, "Rotation", 0)
+        task.wait()
+            rig.ik.Parent = rig.humanoid
+            task.wait()
+        print(rig.read())
+        "#
+        ),
+        40,
+        &["0.00,0.00/-19 0.00,0.00/76"],
     );
 }
