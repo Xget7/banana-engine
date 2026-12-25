@@ -65,26 +65,12 @@ impl DataModel {
         self.runtime.keep_seats();
         self.runtime.step_run_service_simulation(dt);
         self.runtime.step_world_drags(dt);
-        let humanoids = self.simulate(dt);
+        self.simulate(dt);
         self.fire(rs, "PostSimulation", simulated);
         self.runtime.step_heartbeat(dt);
-        self.runtime.humanoids_announced(&humanoids);
-        let jumps = {
-            let mut w = self.runtime.world_mut();
-            let w = &mut *w;
-            let disabled: rustc_hash::FxHashMap<_, _> = w
-                .physics
-                .controlled()
-                .map(|id| (id, rook_lua::humanoid_disabled_states(w, id)))
-                .collect();
-            w.physics.jump_humanoids(&w.dom, |id| disabled[&id])
-        };
-        self.runtime.humanoids_stepped(&jumps);
-        self.runtime.humanoids_announced(&jumps);
         if self.role == Role::Server {
             self.runtime.step_tweens();
         }
-        self.runtime.process_deaths();
         if self.role == Role::Client {
             // A client's frame ends as Roblox's begins, with what's drawn:
             // the render step, then GUI, so the camera script sees the
@@ -96,6 +82,8 @@ impl DataModel {
             // UserInputService:GetMouseDelta).
             self.runtime.world_mut().input.mouse_delta = (0.0, 0.0);
         }
+        self.advance_humanoids();
+        self.runtime.process_deaths();
         {
             // Scripts' terrain edits, for the renderer and replication.
             let mut w = self.runtime.world_mut();
@@ -108,6 +96,23 @@ impl DataModel {
             // The session trims once the replicator has read the frame.
             self.read_journal();
         }
+    }
+
+    fn advance_humanoids(&self) {
+        let (unseated, reports) = {
+            let mut w = self.runtime.world_mut();
+            let w = &mut *w;
+            let disabled: rustc_hash::FxHashMap<_, _> = w
+                .physics
+                .controlled()
+                .map(|id| (id, rook_lua::humanoid_disabled_states(w, id)))
+                .collect();
+            let reports = w.physics.advance_humanoids(&w.dom, |id| disabled[&id]);
+            (w.physics.take_unseated(), reports)
+        };
+        self.runtime.humanoids_unseated(&unseated);
+        self.runtime.humanoids_stepped(&reports);
+        self.runtime.humanoids_announced(&reports);
     }
 
     /// Before the frame is drawn (creator-docs RunService.PreRender;
@@ -348,7 +353,7 @@ impl DataModel {
     /// Parts that fell below Workspace.FallenPartsDestroyHeight are
     /// destroyed on the server, which kills a Humanoid that loses its
     /// head or torso that way.
-    fn simulate(&mut self, dt: f64) -> Vec<rook_physics::humanoid::Report> {
+    fn simulate(&mut self, dt: f64) {
         let server = self.role == Role::Server;
         let authority = rook_lua::authority(&mut self.runtime.world_mut());
         if authority == rook_physics::Authority::Only(Vec::new()) {
@@ -358,13 +363,13 @@ impl DataModel {
             if w.physics.is_built() {
                 w.physics.sync_for_step(&mut w.dom);
             }
-            return Vec::new();
+            return;
         }
         if server {
             self.age_explosions(dt);
             self.set_off_explosions();
         }
-        let (readied, fallen, touches, reached, humanoids) = {
+        let (readied, fallen, touches, reached, early, unseated) = {
             let mut w = self.runtime.world_mut();
             let w = &mut *w;
             w.physics.set_authority(&w.dom, authority);
@@ -374,13 +379,15 @@ impl DataModel {
             w.physics.drive_humanoids(drives);
             w.physics.step(dt);
             let fallen = w.physics.write_back(&mut w.dom);
-            let humanoids = w.physics.humanoid_reports(&w.dom);
+            let unseated = w.physics.take_unseated();
+            let early = w.physics.early_reports(&w.dom);
             (
                 readied,
                 fallen,
                 w.physics.take_touches(&w.dom),
                 w.physics.take_reached(),
-                humanoids,
+                early,
+                unseated,
             )
         };
         for (controller, active) in readied.active {
@@ -392,7 +399,9 @@ impl DataModel {
         for sensor in readied.first {
             self.runtime.sense_first(sensor);
         }
-        self.runtime.humanoids_stepped(&humanoids);
+        self.runtime.humanoids_unseated(&unseated);
+        self.runtime.humanoids_stepped(&early);
+        self.runtime.humanoids_announced(&early);
         let listening = if touches.is_empty() {
             Default::default()
         } else {
@@ -442,7 +451,6 @@ impl DataModel {
                 }
             }
         }
-        humanoids
     }
 
     fn humanoid_touched(

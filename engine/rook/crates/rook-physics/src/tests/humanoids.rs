@@ -2,7 +2,7 @@
 //! numbers fitted to Studio are checked in rook-engine's movement tests).
 
 use super::*;
-use crate::humanoid::{Drive, State};
+use crate::humanoid::{Drive, Report, State};
 
 /// Where a Humanoid's root walking up a staircase is every 0.05 s for
 /// 1 s, stepped in frames `hz` times a second.
@@ -117,13 +117,28 @@ pub(super) fn standing(dom: &mut Dom, physics: &mut Physics) -> Drive {
 }
 
 /// Run `count` 60 Hz frames, as a DataModel does.
-pub(super) fn frames(dom: &mut Dom, physics: &mut Physics, drive: &Drive, count: u32) {
+pub(super) fn frames(
+    dom: &mut Dom,
+    physics: &mut Physics,
+    drive: &Drive,
+    count: u32,
+) -> Vec<Report> {
+    let mut reports = Vec::new();
     for _ in 0..count {
         physics.sync(dom);
         physics.drive_humanoids(vec![drive.clone()]);
         physics.step(1.0 / 60.0);
         physics.write_back(dom);
+        for (name, value) in [
+            ("Jump", drive.jump),
+            ("Sit", drive.sit),
+            ("PlatformStand", drive.platform_stand),
+        ] {
+            set(dom, drive.humanoid, name, Value::Bool(value));
+        }
+        reports = physics.advance_humanoids(dom, |_| drive.disabled);
     }
+    reports
 }
 
 #[test]
@@ -157,7 +172,7 @@ fn a_walk_gains_speed_in_proportion_to_the_mass_it_moves() {
 }
 
 #[test]
-fn a_new_humanoid_in_the_air_falls_on_its_eighth_frame() {
+fn a_new_humanoid_in_the_air_falls_on_its_seventh_frame() {
     let mut dom = Dom::new();
     let ws = dom.get_service("Workspace").unwrap();
     let model = child(&mut dom, "Model", ws, &[]);
@@ -188,14 +203,14 @@ fn a_new_humanoid_in_the_air_falls_on_its_eighth_frame() {
         evaluate: true,
     };
     let mut physics = Physics::new();
-    let states: Vec<State> = (0..8)
+    let states: Vec<State> = (0..7)
         .map(|_| {
             frames(&mut dom, &mut physics, &drive, 1);
-            physics.humanoid_reports(&dom)[0].state
+            physics.humanoid_state(drive.humanoid).unwrap()
         })
         .collect();
-    assert_eq!(states[..7], [State::Running; 7]);
-    assert_eq!(states[7], State::Freefall);
+    assert_eq!(states[..6], [State::Running; 6]);
+    assert_eq!(states[6], State::Freefall);
 }
 
 fn cube_rig(dom: &mut Dom, physics: &mut Physics, hip: f32, above: f32) -> Drive {
@@ -264,14 +279,14 @@ fn a_new_humanoid_falling_toward_a_floor_is_not_held_up_by_it_early() {
         evaluate: true,
     };
     let mut physics = Physics::new();
-    let states: Vec<State> = (0..8)
+    let states: Vec<State> = (0..7)
         .map(|_| {
             frames(&mut dom, &mut physics, &drive, 1);
-            physics.humanoid_reports(&dom)[0].state
+            physics.humanoid_state(drive.humanoid).unwrap()
         })
         .collect();
-    assert_eq!(states[..7], [State::Running; 7]);
-    assert_eq!(states[7], State::Freefall);
+    assert_eq!(states[..6], [State::Running; 6]);
+    assert_eq!(states[6], State::Freefall);
 }
 
 /// Lean `root` over by `degrees`, as a script setting its CFrame does.
@@ -665,13 +680,13 @@ fn a_new_humanoid_reports_running_from_no_physics_unless_it_is_already_something
         (super::buoyancy::pool(), 6.0, swimming),
     ] {
         let mut physics = Physics::new();
-        let mut drive = standing(&mut dom, &mut physics);
+        let mut drive = standing(&mut dom, &mut Physics::new());
         let start = CFrame::from_position(Vec3::new(0.0, height, 0.0));
         set(&mut dom, drive.root, "CFrame", Value::CFrame(start));
         (drive.walk, drive.jump) = (Vec3::ZERO, false);
-        frames(&mut dom, &mut physics, &drive, 1);
-        assert_eq!(physics.humanoid_reports(&dom)[0].changes, changes);
-        frames(&mut dom, &mut physics, &drive, 1);
-        assert_eq!(physics.humanoid_reports(&dom)[0].changes, []);
+        let first = frames(&mut dom, &mut physics, &drive, 1);
+        assert_eq!(first[0].changes, changes);
+        let second = frames(&mut dom, &mut physics, &drive, 1);
+        assert_eq!(second[0].changes, []);
     }
 }

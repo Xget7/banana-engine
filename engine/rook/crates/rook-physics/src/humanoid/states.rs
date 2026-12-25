@@ -12,6 +12,7 @@ const COYOTE: f32 = 0.1;
 const HELD: f32 = 1.0 / 60.0 - 1e-3;
 
 pub(super) const SPAWN_GRACE: f32 = 0.03;
+pub(super) const FIRST_FRAME: f32 = 1.0 / 60.0;
 
 pub(super) fn legless(d: &Drive) -> bool {
     d.standing_height <= d.root_size.y / 2.0
@@ -85,6 +86,7 @@ impl Controller {
         {
             self.changes.push((self.state, next));
             self.rising = self.state == State::Seated;
+            self.unseated |= self.rising;
             self.state = next;
             self.time = 0.0;
             self.unsupported = 0.0;
@@ -123,6 +125,54 @@ impl Controller {
         requested || jumps
     }
 
+    pub(super) fn command(&mut self) {
+        let jump = self.drive.jump;
+        if self.requested != Some(State::Jumping)
+            && let Some(asked) = self.asked()
+        {
+            self.enter(asked);
+            self.forced = self.state == asked;
+        } else if self.state != State::Seated
+            && !self.jump_asked(jump)
+            && !(self.forced && self.time <= HELD && !self.drive.dead)
+            && let Some(Some(next)) = self.commanded()
+        {
+            self.enter(next);
+        }
+        if self.clear_jump {
+            self.drive.jump = false;
+        }
+        if self.clear_sit {
+            self.drive.sit = false;
+        }
+    }
+
+    fn commanded(&mut self) -> Option<Option<State>> {
+        let d = &self.drive;
+        let state = self.state;
+        if state == State::Dead || state == State::Physics || state == State::None {
+            return Some(None);
+        }
+        if d.dead {
+            return Some(Some(State::Dead));
+        }
+        if d.platform_stand {
+            return Some((state != State::PlatformStanding).then_some(State::PlatformStanding));
+        }
+        if state == State::PlatformStanding {
+            return Some(Some(State::Running));
+        }
+        if state == State::Seated {
+            if d.jump {
+                self.clear_jump = true;
+                self.clear_sit = true;
+                return Some(Some(State::Running));
+            }
+            return Some((!d.sit).then_some(State::Running));
+        }
+        d.sit.then_some(Some(State::Seated))
+    }
+
     fn asked(&mut self) -> Option<State> {
         (self.requested.take()).filter(|&asked| asked != State::None && self.enabled(asked))
     }
@@ -143,6 +193,7 @@ impl Controller {
         }
         self.changes.push((self.state, next));
         self.rising = self.state == State::Seated;
+        self.unseated |= self.rising;
         self.state = next;
         self.time = 0.0;
         self.forced = false;
@@ -166,13 +217,6 @@ impl Physics {
         } else {
             c.unsupported += dt;
             c.airborne |= legless(&c.drive) && !c.drive.r6;
-        }
-        if c.requested != Some(State::Jumping)
-            && let Some(asked) = c.asked()
-        {
-            c.enter(asked);
-            c.forced = c.state == asked;
-            return;
         }
         if c.forced && c.time <= HELD {
             c.clear_jump = false;
@@ -198,31 +242,11 @@ impl Physics {
 
     /// Where the state machine goes from here, if anywhere.
     fn next_state(&self, c: &mut Controller, r: &Rooted, ends_frame: bool) -> Option<State> {
+        if let Some(next) = c.commanded() {
+            return next;
+        }
         let d = &c.drive;
         let state = c.state;
-        if state == State::Dead || state == State::Physics || state == State::None {
-            return None;
-        }
-        if d.dead {
-            return Some(State::Dead);
-        }
-        if d.platform_stand {
-            return (state != State::PlatformStanding).then_some(State::PlatformStanding);
-        }
-        if state == State::PlatformStanding {
-            return Some(State::Running);
-        }
-        if state == State::Seated {
-            if d.jump {
-                c.clear_jump = true;
-                c.clear_sit = true;
-                return Some(State::Running);
-            }
-            return (!d.sit).then_some(State::Running);
-        }
-        if d.sit {
-            return Some(State::Seated);
-        }
         let climbable = c.climb.is_some();
         let in_water = c.water.is_some();
         let landed = || {
@@ -278,10 +302,10 @@ impl Physics {
             State::Swimming if !in_water => {
                 let low = self.root_pose(r).position - glam::Vec3::Y * SWIM_EXIT;
                 let held = d.torso && self.water_surface(low).is_some();
-                (!held).then_some(if c.floor.is_some() {
-                    State::Running
-                } else if c.forced {
+                (!held).then_some(if c.forced {
                     State::GettingUp
+                } else if c.floor.is_some() {
+                    State::Running
                 } else {
                     State::Freefall
                 })

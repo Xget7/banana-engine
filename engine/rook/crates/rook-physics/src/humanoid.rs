@@ -158,6 +158,13 @@ pub struct Drive {
     pub evaluate: bool,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Unseated {
+    pub humanoid: InstanceId,
+    pub clear_jump: bool,
+    pub clear_sit: bool,
+}
+
 /// What a Humanoid did in a step, for its properties and events.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
@@ -187,6 +194,9 @@ pub struct Bystander {
 pub(crate) struct Controller {
     drive: Drive,
     state: State,
+    shown: State,
+    early: bool,
+    unseated: bool,
     /// Seconds in the current state.
     time: f32,
     /// Seconds a grounded state has gone without a floor.
@@ -220,8 +230,11 @@ impl Controller {
         Self {
             drive,
             state: State::Running,
+            shown: State::Running,
+            early: true,
+            unseated: false,
             time: 0.0,
-            unsupported: -states::SPAWN_GRACE,
+            unsupported: states::FIRST_FRAME - states::SPAWN_GRACE,
             settling: true,
             airborne: false,
             forced: false,

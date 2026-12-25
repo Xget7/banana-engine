@@ -254,6 +254,185 @@ fn humanoid_events_come_in_studios_order() {
 }
 
 #[test]
+fn a_state_change_reaches_scripts_at_the_end_of_the_frame_that_asked() {
+    let local = r#"local frame, seen, at, last, early = 0, nil, nil, nil, {}
+        RunService.PreSimulation:Connect(function() frame += 1 end)
+        RunService.Heartbeat:Connect(function() last = h:GetState() end)
+        h.StateChanged:Connect(function(old, new)
+            if last ~= old then table.insert(early, new.Name) end
+            if not seen then seen, at = new.Name, frame end
+        end)
+        task.wait(0.5)
+        for _, name in { "Jumping", "Ragdoll", "PlatformStanding", "Seated", "GettingUp", "Freefall", "Climbing", "Swimming" } do
+            RunService.Heartbeat:Wait()
+            seen = nil
+            local asked = frame
+            h:ChangeState(Enum.HumanoidStateType[name])
+            local now = h:GetState().Name
+            RunService.Heartbeat:Wait()
+            print("asked", name, now, seen, at - asked)
+            task.wait(1.5)
+        end
+        r.CFrame += Vector3.new(0, 4, 0)
+        task.wait(1)
+        print("early", table.concat(early, " "))"#;
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 16.0);
+    for name in [
+        "Jumping",
+        "Ragdoll",
+        "PlatformStanding",
+        "Seated",
+        "GettingUp",
+        "Freefall",
+        "Climbing",
+        "Swimming",
+    ] {
+        let expected = format!("asked {name} Running {name} 0");
+        assert!(out.contains(&expected), "{expected}: {out:?}");
+    }
+    assert!(out.iter().any(|l| l == "early "), "{out:?}");
+}
+
+#[test]
+fn a_new_humanoid_and_a_seat_exit_report_in_the_frame_studio_does() {
+    let source = r#"local RunService = game:GetService("RunService")
+        workspace.Terrain:FillBlock(CFrame.new(300, 0, 0), Vector3.new(24, 24, 24), Enum.Material.Water)
+        local function rig(x, y, z)
+            local model = Instance.new("Model")
+            local root = Instance.new("Part")
+            root.Name, root.Size, root.Position = "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(x, y, z or 0)
+            root.Parent = model
+            local humanoid = Instance.new("Humanoid")
+            humanoid.RequiresNeck = false
+            humanoid.Parent = model
+            model.Parent = workspace
+            return model, humanoid
+        end
+        task.wait(0.5)
+        for _, case in { { "water", 300 }, { "air", 500 } } do
+            local name, x = case[1], case[2]
+            local frame = 0
+            local tick = RunService.Heartbeat:Connect(function() frame += 1 end)
+            local model, humanoid = rig(x, 0)
+            humanoid.StateChanged:Connect(function(_, new) print("spawned", name, new.Name, frame) end)
+            task.wait(0.3)
+            tick:Disconnect()
+            model:Destroy()
+        end
+        for _, anchored in { true, false } do
+            local function seat(x)
+                local s = Instance.new("Seat")
+                s.Anchored, s.Position = anchored, Vector3.new(x, 1, 30)
+                s.Parent = workspace
+                return s
+            end
+            local floor = Instance.new("Part")
+            floor.Anchored, floor.Size, floor.Position = true, Vector3.new(40, 1, 40), Vector3.new(705, -0.5, 30)
+            floor.Parent = workspace
+            local model, humanoid = rig(700, 1.5, 30)
+            local first, second = seat(700), seat(710)
+            task.wait(0.2)
+            first:Sit(humanoid)
+            task.wait(0.2)
+            humanoid.Sit = false
+            task.wait()
+            local left = first.Occupant == nil
+            second:Sit(humanoid)
+            task.wait(0.2)
+            print("reseat", anchored, left, second.Occupant == humanoid)
+            model:Destroy()
+            first:Destroy()
+            second:Destroy()
+            floor:Destroy()
+        end"#;
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(&s, "ServerScriptService", "Script", source);
+    s.start();
+    s.run_for(3.5);
+    let mut said = lines(&s);
+    said.retain(|l| !l.starts_with("Sit :"));
+    assert_eq!(
+        said,
+        [
+            "spawned water Swimming 1",
+            "spawned air Running 1",
+            "spawned air Freefall 8",
+            "reseat true true true",
+            "reseat false true true",
+        ]
+    );
+}
+
+#[test]
+fn an_anchored_death_is_told_before_a_heartbeat_waiter_of_the_next_frame_resumes() {
+    let source = r#"
+        local RunService = game:GetService("RunService")
+        local model = Instance.new("Model")
+        local root = Instance.new("Part")
+        root.Name, root.Anchored, root.Position, root.Parent = "HumanoidRootPart", true, Vector3.new(0, 600, 0), model
+        local humanoid = Instance.new("Humanoid")
+        humanoid.RequiresNeck = false
+        humanoid.Parent = model
+        humanoid.Died:Connect(function() print("died") end)
+        humanoid.StateChanged:Connect(function(a, b) print("state", a.Name, b.Name) end)
+        model.Parent = workspace
+        for _ = 1, 10 do RunService.Heartbeat:Wait() end
+        humanoid.Health = 0
+        RunService.Heartbeat:Wait()
+        print("after", humanoid:GetState().Name)
+    "#;
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(&s, "ServerScriptService", "Script", source);
+    s.start();
+    s.run_for(1.0);
+    assert_eq!(
+        lines(&s),
+        [
+            "state Running FallingDown",
+            "died",
+            "state FallingDown Dead",
+            "after Dead"
+        ]
+    );
+}
+
+#[test]
+fn a_jump_the_controls_overwrite_in_the_render_step_never_happens() {
+    let local = r#"local jumped = 0
+        h.Jumping:Connect(function(on) if on then jumped += 1 end end)
+        task.wait(0.5)
+        local held = false
+        RunService:BindToRenderStep("controls", Enum.RenderPriority.Input.Value, function() h.Jump = held end)
+        RunService.Heartbeat:Wait()
+        h.Jump = true
+        task.wait(1)
+        print("overwritten", jumped)
+        RunService.RenderStepped:Wait()
+        h.Jump = true
+        task.wait(1)
+        print("after them", jumped)"#;
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 3.5);
+    assert!(out.iter().any(|l| l == "overwritten 0"), "{out:?}");
+    assert!(out.iter().any(|l| l == "after them 1"), "{out:?}");
+}
+
+#[test]
+fn swimming_out_of_water_gets_up_first_and_dying_is_told_before_the_change() {
+    let local = r#"local seen = {}
+        task.wait(0.5)
+        h.StateChanged:Connect(function(_, new) table.insert(seen, new.Name) end)
+        h:ChangeState(Enum.HumanoidStateType.Swimming)
+        task.wait(0.5)
+        h.Died:Connect(function() table.insert(seen, "Died " .. h.Health) end)
+        h:ChangeState(Enum.HumanoidStateType.Dead)
+        task.wait(0.5)
+        print(table.concat(seen, " "))"#;
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 2.0);
+    let expected = "Swimming GettingUp Running Died 0 Dead";
+    assert!(out.iter().any(|l| l == expected), "{out:?}");
+}
+
+#[test]
 fn a_jump_starts_in_the_frame_that_asked_for_it() {
     let local = r#"local frame, asked = 0, nil
         RunService.PreSimulation:Connect(function() frame += 1 end)

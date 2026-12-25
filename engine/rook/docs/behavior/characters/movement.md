@@ -110,6 +110,17 @@ R6 steps were measured on a body from
   client in both Studio sessions.
   A `Jump` or `ChangeState(Jumping)` made before the events enters Jumping
   in that same frame, after `Heartbeat`, with the root not yet moving.
+  `GetState`, `FloorMaterial` and the `Jump` property read in a `Heartbeat`
+  handler still give what they gave before the change.
+  Every `ChangeState` and every `Jump`, `Sit`, `PlatformStand` or `Health = 0`
+  write changes the state in that same frame.
+  On a client the step runs after the render step, so a `Jump` written
+  outside it is overwritten by the default controls' next render step and
+  nothing happens; with the controls disabled or unbound it jumps.
+  An anchored Humanoid's death is told before a `Heartbeat:Wait` of the next
+  frame resumes.
+  Leaving a seat by `Sit = false` empties it at once, so the Humanoid can
+  sit again in the same moment.
   Events come as: `Running(0)` on leaving Running, the old state's
   `Jumping` or `FreeFalling` false, the new one's true, `Running` with its
   speed on entering it, then `StateChanged`.

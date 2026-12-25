@@ -31,7 +31,7 @@ impl Physics {
 
     /// The controller's state for `humanoid`, if this world drives it.
     pub fn humanoid_state(&self, humanoid: InstanceId) -> Option<State> {
-        self.controllers.get(&humanoid).map(|c| c.state)
+        self.controllers.get(&humanoid).map(|c| c.shown)
     }
 
     /// The last velocity at the point where this root stood on its floor.
@@ -62,7 +62,10 @@ impl Physics {
                         c.floor = None;
                         c.last_floor_velocity = glam::Vec3::ZERO;
                     }
-                    c.drive = drive;
+                    let held = std::mem::replace(&mut c.drive, drive);
+                    if c.state != State::Seated {
+                        c.drive.jump = held.jump;
+                    }
                     c
                 }
                 None => Controller::new(drive),
@@ -162,9 +165,9 @@ impl Physics {
         }
         let mut controllers = std::mem::take(&mut self.controllers);
         for c in controllers.values_mut() {
-            if !c.drive.evaluate {
-                c.take_request();
-            } else if let Some(r) = self.rooted(c.drive.root) {
+            if c.drive.evaluate
+                && let Some(r) = self.rooted(c.drive.root)
+            {
                 self.sense(c, &r);
                 let before = c.state;
                 self.transition(c, &r, dt, ends_frame);
@@ -176,22 +179,6 @@ impl Physics {
                 if c.state.upright() {
                     self.right(&r, dt);
                 }
-            }
-        }
-        self.controllers = controllers;
-    }
-
-    /// Once a frame, the Humanoids whose root this world can't move (one
-    /// welded to an anchored seat) go through the states that need no
-    /// body: they still sit down, get up and die.
-    pub(crate) fn update_held_humanoids(&mut self) {
-        if self.controllers.is_empty() {
-            return;
-        }
-        let mut controllers = std::mem::take(&mut self.controllers);
-        for c in controllers.values_mut().filter(|c| c.drive.evaluate) {
-            if self.rooted(c.drive.root).is_none() {
-                c.transition_held();
             }
         }
         self.controllers = controllers;
@@ -230,49 +217,73 @@ impl Physics {
         self.controllers.keys().copied()
     }
 
-    pub fn jump_humanoids(
+    pub fn advance_humanoids(
         &mut self,
         dom: &Dom,
         disabled: impl Fn(InstanceId) -> u32,
     ) -> Vec<Report> {
         let mut controllers = std::mem::take(&mut self.controllers);
-        let mut asked = false;
-        for c in controllers.values_mut().filter(|c| c.drive.evaluate) {
+        for c in controllers.values_mut() {
+            if !c.drive.evaluate {
+                c.take_request();
+                continue;
+            }
             let id = c.drive.humanoid;
             let set = |name| dom.bool_property(id, name) == Some(true);
             c.drive.disabled = disabled(id);
-            c.drive.sit = set("Sit");
+            c.drive.jump = set("Jump") && !c.clear_jump;
+            c.drive.sit = set("Sit") && !c.clear_sit;
             c.drive.platform_stand = set("PlatformStand");
-            let jump = set("Jump");
-            let before = c.state;
-            if let Some(r) = self.rooted(c.drive.root)
-                && c.jump_asked(jump)
-            {
-                asked = true;
-                if c.state.upright() != before.upright() {
-                    self.hold(r.body, Some(c.state), c.afloat);
-                }
+            c.drive.dead = dom
+                .number_property(id, "Health_XML")
+                .is_some_and(|health| health <= 0.0)
+                && !(c.drive.client && c.drive.anchored);
+            if self.rooted(c.drive.root).is_some() {
+                c.command();
+            } else {
+                c.transition_held();
             }
         }
         self.controllers = controllers;
-        if asked {
-            self.humanoid_reports(dom)
-        } else {
-            Vec::new()
-        }
+        self.humanoid_reports(dom)
     }
 
     /// What each Humanoid did since the last call.
     pub fn humanoid_reports(&mut self, dom: &Dom) -> Vec<Report> {
+        self.reports(dom, |_| true)
+    }
+
+    pub fn take_unseated(&mut self) -> Vec<Unseated> {
+        self.controllers
+            .values_mut()
+            .filter_map(|c| {
+                std::mem::take(&mut c.unseated).then(|| Unseated {
+                    humanoid: c.drive.humanoid,
+                    clear_jump: std::mem::take(&mut c.clear_jump),
+                    clear_sit: std::mem::take(&mut c.clear_sit),
+                })
+            })
+            .collect()
+    }
+
+    pub fn early_reports(&mut self, dom: &Dom) -> Vec<Report> {
+        self.reports(dom, |c| c.early)
+    }
+
+    fn reports(&mut self, dom: &Dom, wanted: impl Fn(&Controller) -> bool) -> Vec<Report> {
         let mut controllers = std::mem::take(&mut self.controllers);
         let reports = controllers
             .values_mut()
+            .filter(|c| wanted(c))
             .map(|c| {
+                c.early = false;
+                c.shown = c.state;
                 let floor_material = c
                     .floor
                     .as_ref()
                     .filter(|_| !(c.airborne && c.state == State::Freefall))
                     .map(|f| self.material_of(dom, f.collider, f.part));
+                c.shown = c.state;
                 Report {
                     humanoid: c.drive.humanoid,
                     changes: std::mem::take(&mut c.changes),

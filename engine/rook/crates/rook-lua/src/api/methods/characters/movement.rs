@@ -5,10 +5,11 @@
 
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Dom, DomError, InstanceId};
-use rook_physics::humanoid::{Bystander, Drive, Report, State};
+use rook_physics::humanoid::{Bystander, Drive, Report, State, Unseated};
 use rook_reflection::database;
 use rook_types::{Value, Vector3};
 
+use crate::MessageType;
 use crate::api::methods::mutate;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::convert::vector3_to_lua;
@@ -489,6 +490,13 @@ pub(crate) fn stepped(lua: &Lua, reports: &[Report]) -> ApiResult<()> {
             }
             for &(_, new) in &r.changes {
                 collide_for_state(w, id, new)?;
+                if new == State::Dead
+                    && w.dom
+                        .number_property(id, "Health_XML")
+                        .is_some_and(|health| health > 0.0)
+                {
+                    set(&mut w.dom, id, "Health_XML", Value::Float32(0.0))?;
+                }
             }
             Ok(walk_finished(w, id))
         })?;
@@ -503,12 +511,25 @@ pub(crate) fn stepped(lua: &Lua, reports: &[Report]) -> ApiResult<()> {
     Ok(())
 }
 
+pub(crate) fn unseated(lua: &Lua, left: &[Unseated]) -> ApiResult<()> {
+    for u in left {
+        mutate(lua, |w| {
+            if u.clear_jump {
+                set(&mut w.dom, u.humanoid, "Jump", Value::Bool(false))?;
+            }
+            if u.clear_sit {
+                set(&mut w.dom, u.humanoid, "Sit", Value::Bool(false))?;
+            }
+            Ok(())
+        })?;
+        super::seats::stood_up(lua, u.humanoid);
+    }
+    Ok(())
+}
+
 pub(crate) fn announce(lua: &Lua, reports: &[Report]) -> ApiResult<()> {
     for r in reports {
         fire_state_events(lua, r)?;
-        if r.changes.iter().any(|&(old, _)| old == State::Seated) {
-            super::seats::stood_up(lua, r.humanoid);
-        }
     }
     Ok(())
 }
@@ -621,6 +642,9 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
             fire_speed(lua, id, RUNNING, 0.0);
         }
         fire_active(true)?;
+        if new == State::Dead {
+            die(lua, id);
+        }
         if let Some(event) = speed_event(new) {
             let speed = if new == r.state { r.speed } else { 0.0 };
             fire_speed(lua, id, event, speed);
@@ -772,7 +796,20 @@ pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
         .collect()
 }
 
-pub(crate) fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {
+pub(crate) fn die(lua: &Lua, h: InstanceId) {
+    let first = with_world(lua, |w| !w.dom.is_destroyed(h) && w.movement.died.insert(h));
+    if !first {
+        return;
+    }
+    if let Err(e) = break_rig(lua, h) {
+        with_world(lua, |w| {
+            w.push_log(MessageType::Error, format!("BreakJointsOnDeath: {e}"));
+        });
+    }
+    fire(lua, &SignalKey::event(h, "Died"), &[]);
+}
+
+fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {
     mutate(lua, |w| {
         let dom = &mut w.dom;
         let Some(model) = dom.parent(h) else {

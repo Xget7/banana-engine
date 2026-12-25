@@ -42,7 +42,6 @@ impl Physics {
                 self.fps_window = (0, 0.0);
             }
         }
-        self.update_held_humanoids();
         if !self.moves_anything() {
             self.pending = 0.0;
             self.before_last_step.clear();

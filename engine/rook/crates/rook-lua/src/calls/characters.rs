@@ -25,17 +25,7 @@ impl Runtime {
         }
         let deaths = movement::deaths(&mut self.world_mut());
         for h in deaths {
-            {
-                let mut w = self.world_mut();
-                if w.dom.is_destroyed(h) || !w.movement.died.insert(h) {
-                    continue;
-                }
-            }
-            if let Err(e) = self.guarded(|| movement::break_rig(&self.lua, h)) {
-                self.world_mut()
-                    .push_log(MessageType::Error, format!("BreakJointsOnDeath: {e}"));
-            }
-            self.fire_event(h, "Died", ());
+            self.guarded(|| movement::die(&self.lua, h));
             self.drain_deferred();
         }
     }
@@ -309,6 +299,18 @@ impl Runtime {
         if let Err(e) = result {
             tracing::warn!("Humanoid events: {e}");
         }
+    }
+
+    pub fn humanoids_unseated(&self, left: &[rook_physics::humanoid::Unseated]) {
+        if left.is_empty() {
+            return;
+        }
+        let result =
+            self.guarded(|| crate::api::methods::characters::movement::unseated(&self.lua, left));
+        if let Err(e) = result {
+            tracing::warn!("Humanoid events: {e}");
+        }
+        self.drain_deferred();
     }
 
     pub fn humanoids_announced(&self, reports: &[rook_physics::humanoid::Report]) {
