@@ -83,3 +83,11 @@ trace, so no routing change was made.
 - The HUD's `Activated` ordering is the engine's measured order from
   `docs/behavior/gui/input.md`; this test checks the whole round trip, not
   a new comparison against Studio.
+
+## JumpRequest
+
+Measured in Studio Play on 2026-12-25.
+`UserInputService.JumpRequest` fires with no arguments each time the local character's `Humanoid.Jump` turns true, whoever writes it: the PlayerModule on Space or a script.
+Setting it while it is already true fires nothing, so a held Space fires again only as the Humanoid jumps and clears `Jump`, and fires once while it cannot jump.
+Another Humanoid's `Jump` fires nothing.
+A `Jump` that the server writes and replicates is not measured.

@@ -466,6 +466,28 @@ fn camera_facing(w: &World) -> Option<(InstanceId, glam::Vec3)> {
     Some((character, way))
 }
 
+pub(crate) fn jump_request(
+    lua: &Lua,
+    id: InstanceId,
+    name: &str,
+    value: &Value,
+) -> Option<InstanceId> {
+    if name != "Jump" || *value != Value::Bool(true) {
+        return None;
+    }
+    with_world(lua, |w| {
+        let dom = &w.dom;
+        if !w.is_client || dom.bool_property(id, "Jump") == Some(true) {
+            return None;
+        }
+        let character = dom.ref_property(dom.local_player()?, "Character")?;
+        if dom.find_first_child_of_class(character, "Humanoid") != Some(id) {
+            return None;
+        }
+        dom.find_service("UserInputService")
+    })
+}
+
 /// Where a walk goes: WalkToPoint, in WalkToPart's space when it has one.
 fn walk_target(dom: &Dom, walk: &Walk) -> glam::Vec3 {
     match walk.part.and_then(|p| dom.cframe_property(p, "CFrame")) {

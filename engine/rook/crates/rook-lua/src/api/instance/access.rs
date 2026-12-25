@@ -436,6 +436,8 @@ fn write(
     let sound_before = matches!(name, "SoundId" | "AudioContent" | "Asset" | "AssetId")
         .then(|| with_world(lua, |w| w.dom.content_property(id, "AudioContent")));
     let sensor_before = crate::api::methods::physics::sensors::before_write(lua, id, name);
+    let jump_request =
+        crate::api::methods::characters::movement::jump_request(lua, id, name, &converted);
     let result = with_world(lua, |w| {
         properties::copy_icon(w, id, name, &converted)?;
         // Older names some content properties keep are plain strings
@@ -527,6 +529,13 @@ fn write(
     }
     if let (Some(selection), Ok(())) = (selection, &result) {
         selection.after(lua);
+    }
+    if let (Some(service), Ok(())) = (jump_request, &result) {
+        crate::runtime::threads::fire(
+            lua,
+            &crate::runtime::signal::SignalKey::event(service, "JumpRequest"),
+            &[],
+        );
     }
     if let (Some(rescale), Ok(())) = (rescale, &result)
         && let Err(e) = crate::api::methods::characters::after_scale_write(lua, &rescale)
