@@ -351,6 +351,7 @@ fn projected_draws_name_the_missing_dictionary_fields() {
         report({ Decal = red })
         report({ Decal = red, FadeAngle = 90 })
         report({ Decal = red }, { Direction = Vector3.zAxis, Size = Vector3.one, Up = Vector3.yAxis })
+        print(pcall(target.DrawImageProjected, target, nil, {}, {}))
         "###,
         0,
         &[
@@ -359,6 +360,7 @@ fn projected_draws_name_the_missing_dictionary_fields() {
             "false EditableImage::DrawImageProjected Param BrushConfig, is missing FadeAngle",
             "false EditableImage::DrawImageProjected Param BrushConfig, is missing BlendIntensity",
             "false EditableImage::DrawImageProjected Param ProjectionParams, is missing Position",
+            "false EditableImage::DrawImageProjected Param ProjectionParams, is missing Direction",
         ],
     );
 }

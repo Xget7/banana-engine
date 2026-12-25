@@ -373,7 +373,7 @@ fn projection_arg(a: &Args, index: usize) -> ApiResult<Projector> {
     require_fields(
         &table,
         "ProjectionParams",
-        &["Position", "Direction", "Size", "Up"],
+        &["Direction", "Position", "Size", "Up"],
     )?;
     let position = dict_vec3(&table, "Projection", "Position")?;
     let direction = dict_vec3(&table, "Projection", "Direction")?;
@@ -433,8 +433,8 @@ fn source_mesh(lua: &Lua, id: InstanceId) -> ApiResult<EditableMesh> {
 }
 
 fn draw_image_projected(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let mesh = projection_mesh(lua, projection_mesh_arg(lua, a, 0)?)?;
     let projector = projection_arg(a, 1)?;
+    let mesh = projection_mesh(lua, projection_mesh_arg(lua, a, 0)?)?;
     let brush = dict_arg(a, 2)?;
     require_fields(
         &brush,
