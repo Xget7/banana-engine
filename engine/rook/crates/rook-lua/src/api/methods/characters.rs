@@ -100,10 +100,7 @@ pub fn humanoid_of_root(dom: &rook_dom::Dom, part: InstanceId) -> Option<Instanc
 pub(crate) fn only_checks_arguments(owner: &str, name: &str) -> bool {
     let name = name.strip_suffix("Async").unwrap_or(name);
     match owner {
-        "Player" => matches!(
-            name,
-            "IsBestFriendsWith" | "GetFriendsOnline" | "LoadCharacterAppearance"
-        ),
+        "Player" => matches!(name, "IsBestFriendsWith" | "GetFriendsOnline"),
         "AvatarEditorService" => matches!(
             name,
             "GetBatchItemDetails"
@@ -178,6 +175,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Player", "ClearCharacterAppearance") => appearance::clear_character_appearance,
         ("Player", "ClearCachedAvatarAppearance") => appearance::clear_cached_avatar_appearance,
         ("Humanoid", "TakeDamage") => take_damage,
+        ("Player", "LoadCharacterAppearance") => appearance::load_character_appearance,
         ("Humanoid", "ApplyAvatarRulesAsync") => avatar_rules::apply,
         ("Humanoid", "GetCanCollideOnDeath") => avatar_rules::can_collide_on_death,
         ("Humanoid", "GetLimb") => body::limb,
@@ -641,8 +639,11 @@ fn refill_backpack(
         backpack = dom.create_by_name("Backpack")?;
         dom.set_parent(backpack, Some(player))?;
     }
-    match dom.find_service("StarterPack") {
-        Some(pack) => copy_children(dom, pack, backpack),
+    if let Some(pack) = dom.find_service("StarterPack") {
+        copy_children(dom, pack, backpack)?;
+    }
+    match dom.find_first_child(player, "StarterGear", false) {
+        Some(gear) => copy_children(dom, gear, backpack),
         None => Ok(()),
     }
 }

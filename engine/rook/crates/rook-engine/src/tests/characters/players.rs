@@ -2189,3 +2189,67 @@ fn a_client_builds_its_r15_rigs_from_the_rig_file() {
     assert!(out.contains(&"rig R15 true".to_owned()), "{out:?}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn load_character_appearance_puts_on_what_a_character_can_wear() {
+    let session = session_with(
+        r#"
+        local Players = game:GetService("Players")
+        local p = Players.PlayerAdded:Wait()
+        local c = p.Character or p.CharacterAdded:Wait()
+        task.wait(0.1)
+        for _, class in { "Accessory", "Hat", "Shirt", "Shirt", "Pants", "ShirtGraphic", "CharacterMesh", "BodyColors", "Part", "Tool", "Decal", "SpecialMesh", "Folder", "Model", "StringValue", "Humanoid" } do
+            local x = Instance.new(class)
+            if class == "BodyColors" then
+                x.HeadColor3 = Color3.new(1, 0, 0)
+            end
+            p:LoadCharacterAppearance(x)
+            local parent = x.Parent
+            print(class, parent == c and "character" or parent and parent.ClassName or "nil")
+        end
+        print("colored", c.Head.Color == Color3.new(1, 0, 0))
+        local tool = Instance.new("Tool")
+        tool.Name = "Kept"
+        p:LoadCharacterAppearance(tool)
+        local first = c
+        p:LoadCharacter()
+        task.wait(0.1)
+        c = p.Character
+        print("respawned", c ~= first, p.Backpack:FindFirstChild("Kept") ~= nil)
+        print("nil", pcall(p.LoadCharacterAppearance, p, nil))
+        print("number", pcall(p.LoadCharacterAppearance, p, 5))
+        p.Character = nil
+        local shirt = Instance.new("Shirt")
+        print("none", pcall(p.LoadCharacterAppearance, p, shirt), shirt.Parent)
+        "#,
+        &["Ada"],
+        1.0,
+        &Options::default(),
+    );
+    assert_eq!(
+        lines(session.server()),
+        [
+            "Accessory character",
+            "Hat character",
+            "Shirt character",
+            "Shirt character",
+            "Pants character",
+            "ShirtGraphic character",
+            "CharacterMesh character",
+            "BodyColors character",
+            "Part character",
+            "Tool StarterGear",
+            "Decal nil",
+            "SpecialMesh nil",
+            "Folder nil",
+            "Model nil",
+            "StringValue nil",
+            "Humanoid nil",
+            "colored true",
+            "respawned true true",
+            "nil true",
+            "number false Unable to cast value to Object",
+            "none true nil",
+        ]
+    );
+}

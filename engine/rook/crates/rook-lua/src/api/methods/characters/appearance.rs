@@ -1082,6 +1082,48 @@ pub(super) fn wear_description(
     dressing::start(lua, character, Some(player), avatar.worn.assets(), thread)
 }
 
+pub(super) fn load_character_appearance(
+    lua: &Lua,
+    this: InstanceId,
+    a: &Args,
+) -> ApiResult<Outcome> {
+    if a.get(0).is_nil() {
+        return Outcome::ret(lua, ());
+    }
+    let item = a.instance(0)?;
+    if with_world(lua, |w| w.dom.is_a(item, "Tool")) {
+        let gear = mutate(lua, |w| {
+            if let Some(gear) = w.dom.find_first_child(this, "StarterGear", false) {
+                return Ok(gear);
+            }
+            let gear = w.dom.create_by_name("StarterGear")?;
+            w.dom.set_parent(gear, Some(this))?;
+            Ok(gear)
+        })?;
+        crate::runtime::removal::set_parent(lua, item, Some(gear)).map_err(ScriptError::from)?;
+        return Outcome::ret(lua, ());
+    }
+    let parent = with_world(lua, |w| {
+        let dom = &w.dom;
+        let worn = ["CharacterAppearance", "Accoutrement", "BasePart"];
+        worn.iter()
+            .any(|class| dom.is_a(item, class))
+            .then(|| dom.ref_property(this, "Character"))
+            .flatten()
+    });
+    let Some(parent) = parent else {
+        return Outcome::ret(lua, ());
+    };
+    crate::runtime::removal::set_parent(lua, item, Some(parent)).map_err(ScriptError::from)?;
+    mutate(lua, |w| {
+        if w.dom.is_a(item, "Accoutrement") {
+            accessories::attach(&mut w.dom, parent, item)?;
+        }
+        Ok(())
+    })?;
+    Outcome::ret(lua, ())
+}
+
 /// `Player:HasAppearanceLoaded()`: whether its character's look is all on
 /// (creator-docs).
 pub(super) fn has_appearance_loaded(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
