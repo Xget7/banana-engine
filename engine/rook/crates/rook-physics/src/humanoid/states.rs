@@ -106,6 +106,7 @@ impl Controller {
         }
         let d = &self.drive;
         let jumps = jump
+            && d.jump_speed > 0.0
             && !d.dead
             && !d.sit
             && !d.platform_stand

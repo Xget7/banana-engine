@@ -89,5 +89,7 @@ trace, so no routing change was made.
 Measured in Studio Play on 2026-12-25.
 `UserInputService.JumpRequest` fires with no arguments each time the local character's `Humanoid.Jump` turns true, whoever writes it: the PlayerModule on Space or a script.
 Setting it while it is already true fires nothing, so a held Space fires again only as the Humanoid jumps and clears `Jump`, and fires once while it cannot jump.
+A Humanoid with no jump power or height keeps `Jump` true and changes no state, as does one that stands on a platform or falls (measured, probe set `noop-consume`).
+With the Jumping state disabled Studio clears `Jump` later rather than at once; Rook clears it at once.
 Another Humanoid's `Jump` fires nothing.
 A `Jump` that the server writes and replicates is not measured.

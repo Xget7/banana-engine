@@ -690,3 +690,18 @@ fn a_new_humanoid_reports_running_from_no_physics_unless_it_is_already_something
         assert_eq!(second[0].changes, []);
     }
 }
+
+#[test]
+fn a_humanoid_with_no_jump_power_keeps_the_jump_it_is_asked_for() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let mut drive = standing(&mut dom, &mut physics);
+    drive.jump_speed = 0.0;
+    drive.jump = true;
+    let reports = frames(&mut dom, &mut physics, &drive, 3);
+    assert!(
+        reports
+            .iter()
+            .all(|r| !r.clear_jump && r.state == State::Running)
+    );
+}
