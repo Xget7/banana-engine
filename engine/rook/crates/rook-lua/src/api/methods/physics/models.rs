@@ -45,9 +45,11 @@ impl ModelTurns {
     }
 
     pub(crate) fn note_change(&mut self, change: &Change) {
-        self.0
-            .get_mut()
-            .retain(|model, _| !moves_within(change, *model));
+        if matches!(change, Change::Reparented { .. }) {
+            self.0
+                .get_mut()
+                .retain(|model, _| !moves_within(change, *model));
+        }
     }
 
     pub(crate) fn forget(&mut self, model: InstanceId) {
