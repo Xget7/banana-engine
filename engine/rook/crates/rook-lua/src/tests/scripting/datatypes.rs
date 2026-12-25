@@ -526,6 +526,7 @@ fn text_splits_into_grapheme_clusters() {
         for _, i in { 0, 3, 5, -2, -8, -9, 9 } do io = nil print(split(s, i)) end
         for _, j in { 0, 2, -1, -8, -9, 9 } do print(split(s, 1, j)) end
         print(split(s, 1.5, 2.5), split(12), split(""))
+        print(split("\237\160\128"), split("\195A"), split("\226\130A"), split("\192\128"), split("\128\204\129"))
         print(select(2, pcall(function() return utf8.graphemes() end)))
         "#,
         0,
@@ -545,7 +546,8 @@ fn text_splits_into_grapheme_clusters() {
             "[]",
             "[1-1 2-4 5-7 8-8]",
             "[1-1 2-4] [1-1 2-2] []",
-            "Workspace.Script:8: missing argument #1 to 'graphemes' (string expected)",
+            "[1-2 3-3] [1-2] [1-3] [1-1 2-2] [1-3]",
+            "Workspace.Script:9: missing argument #1 to 'graphemes' (string expected)",
         ],
     );
 }

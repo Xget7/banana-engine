@@ -82,16 +82,20 @@ fn clusters(text: &[u8]) -> Vec<(usize, usize)> {
     let mut read = String::with_capacity(text.len());
     let mut origins = Vec::with_capacity(text.len() + 1);
     let mut at = 0;
-    for chunk in text.utf8_chunks() {
+    while let Some(chunk) = text[at..].utf8_chunks().next() {
         for c in chunk.valid().chars() {
             read.push(c);
             origins.extend(at..at + c.len_utf8());
             at += c.len_utf8();
         }
-        if !chunk.invalid().is_empty() {
+        if let Some(&lead) = chunk.invalid().first() {
             read.push(char::REPLACEMENT_CHARACTER);
             origins.extend([at; 3]);
-            at += chunk.invalid().len();
+            at += if (0xC2..=0xF4).contains(&lead) {
+                (chunk.invalid().len() + 1).min(text.len() - at)
+            } else {
+                1
+            };
         }
     }
     origins.push(at);
