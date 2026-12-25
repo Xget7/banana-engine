@@ -862,10 +862,7 @@ fn cframe_lerp_moves_from_the_start_towards_the_goal() {
         print(t((turn + u):Lerp(goal, 0.3).Position))
         print(t(CFrame.new(1, 2, 3):Lerp(CFrame.new(4, 5, 7), math.huge).Position))
         "#,
-        &[
-            "-3.52575207 -3.85850024 1.60307479",
-            "inf inf inf",
-        ],
+        &["-3.52575207 -3.85850024 1.60307479", "inf inf inf"],
     );
 }
 
@@ -877,11 +874,7 @@ fn the_angle_between_vectors_is_taken_from_the_vectors_as_given() {
         print(t(Vector3.zAxis:Angle(Vector3.zero)))
         print(t(Vector3.zero:Angle(Vector3.xAxis, Vector3.yAxis)))
         "#,
-        &[
-            "1.48734736",
-            "0",
-            "0",
-        ],
+        &["1.48734736", "0", "0"],
     );
 }
 

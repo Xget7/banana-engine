@@ -437,12 +437,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
                     .and_then(|o| crate::types::enums::item_value(lua, &o, "RotationOrder"))
                     .unwrap_or(0);
                 let (x, y, z) = (x.unwrap_or(0.0), y.unwrap_or(0.0), z.unwrap_or(0.0));
-                Ok(LCFrame(CFrame::from_euler_angles(
-                    order_of(order),
-                    x,
-                    y,
-                    z,
-                )))
+                Ok(LCFrame(CFrame::from_euler_angles(order_of(order), x, y, z)))
             },
         )?,
     )?;
