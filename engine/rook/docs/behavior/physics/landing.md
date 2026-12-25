@@ -124,3 +124,25 @@ A 2 stud Plastic box dropped on an anchored floor rebounds at about half its imp
 Rook rebounds at 0.44, then 0.38, then 0.36 and touches three times.
 Two boxes resting face to face keep equal tilts in Studio.
 In Rook, two that start 0.05 studs inside the floor do not list each other in `GetTouchingParts`: parting moves each to its resting depth, so neither falls onto it and tilts.
+
+## Stacks under load
+
+Measured 2026-12-25 (Studio 0.751, set `platform-stacks`, two sessions): towers of 5, 10 and 20 cubes of 2 studs, built touching, sampled every 0.1 s for 2 s.
+
+| Tower | Top cube after 1 s, Studio | Rook | Deepest contact after 1 s, Studio | Rook |
+|---|---|---|---|---|
+| 5 | 0.128 and 0.219 down | 0.116 | 0.050 and 0.048 | 0.043 |
+| 10 | 0.474 and 0.496 | 0.502 | 0.055 and 0.066 | 0.098 |
+| 20 | 1.12 and 1.15 | 2.105 | 0.061 and 0.062 | 0.206 |
+
+In Studio a contact stays near 0.05 deep whatever it carries, so a tower's height falls about in step with its number of cubes.
+In Rook a contact is a spring: its depth grows by about 0.0105 studs for each cube it carries.
+The towers of 20 fall by themselves in Studio after about 1.4 s, at different times in the two sessions.
+
+No solver setting gives Studio's numbers (tried on Rook's towers):
+
+- A stiffer contact spring (45, 60 or 90 Hz for 30) shrinks every tower together: at 60 Hz the tower of 20 is 0.55 studs down but the tower of 10 only 0.14.
+- 8 or 16 solver iterations, or 4 internal iterations per solver iteration, leave the depths as they are.
+- The allowed linear error changes nothing.
+
+Inference: matching it takes a contact that gives way freely to about 0.05 and then stiffens, which would be a contact hook on resting pairs and is not built.
