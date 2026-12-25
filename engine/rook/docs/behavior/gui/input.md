@@ -69,6 +69,10 @@ hover images in `draw/objects/frame.rs` and `draw/objects/image.rs`, the caret i
   `Activated` anywhere.
 - **Button 2** does the same with `MouseButton2Down`, `Up` and `Click`,
   and its own Press state; it never fires `Activated`.
+  A click released over the pressed button also fires `SecondaryActivated`
+  with the InputObject, after `MouseButton2Click` and before
+  `MouseButton2Up`, with `Active` off too (measured in Studio Play on
+  2026-12-25).
 - **GuiState** is Idle, Hover or Press on every GuiObject, Frames too
   (a Frame went Hover, Press, Hover, Idle under a click), and
   NonInteractable with `Interactable` off.

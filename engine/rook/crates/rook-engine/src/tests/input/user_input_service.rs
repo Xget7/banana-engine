@@ -208,3 +208,58 @@ fn user_input_service_creates_virtual_input_with_checked_target() {
         ]
     );
 }
+
+#[test]
+fn a_right_click_over_a_button_is_its_secondary_activation() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Clicks",
+        r##"
+        local vi = game:GetService("UserInputService"):CreateVirtualInput()
+        local button = Instance.new("TextButton")
+        button.Size = UDim2.fromOffset(100, 100)
+        button.Parent = script.Parent
+        script.Parent.IgnoreGuiInset = true
+        button.SecondaryActivated:Connect(function(...)
+            print("secondary", select("#", ...), (...).UserInputType.Name)
+        end)
+        button.MouseButton2Click:Connect(function() print("click") end)
+        button.MouseButton2Up:Connect(function() print("up") end)
+        local function press(kind, at)
+            vi:SendMouseButton(at, kind, true)
+            task.wait(0.05)
+        end
+        local function release(kind, at)
+            vi:SendMousePosition(at)
+            vi:SendMouseButton(at, kind, false)
+            task.wait(0.05)
+        end
+        local over, away = Vector2.new(50, 50), Vector2.new(300, 300)
+        local right = Enum.UserInputType.MouseButton2
+        task.wait(0.05)
+        vi:SendMousePosition(over)
+        task.wait(0.05)
+        press(right, over)
+        release(right, over)
+        print("left")
+        press(Enum.UserInputType.MouseButton1, over)
+        release(Enum.UserInputType.MouseButton1, over)
+        print("away")
+        press(right, over)
+        release(right, away)
+        "##,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Clicks", 1).unwrap();
+    session.run_for(0.6);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        ["click", "secondary 1 MouseButton2", "up", "left", "away"]
+    );
+}

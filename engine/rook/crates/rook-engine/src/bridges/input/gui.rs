@@ -364,6 +364,12 @@ impl DataModel {
             if clicked {
                 self.fire(t, click, ());
             }
+            if clicked
+                && button == 2
+                && let Some(Ok(obj)) = obj.map(|obj| self.runtime.push_instance(obj))
+            {
+                self.fire(t, "SecondaryActivated", obj);
+            }
             self.fire(t, up, at);
             if clicked && button == 1 {
                 self.activate_button(t, obj);
