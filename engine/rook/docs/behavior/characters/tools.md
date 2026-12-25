@@ -36,6 +36,12 @@ and it has a `Handle` part, or `RequiresHandle` is off.
   PlayerMouse's (Inference: not measured).
 - `Humanoid:EquipTool` and `UnequipTools` on a character with no player:
   `UnequipTools` sets the Tools' Parent to nil (they aren't locked).
+- On a client, `ContextActionService.LocalToolEquipped` and
+  `LocalToolUnequipped` fire for the local character's Tools just before
+  the Tool's own `Equipped` and `Unequipped`, however the Tool moved,
+  destroying it included.
+  `EquipTool` of the held Tool unequips and equips it again (measured in
+  Studio 0.751 Play, probe `deferredtools`).
 
 ## The grip
 

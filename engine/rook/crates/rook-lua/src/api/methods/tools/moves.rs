@@ -202,6 +202,9 @@ pub(super) fn equip_tool(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Out
     };
     let (character, backpack) = with_world(lua, |w| owner(&w.dom, this));
     if let Some(character) = character {
+        if with_world(lua, |w| holder(&w.dom, tool)) == Some(character) {
+            move_tool(lua, tool, backpack)?;
+        }
         equip(lua, character, backpack, tool)?;
     }
     Outcome::ret(lua, ())

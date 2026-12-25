@@ -69,6 +69,24 @@ impl<H: Clone> Steps<'_, H> {
     }
 }
 
+fn local_tool<H: Clone>(
+    dom: &Dom,
+    steps: &mut Steps<'_, H>,
+    tool: InstanceId,
+    holder: Option<InstanceId>,
+    event: &'static str,
+) {
+    let local = dom
+        .local_player()
+        .and_then(|player| dom.ref_property(player, "Character"));
+    if holder == local
+        && local.is_some()
+        && let Some(service) = dom.find_service("ContextActionService")
+    {
+        steps.fire(service, SignalKind::Event(event), FireArgs::Instance(tool));
+    }
+}
+
 fn team_changed<H: Clone>(change: &Change, dom: &Dom, steps: &mut Steps<'_, H>) {
     let player = match change {
         Change::Property { id, property }
@@ -336,6 +354,7 @@ pub(crate) fn expand<H: Clone>(
             let (left_world, joined_world) = (in_world(old_ancestors), in_world(new_ancestors));
             let (was_held, now_held) = (held(old_parent), held(new_parent));
             if was_held && !now_held {
+                local_tool(dom, &mut steps, *id, *old_parent, "LocalToolUnequipped");
                 steps.fire(*id, SignalKind::Event("Unequipped"), FireArgs::None);
             }
             for &ancestor in new_ancestors.iter().filter(|a| !old_ancestors.contains(a)) {
@@ -371,10 +390,12 @@ pub(crate) fn expand<H: Clone>(
                     && !left_world
                     && crate::api::methods::tools::holder(dom, d).is_some()
                 {
+                    local_tool(dom, &mut steps, d, dom.parent(d), "LocalToolEquipped");
                     steps.fire(d, SignalKind::Event("Equipped"), FireArgs::Mouse);
                 }
             }
             if now_held && joined_world && !(was_held && left_world) {
+                local_tool(dom, &mut steps, *id, *new_parent, "LocalToolEquipped");
                 steps.fire(*id, SignalKind::Event("Equipped"), FireArgs::Mouse);
             }
         }
