@@ -237,3 +237,31 @@ fn orthonormalize_names_itself_when_it_has_no_cframe() {
         ],
     );
 }
+
+#[test]
+fn axes_and_faces_read_their_members_as_booleans() {
+    expect(
+        r#"
+        local function row(v, ...) local out = {} for _, name in { ... } do out[#out + 1] = tostring(v[name]) end return table.concat(out, " ") end
+        local function axes(...) return row(Axes.new(...), "X", "Y", "Z", "Top", "Bottom", "Left", "Right", "Back", "Front") end
+        local function faces(...) return row(Faces.new(...), "Top", "Bottom", "Left", "Right", "Back", "Front") end
+        print(axes(Enum.NormalId.Bottom))
+        print(axes(Enum.Axis.X, Enum.NormalId.Front))
+        print(axes("X", "Top"))
+        print(faces(Enum.NormalId.Top, Enum.NormalId.Front))
+        print(faces("Top"))
+        print(pcall(Faces.new, Enum.Axis.X))
+        print(select(2, pcall(function() Axes.new().X = true end)))
+        "#,
+        0,
+        &[
+            "false true false true true false false false false",
+            "true false true false false true true true true",
+            "false false false false false false false false false",
+            "true false false false false true",
+            "false false false false false false",
+            "false Faces.new expects Enum.NormalId inputs",
+            "X member of Axes is read-only and cannot be assigned to",
+        ],
+    );
+}

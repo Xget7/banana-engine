@@ -11,7 +11,7 @@ use mlua::{
 use rook_types::{NormalId, Value};
 
 use crate::runtime::ctx::args::number_of;
-use crate::types::enums::{item_name, item_value};
+use crate::types::enums::{LEnumItem, item_name, item_value};
 
 /// A property value with no Lua datatype of its own, as one of the kinds
 /// below. Each kind is its own userdata type, so `typeof` names it as
@@ -104,6 +104,9 @@ impl<const KIND: u8> UserData for Opaque<KIND> {
             let LuaValue::String(name) = &key else {
                 return Err(unknown());
             };
+            if let Some(set) = flag(&t.0, &name.to_string_lossy()) {
+                return Ok(LuaValue::Boolean(set));
+            }
             if let Value::PhysicalProperties(rbx_types::PhysicalProperties::Custom(p)) = &t.0 {
                 let v = match &*name.to_string_lossy() {
                     "Density" => p.density(),
@@ -118,17 +121,55 @@ impl<const KIND: u8> UserData for Opaque<KIND> {
             }
             Err(unknown())
         });
+        if matches!(KIND, FACES | AXES) {
+            m.add_meta_method(MetaMethod::NewIndex, |_, t, (key, _): (String, LuaValue)| {
+                Err::<(), _>(if flag(&t.0, &key).is_some() {
+                    err(format!(
+                        "{key} member of {} is read-only and cannot be assigned to",
+                        Self::NAME
+                    ))
+                } else {
+                    not_a_member_name(&key, Self::NAME)
+                })
+            });
+        }
     }
 }
 
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "Luau calls it through mlua, which wants a Result"
-)]
+fn not_a_member_name(key: &str, owner: &str) -> mlua::Error {
+    err(format!("'{key}' is not a valid member of {owner}"))
+}
+
+fn flag(value: &Value, name: &str) -> Option<bool> {
+    use rbx_types::{Axes, Faces};
+    match value {
+        Value::Axes(axes) => Some(axes.contains(match name {
+            "X" | "Right" | "Left" => Axes::X,
+            "Y" | "Top" | "Bottom" => Axes::Y,
+            "Z" | "Back" | "Front" => Axes::Z,
+            _ => return None,
+        })),
+        Value::Faces(faces) => Some(faces.contains(match name {
+            "Right" => Faces::RIGHT,
+            "Top" => Faces::TOP,
+            "Back" => Faces::BACK,
+            "Left" => Faces::LEFT,
+            "Bottom" => Faces::BOTTOM,
+            "Front" => Faces::FRONT,
+            _ => return None,
+        })),
+        _ => None,
+    }
+}
+
+fn is_item(v: &LuaValue) -> bool {
+    matches!(v, LuaValue::UserData(u) if u.is::<LEnumItem>())
+}
+
 fn faces_new(lua: &Lua, args: MultiValue) -> mlua::Result<LFaces> {
     use rbx_types::Faces;
     let mut faces = Faces::empty();
-    for v in args {
+    for v in args.into_iter().filter(is_item) {
         let flag = match item_value(lua, &v, "NormalId").and_then(NormalId::from_u32) {
             Some(NormalId::Right) => Faces::RIGHT,
             Some(NormalId::Top) => Faces::TOP,
@@ -136,7 +177,7 @@ fn faces_new(lua: &Lua, args: MultiValue) -> mlua::Result<LFaces> {
             Some(NormalId::Left) => Faces::LEFT,
             Some(NormalId::Bottom) => Faces::BOTTOM,
             Some(NormalId::Front) => Faces::FRONT,
-            None => continue,
+            None => return Err(err("Faces.new expects Enum.NormalId inputs")),
         };
         faces = Faces::from_bits(faces.bits() | flag.bits()).unwrap_or(faces);
     }
@@ -150,7 +191,7 @@ fn faces_new(lua: &Lua, args: MultiValue) -> mlua::Result<LFaces> {
 fn axes_new(lua: &Lua, args: MultiValue) -> mlua::Result<LAxes> {
     use rbx_types::Axes;
     let mut axes = Axes::empty();
-    for v in args {
+    for v in args.into_iter().filter(is_item) {
         let flag = match item_name(lua, &v, "Axis") {
             Some("X") => Axes::X,
             Some("Y") => Axes::Y,
