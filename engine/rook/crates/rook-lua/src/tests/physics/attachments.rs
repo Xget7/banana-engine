@@ -101,3 +101,16 @@ fn rotation_at_a_quarter_turn_of_yaw_reads_as_in_studio() {
         &["+0 90 +0", "+0 90 +0"],
     );
 }
+
+#[test]
+fn a_half_turn_of_yaw_and_roll_reads_positive() {
+    expect(
+        r#"
+        local p = Instance.new("Part")
+        p.Orientation = Vector3.new(1e12, 0, 0)
+        print(math.round(p.Orientation.Y), math.round(p.Orientation.Z))
+        "#,
+        1,
+        &["180 180"],
+    );
+}

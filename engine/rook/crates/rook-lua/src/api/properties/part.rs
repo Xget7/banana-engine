@@ -130,6 +130,12 @@ pub(super) fn orientation(c: &CFrame) -> Vector3 {
     degrees(c.to_orientation())
 }
 
+pub(super) fn half_turns_up(v: Vector3, c: &CFrame) -> Vector3 {
+    let [.., r02, r10, _, _, _, _, _, _] = c.components();
+    let up = |angle: f32, element: f32| if element == 0.0 { angle.abs() } else { angle };
+    Vector3::new(v.x(), up(v.y(), r02), up(v.z(), r10))
+}
+
 /// `Rotation`: degrees, the XYZ Euler angles (Confirmed: creator-docs
 /// BasePart.Rotation).
 pub(super) fn rotation(c: &CFrame) -> Vector3 {

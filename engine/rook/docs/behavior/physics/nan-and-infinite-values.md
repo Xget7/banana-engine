@@ -21,6 +21,9 @@ lets either reach a part.
 - **Velocity.** `AssemblyLinearVelocity`, `AssemblyAngularVelocity`,
   `Velocity` and `RotVelocity` with a NaN or infinite number in them
   write zero, the whole vector (`rook_physics::assembly::set_velocity`).
+- A half turn of `Orientation` yaw or roll that comes from a zero matrix element
+  reads 180, never -180 (measured 0.751 with `Orientation` set to `1e12, 0, 0`,
+  set `physics`).
 - `Orientation` and `Rotation` read no negative zeros: a new part's are
   `0, 0, 0`, though `CFrame.new():ToOrientation()` returns `-0` for X.
 
