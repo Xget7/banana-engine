@@ -114,6 +114,7 @@ impl Physics {
                 passing: &self.passing,
                 eased: &self.eased,
                 bounced: &self.bounced,
+                deadened: &self.deadened,
                 parts: &self.colliders,
             };
             let before = clock.map(|t| t.elapsed());
@@ -129,6 +130,10 @@ impl Physics {
             self.keep_accelerating_awake(h);
             self.notice_flight(h);
             self.release_parted();
+            let deadened = self.deadened.get_mut().map(std::mem::take);
+            for pair in deadened.unwrap_or_default() {
+                self.keep_deep(pair, contacts::SKIN);
+            }
             self.update_humanoids(h, last);
             if let (Some(before), Some(t)) = (before, clock) {
                 self.count_stages(before + t.elapsed());

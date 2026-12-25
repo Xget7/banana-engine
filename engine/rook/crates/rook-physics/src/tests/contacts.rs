@@ -533,6 +533,25 @@ fn a_perfectly_elastic_ball_never_gains_height() {
 }
 
 #[test]
+fn a_dead_landing_stays_as_deep_as_in_studio() {
+    let mut wrong = Vec::new();
+    for (shape, height) in [(1, 2.0), (1, 4.5), (1, 16.0), (0, 2.0), (0, 4.5), (0, 16.0)] {
+        let mut dom = Dom::new();
+        floor(&mut dom);
+        let fallen = block(&mut dom, Vec3::Y * (1.5 + height), false);
+        set(&mut dom, fallen, "Shape", Value::Enum(shape));
+        custom(&mut dom, fallen, 0.7, 0.3, 0.0, 1.0, 100.0);
+        let mut physics = Physics::new();
+        super::run(&mut physics, &mut dom, 5.0);
+        let depth = 1.5 - position(&dom, fallen).y;
+        if !(0.045..0.055).contains(&depth) {
+            wrong.push((shape, height, depth));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[test]
 fn a_box_that_bounced_settles_as_deep_as_in_studio() {
     let mut dom = Dom::new();
     let base = Vec3::new(6000.0, 500.0, 6000.0);

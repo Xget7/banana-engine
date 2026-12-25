@@ -270,20 +270,23 @@ impl Physics {
                     given[body] = by;
                 }
             }
-            let [a, b] = contact.colliders;
-            for (own, other) in [(a, b), (b, a)] {
-                let pairs = self.eased.entry(own).or_default();
-                match pairs.iter_mut().find(|(c, _)| *c == other) {
-                    Some((_, depth)) => *depth = depth.max(deeper),
-                    None => pairs.push((other, deeper)),
-                }
-                self.set_hooks(own);
-            }
+            self.keep_deep(contact.colliders, deeper);
         }
         for (at, by) in moved.iter_mut().zip(given) {
             *at += by;
         }
         eased
+    }
+
+    pub(crate) fn keep_deep(&mut self, [a, b]: [ColliderHandle; 2], depth: f32) {
+        for (own, other) in [(a, b), (b, a)] {
+            let pairs = self.eased.entry(own).or_default();
+            match pairs.iter_mut().find(|(c, _)| *c == other) {
+                Some((_, known)) => *known = known.max(depth),
+                None => pairs.push((other, depth)),
+            }
+            self.set_hooks(own);
+        }
     }
 
     pub(crate) fn release_parted(&mut self) {

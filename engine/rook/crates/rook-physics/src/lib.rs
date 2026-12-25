@@ -240,6 +240,7 @@ pub struct Physics {
     eased: contacts::Eased,
     placed_at: FxHashMap<RigidBodyHandle, rapier3d::math::Pose>,
     bounced: contacts::Bounced,
+    deadened: contacts::Deadened,
     kicked: Vec<(RigidBodyHandle, rapier3d::math::Vector)>,
     /// Which part each collider belongs to.
     pub(crate) colliders: FxHashMap<ColliderHandle, InstanceId>,
@@ -373,6 +374,7 @@ impl Physics {
             eased: contacts::Eased::default(),
             placed_at: FxHashMap::default(),
             bounced: contacts::Bounced::default(),
+            deadened: contacts::Deadened::default(),
             kicked: Vec::new(),
             colliders: FxHashMap::default(),
             groups: CollisionGroups::default(),

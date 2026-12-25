@@ -88,9 +88,11 @@ fn land_as_one(contacts: &mut Vec<SolverContact>) {
 /// Rapier stops any overlap, and within a step it extends a contact along
 /// a straight line, so a ball passing an edge looks deeper in than it ever
 /// gets: 0.05 lets every graze Studio ignores through.
-const SKIN: f32 = 0.05;
+pub(crate) const SKIN: f32 = 0.05;
 
 const SETTLING: f32 = 2.0;
+
+const DEAD: f32 = 0.01;
 
 fn may_sink(context: &ContactModificationContext) -> bool {
     let velocity = |body: Option<RigidBodyHandle>| {
@@ -141,6 +143,8 @@ impl Bounce {
 
 pub(crate) type Bounced = Mutex<FxHashMap<RigidBodyHandle, Bounce>>;
 
+pub(crate) type Deadened = Mutex<Vec<[ColliderHandle; 2]>>;
+
 pub(crate) fn leave_bounces(
     bounced: &mut Bounced,
     bodies: &mut RigidBodySet,
@@ -189,6 +193,7 @@ pub(crate) struct Mixer<'a> {
     pub(crate) sliding: &'a FxHashSet<RigidBodyHandle>,
     pub(crate) passing: &'a Passing,
     pub(crate) eased: &'a Eased,
+    pub(crate) deadened: &'a Deadened,
     pub(crate) bounced: &'a Bounced,
     pub(crate) parts: &'a FxHashMap<ColliderHandle, InstanceId>,
 }
@@ -253,7 +258,8 @@ impl PhysicsHooks for Mixer<'_> {
         let [f2, fw2, e2, ew2] = unpack(context.colliders[context.collider2].user_data);
         let belt = surface_velocity(context, context.rigid_body1)
             - surface_velocity(context, context.rigid_body2);
-        let soft = falling && may_sink(context);
+        let restitution = mix(e1, ew1, e2, ew2);
+        let soft = falling && (restitution < DEAD || may_sink(context));
         let landing = (falling && !soft)
             .then(|| Self::alone_against_fixed(context))
             .flatten()
@@ -263,6 +269,14 @@ impl PhysicsHooks for Mixer<'_> {
                 let approach = -context.bodies[body].linvel().dot(normal * sign);
                 (approach > 0.0).then_some((body, sign, approach))
             });
+        let struck = falling && restitution < DEAD && !may_sink(context);
+        if struck
+            && Self::alone_against_fixed(context)
+                .is_some_and(|(body, _)| self.flying.contains(&body))
+            && let Ok(mut deadened) = self.deadened.lock()
+        {
+            deadened.push([context.collider1, context.collider2]);
+        }
         let allowed = self
             .eased
             .get(&context.collider1)
@@ -291,7 +305,7 @@ impl PhysicsHooks for Mixer<'_> {
         }
         if let Some(m) = context.rigid_mut() {
             *m.friction = mix(f1, fw1, f2, fw2);
-            *m.restitution = mix(e1, ew1, e2, ew2);
+            *m.restitution = restitution;
             if *m.restitution > 0.0 {
                 land_as_one(m.solver_contacts);
                 if let Some((body, sign, approach)) = landing {

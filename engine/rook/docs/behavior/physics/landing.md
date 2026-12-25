@@ -127,6 +127,7 @@ Without gravity it rebounds at elasticity times the impact speed, within 0.4%, f
 Rook's solver also rebounds at elasticity times the speed at the start of the impact step.
 A speed read after the frame is lower by the gravity of the frame's later steps.
 The 0.05 stud sink allowance held a small rebound inside the floor, so it applies only to grazing contacts and to ones slower than 2 studs a second, which settle a part as deep as Studio does (1.998 for a 2 stud box, against 2.000 without it).
+With no rebound to hold, every falling contact keeps the allowance below a combined elasticity of 0.01: a part of elasticity 0 dropped 2 or 4.5 studs on Plastic (combined 0.005) stays 0.050 deep in Studio, blocks and balls, all 8 copies in both sessions (set `rest-scenes`, probe `rs_bounce`).
 In the step it bounces, Studio also lifts the box out of the floor and moves it at the rebound speed: from 4.5 studs it rises 1.227, 0.342, 0.094 and 0.012.
 Rook does the same for a falling body that lands on anchored parts only, and rises 1.233, 0.349, 0.111 and 0.034.
 The lift and the move cost no more energy than the part came in with, so nothing gains height at elasticity 1.
