@@ -150,6 +150,17 @@ Known differences:
   it where it is outside the face's first four corners (see below). A mesh or
   union against terrain voxels is left to Parry too.
 
+Release runners, ms per frame, 6 interleaved runs, minimum and median: meshes
+built at run time against main at 526514cc, creation left out.
+
+| Scene | main | with the exact cut |
+| --- | --- | --- |
+| 60 anchored and 60 moving, both fidelities, six meshes | 5.67, 9.10 | 6.73, 12.31 |
+| 60 anchored `torus96`, Precise | 0.53, 0.75 | 0.49, 0.96 |
+| 60 anchored `torus192`, Precise | 0.65, 0.81 | 0.64, 1.23 |
+| 60 anchored `bowl192`, Precise | 1.82, 2.03 | 3.08, 4.65 |
+| 60 anchored L shape, Precise | 0.52, 0.68 | 0.41, 0.81 |
+
 ## Faces with more than four corners
 
 Studio rests every box on prisms of 6 to 32 sides, and slides one across them at
