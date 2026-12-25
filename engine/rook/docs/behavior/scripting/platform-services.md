@@ -101,6 +101,11 @@ Studio raises the same text for user 9007199254740991, which needs Roblox to kno
 `PlayerOwnsAsset` and `PlayerOwnsAssetAsync` with asset 0 raise `MarketplaceService:PlayerOwnsAsset() second argument is not a valid assetId (supplied assetId was less than 0)`.
 What either answers for a real asset is unmeasured, and Rook returns `false`.
 
+## Privileged members and service parents
+
+Measured in Studio 0.751.0.7511598, unpublished place, set `be010-access`, two Play sessions.
+`HttpRbxApiService:RequestLimitedAsync` is not refused by capability, and with no argument it raises `Argument 1 missing or nil`; what a real call answers is unmeasured, and Rook raises that it is not implemented.
+
 ## HTTP secrets, streams and requests
 
 Measured on a server and a client with `HttpEnabled` off, in two equal Studio sessions: `studio-queue-25/http-secrets` and `studio-queue-25/http-streams`.

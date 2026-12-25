@@ -40,6 +40,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("HttpService", "PostAsync") => http_disabled,
         ("HttpService", "RequestAsync") => request_async,
         ("HttpService", "GetSecret") => get_secret,
+        ("HttpRbxApiService", "RequestLimitedAsync") => request_limited,
         ("HttpService", "CreateWebStreamClient") => create_web_stream_client,
         ("WebStreamClient", "Send") => send_to_stream,
         ("WebStreamClient", "Close") => close_stream,
@@ -316,6 +317,15 @@ pub(super) fn random_uuid(lua: &Lua) -> ApiResult<String> {
         &hex[12..16],
         &hex[16..20],
         &hex[20..32]
+    ))
+}
+
+fn request_limited(_: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if matches!(a.get(0), LuaValue::Nil) {
+        return Err(a.missing(0));
+    }
+    Err(ScriptError(
+        "HttpRbxApiService:RequestLimitedAsync is not implemented in Rook yet".into(),
     ))
 }
 

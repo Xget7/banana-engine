@@ -428,6 +428,13 @@ const REFUSALS: &[(&str, &str, &str, &str, &str)] = &[
         "false MarketplaceService:PlayerOwnsAsset() second argument is not a valid assetId (supplied assetId was less than 0)",
     ),
     (
+        "server",
+        "HttpRbxApiService",
+        "RequestLimitedAsync",
+        "",
+        "false Argument 1 missing or nil",
+    ),
+    (
         "client",
         "RecommendationService",
         "RegisterItemAsync",
