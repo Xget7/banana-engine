@@ -12,7 +12,7 @@ const SPLIT_PIECES: usize = 16;
 const SHEET_PATCHES: usize = 16;
 const KEPT_CUTS: usize = 64;
 
-type CutKey = (MeshHulls, Vec<u32>);
+type CutKey = (MeshHulls, blake3::Hash);
 
 thread_local! {
     static CUTS: RefCell<FxHashMap<CutKey, Vec<Hull>>> = RefCell::default();
@@ -26,12 +26,13 @@ pub enum MeshHulls {
 }
 
 pub fn mesh_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
-    let bits = triangles
+    let vertices: Vec<u8> = triangles
         .iter()
         .flatten()
-        .flat_map(|p| p.to_array().map(f32::to_bits))
+        .flat_map(|p| p.to_array().map(f32::to_le_bytes))
+        .flatten()
         .collect();
-    let key = (detail, bits);
+    let key = (detail, blake3::hash(&vertices));
     if let Some(hulls) = CUTS.with_borrow(|cuts| cuts.get(&key).cloned()) {
         return hulls;
     }

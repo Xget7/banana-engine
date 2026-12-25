@@ -4007,6 +4007,7 @@ dependencies = [
 name = "rook-physics"
 version = "0.8.0"
 dependencies = [
+ "blake3",
  "glam 0.33.12",
  "profiling",
  "rapier3d",
