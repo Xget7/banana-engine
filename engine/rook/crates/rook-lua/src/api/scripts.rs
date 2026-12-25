@@ -504,6 +504,9 @@ fn require(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     if let Some(v) = cached {
         return Outcome::ret(lua, v?);
     }
+    if let Some(message) = with_world(lua, |w| w.modules.failed.get(&module).copied()) {
+        return Err(ScriptError(message.into()));
+    }
     // Another thread loading the module: wait for it (observed in Studio
     // 0.742: a second require while the body yielded got the same value).
     let thread = lua.current_thread();
@@ -522,7 +525,7 @@ fn require(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     }
     let func = compile(lua, module, environment(lua, module)?).map_err(|e| {
         report_load_error(lua, module, crate::runtime::ctx::lua_error_message(&e));
-        ScriptError("Requested module experienced an error while loading".into())
+        ScriptError(LOAD_FAILED.into())
     })?;
     with_world(lua, |w| w.modules.loading.insert(module, thread));
     let runner: Function = lua.named_registry_value("rook.module_runner")?;
@@ -565,6 +568,9 @@ pub(crate) fn abandon_load(lua: &Lua, module: InstanceId, loader: &Thread) {
     });
 }
 
+const LOAD_FAILED: &str = "Requested module experienced an error while loading";
+const NOT_ONE_VALUE: &str = "Module code did not return exactly one value";
+
 pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     sandbox::install(lua)?;
     // Stopped scripts' environments, and the script environment each thread
@@ -588,6 +594,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
         let module = a.instance(0)?;
         let ok = a.truthy(1);
         let value = a.get(2).clone();
+        let not_one_value = a.truthy(3);
         let waiting = with_world(lua, |w| {
             w.modules.loading.remove(&module);
             w.modules.waiting.remove(&module).unwrap_or_default()
@@ -596,6 +603,12 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
             let key = lua.create_registry_value(value.clone())?;
             with_world(lua, |w| w.modules.results.insert(module, key));
         } else {
+            let again = if not_one_value {
+                NOT_ONE_VALUE
+            } else {
+                LOAD_FAILED
+            };
+            with_world(lua, |w| w.modules.failed.insert(module, again));
             let msg = crate::runtime::ctx::args::display_value(lua, &value);
             report_load_error(lua, module, msg);
         }
@@ -633,7 +646,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
                     error("Requested module experienced an error while loading", 0)
                 end
                 if select("#", ...) ~= 1 then
-                    finished(module, false, "Module code did not return exactly one value")
+                    finished(module, false, "Module code did not return exactly one value", true)
                     error("Module code did not return exactly one value", 0)
                 end
                 local value = ...

@@ -278,6 +278,7 @@ pub enum Listener {
 pub(crate) struct ModuleState {
     /// `require` results, by ModuleScript.
     pub(crate) results: FxHashMap<InstanceId, mlua::RegistryKey>,
+    pub(crate) failed: FxHashMap<InstanceId, &'static str>,
     /// Modules currently loading, with the thread running each body: a
     /// require from that thread is a cycle, one from another thread waits.
     pub(crate) loading: FxHashMap<InstanceId, mlua::Thread>,
@@ -832,6 +833,7 @@ impl World {
         self.translated_results.remove(&id);
         self.prompts.forget(id);
         self.modules.results.remove(&id);
+        self.modules.failed.remove(&id);
         self.modules.loading.remove(&id);
         self.modules.waiting.remove(&id);
         self.modules.quiet.remove(&id);

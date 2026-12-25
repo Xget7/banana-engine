@@ -49,3 +49,8 @@ Inferences without a capture:
   It hears no `Equipped` for that move.
 
 The engine tests `scripts_start_among_the_signals` and `a_new_script_reads_its_first_message_when_studio_does` replay the probes.
+
+## A module that fails to load
+
+Its body does not run again.
+A later `require` raises `Requested module experienced an error while loading`, or `Module code did not return exactly one value` for a body that returned none or several (measured in Studio 0.751 Play, probe `runtime-deferred`).

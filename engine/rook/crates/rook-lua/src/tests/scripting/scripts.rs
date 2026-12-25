@@ -33,6 +33,7 @@ fn require_modules() {
         local b = require(workspace.Lib)
         print(a.answer, a == b)
         print(pcall(require, workspace.Bad))
+        print(pcall(require, workspace.Bad))
         "#,
         None,
     )
@@ -47,6 +48,7 @@ fn require_modules() {
             "loading Lib",
             "42 true",
             "Module code did not return exactly one value",
+            "false Module code did not return exactly one value",
             "false Module code did not return exactly one value",
         ]
     );

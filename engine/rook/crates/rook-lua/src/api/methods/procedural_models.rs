@@ -684,6 +684,7 @@ fn start(lua: &Lua, model: InstanceId) -> ApiResult<Started> {
     with_world(lua, |w| {
         if w.procedural_models.stale.remove(&generator) {
             w.modules.results.remove(&generator);
+            w.modules.failed.remove(&generator);
         }
         w.modules.quiet.insert(generator);
         let run = Run {
