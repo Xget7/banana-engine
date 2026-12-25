@@ -29,6 +29,14 @@ Old game scripts and Roblox's own CoreScripts both rely on the read
 fallback (`RunService.renderStepped`, `.name`,
 `RbxAnalyticsService:setRBXEventStream`).
 
+## A colon call of what is not a method
+
+`part:Anchored()`, `part:Touched()` or `folder:Kid()` raises
+`Anchored is not a valid member of Part "Part"` (and so for any property,
+event or child), while `part.Anchored()` is Luau's
+`attempt to call a boolean value` (measured in Studio 0.751 Play, probe
+`parts-namecall`).
+
 ## Calling a member function
 
 A member function read from one instance can be called with another as

@@ -28,6 +28,7 @@ mod calls;
 mod kept;
 mod key;
 mod lookup;
+mod namecall;
 
 use access::*;
 use calls::*;
@@ -71,6 +72,9 @@ fn add_member_access<T, F: UserDataFields<T>>(f: &mut F, type_name: &'static str
     });
     f.add_meta_field_with("__newindex", |lua| {
         lua.named_registry_value::<Function>("rook.instance.newindex")
+    });
+    f.add_meta_field_with("__namecall", |lua| {
+        lua.named_registry_value::<Function>("rook.instance.namecall")
     });
     f.add_meta_field_with("__tostring", |lua| {
         lua.named_registry_value::<Function>("rook.instance.tostring")
@@ -180,7 +184,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
             fast_read(lua, &c, id_of(key), member)
         })?
     };
-    let (get, set): (Function, Function) = lua
+    let (get, set, method_names): (Function, Function, mlua::Table) = lua
         .load(include_str!("luau/instance_index.luau"))
         .set_name("=[rook] instance")
         .set_environment(builtins_env(lua, &["type", "error"])?)
@@ -200,6 +204,22 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
             cfg!(debug_assertions),
         ))?;
     kept::install(lua);
+    let not_member = lua.create_function(|lua, (key, name): (Key, mlua::LuaString)| {
+        Ok(not_a_member(lua, id_of(key), &name.to_str()?).0)
+    })?;
+    let namecall: Function = lua
+        .load(include_str!("luau/namecall.luau"))
+        .set_name("=[rook] namecall")
+        .set_environment(builtins_env(lua, &["type", "error"])?)
+        .call((
+            ctx(lua).instance_keys.clone(),
+            ctx(lua).method_caches.clone(),
+            method_names,
+            get.clone(),
+            namecall::method_name(lua)?,
+            not_member,
+        ))?;
+    lua.set_named_registry_value("rook.instance.namecall", namecall)?;
     lua.set_named_registry_value("rook.instance.index", get)?;
     lua.set_named_registry_value("rook.instance.newindex", set)?;
 

@@ -83,4 +83,4 @@ local function set(self, key, value)
         error(err, 0)
     end
 end
-return get, set
+return get, set, method_names

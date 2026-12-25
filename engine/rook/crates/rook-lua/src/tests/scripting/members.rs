@@ -38,6 +38,39 @@ fn legacy_lowercase_members() {
 }
 
 #[test]
+fn a_colon_call_of_what_is_not_a_method_is_not_a_member() {
+    expect(
+        r#"
+        local part = Instance.new("Part")
+        local folder = Instance.new("Folder")
+        Instance.new("Folder", folder).Name = "Kid"
+        for _, call in {
+            function() part:Anchored() end,
+            function() part:Name() end,
+            function() part:Touched() end,
+            function() folder:Kid() end,
+            function() part:Missing() end,
+            function() part.Anchored() end,
+        } do
+            local _, e = pcall(call)
+            print((string.gsub(e, "^.-:%d+: ", "")))
+        end
+        print(part:IsA("Part"), folder:FindFirstChild("Kid").Name)
+        "#,
+        0,
+        &[
+            "Anchored is not a valid member of Part \"Part\"",
+            "Name is not a valid member of Part \"Part\"",
+            "Touched is not a valid member of Part \"Part\"",
+            "Kid is not a valid member of Folder \"Folder\"",
+            "Missing is not a valid member of Part \"Part\"",
+            "attempt to call a boolean value",
+            "true Kid",
+        ],
+    );
+}
+
+#[test]
 fn unimplemented_members_are_counted() {
     expect(
         r#"
