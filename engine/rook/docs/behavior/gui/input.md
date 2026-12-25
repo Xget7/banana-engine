@@ -84,6 +84,9 @@ hover images in `draw/objects/frame.rs` and `draw/objects/image.rs`, the caret i
   `MouseLeave`, `InputEnded` (MouseMovement) and Idle; moving over it
   fires `MouseMoved` and `InputChanged`.
 
+`Mouse.TargetSurface` is the face of the target under the cursor, in the part's own axes, and `Right` when there is no target (measured in Studio 0.751 Play on blocks, probe `members-mouse`).
+On slopes and curved surfaces Rook takes the face nearest the point hit (not measured).
+
 ## Virtual input
 
 Measured with `UserInputService:CreateVirtualInput` in Studio

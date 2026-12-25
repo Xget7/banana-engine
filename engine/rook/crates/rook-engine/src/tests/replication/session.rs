@@ -905,3 +905,68 @@ fn a_dropped_part_reports_both_touch_pairs_and_only_the_current_camera_glides() 
         ["true true true true", "true 5", "false 0"]
     );
 }
+
+#[test]
+fn the_mouse_names_the_face_it_points_at() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Main",
+        r#"
+        game.Players.CharacterAutoLoads = false
+        local block = Instance.new("Part")
+        block.Anchored = true
+        block.Size = Vector3.new(40, 30, 20)
+        block.CFrame = CFrame.new(0, 100, 0) * CFrame.Angles(math.rad(90), math.rad(90), 0)
+        block.Parent = workspace
+        "#,
+    );
+    add_local_script(&server, "Watch", "game.Players.LocalPlayer:GetMouse()");
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Looker", 7).unwrap();
+    session.run_for(0.1);
+    let camera = {
+        let client = session.client_mut(index).unwrap();
+        client.set_viewport(800, 600);
+        client.current_camera().unwrap()
+    };
+    session.input(index, InputEvent::MouseMove { x: 400.0, y: 300.0 });
+    let rows = [
+        ([1.0, 0.0, 0.0], "Right"),
+        ([-1.0, 0.0, 0.0], "Left"),
+        ([0.0, 1.0, 0.0], "Top"),
+        ([0.0, -1.0, 0.0], "Bottom"),
+        ([0.0, 0.0, 1.0], "Back"),
+        ([0.0, 0.0, -1.0], "Front"),
+    ];
+    for (normal, face) in rows {
+        let block = glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)
+            * glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        let out = block * glam::Vec3::from(normal);
+        let center = glam::Vec3::new(0.0, 100.0, 0.0);
+        let up = if out.y.abs() > 0.9 {
+            glam::Vec3::X
+        } else {
+            glam::Vec3::Y
+        };
+        let view = glam::camera::rh::view::look_at_mat4(center + out * 60.0, center, up).inverse();
+        let (_, rotation, position) = view.to_scale_rotation_translation();
+        let cf = rook_types::CFrame {
+            position,
+            rotation: glam::Mat3::from_quat(rotation),
+        };
+        let client = session.client_mut(index).unwrap();
+        client.set_property(camera, "CFrame", Value::CFrame(cf));
+        session.run_for(0.05);
+        let client = session.client(index).unwrap();
+        let w = client.runtime().world();
+        let mouse = w.input.mouse_object.unwrap();
+        assert_eq!(
+            w.dom.enum_item_property(mouse, "TargetSurface"),
+            Some(face),
+            "{normal:?}"
+        );
+    }
+}

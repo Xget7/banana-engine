@@ -1,5 +1,6 @@
 use glam::Vec3;
-use rook_dom::InstanceId;
+use rook_dom::{Dom, InstanceId};
+use rook_reflection::database;
 use rook_types::{CFrame, Value, Vector3};
 
 use super::{ClickEvent, ClickKind, gui_point};
@@ -219,7 +220,9 @@ impl DataModel {
             rotation: camera.rotation,
         };
         let ray = rook_types::Ray::new(Vector3(origin).into(), Vector3(dir).into());
+        let face = surface_of(&w.dom, hit);
         let values = [
+            ("TargetSurface", face),
             ("Hit", Value::CFrame(hit_cf)),
             ("Origin", Value::CFrame(camera)),
             ("Target", Value::Ref(hit.map(|(part, _)| part.to_ref()))),
@@ -306,4 +309,23 @@ impl DataModel {
             .unwrap_or(32.0);
         (distance <= max).then_some(detector)
     }
+}
+
+fn surface_of(dom: &Dom, hit: Option<(InstanceId, Vec3)>) -> Value {
+    let face = hit.and_then(|(part, at)| {
+        let frame = dom.cframe_property(part, "CFrame")?;
+        let size = dom.vector3_property(part, "Size")?;
+        let reach = (frame.rotation.transpose() * (at - frame.position) / size).to_array();
+        let axis = (0..3).max_by(|&a, &b| reach[a].abs().total_cmp(&reach[b].abs()))?;
+        let faces = if reach[axis] < 0.0 {
+            ["Left", "Bottom", "Front"]
+        } else {
+            ["Right", "Top", "Back"]
+        };
+        Some(faces[axis])
+    });
+    let normal = database()
+        .enum_by_name("NormalId")
+        .and_then(|normals| normals.item_value(face.unwrap_or("Right")));
+    Value::Enum(normal.unwrap_or_default())
 }
