@@ -360,7 +360,9 @@ impl Scene {
             return Attempt::Unsupported;
         }
         let reached = component(&storey, &first);
-        if self.uneven(&storey, &reached) {
+        if self.irregular(&reached, &storey.level)
+            || agent.can_jump && self.raised(&reached, &storey.polygons, top)
+        {
             return Attempt::Unsupported;
         }
         let clipped = window

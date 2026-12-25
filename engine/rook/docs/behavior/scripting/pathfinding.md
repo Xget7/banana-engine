@@ -49,6 +49,14 @@ A patch of grass 0.1 thick lies across a walk of 40 studs, and Studio was asked 
 
 The rule Studio follows is not known.
 
+## A PassThrough volume above the floor
+
+A wall 2 studs thick stands on a floor, and a volume with `PassThrough` covers it from some height up.
+Studio finds a path when the volume starts less than 2 studs above the floor, over a sill of the whole studs below it: none at 0.5, 1 stud at 1 and 1.5.
+From 2 studs it answers `NoPath`.
+The volume's width, `AgentRadius` 1, 2 or 4 and the side that calls do not change that.
+An agent that cannot jump walks over a 1 stud sill, with or without a modifier.
+
 ## An end inside a refused patch
 
 A patch of grass 0.1 thick and 16 by 24 lies on a plastic floor, with Grass at an infinite cost.

@@ -1002,4 +1002,64 @@ mod tests {
             assert_eq!(!navigation.waypoints(path).is_empty(), crosses, "{bottom}");
         }
     }
+
+    #[test]
+    fn a_pass_through_volume_opens_a_wall_down_to_a_sill_of_under_two_studs() {
+        let base = Vec3::new(-6000.0, 800.0, -2000.0);
+        for (gap, width, crosses) in [
+            (0.5, 20.0, true),
+            (1.0, 20.0, true),
+            (1.5, 20.0, true),
+            (2.0, 20.0, false),
+            (0.5, 26.0, true),
+            (1.0, 26.0, true),
+            (1.5, 26.0, true),
+            (2.0, 26.0, false),
+        ] {
+            let mut dom = Dom::new();
+            part(
+                &mut dom,
+                base + Vec3::new(0.0, -1.0, 0.0),
+                Vec3::new(80.0, 2.0, 24.0),
+            );
+            part(
+                &mut dom,
+                base + Vec3::new(0.0, 9.0, 0.0),
+                Vec3::new(2.0, 20.0, 24.0),
+            );
+            let zone = part(
+                &mut dom,
+                base + Vec3::new(0.0, (gap + 19.0) / 2.0, 0.0),
+                Vec3::new(2.0, 19.0 - gap, width),
+            );
+            dom.set_property_by_name(zone, "CanCollide", Value::Bool(false))
+                .unwrap();
+            let modifier = dom.create_by_name("PathfindingModifier").unwrap();
+            dom.set_property_by_name(modifier, "PassThrough", Value::Bool(true))
+                .unwrap();
+            dom.set_parent(modifier, Some(zone)).unwrap();
+            let mut navigation = Navigation::default();
+            let agent = Agent {
+                can_jump: false,
+                ..Agent::default()
+            };
+            let path = navigation.create(&mut dom, agent).unwrap();
+            let mut physics = Physics::new();
+            navigation
+                .compute(
+                    path,
+                    base + Vec3::new(-25.0, 0.0, 0.5),
+                    base + Vec3::new(25.0, 0.0, 0.5),
+                    &mut dom,
+                    &mut physics,
+                    |_| true,
+                )
+                .unwrap();
+            assert_eq!(
+                !navigation.waypoints(path).is_empty(),
+                crosses,
+                "{gap} {width}"
+            );
+        }
+    }
 }

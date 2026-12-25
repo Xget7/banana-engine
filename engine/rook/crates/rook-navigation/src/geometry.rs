@@ -130,6 +130,7 @@ impl Wall {
     }
 }
 
+const WHOLE_STUD_SLACK: f32 = 1e-3;
 const KEPT_STEP: f32 = 1.0 + 1e-3;
 const CLEAR_OF_PATCH: f32 = 0.1;
 const EDGE_TIE: f64 = 1e-3;
@@ -530,9 +531,10 @@ impl SnapshotPart {
     }
 
     fn without(&self, hole: &Self) -> Option<Vec<Self>> {
-        let apart = self.lo.cmpge(hole.hi).any() || hole.lo.cmpge(self.hi).any();
+        let from = hole.lo.with_y((hole.lo.y + WHOLE_STUD_SLACK).floor());
+        let apart = self.lo.cmpge(hole.hi).any() || from.cmpge(self.hi).any();
         if apart
-            || self.hi.y <= hole.lo.y + modifiers::ENCLOSED
+            || self.hi.y <= from.y + modifiers::ENCLOSED
             || !self.upright_block()
             || !hole.upright_block()
         {
@@ -541,11 +543,11 @@ impl SnapshotPart {
         let (mut lo, mut hi) = (self.lo, self.hi);
         let mut pieces = Vec::new();
         for axis in [1, 0, 2] {
-            if lo[axis] < hole.lo[axis] {
+            if lo[axis] < from[axis] {
                 let mut top = hi;
-                top[axis] = hole.lo[axis];
+                top[axis] = from[axis];
                 pieces.push(self.piece(lo, top));
-                lo[axis] = hole.lo[axis];
+                lo[axis] = from[axis];
             }
             if hole.hi[axis] < hi[axis] {
                 let mut bottom = lo;
