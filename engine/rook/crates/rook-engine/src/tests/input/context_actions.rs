@@ -637,3 +637,46 @@ fn a_held_action_hears_cancel_twice_when_rebound_and_none_when_all_are_unbound()
         ]
     );
 }
+
+#[test]
+fn input_type_binds_activation_binds_and_the_action_list_take_and_refuse_arguments() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Binds",
+        r#"
+        local cas = game:GetService("ContextActionService")
+        local function show(label, ...)
+            local ok, err = pcall(...)
+            print(label, ok, ok and "" or (string.gsub(err, "^.-:%d+: ", "")))
+        end
+        show("types", cas.BindActionToInputTypes, cas, "a", print, false, Enum.KeyCode.H)
+        show("types bad", cas.BindActionToInputTypes, cas, "a", 5)
+        show("activate", cas.BindActivate, cas, Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonR2)
+        show("activate bad", cas.BindActivate, cas, 5)
+        show("deactivate", cas.UnbindActivate, cas, Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonR2)
+        show("deactivate bad", cas.UnbindActivate, cas, "x")
+        print("listed", cas:GetAllBoundActionInfo().a.inputTypes[1].Name)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Looker", 1).unwrap();
+    session.run_for(0.2);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "types true ",
+            "types bad false Unable to cast double to Function",
+            "activate true ",
+            "activate bad false Unable to cast double to UserInputType",
+            "deactivate true ",
+            "deactivate bad false Unable to cast string to UserInputType",
+            "listed H",
+        ]
+    );
+}
