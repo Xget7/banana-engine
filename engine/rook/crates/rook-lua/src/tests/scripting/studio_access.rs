@@ -217,10 +217,13 @@ fn web_and_localization_members_check_their_argument_first() {
         local http = game:GetService("HttpService")
         print(select(2, pcall(http.GetAsync, http)))
         print(select(2, pcall(http.GetAsync, http, newproxy())))
+        local words = Instance.new("LocalizationTable")
+        print(select(2, pcall(words.SetEntries, words)))
     "#;
     let lines = [
         "Argument 1 missing or nil",
         "Invalid URL type, URL should be a string or secret.",
+        "Argument 1 missing or nil",
     ];
     expect(source, 0, &lines);
     expect_client(source, 0, &lines);

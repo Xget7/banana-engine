@@ -221,8 +221,10 @@ fn corescript_localizations(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Out
 
 /// `{ {Key=, Source=, Context=, Example=, Values={locale=text}} }`.
 fn set_entries(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let LuaValue::Table(list) = a.get(0) else {
-        return Err(ScriptError("entries was not an array.".into()));
+    let list = match a.get(0) {
+        LuaValue::Table(list) => list,
+        LuaValue::Nil => return Err(a.missing(0)),
+        _ => return Err(ScriptError("entries was not an array.".into())),
     };
     let mut out = Vec::new();
     for item in list.clone().sequence_values::<Table>() {
