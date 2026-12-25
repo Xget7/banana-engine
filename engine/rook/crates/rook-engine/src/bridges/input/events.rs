@@ -212,16 +212,15 @@ impl DataModel {
     /// scripts have set `MouseBehavior`), not where the cursor was when it
     /// came. The engine's alone: a window only reports where its cursor
     /// is, so no signal fires (Inference), but a virtual cursor's is heard
-    /// when the lock takes hold (measured).
+    /// when the lock takes hold and when it lets go (measured).
     pub(crate) fn hold_mouse(&mut self) {
         let held = self.mouse_lock() == crate::MouseLock::Center;
         let was_held = std::mem::replace(&mut self.input.center_held, held);
-        if !held {
-            return;
+        if held {
+            let center = self.window_center();
+            self.runtime.world_mut().input.mouse = center;
         }
-        let center = self.window_center();
-        self.runtime.world_mut().input.mouse = center;
-        if !was_held {
+        if held != was_held {
             self.hear_virtual_recenter();
         }
     }
@@ -232,7 +231,7 @@ impl DataModel {
     }
 
     fn hear_virtual_recenter(&mut self) {
-        if !self.input.virtual_cursor || self.mouse_lock() != crate::MouseLock::Center {
+        if !self.input.virtual_cursor {
             return;
         }
         let (x, y) = gui_point(self.window_center());
@@ -337,9 +336,7 @@ impl DataModel {
                         self.virtual_move(x, y, jump)
                     }
                     rook_lua::VirtualInputEvent::MouseMotion { dx, dy } => {
-                        let clicks = self.input(InputEvent::MouseMotion { dx, dy });
-                        self.hear_virtual_recenter();
-                        clicks
+                        self.input(InputEvent::MouseMotion { dx, dy })
                     }
                     rook_lua::VirtualInputEvent::MouseButton { button, down } => {
                         self.input(InputEvent::MouseButton { button, down })

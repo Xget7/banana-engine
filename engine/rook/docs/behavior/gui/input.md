@@ -97,9 +97,10 @@ Real-mouse hover was not measured, so the pointer above keeps it.
   (measured 2026-12-25, probe set `virtual-hover`).
 - A GUI object that appears, moves or goes under a still virtual cursor hears
   nothing until the cursor moves (measured, `interface-input/pointer-clean`).
-- `MouseBehavior.LockCenter` reports the move to the center as `InputChanged`
-  `MouseMovement` with no `Delta`, on locking and after each virtual delta;
-  `LockCurrentPosition` doesn't (measured there).
+- Taking `MouseBehavior.LockCenter` and leaving it each report one `InputChanged`
+  `MouseMovement` at the center with no `Delta`; a virtual delta while locked
+  reports no second move, and `LockCurrentPosition` reports none (measured,
+  `interface-input/pointer-clean` and `scripts-lock`).
 - A button sent where the cursor is makes no movement, and a second press
   or release of a button raises
   `VirtualInput::SendMouseButton: duplicate button state.` (measured,

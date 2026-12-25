@@ -112,7 +112,6 @@ fn virtual_input_injects_events_into_the_client_pipeline() {
             "unlocked delta false VirtualInput::SendMouseDelta: cursor is not locked.",
             "move 0 0",
             "move 3 -2",
-            "move 0 0",
             "wheel 1",
             "pointer 1 0 0 0",
             "wheel 3",
@@ -464,11 +463,14 @@ fn a_locked_virtual_mouse_reports_the_center() {
         step("moved", function() vi:SendMousePosition(Vector2.new(120, 130)) end)
         step("locked", function() uis.MouseBehavior = Enum.MouseBehavior.LockCenter end)
         step("delta", function() vi:SendMouseDelta(Vector2.new(4, 3)) end)
+        step("released", function() uis.MouseBehavior = Enum.MouseBehavior.Default end)
         "#,
     );
     assert_eq!(
         out,
-        ["0 0", "moved", "0 0", "locked", "4 3", "0 0", "delta"]
+        [
+            "0 0", "moved", "0 0", "locked", "4 3", "delta", "0 0", "released"
+        ]
     );
 }
 
