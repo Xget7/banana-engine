@@ -290,10 +290,23 @@ fn wait_for_character(session: &mut Session, client: usize) -> anyhow::Result<()
     anyhow::bail!("the client's character did not arrive within {CHARACTER_FRAMES} frames")
 }
 
-/// A `--! at` join or leave, applied between frames.
+/// A `--! at` join or leave or a `--! tap`, applied between frames.
 fn apply(session: &mut Session, case: &Case, event: &Event) -> anyhow::Result<()> {
     let name = match &event.action {
         EventAction::Join(name) | EventAction::Leave(name) => name,
+        &EventAction::Tap(state, x, y) => {
+            let finger = 1;
+            session.input(
+                0,
+                InputEvent::Touch {
+                    finger,
+                    state,
+                    x,
+                    y,
+                },
+            );
+            return Ok(());
+        }
     };
     let connected = (0..session.clients().count()).find(|&index| {
         session
@@ -317,6 +330,7 @@ fn apply(session: &mut Session, case: &Case, event: &Event) -> anyhow::Result<()
                 event.at
             );
         }
+        EventAction::Tap(..) => {}
     }
     Ok(())
 }
@@ -659,6 +673,22 @@ fn a_set_plays_in_the_place_file_it_carries() {
         let trace = std::fs::read_to_string(observed_path(&root, "client/probes/check")).unwrap();
         assert_eq!(trace.lines().last(), Some(line));
     }
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_tap_line_touches_the_screen_of_the_client() {
+    let root = std::env::temp_dir().join(format!("rook-tap-{}", std::process::id()));
+    let case = root.join("cases/client/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(
+        &case,
+        "--! client\n--! device touch\n--! tap 0.5 40 90\nlocal _, processed = game:GetService(\"UserInputService\").TouchEnded:Wait()\nlog(\"lifted\", processed)",
+    )
+    .unwrap();
+    run(&root, None, true, false).unwrap();
+    let trace = std::fs::read_to_string(observed_path(&root, "client/probes/check")).unwrap();
+    assert_eq!(trace.lines().last(), Some("lifted false"));
     std::fs::remove_dir_all(&root).unwrap();
 }
 

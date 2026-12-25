@@ -54,6 +54,8 @@ emulator's phone (viewport 801x413), in `interface-input/cas-touch` and
   the service's `InputBegan`, processed.
 - A release raises `MouseButton1Up`, `Activated`, `InputEnded`, the
   action's `End`, the service's `InputEnded` and then `TouchTap`.
+- A press held 0.6 s and the driver's own delay raised no `TouchTap`; the
+  rest of its release was the same.
 - The button shows image 97166444, and 97166756 from after its
   `InputBegan` listeners until after its `InputEnded` listeners.
 - Binding over a key or a held input calls the covered action with

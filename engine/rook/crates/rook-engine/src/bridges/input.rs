@@ -77,6 +77,12 @@ pub enum InputEvent {
         pad: usize,
     },
     TouchScreen,
+    Touch {
+        finger: i64,
+        state: UserInputState,
+        x: f32,
+        y: f32,
+    },
     /// A pad's button went down or up. Triggers are axes.
     GamepadButton {
         pad: usize,

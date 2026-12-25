@@ -5,7 +5,7 @@ use rook_types::{UserInputState, UserInputType, Value, Vector3};
 use super::{ClickEvent, ClickKind, gui_point};
 use crate::DataModel;
 
-pub(super) type FingerId = (InstanceId, i64);
+pub(super) type FingerId = (Option<InstanceId>, i64);
 
 const TAP_SLOP: f32 = 8.0;
 const PAN_SLOP: f32 = 12.0;

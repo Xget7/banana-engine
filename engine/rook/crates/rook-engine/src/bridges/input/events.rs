@@ -133,6 +133,15 @@ impl DataModel {
                 supported,
             } => self.gamepad_connected(pad, kind, supported),
             InputEvent::GamepadDisconnected { pad } => self.gamepad_disconnected(pad),
+            InputEvent::Touch {
+                finger,
+                state,
+                x,
+                y,
+            } => {
+                clicks = self.touch((None, finger), state, (x, y));
+                self.input.processed
+            }
             InputEvent::TouchScreen => {
                 self.set_uis_bool("TouchEnabled", true);
                 false
@@ -372,7 +381,7 @@ impl DataModel {
                         state,
                         x,
                         y,
-                    } => self.touch(finger, state, (x, y)),
+                    } => self.touch((Some(finger.0), finger.1), state, (x, y)),
                 };
                 self.input.virtual_clicks.extend(clicks);
             }

@@ -63,6 +63,8 @@ return "-- studio " .. version() .. "\n-- signals: " .. __mode .. "\n" .. table.
     )
 }
 
+const TAP_SECONDS: f64 = 0.2;
+
 const MARKER: &str = "\u{1}ROOK-CONFORMANCE\u{1}";
 
 struct Case {
@@ -108,6 +110,7 @@ struct Event {
 enum EventAction {
     Join(String),
     Leave(String),
+    Tap(rook_types::UserInputState, f32, f32),
 }
 
 impl Case {
@@ -117,7 +120,7 @@ impl Case {
         let player = self.players.iter().position(|n| n == name);
         let joined = self.events.iter().filter_map(|e| match &e.action {
             EventAction::Join(n) => Some(n),
-            EventAction::Leave(_) => None,
+            EventAction::Leave(_) | EventAction::Tap(..) => None,
         });
         let first = player.or_else(|| {
             for (at, other) in (self.players.len()..).zip(joined) {
@@ -219,6 +222,27 @@ fn directives(id: &str, source: &str) -> anyhow::Result<(Vec<String>, Vec<Event>
                 _ => anyhow::bail!("{id}: expected --! at <seconds> <join|leave> <name>"),
             };
             events.push(Event { at, action });
+        } else if let Some(rest) = line.strip_prefix("--! tap ") {
+            let numbers: Vec<f64> = rest
+                .split_whitespace()
+                .filter_map(|word| word.parse().ok())
+                .filter(|n: &f64| n.is_finite() && *n >= 0.0)
+                .collect();
+            let (at, x, y, held) = match numbers[..] {
+                [at, x, y] => (at, x, y, TAP_SECONDS),
+                [at, x, y, held] => (at, x, y, held),
+                _ => anyhow::bail!("{id}: expected --! tap <seconds> <x> <y> [held seconds]"),
+            };
+            let (x, y) = (x as f32, y as f32);
+            for (at, state) in [
+                (at, rook_types::UserInputState::Begin),
+                (at + held, rook_types::UserInputState::End),
+            ] {
+                events.push(Event {
+                    at,
+                    action: EventAction::Tap(state, x, y),
+                });
+            }
         } else if let Some(mode) = line.strip_prefix("--! signals ") {
             signals = Some(match mode.trim() {
                 "deferred" => true,

@@ -44,6 +44,11 @@ checked against it.
   since Studio's MCP server can't add or remove players.
 - A bare `--! character` line starts the case once the first player's character
   has arrived, as in a playtest already running.
+- `--! device touch` and `--! device gamepad` plug a touch screen or a pad
+  into a client case's player before its scripts run.
+- `--! tap <seconds> <x> <y> [held]` puts a finger on the client's screen at
+  that window position, top inset included, and lifts it after `held`
+  seconds, 0.2 by default. It stands for a press made by hand in Studio.
 - `--! set Service.Property Item` sets an enum setting of the place before
   anyone joins, such as `--! set Workspace.FluidForces Experimental`.
 - A set's `cases/place.txt` holds the `--!` lines shared by every case in it.
