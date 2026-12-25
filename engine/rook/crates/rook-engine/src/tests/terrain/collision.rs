@@ -154,3 +154,41 @@ fn water_edits_keep_queries_and_walking_apart() {
         ["water Water 58.015625", "dry Grass 46"]
     );
 }
+
+#[test]
+fn a_box_wedged_in_a_carved_hole_stays_wherever_the_map_stands() {
+    for (width, holds) in [(3.95, false), (4.0, true)] {
+        for z in [-3000, -2400, -1000] {
+            let mut server = Server::new(&Options::default()).unwrap();
+            add_script(
+                &server,
+                "ServerScriptService",
+                "S",
+                &format!(
+                    r#"
+                local T = workspace.Terrain
+                local O = Vector3.new(-3600, 600, {z})
+                T:FillBlock(CFrame.new(O), Vector3.new(64, 8, 64), Enum.Material.Grass)
+                local box = Instance.new("Part")
+                box.Size = Vector3.new({width}, 2, {width})
+                box.Position = O + Vector3.new(-12, 9, 0)
+                box.Parent = workspace
+                task.wait(2.5)
+                T:FillBlock(CFrame.new(O - Vector3.new(12, 0, 0)), Vector3.new(8, 8, 8), Enum.Material.Air)
+                task.wait(1.5)
+                print(box.Position.Y - O.Y > 0)
+                "#
+                ),
+            );
+            server.start();
+            let mut session = Session::new(server, Options::default());
+            session.join("A", 1).unwrap();
+            session.run_for(4.6);
+            assert_eq!(
+                lines(session.server()),
+                [holds.to_string()],
+                "{width} at {z}"
+            );
+        }
+    }
+}

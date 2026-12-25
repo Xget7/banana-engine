@@ -26,6 +26,8 @@ mod near;
 use crate::Physics;
 use crate::contacts::materials;
 
+const CONTACT_SKIN: f32 = 0.002;
+
 #[derive(Default)]
 pub(crate) struct Terrain {
     pub(crate) wet: crate::buoyancy::Wet,
@@ -223,6 +225,7 @@ impl Physics {
             let collider = ColliderBuilder::new(SharedShape::new(piece.mesh))
                 .position(Pose::from_translation(piece.origin))
                 .friction(surface.friction)
+                .contact_skin(CONTACT_SKIN)
                 .restitution(surface.elasticity)
                 .user_data(crate::contacts::pack(&surface))
                 .active_events(ActiveEvents::COLLISION_EVENTS)
