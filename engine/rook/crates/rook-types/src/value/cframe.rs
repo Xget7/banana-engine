@@ -153,7 +153,7 @@ impl CFrame {
     pub fn inverse(&self) -> Self {
         let rotation = self.rotation.transpose();
         Self {
-            position: -(rotation * self.position),
+            position: -fused_turn(rotation, self.position),
             rotation,
         }
     }
@@ -164,13 +164,7 @@ impl CFrame {
     }
 
     pub fn point_to_object_space(&self, point: Vector3) -> Vector3 {
-        let offset = point.0 - self.position;
-        let along = |axis: Vec3| {
-            axis.z
-                .mul_add(offset.z, axis.y.mul_add(offset.y, axis.x * offset.x))
-        };
-        let axes = &self.rotation;
-        Vector3::new(along(axes.x_axis), along(axes.y_axis), along(axes.z_axis))
+        self.vector_to_object_space(Vector3(point.0 - self.position))
     }
 
     /// `CFrame:VectorToWorldSpace` (rotation only).
@@ -180,7 +174,7 @@ impl CFrame {
 
     /// `CFrame:VectorToObjectSpace` (rotation only).
     pub fn vector_to_object_space(&self, v: Vector3) -> Vector3 {
-        Vector3(self.rotation.transpose() * v.0)
+        Vector3(fused_turn(self.rotation.transpose(), v.0))
     }
 
     /// `CFrame:ToObjectSpace(other)` = `self:Inverse() * other`.
@@ -417,11 +411,22 @@ fn turned_by(vector: Vec3) -> Mat3 {
     )
 }
 
-fn fused_product(a: Mat3, b: Mat3) -> Mat3 {
+fn fused_turn(rotation: Mat3, v: Vec3) -> Vec3 {
     let step =
         |a: Vec3, b: f32, sum: Vec3| (a.as_dvec3() * f64::from(b) + sum.as_dvec3()).as_vec3();
-    let along = |v: Vec3| step(a.z_axis, v.z, step(a.y_axis, v.y, a.x_axis * v.x));
-    Mat3::from_cols(along(b.x_axis), along(b.y_axis), along(b.z_axis))
+    step(
+        rotation.z_axis,
+        v.z,
+        step(rotation.y_axis, v.y, rotation.x_axis * v.x),
+    )
+}
+
+fn fused_product(a: Mat3, b: Mat3) -> Mat3 {
+    Mat3::from_cols(
+        fused_turn(a, b.x_axis),
+        fused_turn(a, b.y_axis),
+        fused_turn(a, b.z_axis),
+    )
 }
 
 impl Mul for CFrame {
@@ -429,7 +434,7 @@ impl Mul for CFrame {
 
     fn mul(self, rhs: CFrame) -> CFrame {
         CFrame {
-            position: self.position + self.rotation * rhs.position,
+            position: self.position + fused_turn(self.rotation, rhs.position),
             rotation: fused_product(self.rotation, rhs.rotation),
         }
     }
@@ -659,6 +664,111 @@ mod tests {
             ),
         ] {
             assert_eq!(found.components()[3..], rows);
+        }
+    }
+
+    #[test]
+    fn positions_and_vectors_turn_as_studio_rounds_them() {
+        let a = CFrame::from_components([
+            14.948343,
+            -2.7137113,
+            -7.6403112,
+            -0.70738095,
+            0.36412483,
+            0.6058261,
+            0.6878055,
+            0.15706925,
+            0.708698,
+            0.1628979,
+            0.91801,
+            -0.36155486,
+        ]);
+        let b = CFrame::from_components([
+            1.1585306,
+            -7.401398,
+            -18.219446,
+            -0.48468298,
+            -0.85859627,
+            -0.16701739,
+            0.113198996,
+            -0.2509106,
+            0.96136874,
+            -0.867334,
+            0.44705284,
+            0.21880434,
+        ]);
+        let v = Vector3(Vec3::from_array([11.937458, 0.59729826, -3.192163]));
+        for (found, studio) in [
+            (
+                a * b,
+                [
+                    0.39597225,
+                    -15.991484,
+                    -7.6588173,
+                    -0.14137948,
+                    0.78682816,
+                    0.6007605,
+                    -0.93026537,
+                    -0.3131321,
+                    0.1911922,
+                    0.3385528,
+                    -0.5318361,
+                    0.77622956,
+                ],
+            ),
+            (
+                a.inverse(),
+                [
+                    13.685269,
+                    1.9970592,
+                    -9.895287,
+                    -0.70738095,
+                    0.6878055,
+                    0.1628979,
+                    0.36412483,
+                    0.15706925,
+                    0.91801,
+                    0.6058261,
+                    0.708698,
+                    -0.36155486,
+                ],
+            ),
+            (
+                a.to_object_space(b),
+                [
+                    4.8071156,
+                    -15.469257,
+                    -7.851445,
+                    0.27942753,
+                    0.5076009,
+                    0.81502235,
+                    -0.9549263,
+                    0.058352392,
+                    0.29105085,
+                    0.10017915,
+                    -0.859614,
+                    0.5010268,
+                ],
+            ),
+        ] {
+            assert_eq!(found.components(), studio);
+        }
+        for (found, studio) in [
+            (a * v, [4.787609, 3.3284745, -3.9932566]),
+            (
+                a.point_to_object_space(v),
+                [5.1317673, 3.5071642, -1.0858169],
+            ),
+            (
+                a.vector_to_world_space(v),
+                [-10.160734, 6.042186, 3.6470547],
+            ),
+            (
+                a.vector_to_object_space(v),
+                [-8.553502, 1.5101047, 8.809469],
+            ),
+        ] {
+            assert_eq!(found.0.to_array(), studio);
         }
     }
 

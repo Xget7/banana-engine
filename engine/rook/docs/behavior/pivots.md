@@ -47,13 +47,11 @@ Measured in Studio 0.751 on 2026-12-22, with every component bit for bit.
   The quaternion is normalized before the matrix is built again, in single precision, which gives every measured digit of 28 general rotations (harness `out/relay-coverage/uncaptured-20261222-engine-rows`, probe `motor_transform_turns`).
 - An AnimationConstraint's `Transform` reads back as if stored as a rotation vector, the axis times the angle (measured, the same probe).
 - The `Transform` the Animator writes comes from the keyframe's packed quaternion ([animation](characters/animation.md#easing)).
-- Studio on Apple silicon multiplies rotations with fused multiply-add, so
-  the last bit of `CFrame * CFrame` can differ from Rook's.
-  That follows the
-  processor, and Rook doesn't copy it.
-- `PointToObjectSpace` does copy it, because the rounding shows in saved Studio rows: on a part turned 45 degrees, a point on its long axis reads 8.684901e-8 across it, not 0.
-  Rook subtracts the position first, then takes each axis with fused multiply-add, X first and Z last.
-  Inference: other orders of the axes fit the saved rows equally.
+- `CFrame * CFrame`, `Inverse`, `ToObjectSpace`, `ToWorldSpace`, `VectorToObjectSpace` and `PointToObjectSpace` turn a vector with fused multiply-add, X first and Z last, and add the position after it.
+  `CFrame * Vector3`, `PointToWorldSpace` and `VectorToWorldSpace` round each product and each sum.
+  Both rules give every bit of 25 general cases of each call (measured, Studio 0.751 on Apple silicon, set `batch19-math`).
+- `PivotTo` places each part at `target * (pivot:Inverse() * part.CFrame)`, which gives every bit of 24 parts of 8 models (the same set).
+  Turning a model 1000 times this way at 500 studs from the origin leaves it within 0.02 studs, where one world move `target * pivot:Inverse()` took it 2.1 studs away (set `batch19-pivots`).
 
 ## Model scale
 
