@@ -409,11 +409,9 @@ pub(super) fn send_mouse_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
         state
     });
     if current == down {
-        return Err(ScriptError(if down {
-            "Mouse button is already pressed".into()
-        } else {
-            "Mouse button is not pressed".into()
-        }));
+        return Err(ScriptError(
+            "VirtualInput::SendMouseButton: duplicate button state.".into(),
+        ));
     }
     queue(
         lua,

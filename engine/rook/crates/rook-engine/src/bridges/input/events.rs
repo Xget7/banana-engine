@@ -161,7 +161,9 @@ impl DataModel {
         heard: bool,
         clicks: &mut Vec<ClickEvent>,
     ) -> bool {
-        self.note_input_type(UserInputType::MouseMovement, None);
+        if heard || self.runtime.world().input.mouse != (x, y) {
+            self.note_input_type(UserInputType::MouseMovement, None);
+        }
         {
             let mut w = self.runtime.world_mut();
             w.input.mouse = (x, y);

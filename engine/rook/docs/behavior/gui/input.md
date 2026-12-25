@@ -96,6 +96,10 @@ Real-mouse hover was not measured, so the pointer above keeps it.
 - `MouseBehavior.LockCenter` reports the move to the center as `InputChanged`
   `MouseMovement` with no `Delta`, on locking and after each virtual delta;
   `LockCurrentPosition` doesn't (measured there).
+- A button sent where the cursor is makes no movement, and a second press
+  or release of a button raises
+  `VirtualInput::SendMouseButton: duplicate button state.` (measured,
+  `interface-input/devices`).
 - A button sent away from the cursor jumps there: nothing hears
   `InputChanged`, and the button's InputObject carries the way from the
   last virtual button (from the cursor, for the first) as its `Delta`.

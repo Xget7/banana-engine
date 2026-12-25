@@ -207,9 +207,9 @@ fn virtual_input_rejects_invalid_arguments_and_states() {
             "key-repeat-release true nil",
             "mouse-type false SendMouseButton only supports MouseButton1, MouseButton2, or MouseButton3",
             "mouse-pos false VirtualInput position must be finite and within 1,000,000 pixels",
-            "mouse-down false Mouse button is already pressed",
+            "mouse-down false VirtualInput::SendMouseButton: duplicate button state.",
             "mouse-up true nil",
-            "mouse-up-again false Mouse button is not pressed",
+            "mouse-up-again false VirtualInput::SendMouseButton: duplicate button state.",
             "pointer-type false Unable to cast bool to Dictionary",
             "pointer-pan false Variant cast failed",
             "pointer-wheel-text true nil",
@@ -450,6 +450,39 @@ fn a_virtual_pinch_is_a_wheel_input() {
         "#,
     );
     assert_eq!(out, ["MouseWheel 1.5"]);
+}
+
+#[test]
+fn a_refused_virtual_button_and_one_sent_where_the_cursor_is_are_no_movement() {
+    let out = touch_session(
+        r#"
+        local at = Vector2.new(120, 130)
+        vi:SendMousePosition(at)
+        task.wait(0.05)
+        uis.LastInputTypeChanged:Connect(function(kind) print(kind.Name) end)
+        local function send(down)
+            print(pcall(vi.SendMouseButton, vi, at, Enum.UserInputType.MouseButton2, down))
+            task.wait(0.05)
+        end
+        send(true)
+        send(true)
+        vi:SendKey(true, Enum.KeyCode.K)
+        vi:SendKey(false, Enum.KeyCode.K)
+        task.wait(0.05)
+        send(false)
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "true",
+            "MouseButton2",
+            "false VirtualInput::SendMouseButton: duplicate button state.",
+            "Keyboard",
+            "true",
+            "MouseButton2",
+        ]
+    );
 }
 
 #[test]
