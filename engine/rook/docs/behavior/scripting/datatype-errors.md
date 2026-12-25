@@ -27,7 +27,7 @@ Errors a script raises itself pass as they are, tables and Instances too.
 | `v.X = 1` | `X cannot be assigned to` |
 
 The `invalid argument` messages begin with the script and line in Studio.
-Rook's do only for `Random:NextInteger`; for the others the place it was
+Rook's do only for `Random:NextInteger`, `PathWaypoint.new` and `BrickColor.new`; for the others the place it was
 raised has gone by the time the error reaches a protected call.
 Nor do Vector3's own functions called without a Vector3 say
 `to 'Lerp'` in Rook: they're plain functions, which an argument error doesn't
@@ -54,6 +54,17 @@ both):
 
 Games test for an Instance with `pcall(function() return v.ClassName
 end)`, so a datatype that read nil passed as one.
+
+## Which BrickColor a color becomes
+
+Measured in Studio 0.751.0.7511598 on 2026-12-24 over a grid of 4913 colors (`studio/sets/brick-nearest`), all of which Rook answers alike.
+
+- `BrickColor.new(color)`, `Part.BrickColor` and the older twins such as `TextLabel.TextColor` take the palette entry with the least sum of the three absolute differences, not the least straight distance.
+- The sum is made in single precision with each palette byte multiplied by 1/255, and the first entry in number order wins a tie.
+- A color with NaN is Medium stone grey, 194.
+- One argument that is a number, or a string that reads as one, is a palette number, and any other string is a name; an unknown one of either is 194.
+- One argument of another type raises `invalid argument #1 to 'new' (Color3 expected, got table)`.
+- Any other count of arguments is three color parts, where a missing one or one that is no number is 0: `BrickColor.new()` is Really black.
 
 ## Constructors don't check numbers
 

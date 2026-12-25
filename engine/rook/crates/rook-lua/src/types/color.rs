@@ -1,4 +1,4 @@
-use crate::types::err;
+use crate::types::{err, wrong_first};
 use std::sync::LazyLock;
 
 use mlua::{
@@ -65,18 +65,19 @@ impl UserData for LColor3 {
 static ALL_BRICK_COLORS: LazyLock<Vec<BrickColor>> =
     LazyLock::new(|| (0..=1100u16).filter_map(BrickColor::from_number).collect());
 
-/// The BrickColor nearest to `c` in RGB (Inference: Roblox documents the
-/// closest match without giving the metric).
 pub(crate) fn closest_brick_color(c: Color3) -> BrickColor {
-    let (r, g, b) = c.to_rgb();
-    *ALL_BRICK_COLORS
-        .iter()
-        .min_by_key(|bc| {
-            let x = bc.to_color3uint8();
-            let d = |a: u8, b: u8| (i32::from(a) - i32::from(b)).pow(2);
-            d(x.r, r) + d(x.g, g) + d(x.b, b)
-        })
-        .expect("BrickColor list is not empty")
+    const BYTE: f32 = 1.0 / 255.0;
+    let mut closest = by_number(DEFAULT_BRICK_COLOR);
+    let mut least = f32::INFINITY;
+    for &brick in ALL_BRICK_COLORS.iter() {
+        let x = brick.to_color3uint8();
+        let off = |byte: u8, part: f32| (f32::from(byte) * BYTE - part).abs();
+        let distance = off(x.r, c.r) + off(x.g, c.g) + off(x.b, c.b);
+        if distance < least {
+            (closest, least) = (brick, distance);
+        }
+    }
+    closest
 }
 
 /// Medium stone gray, what unknown names and numbers fall back to.
@@ -87,26 +88,24 @@ fn by_number(n: u16) -> BrickColor {
         .unwrap_or_else(|| BrickColor::from_number(DEFAULT_BRICK_COLOR).expect("194 exists"))
 }
 
-fn brick_new(_: &Lua, args: MultiValue) -> mlua::Result<LBrickColor> {
+fn brick_new(lua: &Lua, args: MultiValue) -> mlua::Result<LBrickColor> {
     let args = args.into_vec();
     let bc = match args.as_slice() {
-        [LuaValue::String(s)] => {
-            let s = s.to_string_lossy();
-            BrickColor::from_name(&s).unwrap_or_else(|| by_number(DEFAULT_BRICK_COLOR))
+        [LuaValue::UserData(u)] if let Some(c) = borrow_clone::<LColor3>(u) => {
+            closest_brick_color(c.0)
         }
-        [LuaValue::UserData(u)] => match borrow_clone::<LColor3>(u) {
-            Some(c) => closest_brick_color(c.0),
-            None => {
-                return Err(err("Unable to cast to BrickColor"));
+        [one] => match (number_of(one), one) {
+            (Some(n), _) => by_number(n as u16),
+            (None, LuaValue::String(name)) => BrickColor::from_name(&name.to_string_lossy())
+                .unwrap_or_else(|| by_number(DEFAULT_BRICK_COLOR)),
+            _ => {
+                return Err(wrong_first(lua, "Color3", one));
             }
         },
-        [n] => by_number(number_of(n).unwrap_or(f64::from(DEFAULT_BRICK_COLOR)) as u16),
-        [r, g, b] => closest_brick_color(Color3::new(
-            number_of(r).unwrap_or(0.0) as f32,
-            number_of(g).unwrap_or(0.0) as f32,
-            number_of(b).unwrap_or(0.0) as f32,
-        )),
-        _ => by_number(DEFAULT_BRICK_COLOR),
+        parts => {
+            let part = |i: usize| parts.get(i).and_then(number_of).unwrap_or(0.0) as f32;
+            closest_brick_color(Color3::new(part(0), part(1), part(2)))
+        }
     };
     Ok(LBrickColor(bc))
 }

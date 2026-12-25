@@ -33,6 +33,37 @@ fn constructors_read_non_numbers_as_zero() {
 }
 
 #[test]
+fn a_brick_color_made_from_a_color_or_a_wrong_argument() {
+    expect(
+        r#"
+        local function near(r, g, b) return BrickColor.new(Color3.fromRGB(r, g, b)).Number end
+        print(near(10, 200, 30), near(0, 0, 128), near(0, 0, 208), near(0, 80, 0))
+        print(near(0, 112, 96), near(16, 64, 64), near(0, 64, 64), near(96, 128, 176))
+        print(BrickColor.new(Color3.new(0 / 0, 0, 0)).Number, BrickColor.new("21").Number)
+        print(BrickColor.new().Number, BrickColor.new(1, 0).Number, BrickColor.new("Bright red", 3).Number)
+        local label = Instance.new("TextLabel")
+        label.TextColor3 = Color3.fromRGB(10, 200, 30)
+        print(label.TextColor.Number)
+        for _, wrong in { {}, true, Vector3.zero, BrickColor.new(21) } do
+            print(select(2, pcall(function() return BrickColor.new(wrong) end)))
+        end
+        "#,
+        0,
+        &[
+            "313 303 1010 141",
+            "1011 140 140 305",
+            "194 21",
+            "1003 1004 1020",
+            "313",
+            "Workspace.Script:11: invalid argument #1 to 'new' (Color3 expected, got table)",
+            "Workspace.Script:11: invalid argument #1 to 'new' (Color3 expected, got boolean)",
+            "Workspace.Script:11: invalid argument #1 to 'new' (Color3 expected, got Vector3)",
+            "Workspace.Script:11: invalid argument #1 to 'new' (Color3 expected, got BrickColor)",
+        ],
+    );
+}
+
+#[test]
 fn datatypes() {
     expect(
         r#"

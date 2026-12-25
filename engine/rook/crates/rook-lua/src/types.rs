@@ -38,11 +38,21 @@ pub(crate) use space::cframe::LCFrame;
 pub(crate) use space::geometry::{LRay, LRect, LRegion3, LRegion3int16};
 pub(crate) use space::vector::{LVector2, LVector2int16, LVector3int16};
 
-use mlua::Lua;
+use mlua::{Lua, Value as LuaValue};
+
+use crate::runtime::ctx::{args::type_name, errors::script_line};
 
 /// An error raised to scripts with Roblox's message.
 pub(crate) fn err(msg: impl Into<String>) -> mlua::Error {
     mlua::Error::RuntimeError(msg.into())
+}
+
+pub(crate) fn wrong_first(lua: &Lua, expected: &str, got: &LuaValue) -> mlua::Error {
+    let place = script_line(lua).map_or_else(String::new, |(s, line)| format!("{s}:{line}: "));
+    err(format!(
+        "{place}invalid argument #1 to 'new' ({expected} expected, got {})",
+        type_name(got)
+    ))
 }
 
 pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
