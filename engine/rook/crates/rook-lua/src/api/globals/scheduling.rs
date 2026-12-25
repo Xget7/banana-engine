@@ -3,6 +3,7 @@
 //! Inference.
 
 use super::*;
+use crate::runtime::scheduler::MAX_DEFER_DEPTH;
 
 pub(super) fn now(lua: &Lua) -> f64 {
     with_world(lua, |w| w.scheduler.now())
@@ -132,7 +133,16 @@ pub(super) fn task_defer(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
         wait: WaitKind::None,
         epoch: None,
     };
-    with_world(lua, |w| w.scheduler.defer(job));
+    with_world(lua, |w| {
+        if !w.scheduler.defer_nested(job) {
+            w.push_log(
+                MessageType::Error,
+                format!(
+                    "Maximum re-entrancy depth ({MAX_DEFER_DEPTH}) exceeded calling task.defer"
+                ),
+            );
+        }
+    });
     Outcome::ret(lua, thread)
 }
 

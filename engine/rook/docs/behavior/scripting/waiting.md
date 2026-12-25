@@ -57,6 +57,15 @@ running it immediately as `task.spawn` does (creator-docs `task.defer`).
   resumes at its next resumption point like any other thread.
 - Deferred signal handlers share the queue with `task.defer`, so they keep
   the order they were queued in.
+- A chain stops after 80 links: the 81st `task.defer` queues nothing,
+  still returns the thread and warns
+  `Maximum re-entrancy depth (80) exceeded calling task.defer`.
+  `task.spawn` inside the chain keeps its place, and `task.wait` starts a
+  new chain (measured in Studio 0.751 Play, immediate signals, probe
+  `deferredtools`).
+  Deferred event handlers count as links too: a `BindableEvent` that fires
+  itself runs 80 handlers (Studio 0.751, probe `runtime-deferred`, deferred
+  signals). Studio's warning for that case is unmeasured.
 
 ## Cancellation
 

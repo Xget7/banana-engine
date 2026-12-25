@@ -86,6 +86,55 @@ fn deferred_disconnect_drops_pending_invocations() {
     assert_eq!(out, ["kept 1", "waited"]);
 }
 
+#[test]
+fn a_chain_of_deferred_work_stops_after_80_links() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().signal_behavior = SignalBehavior::Deferred;
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local calls, fires, waited = 0, 0, 0
+        local function again()
+            calls += 1
+            if calls < 300 then task.spawn(task.defer, again) end
+        end
+        task.defer(again)
+        task.wait(0.1)
+        local event = Instance.new("BindableEvent")
+        event.Event:Connect(function()
+            fires += 1
+            if fires < 300 then event:Fire() end
+        end)
+        event:Fire()
+        task.wait(0.1)
+        local function paused()
+            waited += 1
+            if waited < 100 then
+                task.wait()
+                task.defer(paused)
+            end
+        end
+        task.defer(paused)
+        task.wait(3)
+        print(calls, fires, waited)
+        "#,
+        None,
+    )
+    .unwrap();
+    for _ in 0..240 {
+        step(&rt);
+    }
+    let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert_eq!(
+        out,
+        [
+            "Maximum re-entrancy depth (80) exceeded calling task.defer",
+            "Maximum event re-entrancy depth exceeded for 80",
+            "80 80 100",
+        ]
+    );
+}
+
 /// Measured: a wait too long for a 32-bit float (`math.huge`, past about
 /// 3.4e38, NaN) lasts one step; 1e20 really waits.
 #[test]

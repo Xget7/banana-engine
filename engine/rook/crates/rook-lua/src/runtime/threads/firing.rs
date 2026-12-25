@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use super::*;
-use crate::runtime::scheduler::Queue;
+use crate::runtime::scheduler::{MAX_DEFER_DEPTH, Queue};
 use crate::runtime::signal::{SignalKind, Step};
 use rook_reflection::PropertyId;
 
@@ -30,11 +30,17 @@ pub(crate) fn fire_with(lua: &Lua, key: &SignalKey, args: impl Fn() -> Vec<LuaVa
         }
         match behavior {
             SignalBehavior::Deferred => with_world(lua, |w| {
-                w.scheduler.defer(Job::Fire {
+                let job = Job::Fire {
                     connection,
                     handler,
                     args: args(),
-                });
+                };
+                if !w.scheduler.defer_nested(job) {
+                    w.push_log(
+                        MessageType::Error,
+                        format!("Maximum event re-entrancy depth exceeded for {MAX_DEFER_DEPTH}"),
+                    );
+                }
             }),
             SignalBehavior::Immediate => {
                 let entered = with_world(lua, |w| w.signals.enter());

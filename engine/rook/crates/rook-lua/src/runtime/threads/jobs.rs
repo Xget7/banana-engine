@@ -125,16 +125,16 @@ pub(crate) fn run_job(lua: &Lua, job: Job) {
 /// Drain the deferred queue, including jobs deferred while draining. A job
 /// that ran out of time leaves the rest for the next drain.
 pub(crate) fn drain_deferred(lua: &Lua) {
-    // Roblox stops after a bounded number of nested defers; Rook bounds the
-    // drain so a self-deferring loop can't hang the frame.
+    let outer = with_world(lua, |w| w.scheduler.depth());
     for _ in 0..100_000 {
         let Some(job) = with_world(lua, |w| w.scheduler.pop_deferred()) else {
-            return;
+            break;
         };
         let timeouts = watchdog::timeouts();
         run_job(lua, job);
         if watchdog::timeouts() != timeouts {
-            return;
+            break;
         }
     }
+    with_world(lua, |w| w.scheduler.set_depth(outer));
 }

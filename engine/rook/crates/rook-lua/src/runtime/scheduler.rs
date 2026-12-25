@@ -13,6 +13,8 @@ use std::cmp::Ordering;
 use std::collections::{BinaryHeap, VecDeque};
 use std::time::Instant;
 
+pub const MAX_DEFER_DEPTH: u8 = 80;
+
 /// Which resumption point a timer belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Queue {
@@ -83,7 +85,8 @@ pub struct Scheduler<T> {
     seq: u64,
     legacy: BinaryHeap<Timer<T>>,
     task: BinaryHeap<Timer<T>>,
-    deferred: VecDeque<T>,
+    deferred: VecDeque<(u8, T)>,
+    depth: u8,
 }
 
 impl<T> Scheduler<T> {
@@ -97,6 +100,7 @@ impl<T> Scheduler<T> {
             legacy: BinaryHeap::new(),
             task: BinaryHeap::new(),
             deferred: VecDeque::new(),
+            depth: 0,
         }
     }
 
@@ -209,15 +213,32 @@ impl<T> Scheduler<T> {
         out
     }
 
-    /// `task.defer` and Deferred signal handlers.
     pub fn defer(&mut self, job: T) {
-        self.deferred.push_back(job);
+        self.deferred.push_back((0, job));
+    }
+
+    pub fn defer_nested(&mut self, job: T) -> bool {
+        if self.depth >= MAX_DEFER_DEPTH {
+            return false;
+        }
+        self.deferred.push_back((self.depth + 1, job));
+        true
+    }
+
+    pub fn depth(&self) -> u8 {
+        self.depth
+    }
+
+    pub fn set_depth(&mut self, depth: u8) {
+        self.depth = depth;
     }
 
     /// Next deferred job. Jobs deferred while draining run in the same
     /// drain, after the ones already queued.
     pub fn pop_deferred(&mut self) -> Option<T> {
-        self.deferred.pop_front()
+        let (depth, job) = self.deferred.pop_front()?;
+        self.depth = depth;
+        Some(job)
     }
 
     /// Remove deferred jobs matching `pred`, leaving the timers unlooked
@@ -227,7 +248,7 @@ impl<T> Scheduler<T> {
     /// removed.
     pub fn cancel_deferred(&mut self, mut pred: impl FnMut(&T) -> bool) -> usize {
         let before = self.deferred.len();
-        self.deferred.retain(|j| !pred(j));
+        self.deferred.retain(|(_, j)| !pred(j));
         before - self.deferred.len()
     }
 
@@ -237,7 +258,7 @@ impl<T> Scheduler<T> {
         let before = self.legacy.len() + self.task.len() + self.deferred.len();
         self.legacy.retain(|t| !pred(&t.job));
         self.task.retain(|t| !pred(&t.job));
-        self.deferred.retain(|j| !pred(j));
+        self.deferred.retain(|(_, j)| !pred(j));
         before - (self.legacy.len() + self.task.len() + self.deferred.len())
     }
 }
