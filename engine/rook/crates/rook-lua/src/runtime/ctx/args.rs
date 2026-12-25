@@ -35,6 +35,13 @@ const MEMBERS_NAMING_THE_CLASS: [(&str, &str); 15] = [
     ("TeleportService", "PromptExperienceDetailsAsync"),
 ];
 
+const MEMBERS_CASTING_THEMSELVES: [(&str, &str); 4] = [
+    ("GamepadService", "EnableGamepadCursor"),
+    ("Humanoid", "AddStatus"),
+    ("Humanoid", "HasStatus"),
+    ("Humanoid", "RemoveStatus"),
+];
+
 fn declared_function(
     owner: &str,
     name: &str,
@@ -65,7 +72,9 @@ pub(crate) struct Prepared(Box<[(Check, bool)]>);
 impl Prepared {
     pub(crate) fn of(owner: &str, name: &str) -> Option<Self> {
         let function = declared_function(owner, name)?;
-        if function.tags.contains(&Tag::CustomLuaState) {
+        if function.tags.contains(&Tag::CustomLuaState)
+            || MEMBERS_CASTING_THEMSELVES.contains(&(owner, name))
+        {
             return None;
         }
         let names_class = MEMBERS_NAMING_THE_CLASS.contains(&(owner, name));

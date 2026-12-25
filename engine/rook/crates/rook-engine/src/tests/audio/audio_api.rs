@@ -1000,14 +1000,14 @@ fn sound_service_api() {
         "listener object position Enum.ListenerType.ObjectPosition true",
         "listener object cframe Enum.ListenerType.ObjectCFrame true",
         "listener back Enum.ListenerType.Camera nil",
-        "bad listener type false Invalid value 99 for enum ListenerType",
+        "bad listener type false Unable to cast double to ListenerType",
         "bad listener object false SoundService:SetListener value given is not a valid instance",
         "missing listener false SoundService:SetListener called with an incorrect argument.",
         "mixer number number true",
         "local server sound false SoundService:PlayLocalSound only works on a client.",
         "local server part false SoundService:PlayLocalSound only works on a client.",
         "local server nil false SoundService:PlayLocalSound only works on a client.",
-        "local server missing false SoundService:PlayLocalSound only works on a client.",
+        "local server missing false Argument 1 missing or nil",
         "restricted attenuation editor false The current thread cannot call 'OpenAttenuationCurveEditor' (lacking capability Plugin)",
         "restricted direction editor false The current thread cannot call 'OpenDirectionalCurveEditor' (lacking capability Plugin)",
     ] {
@@ -1023,7 +1023,7 @@ fn sound_service_api() {
         "client mixer true",
         "client local false 0",
         "client bad local false SoundService:PlayLocalSound expects a Sound object.",
-        "client missing local false SoundService:PlayLocalSound expects a Sound object.",
+        "client missing local false Argument 1 missing or nil",
     ] {
         assert!(
             client_log.contains(&line.to_owned()),

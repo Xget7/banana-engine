@@ -220,7 +220,7 @@ fn hash_map_invalid_inputs_and_limits() {
         check("list_zero", "InvalidRequest", function() hash:ListItemsAsync(0) end)
         check("list_big", "InvalidRequest", function() hash:ListItemsAsync(201) end)
         check("list_missing", "Argument 1", function() hash:ListItemsAsync() end)
-        check("list_type", "int64", function() hash:ListItemsAsync("bad") end)
+        check("list_type", "Unable to cast string to int", function() hash:ListItemsAsync("bad") end)
 
         print(hash:SetAsync(string.rep("k", 128), 1, 3888000), hash:GetAsync(string.rep("k", 128)))
         print(hash:SetAsync("big_ok", string.rep("x", 32760), 30), #hash:GetAsync("big_ok"))
@@ -401,7 +401,7 @@ fn queue_invalid_inputs_and_limits() {
         check("get_queue_empty", "InvalidRequest", function() service:GetQueue("") end)
         check("get_queue_nil", "Argument 1", function() service:GetQueue() end)
         check("get_queue_timeout_neg", "InvalidRequest", function() service:GetQueue("queue_bad", -1) end)
-        check("get_queue_timeout_type", "int64", function() service:GetQueue("queue_bad", "bad") end)
+        check("get_queue_timeout_type", "Unable to cast string to int", function() service:GetQueue("queue_bad", "bad") end)
 
         check("add_nil", "Unable to convert value to json", function() queue:AddAsync(nil, 30) end)
         check("add_instance", "Unable to convert value to json", function() queue:AddAsync(workspace, 30) end)
@@ -418,7 +418,7 @@ fn queue_invalid_inputs_and_limits() {
         check("read_missing", "Argument 1", function() queue:ReadAsync() end)
         check("read_zero", "InvalidRequest", function() queue:ReadAsync(0, false, 0) end)
         check("read_big", "InvalidRequest", function() queue:ReadAsync(101, false, 0) end)
-        check("read_type", "int64", function() queue:ReadAsync("bad", false, 0) end)
+        check("read_type", "Unable to cast string to int", function() queue:ReadAsync("bad", false, 0) end)
         check("read_aon_type", "bool", function() queue:ReadAsync(1, "bad", 0) end)
         check("read_wait_neg", "InvalidRequest", function() queue:ReadAsync(1, false, -2) end)
         check("read_wait_inf", "InvalidRequest", function() queue:ReadAsync(1, false, math.huge) end)
@@ -849,7 +849,7 @@ fn service_getters_are_stable_and_validate_inputs() {
         check("queue_missing", "Argument 1", function() service:GetQueue() end)
         check("sorted_missing", "Argument 1", function() service:GetSortedMap() end)
         check("queue_negative", "InvalidRequest", function() service:GetQueue("q", -1) end)
-        check("queue_bad_timeout", "int64", function() service:GetQueue("q", "bad") end)
+        check("queue_bad_timeout", "Unable to cast string to int", function() service:GetQueue("q", "bad") end)
         print("queue_zero", service:GetQueue("q0", 0) ~= nil)
         "#,
         0,

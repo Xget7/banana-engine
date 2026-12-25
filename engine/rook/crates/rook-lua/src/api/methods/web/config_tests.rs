@@ -170,6 +170,12 @@ fn config_player_snapshot_isolated_keys_and_invalid_inputs() {
 fn config_methods_deny_client_calls() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source_in(
+        "CommandBar",
+        "CommandBar",
+        r#"shared.player = Instance.new("Player")"#,
+    )
+    .unwrap();
+    rt.run_source_in(
         "config_guard",
         "setup",
         r#"
@@ -187,7 +193,7 @@ fn config_methods_deny_client_calls() {
         r#"
         local calls = {
             function() config_guard_service:GetConfigAsync() end,
-            function() config_guard_service:GetConfigForPlayerAsync() end,
+            function() config_guard_service:GetConfigForPlayerAsync(shared.player) end,
             function() config_guard_service:SetTestingValue("k", 2) end,
             function() config_guard_service:ClearTestingValue("k") end,
             function() config_guard_snapshot:GetValue("k") end,
