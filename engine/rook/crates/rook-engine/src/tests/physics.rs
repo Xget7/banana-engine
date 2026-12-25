@@ -211,3 +211,56 @@ fn a_client_removes_its_own_fallen_parts() {
         .unwrap();
     assert_eq!(lines(client), ["nil Held"]);
 }
+
+#[test]
+fn a_transform_written_after_a_step_reaches_the_part_in_the_next_one() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(
+        &s,
+        "ServerScriptService",
+        "Pose",
+        r#"
+        workspace.Gravity = 0
+        local RunService = game:GetService("RunService")
+        for i, class in { "Motor6D", "AnimationConstraint" } do
+            local a, b = Instance.new("Part"), Instance.new("Part")
+            a.Anchored, a.CanCollide, b.CanCollide = true, false, false
+            a.Position, b.Position = Vector3.new(i * 20, 50, 0), Vector3.new(i * 20, 52, 0)
+            a.Parent, b.Parent = workspace, workspace
+            local joint = Instance.new(class)
+            if class == "Motor6D" then
+                joint.C0 = CFrame.new(0, 2, 0)
+                joint.Part0, joint.Part1 = a, b
+            else
+                local near, far = Instance.new("Attachment"), Instance.new("Attachment")
+                near.Position = Vector3.new(0, 2, 0)
+                near.Parent, far.Parent = a, b
+                joint.IsKinematic = true
+                joint.Attachment0, joint.Attachment1 = near, far
+            end
+            joint.Parent = b
+            task.wait(0.1)
+            for n, from in { "PostSimulation", "Heartbeat" } do
+                RunService[from]:Wait()
+                joint.Transform = CFrame.new(n, 0, 0)
+                workspace:Raycast(Vector3.new(0, 500, 0), Vector3.new(0, -1, 0))
+                RunService.PreSimulation:Wait()
+                local before = b.Position.X - a.Position.X
+                RunService.PostSimulation:Wait()
+                print(class, from, before, b.Position.X - a.Position.X)
+            end
+        end
+        "#,
+    );
+    s.start();
+    s.run_for(1.0);
+    assert_eq!(
+        lines(&s),
+        [
+            "Motor6D PostSimulation 0 1",
+            "Motor6D Heartbeat 1 2",
+            "AnimationConstraint PostSimulation 0 1",
+            "AnimationConstraint Heartbeat 1 2",
+        ]
+    );
+}

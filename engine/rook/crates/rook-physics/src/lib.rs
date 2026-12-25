@@ -195,6 +195,7 @@ pub struct Physics {
     /// former parts are rebuilt too.
     joints: FxHashMap<InstanceId, [InstanceId; 2]>,
     hinges: FxHashMap<InstanceId, ImpulseJointHandle>,
+    held_poses: Vec<InstanceId>,
     /// Journal position up to which changes have been applied.
     cursor: u64,
     unsettled: sync::settle::Unsettled,
@@ -349,6 +350,7 @@ impl Physics {
             shared,
             joints: FxHashMap::default(),
             hinges: FxHashMap::default(),
+            held_poses: Vec::new(),
             cursor: 0,
             unsettled: sync::settle::Unsettled::default(),
             built: false,
@@ -620,6 +622,19 @@ impl Physics {
             .and_then(|size| self.saved.mass(dom, part, size))
             .map_or(glam::Vec3::ZERO, |m| m.center);
         cf.point_to_world_space(rook_types::Vector3(center)).0
+    }
+
+    pub fn sync_for_step(&mut self, dom: &mut Dom) {
+        self.sync(dom);
+        let mut posed = FxHashSet::default();
+        for j in std::mem::take(&mut self.held_poses) {
+            if let Some(&[p0, _]) = self.joints.get(&j)
+                && let Some(h) = self.body_of(p0)
+                && posed.insert(h)
+            {
+                self.refresh_offsets(dom, h);
+            }
+        }
     }
 
     /// Bring the world up to date with the DOM: on the first call, add

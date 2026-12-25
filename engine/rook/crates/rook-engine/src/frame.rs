@@ -353,6 +353,11 @@ impl DataModel {
         let authority = rook_lua::authority(&mut self.runtime.world_mut());
         if authority == rook_physics::Authority::Only(Vec::new()) {
             // A client with no character: its world only answers queries.
+            let mut w = self.runtime.world_mut();
+            let w = &mut *w;
+            if w.physics.is_built() {
+                w.physics.sync_for_step(&mut w.dom);
+            }
             return Vec::new();
         }
         if server {
@@ -363,7 +368,7 @@ impl DataModel {
             let mut w = self.runtime.world_mut();
             let w = &mut *w;
             w.physics.set_authority(&w.dom, authority);
-            w.physics.sync(&mut w.dom);
+            w.physics.sync_for_step(&mut w.dom);
             let readied = w.physics.ready_managers(&mut w.dom);
             let drives = rook_lua::humanoid_drives(w);
             w.physics.drive_humanoids(drives);

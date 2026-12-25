@@ -66,9 +66,10 @@ impl Physics {
                                 changed_joints.push(*id);
                                 self.notice(dom, *id);
                             }
-                            "C0" | "C1" | "CFrame0" | "Transform" | "CurrentAngle" => {
+                            "C0" | "C1" | "CFrame0" | "CurrentAngle" => {
                                 moved_joints.push(*id);
                             }
+                            "Transform" => self.held_poses.push(*id),
                             _ => {}
                         }
                     } else if self.constraint_ids.contains(id) || self.mover_ids.contains(id) {

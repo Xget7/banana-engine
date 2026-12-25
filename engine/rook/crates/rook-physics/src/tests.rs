@@ -83,7 +83,7 @@ fn position(dom: &Dom, id: InstanceId) -> Vec3 {
 fn run(physics: &mut Physics, dom: &mut Dom, seconds: f64) -> Vec<InstanceId> {
     let mut fallen = Vec::new();
     for _ in 0..(seconds * 60.0).round() as u32 {
-        physics.sync(dom);
+        physics.sync_for_step(dom);
         physics.step(1.0 / 60.0);
         fallen.extend(physics.write_back(dom));
     }
