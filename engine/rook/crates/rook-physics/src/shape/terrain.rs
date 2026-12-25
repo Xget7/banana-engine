@@ -24,7 +24,7 @@ mod edit;
 mod near;
 mod surface;
 
-pub use surface::{TerrainChunk, TerrainTriangle};
+pub use surface::{TerrainChunk, TerrainTriangle, map_terrain};
 
 use crate::Physics;
 use crate::contacts::materials;
@@ -54,6 +54,22 @@ pub(crate) struct Terrain {
     /// The voxels scripts edited this frame (see [`edit`]).
     edits: Vec<rook_terrain::grid::edit::Bounds>,
     unedited: Option<Grid>,
+    revisions: FxHashMap<glam::IVec3, u64>,
+    revision: u64,
+    rebuilt: u64,
+}
+
+impl Terrain {
+    fn revise(&mut self, bounds: rook_terrain::grid::edit::Bounds) {
+        self.revision += 1;
+        for chunk in bounds.chunks(rook_terrain::MESH_REACH) {
+            self.revisions.insert(chunk, self.revision);
+        }
+    }
+
+    fn revision_of(&self, chunk: glam::IVec3) -> u64 {
+        *self.revisions.get(&chunk).unwrap_or(&self.rebuilt)
+    }
 }
 
 impl Terrain {
@@ -155,6 +171,9 @@ impl Physics {
         self.terrain.extent = None;
         self.terrain.edits.clear();
         self.terrain.unedited = None;
+        self.terrain.revisions.clear();
+        self.terrain.revision += 1;
+        self.terrain.rebuilt = self.terrain.revision;
         let Some((terrain, voxels)) = workspace_terrain(dom) else {
             self.terrain.instance = None;
             return;

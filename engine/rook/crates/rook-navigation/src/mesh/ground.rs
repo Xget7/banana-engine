@@ -16,7 +16,6 @@ use crate::geometry::{NavSnapshot, Support};
 use crate::search::{Route, path_length};
 use crate::{Action, Agent, JUMP};
 
-const SHEET: i32 = 128;
 const WALKABLE: f32 = 0.64;
 const RISE: f32 = 1.3;
 const STEP_UP: f32 = 1.0;
@@ -38,73 +37,94 @@ struct Face {
     material: &'static str,
 }
 
+#[derive(Default)]
 pub(super) struct Sheet {
     origin: IVec2,
-    cells: Vec<Vec<Face>>,
+    size: IVec2,
+    starts: Vec<u32>,
+    faces: Vec<Face>,
 }
 
 impl Sheet {
-    fn read(chunk: &TerrainChunk) -> Self {
+    pub(super) fn read(chunk: &TerrainChunk) -> Self {
         let triangles = chunk.triangles();
-        let corner = triangles
+        let mut corners = triangles
             .iter()
             .flat_map(|triangle| triangle.corners)
-            .map(Vec3Swizzles::xz)
-            .reduce(Vec2::min)
-            .unwrap_or_default();
-        let mut sheet = Self {
-            origin: corner.floor().as_ivec2(),
-            cells: Vec::new(),
+            .map(Vec3Swizzles::xz);
+        let Some(first) = corners.next() else {
+            return Self::default();
         };
-        sheet
-            .cells
-            .resize((SHEET * 2 * SHEET * 2) as usize, Vec::new());
+        let (low, high) = corners.fold((first, first), |(low, high), corner| {
+            (low.min(corner), high.max(corner))
+        });
+        let origin = low.floor().as_ivec2();
+        let size = high.floor().as_ivec2() - origin + 1;
+        let mut found = Vec::new();
         for triangle in &triangles {
-            sheet.add(triangle);
+            add(triangle, |cell, face| {
+                let at = cell - origin;
+                found.push(((at.y * size.x + at.x) as usize, face));
+            });
         }
-        sheet
-    }
-
-    fn index(&self, cell: IVec2) -> Option<usize> {
-        let at = cell - self.origin;
-        (at.cmpge(IVec2::ZERO).all() && at.cmplt(IVec2::splat(SHEET * 2)).all())
-            .then(|| (at.y * SHEET * 2 + at.x) as usize)
-    }
-
-    fn add(&mut self, triangle: &TerrainTriangle) {
-        let [a, b, c] = triangle.corners;
-        let normal = (b - a).cross(c - a).normalize_or_zero();
-        let (u, v) = (b.xz() - a.xz(), c.xz() - a.xz());
-        let area = u.perp_dot(v);
-        if area.abs() < 1e-4 {
-            return;
+        let mut starts = vec![0_u32; (size.x * size.y) as usize + 1];
+        for &(at, _) in &found {
+            starts[at + 1] += 1;
         }
-        let lo = a.xz().min(b.xz()).min(c.xz()).floor().as_ivec2();
-        let hi = a.xz().max(b.xz()).max(c.xz()).floor().as_ivec2();
-        for z in lo.y..=hi.y {
-            for x in lo.x..=hi.x {
-                let p = Vec2::new(x as f32 + 0.5, z as f32 + 0.5) - a.xz();
-                let (s, t) = (p.perp_dot(v) / area, u.perp_dot(p) / area);
-                if s < -1e-4 || t < -1e-4 || s + t > 1.0 + 1e-4 {
-                    continue;
-                }
-                let face = Face {
-                    height: a.y + s * (b.y - a.y) + t * (c.y - a.y),
-                    up: normal.y > 0.0,
-                    steep: normal.y < WALKABLE,
-                    material: triangle.material,
-                };
-                if let Some(at) = self.index(IVec2::new(x, z)) {
-                    self.cells[at].push(face);
-                }
-            }
+        for at in 1..starts.len() {
+            starts[at] += starts[at - 1];
+        }
+        let mut next = starts.clone();
+        let mut faces = found
+            .first()
+            .map_or_else(Vec::new, |&(_, face)| vec![face; found.len()]);
+        for (at, face) in found {
+            faces[next[at] as usize] = face;
+            next[at] += 1;
+        }
+        Self {
+            origin,
+            size,
+            starts,
+            faces,
         }
     }
 
     fn faces(&self, cell: IVec2) -> &[Face] {
-        self.index(cell)
-            .and_then(|at| self.cells.get(at))
-            .map_or(&[], Vec::as_slice)
+        let at = cell - self.origin;
+        if at.cmplt(IVec2::ZERO).any() || at.cmpge(self.size).any() {
+            return &[];
+        }
+        let at = (at.y * self.size.x + at.x) as usize;
+        &self.faces[self.starts[at] as usize..self.starts[at + 1] as usize]
+    }
+}
+
+fn add(triangle: &TerrainTriangle, mut put: impl FnMut(IVec2, Face)) {
+    let [a, b, c] = triangle.corners;
+    let normal = (b - a).cross(c - a).normalize_or_zero();
+    let (u, v) = (b.xz() - a.xz(), c.xz() - a.xz());
+    let area = u.perp_dot(v);
+    if area.abs() < 1e-4 {
+        return;
+    }
+    let lo = a.xz().min(b.xz()).min(c.xz()).floor().as_ivec2();
+    let hi = a.xz().max(b.xz()).max(c.xz()).floor().as_ivec2();
+    for z in lo.y..=hi.y {
+        for x in lo.x..=hi.x {
+            let p = Vec2::new(x as f32 + 0.5, z as f32 + 0.5) - a.xz();
+            let (s, t) = (p.perp_dot(v) / area, u.perp_dot(p) / area);
+            if s < -1e-4 || t < -1e-4 || s + t > 1.0 + 1e-4 {
+                continue;
+            }
+            let face = Face {
+                height: a.y + s * (b.y - a.y) + t * (c.y - a.y),
+                up: normal.y > 0.0,
+                steep: normal.y < WALKABLE,
+                material: triangle.material,
+            };
+            put(IVec2::new(x, z), face);
+        }
     }
 }
 
@@ -314,8 +334,7 @@ pub(crate) fn find_route(
     if terrain.is_empty() {
         return None;
     }
-    let sheets = read_sheets(cache, terrain);
-    if !stands_on_terrain(&sheets, start) && !stands_on_terrain(&sheets, finish) {
+    if !on_ground(cache, terrain, start, finish) {
         return None;
     }
     let Some(scene) = Scene::read(snapshot, agent, agent.height) else {
@@ -323,7 +342,7 @@ pub(crate) fn find_route(
     };
     for ring in [1, 3] {
         let window = around(start, finish, ring);
-        let ground = over(cache, &scene, terrain, &sheets, window, start.y, agent);
+        let ground = over(cache, &scene, terrain, window, start.y, agent);
         let Some(ground) = ground else {
             return Some(Outcome::Unsupported);
         };
@@ -338,7 +357,6 @@ fn over(
     cache: &MeshCache,
     scene: &Scene,
     terrain: &[TerrainChunk],
-    sheets: &[Arc<Sheet>],
     window: Window,
     level: f32,
     agent: &Agent,
@@ -352,24 +370,26 @@ fn over(
         .map(|(name, cost)| (name.to_string(), cost.to_bits()))
         .collect();
     costs.sort_unstable();
+    let chunks = reaching(terrain, window.lo.as_vec2(), window.hi.as_vec2());
+    let sheets = cache.sheets(&chunks);
     let key = GroundKey {
         window,
         height: scene.height.to_bits(),
         layer: (level / LAYER).floor() as i32,
-        chunks: terrain.to_vec(),
+        chunks: chunks.into_iter().cloned().collect(),
         blocks: known
             .chain(unknown)
             .filter(|(block, _)| inside(block))
             .collect(),
         costs,
     };
-    cache.ground(key, |key| Ground::raster(key, sheets, agent))
+    cache.ground(key, |key| Ground::raster(key, &sheets, agent))
 }
 
-fn read_sheets(cache: &MeshCache, terrain: &[TerrainChunk]) -> Vec<Arc<Sheet>> {
+fn reaching(terrain: &[TerrainChunk], min: Vec2, max: Vec2) -> Vec<&TerrainChunk> {
     terrain
         .iter()
-        .map(|chunk| cache.sheet(chunk, || Sheet::read(chunk)))
+        .filter(|chunk| chunk.reaches(min, max))
         .collect()
 }
 
@@ -379,8 +399,10 @@ pub(crate) fn on_ground(
     start: Vec3,
     finish: Vec3,
 ) -> bool {
-    let sheets = read_sheets(cache, terrain);
-    stands_on_terrain(&sheets, start) || stands_on_terrain(&sheets, finish)
+    [start, finish].into_iter().any(|end| {
+        let sheets = cache.sheets(&reaching(terrain, end.xz(), end.xz()));
+        stands_on_terrain(&sheets, end)
+    })
 }
 
 pub(crate) fn blocked(
@@ -398,9 +420,8 @@ pub(crate) fn blocked(
     let (low, high) = points.iter().fold((first, first), |(low, high), &point| {
         (low.min(point), high.max(point))
     });
-    let sheets = read_sheets(cache, terrain);
     let window = around(low, high, 1);
-    let Some(ground) = over(cache, &scene, terrain, &sheets, window, first.y, agent) else {
+    let Some(ground) = over(cache, &scene, terrain, window, first.y, agent) else {
         return open;
     };
     let lost = |point: Vec3| {

@@ -29,7 +29,7 @@ use rook_dom::{Change, Dom, InstanceId};
 use rook_reflection::PropertyId;
 use rook_types::{CFrame, Value, Vector3};
 
-pub use shape::terrain::{TerrainChunk, TerrainTriangle};
+pub use shape::terrain::{TerrainChunk, TerrainTriangle, map_terrain};
 pub use shape::{
     in_workspace_world, is_part, is_world_model, part_box, part_shape, workspace_parts,
 };

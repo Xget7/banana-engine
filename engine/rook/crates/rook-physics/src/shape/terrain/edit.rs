@@ -39,6 +39,9 @@ impl Physics {
             self.terrain.unedited = Some(self.terrain.grid.clone());
         }
         let (out, changed) = edit(&mut self.terrain.grid);
+        if let Some(bounds) = changed {
+            self.terrain.revise(bounds);
+        }
         self.terrain.edits.extend(changed);
         Some(out)
     }
@@ -69,6 +72,7 @@ impl Physics {
     /// Take down the colliders of every chunk whose surface the voxels in
     /// `bounds` shape, and wake the bodies near them.
     pub(super) fn voxels_changed(&mut self, bounds: Bounds) {
+        self.terrain.revise(bounds);
         for c in bounds.chunks(MESH_REACH) {
             for h in self.terrain.chunk_pieces.remove(&c).unwrap_or_default() {
                 self.world.remove_collider(h);

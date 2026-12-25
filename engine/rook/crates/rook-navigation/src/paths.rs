@@ -57,6 +57,7 @@ struct PathState {
     tracked: bool,
     retained: bool,
     grounded: bool,
+    seen: u64,
 }
 
 #[derive(Debug)]
@@ -97,6 +98,22 @@ impl Bounds {
             && other.min.y <= self.max.y
             && self.min.z <= other.max.z
             && other.min.z <= self.max.z
+    }
+}
+
+fn alters_ground(dom: &Dom, change: &Change) -> bool {
+    match change {
+        Change::Voxels { .. } => true,
+        Change::Property { id, property } => match dom.database().property(*property).name {
+            "CFrame" | "Size" | "size" | "Shape" | "shape" | "CanCollide" | "Material"
+            | "CollisionGroup" => dom.is_a(*id, "BasePart"),
+            "CollisionGroupData" | "PassThrough" => true,
+            _ => false,
+        },
+        Change::Reparented { subtree, .. } => subtree
+            .iter()
+            .any(|&id| dom.is_a(id, "BasePart") || dom.is_a(id, "PathfindingModifier")),
+        _ => false,
     }
 }
 
@@ -359,6 +376,7 @@ pub struct Navigation {
     dirty: bool,
     reshaped: bool,
     dug: bool,
+    altered: u64,
     opened: bool,
     contact_at: Option<f64>,
     world: WorldCache,
@@ -387,6 +405,7 @@ impl Navigation {
                 tracked: false,
                 retained: false,
                 grounded: false,
+                seen: 0,
             },
         );
     }
@@ -411,7 +430,11 @@ impl Navigation {
     // Also called at trim so changes after the last task step survive it.
     pub fn note_changes(&mut self, dom: &Dom) {
         let end = dom.journal().end();
+        let watching = self.paths.values().any(|path| path.grounded);
         for change in dom.journal().since(self.checked) {
+            if watching && alters_ground(dom, change) {
+                self.altered += 1;
+            }
             match change {
                 Change::Voxels { .. } => self.dug = true,
                 Change::Property { id, property } if *property == cframe_prop() => {
@@ -641,6 +664,7 @@ impl Navigation {
             mesh,
             moved,
             tallest,
+            altered,
             ..
         } = self;
         let span = Vec3::new(REACH_AROUND, REACH_AROUND, REACH_AROUND);
@@ -688,6 +712,7 @@ impl Navigation {
                 }
             }
             state.grounded = mesh::on_ground(mesh, &terrain, start, finish);
+            state.seen = *altered;
             state.blocked = vec![false; state.points.len()];
             state.at_waypoint = vec![Standing::default(); state.points.len()];
             region = Some(Bounds::around(&state.points, start, finish));
@@ -701,6 +726,9 @@ impl Navigation {
         let openings = modifiers::openings(dom, &self.remembered.kept(dom));
         for (&other, state) in paths.iter_mut() {
             if other == id || dom.is_destroyed(other) || (state.retained && !succeeded) {
+                continue;
+            }
+            if state.grounded && std::mem::replace(&mut state.seen, *altered) == *altered {
                 continue;
             }
             if state.bounds().is_some_and(|area| region.overlaps(area)) {

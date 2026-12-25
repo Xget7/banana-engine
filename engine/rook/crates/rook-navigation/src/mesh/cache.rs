@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use glam::IVec2;
-use rook_physics::TerrainChunk;
+use rook_physics::{TerrainChunk, map_terrain};
 use rustc_hash::FxHashMap;
 
 use super::TILE;
@@ -17,8 +17,8 @@ use super::{Level, MAX_OUTLINE, SMALL_REGION, TILE_BORDER};
 const MAX_TILES: usize = 1024;
 const MAX_HELD_CELLS: usize = 1 << 22;
 const MAX_STOREYS: usize = 16;
-const MAX_SHEETS: usize = 32;
-const MAX_GROUNDS: usize = 8;
+const MAX_SHEETS: usize = 64;
+const MAX_GROUNDS: usize = 32;
 const ELSEWHERE: u32 = regions::BORDER_REGION - 1;
 
 #[derive(PartialEq)]
@@ -111,17 +111,32 @@ impl MeshCache {
         level
     }
 
-    pub(super) fn sheet(&self, chunk: &TerrainChunk, read: impl FnOnce() -> Sheet) -> Arc<Sheet> {
+    pub(super) fn sheets(&self, chunks: &[&TerrainChunk]) -> Vec<Arc<Sheet>> {
         let mut store = self.store();
-        if let Some((_, sheet)) = store.sheets.iter().find(|(known, _)| known == chunk) {
-            return sheet.clone();
-        }
-        let sheet = Arc::new(read());
-        if store.sheets.len() >= MAX_SHEETS {
-            store.sheets.remove(0);
-        }
-        store.sheets.push((chunk.clone(), sheet.clone()));
-        sheet
+        let kept = |store: &Store, chunk: &TerrainChunk| {
+            let found = store.sheets.iter().find(|(known, _)| known == chunk);
+            found.map(|(_, sheet)| sheet.clone())
+        };
+        let missing: Vec<&TerrainChunk> = chunks
+            .iter()
+            .copied()
+            .filter(|chunk| kept(&store, chunk).is_none())
+            .collect();
+        let read = map_terrain(&missing, |chunk| Arc::new(Sheet::read(chunk)));
+        let mut read = missing.into_iter().zip(read);
+        let sheets = chunks
+            .iter()
+            .filter_map(|&chunk| {
+                kept(&store, chunk).or_else(|| {
+                    let (chunk, sheet) = read.next()?;
+                    store.sheets.push((chunk.clone(), sheet.clone()));
+                    Some(sheet)
+                })
+            })
+            .collect();
+        let spare = store.sheets.len().saturating_sub(MAX_SHEETS);
+        store.sheets.drain(..spare);
+        sheets
     }
 
     pub(super) fn ground(
