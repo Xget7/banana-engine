@@ -605,3 +605,37 @@ fn finalizers_run_when_a_coroutine_ends_by_any_route() {
         ],
     );
 }
+
+#[test]
+fn a_dock_widget_description_holds_its_values_and_hides_them() {
+    expect(
+        r#"
+        local new, left = DockWidgetPluginGuiInfo.new, Enum.InitialDockState.Left
+        print(new())
+        print(new(left, true, false, -1.5, 2.7, 0 / 0, 2 ^ 40))
+        print(typeof(new()), new() == new(), new() == new(left))
+        print(select(2, pcall(function() return new().MinWidth end)))
+        print(select(2, pcall(function() new().MinWidth = 1 end)))
+        for _, args in { { "Left" }, { left, 1 }, { left, true, 1 }, { left, true, true, "a" }, { left, true, true, 1, 1, 1, "a" } } do
+            print(select(2, pcall(new, table.unpack(args))))
+        end
+        print(select(2, pcall(new, nil)))
+        print(new(1))
+        "#,
+        0,
+        &[
+            "InitialDockState:Right InitialEnabled:0 InitialEnabledShouldOverrideRestore:0 FloatingXSize:0 FloatingYSize:0 MinWidth:0 MinHeight:0",
+            "InitialDockState:Left InitialEnabled:1 InitialEnabledShouldOverrideRestore:0 FloatingXSize:-1 FloatingYSize:2 MinWidth:0 MinHeight:2147483647",
+            "DockWidgetPluginGuiInfo true false",
+            "'MinWidth' is not a valid member of DockWidgetPluginGuiInfo",
+            "MinWidth is not a valid member of DockWidgetPluginGuiInfo",
+            "DockWidgetPluginGuiInfo.new first argument expects InitialDockState input",
+            "DockWidgetPluginGuiInfo.new second arg should be a boolean for InitialEnabled.",
+            "DockWidgetPluginGuiInfo.new third arg should be a boolean for InitialEnabledShouldOverrideRestore.",
+            "DockWidgetPluginGuiInfo.new fourth argument expects an int for FloatingXSize.",
+            "DockWidgetPluginGuiInfo.new seventh argument expects an int for MinHeight.",
+            "DockWidgetPluginGuiInfo.new first argument expects InitialDockState input",
+            "InitialDockState:Bottom InitialEnabled:0 InitialEnabledShouldOverrideRestore:0 FloatingXSize:0 FloatingYSize:0 MinWidth:0 MinHeight:0",
+        ],
+    );
+}

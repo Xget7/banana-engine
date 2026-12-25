@@ -8,6 +8,7 @@ pub(crate) mod catalog;
 pub(crate) mod color;
 pub(crate) mod content;
 pub(crate) mod datetime;
+mod dock_widget;
 pub(crate) mod enums;
 pub(crate) mod float_curve;
 pub(crate) mod format;
@@ -106,6 +107,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     path::install(lua)?;
     shared_table::install(lua)?;
     user::install(lua)?;
+    dock_widget::install(lua)?;
     Ok(())
 }
 
