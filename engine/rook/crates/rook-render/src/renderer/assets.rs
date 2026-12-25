@@ -57,11 +57,12 @@ impl Renderer {
         }
     }
 
-    /// Draw the surface patterns from this atlas (the user's own
-    /// `textures/studs.dds`) instead of Rook's. Returns false, keeping
-    /// Rook's, when it isn't laid out as that file is.
-    pub fn set_surface_atlas(&mut self, atlas: &Image) -> bool {
-        let Some(patterns) = surfaces::from_studs_atlas(atlas) else {
+    /// Draw the surface patterns from these atlases (the user's own
+    /// `textures/plastic/diffuse.dds` and `normal.dds`) instead of Rook's.
+    /// Returns false, keeping Rook's, when they aren't laid out as those
+    /// files are.
+    pub fn set_surface_atlases(&mut self, colors: &Image, normals: &Image) -> bool {
+        let Some(patterns) = surfaces::from_atlases(colors, normals) else {
             return false;
         };
         self.surfaces_view = layers_view(

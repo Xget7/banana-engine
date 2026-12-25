@@ -6,6 +6,17 @@ What Rook found while building [M4](../../roadmap/m4-content.md) step 5: PBR sha
 
 Unless marked, everything here was observed in Studio 0.742 (version 0.742.0.7421053) on 2026-10-14, with test scenes built by the same Luau script in Studio (MCP `execute_luau`) and in Rook (`rook-player --script`), compared with `screen_capture` and `rook-player --screenshot` at the same camera and a narrow field of view.
 
+## Surface patterns
+
+Studs, the weld and glue lattice, inlets and Universal are drawn by Plastic's shader from two strips of the install, `plastic/diffuse.dds` for the color and `plastic/normal.dds` for the relief, both 128 × 2048 with four variants of each pattern (`DefaultUnifiedPlastic` in `shaders_glsl3.pack`).
+
+- The part's sRGB color is multiplied by twice the strip's gray, then squared.
+- The normal's X is in alpha and its Y in green, and it fades with depth as a material's normal map does.
+- Seen at a slant, Studio blurs the patterns in both directions, so Rook reads the mip of the longer step.
+- `studs.dds`, whose shading is painted on, is only read by the simple variants of the shader, and Rook no longer uses it.
+- Confirmed against Studio on 2026-12-24 with four Plastic blocks, one per pattern, at 8:30 and 14:30: the mean error over the blocks fell from 14, 10, 11 to 5, 5, 6 of 255 behind them, and from 7, 5, 5 to 2, 2, 2 up close.
+- Not drawn: the fine grain of `plastic/normaldetail.dds`, visible within a few studs.
+
 ## Where Studio keeps the material textures
 
 The install holds only Plastic's textures (`PlatformContent/pc/textures/plastic/`) and the surface patterns (`studs.dds`). Every other material's textures are downloaded when a part first shows the material and kept in Studio's content cache (Confirmed by reading the cache before and after making one part of each material):

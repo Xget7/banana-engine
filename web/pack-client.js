@@ -193,7 +193,7 @@
     for (const [path, size] of entries) {
       if (paths.length >= 96) break;
       if (
-        !/^(?:PlatformContent\/pc\/textures\/(?:water\/[^/]+\.dds|sky\/[^/]+\.tex|(?:studs|brdfLUT)\.dds)|sounds\/[^/]+\.(?:ogg|mp3))$/.test(
+        !/^(?:PlatformContent\/pc\/textures\/(?:water\/[^/]+\.dds|sky\/[^/]+\.tex|brdfLUT\.dds|plastic\/(?:diffuse|normal)\.dds)|sounds\/[^/]+\.(?:ogg|mp3))$/.test(
           path,
         ) &&
         !path.endsWith('.mesh')

@@ -241,7 +241,7 @@ impl View {
             self.install = format!(
                 "head {} surfaces {} water {} brdf {}",
                 install.head.as_ref().map_or(0, |m| m.positions.len()),
-                install.surfaces.as_ref().map_or(0, |i| i.width),
+                install.surfaces.as_ref().map_or(0, |[colors, _]| colors.width),
                 install.water.as_ref().map_or(0, Vec::len),
                 install.brdf_size,
             );

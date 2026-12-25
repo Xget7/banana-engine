@@ -523,9 +523,18 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
         let pattern = (surface_bits(in) >> (face * 3u)) & 7u;
         if pattern != 0u {
             // The patterns are gray around 0.5: twice them leaves the
-            // color as it is between the studs.
-            let s = textureSampleGrad(surface_atlas, image_sampler, st, i32(pattern - 1u), dx, dy);
-            albedo *= s.rgb * 2.0;
+            // color as it is between the studs. Studio multiplies the sRGB
+            // color, then squares it (`DefaultUnifiedPlastic` in
+            // `shaders_glsl3.pack`). It blurs them at a slant (measured), as
+            // reading the mip of the longer step in both directions does.
+            let step = sqrt(max(dot(dx, dx), dot(dy, dy)));
+            let across = vec2(step, 0.0);
+            let down = vec2(0.0, step);
+            let s = textureSampleGrad(surface_atlas, image_sampler, st, i32(pattern - 1u), across, down).rgb * 2.0;
+            albedo *= s * s;
+            let slopes = textureSampleGrad(surface_atlas, image_sampler, st, i32(pattern + 3u), across, down).ag * 2.0 - 1.0;
+            let t = vec3(slopes, sqrt(clamp(1.0 - dot(slopes, slopes), 0.0, 1.0)));
+            normal = perturb(facing, faded_normal(t, in.view), dp_x, dp_y, dx, dy);
         }
     }
     if general && (adorn_bits(in.flags) & EXACT) != 0u {

@@ -56,7 +56,8 @@ fn sky_gradient(height: f32) -> vec3<f32> {
     return mix(g.sky_tint.rgb, g.sky_tint_high.rgb, saturate(0.966 * height + 0.304));
 }
 
-// The surface patterns (studs, lattice, inlet, universal), one per layer.
+// The surface patterns (studs, lattice, inlet, universal): a layer of
+// color each, then a layer of normals each.
 @group(1) @binding(2) var surface_atlas: texture_2d_array<f32>;
 // Linear, mipmapped, repeating: images and the surface patterns.
 @group(1) @binding(3) var image_sampler: sampler;

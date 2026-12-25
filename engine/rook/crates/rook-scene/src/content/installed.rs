@@ -12,8 +12,9 @@ use rook_render::Renderer;
 #[derive(Debug)]
 pub struct Installed {
     pub head: Option<Mesh>,
-    /// `textures/studs.dds`: the studs, lattice, inlet and universal tiles.
-    pub surfaces: Option<Image>,
+    /// `textures/plastic/diffuse.dds` and `normal.dds`: the colors and the
+    /// normals of the studs, lattice, inlet and universal tiles.
+    pub surfaces: Option<[Image; 2]>,
     /// `textures/water/normal_01.dds` to `normal_25.dds`, when all load.
     pub water: Option<Vec<Image>>,
     /// `textures/brdfLUT.dds`: its side and its pairs of half floats.
@@ -37,11 +38,15 @@ impl Installed {
         };
         let head = read("avatar/heads/head.mesh")
             .and_then(|(at, bytes)| Mesh::decode(&bytes).map_err(|e| warn(&at, &e, "head")).ok());
-        let surfaces = read("textures/studs.dds").and_then(|(at, bytes)| {
+        let surface = |file: &str| {
+            let (at, bytes) = read(&format!("textures/plastic/{file}.dds"))?;
             Image::decode(&bytes)
                 .map_err(|e| warn(&at, &e, "surfaces"))
                 .ok()
-        });
+        };
+        let surfaces = surface("diffuse")
+            .zip(surface("normal"))
+            .map(<[Image; 2]>::from);
         let water = (1..=WATER_FRAMES)
             .map(|i| {
                 let (at, bytes) = read(&format!("textures/water/normal_{i:02}.dds"))?;
@@ -67,12 +72,12 @@ impl Installed {
         if let Some(head) = &self.head {
             renderer.set_head_mesh(head);
         }
-        if let Some(atlas) = &self.surfaces
-            && !renderer.set_surface_atlas(atlas)
+        if let Some([colors, normals]) = &self.surfaces
+            && !renderer.set_surface_atlases(colors, normals)
         {
             console::print_message(
                 MessageType::Warning,
-                "textures/studs.dds isn't laid out as expected; drawing Rook's own surfaces",
+                "textures/plastic/diffuse.dds and normal.dds aren't laid out as expected; drawing Rook's own surfaces",
             );
         }
         if let Some((size, texels)) = &self.brdf

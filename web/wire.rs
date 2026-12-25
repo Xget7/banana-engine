@@ -22,7 +22,7 @@ pub struct Packet {
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct Install {
     pub head: Option<Mesh>,
-    pub surfaces: Option<Image>,
+    pub surfaces: Option<[Image; 2]>,
     pub water: Option<Vec<Image>>,
     /// The BRDF table's side, 0 for none, and its texels.
     pub brdf_size: u32,
@@ -38,10 +38,10 @@ impl Install {
         if let Some(head) = &self.head {
             renderer.set_head_mesh(head);
         }
-        if let Some(atlas) = &self.surfaces
-            && !renderer.set_surface_atlas(atlas)
+        if let Some([colors, normals]) = &self.surfaces
+            && !renderer.set_surface_atlases(colors, normals)
         {
-            refused.push("textures/studs.dds");
+            refused.push("textures/plastic/diffuse.dds and normal.dds");
         }
         if self.brdf_size > 0 && !renderer.set_brdf_table(self.brdf_size, &self.brdf) {
             refused.push("textures/brdfLUT.dds");
