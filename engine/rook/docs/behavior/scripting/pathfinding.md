@@ -52,7 +52,9 @@ The rule Studio follows is not known.
 ## An end inside a refused patch
 
 A patch of grass 0.1 thick and 16 by 24 lies on a plastic floor, with Grass at an infinite cost.
-An end of the path inside the patch moves to the nearest point of the patch's edge, 1 stud up, and the path leaves from there.
+An end of the path inside the patch moves to the nearest point of the patch's edge, and the path leaves from there.
+When the refused top is at most 1 stud above the floor the point stays on the top, 1 stud up, and from 1.5 studs it is on the floor, jumping or not.
+An end buried inside a refused block moves the same way.
 The depth of the end inside the patch and `AgentRadius` 1, 2 or 4 do not move that point.
 Between edges at the same distance, Studio takes -z before -x, then +z, then +x.
 Rook does the same.

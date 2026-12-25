@@ -344,7 +344,8 @@ fn mixed_top_requires_a_jump_and_a_clear_side_approach() {
     assert(path.Status == Enum.PathStatus.Success)
     block.Material = Enum.Material.Wood
     local closed = service:CreatePath({AgentRadius = 2, Costs = {Wood = math.huge}})
-    no_path(closed, startPoint, finishPoint)
+    closed:ComputeAsync(startPoint, finishPoint)
+    assert(closed.Status == Enum.PathStatus.Success)
 "#,
         180,
     );

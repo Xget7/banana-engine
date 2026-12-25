@@ -896,11 +896,18 @@ mod tests {
         );
         let material = database().enum_by_name("Material").unwrap().id;
         let grass = database().enum_info(material).item_value("Grass").unwrap();
-        for x in [-20.0, 20.0] {
+        for (x, z, height) in [(-20.0, 0.0, 0.1), (20.0, 0.0, 0.1), (-20.0, 40.0, 1.5)] {
+            if z != 0.0 {
+                part(
+                    &mut dom,
+                    base + Vec3::new(0.0, -0.5, z),
+                    Vec3::new(90.0, 1.0, 30.0),
+                );
+            }
             let patch = part(
                 &mut dom,
-                base + Vec3::new(x, 0.05, 0.0),
-                Vec3::new(16.0, 0.1, 24.0),
+                base + Vec3::new(x, height / 2.0, z),
+                Vec3::new(16.0, height, 24.0),
             );
             dom.set_property_by_name(patch, "Material", Value::Enum(grass))
                 .unwrap();
@@ -920,6 +927,7 @@ mod tests {
                 (20.0, 10.0),
                 [Some((-20.0, 12.0)), Some((20.0, 12.0))],
             ),
+            (2.0, (-20.0, 40.0), (0.0, 40.0), [Some((-28.0, 40.0)), None]),
         ] {
             let agent = Agent {
                 radius,
@@ -942,7 +950,11 @@ mod tests {
                 };
                 let point = end.map(|waypoint| waypoint.position - base);
                 assert!(
-                    point.is_some_and(|point| point.distance(Vec3::new(x, 1.0, z)) < 0.05),
+                    point.is_some_and(|point| point.distance(Vec3::new(
+                        x,
+                        if z < 30.0 { 1.0 } else { 0.0 },
+                        z
+                    )) < 0.05),
                     "{radius} {start:?} {finish:?} {point:?}"
                 );
             }

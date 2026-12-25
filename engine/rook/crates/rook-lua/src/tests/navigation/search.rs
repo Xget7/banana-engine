@@ -370,9 +370,10 @@ fn raised_endpoint_respects_material_costs_and_blocked_landings() {
     local outside = Vector3.new(140, queryY, 160.5)
     wall.Material = Enum.Material.Wood
     local closed = service:CreatePath({AgentRadius = 2, Costs = {Wood = math.huge}})
-    no_path(closed, inside, outside)
+    local points = route(closed, inside, outside)
+    assert_point(points[1], 156, 2001, 160.5)
     local pricey = service:CreatePath({AgentRadius = 2, Costs = {Wood = 100}})
-    local points = route(pricey, inside, outside)
+    points = route(pricey, inside, outside)
     assert_point(points[1], 157, 2005, 160.5)
     assert(points[1].Action == Enum.PathWaypointAction.Walk and points[1].Label == "Wood")
     assert_point(points[#points], 140, 2001, 160.5)

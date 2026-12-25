@@ -130,6 +130,7 @@ impl Wall {
     }
 }
 
+const KEPT_STEP: f32 = 1.0 + 1e-3;
 const CLEAR_OF_PATCH: f32 = 0.1;
 const EDGE_TIE: f64 = 1e-3;
 const CELL_SLACK: f32 = 1e-3;
@@ -926,10 +927,19 @@ impl NavSnapshot {
                 return Some(end);
             };
             refused = Some(ground.top);
-            let lies_on_allowed = surfaces.iter().any(|(below, allowed)| {
-                *allowed && below.top < ground.top - FLAT_EPSILON && below.contains(end.xz())
-            });
-            if lies_on_allowed {
+            let floor = surfaces
+                .iter()
+                .filter(|(below, allowed)| {
+                    *allowed && below.top < ground.top - FLAT_EPSILON && below.contains(end.xz())
+                })
+                .map(|(below, _)| below.top)
+                .max_by(f32::total_cmp);
+            if let Some(floor) = floor {
+                let level = if ground.top - floor <= KEPT_STEP {
+                    ground.top
+                } else {
+                    floor
+                };
                 let mut nearest: Option<(f64, Vec2, Vec2)> = None;
                 for (depth, edge, out) in ground.edges(end.xz()) {
                     let beyond = edge + out * (agent.radius + CLEAR_OF_PATCH);
@@ -940,7 +950,7 @@ impl NavSnapshot {
                     }
                 }
                 let (_, edge, beyond) = nearest?;
-                left[index] = Some(Vec3::new(edge.x, ground.top.ceil(), edge.y));
+                left[index] = Some(Vec3::new(edge.x, level.ceil(), edge.y));
                 return Some(Vec3::new(beyond.x, end.y, beyond.y));
             }
             surfaces
