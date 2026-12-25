@@ -634,5 +634,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
 - Studio batches 20 and 21, 2026-12-25: simulation `317092122941ba22` installed, built from the engine tree of 5aaf783b.
   The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch21`.
   A part that lands rests as deep as in Studio, a steering VehicleSeat holds its inner wheels, a rocket carries its weight before it pushes, a Humanoid that stands up can sit elsewhere at once, a GUI object under a virtual cursor gets its hover events, and remotes, services and `LoadAnimation` answer wrong calls as Studio does in more cases.
-  Over 215 saved Studio sets one looks worse, `adornment-late` BE-408, by one row: a GUI button that the virtual cursor reaches from an adornment fires a `MouseEnter` that Studio does not; the same change takes `virtual-hover` from 50 different rows to 0.
+  No ticket got worse over 215 saved Studio sets: `adornment-late` BE-408 counts one more row only because its capture holds two Studio sessions that disagree on a `MouseEnter`, and the replay compares with the first; `virtual-hover` goes from 50 different rows to 0.
   `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at a median of 24.3 fps in four runs against 24.6 before, inside the spread between runs.
+- Studio batch 22, 2026-12-25: simulation `93a270e4e1d4a883` installed, built from the engine tree of db9926ea.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch22`.
+  An open bowl made by a script keeps its hollow under Default fidelity, a GUI object taken out of its GUI keeps its last place, a heavy character gains speed as in Studio, a keyframe pose is packed as in Studio, and a path that starts on a link entry has no Custom waypoint.
+  No ticket got worse over 223 saved Studio sets.
+  `CreateMeshPartAsync` on an open convex surface now takes 240 to 640 ms under Default fidelity against 1 to 20 ms before, about what an open wavy surface took already; a place that is loaded does not go through it.
+  `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at a median of 23.4 fps in three runs against 22.9 before, inside the spread between runs.
