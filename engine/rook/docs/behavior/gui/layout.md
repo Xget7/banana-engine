@@ -73,6 +73,14 @@ GUI pass in `rook-render/src/renderer/gui.rs`.
   (150, 100), and (110, 70) once out. It is (0, 0) and 0 if it never had a
   parent, and neither `Position` nor `Rotation` changes it. Its children
   are placed in it as usual (set `layout-detached`).
+- **A ScreenGui outside the DataModel** that was never on a screen is
+  800 × 600 at (0, 0), whatever its insets, with no parent or under a loose
+  Folder, on client and server alike in a 797 × 661 window (measured, Studio
+  0.751, set `members-screen-size`).
+  One removed from `PlayerGui` keeps its last size.
+  Studio puts a child of a removed one at (0, 58), which Rook leaves at
+  (0, 0), and a ScreenGui in `StarterGui` or `ReplicatedStorage` isn't
+  measured.
 - **Rotation** turns an object about its center, whatever its
   `AnchorPoint`. Children turn with it: their center is turned about the
   parent's center, and `AbsolutePosition` is that center less half the

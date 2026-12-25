@@ -147,6 +147,11 @@ impl<'a> Pass<'a> {
             let size = hung.canvas_size(dom, self.eye.as_ref());
             self.out.world.insert(top, (hung, size));
             (Vec2::ZERO, size)
+        } else if dom.class_name(top) == "ScreenGui" && !under_root(dom, top) {
+            match self.out.left.get(&top) {
+                Some(&(size, _)) => (self.collector_area(top).0, size),
+                None => (Vec2::ZERO, UNPLACED_SCREEN),
+            }
         } else {
             self.collector_area(top)
         };

@@ -71,6 +71,10 @@ pub(crate) fn on_screen(dom: &Dom, top: InstanceId) -> bool {
     }
 }
 
+pub(crate) fn under_root(dom: &Dom, id: InstanceId) -> bool {
+    std::iter::successors(Some(id), |&i| dom.parent(i)).any(|i| i == dom.root())
+}
+
 /// The window's size: the current camera's `ViewportSize`.
 pub(crate) fn screen_size(dom: &Dom) -> Vec2 {
     dom.find_service("Workspace")

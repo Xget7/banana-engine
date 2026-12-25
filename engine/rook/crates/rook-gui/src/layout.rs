@@ -39,6 +39,8 @@ pub(crate) use tree::*;
 /// current top bar; `GuiService:GetGuiInset()` says the same).
 pub const GUI_INSET: f32 = 58.0;
 
+pub(crate) const UNPLACED_SCREEN: Vec2 = Vec2::new(800.0, 600.0);
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Placed {
     /// Its top left on the screen before it turns, its `AbsolutePosition`.

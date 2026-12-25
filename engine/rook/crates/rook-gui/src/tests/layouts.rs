@@ -608,6 +608,49 @@ fn a_detached_object_keeps_its_place_in_its_parent_and_turn_but_not_its_size() {
 }
 
 #[test]
+fn a_screen_gui_out_of_the_data_model_is_800_by_600_until_it_has_been_on_a_screen() {
+    let cases: [(&[(&str, Value)], bool); 3] = [
+        (&[], false),
+        (&[("IgnoreGuiInset", Value::Bool(true))], false),
+        (&[], true),
+    ];
+    for (props, in_folder) in cases {
+        let (mut dom, _) = client();
+        let screen = dom.create_by_name("ScreenGui").unwrap();
+        for (name, value) in props {
+            set(&mut dom, screen, name, value.clone());
+        }
+        if in_folder {
+            let folder = dom.create_by_name("Folder").unwrap();
+            dom.set_parent(screen, Some(folder)).unwrap();
+        }
+        let full = frame(&mut dom, screen, udim2(1.0, 0, 1.0, 0));
+        Gui::default().sync_for(&mut dom, full);
+        for id in [screen, full] {
+            assert_eq!(vec2_of(&dom, id, "AbsolutePosition"), Vec2::ZERO);
+            assert_eq!(vec2_of(&dom, id, "AbsoluteSize"), Vec2::new(800.0, 600.0));
+        }
+    }
+    for held in [false, true] {
+        let (mut dom, player_gui) = client();
+        let screen = child(&mut dom, "ScreenGui", player_gui, &[]);
+        let full = frame(&mut dom, screen, udim2(1.0, 0, 1.0, 0));
+        let mut gui = Gui::default();
+        gui.hold_until_read(held);
+        gui.sync(&mut dom);
+        dom.set_parent(screen, None).unwrap();
+        gui.sync_for(&mut dom, full);
+        set(&mut dom, full, "Size", udim2(0.5, 0, 1.0, 0));
+        gui.sync_for(&mut dom, full);
+        assert_eq!(
+            vec2_of(&dom, screen, "AbsoluteSize"),
+            Vec2::new(1561.0, 735.0)
+        );
+        assert_eq!(vec2_of(&dom, full, "AbsoluteSize"), Vec2::new(780.5, 735.0));
+    }
+}
+
+#[test]
 fn a_centered_layout_puts_its_first_item_exactly_at_the_edge() {
     let (mut dom, holder) = boxed();
     set(&mut dom, holder, "Position", udim2(0.0, 0, 0.0, 0));

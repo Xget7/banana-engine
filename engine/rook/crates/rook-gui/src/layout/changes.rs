@@ -92,6 +92,10 @@ impl Layout {
                 && gui_parent(dom, id).is_none()
             {
                 self.left.insert(id, placed.in_parent);
+            } else if let Some(placed) = self.placed.get(&id)
+                && dom.class_name(id) == "ScreenGui"
+            {
+                self.left.insert(id, (placed.local, placed.rotation));
             } else {
                 self.left.remove(&id);
             }
