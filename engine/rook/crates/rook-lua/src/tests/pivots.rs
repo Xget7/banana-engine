@@ -521,9 +521,23 @@ fn translate_by_leaves_a_stored_pivot_and_move_to_measures_from_it() {
         print(p.Position, m.WorldPivot.Position)
         m:MoveTo(Vector3.new(30, 200, 0))
         print(p.Position, m.WorldPivot.Position)
+        local fresh = Instance.new("Model")
+        local q = p:Clone()
+        q.Position = Vector3.new(0, 100, 0)
+        q.Parent = fresh
+        fresh.Parent = workspace
+        fresh:MoveTo(Vector3.new(30, 200, 0))
+        print(q.Position, fresh.WorldPivot.Position)
+        fresh:MoveTo(Vector3.new(40, 200, 0))
+        print(q.Position, fresh.WorldPivot.Position)
         "#,
         0,
-        &["0, 105, 0 0, 90, 0", "30, 215, 0 30, 200, 0"],
+        &[
+            "0, 105, 0 0, 90, 0",
+            "30, 215, 0 30, 200, 0",
+            "30, 200, 0 60, 300, 0",
+            "10, 100, 0 40, 200, 0",
+        ],
     );
 }
 

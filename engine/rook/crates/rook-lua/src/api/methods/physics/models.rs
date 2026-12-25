@@ -239,7 +239,13 @@ pub(super) fn model_move_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
             return transform_model(w, this, CFrame::IDENTITY, by);
         }
         move_model_parts(w, this, CFrame::IDENTITY, by)?;
-        let position = pivot.position + shift;
+        let stored = w.dom.optional_cframe_property(this, "WorldPivotData");
+        let carried = if stored.is_some() {
+            glam::Vec3::ZERO
+        } else {
+            target.0 - from
+        };
+        let position = pivot.position + shift + carried;
         store_pivot(w, this, CFrame { position, ..pivot })
     })?;
     Outcome::ret(lua, ())
