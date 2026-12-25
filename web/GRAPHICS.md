@@ -666,3 +666,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   When the camera moves, the files still loading are ranked 8,192 waiting parts a frame; Clearview ranked 334,134 at once, some 45 ms each time.
   Its first 240 steps run at a median of 34.5 fps in three runs against 23.9 with the same engine without that change.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+- Studio batch 26, 2026-12-25: simulation `0f6b73fe00ff6984` installed, built from the engine tree of 3c363b36.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch26`.
+  A box rests on a flat face with more than four corners instead of sinking through it, a part that lands without rebound stays as deep as in Studio, and a player spawns at its RespawnLocation.
+  Paths start and end inside a refused patch as in Studio, a Translator formats its text as Studio does, and a ScreenGui that was never on a screen is laid out at 800 by 600.
+  Over 337 saved Studio sets 47 lines count fewer different rows and two count more.
+  `precise-probe` BE-024 goes from 98 to 104 of 276 on how composite shapes made overlapping part, and `behavior-runtime` BE-409 from 4 to 5 because `ServiceAdded` also fires for BadgeService on a client.
+  At 60 studs a second a box sliding over such a face hops 0.3 to 0.7 studs in Studio and none in Rook.
+  `check.mjs --tier correct` passes 23 of 23; the first 240 steps of Clearview run at a median of 34.9 fps in three runs against 35.2 before, inside the spread between runs, and Glasswake and the porch run at 60 fps.
