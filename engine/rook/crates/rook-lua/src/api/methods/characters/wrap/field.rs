@@ -5,26 +5,8 @@ use rook_dom::EditableMesh;
 use rook_types::CFrame;
 
 pub(super) const UV_TOLERANCE: f32 = 1e-4;
-const CONTAINS_EPSILON: f32 = 1e-5;
-
-#[derive(Clone, Copy)]
-pub(super) struct Sample {
-    pub uv: Vec2,
-    pub position: Vec3,
-}
-
-pub(super) fn samples(mesh: &EditableMesh) -> Vec<Sample> {
-    mesh.triangles()
-        .into_iter()
-        .flat_map(|t| {
-            (0..3).map(move |i| Sample {
-                uv: t.uvs[i],
-                position: t.positions[i],
-            })
-        })
-        .filter(|s| s.uv.is_finite() && s.position.is_finite())
-        .collect()
-}
+const SAME_PLACE: f32 = 1e-4;
+const SPREAD: f32 = 0.5;
 
 pub(super) fn barycentric(point: Vec2, a: Vec2, b: Vec2, c: Vec2) -> Option<[f32; 3]> {
     if !point.is_finite() || !a.is_finite() || !b.is_finite() || !c.is_finite() {
@@ -47,10 +29,6 @@ pub(super) fn inside(weights: [f32; 3], epsilon: f32) -> bool {
     weights
         .iter()
         .all(|&weight| (-epsilon..=1.0 + epsilon).contains(&weight))
-}
-
-pub(super) fn interpolate(values: [Vec3; 3], weights: [f32; 3]) -> Vec3 {
-    values[0] * weights[0] + values[1] * weights[1] + values[2] * weights[2]
 }
 
 pub(super) fn interpolate_uv(values: [Vec2; 3], weights: [f32; 3]) -> Vec2 {
@@ -111,14 +89,8 @@ pub(super) fn closest_on_triangle(p: Vec3, [a, b, c]: [Vec3; 3]) -> Option<(Vec3
     Some((a * u + b * v + c * w, Vec3::new(u, v, w)))
 }
 
-struct FieldTriangle {
-    uvs: [Vec2; 3],
-    displacement: [Vec3; 3],
-}
-
 pub(super) struct Field {
-    triangles: Vec<FieldTriangle>,
-    samples: Vec<(Vec2, Vec3)>,
+    points: Vec<(Vec3, Vec3)>,
 }
 
 impl Field {
@@ -128,100 +100,80 @@ impl Field {
         target_origin: CFrame,
         deformer_origin: CFrame,
     ) -> Result<Self, String> {
-        let deformer_samples = samples(deformer);
-        if deformer_samples.is_empty() {
+        let target = target.triangles();
+        let deformer = deformer.triangles();
+        if deformer.is_empty() {
             return Err("WrapDeformer cage mesh has no faces".into());
         }
-        let mut triangles = Vec::new();
-        let mut fallback = Vec::new();
-        for triangle in target.triangles() {
-            let mut displacement = [Vec3::ZERO; 3];
-            let mut matched = true;
+        let same_uv = |a: Vec2, b: Vec2| a.distance_squared(b) <= UV_TOLERANCE * UV_TOLERANCE;
+        let same_layout = target.len() == deformer.len()
+            && target
+                .iter()
+                .zip(&deformer)
+                .all(|(a, b)| (0..3).all(|i| same_uv(a.uvs[i], b.uvs[i])));
+        let mut points = BTreeMap::new();
+        for (face, triangle) in target.iter().enumerate() {
             for i in 0..3 {
+                let pair = if same_layout {
+                    Some(deformer[face].positions[i])
+                } else {
+                    deformer.iter().find_map(|other| {
+                        (0..3)
+                            .find(|&j| same_uv(other.uvs[j], triangle.uvs[i]))
+                            .map(|j| other.positions[j])
+                    })
+                };
                 let position = placed(target_origin, triangle.positions[i]);
-                let pair = deformer_samples.iter().find(|sample| {
-                    sample.uv.distance_squared(triangle.uvs[i]) <= UV_TOLERANCE * UV_TOLERANCE
-                });
-                match pair {
-                    Some(sample) => {
-                        displacement[i] = placed(deformer_origin, sample.position) - position;
-                    }
-                    None => {
-                        matched = false;
-                        displacement[i] = Vec3::ZERO;
-                    }
+                let Some(pair) = pair else { continue };
+                let displacement = placed(deformer_origin, pair) - position;
+                if position.is_finite() && displacement.is_finite() {
+                    points
+                        .entry((position + Vec3::ZERO).to_array().map(f32::to_bits))
+                        .or_insert((position, displacement));
                 }
-                fallback.push((triangle.uvs[i], displacement[i]));
             }
-            if !matched
-                || uv_area(triangle.uvs[0], triangle.uvs[1], triangle.uvs[2]) <= f32::EPSILON
-            {
-                continue;
-            }
-            triangles.push(FieldTriangle {
-                uvs: triangle.uvs,
-                displacement,
-            });
         }
-        if triangles.is_empty() {
+        if points.is_empty() {
             return Err(
                 "WrapDeformer cage mesh has no UVs matching the WrapTarget cage mesh".into(),
             );
         }
         Ok(Self {
-            triangles,
-            samples: fallback,
+            points: points.into_values().collect(),
         })
     }
 
-    pub(super) fn displacement(&self, uv: Vec2) -> Vec3 {
-        if !uv.is_finite() {
+    pub(super) fn displacement(&self, point: Vec3) -> Vec3 {
+        let Some(&(at, own)) = self.points.iter().min_by(|a, b| {
+            a.0.distance_squared(point)
+                .total_cmp(&b.0.distance_squared(point))
+        }) else {
+            return Vec3::ZERO;
+        };
+        let nearest = at.distance_squared(point);
+        if !nearest.is_finite() {
             return Vec3::ZERO;
         }
-        for triangle in &self.triangles {
-            if let Some(weights) =
-                barycentric(uv, triangle.uvs[0], triangle.uvs[1], triangle.uvs[2])
-                && inside(weights, CONTAINS_EPSILON)
-            {
-                return interpolate(triangle.displacement, weights);
-            }
+        if nearest <= SAME_PLACE * SAME_PLACE {
+            return own;
         }
-        self.samples
-            .iter()
-            .min_by(|a, b| {
-                a.0.distance_squared(uv)
-                    .total_cmp(&b.0.distance_squared(uv))
-            })
-            .map_or(Vec3::ZERO, |&(_, displacement)| displacement)
+        let mut sum = Vec3::ZERO;
+        let mut total = 0.0;
+        for &(at, displacement) in &self.points {
+            let weight = (-(at.distance_squared(point) - nearest) / (SPREAD * SPREAD)).exp();
+            sum += displacement * weight;
+            total += weight;
+        }
+        sum / total
     }
 }
 
 pub(super) fn deform_mesh(mesh: &EditableMesh, field: &Field) -> EditableMesh {
     let mut out = mesh.copy_with_fixed_size(true);
-    let mut sums: BTreeMap<i64, (Vec3, f32)> = BTreeMap::new();
-    for face in mesh.face_ids() {
-        let Some(vertices) = mesh.face_vertex_ids(face) else {
-            continue;
-        };
-        let Ok(uv_ids) = mesh.get_face_uvs(face) else {
-            continue;
-        };
-        for (i, &vertex) in vertices.iter().enumerate() {
-            let uv = uv_ids
-                .get(i)
-                .and_then(|&id| mesh.get_uv(id).ok())
-                .unwrap_or(Vec2::ZERO);
-            let entry = sums.entry(vertex).or_insert((Vec3::ZERO, 0.0));
-            entry.0 += field.displacement(uv);
-            entry.1 += 1.0;
-        }
-    }
-    for (vertex, (sum, weight)) in sums {
-        if weight <= 0.0 {
-            continue;
-        }
+    let vertices: Vec<i64> = out.vertex_ids().collect();
+    for vertex in vertices {
         if let Ok(position) = out.get_position(vertex) {
-            let _ = out.set_position(vertex, position + sum / weight);
+            let _ = out.set_position(vertex, position + field.displacement(position));
         }
     }
     let center = out.get_center();
@@ -239,17 +191,13 @@ pub(super) fn deform_cframe(
     field: &Field,
     original: CFrame,
 ) -> Result<CFrame, String> {
-    let (face, _, weights, vertices) = mesh
+    let (_, _, weights, vertices) = mesh
         .find_closest_point_on_surface(original.position)
         .map_err(|e| e.to_string())?;
     let mut displacement = Vec3::ZERO;
     for i in 0..3 {
-        let uv = mesh
-            .get_vertex_face_uv(vertices[i], face)
-            .ok()
-            .and_then(|id| mesh.get_uv(id).ok())
-            .unwrap_or(Vec2::ZERO);
-        displacement += field.displacement(uv) * weights[i];
+        let position = mesh.get_position(vertices[i]).map_err(|e| e.to_string())?;
+        displacement += field.displacement(position) * weights[i];
     }
     Ok(CFrame {
         position: original.position + displacement,

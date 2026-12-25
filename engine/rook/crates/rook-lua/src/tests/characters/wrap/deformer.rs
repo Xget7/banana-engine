@@ -194,3 +194,148 @@ fn deformer_rejects_bad_inputs() {
         ]
     );
 }
+
+fn run_with_install(dom: Dom, source: &str, content: &std::path::Path) -> Vec<String> {
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source("Workspace.Script", source, None).unwrap();
+    for _ in 0..8 {
+        for (request, wanted, _) in rt.take_content_requests() {
+            let rook_content::ContentRef::File(path) = wanted else {
+                panic!("{wanted:?}");
+            };
+            let bytes = rook_platform::get()
+                .files
+                .read(&content.join(path))
+                .unwrap();
+            let mesh = rook_content::decode::mesh::Mesh::decode(&bytes).unwrap();
+            rt.deliver_mesh(request, Some(&mesh));
+        }
+    }
+    finish(&rt, 0)
+}
+
+#[test]
+fn deformed_avatar_meshes_follow_studio() {
+    let chosen = std::env::var_os("ROOK_ROBLOX_INSTALL");
+    let places = rook_content::resolver::install::Places::from_env(|n| std::env::var_os(n));
+    let Some(content) = std::env::var_os("ROBLOX_PACKAGES")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            rook_content::resolver::install::newest_from(chosen.as_deref(), &places)
+                .map(|install| install.content[0].clone())
+        })
+    else {
+        eprintln!("skipped: no Roblox content found");
+        return;
+    };
+    let lopsided = "p + Vector3.new(if p.X > 0 then 0.5 else 0, 0, if p.Y > 0 then 0.25 else 0)";
+    let grown = "Vector3.new(p.X * 1.5, p.Y * 1.25 + 0.3, p.Z)";
+    let limb = [
+        [[-0.435, 0.935, 0.5], [-0.685, 0.935, 0.625]],
+        [[-0.435, -1.0, 0.435], [-0.685, -1.0, 0.31]],
+        [[-0.5, 0.935, -0.435], [-0.75, 0.935, -0.31]],
+    ];
+    let torso = [
+        [[-0.935, 0.935, 0.5], [-1.185, 0.935, 0.625]],
+        [[-0.935, -1.0, 0.435], [-1.185, -1.0, 0.31]],
+        [[-1.0, 0.935, -0.435], [-1.25, 0.935, -0.31]],
+    ];
+    let head_lopsided = [
+        [[0.294, -0.578, 0.294], [0.471, -0.578, 0.226]],
+        [[-0.156, 0.301, 0.581], [-0.179, 0.301, 0.644]],
+        [[-0.213, 0.601, -0.213], [-0.4, 0.601, -0.048]],
+    ];
+    let head_grown = [
+        [[0.294, -0.578, 0.294], [0.432, -0.718, 0.294]],
+        [[-0.401, -0.578, -0.108], [-0.57, -0.715, -0.108]],
+        [[-0.213, 0.601, -0.213], [-0.33, 0.75, -0.213]],
+    ];
+    let cases = [
+        ("meshes/torso", "meshes/torso", lopsided, torso, 0.0015),
+        ("meshes/rightleg", "meshes/rightleg", lopsided, limb, 0.0015),
+        ("meshes/leftarm", "meshes/leftarm", lopsided, limb, 0.0015),
+        ("heads/head", "heads/headH", lopsided, head_lopsided, 0.075),
+        ("heads/head", "heads/headH", grown, head_grown, 0.075),
+    ];
+    let mut wrong = Vec::new();
+    for (mesh, cage, moved, samples, tolerance) in cases {
+        let uri = |name: &str| format!("rbxasset://avatar/{name}.mesh");
+        let mut dom = Dom::new();
+        let workspace = dom.get_service("Workspace").unwrap();
+        let part = dom.create_by_name("MeshPart").unwrap();
+        dom.set_name(part, "Body".to_owned()).unwrap();
+        set(
+            &mut dom,
+            part,
+            "MeshContent",
+            Value::Content(Content::from_uri(uri(mesh))),
+        );
+        dom.set_parent(part, Some(workspace)).unwrap();
+        let target = wrap_child(&mut dom, part, "WrapTarget", "Target");
+        set(
+            &mut dom,
+            target,
+            "CageMeshContent",
+            Value::Content(Content::from_uri(uri(cage))),
+        );
+        wrap_child(&mut dom, part, "WrapDeformer", "Deformer");
+        let wanted: Vec<String> = samples
+            .iter()
+            .map(|[[x, y, z], _]| format!("Vector3.new({x}, {y}, {z})"))
+            .collect();
+        let lines = run_with_install(
+            dom,
+            &format!(
+                r#"
+            local AssetService = game:GetService("AssetService")
+            local function load(uri)
+                return AssetService:CreateEditableMeshAsync(Content.fromUri(uri), {{FixedSize = false}})
+            end
+            local source = load("{source}")
+            local cage = load("{cage}")
+            for _, id in cage:GetVertices() do
+                local p = cage:GetPosition(id)
+                cage:SetPosition(id, {moved})
+            end
+            local deformer = workspace.Body.Deformer
+            deformer:SetCageMeshContent(Content.fromObject(cage))
+            local started = os.clock()
+            local out = deformer:CreateEditableMeshAsync()
+            warn(os.clock() - started)
+            for _, at in {{{wanted}}} do
+                local best, nearest
+                for _, id in source:GetVertices() do
+                    local d = (source:GetPosition(id) - at).Magnitude
+                    if not nearest or d < nearest then best, nearest = id, d end
+                end
+                local p = out:GetPosition(best)
+                print(p.X, p.Y, p.Z)
+            end
+            "#,
+                source = uri(mesh),
+                cage = uri(cage),
+                wanted = wanted.join(", "),
+            ),
+            &content,
+        );
+        for line in lines.iter().filter(|l| l.starts_with("WARN")) {
+            eprintln!("{mesh} {line}");
+        }
+        let got: Vec<Vec3> = lines
+            .iter()
+            .filter(|l| !l.starts_with("WARN"))
+            .map(|line| {
+                let n: Vec<f32> = line.split(' ').map(|w| w.parse().unwrap()).collect();
+                Vec3::new(n[0], n[1], n[2])
+            })
+            .collect();
+        assert_eq!(got.len(), samples.len(), "{mesh}: {lines:?}");
+        for (got, [_, expected]) in got.iter().zip(samples) {
+            let off = got.distance(Vec3::from_array(expected));
+            if off > tolerance {
+                wrong.push(format!("{mesh} {expected:?} off by {off}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

@@ -96,24 +96,30 @@ color IDs; only positions change.
 The position is the closest point on the parent mesh surface to the
 input position, displaced by the same field.
 
-The deformation field (Inference, since the Creator Hub describes the
-pairing but not the interpolation):
+The deformation is an approximation.
 
-- Cage corners pair by UV equivalence, within `1e-4` in UV space.
-- Each `WrapTarget` cage triangle carries a displacement at each corner:
-  the paired `WrapDeformer` cage position minus the target cage position,
-  both in parent MeshPart space after `CageOrigin`.
-- A UV inside a target cage triangle interpolates the three corner
-  displacements barycentrically.
-- A UV outside every cage triangle takes the displacement of the
-  nearest cage corner.
-- A mesh vertex takes the average of the displacements at every face
-  corner that uses it.
-- Ties keep the first cage triangle or corner in face order.
+- A target cage corner pairs with the deformer cage corner of the same face
+  and place in the face when both cages have the same UV layout, and
+  otherwise with the first deformer corner of the same UV, within `1e-4`.
+- Each cage position carries one displacement: the deformer position minus
+  the target position, both in parent MeshPart space after `CageOrigin`.
+- A mesh vertex on a cage position (within `1e-4` stud) takes its
+  displacement.
+- Any other vertex takes the displacements of all cage positions, weighted
+  by `exp(-(d² - n²) / 0.25)`, where `d` is the distance to the position
+  and `n` to the nearest one.
 
-Cage triangles with no UV match are ignored; if no triangle matches,
-the call raises `WrapDeformer cage mesh has no UVs matching the
-WrapTarget cage mesh`.
+Measured against Studio 0.751 (set `wrap-recentre`: cages lifted, grown and
+offset unevenly).
+The torso, right leg and left arm, each its own cage, match within
+`0.001` stud.
+The head under `headH`, whose vertices lie off the mesh, differs by up to
+`0.005` stud when lifted, `0.072` under an uneven offset and `0.064` when
+grown.
+No rule with these inputs that was tried reaches Studio's printed digits.
+
+Target cage corners with no UV match are ignored; if none matches, the call
+raises `WrapDeformer cage mesh has no UVs matching the WrapTarget cage mesh`.
 An empty deformer cage raises `WrapDeformer cage mesh has no faces`.
 
 ## WrapTarget
@@ -172,10 +178,9 @@ The torso and left arm still draw fewer pixels than Studio does.
 
 ## Limits
 
-- The deformation field is inferred from the Creator Hub descriptions. The set `wrap-local-place` measures them with `rbxasset://`
-  cages saved in its own place, and waits for a Studio capture. It replaces
-  the rows of the `avatars` set probe `wraps`, whose rig cages are an uploaded
-  asset that an offline runner does not have.
+- The deformation is an approximation fitted to Studio (see *WrapDeformer*).
+  Its distances are in studs, so it was only measured on parts of avatar
+  size.
 - Uploaded asset IDs need the network or the cache.
 - Nothing renders the deformed mesh, and no physics or collision changes.
 - Hidden surface removal, layered-clothing simulation and avatar
