@@ -210,3 +210,18 @@ fn a_hidden_service_does_not_hide_a_child_of_the_same_name() {
     .unwrap();
     assert_eq!(finish(&rt, 30), ["nil nil", "true true", "true"]);
 }
+
+#[test]
+fn web_and_localization_members_check_their_argument_first() {
+    let source = r#"
+        local http = game:GetService("HttpService")
+        print(select(2, pcall(http.GetAsync, http)))
+        print(select(2, pcall(http.GetAsync, http, newproxy())))
+    "#;
+    let lines = [
+        "Argument 1 missing or nil",
+        "Invalid URL type, URL should be a string or secret.",
+    ];
+    expect(source, 0, &lines);
+    expect_client(source, 0, &lines);
+}

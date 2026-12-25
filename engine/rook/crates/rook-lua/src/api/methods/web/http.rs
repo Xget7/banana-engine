@@ -13,7 +13,7 @@ use super::http_options::{checked_options, has_scheme, refuse_private_address};
 use super::requests::{self as web, WebAnswer, WebRequest};
 use crate::api::instance::push_instance;
 use crate::api::methods::create_instance;
-use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::args::{Args, is_bare_userdata};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 use crate::runtime::scheduler::Queue;
 use crate::runtime::signal::SignalKey;
@@ -35,7 +35,8 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         },
         ("HttpService", "GenerateGUID") => generate_guid,
         ("HttpService", "UrlEncode") => url_encode,
-        ("HttpService", "GetAsync" | "PostAsync") => http_disabled,
+        ("HttpService", "GetAsync") => get_async,
+        ("HttpService", "PostAsync") => http_disabled,
         ("HttpService", "RequestAsync") => request_async,
         ("HttpService", "GetSecret") => get_secret,
         ("HttpService", "CreateWebStreamClient") => create_web_stream_client,
@@ -274,6 +275,16 @@ fn resume_next(lua: &Lua, value: impl IntoLuaMulti) -> ApiResult<Outcome> {
 
 fn http_disabled(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Err(refused(lua))
+}
+
+fn get_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    match a.get(0) {
+        LuaValue::Nil => Err(a.missing(0)),
+        v if is_bare_userdata(v) => Err(ScriptError(
+            "Invalid URL type, URL should be a string or secret.".into(),
+        )),
+        _ => Err(refused(lua)),
+    }
 }
 
 fn refused(lua: &Lua) -> ScriptError {
