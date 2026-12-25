@@ -324,6 +324,11 @@ Measured in Studio 0.751.0.7511598 Edit on 2026-12-20 with detached Humanoids (h
 Rook applies these bounds in the shared property setter for Humanoid script writes on server and client runtimes.
 The guide records detached Edit observations only; live Play, replication, loaded-file values and Studio server versus client differences remain unmeasured.
 
+The server sees a player's character that replaces another go from `Running` to `FallingDown` at its first step and back 3 to 6 frames later, after a death, `BreakJoints` or `LoadCharacter` (measured, sets `limb-frames` and `limb-respawn`).
+The client that owns a character that respawned after a death does not see it (measured, set `limb-respawn`).
+A new NPC, a reparent, a `PivotTo` and unanchoring do not fall (measured, set `limb-npc`); a player's first character is unmeasured.
+Rook's server does not simulate a client's character or receive its states, so it has no such frames.
+
 A Humanoid whose root part is anchored from the start goes from `Running` to `FallingDown` at its first step and stays there, ignoring `ChangeState` (Observed: Studio play sessions, `studio-queue-5/avatar` `limb_collision_states` and `studio-queue/avatar-audio` `avatar_reset_flags`; anchoring a Humanoid that is already moving is not measured).
 
 A new Humanoid fires `StateChanged(RunningNoPhysics, Running)` on its first frame, with `GetState` reading `Running` before it.

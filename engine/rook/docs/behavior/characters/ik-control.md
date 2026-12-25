@@ -114,3 +114,9 @@ old rotation to the new one.
 - The smoothing curve is Inference from the Creator Hub page.
   The Animation sandbox capability is not
   separately enforced.
+
+## A chain of three joints
+
+With `Position` and a straight chain of bones 2, 2 and 1 long, Studio bends the first two joints as a two-bone chain of 2 and 3 and leaves the third straight; `Transform` puts the third joint at the target less the last bone turned by the target's rotation and bends the first two over 2 and 2 (measured, set `ik-bend`).
+A straight chain whose target lies on its own line is not bent sideways; at a distance of 3 Studio moves the third joint's `Transform` position 2 studs instead, which no rule here explains (measured, set `ik-bend`).
+Rook bends such a chain.

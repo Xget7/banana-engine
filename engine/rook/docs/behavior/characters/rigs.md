@@ -352,7 +352,7 @@ The head, the root part and other parts keep their flags.
 A spawned R15 head does not collide on a body that wears the player's own look; with appearance loading off, or with a description that names no head, it does (measured, set `joint-gaps-player`, probe `head_collision`).
 A description that names a head asset leaves it not colliding, with appearance loading on or off (measured, set `limb-load`).
 The head still collides inside `CharacterAdded` and stops before the character enters Workspace (measured, set `limb-frames`).
-A character that replaces one holds its limbs colliding for the few frames it is `FallingDown` ([movement](movement.md)).
+On the server a character that replaces one holds its limbs colliding while its Humanoid is `FallingDown` there ([movement](movement.md)); Rook has no such frames.
 Outside Workspace `GetState()` reads `None`.
 Applying the default rules again does not restore what the flags were: all three become true on `HumanoidRootPart`, `UpperTorso` and `LowerTorso`, and `CanCollide` stays false on the others (measured, also for parts whose flags were all off before).
 `Humanoid.UsesAvatarCollider` is true while the character has an avatar collider, and a script write refuses for lacking the `NotAccessible` capability (measured 2026-12-22).
