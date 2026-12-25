@@ -41,6 +41,9 @@ on an anchored floor) unless marked otherwise:
   (2-stud cube) or 0.0189 (8 × 2 × 8), whatever its density (0.01 to 100).
   In a stack of five 2-stud cubes each block sat about 0.05 studs lower
   than the one below it would hold it ideally (the top contact 0.02).
+  Measured again 2026-12-25 (`physics-settled`, probes `rest_height` and `rest_floor`), the depth isn't one number: it depends on how the part landed, and stays once it sleeps.
+  Twelve boxes of 1, 2, 4 and 8 studs at densities 0.3, 0.7 and 5 all sat 0.018 deep; a 2-stud cube alone on a floor sat 0.005 (set on it), 0.004 (from 0.001), 0.008 (from 0.1, on floors 8 to 400 wide and 1 to 8 thick), 0.012 (from 0.5), 0.008 (from 2) and 0.004 (from 10).
+  Cylinders lying on their sides sat 0.008, 0.003, 0.003 and 0.014 deep for diameters 1, 2, 4 and 8.
 
 Documented by Roblox (creator-docs, `physics/sleep-system.md`, read 2026-12-13), not measured here:
 
