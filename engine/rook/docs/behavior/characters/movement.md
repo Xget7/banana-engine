@@ -332,7 +332,8 @@ The server sees a player's character that replaces another go from `Running` to 
 The client that owns a character that respawned after a death does not see it (measured, set `limb-respawn`).
 A new NPC, a reparent, a `PivotTo` and unanchoring do not fall (measured, set `limb-npc`); a player's first character is unmeasured.
 Rook's server does not simulate a client's character or receive its states, so it has no such frames.
-A dead Humanoid takes a write of `Health` until the end of the frame, then reads 0 again, `HealthChanged` firing for both (measured, set `fall/dead-health`).
+On the server, a dead Humanoid takes a write of `Health` until the end of the frame, then reads 0 again, `HealthChanged` firing for both (measured, set `fall/dead-health`).
+On a client the written value stays (measured, set `avatars`).
 
 A Humanoid whose root part is anchored from the start goes from `Running` to `FallingDown` at its first step and stays there, ignoring `ChangeState` (Observed: Studio play sessions, `studio-queue-5/avatar` `limb_collision_states` and `studio-queue/avatar-audio` `avatar_reset_flags`; anchoring a Humanoid that is already moving is not measured).
 

@@ -808,6 +808,9 @@ pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
 
 pub(crate) fn keep_dead(lua: &Lua) -> ApiResult<()> {
     let healed: Vec<InstanceId> = with_world(lua, |w| {
+        if w.is_client {
+            return Vec::new();
+        }
         (w.movement.died.iter().copied())
             .filter(|&h| {
                 !w.dom.is_destroyed(h)
@@ -815,7 +818,7 @@ pub(crate) fn keep_dead(lua: &Lua) -> ApiResult<()> {
                         .number_property(h, "Health_XML")
                         .is_some_and(|health| health > 0.0)
             })
-            .collect()
+            .collect::<Vec<_>>()
     });
     for h in healed {
         mutate(lua, |w| {
