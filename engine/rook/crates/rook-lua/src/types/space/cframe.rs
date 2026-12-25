@@ -184,8 +184,18 @@ impl UserData for LCFrame {
                 Ok(LCFrame(t.0.lerp(goal.0, a)))
             });
         }
-        m.add_method("Orthonormalize", |_, t, ()| {
-            Ok(LCFrame(t.0.orthonormalize()))
+        m.add_function("Orthonormalize", |_, args: Variadic<LuaValue>| {
+            let this = args.first().and_then(|value| match value {
+                LuaValue::UserData(u) => u.borrow::<LCFrame>().ok().map(|c| c.0),
+                _ => None,
+            });
+            let Some(this) = this else {
+                return Err(err(format!(
+                    "invalid argument #1 to 'Orthonormalize' (CFrame expected, got {})",
+                    crate::runtime::ctx::args::type_name(args.first().unwrap_or(&LuaValue::Nil))
+                )));
+            };
+            Ok(LCFrame(this.orthonormalize()))
         });
         for name in ["ToWorldSpace", "toWorldSpace"] {
             m.add_method(name, |_, t, others: Variadic<LuaValue>| {

@@ -220,3 +220,20 @@ fn custom_physical_properties_unset_is_nil() {
         &["nil", "1", "nil", "nil"],
     );
 }
+
+#[test]
+fn orthonormalize_names_itself_when_it_has_no_cframe() {
+    expect(
+        r#"
+        local method = CFrame.new().Orthonormalize
+        for _, self in { 5, Vector3.zero } do
+            print(select(2, pcall(method, self)))
+        end
+        "#,
+        0,
+        &[
+            "invalid argument #1 to 'Orthonormalize' (CFrame expected, got number)",
+            "invalid argument #1 to 'Orthonormalize' (CFrame expected, got Vector3)",
+        ],
+    );
+}
