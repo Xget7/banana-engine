@@ -38,7 +38,9 @@ and the edge values named here.
 
 ## A part's Orientation and Rotation
 
-- A script reads both rounded to three decimals, and -180 reads as 180. An
+- The degrees are `radians * 180 / pi` in single precision. A script reads a
+  part's rounded to three decimals, also in single precision, and -180 reads as
+  180. An
   attachment's are not rounded, and neither is `CFrame:ToOrientation`.
 - Writing back the value just read therefore changes the CFrame, by up to about
   0.0001 in a component.

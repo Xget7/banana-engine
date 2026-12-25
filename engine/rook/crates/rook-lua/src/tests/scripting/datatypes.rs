@@ -894,6 +894,8 @@ fn a_part_reads_its_orientation_and_rotation_to_three_decimals() {
         print(t(part.Orientation))
         part.Rotation = Vector3.new(370, -190, 720.12345)
         print(t(part.Rotation))
+        part.Orientation = Vector3.new(10.0005, 20.0015, 30.0025)
+        print(t(part.Orientation, part.Rotation))
         part.CFrame = CFrame.fromOrientation(0.1234567, 0.7654321, -0.3333333)
         local before = part.CFrame
         part.Orientation = part.Orientation
@@ -908,6 +910,7 @@ fn a_part_reads_its_orientation_and_rotation_to_three_decimals() {
             "0 180 0",
             "0 -179.998993 0",
             "-170 10 -179.876007",
+            "10.0010004 20.0009995 30.0030003 10.6280003 19.6849995 26.3859997",
             "false",
             "true",
         ],

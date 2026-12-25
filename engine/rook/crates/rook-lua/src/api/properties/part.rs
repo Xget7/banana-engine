@@ -121,13 +121,13 @@ pub(super) fn set_placement(w: &mut World, id: InstanceId, c: CFrame) -> Result<
 /// `Rotation` read `0, 0, 0` where `CFrame:ToOrientation()` gives `-0`
 /// (observed, Studio 0.744).
 pub(super) fn degrees(v: (f32, f32, f32)) -> Vector3 {
-    let d = |a: f32| a.to_degrees() + 0.0;
+    let d = |a: f32| a * 180.0 / std::f32::consts::PI + 0.0;
     Vector3::new(d(v.0), d(v.1), d(v.2))
 }
 
 pub(super) fn to_three_decimals(v: Vector3) -> Vector3 {
     let round = |angle: f32| {
-        let rounded = ((f64::from(angle) * 1000.0).round() / 1000.0) as f32;
+        let rounded = (angle * 1000.0).round() / 1000.0;
         if rounded == -180.0 {
             180.0
         } else {
