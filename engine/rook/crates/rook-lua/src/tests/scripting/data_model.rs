@@ -60,3 +60,17 @@ fn data_model_member_argument_and_write_errors() {
         ],
     );
 }
+
+#[test]
+fn service_added_fires_when_a_service_is_first_made() {
+    expect(
+        r#"
+        game.ServiceAdded:Connect(function(service) print("added", service.ClassName) end)
+        game:GetService("Geometry")
+        game:GetService("Geometry")
+        game:GetService("Workspace")
+        "#,
+        1,
+        &["added Geometry"],
+    );
+}

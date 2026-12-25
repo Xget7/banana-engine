@@ -47,3 +47,8 @@ member casts its arguments. Confirmed in Studio 0.748 on 2026-11-23, on a
 playtest server and client: `Player:Kick` and `Player:GetJoinData` called
 with Workspace, Players or nil, and `Player:GetRankInGroup` called with
 Workspace. Code: `own_class` in `rook-lua/src/api/instance/calls.rs`.
+
+## ServiceAdded
+
+`game.ServiceAdded` fires with a service when `GetService` first makes it
+(measured in Studio 0.751 with the probe set `noop-events`).

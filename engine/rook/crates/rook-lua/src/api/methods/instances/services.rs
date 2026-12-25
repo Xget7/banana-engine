@@ -1,3 +1,6 @@
+use crate::api::instance::push_instance;
+use crate::runtime::signal::SignalKey;
+use crate::runtime::threads::fire;
 use mlua::Lua;
 use rook_dom::InstanceId;
 use rook_reflection::{database, is_engine_name};
@@ -36,6 +39,7 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
             return ret_instance(lua, None);
         }
     }
+    let new = at_root && with_world(lua, |w| w.dom.find_service(&name).is_none());
     let id = mutate(lua, |w| {
         if at_root {
             let id = w.dom.get_service(&name)?;
@@ -57,6 +61,10 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
         w.dom.set_parent(id, Some(this))?;
         Ok(id)
     })?;
+    if new {
+        let service = mlua::IntoLua::into_lua(push_instance(lua, id)?, lua)?;
+        fire(lua, &SignalKey::event(this, "ServiceAdded"), &[service]);
+    }
     ret_instance(lua, Some(id))
 }
 
