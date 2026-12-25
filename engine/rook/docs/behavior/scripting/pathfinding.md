@@ -36,6 +36,24 @@ The rule Studio follows there is not known.
 Waiting 2 seconds before the call does not change the answers.
 When 79 walls were added in one step, Studio did report walls 1.25 to 1.75 studs past a waypoint.
 
+## The cost at which a patch of material is left
+
+A patch of grass 0.1 thick lies across a walk of 40 studs, and Studio was asked for paths at Grass costs 2, 3, 4, 6 and up.
+
+| Patch width and length | Studio walks around from cost | Rook walks around from cost |
+| --- | --- | --- |
+| 4 by 16 | 6 | 3 |
+| 8 by 16 | 6 | 2 |
+| 16 by 16 | 2 | 2 |
+| 8 by 32 | 6 | 3 |
+
+The rule Studio follows is not known.
+
+## A start on a refused patch
+
+With Grass at an infinite cost and the start on a patch of grass over a plastic floor, Studio returns `Success` and leaves the patch.
+Rook returns `NoPath`.
+
 ## The cost at which a link is left
 
 A `PathfindingLink` crosses a wall, and the walk around the wall's end is the other way.
