@@ -678,8 +678,16 @@ impl Limb {
         placed
     }
 
+    fn turns_about(&self, dom: &Dom, joint: usize) -> Vec3 {
+        let (id, near) = (self.joints[joint], self.parts[joint]);
+        if !frames_parts(dom, id) {
+            return self.held[joint].position;
+        }
+        (self.held[joint + 1] * joint_frames(dom, id, near).1).position
+    }
+
     fn turn(&mut self, dom: &Dom, joint: usize, turn: Quat) {
-        let at = pivot(dom, self.joints[joint], self.parts[joint], self.held[joint]).position;
+        let at = self.turns_about(dom, joint);
         for held in &mut self.held[joint + 1..] {
             *held = turned_about(*held, at, turn);
         }
@@ -831,8 +839,7 @@ fn orthonormal(cf: CFrame) -> CFrame {
 }
 
 fn reach(dom: &Dom, control: InstanceId, limb: &mut Limb, goal: Vec3) -> bool {
-    let at =
-        |limb: &Limb, i: usize| pivot(dom, limb.joints[i], limb.parts[i], limb.held[i]).position;
+    let at = |limb: &Limb, i: usize| limb.turns_about(dom, i);
     let root = at(limb, 0);
     if limb.joints.len() == 2 {
         let arm = limb.wrist.position - root;

@@ -619,3 +619,22 @@ fn a_control_drops_what_a_script_wrote_and_no_animation_gives() {
         &["1 0.00 0", "2.00,0.00/0", "2 0.00 0"],
     );
 }
+
+#[test]
+fn a_solve_turns_a_joint_where_its_translation_puts_it() {
+    expect(
+        &format!(
+            r#"
+        {RIG}{STACK}
+        local rig = stack(2, "Position", 0)
+        rig.joints[1].Transform = CFrame.new(0.5, 0, 0)
+        rig.ik.Parent = rig.humanoid
+        for _ = 1, 10 do task.wait() end
+        local p = rig.joints[1].Transform.Position
+        print(string.format("%.2f %.2f", p.X, p.Magnitude))
+        "#
+        ),
+        40,
+        &["0.50 0.50"],
+    );
+}
