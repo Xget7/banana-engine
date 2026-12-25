@@ -657,3 +657,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `sweep-rules-characters` BE-402 goes from 7 to 8 on a row that Studio itself does not repeat, `physics-overlap-load` BE-407 from 137 to 138 by chance, and `physics-rest` BE-004 from 551 to 553, whose cause is still open.
   `check.mjs --tier correct` passes 23 of 23, and Clearview runs at a median of 23.7 fps in three runs against 23.5 before, inside the spread between runs.
   The porch runs at 60 fps, and so does Glasswake in four of five runs; the fifth gave 51 fps, with a mean simulation step of 1.7 ms against 1.4 to 1.5 in the others.
+- Studio batch 25, 2026-12-25: simulation `67383023c48899aa` installed, built from the engine tree of 157f29b8.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch25`.
+  Rock, Slate, CrackedLava, Basalt and Ice terrain shift their vertices by the size measured in Studio, a fallen R6 ends on the floor instead of under it, and an IKControl follows its weight.
+  CFrame, Vector3 and part angles round as in Studio, and the less common members of the datatypes exist, `utf8.graphemes` and `coroutine.finally` among them.
+  Over 306 saved Studio sets one ticket counts one more different row: `fall_support-after` BE-402 goes from 11 to 12, because the fallen R6 changes to Running where Studio has Freefall.
+  The mesh cuts of BE-024 stay out: with them, boxes at rest on a hollowed `PreciseConvexDecomposition` mesh sank.
+  When the camera moves, the files still loading are ranked 8,192 waiting parts a frame; Clearview ranked 334,134 at once, some 45 ms each time.
+  Its first 240 steps run at a median of 34.5 fps in three runs against 23.9 with the same engine without that change.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
