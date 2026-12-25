@@ -160,6 +160,36 @@ fn a_control_that_lets_go_leaves_the_joints_where_it_put_them() {
     }
 }
 
+#[test]
+fn a_playing_track_takes_back_the_joints_it_does_not_pose() {
+    let out = arm(r#"
+        local sequence = Instance.new("KeyframeSequence")
+        sequence.Loop = true
+        for _, time in { 0, 1 } do
+            local key = Instance.new("Keyframe")
+            key.Time = time
+            local root, upper = Instance.new("Pose"), Instance.new("Pose")
+            root.Name, upper.Name = "Root", "Upper"
+            upper.Parent, root.Parent, key.Parent = root, key, sequence
+        end
+        local animation = Instance.new("Animation")
+        animation.AnimationId = game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(sequence)
+        local turned = CFrame.Angles(1, 0, 0)
+        local function write() joints.Elbow.Transform = turned frames(3) print(math.abs(joints.Elbow.Transform:ToEulerAnglesXYZ() - 1) < 0.01) end
+        write()
+        local track = animator:LoadAnimation(animation)
+        track:Play(0)
+        write()
+        track:AdjustWeight(0, 0)
+        frames(3)
+        write()
+        track:Stop(0)
+        frames(3)
+        write()
+        "#);
+    assert_eq!(out, ["true", "false", "true", "true", "done"]);
+}
+
 fn solving(body: &str) -> Vec<String> {
     arm(&format!(
         r#"

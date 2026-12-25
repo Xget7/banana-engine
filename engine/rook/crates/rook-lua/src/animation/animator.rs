@@ -100,7 +100,7 @@ pub(crate) fn joint_pose(
 }
 
 /// Write the `Transform` of each joint of `animator`'s rig that a track or
-/// an IKControl poses; the others keep theirs.
+/// an IKControl poses. A playing track puts the others back to identity.
 fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
     let Some(model) = dom.parent(animator).and_then(|holder| dom.parent(holder)) else {
         return;
@@ -113,6 +113,13 @@ fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
                 .is_some_and(|track| track.poses() && a.clip(track.clip).is_some())
         })
     });
+    let weighted = a.animators.get(&animator).is_some_and(|tracks| {
+        tracks.iter().any(|t| {
+            a.tracks.get(t).is_some_and(|track| {
+                track.poses() && track.weight_current() > 0.0 && a.clip(track.clip).is_some()
+            })
+        })
+    });
     if has_pose {
         for joint in dom.descendants(model) {
             if !matches!(dom.class_name(joint), "Motor6D" | "AnimationConstraint") {
@@ -121,10 +128,10 @@ fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
             let [Some(p0), Some(p1)] = rook_physics::joints::endpoints(dom, joint) else {
                 continue;
             };
-            let Some(transform) = joint_pose(dom, a, animator, p0, p1, 0.0) else {
-                continue;
-            };
-            writes.push((joint, transform));
+            let posed = joint_pose(dom, a, animator, p0, p1, 0.0);
+            if let Some(transform) = posed.or(weighted.then_some(CFrame::IDENTITY)) {
+                writes.push((joint, transform));
+            }
         }
     }
     let animated = || writes.iter().copied().collect();

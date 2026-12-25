@@ -43,7 +43,7 @@ After an Animator poses its rig, each enabled IKControl parented to the
 same Humanoid or AnimationController is solved, lowest `Priority` first so
 a higher priority control wins.
 Every control starts from the pose the animation gives in this step, or from the result of the controls solved before it (measured for one control over a resting track).
-A joint that no track poses starts from its last `Transform`, so with nothing playing the control goes on from its own last result (measured).
+With nothing playing a joint starts from its last `Transform`, so the control goes on from its own last result; with a track playing, a joint it does not pose starts from identity (measured).
 `Weight` blends the target from the EndEffector toward the Target: 0 keeps the animated pose and 1 reaches the target (documented).
 It is not the same as `Enabled = false`: `Type`, `Pole` and `SmoothTime` can still change the pose at 0 (documented; see [Limits](#limits)).
 A joint whose `Part0` is the outer part is solved too, as `ChainRoot` can be at either end.
@@ -71,7 +71,8 @@ A part held by an anchor or by no joint keeps its own CFrame.
   A chain whose root and end are one part turns the joint holding that part, with a `GetChainCount` of 0 (measured, `studio-queue-5/avatar`, `ik_look_at`).
 - Zero-length bones, coincident pivots, or a non-finite target produce no
   write, so the pose stays as animated.
-- A control that lets go writes nothing: after `Weight` 0, `Enabled = false`, a cleared `Target` or `EndEffector`, being destroyed or leaving the rig, the joints keep the last `Transform` it gave them (Studio 0.751, set `joints-ik`).
+- A control that lets go writes nothing: after `Weight` 0, `Enabled = false`, a cleared `Target` or `EndEffector`, being destroyed or leaving the rig, the joints keep the last `Transform` it gave them, unless a playing track takes them back (Studio 0.751, set `joints-ik`).
+- A track with weight above 0 sets every Motor6D of the rig that it doesn't pose back to identity at each step, with or without an IKControl. A stopped track, or one at weight 0, leaves them alone (Studio 0.751, set `joints-ik`).
 
 ## Tests
 
