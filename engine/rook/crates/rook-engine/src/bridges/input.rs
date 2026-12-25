@@ -76,6 +76,7 @@ pub enum InputEvent {
     GamepadDisconnected {
         pad: usize,
     },
+    TouchScreen,
     /// A pad's button went down or up. Triggers are axes.
     GamepadButton {
         pad: usize,

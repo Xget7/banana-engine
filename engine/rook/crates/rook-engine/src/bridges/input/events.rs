@@ -133,6 +133,10 @@ impl DataModel {
                 supported,
             } => self.gamepad_connected(pad, kind, supported),
             InputEvent::GamepadDisconnected { pad } => self.gamepad_disconnected(pad),
+            InputEvent::TouchScreen => {
+                self.set_uis_bool("TouchEnabled", true);
+                false
+            }
             InputEvent::GamepadButton { pad, key, down } => self.gamepad_button(pad, key, down),
             InputEvent::GamepadAxis { pad, axis, value } => self.gamepad_axis(pad, axis, value),
             InputEvent::Key { code, down } => self.hardware_key(&code, down),

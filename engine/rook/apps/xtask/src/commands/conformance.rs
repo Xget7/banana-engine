@@ -80,9 +80,16 @@ struct Case {
     /// expectation yet.
     signals: Option<bool>,
     character: bool,
+    devices: Vec<Device>,
     settings: Vec<Setting>,
     /// The place file the set was captured in, its scripts included.
     file: Option<Arc<[u8]>>,
+}
+
+#[derive(Clone, Copy)]
+enum Device {
+    Touch,
+    Gamepad,
 }
 
 struct Setting {
@@ -156,6 +163,7 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
         let with_place = format!("{place}\n{source}");
         let (players, events, signals) = directives(&id, &with_place)?;
         let settings = settings(&id, &with_place)?;
+        let devices = devices(&id, &with_place)?;
         let character = with_place.lines().any(|l| l.trim() == "--! character");
         let server = helper(&dir, &id, &source)?;
         out.push(Case {
@@ -167,6 +175,7 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
             events,
             signals,
             character,
+            devices,
             settings,
             file: file.clone(),
         });
@@ -225,6 +234,18 @@ fn directives(id: &str, source: &str) -> anyhow::Result<(Vec<String>, Vec<Event>
         players.push("Player1".to_owned());
     }
     Ok((players, events, signals))
+}
+
+fn devices(id: &str, source: &str) -> anyhow::Result<Vec<Device>> {
+    source
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("--! device "))
+        .map(|name| match name.trim() {
+            "touch" => Ok(Device::Touch),
+            "gamepad" => Ok(Device::Gamepad),
+            other => anyhow::bail!("{id}: unknown device {other}"),
+        })
+        .collect()
 }
 
 fn settings(id: &str, source: &str) -> anyhow::Result<Vec<Setting>> {

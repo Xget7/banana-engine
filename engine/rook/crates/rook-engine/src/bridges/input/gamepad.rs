@@ -252,7 +252,7 @@ impl DataModel {
         self.set_property(obj, "Delta", Value::Vector3(delta));
     }
 
-    fn set_uis_bool(&self, name: &str, on: bool) {
+    pub(super) fn set_uis_bool(&self, name: &str, on: bool) {
         if let Some(uis) = self.uis() {
             self.set_property(uis, name, Value::Bool(on));
         }

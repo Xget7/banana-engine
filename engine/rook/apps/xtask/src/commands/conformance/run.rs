@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::Context;
 use rook_dom::InstanceId;
 use rook_engine::session::Session;
-use rook_engine::{DataModel, Options, Server};
+use rook_engine::{DataModel, GamepadKind, InputEvent, Options, Server};
 use rook_formats::Format;
 use rook_types::Value;
 
@@ -107,6 +107,9 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
             client.set_density(display.2);
             client.runtime().world_mut().signal_behavior = behavior;
             client.runtime().world_mut().runs_scripts = true;
+            for device in &case.devices {
+                session.input(0, plugged(*device));
+            }
             wait_for_character(&mut session, 0)?;
             Some(0)
         }
@@ -163,6 +166,17 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     }
     let errors: Vec<_> = log.iter().map(|e| e.message.clone()).collect();
     anyhow::bail!("case did not finish within 60 s; output: {errors:?}")
+}
+
+fn plugged(device: Device) -> InputEvent {
+    match device {
+        Device::Touch => InputEvent::TouchScreen,
+        Device::Gamepad => InputEvent::GamepadConnected {
+            pad: 0,
+            kind: GamepadKind::Default,
+            supported: Vec::new(),
+        },
+    }
 }
 
 fn probe_script(model: &DataModel, client: bool, source: String) -> anyhow::Result<InstanceId> {
@@ -645,5 +659,30 @@ fn a_set_plays_in_the_place_file_it_carries() {
         let trace = std::fs::read_to_string(observed_path(&root, "client/probes/check")).unwrap();
         assert_eq!(trace.lines().last(), Some(line));
     }
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_device_line_plugs_the_device_into_the_client() {
+    let root = std::env::temp_dir().join(format!("rook-devices-{}", std::process::id()));
+    let case = root.join("cases/client/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(
+        &case,
+        "--! client\nlocal input = game:GetService(\"UserInputService\")\nlog(input.TouchEnabled, input.GamepadEnabled, input:GetGamepadConnected(Enum.UserInputType.Gamepad1))",
+    )
+    .unwrap();
+    let observed = || {
+        run(&root, None, true, false).unwrap();
+        let trace = std::fs::read_to_string(observed_path(&root, "client/probes/check")).unwrap();
+        trace.lines().last().unwrap().to_owned()
+    };
+    assert_eq!(observed(), "false false false");
+    std::fs::write(
+        root.join("cases/place.txt"),
+        "--! device touch\n--! device gamepad\n",
+    )
+    .unwrap();
+    assert_eq!(observed(), "true true true");
     std::fs::remove_dir_all(&root).unwrap();
 }
