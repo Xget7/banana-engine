@@ -48,21 +48,47 @@ Files: `rook-physics` `joints.rs`, `assembly/bodies.rs`, `sync.rs`, `sync/props.
 
 Tests: rig build, animation, velocities, IK, ragdoll and replication, each on a rig with the new joint and on one with Motor6Ds.
 
-## Open questions
+## Measured answers
 
-The harness probes in `out/relay-coverage/uncaptured-20261222-cross-area` ask those marked with a probe name; no Studio session has run them.
+Studio 0.751.0.7511598 Play, harness set `animation-joints` (probes `animation_constraint_joint` and `animation_constraint_animated` with `IsKinematic` false, `kinematic` and `rig_joints` with it true), two captures each.
 
-| Question | Probe |
+A new `AnimationConstraint` reads `IsKinematic` false, `Enabled` true, `MaxForce` and `MaxTorque` 10000.
+A spawned R15 rig's joints read `IsKinematic` true, `MaxForce` 0 and `MaxTorque` 3000.
+
+With `IsKinematic` true:
+
+| Question | Answer |
 | --- | --- |
-| Do the two parts share an `AssemblyRootPart`, a mass and `GetConnectedParts`? | `animation_constraint_joint` |
-| Does making the joint move a part, which part, and in which frame? | `animation_constraint_joint` |
-| Does moving one part by script carry the other? | `animation_constraint_joint` |
-| Does an attachment's new `CFrame` move the part? | `animation_constraint_joint` |
-| What do `Enabled` false, `IsKinematic` false and a destroyed attachment do? | `animation_constraint_joint` |
-| What error does writing `C0`, `C1`, `Part0` and `Part1` give? | `animation_constraint_joint` |
-| When does a `Transform` write reach the part, and does `GetPropertyChangedSignal` fire? | `animation_constraint_joint` |
-| Do the animator, `ApplyJointVelocities` and IKControl drive it? | `animation_constraint_animated` |
-| What else does a spawned rig hold (BallSocketConstraints, RigidConstraints), and does it depend on `AvatarJointUpgrade`? | None |
-| What does `ReplaceBodyPartR15` make? | None |
-| Which side owns and replicates `Transform`? | None |
-| What stays joined on death and in an explosion? | None |
+| Assembly | One: the same `AssemblyRootPart`, a summed mass, both parts in `GetConnectedParts(true)` and the constraint in `GetJoints()`. |
+| Making the joint | The outer part moves at once. |
+| Moving a part by script | A `CFrame` write on either part carries the other in the same statement. A `Position` write on the outer part of an anchored pair changed nothing. |
+| A new attachment `CFrame` | Moves the outer part after the next step, not in the statement. |
+| `Enabled` false, `IsKinematic` false | Two assemblies in the same statement; `Active` false. Setting it back joins them at once. |
+| Attachments | On the same part, unparented or destroyed, they join nothing. `Part1` reads nil, `C1` keeps the attachment's `CFrame`, `Attachment1` still reads the destroyed one. |
+| `Animator` | Drives `Transform` as on a `Motor6D`. |
+| `ApplyJointVelocities` | Refuses it: `Value at index 1 was not a Motor6D.` |
+| `IKControl` | Drives it as it drives a `Motor6D`. |
+| `BreakJoints` | Removes it. |
+| `Explosion` | With `DestroyJointRadiusPercent` 1 and a pressure above 0 it is removed, as `Motor6D`, `Weld` and `WeldConstraint` are; `RigidConstraint` and `BallSocketConstraint` stay. |
+
+With either value:
+
+| Question | Answer |
+| --- | --- |
+| Writing `C0`, `C1`, `Part0` or `Part1` | `Unable to assign property C0. Property is read only`, with the name written. |
+| `Transform` | Reaches the part between `PreSimulation` and `PostSimulation`; `GetPropertyChangedSignal` does not fire. The server reads an idle animation on the root joint of a player's character. |
+
+With `IsKinematic` false the parts stay two assemblies, the joint pulls them together over a few steps, a script move carries nothing, and a disabled or broken one lets the outer part fall.
+Rook holds such a joint rigidly until step 7.
+
+Rigs:
+
+| Question | Answer |
+| --- | --- |
+| R15, spawned or generated | 15 `AnimationConstraint`, 14 `BallSocketConstraint`, 19 `NoCollisionConstraint`, and a `RigidConstraint` per worn accessory. |
+| R6, generated | 6 `Motor6D` and no constraints. |
+| `ReplaceBodyPartR15` | The new part has an `AnimationConstraint` and a `BallSocketConstraint`, and its neighbor a `NoCollisionConstraint`. |
+| Death | The `AnimationConstraint`s are removed; ball sockets and no-collision constraints stay. |
+| `StarterPlayer.AvatarJointUpgrade` | A script cannot read it: `lacking capability RobloxScript`. |
+
+Unmeasured: which side owns a `Transform` a client writes, and whether a rig without `AvatarJointUpgrade` gets these joints.
