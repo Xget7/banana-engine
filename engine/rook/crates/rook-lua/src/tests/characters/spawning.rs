@@ -125,9 +125,13 @@ fn the_head_collides_on_a_body_that_wears_no_look_of_the_player() {
         player:LoadCharacter()
         player.CanLoadCharacterAppearance = true
         player:LoadCharacterWithHumanoidDescription(Instance.new("HumanoidDescription"))
+        local named = Instance.new("HumanoidDescription")
+        named.Head = 1
+        player.CanLoadCharacterAppearance = false
+        player:LoadCharacterWithHumanoidDescription(named)
         "#,
         None,
     )
     .unwrap();
-    assert_eq!(finish(&rt, 5), ["false", "true", "true"]);
+    assert_eq!(finish(&rt, 5), ["false", "true", "true", "false"]);
 }

@@ -66,7 +66,8 @@ pub(super) fn body_with_rule(
     choice: RigChoice,
 ) -> Result<InstanceId, DomError> {
     let avatar = w.avatars.get(&player).cloned().unwrap_or_default();
-    body_with_choice(w, player, &avatar, choice, false)
+    let wears_head = player_rules::loads_appearance(&w.dom, player);
+    body_with_choice(w, player, &avatar, choice, wears_head)
 }
 
 pub(super) fn body_with(
@@ -74,8 +75,8 @@ pub(super) fn body_with(
     player: InstanceId,
     avatar: &Avatar,
 ) -> Result<InstanceId, DomError> {
-    let headless = avatar.worn.singles[4] == 0;
-    body_with_choice(w, player, avatar, RigChoice::Experience, headless)
+    let wears_head = avatar.worn.singles[4] != 0;
+    body_with_choice(w, player, avatar, RigChoice::Experience, wears_head)
 }
 
 fn body_with_choice(
@@ -83,9 +84,8 @@ fn body_with_choice(
     player: InstanceId,
     avatar: &Avatar,
     choice: RigChoice,
-    headless: bool,
+    wears_head: bool,
 ) -> Result<InstanceId, DomError> {
-    let wears_head = !headless && player_rules::loads_appearance(&w.dom, player);
     let starter = w
         .dom
         .find_service("StarterPlayer")

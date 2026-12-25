@@ -341,7 +341,8 @@ An accessory's `Handle` takes the body parts' flags and keeps them after the col
 On entering Workspace and on each change of state, an R15 humanoid without an avatar collider sets `CanCollide` itself: the torso parts on, accessory handles off on the server (a client leaves them to the server or to the avatar rules, `studio-queue-5/avatar`, `collider_accessories`), and the arms and legs on in `FallingDown`, `Ragdoll`, `Physics` and `Swimming` and off in `Running` and `GettingUp` (measured, `limb_collision_states`; other states keep what was there).
 The head, the root part and other parts keep their flags.
 A spawned R15 head does not collide on a body that wears the player's own look; with appearance loading off, or with a description that names no head, it does (measured, set `joint-gaps-player`, probe `head_collision`).
-A description that names a head is unmeasured, and Rook leaves it not colliding.
+A description that names a head asset leaves it not colliding, with appearance loading on or off (measured, set `limb-load`).
+After a load Studio holds the limbs, and the head, colliding for a few frames before they settle; Rook has no such frames.
 Outside Workspace `GetState()` reads `None`.
 Applying the default rules again does not restore what the flags were: all three become true on `HumanoidRootPart`, `UpperTorso` and `LowerTorso`, and `CanCollide` stays false on the others (measured, also for parts whose flags were all off before).
 Studio also changes `CanCollide` by itself when a Humanoid enters the world: head, arms and legs start off and turn on within 5 to 10 heartbeats, and both torsos are forced on.
