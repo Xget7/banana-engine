@@ -526,3 +526,17 @@ fn translate_by_leaves_a_stored_pivot_and_move_to_measures_from_it() {
         &["0, 105, 0 0, 90, 0", "30, 215, 0 30, 200, 0"],
     );
 }
+
+#[test]
+fn an_empty_model_has_its_box_at_its_pivot() {
+    expect(
+        r#"
+        local m = Instance.new("Model")
+        m:PivotTo(CFrame.new(1, 2, 3))
+        local box, size = m:GetBoundingBox()
+        print(box.Position, size)
+        "#,
+        0,
+        &["1, 2, 3 0, 0, 0"],
+    );
+}

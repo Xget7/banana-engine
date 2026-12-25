@@ -220,7 +220,8 @@ fn bounding_box(w: &World, model: InstanceId) -> (CFrame, Vector3) {
         max = max.max(c.position + extent);
     }
     if min.x > max.x {
-        return (CFrame::IDENTITY, Vector3::ZERO);
+        let pivot = w.dom.optional_cframe_property(model, "WorldPivotData");
+        return (pivot.unwrap_or(CFrame::IDENTITY), Vector3::ZERO);
     }
     let center = basis.to_world_space(CFrame::from_position((min + max) * 0.5));
     (center, Vector3(max - min))
