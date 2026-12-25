@@ -74,7 +74,13 @@ impl Vector3 {
 
     /// `Vector3.Unit`. Like Roblox, the zero vector produces NaN components.
     pub fn unit(self) -> Self {
-        Self(self.0 / self.0.length())
+        let squared = self.0.length_squared();
+        let squared = if squared < f32::MIN_POSITIVE {
+            0.0
+        } else {
+            squared
+        };
+        Self(self.0 * (1.0 / squared.sqrt()))
     }
 
     pub fn dot(self, other: Self) -> f32 {

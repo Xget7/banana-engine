@@ -809,3 +809,19 @@ fn the_axis_and_angle_of_a_cframe_come_from_its_matrix() {
         ],
     );
 }
+
+#[test]
+fn unit_vectors_round_as_studio_does() {
+    rows(
+        r#"
+        print(t(u.Unit))
+        print(t(v.Unit))
+        print(t(Vector3.new(1e-20, 0, 0).Unit))
+        "#,
+        &[
+            "-0.613210797 -0.529435873 0.586233914",
+            "-0.250986993 -0.655457437 -0.712306857",
+            "inf nan nan",
+        ],
+    );
+}
