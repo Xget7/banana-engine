@@ -135,6 +135,42 @@ mod tests {
     }
 
     #[test]
+    fn a_table_or_userdata_written_to_a_number_is_zero_within_the_propertys_limits() {
+        let rt = runtime(false);
+        let out = run(
+            &rt,
+            r#"
+            local window = game:GetService("TextChatService"):FindFirstChildOfClass("ChatWindowConfiguration"):DeriveNewMessageProperties()
+            local bubble = Instance.new("BubbleChatMessageProperties")
+            for _, row in {
+                { window, "TextSize" },
+                { window, "TextStrokeTransparency" },
+                { bubble, "BackgroundTransparency" },
+                { bubble, "TextSize" },
+            } do
+                local object, property = row[1], row[2]
+                local after = {}
+                for _, value in { newproxy(), {}, "sweep", 9 } do
+                    object[property] = 0.5
+                    object[property] = value
+                    table.insert(after, object[property])
+                end
+                print(property, table.concat(after, " "))
+            end
+            "#,
+        );
+        assert_eq!(
+            out,
+            [
+                "TextSize 1 1 1 9",
+                "TextStrokeTransparency 0 0 0 1",
+                "BackgroundTransparency 0 0 0 9",
+                "TextSize 0 0 0 9",
+            ]
+        );
+    }
+
+    #[test]
     fn a_client_derives_message_properties_too() {
         let rt = runtime(true);
         let out = run(

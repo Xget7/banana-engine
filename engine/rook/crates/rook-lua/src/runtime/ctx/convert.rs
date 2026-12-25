@@ -113,6 +113,9 @@ pub(crate) fn from_lua(lua: &Lua, v: &LuaValue, ty: PropertyType) -> Result<Valu
                     nil_number(lua);
                     return Some(0.0);
                 }
+                if matches!(v, LuaValue::Table(_) | LuaValue::UserData(_)) {
+                    return Some(0.0);
+                }
                 loose_number(v)
             };
             Ok(match vt {

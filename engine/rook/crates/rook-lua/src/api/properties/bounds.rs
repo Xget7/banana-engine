@@ -126,6 +126,13 @@ const RULES: &[(&str, &[(&str, Rule)])] = &[
         ],
     ),
     (
+        "ChatWindowMessageProperties",
+        &[
+            ("TextSize", Truncated(1.0, INF)),
+            ("TextStrokeTransparency", UNIT),
+        ],
+    ),
+    (
         "ChatWindowConfiguration",
         &[
             ("HeightScale", Within(0.5, 2.0)),
