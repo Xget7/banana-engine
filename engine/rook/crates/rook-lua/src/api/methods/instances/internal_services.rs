@@ -240,7 +240,8 @@ const HIDDEN: &[Hidden] = &[
 
 pub(crate) fn concealed(lua: &Lua, w: &World, id: InstanceId) -> bool {
     w.dom.parent(id) == Some(w.dom.root())
-        && reads_nil(w.dom.class_name(id), w.is_client)
+        && (hidden(w.dom.class_name(id), w.is_client)
+            || reads_nil(w.dom.class_name(id), w.is_client))
         && !script_context::may_use_capability(lua)
 }
 

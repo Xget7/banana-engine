@@ -216,6 +216,29 @@ fn a_hidden_service_does_not_hide_a_child_of_the_same_name() {
 }
 
 #[test]
+fn a_service_the_engine_made_for_itself_is_no_child_to_a_game_script() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    {
+        let mut w = rt.world_mut();
+        w.is_client = true;
+        let made = w.dom.create_by_name("ThirdPartyUserService").unwrap();
+        let root = w.dom.root();
+        w.dom.set_parent(made, Some(root)).unwrap();
+    }
+    rt.run_source(
+        "Workspace.LocalScript",
+        r#"
+        local name = "ThirdPartyUserService"
+        print(game:FindFirstChild(name), game:FindFirstChildOfClass(name),
+            pcall(function() return game[name] end) == false)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 0), ["nil nil true"]);
+}
+
+#[test]
 fn web_and_localization_members_check_their_argument_first() {
     let source = r#"
         local http = game:GetService("HttpService")
