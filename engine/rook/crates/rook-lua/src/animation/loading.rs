@@ -15,11 +15,15 @@ use crate::runtime::world::World;
 /// `Animator:GetTrackByAnimationId` matches, independent of the clip's
 /// loading state and later changes to the Animation.
 pub(crate) fn animation_id(dom: &Dom, animation: InstanceId) -> Option<String> {
+    Some(animation_url(dom, animation)?.trim().to_owned())
+}
+
+pub(crate) fn animation_url(dom: &Dom, animation: InstanceId) -> Option<String> {
     // `AnimationId` reads `AnimationContent`, where it is stored.
     let id = dom.property_id(animation, "AnimationId")?;
     let stored = crate::api::properties::content_view(id).unwrap_or(id);
     let value = dom.property(animation, stored)?;
-    Some(value.content_url()?.trim().to_owned())
+    Some(value.content_url()?.to_owned())
 }
 
 pub(crate) fn is_temporary_id(url: &str) -> bool {

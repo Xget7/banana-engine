@@ -219,7 +219,9 @@ fn ik_targets_are_taken_and_smoothed_at_each_animation_step() {
         {RIG}{ARM}
         local animator = Instance.new("Animator")
         animator.Parent = humanoid
-        animator:LoadAnimation(Instance.new("Animation"))
+        local clip = Instance.new("Animation")
+        clip.AnimationId = "rbxassetid://0"
+        animator:LoadAnimation(clip)
         ik.ChainRoot = upper
         ik.EndEffector = hand
         ik.Target = target
@@ -317,7 +319,9 @@ local humanoid = Instance.new("Humanoid")
 humanoid.Parent = model
 local animator = Instance.new("Animator")
 animator.Parent = humanoid
-animator:LoadAnimation(Instance.new("Animation"))
+local clip = Instance.new("Animation")
+clip.AnimationId = "rbxassetid://0"
+animator:LoadAnimation(clip)
 local target = Instance.new("Attachment")
 target.Parent = base
 local ik = Instance.new("IKControl")

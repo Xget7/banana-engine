@@ -1846,7 +1846,9 @@ fn a_marker_signal_is_named_after_its_marker() {
     expect(
         r#"
             local animator = Instance.new("Animator")
-            local track = animator:LoadAnimation(Instance.new("Animation"))
+            local animation = Instance.new("Animation")
+            animation.AnimationId = "rbxassetid://0"
+            local track = animator:LoadAnimation(animation)
             print(tostring(track:GetMarkerReachedSignal("hit")))
             print(tostring(track:GetMarkerReachedSignal(newproxy())))
         "#,
@@ -1865,7 +1867,9 @@ fn a_track_with_no_length_keeps_a_written_time_position() {
             local registered = Instance.new("Animation")
             registered.AnimationId = provider:RegisterAnimationClip(sequence)
             local animator = Instance.new("Animator")
-            for _, animation in { Instance.new("Animation"), registered } do
+            local absent = Instance.new("Animation")
+            absent.AnimationId = "rbxassetid://0"
+            for _, animation in { absent, registered } do
                 local track = animator:LoadAnimation(animation)
                 track.TimePosition = 1
                 print(track.TimePosition)
@@ -1919,4 +1923,35 @@ fn registering_no_instance_as_a_keyframe_sequence_gives_studios_id() {
             "Argument 1 missing or nil",
         ],
     );
+}
+
+#[test]
+fn load_animation_refuses_an_asset_id_as_studio_does() {
+    let empty = "LoadAnimation requires the asset id to not be empty";
+    let unknown = "Invalid animation id '<error: unknown AssetId protocol>': ";
+    let rows = [
+        ("", empty, empty),
+        (" ", unknown, "loaded"),
+        ("banana", unknown, "loaded"),
+        ("rbxassetid://0", "loaded", "loaded"),
+    ];
+    for (id, inside, outside) in rows {
+        expect(
+            &format!(
+                r#"
+                local humanoid = Instance.new("Humanoid", workspace)
+                local animator = Instance.new("Animator", humanoid)
+                local controller = Instance.new("AnimationController", workspace)
+                local animation = Instance.new("Animation")
+                animation.AnimationId = "{id}"
+                for _, holder in {{ humanoid, animator, controller, Instance.new("Animator") }} do
+                    local ok, got = pcall(function() return holder:LoadAnimation(animation) end)
+                    print(ok and "loaded" or (string.gsub(got, "^[^\n]-:%d+: ", "")))
+                end
+                "#
+            ),
+            1,
+            &[inside, inside, inside, outside],
+        );
+    }
 }

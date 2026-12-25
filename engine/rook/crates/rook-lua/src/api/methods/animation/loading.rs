@@ -104,8 +104,30 @@ fn animation_argument(lua: &Lua, a: &Args) -> ApiResult<InstanceId> {
 /// Animation (Inference), with no parent. Its clip starts loading now.
 fn load_animation(lua: &Lua, animator: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let animation = animation_argument(lua, a)?;
+    check_asset_id(lua, animator, animation)?;
     let track = load_track(lua, animator, animation)?;
     ret_instance(lua, Some(track))
+}
+
+fn check_asset_id(lua: &Lua, animator: InstanceId, animation: InstanceId) -> ApiResult<()> {
+    let (url, in_game) = with_world(lua, |w| {
+        let root = w.dom.root();
+        (
+            animation::animation_url(&w.dom, animation).unwrap_or_default(),
+            w.dom.ancestors(animator).any(|a| a == root),
+        )
+    });
+    if url.is_empty() {
+        Err(ScriptError(
+            "LoadAnimation requires the asset id to not be empty".into(),
+        ))
+    } else if in_game && !url.contains("://") && !animation::is_animation_clip_id(&url) {
+        Err(ScriptError(
+            "Invalid animation id '<error: unknown AssetId protocol>': ".into(),
+        ))
+    } else {
+        Ok(())
+    }
 }
 
 pub(super) fn load_track(

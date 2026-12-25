@@ -20,8 +20,8 @@ mod velocities;
 
 pub(crate) use animator::{step, step_animator};
 pub(crate) use loading::{
-    animation_id, clip_key, delay_length, is_animation_clip_id, is_temporary_id, loaded,
-    register_animation_clip, request, retrieve_animation_clip, retrieve_keyframe_sequence,
+    animation_id, animation_url, clip_key, delay_length, is_animation_clip_id, is_temporary_id,
+    loaded, register_animation_clip, request, retrieve_animation_clip, retrieve_keyframe_sequence,
 };
 pub(crate) use velocities::{apply as apply_joint_velocities, same_assembly};
 

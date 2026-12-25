@@ -24,6 +24,8 @@ Without them characters don't animate, and the log says so once.
 
 - The receiver must be in the DataModel; otherwise `LoadAnimation requires the <Class> object (<full name>) to be a descendant of the game object` (Inference: the wording developers quote).
 - The track is named after the Animation and has no parent (Inference).
+- An empty `AnimationId` raises `LoadAnimation requires the asset id to not be empty`.
+  In the DataModel, an id that is no content address, such as `banana` or a space, raises `Invalid animation id '<error: unknown AssetId protocol>': `; an Animator outside it loads it (measured in Studio 0.751 Play, probe `members-loadanim`).
 - An asset id's KeyframeSequence loads through the same queue as `InsertService:LoadAsset`, so `LoadAnimation` and `Play` never wait.
   Until it arrives the track plays at its start, moves no joint, and reads a `Length` of 0 (Inference: scripts that wait for `Length > 0` rely on this).
 - On the server a registered clip reads a `Length` of 0 through the frame it is first loaded in, playing or not, and its real length from the next frame on, also for later tracks (measured, harness `out/relay-coverage`: `uncaptured-20261222-engine-rows/animation_clip_memory`, `uncaptured-20261222-small-rows/registered_tracks`, `studio-queue-5/avatar/clip_length_and_roots`).
