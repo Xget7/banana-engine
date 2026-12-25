@@ -74,16 +74,16 @@ fn deformer_deforms_mesh_and_cframe() {
             "content Enum.ContentSourceType.Object",
             "origin 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1",
             "class EditableMesh true",
-            "v 1 0, 0, 2",
-            "v 2 1, 0, 2",
-            "v 3 1, 1, 2",
-            "v 4 0, 1, 2",
+            "v 1 -0.5, -0.5, 0",
+            "v 2 0.5, -0.5, 0",
+            "v 3 0.5, 0.5, 0",
+            "v 4 -0.5, 0.5, 0",
             "cf 0.25, 0.25, 2 true",
             "origin2 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1",
-            "w 1 0, 0, 1",
-            "w 2 1, 0, 1",
-            "w 3 1, 1, 1",
-            "w 4 0, 1, 1",
+            "w 1 -0.5, -0.5, 0",
+            "w 2 0.5, -0.5, 0",
+            "w 3 0.5, 0.5, 0",
+            "w 4 -0.5, 0.5, 0",
             "cf2 0.25, 0.25, 1 true",
         ]
     );
@@ -106,7 +106,10 @@ fn deformer_works_on_a_client() {
         None,
     )
     .unwrap();
-    assert_eq!(finish(&rt, 0), ["client 0, 0, 1 true", "cf 0.5, 0.5, 1"]);
+    assert_eq!(
+        finish(&rt, 0),
+        ["client -0.5, -0.5, 0 true", "cf 0.5, 0.5, 1"]
+    );
 }
 
 #[test]

@@ -224,6 +224,13 @@ pub(super) fn deform_mesh(mesh: &EditableMesh, field: &Field) -> EditableMesh {
             let _ = out.set_position(vertex, position + sum / weight);
         }
     }
+    let center = out.get_center();
+    let vertices: Vec<i64> = out.vertex_ids().collect();
+    for vertex in vertices {
+        if let Ok(position) = out.get_position(vertex) {
+            let _ = out.set_position(vertex, position - center);
+        }
+    }
     out
 }
 

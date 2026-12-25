@@ -24,6 +24,13 @@ access field leaves that tag out for other properties too.
 database, so scripts see them as invalid members, as the Creator Hub
 documents them.
 
+## Deformed mesh
+
+`CreateEditableMeshAsync` returns the deformed mesh with the center of its
+bounds at the origin, whatever moved (measured, Studio 0.751, set
+`wrap-recentre`: four meshes of different shapes under three cages each).
+`GetDeformedCFrameAsync` is not recentered.
+
 ## Before
 
 None of the three `WrapDeformer` methods nor the two `WrapTarget`
