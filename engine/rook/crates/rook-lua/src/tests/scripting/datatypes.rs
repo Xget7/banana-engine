@@ -374,3 +374,32 @@ fn cframes_decompose_in_every_order_and_measure_and_build_turns() {
         ],
     );
 }
+
+#[test]
+fn colors_report_luminance_and_contrast() {
+    expect(
+        r#"
+        local function l(r, g, b) return string.format("%.9g", Color3.new(r, g, b):GetLuminance()) end
+        print(l(1, 0, 0), l(0, 1, 0), l(0, 0, 1), l(0.5, 0.5, 0.5))
+        print(l(0.04, 0.04, 0.04), l(0.041, 0.041, 0.041), l(2, -1, 0.5), l(0 / 0, 0.5, 0.5))
+        local grey, black, white = Color3.new(0.5, 0.5, 0.5), Color3.new(), Color3.new(1, 1, 1)
+        print(string.format("%.9g %.9g", white:GetContrastRatio(black), black:GetContrastRatio(white)))
+        print(string.format("%.9g", grey:GetContrastRatio(white)))
+        print(grey:GetContrastingColor(), black:GetContrastingColor(), Color3.new(0.46, 0.46, 0.46):GetContrastingColor())
+        print(grey:GetContrastingColor(grey), grey:GetContrastingColor(Color3.new(2, 2, 2), white))
+        print(select(2, pcall(function() return grey:GetContrastRatio() end)))
+        print(select(2, pcall(function() return grey:GetContrastingColor(white, 3) end)))
+        "#,
+        0,
+        &[
+            "0.212599993 0.715200007 0.0722000003 0.214041144",
+            "0.00309597515 0.00317427865 0.228053764 0.168535993",
+            "20.9999981 20.9999981",
+            "3.97665262",
+            "0, 0, 0 1, 1, 1 1, 1, 1",
+            "0.5, 0.5, 0.5 2, 2, 2",
+            "Workspace.Script:10: missing argument #2 (Color3 expected)",
+            "Workspace.Script:11: invalid argument #3 (Color3 expected, got number)",
+        ],
+    );
+}

@@ -42,6 +42,27 @@ impl UserData for LColor3 {
                 Ok(LColor3(t.0.lerp(o.0, alpha as f32)))
             });
         }
+        m.add_method("GetLuminance", |_, t, ()| Ok(luminance(t.0)));
+        m.add_method("GetContrastRatio", |lua, t, args: MultiValue| {
+            let other = color_argument(lua, args.front(), 2)?;
+            Ok(contrast_ratio(t.0, other))
+        });
+        m.add_method("GetContrastingColor", |lua, t, args: MultiValue| {
+            let mut choices = Vec::with_capacity(args.len());
+            for (i, value) in args.iter().enumerate() {
+                choices.push(color_argument(lua, Some(value), i + 2)?);
+            }
+            if choices.is_empty() {
+                choices = vec![Color3::new(0.0, 0.0, 0.0), Color3::new(1.0, 1.0, 1.0)];
+            }
+            let mut best = choices[0];
+            for &choice in &choices[1..] {
+                if contrast_ratio(t.0, choice) > contrast_ratio(t.0, best) {
+                    best = choice;
+                }
+            }
+            Ok(LColor3(best))
+        });
         m.add_method("ToHSV", |_, t, ()| Ok(t.0.to_hsv()));
         m.add_method("ToHex", |_, t, ()| {
             let (r, g, b) = t.0.to_rgb();
@@ -59,6 +80,41 @@ impl UserData for LColor3 {
             ))
         });
     }
+}
+
+fn color_argument(lua: &Lua, value: Option<&LuaValue>, at: usize) -> mlua::Result<Color3> {
+    if let Some(LuaValue::UserData(u)) = value
+        && let Some(color) = borrow_clone::<LColor3>(u)
+    {
+        return Ok(color.0);
+    }
+    Err(err(located(
+        lua,
+        match value {
+            Some(got) => format!(
+                "invalid argument #{at} (Color3 expected, got {})",
+                type_name(got)
+            ),
+            None => format!("missing argument #{at} (Color3 expected)"),
+        },
+    )))
+}
+
+fn luminance(color: Color3) -> f32 {
+    let linear = |channel: f32| {
+        let channel = channel.max(0.0).min(1.0);
+        if channel <= 0.040_45 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+}
+
+fn contrast_ratio(a: Color3, b: Color3) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
 /// Every BrickColor, in number order.
