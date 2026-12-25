@@ -18,7 +18,7 @@ mod loading;
 pub(crate) mod track;
 mod velocities;
 
-pub(crate) use animator::{step, step_animator};
+pub(crate) use animator::{solve_controls, step, step_animator};
 pub(crate) use loading::{
     animation_id, animation_url, clip_key, delay_length, is_animation_clip_id, is_temporary_id,
     loaded, register_animation_clip, request, retrieve_animation_clip, retrieve_keyframe_sequence,

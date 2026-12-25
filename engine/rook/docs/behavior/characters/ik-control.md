@@ -42,6 +42,7 @@ The solver was compared on an animated four-part arm (harness `out/relay-coverag
 After an Animator poses its rig, each enabled IKControl anywhere under the
 rig's Model, not only under the Humanoid or AnimationController, is solved,
 lowest `Priority` first so a higher priority control wins.
+The frame solves them after `PreSimulation`, so a control works over a `Transform` written there (measured, set `ik-weight`, probe `ik_written`).
 Every control starts from the pose the animation gives in this step, or from the result of the controls solved before it (measured for one control over a resting track).
 With nothing playing a joint starts from its last `Transform`, so the control goes on from its own last result; with a track playing, a joint it does not pose starts from identity (measured).
 What a script wrote on a joint does not all survive a solve: a `Position` control gives the last joint the animated rotation, identity with no track, and a chain of two joints or more gives every joint but the first the animated translation (measured with Motor6Ds, set `ik-weight`, probe `ik_written`).

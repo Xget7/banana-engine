@@ -5,6 +5,12 @@
 use crate::Runtime;
 
 impl Runtime {
+    pub fn step_controls(&self, dt: f64) {
+        let mut w = self.world_mut();
+        let w = &mut *w;
+        crate::animation::solve_controls(&mut w.dom, &mut w.animation, dt);
+    }
+
     /// Step every Animator `dt` seconds, then fire what the tracks reached
     /// (`KeyframeReached`, markers, `DidLoop`, `Stopped`, `Ended`).
     ///

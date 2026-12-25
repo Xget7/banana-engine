@@ -13,21 +13,44 @@ use crate::api::methods::characters::ik;
 /// track by track in load order.
 pub(crate) fn step(dom: &mut Dom, a: &mut Animations, dt: f64) -> Vec<(InstanceId, Event)> {
     let mut events = Vec::new();
-    let mut animators: Vec<InstanceId> = a.animators.keys().copied().collect();
-    for animator in ik::animators(dom) {
-        if !animators.contains(&animator) {
-            animators.push(animator);
-        }
-    }
+    let animators: Vec<InstanceId> = a.animators.keys().copied().collect();
     for animator in animators {
-        events.extend(step_animator(dom, a, animator, dt));
+        events.extend(advance(dom, a, animator, dt));
+        let posed = pose(dom, a, animator);
+        write(dom, posed);
     }
     events
 }
 
-/// Step one Animator, as `Animator:StepAnimations` and the frame step do.
+pub(crate) fn solve_controls(dom: &mut Dom, a: &mut Animations, dt: f64) {
+    for animator in ik::animators(dom) {
+        solve_animator(dom, a, animator, dt);
+    }
+}
+
+/// Step one Animator, as `Animator:StepAnimations` does.
 pub(crate) fn step_animator(
     dom: &mut Dom,
+    a: &mut Animations,
+    animator: InstanceId,
+    dt: f64,
+) -> Vec<(InstanceId, Event)> {
+    let events = advance(dom, a, animator, dt);
+    let posed = pose(dom, a, animator);
+    write(dom, posed);
+    solve_animator(dom, a, animator, dt);
+    events
+}
+
+fn solve_animator(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
+    let posed = pose(dom, a, animator);
+    let animated = || posed.into_iter().collect();
+    let solved = ik::solve(dom, a, animator, dt, animated);
+    write(dom, solved);
+}
+
+fn advance(
+    dom: &Dom,
     a: &mut Animations,
     animator: InstanceId,
     dt: f64,
@@ -57,7 +80,6 @@ pub(crate) fn step_animator(
                 .map(|e| (t, e)),
         );
     }
-    pose(dom, a, animator, dt);
     events
 }
 
@@ -99,9 +121,9 @@ pub(crate) fn joint_pose(
     (!contributions.is_empty()).then(|| blend::blend(contributions))
 }
 
-fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
+fn pose(dom: &Dom, a: &Animations, animator: InstanceId) -> Vec<(InstanceId, CFrame)> {
     let Some(model) = dom.parent(animator).and_then(|holder| dom.parent(holder)) else {
-        return;
+        return Vec::new();
     };
     let mut writes: Vec<(InstanceId, CFrame)> = Vec::new();
     let has_pose = a.animators.get(&animator).is_some_and(|tracks| {
@@ -132,9 +154,10 @@ fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
             }
         }
     }
-    let animated = || writes.iter().copied().collect();
-    let solved = ik::solve(dom, a, animator, dt, animated);
-    writes.extend(solved);
+    writes
+}
+
+fn write(dom: &mut Dom, writes: Vec<(InstanceId, CFrame)>) {
     for (joint, transform) in writes {
         if dom.cframe_property(joint, "Transform") != Some(transform) {
             rook_dom::ignore_stale(dom.set_property_by_name(

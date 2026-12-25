@@ -459,3 +459,16 @@ fn a_look_at_chain_shares_the_turn_from_its_root() {
         ]
     );
 }
+
+#[test]
+fn a_control_solves_over_what_pre_simulation_wrote() {
+    let out = arm(r#"
+        local ik = control(0, 1)
+        RunService.PreSimulation:Connect(function()
+            joints.Shoulder.Transform = CFrame.Angles(0, 1, 0)
+        end)
+        frames(20)
+        print(math.abs(joints.Shoulder.Transform:ToEulerAnglesXYZ()) > 0.1, math.abs(parts.Hand.CFrame.Z + 1.7) < 0.05)
+        "#);
+    assert_eq!(out, ["true true", "done"]);
+}

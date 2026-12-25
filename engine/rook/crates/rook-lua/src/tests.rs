@@ -66,6 +66,7 @@ fn step(rt: &Runtime) {
     rt.resume_due(Queue::Legacy);
     rt.step_run_service_animation(dt);
     rt.step_animations(dt);
+    rt.step_controls(dt);
     rt.step_run_service_simulation(dt);
     rt.step_heartbeat(dt);
     rt.step_tweens();
