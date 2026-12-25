@@ -1,11 +1,11 @@
-use crate::types::err;
+use crate::types::{err, wrong_argument};
 use mlua::{
-    Lua, MetaMethod, UserData, UserDataFields, UserDataMethods, UserDataRef, Value as LuaValue,
+    Lua, MetaMethod, MultiValue, UserData, UserDataFields, UserDataMethods, UserDataRef, Value as LuaValue,
     Vector,
 };
 use rook_types::{Vector2, Vector3};
 
-use crate::runtime::ctx::args::{Num, number_of};
+use crate::runtime::ctx::args::{Num, cast_error, number_of};
 use crate::types::fmt_f32;
 
 use crate::runtime::ctx::convert::{from_lua_vector as v3, lua_vector as lua_v3};
@@ -136,6 +136,31 @@ fn install_vector3(lua: &Lua) -> mlua::Result<()> {
     ctor.set("xAxis", Vector::new(1.0, 0.0, 0.0))?;
     ctor.set("yAxis", Vector::new(0.0, 1.0, 0.0))?;
     ctor.set("zAxis", Vector::new(0.0, 0.0, 1.0))?;
+    for (name, lesser) in [("max", false), ("min", true)] {
+        ctor.set(
+            name,
+            lua.create_function(move |lua, args: MultiValue| {
+                extreme(&args, lesser, |at| match args.get(at) {
+                    Some(LuaValue::Vector(v)) => Ok(v3(*v).0.to_array()),
+                    other => Err(wrong_argument(lua, name, at + 1, "Vector3", other)),
+                })
+                .map(|[x, y, z]| Vector::new(x, y, z))
+            })?,
+        )?;
+    }
+    for (name, of) in [("fromNormalId", "NormalId"), ("fromAxis", "Axis")] {
+        ctor.set(
+            name,
+            lua.create_function(move |lua, value: Option<LuaValue>| {
+                let Some(value) = value else {
+                    return Err(err("Argument 1 missing or nil"));
+                };
+                let item = crate::types::enums::item_value(lua, &value, of)
+                    .ok_or_else(|| err(cast_error(&value, of).0))?;
+                Ok(normal_id_vector(item))
+            })?,
+        )?;
+    }
     ctor.set(
         "FromNormalId",
         lua.create_function(|lua, item: LuaValue| {
@@ -158,6 +183,23 @@ fn install_vector3(lua: &Lua) -> mlua::Result<()> {
     )?;
     lua.globals().set("Vector3", ctor)?;
     Ok(())
+}
+
+fn extreme<const N: usize>(
+    args: &MultiValue,
+    lesser: bool,
+    read: impl Fn(usize) -> mlua::Result<[f32; N]>,
+) -> mlua::Result<[f32; N]> {
+    let mut out = read(0)?;
+    for at in 1..args.len() {
+        for (kept, next) in out.iter_mut().zip(read(at)?) {
+            let keeps = if lesser { *kept < next } else { *kept > next };
+            if !keeps {
+                *kept = next;
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// `Enum.NormalId` values: Right 0, Top 1, Back 2, Left 3, Bottom 4, Front 5.
@@ -394,6 +436,23 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     v2.set("one", LVector2(Vector2::ONE))?;
     v2.set("xAxis", LVector2(Vector2::new(1.0, 0.0)))?;
     v2.set("yAxis", LVector2(Vector2::new(0.0, 1.0)))?;
+    for (name, lesser) in [("max", false), ("min", true)] {
+        v2.set(
+            name,
+            lua.create_function(move |lua, args: MultiValue| {
+                extreme(&args, lesser, |at| {
+                    let value = args.get(at);
+                    if let Some(LuaValue::UserData(u)) = value
+                        && let Ok(v) = u.borrow::<LVector2>()
+                    {
+                        return Ok([v.0.x(), v.0.y()]);
+                    }
+                    Err(wrong_argument(lua, name, at + 1, "Vector2", value))
+                })
+                .map(|[x, y]| LVector2(Vector2::new(x, y)))
+            })?,
+        )?;
+    }
     lua.globals().set("Vector2", v2)?;
 
     let v3i = lua.create_table()?;

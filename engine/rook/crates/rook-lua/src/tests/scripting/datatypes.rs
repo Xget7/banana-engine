@@ -403,3 +403,44 @@ fn colors_report_luminance_and_contrast() {
         ],
     );
 }
+
+#[test]
+fn vectors_take_the_extremes_and_name_their_directions() {
+    expect(
+        r#"
+        local v, V = Vector3.new, Vector2.new
+        print(Vector3.max(v(1, -2, 3), v(-1, 2, 0), v(0, 0, 9)), Vector3.min(v(1, -2, 3), v(-1, 2, 0), v(0, 0, 9)))
+        print(Vector2.max(V(1, -2), V(-1, 2)), Vector2.min(V(1, -2), V(-1, 2)), Vector2.max(V(1, 2)))
+        local nans = Vector3.max(v(0 / 0, 1, 0 / 0), v(1, 0 / 0, 2))
+        print(nans.X, nans.Y ~= nans.Y, nans.Z)
+        for _, call in {
+            function() return Vector3.max() end,
+            function() return Vector3.min(v(), 4) end,
+            function() return Vector3.max(v(), nil) end,
+            function() return Vector2.min(V(), v()) end,
+        } do
+            print(select(2, pcall(call)))
+        end
+        print(Vector3.fromNormalId(Enum.NormalId.Left), Vector3.fromNormalId("Top"), Vector3.fromAxis(Enum.Axis.Z), Vector3.fromAxis(1))
+        for _, wrong in { "X", Enum.Material.Wood, {} } do
+            print(select(2, pcall(Vector3.fromNormalId, wrong)))
+        end
+        print(select(2, pcall(Vector3.fromAxis)))
+        "#,
+        0,
+        &[
+            "1, 2, 9 -1, -2, 0",
+            "1, 2 -1, -2 1, 2",
+            "1 true 2",
+            "Workspace.Script:8: missing argument #1 to 'max' (Vector3 expected)",
+            "Workspace.Script:9: invalid argument #2 to 'min' (Vector3 expected, got number)",
+            "Workspace.Script:10: invalid argument #2 to 'max' (Vector3 expected, got nil)",
+            "Workspace.Script:11: invalid argument #2 to 'min' (Vector2 expected, got Vector3)",
+            "-1, 0, 0 0, 1, 0 0, 0, 1 0, 1, 0",
+            "Unable to cast string to NormalId",
+            "Unable to cast Material to NormalId",
+            "Unable to cast Array to NormalId",
+            "Argument 1 missing or nil",
+        ],
+    );
+}
