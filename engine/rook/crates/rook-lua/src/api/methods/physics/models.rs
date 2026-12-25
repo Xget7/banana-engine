@@ -54,6 +54,7 @@ fn transform_model(
     from: CFrame,
     to: CFrame,
 ) -> Result<(), DomError> {
+    let (from, to) = (from.rigid(), to.rigid());
     let moved = |c: CFrame| to * from.to_object_space(c);
     let moves: Vec<_> = parts_of(w, model)
         .into_iter()
