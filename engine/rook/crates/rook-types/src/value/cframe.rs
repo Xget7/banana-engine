@@ -16,6 +16,16 @@ pub struct CFrame {
     pub rotation: Mat3,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RotationOrder {
+    Xyz,
+    Xzy,
+    Yzx,
+    Yxz,
+    Zxy,
+    Zyx,
+}
+
 impl Default for CFrame {
     fn default() -> Self {
         Self::IDENTITY
@@ -70,17 +80,53 @@ impl CFrame {
     /// `CFrame.Angles` / `CFrame.fromEulerAnglesXYZ`. Per Roblox's docs the
     /// rotations apply in Z, Y, X order, so the matrix is `Rx * Ry * Rz`.
     pub fn angles(rx: f32, ry: f32, rz: f32) -> Self {
-        // Written out so that zeros keep Studio's signs.
-        let (sx, cx) = rx.sin_cos();
-        let (sy, cy) = ry.sin_cos();
-        let (sz, cz) = rz.sin_cos();
+        Self::from_euler_angles(RotationOrder::Xyz, rx, ry, rz)
+    }
+
+    pub fn from_euler_angles(order: RotationOrder, rx: f32, ry: f32, rz: f32) -> Self {
+        let turn = |angle: f32| {
+            let (sine, cosine) = f64::from(angle).sin_cos();
+            (sine as f32, cosine as f32)
+        };
+        let (sx, cx) = turn(rx);
+        let (sy, cy) = turn(ry);
+        let (sz, cz) = turn(rz);
+        let rows = match order {
+            RotationOrder::Xyz => [
+                [cy * cz, -cy * sz, sy],
+                [sx * sy * cz + cx * sz, cx * cz - sx * sy * sz, -sx * cy],
+                [sx * sz - cx * sy * cz, cx * sy * sz + sx * cz, cx * cy],
+            ],
+            RotationOrder::Xzy => [
+                [cz * cy, -sz, cz * sy],
+                [cx * sz * cy + sx * sy, cx * cz, cx * sz * sy - sx * cy],
+                [sx * sz * cy - cx * sy, sx * cz, sx * sz * sy + cx * cy],
+            ],
+            RotationOrder::Yzx => [
+                [cy * cz, sy * sx - cy * sz * cx, cy * sz * sx + sy * cx],
+                [sz, cz * cx, -cz * sx],
+                [-sy * cz, sy * sz * cx + cy * sx, cy * cx - sy * sz * sx],
+            ],
+            RotationOrder::Yxz => [
+                [cy * cz + sy * sx * sz, sy * sx * cz - cy * sz, sy * cx],
+                [cx * sz, cx * cz, -sx],
+                [cy * sx * sz - sy * cz, cy * sx * cz + sy * sz, cy * cx],
+            ],
+            RotationOrder::Zxy => [
+                [cz * cy - sz * sx * sy, -sz * cx, cz * sy + sz * sx * cy],
+                [sz * cy + cz * sx * sy, cz * cx, sz * sy - cz * sx * cy],
+                [-cx * sy, sx, cx * cy],
+            ],
+            RotationOrder::Zyx => [
+                [cz * cy, cz * sy * sx - sz * cx, sz * sx + cz * sy * cx],
+                [sz * cy, cz * cx + sz * sy * sx, sz * sy * cx - cz * sx],
+                [-sy, cy * sx, cy * cx],
+            ],
+        };
+        let column = |i: usize| Vec3::new(rows[0][i], rows[1][i], rows[2][i]);
         Self {
             position: Vec3::ZERO,
-            rotation: Mat3::from_cols(
-                Vec3::new(cy * cz, cx * sz + sx * sy * cz, sx * sz - cx * sy * cz),
-                Vec3::new(-cy * sz, cx * cz - sx * sy * sz, sx * cz + cx * sy * sz),
-                Vec3::new(sy, -sx * cy, cx * cy),
-            ),
+            rotation: Mat3::from_cols(column(0), column(1), column(2)),
         }
     }
 
@@ -98,10 +144,7 @@ impl CFrame {
     /// `CFrame.fromOrientation` / `CFrame.fromEulerAnglesYXZ`: the matrix is
     /// `Ry * Rx * Rz` (Confirmed: creator-docs BasePart.Orientation).
     pub fn from_orientation(rx: f32, ry: f32, rz: f32) -> Self {
-        Self {
-            position: Vec3::ZERO,
-            rotation: Mat3::from_euler(glam::EulerRot::YXZ, ry, rx, rz),
-        }
+        Self::from_euler_angles(RotationOrder::Yxz, rx, ry, rz)
     }
 
     /// `CFrame:ToOrientation()`, the inverse of [`CFrame::from_orientation`],

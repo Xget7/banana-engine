@@ -720,3 +720,50 @@ fn the_old_globals_answer_as_they_do_to_a_game_script() {
         ],
     );
 }
+
+const ROWS: &str = r#"
+    local function n(v) if v ~= v then return "nan" end return string.format("%.9g", v) end
+    local function t(...)
+        local o = {}
+        for _, v in {...} do
+            if typeof(v) == "CFrame" then
+                for _, c in {select(4, v:GetComponents())} do table.insert(o, n(c)) end
+            elseif typeof(v) == "Vector3" then
+                table.insert(o, n(v.X) .. " " .. n(v.Y) .. " " .. n(v.Z))
+            else
+                table.insert(o, n(v))
+            end
+        end
+        return table.concat(o, " ")
+    end
+    local x, y, z = 2.0816909563381936, 1.6542322638250955, 2.5059844737019343
+    local u = Vector3.new(-4.37124348, -3.77405834, 4.1789403)
+    local v = Vector3.new(-1.55293918, -4.05553102, -4.40727711)
+    local turn = CFrame.fromOrientation(x, y, z)
+"#;
+
+fn rows(script: &str, expected: &[&str]) {
+    expect(&format!("{ROWS}{script}"), 0, expected);
+}
+
+#[test]
+fn cframes_made_from_angles_round_as_studio_does() {
+    rows(
+        r#"
+        print(t(CFrame.Angles(x, y, z)))
+        print(t(CFrame.fromOrientation(x, y, z)))
+        print(t(CFrame.fromEulerAngles(x, y, z, Enum.RotationOrder.XZY)))
+        print(t(CFrame.fromEulerAngles(x, y, z, Enum.RotationOrder.YZX)))
+        print(t(CFrame.fromEulerAngles(x, y, z, Enum.RotationOrder.ZXY)))
+        print(t(CFrame.fromEulerAngles(x, y, z, Enum.RotationOrder.ZYX)))
+        "#,
+        &[
+            "0.0670639277 0.0494757071 0.996521235 -0.989791393 -0.122588873 0.0726973638 0.125759155 -0.991223454 0.0407493412",
+            "0.583122492 -0.650037527 -0.487256914 -0.290278137 0.393469691 -0.87230736 0.758753419 0.650102079 0.0407493412",
+            "0.0670639277 -0.593666971 -0.801911414 0.893464386 0.393469691 -0.216570944 0.44409889 -0.70195514 0.556807876",
+            "0.0670639277 0.84508127 -0.530414939 0.593666971 0.393469691 0.70195514 0.801911414 -0.361965686 -0.475309223",
+            "-0.448994637 0.290278137 -0.845069408 -0.748988926 0.393469691 0.53310138 0.487256914 0.87230736 0.0407493412",
+            "0.0670639277 -0.40923512 0.909960985 -0.0494757071 0.909528255 0.412686825 -0.996521235 -0.0726973638 0.0407493412",
+        ],
+    );
+}

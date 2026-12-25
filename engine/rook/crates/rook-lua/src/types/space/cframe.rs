@@ -5,7 +5,7 @@ use mlua::{
     Lua, MetaMethod, MultiValue, UserData, UserDataFields, UserDataMethods, UserDataRef,
     Value as LuaValue, Variadic, Vector,
 };
-use rook_types::{CFrame, Vector3};
+use rook_types::{CFrame, RotationOrder, Vector3};
 
 use crate::runtime::ctx::args::{number_of, type_name};
 use crate::types::fmt_f32;
@@ -172,6 +172,17 @@ impl LCFrame {
         let turn = Quat::from_mat3(&self.0.rotation);
         let (axis, angle) = if turn.w < 0.0 { -turn } else { turn }.to_axis_angle();
         (lv(axis), angle)
+    }
+}
+
+fn order_of(value: u32) -> RotationOrder {
+    match value {
+        1 => RotationOrder::Xzy,
+        2 => RotationOrder::Yzx,
+        3 => RotationOrder::Yxz,
+        4 => RotationOrder::Zxy,
+        5 => RotationOrder::Zyx,
+        _ => RotationOrder::Xyz,
     }
 }
 
@@ -448,15 +459,12 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
                     .and_then(|o| crate::types::enums::item_value(lua, &o, "RotationOrder"))
                     .unwrap_or(0);
                 let (x, y, z) = (x.unwrap_or(0.0), y.unwrap_or(0.0), z.unwrap_or(0.0));
-                let (rot, a, b, c) = match order {
-                    1 => (EulerRot::XZY, x, z, y),
-                    2 => (EulerRot::YZX, y, z, x),
-                    3 => (EulerRot::YXZ, y, x, z),
-                    4 => (EulerRot::ZXY, z, x, y),
-                    5 => (EulerRot::ZYX, z, y, x),
-                    _ => (EulerRot::XYZ, x, y, z),
-                };
-                Ok(cf(Vec3::ZERO, Mat3::from_euler(rot, a, b, c)))
+                Ok(LCFrame(CFrame::from_euler_angles(
+                    order_of(order),
+                    x,
+                    y,
+                    z,
+                )))
             },
         )?,
     )?;
