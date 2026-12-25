@@ -53,9 +53,10 @@ fn services_and_classes_refuse_as_studio_does() {
             local ok, got = pcall(f)
             print(ok and (typeof(got) == "Instance" and got.ClassName .. " " .. got.Name or tostring(got)) or (string.gsub(got, "^[^\n]-:%d+: ", "")))
         end
-        for _, name in { "NetworkClient", "BulkImportService" } do
+        for _, name in { "NetworkClient", "BulkImportService", "Player", "AuroraScript" } do
             try(function() return game:GetService(name) end)
         end
+        try(function() return game:FindService("Player") end)
         try(function() return game:FindService("NoSuchService") end)
         for _, class in { "Player", "Noise", "CSGDictionaryService", "AuroraScript", "TestService", "ValueCurve", "GeneratedFolder" } do
             try(function() return Instance.new(class) end)
@@ -67,6 +68,9 @@ fn services_and_classes_refuse_as_studio_does() {
         &[
             "The current thread cannot create 'NetworkClient' (lacking capability Plugin)",
             "'BulkImportService' is not a valid Service name",
+            "The current thread cannot create 'Player' (lacking capability WritePlayer)",
+            "This type can not be instantiated",
+            "nil",
             "'NoSuchService' is not a valid Service name",
             "The current thread cannot create 'Player' (lacking capability WritePlayer)",
             "The current thread cannot create 'Noise' (lacking capability RobloxScript)",

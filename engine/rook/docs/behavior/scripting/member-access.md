@@ -58,7 +58,7 @@ Known names include classes, abstract and creatable, and members, enums and enum
 Rook takes these from its API data.
 `PlayerDataRecord` and `PlayerDataRecordConfig` are in that data and unknown to Studio 0.751, so they raise.
 Studio also answers `nil` for some strings Rook does not know, such as `x`, `true`, `string` and `workspace`.
-Its `GetService("Player")` and `GetService("AuroraScript")` raise creation errors, which Rook does not.
+`GetService("Player")` and `GetService("AuroraScript")` raise the errors `Instance.new` gives for them, and `FindService` answers `nil`.
 
 ## Instance.Capabilities
 

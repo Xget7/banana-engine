@@ -3,6 +3,7 @@ use rook_dom::InstanceId;
 use rook_reflection::{database, is_engine_name};
 
 use super::internal_services;
+use crate::api::globals::creation_refusal;
 use crate::api::methods::{
     RawMethod, false_, mutate, ret_instance, ret_instances, script_context, true_,
 };
@@ -25,6 +26,12 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
             return ret_instance(lua, None);
         }
         refuse_service(lua, &name, is_client)?;
+        if matches!(name.as_str(), "Player" | "AuroraScript")
+            && !script_context::may_use_capability(lua)
+            && let Some(refused) = creation_refusal(&name)
+        {
+            return Err(ScriptError(refused));
+        }
         if no_service(&name)? {
             return ret_instance(lua, None);
         }

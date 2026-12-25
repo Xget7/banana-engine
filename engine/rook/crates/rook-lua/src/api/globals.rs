@@ -15,6 +15,7 @@ mod output;
 mod scheduling;
 
 use instance_new::instance_table;
+pub(crate) use instance_new::refusal as creation_refusal;
 use new_name::new_name;
 use output::*;
 pub(crate) use output::{deliver_messages, log_uncaught};

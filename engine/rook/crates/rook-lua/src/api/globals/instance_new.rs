@@ -65,7 +65,7 @@ fn created_anyway(class: &str) -> bool {
     )
 }
 
-fn refusal(class: &str) -> Option<String> {
+pub(crate) fn refusal(class: &str) -> Option<String> {
     let capability = match class {
         "PluginAction" | "PluginCapabilities" | "StandalonePluginScripts" => "Plugin",
         "DebuggerWatch" => "LocalUser",
