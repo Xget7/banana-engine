@@ -126,7 +126,10 @@ Measured in Studio (`floor_sensor_profile`, `floor_sensor_shape`):
 - Its edges and corners are rounded by about 0.01 studs inside the point's depth, so on a sloped floor the hit lies that far times the floor normal's horizontal part to the side (Fitted).
 - One more rim corner lies ahead on the look axis, 1.5 times as far out as the front edge.
 - `HitFrame` is where the pyramid touches and `HitNormal` is the normal of that contact.
-- Where the touch is a whole line or edge, as on a thin post or a floor as steep as a face, Studio reports a point up to 0.03 studs off the middle, or up to the whole edge away, and Rook does not reproduce which (Approximation).
+- Where the floor's edge lies flat on a side of the pyramid, the point moves along the edge as if the pyramid's three corners paired with its ends: the lower corner's weight times half the edge, divided by one plus half the edge over half the pyramid's width, and never past the pyramid's side (`floor_sensor_edge`, Fitted).
+- The lower corner takes the end nearer the middle, and the far end of the edge's axis when the edge sticks out past the side. The side with the extra corner keeps the middle.
+- Which end it takes does not repeat that rule on some centred edges, rolled parts and long edges near their end, where the point has the right distance from the middle and the other sign (Approximation).
+- Where a floor as steep as a side of the pyramid lies flat on it, Studio reports a point up to the whole side away, and Rook does not reproduce which (Approximation).
 
 Inference (`controller_sensing`, `controller_climb`):
 

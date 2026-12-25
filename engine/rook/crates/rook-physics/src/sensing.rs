@@ -75,6 +75,74 @@ fn touching(
     lo.is_finite().then(|| (lo + hi) * 0.5)
 }
 
+fn on_edge(
+    floor: &Collider,
+    at: &Pose,
+    half: glam::Vec3,
+    normal: glam::Vec3,
+) -> Option<glam::Vec3> {
+    let box_half = floor.shape().as_cuboid()?.half_extents;
+    let up = floor.position().rotation.inverse() * normal;
+    let flat = up.abs().cmplt(glam::Vec3::splat(1e-3));
+    if flat.bitmask().count_ones() != 1 {
+        return None;
+    }
+    let along = flat.bitmask().trailing_zeros() as usize;
+    let mut end = glam::Vec3::select(flat, glam::Vec3::ZERO, box_half.copysign(up));
+    end[along] = -box_half[along];
+    let start = at.inverse_transform_point(floor.position() * end);
+    end[along] = box_half[along];
+    let end = at.inverse_transform_point(floor.position() * end);
+
+    let toward = at.rotation.inverse() * -normal;
+    let (across, side) = match (toward.x.abs() > 1e-3, toward.z.abs() > 1e-3) {
+        (true, false) => (0, 2),
+        (false, true) => (2, 0),
+        _ => return None,
+    };
+    let reach = half * SOLE_SCALE;
+    let nose = across == 2 && toward.z < 0.0;
+    let mut out = glam::Vec3::new(0.0, -reach[across], 0.0);
+    out[across] = SOLE_RISE.copysign(toward[across]);
+    if nose {
+        out.y *= SOLE_NOSE;
+    }
+    let out = out.normalize();
+    let span = end - start;
+    if (toward - out).length() > 2e-3 || span[side].abs() < span.length() - 1e-4 {
+        return None;
+    }
+    let middle = (start + end) * 0.5;
+    let apex = glam::Vec3::new(0.0, SOLE_ROUND - reach.y, 0.0);
+    let gap = out.dot(middle - apex);
+    let core = middle[across] - gap * out[across];
+    let length = reach[across] * if nose { SOLE_NOSE } else { 1.0 };
+    let weight = 1.0 - core.abs() / length;
+    if !(1e-3..=1.0).contains(&weight) || (gap - SOLE_ROUND).abs() > SOLE_PREDICTION {
+        return None;
+    }
+    let (mid, long) = (middle[side], span[side].abs() * 0.5);
+    let limit = (1.0 - weight) * reach[side];
+    let point = if nose {
+        0.0
+    } else {
+        let end = if mid.abs() + long > limit {
+            1.0
+        } else if mid > 1e-4 {
+            -1.0
+        } else if mid < -1e-4 || across == 2 || toward.x < 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
+        (mid + end * long * weight) / (1.0 + long / reach[side])
+    };
+    let mut found = middle;
+    let limit = if nose { 0.0 } else { limit };
+    found[side] = point.clamp(-limit, limit).clamp(mid - long, mid + long);
+    Some(at * found)
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Floor {
     /// Its height under the footprint's center.
@@ -251,7 +319,10 @@ impl Physics {
             .world
             .colliders
             .get(collider)
-            .and_then(|floor| touching(floor, &*shape, &at, hit.witness1, normal))
+            .and_then(|floor| {
+                on_edge(floor, &at, half, normal)
+                    .or_else(|| touching(floor, &*shape, &at, hit.witness1, normal))
+            })
             .unwrap_or(hit.witness1);
         let across =
             normal.x * (frame.position.x - point.x) + normal.z * (frame.position.z - point.z);

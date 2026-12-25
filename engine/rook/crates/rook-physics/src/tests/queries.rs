@@ -1248,3 +1248,39 @@ fn a_ray_finds_a_fill_only_once_the_frame_has_ended() {
     physics.write_terrain(&mut dom);
     assert_eq!(height(&mut physics, &mut dom), Some(true));
 }
+
+#[test]
+fn a_floor_sensor_picks_studios_point_on_a_floor_edge() {
+    let pin = Vec3::new(0.05, 2.0, 0.05);
+    let slab = Vec3::new(20.0, 2.0, 20.0);
+    let narrow = Vec3::new(2.0, 2.0, 1.0);
+    let square = Vec3::new(2.0, 2.0, 2.0);
+    let wide = Vec3::new(6.0, 2.0, 4.0);
+    for (size, floor, at, hit) in [
+        (narrow, pin, (-0.3, 0.0), (-0.275, 0.017)),
+        (narrow, pin, (0.0, 0.3), (0.01, 0.275)),
+        (narrow, pin, (0.7, 0.15), (0.675, 0.135)),
+        (narrow, pin, (-0.7, -0.15), (-0.675, -0.135)),
+        (wide, pin, (0.3, 0.0), (0.274, -0.022)),
+        (wide, pin, (0.0, -0.3), (0.0, -0.275)),
+        (square, slab, (10.3, 0.0), (0.3, 0.299)),
+        (narrow, slab, (10.75, -3.0), (0.75, -0.04)),
+    ] {
+        let mut dom = Dom::new();
+        let root = part(&mut dom, O, size, true);
+        let sensor = child(
+            &mut dom,
+            "ControllerPartSensor",
+            root,
+            &[("SearchDistance", Value::Float32(8.0))],
+        );
+        let under = Vec3::new(at.0, -5.0, at.1);
+        part(&mut dom, O + under, floor, true);
+        let felt = Physics::new().sense_part(&mut dom, sensor).unwrap();
+        let found = felt.position - O;
+        assert!(
+            (found.x - hit.0).abs() < 2e-3 && (found.z - hit.1).abs() < 2e-3,
+            "{size} {floor} {at:?}: {found}"
+        );
+    }
+}
