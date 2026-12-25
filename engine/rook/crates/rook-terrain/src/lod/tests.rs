@@ -596,8 +596,15 @@ fn caves_show_no_sky_through_ring_seams() {
                         let p = seam + across * off;
                         let d = (Vec3::new(p.x, y, p.y) - camera).normalize();
                         aimed += 1;
-                        let folded = || matches!(whole.cast(camera, d), Some((_, false)));
-                        if !matches!(triangles.cast(camera, d), Some((_, true))) && !folded() {
+                        let seen = match triangles.cast(camera, d) {
+                            Some((_, true)) => true,
+                            Some((at, false)) => matches!(
+                                whole.cast(camera, d),
+                                Some((fold, false)) if (fold - at).abs() < 1e-3
+                            ),
+                            None => false,
+                        };
+                        if !seen {
                             through.push(Vec3::new(p.x, y, p.y));
                         }
                     }

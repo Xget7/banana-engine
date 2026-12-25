@@ -21,8 +21,8 @@ pub(super) fn deform(p: Vec3, first: Vec3, scale: f32, look: &Look, cell: IVec3)
     if look.shift > 0.0 {
         // Studio offsets each vertex pseudo-randomly, fixed by position;
         // its hash isn't known, so Rook's own picks the offsets, up to the
-        // material's shift either way along each axis, in half-cells
-        // (Approximation: Rock in Studio moved by up to about a stud).
+        // material's shift either way along each axis, in voxels
+        // (measured: `docs/behavior/terrain/surface.md`).
         p += (shift(cell) * 2.0 - 1.0) * look.shift * VOXEL_STUDS;
     }
     if look.cubify > 0.0 {
