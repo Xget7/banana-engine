@@ -1,6 +1,6 @@
 # Pivots
 
-Checked against Studio 0.744 on 2026-10-26.
+Checked against Studio 0.751 on 2026-12-25.
 
 Where `GetPivot` and `PivotTo` measure from: `rook_lua`'s
 `api::methods::physics::models`.
@@ -11,12 +11,48 @@ Where `GetPivot` and `PivotTo` measure from: `rook_lua`'s
   and a PrimaryPart 10 studs over pivoted at the part; `WorldPivot`
   still read the stored 50). Setting `WorldPivot` then changes neither.
 - Without a PrimaryPart, a Model pivots on its stored pivot
-  (`WorldPivotData`), or its bounding box's center when it has none.
+  (`WorldPivotData`), else on the center of its box. `WorldPivot` reads the
+  same value.
 - `PivotTo` moves every part of the model rigidly so the pivot lands on
-  the target, and the stored pivot with them.
+  the target. Without a PrimaryPart it stores the target, which stays when a
+  part moves or is added.
+- `TranslateBy` moves the parts and leaves a stored pivot where it was.
+- `MoveTo` without a PrimaryPart measures from the pivot. It stores the
+  target when a pivot was stored, and the target plus the shift when none
+  was: a model whose box is at 14.5, 500 moved to 50, 700 reads its pivot at
+  85.5, 900, and the next `MoveTo` measures from there (set `pivot-move`).
+  An empty model stores nothing.
+- An empty model's box is at its stored pivot, with size 0.
 - Not yet: Studio sets the stored pivot to the PrimaryPart's pivot when
   `PrimaryPart` is cleared (measured: a cleared model's pivot was where
   its PrimaryPart had been moved to); Rook keeps the stored one.
+
+## The box without a stored pivot
+
+The box of a Model with no PrimaryPart and no stored pivot is turned to one
+of its parts (sets `pivot-pick`, `pivot-pick2`, `batch19-box`):
+
+- The part is the descendant whose world-axis box covers the largest area on
+  X and Z. Height does not count. A tie goes to the first descendant.
+- The first read of the pivot or the box picks the part. The pick is kept
+  through size changes, moves and turns of parts, setting and clearing
+  `PrimaryPart`, `TranslateBy`, and the model leaving and entering Workspace.
+- Adding or removing any descendant drops the pick, and so does moving a part
+  between folders inside the model. A clone picks again.
+- The turn follows the picked part when it turns.
+
+Not measured: a descendant added inside a part (Rook drops the pick), and
+where `MoveTo` stores the pivot of an unpivoted model that it also raises out
+of other parts.
+
+## Deprecated primary part moves
+
+`SetPrimaryPartCFrame` in Rook places each part at
+`target * (primary:Inverse() * part.CFrame)` with both rotations cleaned.
+It is not bit for bit Studio's: one move differs by up to 0.00003 studs and
+1000 moves at 500 studs from the origin by up to 0.003 (set `batch19-pivots`).
+Without the cleaning, and with the primary part set to the target itself,
+1000 moves differ by up to 0.012, so neither is used.
 
 ## Stored rotations
 
