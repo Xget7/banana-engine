@@ -168,7 +168,12 @@ impl PathState {
             .with_occlusion_coverage(self.agent.radius);
             for i in run {
                 let from = self.points[i.saturating_sub(1).max(first)];
-                self.at_waypoint[i] = Standing::read(&world, self.points[i]);
+                let mut standing = Standing::read(&world, self.points[i]);
+                if !reshaped {
+                    standing.near |= self.at_waypoint[i].near;
+                    standing.covered |= self.at_waypoint[i].covered;
+                }
+                self.at_waypoint[i] = standing;
                 let blocked = !world.clear(from, self.points[i]);
                 if blocked != self.blocked[i] && (blocked || reshaped) {
                     self.blocked[i] = blocked;
@@ -805,22 +810,24 @@ mod tests {
             .unwrap();
         navigation.step(&mut dom, &mut physics, 0.0, |_| true);
         navigation.step(&mut dom, &mut physics, 0.5, |_| true);
-        let onto_the_path = CFrame::from_position(base + Vec3::new(2.0, 3.0, 0.0));
+        let onto_the_path = CFrame::from_position(base + Vec3::new(1.0, 3.0, 0.0));
         dom.set_property_by_name(wall, "CFrame", Value::CFrame(onto_the_path))
             .unwrap();
-        let mut events = |dom: &mut Dom, now| {
+        let mut step = |navigation: &mut Navigation, dom: &mut Dom, now| {
             (navigation.step(dom, &mut physics, now, |_| true).iter())
                 .map(|event| event.name)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(events(&mut dom, 1.0), ["Blocked"]);
+        assert_eq!(step(&mut navigation, &mut dom, 1.0), ["Blocked"]);
+        let occluded = navigation.first_blocked(path, 1.0).unwrap();
         let modifier = dom.create_by_name("PathfindingModifier").unwrap();
         dom.set_property_by_name(modifier, "PassThrough", Value::Bool(true))
             .unwrap();
         dom.set_parent(modifier, Some(wall)).unwrap();
-        assert_eq!(events(&mut dom, 2.0), [""; 0]);
+        assert_eq!(step(&mut navigation, &mut dom, 2.0), [""; 0]);
+        assert_eq!(navigation.first_blocked(path, 1.0).unwrap(), occluded);
         dom.destroy(wall).unwrap();
-        assert_eq!(events(&mut dom, 3.0), ["Unblocked"]);
+        assert_eq!(step(&mut navigation, &mut dom, 3.0), ["Unblocked"]);
     }
 
     #[test]
