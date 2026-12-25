@@ -110,6 +110,10 @@ pad connected came from the edit DataModel.
   the wheel change `LastInputType` but not `PreferredInput`. Its
   changed signal fires after `LastInputTypeChanged`.
 - With no pad ever connected it's KeyboardAndMouse.
+- A host that plugs in a touch screen with no pad makes it Touch, as on a
+  phone (Inference from creator-docs; the emulator's value isn't captured).
+  Roblox's PlayerModule builds `TouchGui`, with its thumbstick and jump
+  button, only then. A key or a mouse button turns it back.
 
 ## Names and images
 

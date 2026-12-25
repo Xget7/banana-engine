@@ -314,3 +314,39 @@ fn the_wheel_over_a_page_layout_turns_one_page() {
         ["P2", "P1", "P1", "P1", "P1"]
     );
 }
+
+#[test]
+fn a_touch_screen_is_the_preferred_input_until_a_key() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Preferred",
+        r#"
+        local uis = game:GetService("UserInputService")
+        uis:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+            print(uis.PreferredInput.Name)
+        end)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Toucher", 1).unwrap();
+    session.run_for(0.1);
+    session.input(index, InputEvent::TouchScreen);
+    session.input(
+        index,
+        InputEvent::Key {
+            code: "W".into(),
+            down: true,
+        },
+    );
+    session.run_for(0.1);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        ["Touch", "KeyboardAndMouse"]
+    );
+}

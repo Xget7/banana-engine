@@ -1,6 +1,7 @@
 //! Input events delivered to the DataModel: mouse moves, buttons and the
 //! wheel, routed to the GUI, ClickDetectors and the mouse objects.
 
+use super::input_type::Preferred;
 use super::*;
 
 impl DataModel {
@@ -144,6 +145,9 @@ impl DataModel {
             }
             InputEvent::TouchScreen => {
                 self.set_uis_bool("TouchEnabled", true);
+                if !self.runtime.world().input.any_gamepad() {
+                    self.set_preferred_input(Preferred::Touch);
+                }
                 false
             }
             InputEvent::GamepadButton { pad, key, down } => self.gamepad_button(pad, key, down),
