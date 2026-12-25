@@ -170,3 +170,16 @@ fn an_entry_with_a_malformed_parameter_or_a_repeated_key_is_refused() {
         ],
     );
 }
+
+#[test]
+fn date_specifiers_write_seconds_since_1970_in_utc() {
+    expect(
+        r#"
+        local t = Instance.new("LocalizationTable")
+        t:SetEntries({ { Key = "k", Source = "S", Values = { es = "{n:datetime}|{n:shorttime}|{n:shortdate}|{n:shortdatetime}|{n:iso8601}" } } })
+        print(t:GetTranslator("es"):FormatByKey("k", { n = 5 }))
+        "#,
+        0,
+        &["1970-01-01 00:00:05|00:00|01/01/1970|01/01/1970 00:00|1970-01-01T00:00:05Z"],
+    );
+}

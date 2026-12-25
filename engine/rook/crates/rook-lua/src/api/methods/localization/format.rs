@@ -395,6 +395,9 @@ fn show(
             "Format type {spec} requires numerical parameter.\n"
         )));
     }
+    if let Some(date) = number.and_then(|n| date(n, spec)) {
+        return Ok(date);
+    }
     Ok(match (number, spec) {
         (Some(n), "int") => format!("{:.0}", n.round_ties_even()),
         (Some(n), "num") => grouped(n, separators(locale)),
@@ -414,6 +417,19 @@ fn show(
             other => display_value(lua, other),
         },
     })
+}
+
+fn date(seconds: f64, spec: &str) -> Option<String> {
+    let pattern = match spec {
+        "datetime" => "%Y-%m-%d %H:%M:%S",
+        "shorttime" => "%H:%M",
+        "shortdate" => "%d/%m/%Y",
+        "shortdatetime" => "%d/%m/%Y %H:%M",
+        "iso8601" => "%Y-%m-%dT%H:%M:%SZ",
+        _ => return None,
+    };
+    let at = chrono::DateTime::from_timestamp(seconds.floor() as i64, 0)?;
+    Some(at.format(pattern).to_string())
 }
 
 fn two_places(n: f64) -> String {

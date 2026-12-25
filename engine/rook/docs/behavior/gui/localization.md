@@ -205,3 +205,21 @@ tried, `es-mx` included.
 - A bare `zh` takes no `zh-` region in Studio. Rook takes one.
 - The date formats print in the machine's time zone and format in Studio. Rook
   writes the number.
+
+## Date specifiers
+
+`datetime`, `shorttime`, `shortdate`, `shortdatetime` and `iso8601` read a
+number as seconds since 1970. Studio wrote `datetime` and `iso8601` of 5 in UTC
+and the three short forms in the machine's time zone (measured with the probe
+set `translator-specs`). Rook writes all five in UTC, so the short forms differ
+from a Studio outside it.
+
+## Regional fallback
+
+Rook tries the locale, its language, the language as a region, then the first
+locale of the same language. Studio differs in eight measured cases (probe set
+`translator-locales`), and no one rule gives them all: `de-at` of `de-ch` and
+`de-de` gives `de-ch`, `es-mx` of `es-ar` and `es-es` gives `es-es`, `en-au` of
+`en-ca` and `en-gb` gives `en-gb`, `es-419` of `es-ar` and `es-es` gives
+`es-ar`, `zh-hk` and `zh-hant` give `zh-tw`, `zh-tw` of `zh` and `zh-cn` gives
+`zh-cn`, and `zh` of `zh-cn` and `zh-tw` finds nothing.
