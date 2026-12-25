@@ -639,3 +639,38 @@ fn a_dock_widget_description_holds_its_values_and_hides_them() {
         ],
     );
 }
+
+#[test]
+fn an_instance_handle_points_at_its_instance_or_at_nothing() {
+    expect(
+        r#"
+        local part = Instance.new("Part")
+        part.Name = "Target"
+        local handle, empty = InstanceHandle.new(part), InstanceHandle.new()
+        print(typeof(handle), handle, empty, handle:Get() == part, empty:Get())
+        print(handle:Wait() == part, handle:Wait(1) == part, empty:Wait(0.1), empty:Wait())
+        print(handle == InstanceHandle.new(part), empty == InstanceHandle.new(nil), handle == empty)
+        part.Name = "Renamed"
+        print(handle)
+        for _, call in {
+            function() return InstanceHandle.new(5) end,
+            function() return handle:Wait(0) end,
+            function() return empty:Wait(-1) end,
+            function() return handle.Name end,
+        } do
+            print(select(2, pcall(call)))
+        end
+        "#,
+        30,
+        &[
+            "InstanceHandle Target nil true nil",
+            "true true nil nil",
+            "true true false",
+            "Renamed",
+            "InstanceHandle.new expects an Instance argument",
+            "illegal argument #2 (timeOut must be greater than 0)",
+            "illegal argument #2 (timeOut must be greater than 0)",
+            "Name is not a valid member of InstanceHandle",
+        ],
+    );
+}
