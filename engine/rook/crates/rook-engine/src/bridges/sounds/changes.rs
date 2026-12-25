@@ -93,7 +93,9 @@ impl DataModel {
         let client = self.role == Role::Client;
         let mut w = self.runtime.world_mut();
         let mut shown = std::mem::take(&mut w.audio.shown);
-        let dom = &mut w.dom;
+        let world = &mut *w;
+        let dom = &mut world.dom;
+        let cached = &world.audio.files;
         let sounds = &mut self.sounds;
         let root = dom.root();
         let mut dirty: Vec<_> = sounds.dirty.drain().collect();
@@ -151,9 +153,12 @@ impl DataModel {
                 Some(r) => sounds
                     .files
                     .entry(r.clone())
-                    .or_insert_with(|| {
-                        wanted.push(r.clone());
-                        Load::Loading
+                    .or_insert_with(|| match cached.get(r) {
+                        Some(audio) => Load::Loaded(audio.clone()),
+                        None => {
+                            wanted.push(r.clone());
+                            Load::Loading
+                        }
                     })
                     .clone(),
             };

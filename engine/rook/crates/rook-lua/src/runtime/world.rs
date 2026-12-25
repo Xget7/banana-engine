@@ -241,6 +241,7 @@ pub struct AudioState {
     pub files:
         FxHashMap<rook_content::ContentRef, std::sync::Arc<rook_content::decode::audio::Audio>>,
     pub shown: FxHashMap<InstanceId, rook_content::ContentRef>,
+    pub built_in: Option<std::sync::Arc<rook_content::Resolver>>,
     pub streams: crate::audio_api::Streams,
     /// `AudioPlayer:Play(atTime)` and `Stop(atTime)` calls waiting for
     /// their time.

@@ -220,7 +220,19 @@ pub(crate) fn show_file(
         .as_deref()
         .and_then(rook_content::ContentRef::parse)
         .filter(|_| w.dom.is_ancestor_of(w.dom.root(), id));
-    let audio = file.as_ref().and_then(|r| w.audio.files.get(r).cloned());
+    let audio = file.as_ref().and_then(|r| {
+        if let Some(audio) = w.audio.files.get(r) {
+            return Some(audio.clone());
+        }
+        let audio = w
+            .audio
+            .built_in
+            .as_ref()
+            .filter(|_| player)?
+            .local_sound(r)?;
+        w.audio.files.insert(r.clone(), audio.clone());
+        Some(audio)
+    });
     let length = audio.as_ref().map(|audio| audio.seconds());
     let ready = if player { "IsReady" } else { "IsLoaded" };
     w.dom
@@ -239,6 +251,18 @@ pub(crate) fn show_file(
         w.audio.shown.insert(id, r);
         url
     }))
+}
+
+pub(crate) fn show_built_in(w: &mut World, id: InstanceId) -> Result<(), DomError> {
+    let built_in = w.audio.built_in.is_some()
+        && w.dom.class_name(id) == "AudioPlayer"
+        && w.dom
+            .content_property(id, "AudioContent")
+            .is_some_and(|url| url.starts_with("rbxasset://"));
+    if built_in {
+        show_file(w, id, None)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn fire_loaded(lua: &Lua, id: InstanceId, url: &str) -> mlua::Result<()> {

@@ -459,6 +459,31 @@ fn a_new_sound_file_shows_in_the_write() {
 }
 
 #[test]
+fn only_a_client_has_a_built_in_sound_in_the_write() {
+    let options = tone_options("sound-built-in");
+    let mut server = DataModel::new(&options).unwrap();
+    let write = "local p = Instance.new('AudioPlayer') p.Asset = 'rbxasset://sounds/tone.wav' \
+         p.Parent = workspace print('built in', p.IsReady, p.TimeLength)";
+    add_script(&server, "ServerScriptService", "Write", write);
+    add_local_script(&server, "Write", write);
+    server.start();
+    let mut session = Session::new(server, options);
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(0.5);
+    let built_in = |dm: &DataModel| {
+        let mut log = lines(dm);
+        log.retain(|l| l.starts_with("built in"));
+        log
+    };
+    assert_eq!(built_in(session.server()), ["built in false 0"], "server");
+    assert_eq!(
+        built_in(session.client(index).unwrap()),
+        ["built in true 1"],
+        "client"
+    );
+}
+
+#[test]
 fn a_write_keeps_nothing_for_a_sound_that_is_gone() {
     let options = tone_options("sound-gone");
     let mut server = DataModel::new(&options).unwrap();

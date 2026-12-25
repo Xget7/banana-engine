@@ -32,9 +32,7 @@ use crate::runtime::world::World;
 pub(crate) use clock::set_clock;
 pub(crate) use mouse::copy_icon;
 pub(crate) use part::{cframe, part_cframe, part_ids, set_cframe};
-use part::{
-    half_turns_up, orientation, radians, rotation, saved_fidelity, set_cframe_alone,
-};
+use part::{half_turns_up, orientation, radians, rotation, saved_fidelity, set_cframe_alone};
 use sound::set_sound;
 pub(crate) use text::{text_bounds_font, text_bounds_size};
 pub(crate) use views::referent_class;

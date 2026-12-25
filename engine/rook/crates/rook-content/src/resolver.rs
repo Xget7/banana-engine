@@ -241,6 +241,24 @@ impl Resolver {
         Some(Fetched::new(bytes, kind, file.display().to_string()))
     }
 
+    pub fn local_sound(
+        &self,
+        r: &ContentRef,
+    ) -> Option<std::sync::Arc<crate::decode::audio::Audio>> {
+        let ContentRef::File(path) = r else {
+            return None;
+        };
+        let file = if path.eq_ignore_ascii_case("sounds/ouch.ogg") {
+            &ContentRef::File("sounds/oof.ogg".into())
+        } else {
+            r
+        };
+        let found = self.resolve_local(file)?;
+        crate::decode::audio::Audio::decode(&found.bytes)
+            .ok()
+            .map(std::sync::Arc::new)
+    }
+
     /// The local file an `rbxasset://` reference names, without reading it.
     pub fn locate_local(&self, r: &ContentRef) -> Option<(SourceKind, PathBuf)> {
         let ContentRef::File(path) = r else {

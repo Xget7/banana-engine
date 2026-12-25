@@ -49,6 +49,9 @@ AudioDistortion at `Level` 1 (about 0.967 rms).
   signal (measured in Studio 0.748).
 - It loads only in the DataModel, through the same cache as Sounds:
   `IsReady`, then `TimeLength` changes.
+  A client has an AudioPlayer's built-in `rbxasset://` file as soon as the
+  player is in the DataModel with it, while a server reads `IsReady` false until
+  it loads (measured 0.751, set `media-animation`).
   With `AutoLoad` false it loads
   on `Play`.
   A file that fails leaves `IsReady` false, and the player

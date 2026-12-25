@@ -417,6 +417,13 @@ fn write(
         };
         let parent = r.map(InstanceId::from_ref);
         let result = crate::runtime::removal::set_parent(lua, id, parent);
+        if result.is_ok()
+            && let Err(e) = with_world(lua, |w| {
+                crate::api::methods::audio::sound::show_built_in(w, id)
+            })
+        {
+            return Ok(Err(ScriptError::from(e)));
+        }
         if let (Some(rescale), Ok(())) = (rescale, &result)
             && let Err(e) = crate::api::methods::characters::after_scale_write(lua, &rescale)
         {

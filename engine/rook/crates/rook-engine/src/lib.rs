@@ -230,6 +230,14 @@ impl DataModel {
             dm.user_settings = Some(kept);
         }
         w.is_client = true;
+        w.audio.built_in = Some(
+            dm.content
+                .resolver
+                .get_or_insert_with(|| {
+                    Arc::new(rook_content::Resolver::new(settings::content_config(false)))
+                })
+                .clone(),
+        );
         // A client simulates its own character and nothing else; the rest
         // of its world follows replication and answers its LocalScripts'
         // and the mouse's queries.
