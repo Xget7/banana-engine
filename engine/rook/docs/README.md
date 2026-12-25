@@ -145,6 +145,7 @@
     - [NetworkReplicator](behavior/scripting/network-replicator.md): connection replicators, their Player, join/leave lifecycle and denials
     - [NetworkServer](behavior/scripting/network-server.md): encrypted strings per player session key, argument errors and key lifecycle
     - [Nil Instance arguments](behavior/scripting/nil-arguments.md): what each method does with the null object
+    - [Pathfinding](behavior/scripting/pathfinding.md): occlusion after a `PassThrough` change, where `CheckOcclusionAsync` looks and when a link is left
     - [Platform services](behavior/scripting/platform-services.md): ads, analytics, badges, captures, commerce, groups, purchases and social features without Roblox's servers
     - [Property writes](behavior/scripting/property-writes.md): references of the wrong class, text on numbers and frames that are not finite
     - [Random](behavior/scripting/random.md): Luau's generator and each method's draws
