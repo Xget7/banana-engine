@@ -161,7 +161,8 @@ impl DataModel {
         heard: bool,
         clicks: &mut Vec<ClickEvent>,
     ) -> bool {
-        if heard || self.runtime.world().input.mouse != (x, y) {
+        let moved = self.runtime.world().input.mouse != (x, y);
+        if heard || moved {
             self.note_input_type(UserInputType::MouseMovement, None);
         }
         {
@@ -173,6 +174,9 @@ impl DataModel {
         let obj =
             self.changed_input_object(UserInputType::MouseMovement, (gx, gy, 0.0), (0.0, 0.0));
         let mut processed = self.gui_move(obj, heard);
+        if heard || moved {
+            self.adornments_move(processed);
+        }
         if let Some(obj) = obj.filter(|_| heard) {
             processed = self.deliver("InputChanged", obj, processed);
         }
@@ -413,8 +417,10 @@ impl DataModel {
             (_, true) => self.gui_press(button, obj),
             (_, false) => self.gui_release(button, obj),
         };
+        let grip_took = button == 1 && self.adornments_button(down, gui_took);
         let event = if down { "InputBegan" } else { "InputEnded" };
-        let processed = obj.map_or(gui_took, |obj| self.deliver(event, obj, gui_took));
+        let taken = gui_took || grip_took;
+        let processed = obj.map_or(taken, |obj| self.deliver(event, obj, taken));
         let detector = self.refresh_mouse(clicks);
         if button == 1 {
             if down {

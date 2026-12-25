@@ -166,7 +166,7 @@ impl ClientHost {
         let mut w = client.runtime().world_mut();
         for (id, call) in calls {
             match sink.client_id(*id) {
-                Some(local) => w.effect_calls.push((local, call.clone())),
+                Some(local) => w.note_effect(local, call.clone()),
                 None if keep => early.push((*id, call.clone())),
                 None => {}
             }

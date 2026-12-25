@@ -458,6 +458,7 @@ pub struct World {
     pub audio: AudioState,
     /// Effect methods called since the renderer last took them, in order.
     pub effect_calls: Vec<(InstanceId, EffectCall)>,
+    pub wire_lines: FxHashMap<InstanceId, Vec<[glam::Vec3; 2]>>,
     /// Players that have had a character, whose next spawns reset their
     /// PlayerGui.
     pub(crate) spawned: FxHashSet<InstanceId>,
@@ -646,6 +647,7 @@ impl World {
                 ..AudioState::default()
             },
             effect_calls: Vec::new(),
+            wire_lines: FxHashMap::default(),
             spawned: FxHashSet::default(),
             rigs: None,
             animate: None,
@@ -818,6 +820,17 @@ impl World {
             .collect()
     }
 
+    pub fn note_effect(&mut self, id: InstanceId, call: EffectCall) {
+        match call {
+            EffectCall::Line(from, to) => self.wire_lines.entry(id).or_default().push([from, to]),
+            EffectCall::Clear => {
+                self.wire_lines.remove(&id);
+            }
+            _ => {}
+        }
+        self.effect_calls.push((id, call));
+    }
+
     /// Drop what the runtime keeps about `id`, which is being freed.
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.forget_keeping_scripts(id);
@@ -828,6 +841,7 @@ impl World {
     /// Drop runtime state about a leaving player or character while its
     /// scripts remain registered, so destroying it stops them normally.
     pub(crate) fn forget_keeping_scripts(&mut self, id: InstanceId) {
+        self.wire_lines.remove(&id);
         self.listings.remove(&id);
         self.filter_results.remove(&id);
         self.translated_results.remove(&id);

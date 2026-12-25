@@ -15,7 +15,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::world::EffectCall;
 
 fn call(lua: &Lua, this: InstanceId, call: EffectCall) -> ApiResult<Outcome> {
-    with_world(lua, |w| w.effect_calls.push((this, call)));
+    with_world(lua, |w| w.note_effect(this, call));
     Outcome::ret(lua, ())
 }
 
@@ -39,10 +39,9 @@ pub(super) fn set_texture_offset(lua: &Lua, this: InstanceId, a: &Args) -> ApiRe
 
 fn lines(lua: &Lua, this: InstanceId, lines: Vec<(glam::Vec3, glam::Vec3)>) -> ApiResult<Outcome> {
     with_world(lua, |w| {
-        let calls = lines
-            .into_iter()
-            .map(|(a, b)| (this, EffectCall::Line(a, b)));
-        w.effect_calls.extend(calls);
+        for (a, b) in lines {
+            w.note_effect(this, EffectCall::Line(a, b));
+        }
     });
     Outcome::ret(lua, ())
 }

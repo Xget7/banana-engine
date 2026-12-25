@@ -7,6 +7,7 @@
 //! InputObject, Mouse, ClickDetector); GUI's rules are measured
 //! (docs/behavior/gui/input.md).
 
+mod adornments;
 mod cursor;
 mod drag;
 mod events;
@@ -230,6 +231,7 @@ pub(crate) struct InputTracker {
     #[cfg(test)]
     pub(crate) looks: u32,
     gui: gui::GuiInput,
+    adornments: adornments::AdornmentInput,
     fingers: Vec<touch::Finger>,
     /// GUI took the last event (its `gameProcessedEvent`).
     processed: bool,
@@ -267,6 +269,7 @@ impl InputTracker {
         }
         self.under.take_if(|u| u.names(id));
         self.gui.forget(id);
+        self.adornments.forget(id);
         for finger in &mut self.fingers {
             finger.forget(id);
         }

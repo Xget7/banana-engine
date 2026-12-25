@@ -31,7 +31,7 @@ fn primary_part(w: &World, model: InstanceId) -> Option<InstanceId> {
 /// `PVInstance:GetPivot` for a part is `CFrame * PivotOffset`; a model
 /// with a PrimaryPart pivots on that part, whatever its stored pivot says
 /// (measured in Studio 0.744: `WorldPivot` still reads the stored one).
-pub(crate) fn pivot_of(w: &World, id: InstanceId) -> CFrame {
+pub fn pivot_of(w: &World, id: InstanceId) -> CFrame {
     if w.dom.is_a(id, "BasePart") {
         let offset = w
             .dom

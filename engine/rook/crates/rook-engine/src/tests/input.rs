@@ -1,5 +1,6 @@
 //! Input (docs/behavior/input/): ContextActionService and gamepads.
 
+mod adornments;
 mod context_actions;
 mod controller;
 mod controls;

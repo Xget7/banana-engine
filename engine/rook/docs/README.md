@@ -84,6 +84,7 @@
     - [Path2D curves](behavior/gui/path2d.md): control points, cubic Bezier sampling, arc length, bounds and limits
   - Input
     - [Gamepads](behavior/input/gamepads.md): pads' numbers, their InputObjects, sticks and triggers, which input is in use
+    - [Mouse events of adornments](behavior/input/adornments.md): which HandleAdornments and grips hear the mouse, and where
     - [ContextActionService](behavior/input/context-actions.md): bindings before UserInputService, processed input, Cancel
     - [Input objects and actions](behavior/input/input-actions.md): InputObject modifiers, and the InputAction system
     - [Drag detectors](behavior/input/drag-detectors.md): world picking, drag styles, limits, responses, permissions and events
