@@ -11,7 +11,6 @@ use crate::DataModel;
 pub(crate) enum Preferred {
     KeyboardAndMouse,
     Gamepad,
-    Touch,
 }
 
 impl Preferred {
@@ -19,7 +18,6 @@ impl Preferred {
         match self {
             Self::KeyboardAndMouse => "KeyboardAndMouse",
             Self::Gamepad => "Gamepad",
-            Self::Touch => "Touch",
         }
     }
 }

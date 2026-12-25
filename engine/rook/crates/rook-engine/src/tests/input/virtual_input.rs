@@ -486,6 +486,20 @@ fn a_refused_virtual_button_and_one_sent_where_the_cursor_is_are_no_movement() {
 }
 
 #[test]
+fn a_virtual_touch_keeps_the_preferred_input() {
+    let out = touch_session(
+        r#"
+        for _, state in { Begin, End } do
+            vi:SendTouch(1, state, Vector2.new(400, 400))
+            task.wait(0.05)
+            print(uis.PreferredInput.Name)
+        end
+        "#,
+    );
+    assert_eq!(out, ["KeyboardAndMouse", "KeyboardAndMouse"]);
+}
+
+#[test]
 fn a_keys_input_object_is_at_the_mouse_in_window_coordinates() {
     let out = touch_session(
         r#"
@@ -571,7 +585,7 @@ fn a_virtual_finger_touches_the_screen() {
             "button Begin",
             "InputBegan Touch",
             "TouchStarted Touch Begin 120, 130, 0 0, 0, 0 true true",
-            "Touch Touch",
+            "Touch KeyboardAndMouse",
             "button Change",
             "TouchMoved Touch Change 125, 128, 0 5, -2, 0 true true",
             "activated true 0",

@@ -2,7 +2,6 @@ use glam::Vec2;
 use rook_dom::InstanceId;
 use rook_types::{UserInputState, UserInputType, Value, Vector3};
 
-use super::input_type::Preferred;
 use super::{ClickEvent, ClickKind, gui_point};
 use crate::DataModel;
 
@@ -38,7 +37,7 @@ impl DataModel {
         at: (f32, f32),
     ) -> Vec<ClickEvent> {
         self.ensure_mouse();
-        self.note_input_type(UserInputType::Touch, Some(Preferred::Touch));
+        self.note_input_type(UserInputType::Touch, None);
         let mut clicks = Vec::new();
         self.input.processed = match state {
             UserInputState::Begin => self.touch_began(id, at),
