@@ -1067,7 +1067,7 @@ pub(super) fn wear(
     });
     if let Some(assets) = assets {
         let rules = rules.map(|r| r.accessories);
-        dressing::start_with(lua, character, Some(player), assets, None, rules);
+        dressing::start_with(lua, character, Some(player), assets, None, None, rules);
     }
 }
 
@@ -1078,7 +1078,14 @@ pub(super) fn wear_description(
     avatar: &Avatar,
     thread: Option<Thread>,
 ) -> bool {
-    dressing::start(lua, character, Some(player), avatar.worn.assets(), thread)
+    dressing::start(
+        lua,
+        character,
+        Some(player),
+        avatar.worn.assets(),
+        thread,
+        None,
+    )
 }
 
 pub(super) fn load_character_appearance(
@@ -1238,7 +1245,14 @@ fn apply(lua: &Lua, this: InstanceId, a: &Args, reset: bool) -> ApiResult<Outcom
     let Some((model, load)) = load else {
         return Outcome::ret(lua, ());
     };
-    if dressing::start(lua, model, None, load, Some(lua.current_thread())) {
+    if dressing::start(
+        lua,
+        model,
+        None,
+        load,
+        Some(lua.current_thread()),
+        Some(this),
+    ) {
         return Outcome::ret(lua, ());
     }
     Ok(Outcome::Yield)

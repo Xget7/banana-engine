@@ -451,3 +451,35 @@ fn a_description_needs_a_root_on_r15_and_an_unapplied_makeup_layer_has_no_decal(
         ],
     );
 }
+
+#[test]
+fn applying_a_description_fires_applydescriptionfinished_with_the_applied_one_before_returning() {
+    expect(
+        r#"
+        local model = Instance.new("Model")
+        local humanoid = Instance.new("Humanoid")
+        humanoid.Parent = model
+        model.Parent = workspace
+        local mine = Instance.new("HumanoidDescription")
+        mine.Name = "Mine"
+        humanoid.ApplyDescriptionFinished:Connect(function(applied)
+            print("fired", applied.Name, applied.Parent == humanoid, applied == mine)
+        end)
+        for _, method in { "ApplyDescription", "ApplyDescriptionAsync", "ApplyDescriptionReset", "ApplyDescriptionResetAsync" } do
+            humanoid[method](humanoid, mine)
+            print("returned", method)
+        end
+        "#,
+        0,
+        &[
+            "fired HumanoidDescription true false",
+            "returned ApplyDescription",
+            "fired HumanoidDescription true false",
+            "returned ApplyDescriptionAsync",
+            "fired HumanoidDescription true false",
+            "returned ApplyDescriptionReset",
+            "fired HumanoidDescription true false",
+            "returned ApplyDescriptionResetAsync",
+        ],
+    );
+}

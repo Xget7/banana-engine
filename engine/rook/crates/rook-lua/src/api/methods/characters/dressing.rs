@@ -65,6 +65,7 @@ struct Dressing {
     arrived: Vec<(Slot, i64, AssetModel)>,
     /// The thread waiting in `ApplyDescription`.
     thread: Option<Thread>,
+    described: Option<InstanceId>,
     rules: Option<AccessoryRules>,
 }
 
@@ -126,8 +127,9 @@ pub(crate) fn start(
     player: Option<InstanceId>,
     assets: Vec<(Slot, i64)>,
     thread: Option<Thread>,
+    described: Option<InstanceId>,
 ) -> bool {
-    start_with(lua, character, player, assets, thread, None)
+    start_with(lua, character, player, assets, thread, described, None)
 }
 
 pub(super) fn start_with(
@@ -136,6 +138,7 @@ pub(super) fn start_with(
     player: Option<InstanceId>,
     assets: Vec<(Slot, i64)>,
     thread: Option<Thread>,
+    described: Option<InstanceId>,
     rules: Option<AccessoryRules>,
 ) -> bool {
     let dressing = Dressing {
@@ -144,6 +147,7 @@ pub(super) fn start_with(
         left: assets.len(),
         arrived: Vec::new(),
         thread,
+        described,
         rules,
     };
     if assets.is_empty() {
@@ -332,6 +336,22 @@ fn finish(lua: &Lua, mut d: Dressing) {
         fire(
             lua,
             &SignalKey::event(player, "CharacterAppearanceLoaded"),
+            &[LuaValue::UserData(ud)],
+        );
+    }
+    let applied = d.described.filter(|_| alive).and_then(|humanoid| {
+        with_world(lua, |w| {
+            w.dom
+                .find_first_child_of_class(humanoid, "HumanoidDescription")
+                .map(|applied| (humanoid, applied))
+        })
+    });
+    if let Some((humanoid, applied)) = applied
+        && let Ok(ud) = push_instance(lua, applied)
+    {
+        fire(
+            lua,
+            &SignalKey::event(humanoid, "ApplyDescriptionFinished"),
             &[LuaValue::UserData(ud)],
         );
     }

@@ -154,7 +154,15 @@ pub(super) fn apply(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
         return Outcome::ret(lua, ());
     }
     let thread = Some(lua.current_thread());
-    dressing::start_with(lua, model, None, missing, thread, Some(rules.accessories));
+    dressing::start_with(
+        lua,
+        model,
+        None,
+        missing,
+        thread,
+        None,
+        Some(rules.accessories),
+    );
     Ok(Outcome::Yield)
 }
 

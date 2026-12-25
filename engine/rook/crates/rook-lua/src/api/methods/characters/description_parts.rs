@@ -34,6 +34,7 @@ pub(super) fn replace_applied(
         dom.set_parent(old, None)?;
     }
     if let Some(copy) = dom.clone_instance(description) {
+        dom.set_name(copy, "HumanoidDescription".to_owned())?;
         dom.set_parent(copy, Some(humanoid))?;
         applied.extend(apply_children(dom, copy, character, &mut worn)?);
     }
