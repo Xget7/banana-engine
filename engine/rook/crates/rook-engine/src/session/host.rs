@@ -138,6 +138,9 @@ pub enum ToServer {
     LeaveSeat {
         seat: InstanceId,
     },
+    Died {
+        humanoid: InstanceId,
+    },
     Sit {
         seat: InstanceId,
     },

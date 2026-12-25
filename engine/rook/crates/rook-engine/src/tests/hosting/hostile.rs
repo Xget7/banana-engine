@@ -111,6 +111,7 @@ fn every_message_on(id: InstanceId) -> Vec<ToServer> {
             activated: true,
         }),
         ToServer::LeaveSeat { seat: id },
+        ToServer::Died { humanoid: id },
         ToServer::Sit { seat: id },
         ToServer::Drive {
             seat: id,
@@ -368,8 +369,13 @@ fn numbers_that_are_no_place_never_reach_the_world() {
     assert!(position(host.server(), root).is_finite());
 }
 
+fn health(dm: &DataModel, humanoid: InstanceId) -> f32 {
+    let w = dm.runtime.world();
+    w.dom.number_property(humanoid, "Health_XML").unwrap() as f32
+}
+
 #[test]
-fn one_client_cant_move_or_kick_another() {
+fn one_client_cant_move_kill_or_kick_another() {
     let mut host = host();
     let root = root_of(&host, "B");
     let before = position(host.server(), root);
@@ -377,6 +383,9 @@ fn one_client_cant_move_or_kick_another() {
     host.deliver(0, ToServer::Heard { time: heard });
     host.deliver(0, pose(root, 90.0));
     assert_eq!(position(host.server(), root), before);
+    let humanoid = find(&host, "Workspace", "B.Humanoid");
+    host.deliver(0, ToServer::Died { humanoid });
+    assert_eq!(health(host.server(), humanoid), 100.0);
     host.deliver(0, ToServer::Kick { message: None });
     step(&mut host);
     assert!(!host.is_connected(0) && host.is_connected(1));

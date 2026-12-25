@@ -6,6 +6,7 @@
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_physics::humanoid::{Bystander, Drive, Report, State, Unseated};
+use rook_physics::joints::{endpoints, part_joints};
 use rook_reflection::database;
 use rook_types::{Value, Vector3};
 
@@ -50,6 +51,8 @@ pub(crate) struct Walk {
 pub(crate) struct Movement {
     pub(crate) died: rustc_hash::FxHashSet<InstanceId>,
     headed: rustc_hash::FxHashSet<InstanceId>,
+    necked: rustc_hash::FxHashSet<InstanceId>,
+    own_deaths: Vec<InstanceId>,
     walks: rustc_hash::FxHashMap<InstanceId, Walk>,
     /// States SetStateEnabled turned off, as `State::bit`s.
     disabled: rustc_hash::FxHashMap<InstanceId, u32>,
@@ -66,6 +69,7 @@ impl Movement {
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.died.remove(&id);
         self.headed.remove(&id);
+        self.necked.remove(&id);
         self.walks.remove(&id);
         self.disabled.remove(&id);
         self.speeds.remove(&id);
@@ -757,21 +761,54 @@ pub(super) fn apply_starter_settings(dom: &mut Dom, character: InstanceId) -> Re
     Ok(())
 }
 
+impl Movement {
+    pub(crate) fn take_own_deaths(&mut self) -> Vec<InstanceId> {
+        std::mem::take(&mut self.own_deaths)
+    }
+}
+
+pub(crate) fn died_on_client(lua: &Lua, player: InstanceId, h: InstanceId) -> ApiResult<()> {
+    mutate(lua, |w| {
+        let own = w.dom.ref_property(player, "Character");
+        if own.is_some()
+            && w.dom.parent(h) == own
+            && w.dom
+                .number_property(h, "Health_XML")
+                .is_some_and(|health| health > 0.0)
+        {
+            set(&mut w.dom, h, "Health_XML", Value::Float32(0.0))?;
+        }
+        Ok(())
+    })
+}
+
 pub(crate) fn lose_heads(lua: &Lua) -> ApiResult<()> {
     let lost = with_world(lua, |w| {
-        if w.is_client {
-            return Vec::new();
-        }
+        let own = w.is_client.then(|| own_character(&w.dom));
         let mut lost = Vec::new();
         for h in w.physics.humanoids(&w.dom) {
             let Some(model) = w.dom.parent(h).filter(|&m| w.dom.is_a(m, "Model")) else {
                 continue;
             };
-            if w.dom.find_first_child(model, "Head", false).is_some() {
-                w.movement.headed.insert(h);
-            } else if w.movement.headed.remove(&h)
-                && w.dom.bool_property(h, "RequiresNeck") != Some(false)
-            {
+            if own.is_some_and(|own| own != Some(model)) || !in_workspace(&w.dom, model) {
+                continue;
+            }
+            let head = w.dom.find_first_child(model, "Head", false);
+            let necked = head.is_some_and(|head| has_neck(&w.dom, h, model, head));
+            let beheaded = match head {
+                Some(_) => {
+                    w.movement.headed.insert(h);
+                    false
+                }
+                None => w.movement.headed.remove(&h),
+            };
+            let broken = if necked {
+                w.movement.necked.insert(h);
+                false
+            } else {
+                w.movement.necked.remove(&h)
+            };
+            if (beheaded || broken) && w.dom.bool_property(h, "RequiresNeck") != Some(false) {
                 lost.push(h);
             }
         }
@@ -783,6 +820,33 @@ pub(crate) fn lose_heads(lua: &Lua) -> ApiResult<()> {
         })?;
     }
     Ok(())
+}
+
+fn own_character(dom: &Dom) -> Option<InstanceId> {
+    dom.ref_property(dom.local_player()?, "Character")
+}
+
+fn has_neck(dom: &Dom, humanoid: InstanceId, model: InstanceId, head: InstanceId) -> bool {
+    let r15 = dom.enum_item_property(humanoid, "RigType") == Some("R15");
+    let torso_name = if r15 { "UpperTorso" } else { "Torso" };
+    let Some(torso) = dom.find_first_child(model, torso_name, false) else {
+        return false;
+    };
+    if !r15 {
+        return part_joints(dom, head)
+            .iter()
+            .any(|joint| joint.other(head) == torso);
+    }
+    let joins = |joint: InstanceId| {
+        matches!(dom.class_name(joint), "Motor6D" | "AnimationConstraint") && {
+            let ends = endpoints(dom, joint);
+            ends.contains(&Some(head)) && ends.contains(&Some(torso))
+        }
+    };
+    (dom.referrers(head).iter()).any(|&(holder, _)| !dom.is_destroyed(holder) && joins(holder))
+        || [head, torso]
+            .iter()
+            .any(|&part| dom.children(part).iter().any(|&child| joins(child)))
 }
 
 pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
@@ -833,6 +897,11 @@ pub(crate) fn die(lua: &Lua, h: InstanceId) {
     if !first {
         return;
     }
+    with_world(lua, |w| {
+        if w.is_client && w.dom.parent(h) == own_character(&w.dom) {
+            w.movement.own_deaths.push(h);
+        }
+    });
     if let Err(e) = break_rig(lua, h) {
         with_world(lua, |w| {
             w.push_log(MessageType::Error, format!("BreakJointsOnDeath: {e}"));

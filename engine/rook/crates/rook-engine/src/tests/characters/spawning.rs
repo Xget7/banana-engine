@@ -576,3 +576,64 @@ fn a_spawn_over_64_square_studs_scatters_its_players_on_both_axes() {
         assert_eq!(off.iter().any(|o| o.1), scattered, "{x}x{z}: {off:?}");
     }
 }
+
+#[test]
+fn a_death_the_client_causes_reaches_the_server_and_it_respawns() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_local_script(
+        &server,
+        "Kill",
+        r#"
+        local p = game.Players.LocalPlayer
+        local c = p.Character or p.CharacterAdded:Wait()
+        for _, way in {
+            function(h) h.Health = 0 end,
+            function(_, c) c:BreakJoints() end,
+            function(h) h:ChangeState(Enum.HumanoidStateType.Dead) end,
+        } do
+            local h = c:WaitForChild("Humanoid")
+            task.wait(0.5)
+            way(h, c)
+            c = p.CharacterAdded:Wait()
+        end
+        "#,
+    );
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Watch",
+        r#"
+        local floor = Instance.new("Part")
+        floor.Anchored, floor.Size = true, Vector3.new(400, 1, 400)
+        floor.Position = Vector3.new(0, -0.5, 0)
+        floor.Parent = workspace
+        game.Players.RespawnTime = 0.5
+        local loads = 0
+        game.Players.PlayerAdded:Connect(function(p)
+            p.CharacterAdded:Connect(function(c)
+                loads += 1
+                print("added")
+                local h = c:WaitForChild("Humanoid")
+                h.Died:Connect(function()
+                    print("died", h.Health)
+                end)
+                if loads == 4 then
+                    task.wait(0.5)
+                    c:BreakJoints()
+                end
+            end)
+        end)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(8.0);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "added", "died 0", "added", "died 0", "added", "died 0", "added", "died 0", "added"
+        ]
+    );
+}

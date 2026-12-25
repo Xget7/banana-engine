@@ -44,6 +44,7 @@ pub(super) fn admit(
         }
         ToServer::MoveTool { tool, parent, .. } => is(*tool, "Tool") && sees(*parent),
         ToServer::LeaveSeat { seat } => sees(*seat),
+        ToServer::Died { humanoid } => is(*humanoid, "Humanoid"),
         ToServer::Sit { seat } => {
             kind = Some(Kind::Action);
             sees(*seat)

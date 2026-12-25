@@ -137,3 +137,16 @@ Measured in Studio 0.751 with the probe set `noop-spawn`. A player spawns at its
 belongs to a team the player is not on, or is outside Workspace, the player
 spawns as without it. A part that is no SpawnLocation is refused, and destroying
 the spawn leaves the property set.
+
+## A death the client causes
+
+A client that sets its character's `Health` to 0, calls `BreakJoints` or `ChangeState(Dead)` dies on the server one frame later: `Health` 0, `Died`, `StateChanged(Running, Dead)` and the usual respawn.
+Any other `Health` write by the client stays on the client (measured, set `player-states`).
+Rook sends the death in `ToServer::Died`, which the server accepts for the sender's own character; it has no `StateChanged` for it ([movement](movement.md)).
+
+## Losing the neck
+
+With `RequiresNeck` on, a Humanoid dies at the end of the frame its head loses its neck (measured, set `neck-break`).
+An R15 neck is a `Motor6D` or `AnimationConstraint` between `Head` and `UpperTorso`: destroying it or clearing a `Part0` kills, a `WeldConstraint` put in its place does not save it, and disabling it does not kill.
+An R6 neck is any joint between `Head` and `Torso`: disabling it kills, a `WeldConstraint` in its place does not.
+Destroying the root joint, replacing the neck within a frame, or moving the model out of Workspace and back kills neither.

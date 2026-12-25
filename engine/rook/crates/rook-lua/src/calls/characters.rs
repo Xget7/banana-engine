@@ -279,6 +279,21 @@ impl Runtime {
         });
     }
 
+    pub fn take_own_deaths(&self) -> Vec<InstanceId> {
+        self.world_mut().movement.take_own_deaths()
+    }
+
+    pub fn client_died(&self, player: InstanceId, humanoid: InstanceId) {
+        self.guarded(|| {
+            use crate::api::methods::characters::movement;
+            if let Err(e) = movement::died_on_client(&self.lua, player, humanoid) {
+                self.world_mut()
+                    .push_log(MessageType::Error, format!("Died: {e}"));
+            }
+            crate::runtime::threads::drain_deferred(&self.lua);
+        });
+    }
+
     /// On a client: the VehicleSeat its character sits in, with its
     /// `ThrottleFloat` and `SteerFloat` now.
     pub fn driving(&self) -> Option<(InstanceId, [f32; 2])> {

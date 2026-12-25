@@ -720,6 +720,11 @@ impl ClientHost {
                 out.push(pose);
             }
         }
+        for humanoid in self.client.runtime().take_own_deaths() {
+            if let Some(humanoid) = self.sink.server_id(humanoid) {
+                out.push(ToServer::Died { humanoid });
+            }
+        }
         for seat in self.client.runtime().take_seats_left() {
             if let Some(seat) = self.sink.server_id(seat) {
                 out.push(ToServer::LeaveSeat { seat });
