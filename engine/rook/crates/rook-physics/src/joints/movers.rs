@@ -685,6 +685,8 @@ fn gyro_accel(err: Vec3, w: Vec3, p: f32, d: f32, h: f32) -> Vec3 {
 
 const RIGID_SPEED: f32 = 400.0;
 
+const FLIPPING_HZ: f32 = 120.0;
+
 /// What a mover adds to a body this step.
 #[derive(Default)]
 struct Push {
@@ -935,8 +937,18 @@ fn pushes<'a>(
                     (s.mass * (-s.v / h - gravity)).clamp_length_max(max_thrust.abs())
                 };
                 pushes.entry(body).or_default().force += thrust;
-                let aim = (*cartoon * dir + (1.0 - *cartoon) * thrust.normalize_or(dir))
-                    .normalize_or(dir);
+                let toward = |thrust: Vec3| {
+                    (*cartoon * dir + (1.0 - *cartoon) * thrust.normalize_or(dir)).normalize_or(dir)
+                };
+                let flips =
+                    dist > *radius && max_thrust.abs() / s.mass / FLIPPING_HZ > max_speed.max(1e-3);
+                let aim = match rocket_drive(s.mass * -gravity, dir, max_thrust.abs()) {
+                    Some(drive) if flips => {
+                        let back = 2.0 * s.mass * -gravity - drive;
+                        (toward(drive) + toward(back)).normalize_or(dir)
+                    }
+                    _ => toward(thrust),
+                };
                 // Inference: MaxTorque's default (no Z) leaves the rocket's
                 // roll free, so it limits the rocket's own axes.
                 let alpha = gyro_accel(look.cross(aim), s.w, *turn_p / 4.0, *turn_d / 4.0, h);
@@ -1222,6 +1234,12 @@ fn pushes<'a>(
     pushes
 }
 
+fn rocket_drive(weight: Vec3, dir: Vec3, max_thrust: f32) -> Option<Vec3> {
+    let along = weight.dot(dir);
+    let reach = along * along - weight.length_squared() + max_thrust * max_thrust;
+    (reach >= 0.0).then(|| weight + dir * (reach.sqrt() - along))
+}
+
 fn rocket_thrust(
     s: &State,
     dir: Vec3,
@@ -1231,13 +1249,8 @@ fn rocket_thrust(
     h: f32,
 ) -> Vec3 {
     let weight = -gravity * s.mass;
-    let along = weight.dot(dir);
-    let reach = along * along - weight.length_squared() + max_thrust * max_thrust;
-    let drive = if reach >= 0.0 {
-        weight + dir * (reach.sqrt() - along)
-    } else {
-        weight.normalize_or(dir) * max_thrust
-    };
+    let drive = rocket_drive(weight, dir, max_thrust)
+        .unwrap_or_else(|| weight.normalize_or(dir) * max_thrust);
     let top = max_speed.max(1e-3);
     let steps = (max_thrust / s.mass * h / top).ceil().clamp(1.0, 16.0);
     let dt = h / steps;

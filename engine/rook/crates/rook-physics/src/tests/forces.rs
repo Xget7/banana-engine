@@ -268,6 +268,27 @@ fn rocket_turns_as_fast_as_studio() {
 }
 
 #[test]
+fn light_rocket_keeps_its_nose_level() {
+    let mut dom = Dom::new();
+    let target = part(&mut dom, Vec3::new(400.0, 1000.0, 0.0), Vec3::ONE, true);
+    let p = part(&mut dom, Vec3::new(0.0, 1000.0, 0.0), Vec3::ONE, false);
+    let facing = CFrame::from_position(Vec3::new(0.0, 1000.0, 0.0))
+        * CFrame::angles(0.0, -std::f32::consts::FRAC_PI_2, 0.0);
+    set(&mut dom, p, "CFrame", Value::CFrame(facing));
+    let rocket = child(
+        &mut dom,
+        "RocketPropulsion",
+        p,
+        &[("Target", Value::Ref(Some(target.to_ref())))],
+    );
+    let mut physics = Physics::new();
+    physics.command(Command::FireRocket(rocket));
+    run(&mut physics, &mut dom, 1.0);
+    let look = -dom.cframe_property(p, "CFrame").unwrap().rotation.z_axis;
+    assert!(look.y.abs() < 0.06, "{look}");
+}
+
+#[test]
 fn vector_force_and_torque() {
     let mut dom = Dom::new();
     let ws = dom.get_service("Workspace").unwrap();

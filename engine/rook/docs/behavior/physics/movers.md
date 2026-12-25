@@ -31,8 +31,10 @@ Observed in Studio unless marked otherwise:
   It turns toward a direction between the target's (CartoonFactor 1) and its thrust's (0): the angular acceleration is `TurnP` times the sine of the angle left, less `TurnD` times the angular velocity, at one sixteenth strength, the same at any size.
   `TurnD` counts as written, unlike a BodyGyro's `D`, and a `MaxTorque` of 4000 changed nothing (Studio 0.751).
   Within TargetRadius it fires ReachedTarget and holds still until Abort.
-  Rook applies the thrust in shorter steps for a part so light that one step would pass MaxSpeed, where Studio's own velocity reading jitters.
-  Open: such a part (1 stud, default MaxThrust) keeps its nose near level on a level flight in Studio, and Rook tilts it up toward the thrust it holds at MaxSpeed. With MaxThrust 200 or 400 both tilt alike (sets `joints-rocket` and `joints-rocket-aim`).
+  Studio works the thrust out every 1/60 s, or every 1/120 or 1/240 s for a light or fast part, and Rook every 1/240 s.
+  Rook applies it in shorter steps for a part so light that one step would pass MaxSpeed, where Studio's own velocity reading jitters.
+  Where even 1/120 s passes MaxSpeed, Studio's thrust flips between full toward the target and full back every step, and the nose follows the middle of the two: a 1 stud part with the default MaxThrust flies level.
+  Open: the first frame after `Fire` covers up to three quarters of a frame more in Studio than the later ones.
   Open: a 4 stud cube too heavy to hover pitches up and falls about a tenth of a second sooner in Studio.
 - A BodyPosition fires ReachedTarget when its Parent comes within 0.1 studs of Position, and not again until Position changes (creator-docs, not measured).
   An anchored Parent never fires it, writing the same Position again doesn't rearm it, and a Parent already at its target counts as arriving on the next step (Inference).
