@@ -142,9 +142,24 @@ pub(crate) fn animators(dom: &mut Dom) -> Vec<InstanceId> {
     dom.track_class(class.id);
     (dom.each_of(class.id))
         .filter(|&control| !dom.is_destroyed(control))
-        .filter_map(|control| dom.find_first_child_of_class(dom.parent(control)?, "Animator"))
+        .filter_map(|control| animator_of(dom, control))
         .filter(|&animator| dom.ancestors(animator).any(|a| dom.is_a(a, "WorldRoot")))
         .collect()
+}
+
+fn animator_of(dom: &Dom, control: InstanceId) -> Option<InstanceId> {
+    let parent = dom.parent(control)?;
+    let held = |holder| dom.find_first_child_of_class(holder, "Animator");
+    held(parent).or_else(|| {
+        std::iter::once(parent)
+            .chain(dom.ancestors(parent))
+            .take_while(|&at| !dom.is_a(at, "WorldRoot"))
+            .find_map(|at| {
+                (dom.children(at).iter().copied())
+                    .filter(|&c| dom.is_a(c, "Humanoid") || dom.is_a(c, "AnimationController"))
+                    .find_map(held)
+            })
+    })
 }
 
 pub(crate) fn resolve_chain(w: &mut World, control: InstanceId) {
@@ -548,7 +563,14 @@ pub(crate) fn solve(
     if !dom.is_a(holder, "Humanoid") && !dom.is_a(holder, "AnimationController") {
         return Vec::new();
     }
-    let mut controls: Vec<(i64, InstanceId)> = (dom.children(holder).iter().copied())
+    let rig = dom
+        .parent(holder)
+        .filter(|&model| !dom.is_a(model, "WorldRoot"));
+    let under = match rig {
+        Some(model) => dom.descendants(model),
+        None => dom.children(holder).to_vec(),
+    };
+    let mut controls: Vec<(i64, InstanceId)> = (under.into_iter())
         .filter(|&id| !dom.is_destroyed(id) && dom.is_a(id, "IKControl"))
         .map(|id| {
             (

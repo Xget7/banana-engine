@@ -161,6 +161,21 @@ fn a_control_that_lets_go_leaves_the_joints_where_it_put_them() {
 }
 
 #[test]
+fn a_control_anywhere_under_the_rig_is_solved() {
+    for holder in ["controller", "model", "parts.Root"] {
+        let out = arm(&format!(
+            r#"
+            local ik = control(0, 1)
+            ik.Parent = {holder}
+            frames(20)
+            print(at(parts.Hand.CFrame) ~= "0.0,-4.5,0.0")
+            "#
+        ));
+        assert_eq!(out, ["true", "done"], "{holder}");
+    }
+}
+
+#[test]
 fn a_playing_track_takes_back_the_joints_it_does_not_pose() {
     let out = arm(r#"
         local sequence = Instance.new("KeyframeSequence")

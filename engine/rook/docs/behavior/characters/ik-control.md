@@ -39,9 +39,9 @@ The solver was compared on an animated four-part arm (harness `out/relay-coverag
 
 ## Solving
 
-After an Animator poses its rig, each enabled IKControl parented to the
-same Humanoid or AnimationController is solved, lowest `Priority` first so
-a higher priority control wins.
+After an Animator poses its rig, each enabled IKControl anywhere under the
+rig's Model, not only under the Humanoid or AnimationController, is solved,
+lowest `Priority` first so a higher priority control wins.
 Every control starts from the pose the animation gives in this step, or from the result of the controls solved before it (measured for one control over a resting track).
 With nothing playing a joint starts from its last `Transform`, so the control goes on from its own last result; with a track playing, a joint it does not pose starts from identity (measured).
 `Weight` blends the target from the EndEffector toward the Target: 0 keeps the animated pose and 1 reaches the target (documented).
