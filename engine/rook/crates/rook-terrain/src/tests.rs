@@ -275,6 +275,40 @@ fn single_voxel_is_a_cube_of_four_thirds_its_occupancy() {
 }
 
 #[test]
+fn shifted_materials_move_their_vertices_up_to_the_table_share_of_a_voxel() {
+    use TerrainMaterial::{Ice, Rock, Slate};
+    for (material, shift) in [(Rock, 0.2998 * 4.0), (Ice, 0.6), (Slate, 0.4)] {
+        let mut grid = Grid::new();
+        let voxels: Vec<IVec3> = (0..64).map(|i| IVec3::new(i % 8, i / 8, 0) * 4).collect();
+        for &at in &voxels {
+            grid.set(at, Voxel::new(material, 255));
+        }
+        let tris = triangles(&grid, mesh::DIAGONALS);
+        let farthest = voxels.iter().flat_map(|at| {
+            let center = (at.as_vec3() + 0.5) * 4.0;
+            [
+                Vec3::X,
+                Vec3::Y,
+                Vec3::Z,
+                Vec3::NEG_X,
+                Vec3::NEG_Y,
+                Vec3::NEG_Z,
+            ]
+            .map(|side| {
+                let from = center + side * 6.0 + Vec3::new(0.03, 0.05, 0.07);
+                let (t, ..) = cast(&tris, from, -side).unwrap();
+                (6.0 - t - 4.0 / 3.0).abs()
+            })
+        });
+        let farthest = farthest.fold(0.0f32, f32::max);
+        assert!(
+            farthest > shift * 0.75 && farthest < shift + 0.1,
+            "{material:?}: {farthest}"
+        );
+    }
+}
+
+#[test]
 fn studio_slab_matches() {
     // A full layer under a layer of random occupancies: every quad of
     // this heightfield splits along `DIAGONALS`.

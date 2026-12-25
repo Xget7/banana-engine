@@ -23,7 +23,7 @@ pub(super) fn deform(p: Vec3, first: Vec3, scale: f32, look: &Look, cell: IVec3)
         // its hash isn't known, so Rook's own picks the offsets, up to the
         // material's shift either way along each axis, in half-cells
         // (Approximation: Rock in Studio moved by up to about a stud).
-        p += (shift(cell) * 2.0 - 1.0) * look.shift * VOXEL_STUDS / 2.0;
+        p += (shift(cell) * 2.0 - 1.0) * look.shift * VOXEL_STUDS;
     }
     if look.cubify > 0.0 {
         // Towards the cell's center: all the way for Brick and WoodPlanks,

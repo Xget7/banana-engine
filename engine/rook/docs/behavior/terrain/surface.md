@@ -50,7 +50,7 @@ the same random block in one material:
 | Cobblestone | Quantize to 0.15 of the cell (0.6 studs; a slab's top 3.8 above its centers). Step 1 read this as cubifying a tenth of the way plus a random shift; Studio's table (step 2) shows it quantizes, which predicts both measurements | 1.40 | Confirmed (lone voxel and slab) |
 | Concrete | Quantize to halves of the cell (2 studs) | 2.00 | Confirmed (random block exact) |
 | Pavement | Quantize to quarters of the cell (1 stud) | 1.00 | Confirmed (random block exact) |
-| Rock, Slate, CrackedLava, Basalt, Ice | A pseudo-random shift of each vertex, up to about 1 stud, fixed by position (Slate and CrackedLava shift alike, Rock, Basalt and Ice each their own way) | 0.4 to 1.6, varying | Approximation: since step 2, Rook's own pseudo-random shift of the table's size |
+| Rock, Slate, CrackedLava, Basalt, Ice | A pseudo-random shift of each vertex, up to the table's `shift` times 4 studs each way (Rock 1.2, Basalt 0.8, Ice 0.6, Slate and CrackedLava 0.4), fixed by position | Rock 0.19 to 2.46 | Size confirmed; Approximation: the offsets are Rook's own |
 | Water | Half a voxel lower than a solid's surface (step 2) | | Confirmed |
 
 A voxel whose occupancy byte is 0 still holds 1/256 of its material
@@ -67,6 +67,19 @@ Concrete and Grass miss (Approximation; neither the fullest single voxel,
 corner counts, nor a blend of each material's move does better). The
 shift's pseudo-random offsets depend on Roblox's own hash, so Rook can't
 reproduce Rock and the other rough materials' facets exactly.
+
+*How large the shift is* (measured 2026-12-25, Studio 0.751.0.7511598, set
+`terrain-shift`: 64 lone full voxels of each material, a ray at each of their
+six faces): the distance from the voxel's center to the face has a standard
+deviation of 0.475 studs in Rock (0.19 to 2.46), 0.296 in Basalt, 0.233 in
+Ice and 0.153 in Slate and CrackedLava, against 0 in Grass, all around
+1.333. That is twice the spread of Rook's earlier shift of half the size.
+Both sessions read the same values, and lone voxels 4 to 512 voxels apart
+along each axis showed no repeat (set `terrain-surface`).
+
+*Plain materials* (measured the same day, set `terrain-surface`): grids of
+downward rays on a full voxel, a half-full one, a full and half pair and a
+flat 2 x 2 block, in Grass, match Rook within 0.001 studs and 0.1 degrees.
 
 *Shading* (observed): Brick, WoodPlanks, Concrete and Pavement are drawn
 faceted (hard edges) and Grass and Snow smooth ("materials also define

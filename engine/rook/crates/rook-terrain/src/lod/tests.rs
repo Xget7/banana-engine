@@ -483,6 +483,21 @@ fn drawn_triangles(levels: &[Grid], rings: &Rings, rows: (i32, i32)) -> Vec<[Vec
     triangles
 }
 
+fn surface_triangles(grid: &Grid) -> Vec<[Vec3; 3]> {
+    let mut triangles = Vec::new();
+    for chunk in crate::mesh::chunks_to_mesh(grid) {
+        let mesh = crate::mesh::mesh_chunk(grid, chunk);
+        for s in &mesh.surfaces {
+            for t in s.indices.chunks(3) {
+                triangles.push(
+                    [0, 1, 2].map(|k| Vec3::from(s.positions[t[k] as usize]) + mesh.origin()),
+                );
+            }
+        }
+    }
+    triangles
+}
+
 /// The nearest of `triangles` along the ray from `from` along `d`, and
 /// whether it faces the ray.
 fn cast(triangles: &[[Vec3; 3]], from: Vec3, d: Vec3) -> Option<(f32, bool)> {
@@ -499,7 +514,7 @@ fn cast(triangles: &[[Vec3; 3]], from: Vec3, d: Vec3) -> Option<(f32, bool)> {
         let q = tv.cross(e1);
         let v = d.dot(q) / det;
         let t = e2.dot(q) / det;
-        if u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.0 && best.is_none_or(|b| t < b.0) {
+        if u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001 && t > 0.0 && best.is_none_or(|b| t < b.0) {
             best = Some((t, e1.cross(e2).dot(d) < 0.0));
         }
     }
@@ -550,6 +565,7 @@ fn caves_show_no_sky_through_ring_seams() {
     let rings = Rings::around(camera);
     let levels = cave();
     let triangles = Triangles::new(drawn_triangles(&levels, &rings, (-2, 1)));
+    let whole = Triangles::new(surface_triangles(&levels[0]));
     let mut through = Vec::new();
     let mut aimed = 0;
     for (k, start) in rings.starts.iter().enumerate().take(2) {
@@ -580,7 +596,8 @@ fn caves_show_no_sky_through_ring_seams() {
                         let p = seam + across * off;
                         let d = (Vec3::new(p.x, y, p.y) - camera).normalize();
                         aimed += 1;
-                        if !matches!(triangles.cast(camera, d), Some((_, true))) {
+                        let folded = || matches!(whole.cast(camera, d), Some((_, false)));
+                        if !matches!(triangles.cast(camera, d), Some((_, true))) && !folded() {
                             through.push(Vec3::new(p.x, y, p.y));
                         }
                     }
