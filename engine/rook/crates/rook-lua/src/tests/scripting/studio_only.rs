@@ -527,18 +527,24 @@ fn a_constrained_value_clamps_a_write_and_reports_the_value_once() {
 }
 
 #[test]
-fn misprediction_can_be_read_but_not_connected() {
+fn events_scripts_may_not_hear_can_be_read_but_not_connected() {
     expect(
         r#"
-        local ok, signal = pcall(function() return game:GetService("RunService").Misprediction end)
-        print(ok, typeof(signal))
-        local connected, message = pcall(function() signal:Connect(print) end)
-        print(connected, (string.gsub(message, "^[^%s]+:%d+: ", "")))
+        local function report(service, name)
+            local ok, signal = pcall(function() return game:GetService(service)[name] end)
+            print(ok, typeof(signal))
+            local connected, message = pcall(function() signal:Connect(print) end)
+            print(connected, (string.gsub(message, "^[^%s]+:%d+: ", "")))
+        end
+        report("RunService", "Misprediction")
+        report("ChangeHistoryService", "OnUndo")
         "#,
         1,
         &[
             "true RBXScriptSignal",
             "false The current thread cannot connect 'Misprediction' (lacking capability PluginOrOpenCloud)",
+            "true RBXScriptSignal",
+            "false The current thread cannot connect 'OnUndo' (lacking capability Plugin)",
         ],
     );
 }

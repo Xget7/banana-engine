@@ -587,6 +587,20 @@ pub(crate) fn get_member(
                 "{class}.{key} is not implemented in Rook yet"
             )))
         }
+        Some(Member::Denied {
+            verb: "access",
+            security: Security::PluginSecurity,
+        }) if let Some((_, Member::Event { name, .. })) =
+            find_member_in(&ctx(lua), id, key, Identity::Core) =>
+        {
+            Ok(mlua::IntoLua::into_lua(
+                LSignal {
+                    instance: id,
+                    kind: SignalKind::Locked(name),
+                },
+                lua,
+            )?)
+        }
         Some(Member::Denied { verb, security }) => {
             let message = format!(
                 "The current thread cannot {verb} '{key}' (lacking capability {})",

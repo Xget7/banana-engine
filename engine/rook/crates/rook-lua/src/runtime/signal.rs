@@ -26,7 +26,10 @@ pub enum SignalKind {
     Attribute(String),
     /// CollectionService's `GetInstanceAddedSignal(tag)` (`added`) and
     /// `GetInstanceRemovedSignal(tag)`, kept on the DataModel's root.
-    Tag { tag: String, added: bool },
+    Tag {
+        tag: String,
+        added: bool,
+    },
     /// AnimationTrack's `GetMarkerReachedSignal(name)`.
     Marker(String),
     /// ContentProvider's `GetAssetFetchStatusChangedSignal(contentId)`.
@@ -37,6 +40,7 @@ pub enum SignalKind {
     /// Actor message binding (`Actor:BindToMessage`); its connection is the
     /// binding's lifetime, never fired as a signal.
     ActorBinding,
+    Locked(&'static str),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

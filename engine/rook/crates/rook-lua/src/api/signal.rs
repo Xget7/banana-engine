@@ -36,6 +36,7 @@ impl LSignal {
             SignalKind::ContentFetchStatus(_) => "AssetFetchStatusChanged".to_owned(),
             SignalKind::RunBinding => "RunServiceBinding".to_owned(),
             SignalKind::ActorBinding => "ActorMessageBinding".to_owned(),
+            SignalKind::Locked(name) => (*name).to_owned(),
         }
     }
 }
@@ -128,6 +129,9 @@ fn check_side(lua: &Lua, signal: &LSignal) -> ApiResult<()> {
                     .into(),
             ))
         }
+        SignalKind::Locked(event) => Err(ScriptError(format!(
+            "The current thread cannot connect '{event}' (lacking capability Plugin)"
+        ))),
         _ => Ok(()),
     }
 }
