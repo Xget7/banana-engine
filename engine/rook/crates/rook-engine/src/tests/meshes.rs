@@ -270,10 +270,12 @@ fn wrap_methods_load_their_meshes_from_files() {
         let lost = make("WrapTarget", "Lost", part);
         let decal = make("Decal", "Face", part);
         make("WrapTextureTransfer", "Transfer", decal);
+        let deformer = make("WrapDeformer", "Deformer", part);
         for (id, property, file) in [
             (part, "MeshContent", "quad"),
             (target, "CageMeshContent", "quad"),
             (lost, "CageMeshContent", "none"),
+            (deformer, "CageMeshContent", "quad"),
         ] {
             let uri = format!("rbxasset://meshes/{file}.mesh");
             let content = Value::Content(rook_types::Content::from_uri(uri));
@@ -290,13 +292,16 @@ fn wrap_methods_load_their_meshes_from_files() {
          print(pcall(function() return head.Target:CreateTextureInCageSpaceAsync(image).Size end)) \
          print(pcall(function() return head.Target:CreateTextureInTargetSpaceAsync(image, transfer).Size end)) \
          print(select('#', transfer:PrepareProjectionMeshDataAsync())) \
-         print(pcall(function() return head.Lost:CreateTextureInCageSpaceAsync(image) end))",
+         print(pcall(function() return head.Lost:CreateTextureInCageSpaceAsync(image) end)) \
+         print(pcall(function() return head.Deformer:GetDeformedCFrameAsync(CFrame.new()).Position end)) \
+         print(pcall(function() return #head.Deformer:CreateEditableMeshAsync():GetFaces() end))",
     );
     s.start();
-    let log = step_until(&mut s, |log| log.len() >= 4);
+    let log = step_until(&mut s, |log| log.len() >= 6);
     assert_eq!(log[..3], ["true 16, 16", "true 16, 16", "0"]);
     assert!(
         log[3].ends_with("Wrap cannot load mesh content \"rbxasset://meshes/none.mesh\" offline"),
         "{log:?}"
     );
+    assert_eq!(log[4..], ["true 0, 0, 0", "true 2"]);
 }

@@ -215,5 +215,8 @@ fn set_cage(dom: &mut Dom, id: InstanceId, cage: Option<InstanceId>) {
 fn run_in(dom: Dom, source: &str) -> Vec<String> {
     let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source("Workspace.Script", source, None).unwrap();
+    for (request, ..) in rt.take_content_requests() {
+        rt.deliver_mesh(request, None);
+    }
     finish(&rt, 0)
 }
