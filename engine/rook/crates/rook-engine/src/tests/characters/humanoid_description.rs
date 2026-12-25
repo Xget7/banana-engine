@@ -144,3 +144,89 @@ fn an_r15_body_holds_its_scales_as_number_values() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_script_that_writes_a_body_scale_rescales_the_body_it_owns() {
+    let (options, dir) = super::players::r15_options("body-scale-writes");
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Scales",
+        r#"
+        local Players = game:GetService("Players")
+        local p = Players.PlayerAdded:Wait()
+        local c = p.Character or p.CharacterAdded:Wait()
+        local h = c.Humanoid
+        local function show(label)
+            local r, t = c.HumanoidRootPart.Size, c.UpperTorso.Size
+            print(label, string.format("%.2f,%.2f,%.2f %.2f,%.2f,%.2f %.2f", r.X, r.Y, r.Z, t.X, t.Y, t.Z, c.HumanoidRootPart.Root.C0.Y))
+        end
+        show("base")
+        h.BodyHeightScale.Changed:Once(function()
+            show("changed")
+        end)
+        h.BodyHeightScale.Value = 1.5
+        show("height")
+        h.BodyHeightScale.Value = 1
+        h.BodyWidthScale.Value = 0
+        print("least", string.format("%.2f", h.BodyWidthScale.Value))
+        show("narrow")
+        h.BodyWidthScale.Value = 1
+        h.BodyTypeScale.Value = 3
+        show("type")
+        h.BodyTypeScale.Value = 0.3
+        h.AutomaticScalingEnabled = false
+        h.BodyDepthScale.Value = 2
+        show("off")
+        h.AutomaticScalingEnabled = true
+        show("on")
+        h.BodyDepthScale:Destroy()
+        show("removed")
+        local value = Instance.new("NumberValue")
+        value.Name = "BodyDepthScale"
+        value.Value = 1
+        value.Parent = h
+        show("added")
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Own",
+        r#"
+        local Players = game:GetService("Players")
+        local c = Players.LocalPlayer.Character or Players.LocalPlayer.CharacterAdded:Wait()
+        local scale = c:WaitForChild("Humanoid"):WaitForChild("BodyHeightScale")
+        task.wait(0.5)
+        local before = c:WaitForChild("UpperTorso").Size.Y
+        scale.Value = 2
+        print("replicated", string.format("%.2f", c.UpperTorso.Size.Y / before))
+        local rig = Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+        before = rig.UpperTorso.Size.Y
+        rig.Humanoid.BodyHeightScale.Value = 2
+        print("made", string.format("%.2f", rig.UpperTorso.Size.Y / before))
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("Ada", 1).unwrap();
+    session.run_for(1.5);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "base 2.00,2.00,1.00 1.94,1.70,1.00 0.20",
+            "changed 2.00,2.00,1.00 1.94,1.70,1.00 0.20",
+            "height 2.00,3.00,1.00 1.94,2.55,1.00 0.30",
+            "least 0.01",
+            "narrow 0.02,2.00,1.00 0.02,1.70,1.00 0.20",
+            "type 2.00,2.00,1.00 1.81,1.93,1.01 0.20",
+            "off 2.00,2.00,1.00 1.94,1.70,1.00 0.20",
+            "on 2.00,2.00,2.00 1.94,1.70,2.01 0.20",
+            "removed 2.00,2.00,2.00 1.94,1.70,2.01 0.20",
+            "added 2.00,2.00,1.00 1.94,1.70,1.00 0.20",
+        ]
+    );
+    let out = lines(session.client(0).unwrap());
+    assert_eq!(out, ["replicated 1.00", "made 2.00"]);
+    let _ = std::fs::remove_dir_all(dir);
+}

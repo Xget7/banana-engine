@@ -30,7 +30,11 @@ A generated R15 body's Humanoid holds `BodyHeightScale`, `BodyWidthScale`,
 `BodyDepthScale`, `BodyTypeScale`, `BodyProportionScale` and `HeadScale`
 as NumberValues at its description's scales, which `ApplyDescription`
 updates; an R6 body holds none (measured in Studio 0.751.0.7511598).
-Studio also rescales the body when a script changes one; Rook does not.
+A script that writes one of them, parents a new one to the Humanoid or sets `AutomaticScalingEnabled` to true rescales an R15 body inside that statement, after the value's `Changed` listeners have run: part sizes, attachments, joint positions, accessories and `HipHeight` follow.
+The server rescales any Humanoid; a client rescales only rigs it made itself.
+`BodyHeightScale`, `BodyWidthScale`, `BodyDepthScale` and `HeadScale` below 0.01 are written back as 0.01; `BodyTypeScale` and `BodyProportionScale` keep the written value and act within 0 to 1.
+Removing a value changes nothing (all measured in Studio 0.751.0.7511598).
+Studio leaves the parts of a model outside the world unsnapped until it is parented; Rook snaps them at once.
 
 Roblox's own rig file, `avatar/characterR15DynamicHeadV2.rbxm` from its
 client packages (or the install), loaded when the first R15 character

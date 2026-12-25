@@ -387,7 +387,7 @@ fn write(
     }
     let loadstring_setting =
         name == "LoadStringEnabled" && with_world(lua, |w| w.dom.is_a(id, "ServerScriptService"));
-    let converted = if script {
+    let mut converted = if script {
         let named = matches!(converted, Value::Ref(Some(_)));
         let kept = match with_world(lua, |w| {
             properties::bounds::kept(w, id, name, value, converted)
@@ -408,12 +408,20 @@ fn write(
     } else {
         converted
     };
+    let rescale = script
+        .then(|| crate::api::methods::characters::before_scale_write(lua, id, name, &mut converted))
+        .flatten();
     if name == "Parent" {
         let rook_types::Value::Ref(r) = converted else {
             return Ok(Ok(()));
         };
         let parent = r.map(InstanceId::from_ref);
         let result = crate::runtime::removal::set_parent(lua, id, parent);
+        if let (Some(rescale), Ok(())) = (rescale, &result)
+            && let Err(e) = crate::api::methods::characters::after_scale_write(lua, rescale)
+        {
+            return Ok(Err(e));
+        }
         return Ok(result.map_err(ScriptError::from));
     }
     let replaced_camera = replaced_camera(lua, id, name, &converted);
@@ -512,6 +520,11 @@ fn write(
     }
     if let (Some(selection), Ok(())) = (selection, &result) {
         selection.after(lua);
+    }
+    if let (Some(rescale), Ok(())) = (rescale, &result)
+        && let Err(e) = crate::api::methods::characters::after_scale_write(lua, rescale)
+    {
+        return Ok(Err(e));
     }
     if let Some(old) = replaced_camera
         && result.is_ok()

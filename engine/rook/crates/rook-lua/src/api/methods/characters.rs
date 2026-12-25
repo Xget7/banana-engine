@@ -45,9 +45,9 @@ use crate::types::enums::enum_item;
 
 pub(crate) use accessories::{head_weld, weld_loose as weld_loose_accessories};
 pub use animate::{AnimateSource, BuildAnimate};
-pub(crate) use appearance::paint_body_colors;
 pub(crate) use appearance::request as request_avatar;
 pub use appearance::{Avatar, Scales};
+pub(crate) use appearance::{after_scale_write, before_scale_write, paint_body_colors};
 pub use dressing::Dressed;
 pub(crate) use dressing::Looks;
 pub(crate) use dressing::arrived as look_arrived;

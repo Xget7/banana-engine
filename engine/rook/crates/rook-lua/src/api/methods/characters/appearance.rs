@@ -7,9 +7,10 @@ use mlua::{Lua, MultiValue, Thread};
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_physics::joints::held_frame;
 use rook_types::{CFrame, Color3, Value, Vector3};
+use rustc_hash::FxHashMap;
 use serde_json::Value as Json;
 
-use super::accessories::head_weld;
+use super::accessories::{self, head_weld};
 use super::description_parts;
 use super::dressing;
 use super::player_rules::SpawnRules;
@@ -620,8 +621,9 @@ fn part_factor(name: &str, scales: Scales) -> glam::Vec3 {
             .iter()
             .find(|(n, ..)| *n == side)
             .map_or(glam::Vec3::ONE, |&(_, wide, slender)| {
-                let shape = glam::Vec3::from(wide).lerp(slender.into(), scales.proportion);
-                glam::Vec3::ONE.lerp(shape, scales.body_type)
+                let slim = scales.proportion.clamp(0.0, 1.0);
+                let shape = glam::Vec3::from(wide).lerp(slender.into(), slim);
+                glam::Vec3::ONE.lerp(shape, scales.body_type.clamp(0.0, 1.0))
             });
     let classic = if name == "Head" {
         glam::Vec3::splat(scales.head)
@@ -629,6 +631,114 @@ fn part_factor(name: &str, scales: Scales) -> glam::Vec3 {
         glam::Vec3::new(scales.width, scales.height, scales.depth)
     };
     rthro * classic
+}
+
+fn scaled_as(dom: &Dom, part: InstanceId) -> Option<String> {
+    let worn = dom
+        .parent(part)
+        .is_some_and(|parent| dom.is_a(parent, "Accoutrement"));
+    if !worn {
+        return Some(dom.name(part).to_owned());
+    }
+    let held_by = dom.ref_property(accessories::weld(dom, part)?, "Part1")?;
+    Some(dom.name(held_by).to_owned())
+}
+
+fn rescale_part(
+    dom: &mut Dom,
+    part: InstanceId,
+    name: &str,
+    from: Scales,
+    to: Scales,
+) -> Result<glam::Vec3, DomError> {
+    let Some(size) = dom.vector3_property(part, "Size") else {
+        return Ok(glam::Vec3::ONE);
+    };
+    let original = match dom.find_first_child(part, "OriginalSize", false) {
+        Some(id) => dom.vector3_property(id, "Value").unwrap_or(size),
+        None => {
+            let original = size / part_factor(name, from);
+            let id = dom.create_by_name("Vector3Value")?;
+            dom.set_name(id, "OriginalSize".into())?;
+            dom.set_property_by_name(id, "Value", Value::Vector3(Vector3(original)))?;
+            dom.set_parent(id, Some(part))?;
+            original
+        }
+    };
+    let target = original * part_factor(name, to);
+    if size == target
+        || !target.is_finite()
+        || target.min_element() <= 0.0
+        || size.min_element() <= 0.0
+    {
+        return Ok(glam::Vec3::ONE);
+    }
+    resize(dom, part, target / size)?;
+    Ok(target / size)
+}
+
+const SCALE_VALUES: [&str; 6] = [
+    "BodyHeightScale",
+    "BodyWidthScale",
+    "BodyDepthScale",
+    "BodyTypeScale",
+    "BodyProportionScale",
+    "HeadScale",
+];
+
+const LEAST_SCALE: f64 = 0.01;
+
+pub(crate) struct Rescale {
+    humanoid: InstanceId,
+    from: Scales,
+}
+
+fn simulates(w: &World, humanoid: InstanceId) -> bool {
+    !w.is_client || w.looks.client_humanoids.contains(&humanoid)
+}
+
+pub(crate) fn before_scale_write(
+    lua: &Lua,
+    id: InstanceId,
+    name: &str,
+    value: &mut Value,
+) -> Option<Rescale> {
+    with_world(lua, |w| {
+        let dom = &w.dom;
+        let scale_value =
+            |id: InstanceId| dom.is_a(id, "NumberValue") && SCALE_VALUES.contains(&dom.name(id));
+        let humanoid = match (name, &*value) {
+            ("Value", _) if scale_value(id) => dom.parent(id)?,
+            ("Parent", Value::Ref(Some(parent))) if scale_value(id) => {
+                InstanceId::from_ref(*parent)
+            }
+            ("AutomaticScalingEnabled", Value::Bool(true)) => id,
+            _ => return None,
+        };
+        if !dom.is_a(humanoid, "Humanoid") || !simulates(w, humanoid) {
+            return None;
+        }
+        let clamped = !matches!(dom.name(id), "BodyTypeScale" | "BodyProportionScale");
+        if let ("Value", Value::Float64(n), true) = (name, &mut *value, clamped) {
+            *n = n.max(LEAST_SCALE);
+        }
+        let from = if name != "Value" {
+            Scales::UNSCALED
+        } else {
+            requested_scales(dom, humanoid).0
+        };
+        Some(Rescale { humanoid, from })
+    })
+}
+
+pub(crate) fn after_scale_write(lua: &Lua, rescale: Rescale) -> ApiResult<()> {
+    mutate(lua, |w| {
+        let Some(model) = w.dom.parent(rescale.humanoid) else {
+            return Ok(());
+        };
+        let to = requested_scales(&w.dom, rescale.humanoid).0;
+        scale(&mut w.dom, model, rescale.from, to)
+    })
 }
 
 /// Resize an R15 body from scales `from` to `to`, when its Humanoid
@@ -645,18 +755,18 @@ fn scale(dom: &mut Dom, model: InstanceId, from: Scales, to: Scales) -> Result<(
     {
         return Ok(());
     }
-    let factor = |part: InstanceId, dom: &Dom| {
-        let name = dom.name(part);
-        part_factor(name, to) / part_factor(name, from)
-    };
     let parts: Vec<InstanceId> = dom
         .descendants(model)
         .into_iter()
         .filter(|&p| dom.is_a(p, "BasePart"))
         .collect();
-    for &part in &parts {
-        resize(dom, part, factor(part, dom))?;
+    let mut factors = FxHashMap::default();
+    for part in parts {
+        if let Some(name) = scaled_as(dom, part) {
+            factors.insert(part, rescale_part(dom, part, &name, from, to)?);
+        }
     }
+    let factor = |part: InstanceId| factors.get(&part).copied().unwrap_or(glam::Vec3::ONE);
     for joint in dom.descendants(model) {
         if !dom.is_a(joint, "JointInstance") {
             continue;
@@ -666,7 +776,7 @@ fn scale(dom: &mut Dom, model: InstanceId, from: Scales, to: Scales) -> Result<(
                 dom.ref_property(joint, end),
                 dom.cframe_property(joint, frame),
             ) {
-                cf.position *= factor(part, dom);
+                cf.position *= factor(part);
                 dom.set_property_by_name(joint, frame, Value::CFrame(cf))?;
             }
         }

@@ -88,6 +88,9 @@ pub(super) fn create_from_description(lua: &Lua, _: InstanceId, a: &Args) -> Api
         let avatar = appearance::read_description(&w.dom, description);
         appearance::dress(&mut w.dom, model, &avatar)?;
         if let Some(humanoid) = w.dom.find_first_child_of_class(model, "Humanoid") {
+            if w.is_client {
+                w.looks.client_humanoids.insert(humanoid);
+            }
             description_parts::replace_applied(
                 &mut w.dom,
                 &mut w.looks.applied_children,
