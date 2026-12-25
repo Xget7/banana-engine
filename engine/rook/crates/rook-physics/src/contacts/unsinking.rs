@@ -11,6 +11,7 @@ const SETTLED: f32 = 1e-5;
 const ALONG: f32 = 0.1;
 const BY_MASS: f32 = -0.3;
 const KEPT: f32 = 0.01;
+const GIVE: f32 = 0.002;
 
 pub(crate) type Speeds = FxHashMap<RigidBodyHandle, (Vector, Vector)>;
 pub(crate) type Eased = FxHashMap<ColliderHandle, Vec<(ColliderHandle, f32)>>;
@@ -163,12 +164,12 @@ impl Physics {
                 }
             }
         }
-        let moved = if contacts.iter().any(|c| c.dist < -SUNK) {
+        let mut moved = if contacts.iter().any(|c| c.dist < -SUNK) {
             settle(&contacts, bodies.len())
         } else {
             vec![Vector::ZERO; bodies.len()]
         };
-        let eased = self.ease(&contacts, &moved);
+        let eased = self.ease(&contacts, &mut moved);
         let pushed: Vec<(RigidBodyHandle, Vector)> = contacts
             .iter()
             .zip(eased)
@@ -214,23 +215,35 @@ impl Physics {
         }
     }
 
-    fn ease(&mut self, contacts: &[Sunk], moved: &[Vector]) -> Vec<bool> {
+    fn ease(&mut self, contacts: &[Sunk], moved: &mut [Vector]) -> Vec<bool> {
         let mut eased = vec![false; contacts.len()];
+        let mut given = vec![Vector::ZERO; moved.len()];
         for (i, contact) in contacts.iter().enumerate() {
             let left = (contact.excess(moved) + SUNK).min(SUNK);
             if left <= KEPT {
                 continue;
             }
             eased[i] = true;
+            let deeper = (left + GIVE).min(SUNK);
+            let sink = (deeper - left) * contact.normal.y.abs();
+            for (body, out, share) in contact.directions() {
+                let by = -out * sink * share;
+                if by.length_squared() > given[body].length_squared() {
+                    given[body] = by;
+                }
+            }
             let [a, b] = contact.colliders;
             for (own, other) in [(a, b), (b, a)] {
                 let pairs = self.eased.entry(own).or_default();
                 match pairs.iter_mut().find(|(c, _)| *c == other) {
-                    Some((_, depth)) => *depth = depth.max(left),
-                    None => pairs.push((other, left)),
+                    Some((_, depth)) => *depth = depth.max(deeper),
+                    None => pairs.push((other, deeper)),
                 }
                 self.set_hooks(own);
             }
+        }
+        for (at, by) in moved.iter_mut().zip(given) {
+            *at += by;
         }
         eased
     }

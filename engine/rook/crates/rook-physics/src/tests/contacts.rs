@@ -858,6 +858,45 @@ fn a_deep_overlap_ends_within_a_frame_and_a_shallow_one_stays() {
 }
 
 #[test]
+fn a_part_created_into_another_rests_as_deep_as_studio_leaves_it() {
+    for (depth, left) in [(0.015, 0.017), (0.025, 0.027), (0.04, 0.042), (0.2, 0.0508)] {
+        let mut dom = Dom::new();
+        let at = Vec3::new(0.0, 50.0, 0.0);
+        let held = part(&mut dom, at, Vec3::splat(2.0), true);
+        let free = part(
+            &mut dom,
+            at + Vec3::Y * (2.0 - depth),
+            Vec3::splat(2.0),
+            false,
+        );
+        custom(&mut dom, free, 1.0, 0.3, 0.0, 1.0, 1.0);
+        let mut physics = Physics::new();
+        super::run(&mut physics, &mut dom, 1.0);
+        let now = 2.0 - (position(&dom, free).y - position(&dom, held).y);
+        assert!((now - left).abs() < 0.001, "{depth}: {now}");
+    }
+}
+
+#[test]
+fn sunk_neighbors_that_only_touch_are_not_touching_parts() {
+    for x in [9200.0, 10400.0] {
+        let mut dom = Dom::new();
+        let at = Vec3::new(x, 500.0, 9000.0);
+        let floor = part(&mut dom, at, Vec3::new(40.0, 2.0, 40.0), true);
+        let mut physics = Physics::new();
+        super::run(&mut physics, &mut dom, 0.1);
+        let mut beside = |x: f32| {
+            let above = at + Vec3::new(x, 1.95, 0.0);
+            part(&mut dom, above, Vec3::splat(2.0), false)
+        };
+        let [a, _] = [beside(-5.0), beside(-3.0)];
+        super::run(&mut physics, &mut dom, 1.0);
+        let touching = physics.touching_parts(&mut dom, a, false);
+        assert_eq!(touching, vec![floor], "{x}");
+    }
+}
+
+#[test]
 fn a_part_made_into_a_floor_keeps_the_spin_it_was_given() {
     for moved in [false, true] {
         let mut dom = Dom::new();
