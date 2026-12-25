@@ -21,7 +21,7 @@ return function(self, name, timeOut)
         task.spawn(thread, value)
     end
     conn = self.ChildAdded:Connect(function(child)
-        if child.Name == name then
+        if child.Name == name and (self.ClassName ~= "DataModel" or self:FindFirstChild(name)) then
             finish(child)
         end
     end)

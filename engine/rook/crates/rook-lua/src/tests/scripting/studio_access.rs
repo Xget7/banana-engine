@@ -184,3 +184,29 @@ fn a_hidden_service_a_place_holds_is_no_child_to_a_game_script() {
     .unwrap();
     assert_eq!(crate::tests::finish(&rt, 0), ["nil nil nil"]);
 }
+
+#[test]
+fn a_hidden_service_does_not_hide_a_child_of_the_same_name() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    {
+        let mut w = rt.world_mut();
+        w.is_client = true;
+        let hidden = w.dom.create_by_name("CoreGui").unwrap();
+        let root = w.dom.root();
+        w.dom.set_parent(hidden, Some(root)).unwrap();
+    }
+    rt.run_source(
+        "Workspace.LocalScript",
+        r#"
+        print(game:FindFirstChild("CoreGui"), game:WaitForChild("CoreGui", 0.1))
+        local folder = Instance.new("Folder")
+        folder.Name = "CoreGui"
+        folder.Parent = game
+        print(game:FindFirstChild("CoreGui") == folder, game:WaitForChild("CoreGui", 0.1) == folder)
+        print(game.CoreGui == folder)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 30), ["nil nil", "true true", "true"]);
+}

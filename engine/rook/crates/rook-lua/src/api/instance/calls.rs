@@ -162,20 +162,20 @@ pub(super) fn fast_method(
     let c = ctx(lua);
     let fast = lua.create_function(
         move |lua, (key, arg, flag): (Key, Option<String>, LuaValue)| {
-            let found = core(
-                &c.world.borrow(),
-                id_of(key),
-                arg.as_deref().unwrap_or_default(),
-                !matches!(flag, LuaValue::Nil | LuaValue::Boolean(false)),
-            );
+            let parent = id_of(key);
+            let name = arg.as_deref().unwrap_or_default();
+            let recursive = !matches!(flag, LuaValue::Nil | LuaValue::Boolean(false));
+            let found = core(&c.world.borrow(), parent, name, recursive);
             Ok(match found {
                 methods::instances::tree::Found::Bool(b) => (LuaValue::Boolean(b), None),
-                methods::instances::tree::Found::Instance(Some(id))
-                    if !internal_services::concealed(lua, &c.world.borrow(), id) =>
-                {
-                    (key_of(id).value(), Some(1))
+                methods::instances::tree::Found::Instance(found) => {
+                    let w = c.world.borrow();
+                    match internal_services::visible_match(lua, &w, parent, name, recursive, found)
+                    {
+                        Some(id) => (key_of(id).value(), Some(1)),
+                        None => (LuaValue::Nil, None),
+                    }
                 }
-                methods::instances::tree::Found::Instance(_) => (LuaValue::Nil, None),
             })
         },
     )?;

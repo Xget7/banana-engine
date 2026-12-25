@@ -623,9 +623,8 @@ pub(crate) fn get_member(
         }
         None => {
             let child = with_world(lua, |w| {
-                w.dom
-                    .find_first_child(id, key, false)
-                    .filter(|&child| !internal_services::concealed(lua, w, child))
+                let found = w.dom.find_first_child(id, key, false);
+                internal_services::visible_match(lua, w, id, key, false, found)
             });
             match child {
                 Some(child) => Ok(LuaValue::UserData(push_instance(lua, child)?)),

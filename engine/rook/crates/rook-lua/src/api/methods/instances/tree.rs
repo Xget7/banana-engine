@@ -118,14 +118,10 @@ pub(super) fn find_first_child(lua: &Lua, this: InstanceId, a: &Args) -> ApiResu
     let name = a.string(0)?;
     let recursive = a.truthy(1);
     let found = with_world(lua, |w| {
-        match find_first_child_core(w, this, &name, recursive) {
-            Found::Instance(Some(id)) if internal_services::concealed(lua, w, id) => {
-                Found::Instance(None)
-            }
-            found => found,
-        }
+        let found = w.dom.find_first_child(this, &name, recursive);
+        internal_services::visible_match(lua, w, this, &name, recursive, found)
     });
-    ret_found(lua, found)
+    ret_instance(lua, found)
 }
 
 fn find_child_by(

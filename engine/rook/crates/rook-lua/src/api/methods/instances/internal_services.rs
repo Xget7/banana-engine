@@ -243,3 +243,30 @@ pub(crate) fn concealed(lua: &Lua, w: &World, id: InstanceId) -> bool {
         && reads_nil(w.dom.class_name(id), w.is_client)
         && !script_context::may_use_capability(lua)
 }
+
+pub(crate) fn visible_match(
+    lua: &Lua,
+    w: &World,
+    parent: InstanceId,
+    name: &str,
+    recursive: bool,
+    found: Option<InstanceId>,
+) -> Option<InstanceId> {
+    if !found.is_some_and(|id| concealed(lua, w, id)) {
+        return found;
+    }
+    w.dom
+        .children(parent)
+        .iter()
+        .copied()
+        .filter(|&child| !concealed(lua, w, child))
+        .find_map(|child| {
+            if w.dom.name(child) == name {
+                Some(child)
+            } else if recursive {
+                w.dom.find_descendant(child, &|d| w.dom.name(d) == name)
+            } else {
+                None
+            }
+        })
+}
