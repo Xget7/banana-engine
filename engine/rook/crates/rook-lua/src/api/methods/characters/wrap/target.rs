@@ -7,9 +7,10 @@ use super::field::{
     UV_TOLERANCE, barycentric, closest_on_triangle, inside, interpolate, interpolate_uv, placed,
     uv_area,
 };
+use super::files::{file_mesh, wait_for_meshes};
 use super::{
     cage_origin, has_no_mesh, image_arg, instance_arg, mesh_part_parent, optional_dict,
-    optional_stored_mesh, stored_mesh, vector2_value,
+    optional_stored_mesh, stored_content, vector2_value,
 };
 use crate::api::methods::{RawMethod, mutate, ret_instance};
 use crate::runtime::ctx::args::Args;
@@ -197,14 +198,20 @@ fn create_texture_in_cage_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
     let texture_id = image_arg(lua, a, 0)?;
     let options = optional_dict(a, 1)?;
     let parent = mesh_part_parent(lua, this, "WrapTarget")?;
+    let holders = [(parent, "MeshContent"), (this, "CageMeshContent")];
+    if let Some(wait) =
+        wait_for_meshes(lua, this, "CreateTextureInCageSpaceAsync", a, &holders)?
+    {
+        return Ok(wait);
+    }
     if has_no_mesh(lua, parent, "MeshContent") || has_no_mesh(lua, this, "CageMeshContent") {
         return Err(ScriptError(
             "CreateTextureInCageSpaceAsync: Failed to get mesh data for reference mesh part or cage."
                 .into(),
         ));
     }
-    let mesh = stored_mesh(lua, parent, "MeshContent", "MeshPart")?;
-    let cage = stored_mesh(lua, this, "CageMeshContent", "WrapTarget")?;
+    let mesh = file_mesh(lua, parent, "MeshContent", "MeshPart")?;
+    let cage = file_mesh(lua, this, "CageMeshContent", "WrapTarget")?;
     let origin = with_world(lua, |w| cage_origin(&w.dom, this));
     let mesh_surface = surface(&mesh, CFrame::IDENTITY);
     if mesh_surface.is_empty() {
@@ -271,11 +278,27 @@ fn create_texture_in_target_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiR
     let transfer = instance_arg(lua, a, 1, "WrapTextureTransfer")?;
     let parent = mesh_part_parent(lua, this, "WrapTarget")?;
     check_transfer_parent(lua, transfer, parent)?;
-    let mesh = stored_mesh(lua, parent, "MeshContent", "MeshPart")?;
-    let cage = stored_mesh(lua, this, "CageMeshContent", "WrapTarget")?;
+    let holders = [
+        (parent, "MeshContent"),
+        (this, "CageMeshContent"),
+        (transfer, "ReferenceCageMeshContent"),
+    ];
+    if let Some(wait) =
+        wait_for_meshes(lua, this, "CreateTextureInTargetSpaceAsync", a, &holders)?
+    {
+        return Ok(wait);
+    }
+    let mesh = file_mesh(lua, parent, "MeshContent", "MeshPart")?;
+    let cage = file_mesh(lua, this, "CageMeshContent", "WrapTarget")?;
     let origin = with_world(lua, |w| cage_origin(&w.dom, this));
     let mut cage_surface = surface(&cage, origin);
-    if let Some(reference) = optional_stored_mesh(lua, transfer, "ReferenceCageMeshContent")? {
+    let reference = match stored_content(lua, transfer, "ReferenceCageMeshContent")
+        .and_then(|c| c.as_uri().and_then(|uri| with_world(lua, |w| w.dom.asset_mesh(uri).cloned())))
+    {
+        Some(mesh) => Some(mesh),
+        None => optional_stored_mesh(lua, transfer, "ReferenceCageMeshContent")?,
+    };
+    if let Some(reference) = reference {
         let reference = surface(&reference, CFrame::IDENTITY);
         let uvs: Vec<Vec2> = reference.iter().flat_map(|t| t.uvs).collect();
         cage_surface.retain(|t| {

@@ -58,14 +58,20 @@ impl fmt::Display for TextureTransferError {
 impl std::error::Error for TextureTransferError {}
 
 #[derive(Debug, Clone, PartialEq)]
+enum MeshSource {
+    Object(InstanceId),
+    Asset(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
 struct TransferInputs {
     transfer: InstanceId,
     decal: InstanceId,
     mesh_part: InstanceId,
-    target_mesh: InstanceId,
+    target_mesh: MeshSource,
     wrap_target: InstanceId,
-    cage_mesh: InstanceId,
-    reference_mesh: Option<InstanceId>,
+    cage_mesh: MeshSource,
+    reference_mesh: Option<MeshSource>,
     uv_min: Vec2,
     uv_max: Vec2,
     part_size: Vec3,
@@ -353,6 +359,23 @@ fn build_projection(inputs: &TransferInputs) -> Result<EditableMesh, TextureTran
 }
 
 impl Dom {
+    pub fn asset_mesh(&self, uri: &str) -> Option<&EditableMesh> {
+        self.asset_meshes.get(uri)
+    }
+
+    pub fn keep_asset_mesh(&mut self, uri: String, mesh: EditableMesh) {
+        self.asset_meshes.insert(uri, mesh);
+    }
+
+    fn source_mesh(&self, source: &MeshSource) -> Option<&EditableMesh> {
+        match source {
+            MeshSource::Object(id) => self
+                .editable_mesh(*id)
+                .filter(|_| self.is_a(*id, "EditableMesh")),
+            MeshSource::Asset(uri) => self.asset_mesh(uri),
+        }
+    }
+
     pub fn prepare_texture_transfer(&mut self, id: InstanceId) -> Result<(), TextureTransferError> {
         let inputs = self.texture_transfer_inputs(id)?;
         let mesh = build_projection(&inputs)?;
@@ -406,7 +429,7 @@ impl Dom {
         let target_mesh = self
             .local_content_object(mesh_part, "MeshContent", "MeshPart.MeshContent")?
             .ok_or(TextureTransferError::MissingContent("MeshPart.MeshContent"))?;
-        if !self.is_a(target_mesh, "EditableMesh") || self.editable_mesh(target_mesh).is_none() {
+        if self.source_mesh(&target_mesh).is_none() {
             return Err(TextureTransferError::MissingContent("MeshPart.MeshContent"));
         }
         let wrap_target = self
@@ -419,7 +442,7 @@ impl Dom {
             .ok_or(TextureTransferError::MissingContent(
                 "WrapTarget.CageMeshContent",
             ))?;
-        if !self.is_a(cage_mesh, "EditableMesh") || self.editable_mesh(cage_mesh).is_none() {
+        if self.source_mesh(&cage_mesh).is_none() {
             return Err(TextureTransferError::MissingContent(
                 "WrapTarget.CageMeshContent",
             ));
@@ -429,8 +452,8 @@ impl Dom {
             "ReferenceCageMeshContent",
             "WrapTextureTransfer.ReferenceCageMeshContent",
         )?;
-        if let Some(reference) = reference_mesh
-            && (!self.is_a(reference, "EditableMesh") || self.editable_mesh(reference).is_none())
+        if let Some(reference) = &reference_mesh
+            && self.source_mesh(reference).is_none()
         {
             return Err(TextureTransferError::MissingContent(
                 "WrapTextureTransfer.ReferenceCageMeshContent",
@@ -444,15 +467,16 @@ impl Dom {
             _ => Vec3::ONE,
         };
         let target_triangles = self
-            .editable_mesh(target_mesh)
+            .source_mesh(&target_mesh)
             .map(EditableMesh::triangles)
             .unwrap_or_default();
         let cage_triangles = self
-            .editable_mesh(cage_mesh)
+            .source_mesh(&cage_mesh)
             .map(EditableMesh::triangles)
             .unwrap_or_default();
         let reference_triangles = reference_mesh
-            .and_then(|reference| self.editable_mesh(reference))
+            .as_ref()
+            .and_then(|reference| self.source_mesh(reference))
             .map(EditableMesh::triangles);
         Ok(TransferInputs {
             transfer: id,
@@ -476,7 +500,7 @@ impl Dom {
         id: InstanceId,
         property: &str,
         label: &'static str,
-    ) -> Result<Option<InstanceId>, TextureTransferError> {
+    ) -> Result<Option<MeshSource>, TextureTransferError> {
         match self.property_by_name(id, property) {
             Some(Value::Content(content)) => {
                 if let Some(reference) = content.as_object() {
@@ -485,9 +509,11 @@ impl Dom {
                     if self.get(object).is_none() || self.is_destroyed(object) {
                         return Err(TextureTransferError::MissingContent(label));
                     }
-                    Ok(Some(object))
-                } else if content.as_uri().is_some_and(|uri| !uri.is_empty()) {
-                    Err(TextureTransferError::UnsupportedContent(label))
+                    Ok(Some(MeshSource::Object(object)))
+                } else if let Some(uri) = content.as_uri().filter(|uri| !uri.is_empty()) {
+                    self.asset_mesh(uri)
+                        .map(|_| Some(MeshSource::Asset(uri.to_owned())))
+                        .ok_or(TextureTransferError::UnsupportedContent(label))
                 } else {
                     Ok(None)
                 }

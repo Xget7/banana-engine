@@ -233,6 +233,7 @@ impl DataModel {
                 .insert(loader.request_as(reference, want), request);
         }
         let mut assets_done = Vec::new();
+        let mut meshes_done = Vec::new();
         for (request, id) in assets {
             match u64::try_from(id).ok().filter(|&id| id > 0) {
                 Some(id) => {
@@ -276,7 +277,8 @@ impl DataModel {
         };
         for (ticket, outcome) in finished {
             if let Some(request) = content.tickets.remove(&ticket) {
-                results.push((request, outcome.is_ok()));
+                let mesh = outcome.as_ref().ok().and_then(|f| f.mesh.clone());
+                meshes_done.push((request, mesh, outcome.is_ok()));
             } else if let Some(request) = content.assets.remove(&ticket) {
                 assets_done.push((request, read_asset(outcome)));
             } else if let Some(r) = self.sounds.tickets.remove(&ticket) {
@@ -284,6 +286,11 @@ impl DataModel {
             } else if let Some(url) = content.fonts.remove(&ticket) {
                 let bytes = outcome.ok().map(|f| f.bytes);
                 self.runtime.deliver_font(&url, bytes);
+            }
+        }
+        for (request, mesh, ok) in meshes_done {
+            if !self.runtime.deliver_mesh(request, mesh.as_deref()) {
+                results.push((request, ok));
             }
         }
         self.runtime.deliver_content(&results);

@@ -201,9 +201,10 @@ UV center lies outside it.
 
 Offline preparation works on local `EditableMesh` content only: the
 MeshPart mesh, the `WrapTarget.CageMeshContent` and an optional
-`ReferenceCageMeshContent` must be `Content.fromObject` values naming live
-EditableMeshes.
-Asset URI content, opaque content, a missing mesh or cage and a cage
+`ReferenceCageMeshContent` are `Content.fromObject` values naming live
+EditableMeshes, or mesh file URIs the content loader can load (see
+[wraps](../characters/wrap.md#mesh-sources)).
+A URI that does not load, opaque content, a missing mesh or cage and a cage
 without UVs are explicit errors.
 The prepared projection mesh keeps the target triangles whose corners
 reach the cage surface, gives each corner the barycentric UV of its

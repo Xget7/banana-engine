@@ -11,6 +11,7 @@ use rook_types::Color3;
 
 use super::RawMethod;
 use crate::api::instance::instance_id;
+use crate::api::methods::characters::wrap::files::wait_for_meshes;
 use crate::runtime::ctx::args::{Args, borrow_clone, cast_error, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::{LColor3, LVector2};
@@ -165,7 +166,20 @@ fn destroy(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-fn prepare_projection_mesh_data(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+fn prepare_projection_mesh_data(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let holders = with_world(lua, |w| {
+        let part = w.dom.parent(this).and_then(|decal| w.dom.parent(decal));
+        let target = part.and_then(|p| w.dom.find_first_child_of_class(p, "WrapTarget"));
+        [
+            part.map(|p| (p, "MeshContent")),
+            target.map(|t| (t, "CageMeshContent")),
+            Some((this, "ReferenceCageMeshContent")),
+        ]
+    });
+    let holders: Vec<_> = holders.into_iter().flatten().collect();
+    if let Some(wait) = wait_for_meshes(lua, this, "PrepareProjectionMeshDataAsync", a, &holders)? {
+        return Ok(wait);
+    }
     with_world(lua, |w| w.dom.prepare_texture_transfer(this))
         .map_err(|e| ScriptError(e.to_string()))?;
     Outcome::ret(lua, ())

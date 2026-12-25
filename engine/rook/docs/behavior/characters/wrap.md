@@ -40,8 +40,14 @@ Rook resolves a wrap's mesh content in this order:
 - A `Content` object reference to a live `EditableMesh`.
 - An opaque `Content` URI (`rbxrookopaque://...`) holding an
   `EditableMesh` copy made by `AssetService:CreateDataModelContentAsync`.
-- Any other non-empty URI is accepted by `SetCageMeshContent` but
-  cannot be loaded offline, so deformation raises
+- For `WrapTarget:CreateTextureInCageSpaceAsync`,
+  `CreateTextureInTargetSpaceAsync` and
+  `WrapTextureTransfer:PrepareProjectionMeshDataAsync`, any other URI is
+  loaded as a mesh file by the engine's content loader (local file or cache
+  when offline). The call yields, and the DataModel keeps the full level of
+  detail for later calls (Studio returns both textures and prepares the
+  projection for an uploaded cage, measured 0.751, set `avatars`).
+- A URI that does not load, and any URI given to a `WrapDeformer`, raises
   `Wrap cannot load mesh content "<uri>" offline`.
 
 `MeshPart.MeshContent` is resolved the same way.

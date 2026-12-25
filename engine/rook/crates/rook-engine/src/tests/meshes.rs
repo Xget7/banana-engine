@@ -238,3 +238,68 @@ fn scripts_edit_editable_images_and_destroy_cleans_up() {
     assert!(!changes.full, "EditableImage drawing draws nothing yet");
     assert!(changes.parts.is_empty());
 }
+
+#[test]
+fn wrap_methods_load_their_meshes_from_files() {
+    let dir = std::env::temp_dir()
+        .join("rook-engine-tests")
+        .join(format!("cage-files-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("content/meshes")).unwrap();
+    let corner = |x: f32, y: f32| format!("[{x},{y},0][0,0,1][{},{},0]", x + 0.5, y + 0.5);
+    let triangle = |c: [(f32, f32); 3]| c.map(|(x, y)| corner(x, y)).concat();
+    let (a, b, c, d) = ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5));
+    let quad = format!(
+        "version 1.01\n2\n{}{}",
+        triangle([a, b, c]),
+        triangle([a, c, d])
+    );
+    std::fs::write(dir.join("content/meshes/quad.mesh"), quad).unwrap();
+    let mut s = Server::new(&install_options(&dir)).unwrap();
+    {
+        let mut w = s.runtime.world_mut();
+        let workspace = w.dom.find_service("Workspace").unwrap();
+        let mut make = |class: &str, name: &str, parent| {
+            let id = w.dom.create_by_name(class).unwrap();
+            w.dom.set_name(id, name.into()).unwrap();
+            w.dom.set_parent(id, Some(parent)).unwrap();
+            id
+        };
+        let part = make("MeshPart", "Head", workspace);
+        let target = make("WrapTarget", "Target", part);
+        let lost = make("WrapTarget", "Lost", part);
+        let decal = make("Decal", "Face", part);
+        make("WrapTextureTransfer", "Transfer", decal);
+        for (id, property, file) in [
+            (part, "MeshContent", "quad"),
+            (target, "CageMeshContent", "quad"),
+            (lost, "CageMeshContent", "none"),
+        ] {
+            let uri = format!("rbxasset://meshes/{file}.mesh");
+            let content = Value::Content(rook_types::Content::from_uri(uri));
+            w.dom.set_property_by_name(id, property, content).unwrap();
+        }
+    }
+    add_script(
+        &s,
+        "ServerScriptService",
+        "Wrap",
+        "local head = workspace.Head \
+         local transfer = head.Face.Transfer \
+         local image = game:GetService('AssetService'):CreateEditableImage({ Size = Vector2.new(16, 16) }) \
+         print(pcall(function() return head.Target:CreateTextureInCageSpaceAsync(image).Size end)) \
+         print(pcall(function() return head.Target:CreateTextureInTargetSpaceAsync(image, transfer).Size end)) \
+         print(select('#', transfer:PrepareProjectionMeshDataAsync())) \
+         print(pcall(function() return head.Lost:CreateTextureInCageSpaceAsync(image) end))",
+    );
+    s.start();
+    let log = step_until(&mut s, |log| log.len() >= 4);
+    assert_eq!(
+        log[..3],
+        ["true 16, 16", "true 16, 16", "0"]
+    );
+    assert!(
+        log[3].ends_with("Wrap cannot load mesh content \"rbxasset://meshes/none.mesh\" offline"),
+        "{log:?}"
+    );
+}

@@ -156,6 +156,9 @@ fn unprepared_invalidated_and_malformed_transfers_error() {
         None,
     )
     .unwrap();
+    for (request, ..) in rt.take_content_requests() {
+        rt.deliver_mesh(request, None);
+    }
     assert_eq!(
         finish(&rt, 0),
         [

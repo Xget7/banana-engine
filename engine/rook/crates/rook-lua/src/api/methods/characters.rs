@@ -28,7 +28,7 @@ mod stream;
 mod teams;
 mod wearing;
 pub(crate) mod worn;
-mod wrap;
+pub(crate) mod wrap;
 
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{DomError, InstanceId};

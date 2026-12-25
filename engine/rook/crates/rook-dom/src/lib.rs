@@ -142,6 +142,7 @@ pub struct Dom {
     /// DataModel-scoped opaque content snapshots, by id.
     opaque_contents: FxHashMap<u64, OpaqueContent>,
     next_opaque_content: u64,
+    asset_meshes: FxHashMap<String, EditableMesh>,
     /// Debug builds remember freed ids, so reading one fails: a slot that
     /// is gone reads like a removed one, and the holder that read it kept
     /// it past its `Collected`.
@@ -187,6 +188,7 @@ impl Dom {
             editable_meshes: FxHashMap::default(),
             editable_images: FxHashMap::default(),
             texture_transfers: FxHashMap::default(),
+            asset_meshes: FxHashMap::default(),
             editable_image_edits: FxHashSet::default(),
             reported_editable_images: FxHashMap::default(),
             opaque_contents: FxHashMap::default(),

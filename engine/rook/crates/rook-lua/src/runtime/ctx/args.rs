@@ -247,6 +247,10 @@ impl mlua::FromLua for Num {
 }
 
 impl Args {
+    pub(crate) fn values(&self) -> &[LuaValue] {
+        &self.vals
+    }
+
     pub(crate) fn new(args: MultiValue, name: &'static str) -> Self {
         Self {
             vals: args.into_vec(),

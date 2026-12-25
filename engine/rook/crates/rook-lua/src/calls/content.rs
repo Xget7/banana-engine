@@ -36,6 +36,19 @@ impl Runtime {
         });
     }
 
+    pub fn deliver_mesh(
+        &self,
+        request: u64,
+        mesh: Option<&rook_content::decode::mesh::Mesh>,
+    ) -> bool {
+        let mut waited = false;
+        self.guarded(|| {
+            waited = crate::api::methods::characters::wrap::files::deliver(&self.lua, request, mesh);
+            crate::runtime::threads::drain_deferred(&self.lua);
+        });
+        waited
+    }
+
     /// Assets `require(assetId)` and `InsertService:LoadAsset` wait for
     /// (`(request, asset id)`), asked for since the last call.
     pub fn take_asset_requests(&self) -> Vec<(u64, i64)> {
