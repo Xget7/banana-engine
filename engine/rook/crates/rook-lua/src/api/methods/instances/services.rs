@@ -1,6 +1,6 @@
 use mlua::Lua;
 use rook_dom::InstanceId;
-use rook_reflection::database;
+use rook_reflection::{database, is_engine_name};
 
 use super::internal_services;
 use crate::api::methods::{
@@ -25,6 +25,9 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
             return ret_instance(lua, None);
         }
         refuse_service(lua, &name, is_client)?;
+        if no_service(&name)? {
+            return ret_instance(lua, None);
+        }
     }
     let id = mutate(lua, |w| {
         if at_root {
@@ -85,6 +88,19 @@ fn refuse_service(lua: &Lua, name: &str, is_client: bool) -> ApiResult<()> {
     )))
 }
 
+fn no_service(name: &str) -> ApiResult<bool> {
+    if database()
+        .class_by_name(name)
+        .is_some_and(|c| c.flags.service)
+    {
+        Ok(false)
+    } else if is_engine_name(name) {
+        Ok(true)
+    } else {
+        Err(not_a_service(name))
+    }
+}
+
 fn not_a_service(name: &str) -> ScriptError {
     ScriptError(format!("'{name}' is not a valid Service name"))
 }
@@ -98,11 +114,8 @@ pub(super) fn find_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
         {
             return ret_instance(lua, None);
         }
-        if !database()
-            .class_by_name(&name)
-            .is_some_and(|c| c.flags.service)
-        {
-            return Err(not_a_service(&name));
+        if no_service(&name)? {
+            return ret_instance(lua, None);
         }
     }
     ret_instance(

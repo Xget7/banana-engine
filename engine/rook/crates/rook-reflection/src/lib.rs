@@ -116,6 +116,27 @@ pub fn write_capability(class: &str, name: &str) -> Option<&'static str> {
         .map(|(.., capability)| *capability)
 }
 
+static NAMES: LazyLock<rustc_hash::FxHashSet<&'static str>> = LazyLock::new(|| {
+    let database = database();
+    let classes = database.classes().iter().flat_map(|class| {
+        let properties = class.own_properties.iter();
+        std::iter::once(class.name).chain(properties.map(|&id| database.property(id).name))
+    });
+    let enums = database.enums().iter().flat_map(|info| {
+        std::iter::once(info.name).chain(info.items.iter().map(|&(item, _)| item))
+    });
+    let members = MEMBERS.classes.values().flat_map(|class| {
+        let calls = class.functions.iter().chain(&class.callbacks);
+        let events = class.events.iter().map(|event| event.name.as_str());
+        calls.map(|call| call.name.as_str()).chain(events)
+    });
+    classes.chain(enums).chain(members).collect()
+});
+
+pub fn is_engine_name(name: &str) -> bool {
+    NAMES.contains(name)
+}
+
 pub fn members() -> &'static Members {
     &MEMBERS
 }

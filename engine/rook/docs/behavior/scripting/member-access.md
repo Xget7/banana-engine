@@ -52,6 +52,13 @@ Studio's text for `RemoteCommand` was measured on `UniqueIdLookupService:GetOrCr
 
 The harness probes `plugin_debug`, `plugin_service`, `remote_commands`, `script_debugger` and `studio_settings` in `studio-queue-3/studio-only` read each refusal, and so do `place_settings` and `package_link` in `studio-queue-3/creation`.
 
+`GetService` and `FindService` answer by name (measured in Studio 0.751 Play, probes `members-getservice` and `members-getservice-names`):
+a name the engine knows that is not a service answers `nil`, and any other raises `'<name>' is not a valid Service name`.
+Known names include classes, abstract and creatable, and members, enums and enum items, by exact case.
+Rook takes these from its API data.
+Studio also answers `nil` for some strings Rook does not know, such as `x`, `true`, `string` and `workspace`.
+Its `GetService("Player")` and `GetService("AuroraScript")` raise creation errors, which Rook does not.
+
 ## Instance.Capabilities
 
 `Instance.Capabilities` holds a `SecurityCapabilities` value and starts empty (dump and Creator Hub).

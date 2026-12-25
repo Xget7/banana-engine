@@ -230,3 +230,37 @@ fn web_and_localization_members_check_their_argument_first() {
     expect(source, 0, &lines);
     expect_client(source, 0, &lines);
 }
+
+#[test]
+fn a_name_the_engine_knows_that_is_no_service_answers_nil() {
+    let rows = [
+        ("Part", "nil"),
+        ("Instance", "nil"),
+        ("BasePart", "nil"),
+        ("Plugin", "nil"),
+        ("Position", "nil"),
+        ("Destroy", "nil"),
+        ("Touched", "nil"),
+        ("Material", "nil"),
+        ("Plastic", "nil"),
+        ("", "err"),
+        ("PART", "err"),
+        ("Part ", "err"),
+        ("BananaPart", "err"),
+        ("Enum.Material", "err"),
+    ];
+    for (name, answer) in rows {
+        expect(
+            &format!(
+                r#"
+                for _, method in {{ game.GetService, game.FindService }} do
+                    local ok, got = pcall(method, game, "{name}")
+                    print(ok and tostring(got) or "err")
+                end
+                "#
+            ),
+            0,
+            &[answer, answer],
+        );
+    }
+}
