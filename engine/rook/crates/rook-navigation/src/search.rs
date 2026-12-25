@@ -60,9 +60,9 @@ pub(super) fn find_path_snapshot(
     };
     let kept = snapshot.keep_to_allowed([start, finish], agent);
     let moved = kept.is_some();
-    let (snapshot, [start, finish]) = match &kept {
-        Some((view, ends)) => (view, *ends),
-        None => (snapshot, [start, finish]),
+    let (snapshot, [start, finish], left) = match &kept {
+        Some((view, ends, left)) => (view, *ends, *left),
+        None => (snapshot, [start, finish], [None; 2]),
     };
     let walled = snapshot.walled(agent);
     let walk = |from: Vec3, to: Vec3| {
@@ -92,6 +92,16 @@ pub(super) fn find_path_snapshot(
     if moved {
         for point in &mut route.points {
             point.y = (point.y - 1e-3).ceil();
+        }
+    }
+    let ends = [0, route.points.len().saturating_sub(1)];
+    for (index, edge) in ends.into_iter().zip(left) {
+        let Some(edge) = edge else {
+            continue;
+        };
+        *route.points.get_mut(index)? = edge;
+        if let Some(Some(support)) = route.supports.get_mut(index) {
+            support.top = edge.y;
         }
     }
     route

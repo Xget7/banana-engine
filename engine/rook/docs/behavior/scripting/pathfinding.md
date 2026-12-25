@@ -49,10 +49,14 @@ A patch of grass 0.1 thick lies across a walk of 40 studs, and Studio was asked 
 
 The rule Studio follows is not known.
 
-## A start on a refused patch
+## An end inside a refused patch
 
-With Grass at an infinite cost and the start on a patch of grass over a plastic floor, Studio returns `Success` and leaves the patch.
-Rook returns `NoPath`.
+A patch of grass 0.1 thick and 16 by 24 lies on a plastic floor, with Grass at an infinite cost.
+An end of the path inside the patch moves to the nearest point of the patch's edge, 1 stud up, and the path leaves from there.
+The depth of the end inside the patch and `AgentRadius` 1, 2 or 4 do not move that point.
+Between edges at the same distance, Studio takes -z before -x, then +z, then +x.
+Rook does the same.
+The waypoints between the edge and the other end still differ, as they do around any patch.
 
 ## The cost at which a link is left
 

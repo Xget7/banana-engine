@@ -886,6 +886,70 @@ mod tests {
     }
 
     #[test]
+    fn an_end_inside_a_refused_patch_moves_to_the_nearest_point_of_its_edge() {
+        let base = Vec3::new(-2400.0, 700.0, 4800.0);
+        let mut dom = Dom::new();
+        part(
+            &mut dom,
+            base + Vec3::new(0.0, -0.5, 0.0),
+            Vec3::new(90.0, 1.0, 60.0),
+        );
+        let material = database().enum_by_name("Material").unwrap().id;
+        let grass = database().enum_info(material).item_value("Grass").unwrap();
+        for x in [-20.0, 20.0] {
+            let patch = part(
+                &mut dom,
+                base + Vec3::new(x, 0.05, 0.0),
+                Vec3::new(16.0, 0.1, 24.0),
+            );
+            dom.set_property_by_name(patch, "Material", Value::Enum(grass))
+                .unwrap();
+        }
+        let mut navigation = Navigation::default();
+        let mut physics = Physics::new();
+        for (radius, start, finish, expected) in [
+            (1.0, (-20.0, 0.0), (0.0, 0.0), [Some((-28.0, 0.0)), None]),
+            (4.0, (-20.0, 0.0), (0.0, 0.0), [Some((-28.0, 0.0)), None]),
+            (2.0, (-13.0, 0.0), (0.0, 0.0), [Some((-12.0, 0.0)), None]),
+            (2.0, (-20.0, 8.0), (0.0, 0.0), [Some((-20.0, 12.0)), None]),
+            (2.0, (-27.0, 11.0), (0.0, 0.0), [Some((-28.0, 11.0)), None]),
+            (2.0, (0.0, 0.0), (20.0, 0.0), [None, Some((12.0, 0.0))]),
+            (
+                2.0,
+                (-20.0, 10.0),
+                (20.0, 10.0),
+                [Some((-20.0, 12.0)), Some((20.0, 12.0))],
+            ),
+        ] {
+            let agent = Agent {
+                radius,
+                waypoint_spacing: f32::INFINITY,
+                costs: [("Grass".to_owned(), f32::INFINITY)].into(),
+                ..Agent::default()
+            };
+            let path = navigation.create(&mut dom, agent).unwrap();
+            let at = |(x, z): (f32, f32)| base + Vec3::new(x, 0.0, z);
+            navigation
+                .compute(path, at(start), at(finish), &mut dom, &mut physics, |_| {
+                    true
+                })
+                .unwrap();
+            let points = navigation.waypoints(path);
+            let ends = [points.first(), points.last()];
+            for (end, expected) in ends.into_iter().zip(expected) {
+                let Some((x, z)) = expected else {
+                    continue;
+                };
+                let point = end.map(|waypoint| waypoint.position - base);
+                assert!(
+                    point.is_some_and(|point| point.distance(Vec3::new(x, 1.0, z)) < 0.05),
+                    "{radius} {start:?} {finish:?} {point:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_pass_through_volume_is_cut_out_of_any_part_reaching_over_its_bottom() {
         let base = Vec3::new(-4400.0, 900.0, -4000.0);
         for (bottom, crosses) in [(-1.0, true), (-3.0, false)] {

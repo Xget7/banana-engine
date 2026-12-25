@@ -130,6 +130,8 @@ impl Wall {
     }
 }
 
+const CLEAR_OF_PATCH: f32 = 0.1;
+const EDGE_TIE: f64 = 1e-3;
 const CELL_SLACK: f32 = 1e-3;
 
 #[derive(Clone, Copy, Debug)]
@@ -148,6 +150,27 @@ impl Surface {
         let q = glam::DVec2::new(axis.dot(offset), axis.perp_dot(offset))
             .clamp(self.local.lo.as_dvec2(), self.local.hi.as_dvec2());
         (anchor + axis * q.x + axis.perp() * q.y).as_vec2()
+    }
+
+    fn edges(&self, p: Vec2) -> [(f64, Vec2, Vec2); 4] {
+        let (axis, anchor) = (self.axis.as_dvec2(), self.anchor.as_dvec2());
+        let offset = p.as_dvec2() - anchor;
+        let q = glam::DVec2::new(axis.dot(offset), axis.perp_dot(offset));
+        let (lo, hi) = (self.local.lo.as_dvec2(), self.local.hi.as_dvec2());
+        let world = |side: glam::DVec2| axis * side.x + axis.perp() * side.y;
+        [
+            (q.y - lo.y, glam::DVec2::new(q.x, lo.y), glam::DVec2::NEG_Y),
+            (q.x - lo.x, glam::DVec2::new(lo.x, q.y), glam::DVec2::NEG_X),
+            (hi.y - q.y, glam::DVec2::new(q.x, hi.y), glam::DVec2::Y),
+            (hi.x - q.x, glam::DVec2::new(hi.x, q.y), glam::DVec2::X),
+        ]
+        .map(|(depth, edge, out)| {
+            (
+                depth,
+                (anchor + world(edge)).as_vec2(),
+                world(out).as_vec2(),
+            )
+        })
     }
 
     fn contains(&self, p: Vec2) -> bool {
@@ -876,7 +899,7 @@ impl NavSnapshot {
         &self,
         ends: [Vec3; 2],
         agent: &Agent,
-    ) -> Option<(Self, [Vec3; 2])> {
+    ) -> Option<(Self, [Vec3; 2], [Option<Vec3>; 2])> {
         if agent.costs.is_empty() {
             return None;
         }
@@ -894,11 +917,32 @@ impl NavSnapshot {
                 .max_by(|a, b| a.0.top.total_cmp(&b.0.top))
         };
         let mut refused = None;
+        let mut left = [None; 2];
+        let mut side = 0;
         let [start, finish] = ends.map(|end| {
+            let index = side;
+            side += 1;
             let Some(&(ground, false)) = under(end.xz(), end.y) else {
                 return Some(end);
             };
             refused = Some(ground.top);
+            let lies_on_allowed = surfaces.iter().any(|(below, allowed)| {
+                *allowed && below.top < ground.top - FLAT_EPSILON && below.contains(end.xz())
+            });
+            if lies_on_allowed {
+                let mut nearest: Option<(f64, Vec2, Vec2)> = None;
+                for (depth, edge, out) in ground.edges(end.xz()) {
+                    let beyond = edge + out * (agent.radius + CLEAR_OF_PATCH);
+                    if under(beyond, end.y).is_some_and(|&(_, allowed)| allowed)
+                        && nearest.is_none_or(|(best, ..)| depth < best - EDGE_TIE)
+                    {
+                        nearest = Some((depth, edge, beyond));
+                    }
+                }
+                let (_, edge, beyond) = nearest?;
+                left[index] = Some(Vec3::new(edge.x, ground.top.ceil(), edge.y));
+                return Some(Vec3::new(beyond.x, end.y, beyond.y));
+            }
             surfaces
                 .iter()
                 .filter(|(surface, allowed)| {
@@ -917,11 +961,14 @@ impl NavSnapshot {
         let mut view = self.clone();
         view.parts.retain(|part| {
             self.part_rate(part.id, agent).is_finite()
-                || part
-                    .surface
-                    .is_none_or(|surface| surface.top > ground + FLAT_EPSILON)
+                || part.surface.is_none_or(|refused| {
+                    refused.top > ground + FLAT_EPSILON
+                        || !surfaces.iter().any(|(above, allowed)| {
+                            *allowed && above.top > refused.top + FLAT_EPSILON
+                        })
+                })
         });
-        Some((view, moved))
+        Some((view, moved, left))
     }
 
     pub(super) fn standing(&self, point: Vec3, agent: &Agent) -> Option<Route> {
