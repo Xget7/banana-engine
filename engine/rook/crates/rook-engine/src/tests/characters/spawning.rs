@@ -519,3 +519,28 @@ fn npc_death_respects_anchoring_and_constraint_kind() {
         ["true true true true false", "false false true false true"]
     );
 }
+
+#[test]
+fn a_spawn_over_64_square_studs_scatters_its_players_on_both_axes() {
+    for (x, z, scattered) in [(10, 6, false), (8, 8, false), (12, 6, true)] {
+        let setup = format!(
+            r#"local s = Instance.new("SpawnLocation")
+            s.Anchored = true
+            s.Size = Vector3.new({x}, 1, {z})
+            s.Position = Vector3.new(10, 0.5, 20)
+            s.Duration = 0
+            s.Parent = workspace
+            "#
+        );
+        let names = ["A", "B", "C", "D"];
+        let session = session_with(&setup, &names, 1.0 / 60.0, &Options::default());
+        let server = session.server();
+        let off: Vec<_> = names
+            .iter()
+            .map(|name| position(server, character(server, name).1))
+            .map(|at| ((at.x - 10.0).abs() > 0.2, (at.z - 20.0).abs() > 0.2))
+            .collect();
+        assert_eq!(off.iter().any(|o| o.0), scattered, "{x}x{z}: {off:?}");
+        assert_eq!(off.iter().any(|o| o.1), scattered, "{x}x{z}: {off:?}");
+    }
+}

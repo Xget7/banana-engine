@@ -16,10 +16,8 @@ Measured in a Baseplate playtest by respawning one player with
   with only a team spawn, a neutral player spawned as with none).
   Rook picks one of them at random (creator-docs; its own generator, so
   runs repeat).
-- On a 12-stud spawn, players appeared anywhere up to about 1 stud from
-  its edges; on a 6-stud one, exactly at its center. Rook places them at
-  random 1 stud in from the edges on spawns wider than 6 studs, at the
-  center otherwise (where Roblox switches is Inference).
+- A spawn of up to 64 square studs (10 × 6, 6 × 10, 8 × 8) put every player exactly at its center, and a larger one (10 × 10, 12 × 6, 20 × 6, 12 × 12, 20 × 20) scattered them on both axes, up to 1 stud from the edges (8 spawns at each size, two sessions, probe `spawnpad`, 2026-12-25).
+  Rook does the same (where it switches between 64 and 72 square studs is Inference).
 - The root part appears 0.01 studs above standing height: the body's
   lowest point 0.01 above the spawn's top (measured: 4.0175 over a top at
   1 for an avatar whose root stands 3.0075 above its feet, then settling
