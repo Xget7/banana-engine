@@ -332,6 +332,7 @@ The server sees a player's character that replaces another go from `Running` to 
 The client that owns a character that respawned after a death does not see it (measured, set `limb-respawn`).
 A new NPC, a reparent, a `PivotTo` and unanchoring do not fall (measured, set `limb-npc`); a player's first character is unmeasured.
 Rook's server does not simulate a client's character or receive its states, so it has no such frames.
+`HealthChanged` also fires, with the current `Health`, when `MaxHealth` changes, up or down, on a live or a dead Humanoid, and not on a write of the same value (measured 0.751.0.7511598, set `be029-health`).
 On the server, a dead Humanoid takes a write of `Health` until the end of the frame, then reads 0 again, `HealthChanged` firing for both (measured, set `fall/dead-health`).
 On a client the written value stays (measured, set `avatars`).
 

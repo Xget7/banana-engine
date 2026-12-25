@@ -337,7 +337,8 @@ fn firing_args(lua: &Lua, firing: &Firing) -> Option<Vec<LuaValue>> {
         ],
         FireArgs::Health(pid) => {
             // `Health` reads the stored `Health_XML`.
-            if with_world(lua, |w| w.dom.database().property(*pid).name) != "Health_XML" {
+            let changed = with_world(lua, |w| w.dom.database().property(*pid).name);
+            if !matches!(changed, "Health_XML" | "MaxHealth") {
                 return None;
             }
             vec![crate::api::instance::read_property(lua, firing.key.instance, "Health").ok()?]

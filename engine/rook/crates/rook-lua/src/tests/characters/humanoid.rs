@@ -1162,3 +1162,18 @@ fn dead_controller_releases_hitbox_and_applies_body_collision_decision() {
     "#,None).unwrap();
     assert_eq!(finish(&rt, 0), ["true true", "nil nil false false"]);
 }
+
+#[test]
+fn health_changed_fires_when_max_health_changes() {
+    expect(
+        r#"
+        local h = Instance.new("Humanoid")
+        h.HealthChanged:Connect(function(health) print("h", health) end)
+        h.MaxHealth = 200
+        h.MaxHealth = 200
+        h.MaxHealth = 50
+        "#,
+        0,
+        &["h 100", "h 100"],
+    );
+}
