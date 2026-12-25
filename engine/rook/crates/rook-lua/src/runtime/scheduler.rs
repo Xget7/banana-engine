@@ -131,21 +131,23 @@ impl<T> Scheduler<T> {
     /// (a client stepped once per drawn frame). Returns `dt`.
     pub fn begin_frame_by(&mut self, dt: f64) -> f64 {
         self.delta = dt;
-        self.now += dt;
+        self.now += f64::from(dt as f32);
         self.frame += 1;
         dt
     }
 
     /// Start a new frame, advancing the clock. Returns the frame's delta.
     pub fn begin_frame(&mut self) -> f64 {
-        let next = match self.clock {
-            Clock::Fixed { step } => self.now + step,
-            Clock::Real { start } => start.elapsed().as_secs_f64(),
-        };
-        self.delta = next - self.now;
-        self.now = next;
-        self.frame += 1;
-        self.delta
+        match self.clock {
+            Clock::Fixed { step } => self.begin_frame_by(step),
+            Clock::Real { start } => {
+                let next = start.elapsed().as_secs_f64();
+                self.delta = next - self.now;
+                self.now = next;
+                self.frame += 1;
+                self.delta
+            }
+        }
     }
 
     /// Fixed clocks only: jump forward whole frames so that the next frame
@@ -161,6 +163,7 @@ impl<T> Scheduler<T> {
         let Some(next) = self.next_timer() else {
             return false;
         };
+        let step = f64::from(step as f32);
         let frames = ((next - self.now) / step - EPSILON).ceil() - 1.0;
         if frames > 0.0 {
             self.now += frames * step;
@@ -281,6 +284,20 @@ mod tests {
         assert!(s.take_due(Queue::Task).is_empty());
         s.begin_frame();
         assert_eq!(s.take_due(Queue::Task), ["late"]);
+    }
+
+    #[test]
+    fn time_adds_each_frame_as_a_32_bit_step_as_studio_does() {
+        type Start = fn(&mut Scheduler<()>) -> f64;
+        for start in [Scheduler::begin_frame as Start, |s| {
+            s.begin_frame_by(1.0 / 60.0)
+        }] {
+            let mut s = Scheduler::fixed(60.0);
+            for _ in 0..3 {
+                start(&mut s);
+            }
+            assert_eq!(format!("{:.9}", s.now()), "0.050000003");
+        }
     }
 
     #[test]

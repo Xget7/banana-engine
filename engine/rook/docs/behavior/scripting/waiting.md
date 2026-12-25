@@ -34,6 +34,7 @@ The harness holds the captures in `out/relay-coverage/scheduler-phase` and `out/
 
 `PostSimulation` gives its step in single precision, `0.01666666753590107` at 60 Hz (measured on both sides in the harness's `out/relay-coverage/world-batches/night1/spin-scale` and `spin-scale-fixed`).
 Rook does the same for `PreAnimation` and `PreSimulation`, which are parts of the same simulated step (Inference), and gives `Heartbeat` and the render signals in double precision.
+`time()` advances by the single-precision step, so it reads `0.050000003` after three frames at 60 Hz (set `physics-clock`, rows `BE-004 step`, both sessions).
 
 `Connect`, `Once` and `Wait` on `RunService.RenderStepped` raise `RenderStepped event can only be used from local scripts` on the server, while `BindToRenderStep` succeeds there (`BindToRenderStep` measured in the harness's `out/relay-coverage/qual20-tweens/clock-extra`, the rest in `message-phase`).
 `Connect` and `Once` on `PreRender` succeed on the server, where it never fires.

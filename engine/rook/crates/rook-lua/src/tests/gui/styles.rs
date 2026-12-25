@@ -517,7 +517,7 @@ fn style_rule_transitions_animate_property_changes() {
         print("start", target:GetStyled("BackgroundTransparency"), target:GetStyled("Rotation"))
         task.wait(0.1)
         local bt1, rot1 = target:GetStyled("BackgroundTransparency"), target:GetStyled("Rotation")
-        print("delay", bt1 > 0.25 and bt1 < 0.75, rot1 < 40, rot1)
+        print("delay", bt1 > 0.25 and bt1 < 0.75, rot1 < 0.001)
         task.wait(0.15)
         local bt2, rot2 = target:GetStyled("BackgroundTransparency"), target:GetStyled("Rotation")
         print("mid", bt2 > 0.4 and bt2 < 0.7, rot2 > 20 and rot2 < 70)
@@ -546,7 +546,7 @@ fn style_rule_transitions_animate_property_changes() {
         &[
             "base 0.25 0 true",
             "start 0.25 0",
-            "delay true true 0",
+            "delay true true",
             "mid true true",
             "done 0.75 100",
             "default true true true",
