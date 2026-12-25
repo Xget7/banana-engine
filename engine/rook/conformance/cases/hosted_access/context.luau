@@ -1,11 +1,11 @@
 -- Who runs a hosted_access case, and which service singletons exist.
 -- A game server is a server DataModel; a local script is a client one.
 local RunService = game:GetService("RunService")
-log("studio", RunService:IsStudio())
 log("server", RunService:IsServer())
 log("client", RunService:IsClient())
 log("run mode", RunService:IsRunMode())
-log("edit", RunService:IsEdit())
+local ok, value = pcall(function() return RunService:IsEdit() end)
+log("edit", ok, (string.gsub(tostring(value), "^[^ ]+:%d+: ", "")))
 log("data model", game.ClassName, game.Name)
 for _, name in {
     "DataStoreService", "MemoryStoreService", "MessagingService", "ConfigService",

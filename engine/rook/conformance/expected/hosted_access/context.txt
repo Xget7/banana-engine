@@ -1,0 +1,24 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+server true
+client false
+run mode false
+edit false The current thread cannot call 'IsEdit' (lacking capability PluginOrOpenCloud)
+data model DataModel Game
+service DataStoreService true DataStoreService
+service MemoryStoreService true MemoryStoreService
+service MessagingService true MessagingService
+service ConfigService true ConfigService
+service HttpService true HttpService
+service HttpRbxApiService true HttpRbxApiService
+service TextService true TextService
+service MarketplaceService true MarketplaceService
+service BadgeService true BadgeService
+service UserService true UserService
+service PolicyService true PolicyService
+service InsertService true InsertService
+service LogService true LogService
+service ScriptContext true ScriptContext
+service Stats true Stats
+service GroupService true GroupService
+service AvatarEditorService true AvatarEditorService

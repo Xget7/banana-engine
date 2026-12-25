@@ -1,0 +1,16 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+get DataStoreService OK Instance
+className DataStoreService
+name DataStoreService
+parent is game true
+same instance true
+find service true
+find unknown ERR 'NotAService' is not a valid Service name
+get unknown service ERR 'NotAService' is not a valid Service name
+new DataStoreService ERR Unable to create an Instance of type "DataStoreService"
+new HttpRbxApiService ERR Unable to create an Instance of type "HttpRbxApiService"
+new DataStore ERR Unable to create an Instance of type "DataStore"
+reparent DataStoreService ERR Cannot change Parent of type DataStoreService
+get HttpRbxApiService OK Instance
+rbx api parent is game true

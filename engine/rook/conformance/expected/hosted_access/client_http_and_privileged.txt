@@ -1,0 +1,11 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+http.RequestInternal ERR The current thread cannot call 'RequestInternal' (lacking capability RobloxScript)
+http.JSONEncode OK string {"a":1}
+http.JSONDecode OK number 1
+http.JSONEncodeAsync ERR The current thread cannot call 'JSONEncodeAsync' (lacking capability RobloxScript)
+http.GenerateGUID OK number 36
+http.UrlEncode OK string a%20b
+http.GetSecret ERR Can't find secret with given key
+rbxapi.GetAsync ERR The current thread cannot call 'GetAsync' (lacking capability RobloxScript)
+rbxapi.RequestLimitedAsync ERR Argument 1 missing or nil

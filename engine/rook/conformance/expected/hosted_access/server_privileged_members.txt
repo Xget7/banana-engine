@@ -1,0 +1,14 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+rbxapi.GetAsync ERR The current thread cannot call 'GetAsync' (lacking capability RobloxScript)
+rbxapi.RequestLimitedAsync ERR Argument 1 missing or nil
+http.RequestInternal ERR The current thread cannot call 'RequestInternal' (lacking capability RobloxScript)
+http.JSONEncodeAsync ERR The current thread cannot call 'JSONEncodeAsync' (lacking capability RobloxScript)
+http.GetSecret ERR Can't find secret with given key
+log.ExecuteScript ERR The current thread cannot call 'ExecuteScript' (lacking capability RobloxScript)
+scriptcontext.SetTimeout ERR The current thread cannot call 'SetTimeout' (lacking capability Plugin)
+stats.GetBrowserTrackerId ERR The current thread cannot call 'GetBrowserTrackerId' (lacking capability RobloxScript)
+players.Chat ERR The current thread cannot call 'Chat' (lacking capability Plugin)
+insert.LoadLocalAsset ERR The current thread cannot call 'LoadLocalAsset' (lacking capability RobloxScript)
+asset.DeserializeInstance ERR The current thread cannot call 'DeserializeInstance' (lacking capability RobloxScript)
+teleport.Block ERR The current thread cannot call 'Block' (lacking capability RobloxScript)
