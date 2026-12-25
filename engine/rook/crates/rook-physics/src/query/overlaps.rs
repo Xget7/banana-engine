@@ -167,7 +167,16 @@ impl Physics {
         profiling::scope!("Physics::touching_parts");
         self.prepare(dom);
         if !self.parts.contains_key(&part) {
-            return Vec::new();
+            let model = shape::world_of(dom, part).filter(|&w| shape::is_world_model(dom, w));
+            let collides = dom.bool_property(part, "CanCollide").unwrap_or(true);
+            let Some(model) = model.filter(|_| collides || touch_listened) else {
+                return Vec::new();
+            };
+            let filter = Filter {
+                respect_can_collide: collides,
+                ..Default::default()
+            };
+            return self.model_parts_in_part(dom, model, part, &filter, 0, 0.0);
         }
         let collides = |p| dom.bool_property(p, "CanCollide").unwrap_or(true);
         // Parts that touch it, if any: all of them, or only colliding ones.

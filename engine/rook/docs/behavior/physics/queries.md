@@ -80,8 +80,13 @@ Observed in Studio 0.747 on 2026-11-14:
   server and client, set `assembly-sides`): welded parts report one
   `AssemblyRootPart`, mass and center, share a written velocity, and an
   anchored part's `AssemblyMass` is infinite. Impulses are ignored
-  (`rook_physics::assembly::Assembly::read`). A WorldModel outside
-  Workspace is not measured; Rook gives its parts no assembly.
+  (`rook_physics::assembly::Assembly::read`).
+- The same holds for a WorldModel in ReplicatedStorage or ServerStorage
+  (measured 0.751.0.7511598 on server and client, set `be004-open`):
+  welds and motors are active, `GetTouchingParts` lists the model's
+  overlapping parts and an anchored part `IsGrounded`. A parentless
+  WorldModel and a Folder outside Workspace give no assembly, and
+  `GetVelocityAtPosition` reads zero there.
 - A WorldModel out of the DataModel finds nothing; in it (a ViewportFrame
   in a ScreenGui, say), it finds its parts where they are now, moved or
   not, by the same rules as Workspace (`CanQuery` off with `CanCollide`

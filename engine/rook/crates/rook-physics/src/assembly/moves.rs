@@ -19,6 +19,9 @@ pub fn velocity_at_position(
     part: InstanceId,
     point: glam::Vec3,
 ) -> glam::Vec3 {
+    if crate::shape::world_of(dom, part).is_none() {
+        return glam::Vec3::ZERO;
+    }
     velocity(dom, physics, part, Some(point))
 }
 

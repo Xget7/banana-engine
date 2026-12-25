@@ -82,7 +82,7 @@ pub(super) fn get_root_part(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<
 /// assembly doesn't count.
 pub(super) fn is_grounded(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let grounded = with_world(lua, |w| {
-        Assembly::of(&w.dom, this).is_some_and(|a| a.anchored)
+        Assembly::read(&w.dom, this).is_some_and(|a| a.anchored)
     });
     Outcome::ret(lua, grounded)
 }

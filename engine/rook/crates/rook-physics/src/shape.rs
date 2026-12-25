@@ -71,6 +71,9 @@ pub(crate) fn world_of(dom: &Dom, id: InstanceId) -> Option<InstanceId> {
         if model.is_none() && is_world_model(dom, a) {
             model = Some(a);
         }
+        if a == dom.root() {
+            return model;
+        }
     }
     None
 }

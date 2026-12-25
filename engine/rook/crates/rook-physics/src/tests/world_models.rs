@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::assembly::{Assembly, Impulse, set_velocity};
+use crate::assembly::{Assembly, Impulse, set_velocity, velocity_at_position};
 use crate::query::{CastShape, Filter, Region};
 
 const DOWN: Vec3 = Vec3::new(0.0, -20.0, 0.0);
@@ -240,4 +240,42 @@ fn a_world_models_welded_parts_are_one_assembly() {
     let velocity = dom.vector3_property(tail, "AssemblyLinearVelocity");
     assert_eq!(velocity, Some(Vec3::X * 4.0));
     assert_eq!(dom.cframe_property(base, "CFrame").unwrap().position, at);
+}
+
+#[test]
+fn a_world_model_anywhere_in_the_data_model_is_one_world() {
+    for container in [
+        Some("ReplicatedStorage"),
+        Some("ServerStorage"),
+        Some("Workspace"),
+        None,
+    ] {
+        let mut dom = Dom::new();
+        dom.get_service("Workspace").unwrap();
+        let wm = match container {
+            Some(name) => {
+                let service = dom.get_service(name).unwrap();
+                child(&mut dom, "WorldModel", service, &[])
+            }
+            None => dom.create_by_name("WorldModel").unwrap(),
+        };
+        let at = Vec3::new(0.0, 500.0, 0.0);
+        let base = cube(&mut dom, wm, at, false);
+        let tail = cube(&mut dom, wm, at + Vec3::X * 4.0, false);
+        let wall = cube(&mut dom, wm, at + Vec3::Z * 20.0, true);
+        let lap = cube(&mut dom, wm, at + Vec3::Z * 22.0, true);
+        let weld =
+            [("Part0", base), ("Part1", tail)].map(|(n, p)| (n, Value::Ref(Some(p.to_ref()))));
+        child(&mut dom, "WeldConstraint", base, &weld);
+        set(&mut dom, base, "AssemblyAngularVelocity", v3(0.0, 2.0, 0.0));
+        let mut physics = Physics::new();
+        let inside = container.is_some();
+        let welded = Assembly::read(&dom, tail).map(|a| a.mass(&dom, &physics) > 80.0);
+        assert_eq!(welded, inside.then_some(true), "{container:?}");
+        let touching = physics.touching_parts(&mut dom, wall, false);
+        let expected = if inside { vec![lap] } else { Vec::new() };
+        assert_eq!(touching, expected, "{container:?}");
+        let moving = velocity_at_position(&dom, &physics, base, at + Vec3::X * 5.0);
+        assert_eq!(moving.z != 0.0, inside, "{container:?}");
+    }
 }

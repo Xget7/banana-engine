@@ -67,9 +67,10 @@ fn a_world_models_raycast_finds_its_own_parts() {
         print(hit and hit.Instance == p, hit and hit.Position)
         print(workspace:Raycast(Vector3.new(0, 510, 0), down))
         print(#wm:GetPartBoundsInBox(CFrame.new(0, 500, 0), Vector3.one * 10))
+        print(p:IsGrounded())
         "#,
         0,
-        &["true 0, 502, 0", "nil", "1"],
+        &["true 0, 502, 0", "nil", "1", "true"],
     );
 }
 
