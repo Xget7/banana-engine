@@ -88,6 +88,14 @@ pub(crate) fn attribute_value(v: &LuaValue) -> ApiResult<Option<Value>> {
 
 pub(super) fn set_attribute(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = name_argument(a, 0)?;
+    if let Some(c) = name
+        .chars()
+        .find(|c| !c.is_ascii_alphanumeric() && *c != '_')
+    {
+        return Err(ScriptError(format!(
+            "Attribute name contains illegal character '{c}' (\"{name}\")"
+        )));
+    }
     if !valid_attribute_name(&name) {
         return Err(ScriptError(format!(
             "Attribute name \"{name}\" is not valid"

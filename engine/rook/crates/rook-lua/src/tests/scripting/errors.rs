@@ -469,3 +469,14 @@ fn a_wrong_type_names_a_rect_and_a_parent_as_studio_does() {
         ],
     );
 }
+
+#[test]
+fn an_attribute_name_with_an_illegal_character_names_it() {
+    expect(
+        r#"
+        print(select(2, pcall(function() Instance.new("Folder"):SetAttribute({}, 5) end)))
+        "#,
+        0,
+        &[r#"Attribute name contains illegal character '{' ("{}")"#],
+    );
+}
