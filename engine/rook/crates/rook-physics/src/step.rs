@@ -85,7 +85,13 @@ impl Physics {
             }
             self.keep_seated_vehicle_seats_awake();
             if !self.movers.is_empty() || !self.forced.is_empty() {
-                movers::apply(&mut self.world, self.movers.values(), h, &mut self.forced);
+                movers::apply(
+                    &mut self.world,
+                    self.movers.values(),
+                    h,
+                    &mut self.forced,
+                    &mut self.held_thrusts,
+                );
             }
             self.steer_managed(h);
             self.float_bodies(h);

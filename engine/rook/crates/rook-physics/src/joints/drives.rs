@@ -246,6 +246,7 @@ impl Physics {
             if destroyed {
                 self.mover_ids.remove(&id);
                 self.rockets.remove(&id);
+                self.held_thrusts.remove(&id);
             }
             let fired = self.rockets.contains_key(&id);
             let read = std::cell::RefCell::new(Vec::new());

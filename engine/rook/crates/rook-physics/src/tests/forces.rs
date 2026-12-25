@@ -177,6 +177,29 @@ fn rocket_spends_its_thrust_against_gravity_first() {
 }
 
 #[test]
+fn rocket_too_light_for_its_thrust_holds_it_for_two_steps() {
+    for (thrust, travelled) in [(10000.0, -0.1..0.5), (4000.0, 10.0..12.5)] {
+        let mut dom = Dom::new();
+        let target = part(&mut dom, Vec3::new(4000.0, 1000.0, 0.0), Vec3::ONE, true);
+        let p = part(&mut dom, Vec3::new(0.0, 1000.0, 0.0), Vec3::ONE, false);
+        let rocket = child(
+            &mut dom,
+            "RocketPropulsion",
+            p,
+            &[
+                ("Target", Value::Ref(Some(target.to_ref()))),
+                ("MaxThrust", Value::Float32(thrust)),
+            ],
+        );
+        let mut physics = Physics::new();
+        physics.command(Command::FireRocket(rocket));
+        run(&mut physics, &mut dom, 0.5);
+        let x = position(&dom, p).x;
+        assert!(travelled.contains(&x), "{thrust}: {x}");
+    }
+}
+
+#[test]
 fn rocket_too_weak_to_hover_backs_away_from_a_target_below_it() {
     let mut dom = Dom::new();
     let target = part(&mut dom, Vec3::new(10.0, 1000.0, 0.0), Vec3::ONE, true);

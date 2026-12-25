@@ -31,9 +31,10 @@ Observed in Studio unless marked otherwise:
   It turns toward a direction between the target's (CartoonFactor 1) and its thrust's (0): the angular acceleration is `TurnP` times the sine of the angle left, less `TurnD` times the angular velocity, at one sixteenth strength, the same at any size.
   `TurnD` counts as written, unlike a BodyGyro's `D`, and a `MaxTorque` of 4000 changed nothing (Studio 0.751).
   Within TargetRadius it fires ReachedTarget and holds still until Abort.
-  Studio works the thrust out every 1/60 s, or every 1/120 or 1/240 s for a light or fast part, and Rook every 1/240 s.
-  Rook applies it in shorter steps for a part so light that one step would pass MaxSpeed, where Studio's own velocity reading jitters.
-  Where even 1/120 s passes MaxSpeed, Studio's thrust flips between full toward the target and full back every step, and the nose follows the middle of the two: a 1 stud part with the default MaxThrust flies level.
+  Studio works the thrust out once in each step of the part's assembly and holds it, and Rook works it out every 1/240 s.
+  With no gravity (`rocket-rules`, 0.751) that step was 1/240 s for a 1 stud part, 1/60 s for 2, 4 and 8 stud parts, and 1/120 s for a 2 stud part with MaxThrust 40000; what picks it is not known.
+  Where 1/120 s of thrust passes MaxSpeed, the thrust flips between full toward the target and full back, and the nose follows the middle of the two: a 1 stud part with the default MaxThrust flies level.
+  Rook holds such a part's thrust for two steps of 1/240 s, after the first, so it gains little ground, as in Studio (`fix-rocket-trace`).
   Open: the first frame after `Fire` covers up to three quarters of a frame more in Studio than the later ones.
   Open: a 4 stud cube too heavy to hover pitches up and falls about a tenth of a second sooner in Studio.
 - A BodyPosition fires ReachedTarget when its Parent comes within 0.1 studs of Position, and not again until Position changes (creator-docs, not measured).
@@ -131,7 +132,7 @@ Measured 2026-12 (`physics`, `aligner_curve`): 3000 studs from the origin an Ali
 32-bit positions there step by 0.00024 studs, about what such a speed moves in a substep.
 
 Measured 2026-12 (`movers-first`): a part, mover or controller made after a frame has moved 3 substeps of 1/240 s more in Studio than the frames since account for.
-Giving every new body those 3 substeps of gravity made 9 of the 20 replayed sets differ in more rows, so it is not the rule for all bodies, and Rook does not do it.
+Giving every new body those 3 substeps, with its gravity and forces, made 3 of 25 replayed sets differ in more rows (rods, a sliding load and parts resting on a floor), so it is not the rule for all bodies, and Rook does not do it.
 
 ## AngularVelocity, LineForce and TorsionSpringConstraint
 

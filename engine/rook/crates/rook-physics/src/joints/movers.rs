@@ -687,6 +687,8 @@ const RIGID_SPEED: f32 = 400.0;
 
 const FLIPPING_HZ: f32 = 120.0;
 
+pub(crate) type Held = FxHashMap<InstanceId, Option<Vec3>>;
+
 /// What a mover adds to a body this step.
 #[derive(Default)]
 struct Push {
@@ -774,6 +776,7 @@ pub(crate) fn apply<'a>(
     movers: impl Iterator<Item = &'a Mover> + Clone,
     h: f32,
     forced: &mut Vec<RigidBodyHandle>,
+    held: &mut Held,
 ) {
     profiling::scope!("movers::apply");
     for b in forced.drain(..) {
@@ -791,7 +794,7 @@ pub(crate) fn apply<'a>(
             states.insert(b, State::of(rb));
         }
     }
-    let pushes = pushes(movers, &states, h, gravity);
+    let pushes = pushes(movers, &states, h, gravity, held);
     for (b, push) in pushes {
         if !states.get(&b).is_some_and(|s| s.dynamic) {
             continue;
@@ -827,6 +830,7 @@ fn pushes<'a>(
     states: &FxHashMap<RigidBodyHandle, State>,
     h: f32,
     gravity: Vec3,
+    held: &mut Held,
 ) -> FxHashMap<RigidBodyHandle, Push> {
     let mut pushes: FxHashMap<RigidBodyHandle, Push> = FxHashMap::default();
     let rotation_of = |rel: Option<Frame>| match rel {
@@ -927,8 +931,13 @@ fn pushes<'a>(
                 let to = *target - world_frame.position;
                 let dist = to.length();
                 let dir = if dist > 1e-6 { to / dist } else { look };
-                let thrust = if dist > *radius {
-                    rocket_thrust(s, dir, *max_speed, max_thrust.abs(), gravity, h)
+                let flips =
+                    dist > *radius && max_thrust.abs() / s.mass / FLIPPING_HZ > max_speed.max(1e-3);
+                let fly = || rocket_thrust(s, dir, *max_speed, max_thrust.abs(), gravity);
+                let thrust = if flips {
+                    hold_for_two_steps(held, m.id, fly)
+                } else if dist > *radius {
+                    fly()
                 } else {
                     (s.mass * (-s.v / h - gravity)).clamp_length_max(max_thrust.abs())
                 };
@@ -936,8 +945,6 @@ fn pushes<'a>(
                 let toward = |thrust: Vec3| {
                     (*cartoon * dir + (1.0 - *cartoon) * thrust.normalize_or(dir)).normalize_or(dir)
                 };
-                let flips =
-                    dist > *radius && max_thrust.abs() / s.mass / FLIPPING_HZ > max_speed.max(1e-3);
                 let aim = match rocket_drive(s.mass * -gravity, dir, max_thrust.abs()) {
                     Some(drive) if flips => {
                         let back = 2.0 * s.mass * -gravity - drive;
@@ -1248,30 +1255,24 @@ fn rocket_drive(weight: Vec3, dir: Vec3, max_thrust: f32) -> Option<Vec3> {
     (reach >= 0.0).then(|| weight + dir * (reach.sqrt() - along))
 }
 
-fn rocket_thrust(
-    s: &State,
-    dir: Vec3,
-    max_speed: f32,
-    max_thrust: f32,
-    gravity: Vec3,
-    h: f32,
-) -> Vec3 {
+fn hold_for_two_steps(held: &mut Held, id: InstanceId, thrust: impl FnOnce() -> Vec3) -> Vec3 {
+    match held.get_mut(&id) {
+        Some(kept) => kept.take().unwrap_or_else(|| *kept.insert(thrust())),
+        None => {
+            held.insert(id, None);
+            thrust()
+        }
+    }
+}
+
+fn rocket_thrust(s: &State, dir: Vec3, max_speed: f32, max_thrust: f32, gravity: Vec3) -> Vec3 {
     let weight = -gravity * s.mass;
     let drive = rocket_drive(weight, dir, max_thrust)
         .unwrap_or_else(|| weight.normalize_or(dir) * max_thrust);
     let top = max_speed.max(1e-3);
-    let steps = (max_thrust / s.mass * h / top).ceil().clamp(1.0, 16.0);
-    let dt = h / steps;
-    let mut v = s.v;
-    let mut total = Vec3::ZERO;
-    for _ in 0..steps as u32 {
-        let drag = v.normalize_or_zero() * max_thrust * (v.length() / top).powi(2);
-        let limit = Vec3::splat(max_thrust);
-        let thrust = (drive - drag).clamp(-limit, limit);
-        v += (thrust / s.mass + gravity) * dt;
-        total += thrust;
-    }
-    total / steps
+    let drag = s.v.normalize_or_zero() * max_thrust * (s.v.length() / top).powi(2);
+    let limit = Vec3::splat(max_thrust);
+    (drive - drag).clamp(-limit, limit)
 }
 
 /// Where a rocket's part is relative to its target's radius, to fire

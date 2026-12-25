@@ -261,6 +261,7 @@ pub struct Physics {
     forced: Vec<RigidBodyHandle>,
     /// Fired rockets, and whether each is within its target's radius.
     rockets: FxHashMap<InstanceId, bool>,
+    held_thrusts: movers::Held,
     arrived: FxHashMap<InstanceId, glam::Vec3>,
     /// Rockets and BodyPositions that reached their target since the last call.
     reached: Vec<InstanceId>,
@@ -391,6 +392,7 @@ impl Physics {
             movers: BTreeMap::new(),
             forced: Vec::new(),
             rockets: FxHashMap::default(),
+            held_thrusts: movers::Held::default(),
             arrived: FxHashMap::default(),
             reached: Vec::new(),
             constraint_ids: FxHashSet::default(),
@@ -499,11 +501,13 @@ impl Physics {
         match command {
             Command::FireRocket(id) => {
                 self.rockets.insert(id, false);
+                self.held_thrusts.remove(&id);
                 self.mover_ids.insert(id);
                 self.dirty.insert(id);
             }
             Command::AbortRocket(id) => {
                 self.rockets.remove(&id);
+                self.held_thrusts.remove(&id);
                 self.dirty.insert(id);
             }
         }
