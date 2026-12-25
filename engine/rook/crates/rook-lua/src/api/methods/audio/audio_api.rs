@@ -192,10 +192,15 @@ pub(super) fn get_audibility_for(lua: &Lua, this: InstanceId, a: &Args) -> ApiRe
         return Outcome::ret(lua, 0.0);
     };
     let level = with_world(lua, |w| {
-        if w.dom.is_a(this, "AudioEmitter") {
-            audio_api::audibility(w, this, other)
+        let (emitter, listener) = if w.dom.is_a(this, "AudioEmitter") {
+            (this, other)
         } else {
-            audio_api::audibility(w, other, this)
+            (other, this)
+        };
+        if w.dom.is_a(emitter, "AudioEmitter") && w.dom.is_a(listener, "AudioListener") {
+            audio_api::audibility(w, emitter, listener)
+        } else {
+            0.0
         }
     });
     Outcome::ret(lua, f64::from(level))

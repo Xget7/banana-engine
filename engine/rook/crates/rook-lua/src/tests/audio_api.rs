@@ -291,3 +291,18 @@ fn a_sound_with_no_id_fires_its_events_only_in_the_data_model() {
         &["", "Played:,Paused:,Resumed:,Stopped:"],
     );
 }
+
+#[test]
+fn nothing_but_the_other_end_of_the_sound_hears_it() {
+    crate::tests::expect(
+        r#"
+        local part = Instance.new("Part", workspace)
+        local emitter = Instance.new("AudioEmitter", part)
+        local listener = Instance.new("AudioListener", part)
+        local folder = Instance.new("Folder", workspace)
+        print(emitter:GetAudibilityFor(listener), emitter:GetAudibilityFor(folder), listener:GetAudibilityFor(folder))
+        "#,
+        0,
+        &["1 0 0"],
+    );
+}
