@@ -20,6 +20,7 @@ The stock is a single precision number and reads as its whole part.
 | Sorted get, list, version read and removal | 34 |
 | `OnUpdate`, which does not refill | 17 |
 
+The `UpdateAsync` budget reads as the smaller of the `GetAsync` and `SetIncrementAsync` budgets, measured in a published place.
 Each `OnUpdate` call takes one from the `OnUpdate` budget, measured in a published place.
 A limit of zero empties the budget at the next of those seconds.
 

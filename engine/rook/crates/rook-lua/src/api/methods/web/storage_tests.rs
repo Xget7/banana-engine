@@ -286,6 +286,7 @@ fn data_store_rate_limits_and_budgets() {
         print(budget("StandardRead"), budget("StandardWrite"))
         store:OnUpdate("k", function() end):Disconnect()
         print(budget("OnUpdate"))
+        print(budget("UpdateAsync") == math.min(budget("GetAsync"), budget("SetIncrementAsync")))
         local legacyRead = Enum.DataStoreRequestType.GetAsync
         local bad = {
             function() service:SetRateLimitForRequestType(Enum.DataStoreRequestType.UpdateAsync, 1, 1) end,
@@ -312,6 +313,7 @@ fn data_store_rate_limits_and_budgets() {
             "590 581 0 17",
             "589 580",
             "16",
+            "true",
             "invalid false",
             "invalid false",
             "invalid false",

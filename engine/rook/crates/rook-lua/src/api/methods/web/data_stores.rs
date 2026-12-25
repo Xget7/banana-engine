@@ -1635,10 +1635,17 @@ fn request_budget(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let handle = state(lua)?;
     let players = player_count(lua);
     let now = with_world(lua, |world| world.scheduler.now());
-    let budget = settle(&mut handle.0.borrow_mut(), request_type, players, now)
-        .level
-        .floor() as i64;
-    Outcome::ret(lua, budget)
+    let types = match request_type {
+        2 => vec![0, 1],
+        other => vec![other],
+    };
+    let mut state = handle.0.borrow_mut();
+    let level = types
+        .into_iter()
+        .map(|kind| settle(&mut state, kind, players, now).level)
+        .fold(f32::MAX, f32::min);
+    drop(state);
+    Outcome::ret(lua, level.floor() as i64)
 }
 
 fn set_rate_limit(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
