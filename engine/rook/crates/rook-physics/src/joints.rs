@@ -139,7 +139,7 @@ pub(crate) fn rigid_holders(dom: &Dom, attachment: InstanceId) -> Vec<InstanceId
 }
 
 /// The joint `id` if it's active: enabled, joining two different parts
-/// that are both in Workspace, and itself in Workspace. JointInstances in
+/// that are in one world under Workspace, and itself in it. JointInstances in
 /// JointsService are active too; WeldConstraints there aren't.
 pub fn active_joint(dom: &Dom, id: InstanceId) -> Option<Joint> {
     let kind = JointKind::of(dom.class_name(id))?;
@@ -152,17 +152,15 @@ pub fn active_joint(dom: &Dom, id: InstanceId) -> Option<Joint> {
     let [Some(part0), Some(part1)] = endpoints(dom, id) else {
         return None;
     };
-    let ws = dom.find_service("Workspace")?;
-    let in_ws = |i| crate::shape::in_workspace_world(dom, ws, i);
+    let world = crate::shape::world_of(dom, part0)?;
     if part0 == part1
-        || !in_ws(part0)
-        || !in_ws(part1)
+        || crate::shape::world_of(dom, part1) != Some(world)
         || !is_part(dom, part0)
         || !is_part(dom, part1)
     {
         return None;
     }
-    let placed = in_ws(id)
+    let placed = crate::shape::world_of(dom, id) == Some(world)
         || (!(kind == JointKind::WeldConstraint || kind.holds_attachments())
             && dom
                 .find_service("JointsService")

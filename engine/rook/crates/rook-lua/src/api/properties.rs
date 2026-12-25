@@ -376,19 +376,19 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
                     .unwrap_or(CFrame::IDENTITY),
             ))
         }
-        "AssemblyRootPart" if dom.is_a(id, "BasePart") => {
-            Some(Value::Ref(Assembly::of(dom, id).map(|a| a.root().to_ref())))
-        }
+        "AssemblyRootPart" if dom.is_a(id, "BasePart") => Some(Value::Ref(
+            Assembly::read(dom, id).map(|a| a.root().to_ref()),
+        )),
         "AssemblyMass" if dom.is_a(id, "BasePart") => Some(Value::Float32(
-            Assembly::of(dom, id)
+            Assembly::read(dom, id)
                 .map_or_else(|| w.physics.part_mass(dom, id), |a| a.mass(dom, &w.physics)),
         )),
-        "AssemblyCenterOfMass" if dom.is_a(id, "BasePart") => {
-            Some(Value::Vector3(Vector3(Assembly::of(dom, id).map_or_else(
+        "AssemblyCenterOfMass" if dom.is_a(id, "BasePart") => Some(Value::Vector3(Vector3(
+            Assembly::read(dom, id).map_or_else(
                 || cframe(w, id).position,
                 |a| a.center_of_mass(dom, &w.physics),
-            ))))
-        }
+            ),
+        ))),
         "CollisionFidelity" if dom.is_a(id, "TriangleMeshPart") => {
             Some(Value::Enum(saved_fidelity(dom, id)))
         }

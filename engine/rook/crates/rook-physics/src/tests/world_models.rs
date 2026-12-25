@@ -3,6 +3,7 @@
 
 use super::*;
 
+use crate::assembly::{Assembly, Impulse, set_velocity};
 use crate::query::{CastShape, Filter, Region};
 
 const DOWN: Vec3 = Vec3::new(0.0, -20.0, 0.0);
@@ -217,4 +218,26 @@ fn nothing_simulates_a_world_models_parts() {
     run(&mut physics, &mut dom, 1.0);
     assert_eq!(position(&dom, held), Vec3::new(0.0, 100.0, 0.0));
     assert!(position(&dom, falling).y < 99.0);
+}
+
+#[test]
+fn a_world_models_welded_parts_are_one_assembly() {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let wm = child(&mut dom, "WorldModel", ws, &[]);
+    let at = Vec3::new(0.0, 500.0, 0.0);
+    let base = cube(&mut dom, wm, at, false);
+    let tail = cube(&mut dom, wm, at + Vec3::X * 4.0, false);
+    let weld = [("Part0", base), ("Part1", tail)].map(|(n, p)| (n, Value::Ref(Some(p.to_ref()))));
+    child(&mut dom, "WeldConstraint", base, &weld);
+    let mut physics = Physics::new();
+    let asm = Assembly::read(&dom, tail).unwrap();
+    assert_eq!(Assembly::read(&dom, base).unwrap().root(), asm.root());
+    assert!((asm.mass(&dom, &physics) - 89.6).abs() < 1e-3);
+    set_velocity(&mut dom, base, "AssemblyLinearVelocity", Vec3::X * 4.0).unwrap();
+    physics.apply_impulse(&mut dom, tail, Impulse::Linear(Vec3::X * 1000.0));
+    run(&mut physics, &mut dom, 0.5);
+    let velocity = dom.vector3_property(tail, "AssemblyLinearVelocity");
+    assert_eq!(velocity, Some(Vec3::X * 4.0));
+    assert_eq!(dom.cframe_property(base, "CFrame").unwrap().position, at);
 }

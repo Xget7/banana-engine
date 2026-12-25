@@ -69,7 +69,19 @@ impl Assembly {
     pub fn of_with(dom: &Dom, part: InstanceId, clusters: &mut Clusters) -> Option<Self> {
         profiling::scope!("Assembly::of");
         let ws = dom.find_service("Workspace")?;
-        if !is_part(dom, part) || !crate::shape::in_workspace_world(dom, ws, part) {
+        if !crate::shape::in_workspace_world(dom, ws, part) {
+            return None;
+        }
+        Self::joined(dom, part, clusters)
+    }
+
+    pub fn read(dom: &Dom, part: InstanceId) -> Option<Self> {
+        crate::shape::world_of(dom, part)?;
+        Self::joined(dom, part, &mut Clusters::default())
+    }
+
+    fn joined(dom: &Dom, part: InstanceId, clusters: &mut Clusters) -> Option<Self> {
+        if !is_part(dom, part) {
             return None;
         }
         let (root, parts) = if is_anchored(dom, part) {

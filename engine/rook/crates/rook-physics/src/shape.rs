@@ -61,6 +61,20 @@ pub fn in_workspace_world(dom: &Dom, ws: InstanceId, id: InstanceId) -> bool {
     false
 }
 
+pub(crate) fn world_of(dom: &Dom, id: InstanceId) -> Option<InstanceId> {
+    let ws = dom.find_service("Workspace")?;
+    let mut model = None;
+    for a in dom.ancestors(id) {
+        if a == ws {
+            return Some(model.unwrap_or(ws));
+        }
+        if model.is_none() && is_world_model(dom, a) {
+            model = Some(a);
+        }
+    }
+    None
+}
+
 pub fn part_shape(dom: &Dom, id: InstanceId) -> PartShape {
     PartShape::of(dom.class_name(id), dom.enum_property(id, "Shape"))
 }

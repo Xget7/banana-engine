@@ -76,6 +76,12 @@ Observed in Studio 0.747 on 2026-11-14:
 - Workspace's queries never find a WorldModel's parts, even a WorldModel
   in Workspace; nothing simulates them (an unanchored part in one stays
   put, a part on its floor touches nothing).
+- Its parts still form assemblies under Workspace (measured 0.751 on
+  server and client, set `assembly-sides`): welded parts report one
+  `AssemblyRootPart`, mass and center, share a written velocity, and an
+  anchored part's `AssemblyMass` is infinite. Impulses are ignored
+  (`rook_physics::assembly::Assembly::read`). A WorldModel outside
+  Workspace is not measured; Rook gives its parts no assembly.
 - A WorldModel out of the DataModel finds nothing; in it (a ViewportFrame
   in a ScreenGui, say), it finds its parts where they are now, moved or
   not, by the same rules as Workspace (`CanQuery` off with `CanCollide`

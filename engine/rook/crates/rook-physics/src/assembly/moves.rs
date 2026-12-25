@@ -131,7 +131,7 @@ pub fn set_velocity(
     name: &str,
     value: glam::Vec3,
 ) -> Result<(), DomError> {
-    match Assembly::of(dom, part) {
+    match Assembly::read(dom, part) {
         Some(asm) => write_velocity(dom, asm.members.iter().map(|m| m.part), name, value),
         None => write_velocity(dom, [part], name, value),
     }
