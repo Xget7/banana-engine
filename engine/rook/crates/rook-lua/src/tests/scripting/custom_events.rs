@@ -190,7 +190,7 @@ fn set_value_clamps_to_unit_interval_and_notifies_only_on_change() {
 }
 
 #[test]
-fn current_value_reads_the_attached_events_value_and_zero_without_one() {
+fn current_value_reads_the_attached_events_value_or_the_one_held() {
     expect(
         r##"
         local eventA = Instance.new("CustomEvent")
@@ -217,9 +217,71 @@ fn current_value_reads_the_attached_events_value_and_zero_without_one() {
             "attached 0.75 number",
             "switched 0",
             "eventB 0.5",
-            "non-event 0",
-            "nil source 0",
+            "non-event 0.5",
+            "nil source 0.5",
             "discard 1",
+        ],
+    );
+}
+
+#[test]
+fn a_receiver_holds_the_value_it_last_took() {
+    expect(
+        r##"
+        local function event(value)
+            local it = Instance.new("CustomEvent")
+            it:SetValue(value)
+            return it
+        end
+        local receiver, heard = Instance.new("CustomEventReceiver"), {}
+        receiver.SourceValueChanged:Connect(function(v) table.insert(heard, string.format("%g", v)) end)
+        local function say(label)
+            task.wait()
+            print(string.format("%s %g [%s]", label, receiver:GetCurrentValue(), table.concat(heard, ",")))
+            table.clear(heard)
+        end
+        local a, b, c = event(0.75), event(0.25), Instance.new("CustomEvent")
+        say("fresh")
+        receiver.Source = a
+        say("attached to a")
+        receiver.Source = nil
+        say("nil")
+        a:SetValue(0.5)
+        say("detached event set")
+        receiver.Source = b
+        say("attached to b")
+        receiver.Source = c
+        say("attached to unset")
+        c:SetValue(0.6)
+        say("set")
+        c:Destroy()
+        say("event destroyed")
+        receiver.Source = b
+        say("attached to b again")
+        receiver.Source = Instance.new("Part")
+        say("after a Part")
+        receiver.Source = nil
+        say("nil after a Part")
+        receiver.Source = b
+        say("attached once more")
+        receiver:Destroy()
+        say("receiver destroyed")
+        "##,
+        16,
+        &[
+            "fresh 0 []",
+            "attached to a 0.75 [0.75]",
+            "nil 0 [0]",
+            "detached event set 0 []",
+            "attached to b 0.25 [0.25]",
+            "attached to unset 0 [0]",
+            "set 0.6 [0.6]",
+            "event destroyed 0.6 []",
+            "attached to b again 0.25 [0.25]",
+            "after a Part 0.25 []",
+            "nil after a Part 0.25 []",
+            "attached once more 0.25 []",
+            "receiver destroyed 0.25 []",
         ],
     );
 }
@@ -269,7 +331,7 @@ fn destroying_a_receiver_or_event_cleans_up_attachments_and_notifications() {
             "after r1 destroy 1 true event-disc:R1",
             "value calls event-disc:R1,r2-value:0.25",
             "after event destroy 0 r2-disc:Event",
-            "detached 0 r2-disc:Event",
+            "detached 0.25 r2-disc:Event",
         ],
     );
 }

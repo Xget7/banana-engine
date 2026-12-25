@@ -50,16 +50,21 @@ event's `ReceiverDisconnected(receiver)` followed by the receiver's
 Assigning
 the same source again fires nothing.
 Assigning nil or a non-CustomEvent
-Instance detaches without connecting anywhere.
+Instance detaches without connecting anywhere, and `Source` reads nil.
 
-`CustomEventReceiver:GetCurrentValue()` returns the attached event's current
-float, or 0 when `Source` is nil, not a CustomEvent, destroyed, or otherwise
-not actively attached.
+A receiver holds a value of its own, which
+`CustomEventReceiver:GetCurrentValue()` returns.
+Attaching takes the event's value and assigning nil takes 0; either fires
+`SourceValueChanged` with it, only if it changed.
+An Instance that is not a CustomEvent detaches and leaves the held value,
+firing no `SourceValueChanged`, and so does destroying the event.
+Assigning nil after such a refusal changes nothing, as `Source` already
+reads nil (measured on the server, Studio 0.751.0.7511598).
 
 Destroying a receiver removes it from its event and fires that surviving
 event's `ReceiverDisconnected(receiver)`.
 Destroying an event clears its
-value and all attachments, firing `EventDisconnected(event)` on each
+value and all attachments, leaving each receiver the value it held, firing `EventDisconnected(event)` on each
 surviving receiver.
 Destroyed instances don't receive these cleanup events;
 their connections are disconnected by dispatch. `SetValue` after destruction
@@ -70,8 +75,8 @@ notifies nobody.
 The following are `Inference`, not Studio measurements: untested error messages,
 connection-event ordering and ordering before `Source.Changed`, the
 creation-order array from `GetAttachedReceivers`, accepting non-CustomEvent
-`Source` instances, returning 0 from `GetCurrentValue` without an attached
-event, 32-bit float rounding, and firing only the surviving side's cleanup
+`Source` instances, a replicated refusal reading as nil, the
+order of `SourceValueChanged` after the connection events, 32-bit float rounding, and firing only the surviving side's cleanup
 event on destruction.
 Receivers that arrive by replication after a
 DataModel starts are recorded from their first journaled state; a replicated

@@ -388,13 +388,23 @@ fn write(
     let loadstring_setting =
         name == "LoadStringEnabled" && with_world(lua, |w| w.dom.is_a(id, "ServerScriptService"));
     let converted = if script {
-        match with_world(lua, |w| {
+        let named = matches!(converted, Value::Ref(Some(_)));
+        let kept = match with_world(lua, |w| {
             properties::bounds::kept(w, id, name, value, converted)
         }) {
             Ok(Some(kept)) => kept,
             Ok(None) => return Ok(Ok(())),
             Err(e) => return Ok(Err(ScriptError(e))),
+        };
+        if name == "Source" {
+            let refused = named && matches!(kept, Value::Ref(None));
+            with_world(lua, |w| {
+                if w.dom.is_a(id, "CustomEventReceiver") {
+                    w.custom_events.writing_source(id, refused);
+                }
+            });
         }
+        kept
     } else {
         converted
     };

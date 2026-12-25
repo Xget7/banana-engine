@@ -11,7 +11,7 @@
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Change, Dom, InstanceId};
 use rook_reflection::database;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
@@ -27,15 +27,19 @@ pub(crate) enum Pending {
         receiver: InstanceId,
         old: Option<InstanceId>,
         new: Option<InstanceId>,
+        value: Option<f32>,
     },
     Destroyed(InstanceId),
 }
 
-/// CustomEvent values and each receiver's last known Source.
+/// CustomEvent values, each receiver's last known Source and the value it
+/// keeps once detached.
 #[derive(Debug, Default)]
 pub(crate) struct CustomEvents {
     values: FxHashMap<InstanceId, f32>,
     sources: FxHashMap<InstanceId, Option<InstanceId>>,
+    held: FxHashMap<InstanceId, f32>,
+    refused: FxHashSet<InstanceId>,
 }
 
 impl CustomEvents {
@@ -53,6 +57,20 @@ impl CustomEvents {
                     && self.active_source(dom, id) == Some(event)
             })
             .collect()
+    }
+
+    pub(crate) fn writing_source(&mut self, receiver: InstanceId, refused: bool) {
+        if refused {
+            self.refused.insert(receiver);
+        } else {
+            self.refused.remove(&receiver);
+        }
+    }
+
+    fn value_of(&self, dom: &Dom, source: Option<InstanceId>) -> Option<f32> {
+        source
+            .filter(|&event| live_event(dom, event))
+            .map(|event| self.values.get(&event).copied().unwrap_or(0.0))
     }
 
     fn active_source(&self, dom: &Dom, receiver: InstanceId) -> Option<InstanceId> {
@@ -81,10 +99,23 @@ impl CustomEvents {
                 let old = self.sources.get(id).copied().flatten();
                 let new = dom.ref_property(*id, "Source");
                 self.sources.insert(*id, new);
-                (old != new).then_some(Pending::Source {
+                let refused = self.refused.remove(id);
+                if old == new {
+                    return None;
+                }
+                let held = self.held.get(id).copied().unwrap_or(0.0);
+                let previous = self.value_of(dom, old).unwrap_or(held);
+                let next = match self.value_of(dom, new) {
+                    Some(value) => value,
+                    None if new.is_none() && !refused => 0.0,
+                    None => previous,
+                };
+                self.held.insert(*id, next);
+                Some(Pending::Source {
                     receiver: *id,
                     old,
                     new,
+                    value: (next != previous).then_some(next),
                 })
             }
             Change::Destroyed(id) => Some(Pending::Destroyed(*id)),
@@ -99,6 +130,8 @@ impl CustomEvents {
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.values.remove(&id);
         self.sources.remove(&id);
+        self.held.remove(&id);
+        self.refused.remove(&id);
     }
 
     fn destroy(&mut self, dom: &Dom, id: InstanceId) -> Destroyed {
@@ -107,19 +140,27 @@ impl CustomEvents {
                 Some(source) => *source,
                 None => dom.ref_property(id, "Source"),
             };
+            if let Some(value) = self.value_of(dom, source) {
+                self.held.insert(id, value);
+            }
             self.sources.remove(&id);
             Destroyed::Receiver { source }
         } else if dom.is_a(id, "CustomEvent") {
             let receivers = self.attached(dom, id);
+            let value = self.values.remove(&id).unwrap_or(0.0);
             for &receiver in &receivers {
                 self.sources.insert(receiver, None);
+                self.held.insert(receiver, value);
             }
-            self.values.remove(&id);
             Destroyed::Event { receivers }
         } else {
             Destroyed::Other
         }
     }
+}
+
+fn live_event(dom: &Dom, id: InstanceId) -> bool {
+    dom.get(id).is_some() && !dom.is_destroyed(id) && dom.is_a(id, "CustomEvent")
 }
 
 enum Destroyed {
@@ -148,18 +189,17 @@ pub(crate) fn tracked(dom: &mut Dom) -> CustomEvents {
 
 pub(crate) fn apply(lua: &Lua, pending: Pending) {
     match pending {
-        Pending::Source { receiver, old, new } => {
-            let live_event = |id: Option<InstanceId>| {
-                id.filter(|&event| {
-                    with_world(lua, |w| {
-                        w.dom.get(event).is_some()
-                            && !w.dom.is_destroyed(event)
-                            && w.dom.is_a(event, "CustomEvent")
-                    })
-                })
+        Pending::Source {
+            receiver,
+            old,
+            new,
+            value,
+        } => {
+            let live = |id: Option<InstanceId>| {
+                id.filter(|&event| with_world(lua, |w| live_event(&w.dom, event)))
             };
-            let old_event = live_event(old);
-            let new_event = live_event(new);
+            let old_event = live(old);
+            let new_event = live(new);
             if let Some(old_event) = old_event {
                 fire_event(
                     lua,
@@ -186,6 +226,14 @@ pub(crate) fn apply(lua: &Lua, pending: Pending) {
                     receiver,
                     "EventConnected",
                     &[instance_value(lua, new_event)],
+                );
+            }
+            if let Some(value) = value {
+                fire_event(
+                    lua,
+                    receiver,
+                    "SourceValueChanged",
+                    &[LuaValue::Number(f64::from(value))],
                 );
             }
         }
@@ -267,17 +315,12 @@ fn set_value(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 fn get_current_value(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let value = with_world(lua, |w| {
-        let source = w.custom_events.active_source(&w.dom, this);
-        match source {
-            Some(event)
-                if w.dom.is_a(event, "CustomEvent")
-                    && w.dom.get(event).is_some()
-                    && !w.dom.is_destroyed(event) =>
-            {
-                w.custom_events.values.get(&event).copied().unwrap_or(0.0)
-            }
-            _ => 0.0,
-        }
+        let events = &w.custom_events;
+        let source = events.active_source(&w.dom, this);
+        events
+            .value_of(&w.dom, source)
+            .or_else(|| events.held.get(&this).copied())
+            .unwrap_or(0.0)
     });
     Outcome::ret(lua, f64::from(value))
 }
