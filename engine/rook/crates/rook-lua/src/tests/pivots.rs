@@ -482,3 +482,26 @@ fn world_pivot_reads_the_box_pivot_while_none_is_stored() {
         &["10, 5, 0 true"],
     );
 }
+
+#[test]
+fn pivot_to_stores_the_target_of_a_model_without_a_primary_part() {
+    expect(
+        r#"
+        local m = Instance.new("Model")
+        local p = Instance.new("Part")
+        p.Anchored = true
+        p.Parent = m
+        m.Parent = workspace
+        local target = CFrame.new(1, 20, 3) * CFrame.Angles(0, 1, 0)
+        m:PivotTo(target)
+        print(m:GetPivot() == target, m.WorldPivot == target)
+        p.Position += Vector3.new(0, 10, 0)
+        local q = p:Clone()
+        q.Position = Vector3.new(50, 0, 0)
+        q.Parent = m
+        print(m:GetPivot() == target)
+        "#,
+        0,
+        &["true true", "true"],
+    );
+}

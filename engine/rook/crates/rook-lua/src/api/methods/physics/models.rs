@@ -91,19 +91,20 @@ pub(crate) fn set_pivot(w: &mut World, this: InstanceId, target: CFrame) -> Resu
         let offset = (w.dom.cframe_property(this, "PivotOffset")).unwrap_or(CFrame::IDENTITY);
         return set_cframe(w, this, target * offset.inverse());
     }
-    if primary_part(w, this).is_none()
-        && w.dom
-            .optional_cframe_property(this, "WorldPivotData")
-            .is_none()
-        && parts_of(w, this).is_empty()
-        && w.dom.property_id(this, "WorldPivotData").is_some()
-    {
-        w.dom
-            .set_property_by_name(this, "WorldPivotData", Value::OptionalCFrame(Some(target)))?;
+    let from = pivot_of(w, this);
+    transform_model(w, this, from, target)?;
+    if primary_part(w, this).is_none() {
+        store_pivot(w, this, target)?;
+    }
+    Ok(())
+}
+
+fn store_pivot(w: &mut World, model: InstanceId, pivot: CFrame) -> Result<(), DomError> {
+    if w.dom.property_id(model, "WorldPivotData").is_none() {
         return Ok(());
     }
-    let from = pivot_of(w, this);
-    transform_model(w, this, from, target)
+    w.dom
+        .set_property_by_name(model, "WorldPivotData", Value::OptionalCFrame(Some(pivot)))
 }
 
 pub(super) fn pivot_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
