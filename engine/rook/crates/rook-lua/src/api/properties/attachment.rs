@@ -69,7 +69,10 @@ pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
 }
 
 fn signed(seen: Vector3, c: &CFrame, rotation: bool) -> Vector3 {
-    let [.., r01, _, _, _, r12, _, _, _] = c.components();
+    let [.., r01, r02, _, _, r12, _, _, _] = c.components();
+    if rotation && r02.abs() > 1.0 - 1e-6 {
+        return seen;
+    }
     let of = |angle: f32, element: f32| {
         if angle == 0.0 && element == 0.0 {
             -element

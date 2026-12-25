@@ -89,12 +89,15 @@ fn rotation_at_a_quarter_turn_of_yaw_reads_as_in_studio() {
         p.Orientation = Vector3.new(0, 90, 0)
         local a = Instance.new("Attachment", p)
         a.Orientation = Vector3.new(0, 90, 0)
-        local function r(v) return math.round(v * 100) / 100 + 0 end
+        local function r(v)
+            if v == 0 then return if 1 / v > 0 then "+0" else "-0" end
+            return math.round(v * 100) / 100
+        end
         for _, v in { p.Rotation, a.Rotation } do
             print(r(v.X), r(v.Y), r(v.Z))
         end
         "#,
         1,
-        &["0 90 0", "0 90 0"],
+        &["+0 90 +0", "+0 90 +0"],
     );
 }

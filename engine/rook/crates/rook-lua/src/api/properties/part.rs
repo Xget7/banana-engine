@@ -138,7 +138,7 @@ pub(super) fn rotation(c: &CFrame) -> Vector3 {
     }
     let [.., r02, r10, r11, _, _, _, _] = c.components();
     if r02.abs() > 1.0 - 1e-6 {
-        let x = (r02.signum() * r10).atan2(r11);
+        let x = (r02.signum() * r10).atan2(r11) + 0.0;
         return degrees((x, r02.signum() * std::f32::consts::FRAC_PI_2, 0.0));
     }
     degrees(c.to_euler_angles_xyz())
