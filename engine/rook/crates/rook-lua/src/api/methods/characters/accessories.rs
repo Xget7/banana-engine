@@ -128,6 +128,9 @@ pub(crate) fn attach(
     let Some(part) = dom.parent(theirs) else {
         return Ok(false);
     };
+    if let Some(humanoid) = dom.find_first_child_of_class(character, "Humanoid") {
+        super::appearance::fit_accessory(dom, humanoid, handle, part)?;
+    }
     let c0 = dom
         .cframe_property(own, "CFrame")
         .unwrap_or(CFrame::IDENTITY);

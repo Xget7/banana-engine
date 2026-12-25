@@ -230,3 +230,58 @@ fn a_script_that_writes_a_body_scale_rescales_the_body_it_owns() {
     assert_eq!(out, ["replicated 1.00", "made 2.00"]);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn an_accessory_takes_the_scale_of_the_part_it_hangs_from() {
+    let (options, dir) = super::players::r15_options("accessory-scale");
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Hat",
+        r#"
+        local Players = game:GetService("Players")
+        local p = Players.PlayerAdded:Wait()
+        local c = p.Character or p.CharacterAdded:Wait()
+        local h = c.Humanoid
+        local head = Instance.new("Part")
+        head.Name = "Head"
+        local seat = Instance.new("Attachment")
+        seat.Name = "HatAttachment"
+        seat.Parent = head
+        head.Parent = c
+        local hat = Instance.new("Accessory")
+        local handle = Instance.new("Part")
+        handle.Name = "Handle"
+        handle.Size = Vector3.one
+        local own = Instance.new("Attachment")
+        own.Name = "HatAttachment"
+        own.Position = Vector3.new(0, -0.5, 0)
+        own.Parent = handle
+        handle.Parent = hat
+        local function show(label)
+            local s = handle.Size
+            print(label, string.format("%.3f,%.3f,%.3f %.3f", s.X, s.Y, s.Z, own.Position.Y))
+        end
+        h:AddAccessory(hat)
+        show("worn")
+        h.HeadScale.Value = 1.5
+        show("bigger")
+        h.HeadScale.Value = 1
+        show("back")
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("Ada", 1).unwrap();
+    session.run_for(1.0);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "worn 0.969,0.983,0.969 -0.491",
+            "bigger 1.453,1.474,1.453 -0.737",
+            "back 0.969,0.983,0.969 -0.491",
+        ]
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

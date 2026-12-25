@@ -198,6 +198,7 @@ Implemented 2026-12-20 for BE-106 against Creator Hub snapshot 2026-12-18T21:25:
   Missing assets leave the plain look with one warning rather than claiming success.
 - Description loads do not use or change the player's cached avatar.
   They make no `avatar` domain request even when no look is cached, and a later `LoadCharacter` or `LoadCharacterAsync` still uses the cached player avatar or refetches it after `ClearCachedAvatarAppearance`. `CanLoadCharacterAppearance` is not consulted for an explicit description.
+- An accessory hung on a scaled R15 part takes that part's scale, on the handle and its attachment (measured in Studio 0.751.0.7511598; a `FileMesh` mesh scale is unmeasured). One that a script parents without an attachment rule is not scaled.
 - Duplicate positive asset ids in the description's costume or body-part properties log a warning before spawning (Inference: Creator Hub only says duplicate costume assets or duplicate body parts log a warning; the wording and duplicate definition are local).
 - `UseAvatarSettings` and an `AvatarRules` child of the description are not applied.
   `Player:LoadCharacterWithAvatarRulesAsync` is implemented separately, with the categories and limits in [players](players.md#avatar-rules-loading).
