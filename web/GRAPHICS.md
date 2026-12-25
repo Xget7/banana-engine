@@ -619,3 +619,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch18`.
   A color becomes the BrickColor that Studio picks, a sound whose file is already loaded reads loaded in the write of `SoundId`, a CustomEventReceiver keeps its last value, a lookup by name goes past a hidden service, and animation and tween calls check their arguments as Studio does in more cases.
   No ticket got worse over 176 saved Studio sets, `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 59 to 60 fps, and Clearview at 22.8 fps in two runs against 22.6 before, inside the spread between runs.
+- Studio batch 18, 2026-12-25: simulation `942dc70c23bb75a3` installed, built from the engine tree of e2f32782.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch19`.
+  A closed mesh with flat faces collides on its own surface, an R15 body and what it wears rescale when a script writes a scale, a jump rises as high as in Studio, a chain of deferred work stops after 80 links, and a module that failed does not run again.
+  Over 198 saved Studio sets one looks worse, `fall/jump-repeat` BE-029: the default jump now peaks at 7.307 studs as in Studio instead of 7.532, but R6 at a gravity of 60 peaks at 15.088 where Studio reads 15.265, which Rook gave before.
+  A method call on an instance costs up to 48 ns more, near the noise of the measure.
+  `check.mjs --tier correct` passes 23 of 23, Glasswake runs at 60 fps, the porch at 60 fps in five alternating pairs of runs on a loaded machine, and Clearview at a median of 22.1 fps in five runs against 22.4 before, inside the spread between runs.
