@@ -205,7 +205,7 @@ fn virtual_input_rejects_invalid_arguments_and_states() {
             "key-core false VirtualInput::SendKey: key is permanently bound to a CoreGUI core action. VirtualInput cannot process this key.",
             "key-repeat false VirtualInput::SendKey: isRepeatedKey is only valid for text manipulation keys.",
             "key-repeat-release true nil",
-            "mouse-type false SendMouseButton only supports MouseButton1, MouseButton2, or MouseButton3",
+            "mouse-type false VirtualInput::SendMouseButton: unsupported button type.",
             "mouse-pos false VirtualInput position must be finite and within 1,000,000 pixels",
             "mouse-down false VirtualInput::SendMouseButton: duplicate button state.",
             "mouse-up true nil",

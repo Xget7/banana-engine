@@ -380,7 +380,7 @@ pub(super) fn send_mouse_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
         2 => 3,
         _ => {
             return Err(ScriptError(
-                "SendMouseButton only supports MouseButton1, MouseButton2, or MouseButton3".into(),
+                "VirtualInput::SendMouseButton: unsupported button type.".into(),
             ));
         }
     };
