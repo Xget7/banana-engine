@@ -258,7 +258,9 @@ current character and avatar cache untouched.
 Rook applies `AvatarBodyRules.AvatarType` (`R6`, `R15`, `PlayerChoice`), `AvatarCollisionRules`, `AvatarAccessoryRules` and `AvatarClothingRules`.
 An omitted `AvatarBodyRules` uses the experience's `StarterPlayer.GameSettingsAvatar`; an empty one, or one without `AvatarType`, uses the documented default `R15`.
 The rules apply only to that one spawn: `LoadCharacterAsync` and automatic respawn use the experience avatar type and no rules.
-Rules are not applied when `StarterPlayer.LoadCharacterAppearance` or `Player.CanLoadCharacterAppearance` is false, or when the place has a `StarterCharacter`; the spawn still follows the normal load lifecycle and avatar cache.
+With `StarterPlayer.LoadCharacterAppearance` or `Player.CanLoadCharacterAppearance` false only `AvatarBodyRules.AvatarType` applies (measured in Studio 0.751.0.7511598 for R6 and R15, with no `CollisionPart`; accessory and clothing rules with appearance off are unmeasured).
+A `StarterCharacter` is used as it is and no rule applies.
+The spawn follows the normal load lifecycle and avatar cache.
 With an `avatar` web endpoint and no cached look, the load waits for the avatar answer and then applies the rules; the cached avatar is reused as for `LoadCharacterAsync`.
 
 `Humanoid:ApplyAvatarRulesAsync(avatarRules?)` takes the same tree and applies it to the character as it is.

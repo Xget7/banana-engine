@@ -69,13 +69,7 @@ pub(super) fn load_character_with_avatar_rules(
             "LoadCharacter can only be called by the backend server".into(),
         ));
     }
-    let rules = with_world(lua, |w| {
-        if rules_apply(w, this) {
-            parsed
-        } else {
-            SpawnRules::default()
-        }
-    });
+    let rules = with_world(lua, |w| rules_for(w, this, parsed));
     if let Some(outcome) = appearance::fetch_for_load(lua, this, Some(rules))? {
         return Ok(outcome);
     }
@@ -92,17 +86,31 @@ pub(super) fn spawn_with_rules(
     Ok(character)
 }
 
-fn rules_apply(w: &crate::runtime::world::World, player: InstanceId) -> bool {
+fn rules_for(
+    w: &crate::runtime::world::World,
+    player: InstanceId,
+    asked: SpawnRules,
+) -> SpawnRules {
     let dom = &w.dom;
-    if let Some(starter) = dom.find_service("StarterPlayer") {
-        let has_character = dom
-            .find_first_child(starter, "StarterCharacter", false)
-            .is_some_and(|c| dom.is_a(c, "Model"));
-        if has_character || dom.bool_property(starter, "LoadCharacterAppearance") == Some(false) {
-            return false;
+    let starter = dom.find_service("StarterPlayer");
+    let has_character = starter.is_some_and(|starter| {
+        dom.find_first_child(starter, "StarterCharacter", false)
+            .is_some_and(|c| dom.is_a(c, "Model"))
+    });
+    if has_character {
+        return SpawnRules::default();
+    }
+    let loads_appearance = starter
+        .is_none_or(|starter| dom.bool_property(starter, "LoadCharacterAppearance") != Some(false))
+        && dom.bool_property(player, "CanLoadCharacterAppearance") != Some(false);
+    if loads_appearance {
+        asked
+    } else {
+        SpawnRules {
+            rig: asked.rig,
+            ..SpawnRules::default()
         }
     }
-    dom.bool_property(player, "CanLoadCharacterAppearance") != Some(false)
 }
 
 pub(super) fn parse_rules(lua: &Lua, a: &Args, method: &str) -> ApiResult<SpawnRules> {

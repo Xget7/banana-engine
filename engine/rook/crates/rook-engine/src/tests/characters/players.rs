@@ -1767,7 +1767,7 @@ fn load_character_with_avatar_rules_waits_for_avatar_and_applies_rules_after_ans
 }
 
 #[test]
-fn load_character_with_avatar_rules_skips_rules_when_appearance_loading_is_off() {
+fn load_character_with_avatar_rules_sets_only_the_rig_when_appearance_loading_is_off() {
     let (options, dir) = r15_options("player-rules-appearance-off");
     let mut server = Server::new(&options).unwrap();
     add_script(
@@ -1782,21 +1782,24 @@ fn load_character_with_avatar_rules_skips_rules_when_appearance_loading_is_off()
         if not p.Character then p.CharacterAdded:Wait() end
         task.wait(0.1)
         print("state", p.CanLoadCharacterAppearance, sp.LoadCharacterAppearance)
-        local ok, err = pcall(function()
-            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {
-                AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R6},
-                AvatarCollisionRules = {CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider},
-            }})
-        end)
-        local c = p.Character
-        print("skipped", ok, tostring(err), c:FindFirstChild("UpperTorso") ~= nil, c:FindFirstChild("Torso") ~= nil, c:FindFirstChild("CollisionPart") ~= nil)
+        local function load(label, rig)
+            local ok, err = pcall(function()
+                p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {
+                    AvatarBodyRules = {AvatarType = rig},
+                    AvatarCollisionRules = {CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider},
+                }})
+            end)
+            local c = p.Character
+            print(label, ok, tostring(err), c:FindFirstChild("Torso") ~= nil, c:FindFirstChild("UpperTorso") ~= nil, c:FindFirstChild("CollisionPart") ~= nil)
+        end
+        load("starter player r6", Enum.GameAvatarType.R6)
+        load("starter player r15", Enum.GameAvatarType.R15)
         sp.LoadCharacterAppearance = true
+        p.CanLoadCharacterAppearance = false
+        load("player r6", Enum.GameAvatarType.R6)
+        load("player r15", Enum.GameAvatarType.R15)
         p.CanLoadCharacterAppearance = true
-        ok, err = pcall(function()
-            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R6}}})
-        end)
-        c = p.Character
-        print("applied", ok, tostring(err), c:FindFirstChild("Torso") ~= nil, c:FindFirstChild("UpperTorso") ~= nil)
+        load("on", Enum.GameAvatarType.R15)
         "#,
     );
     server.start();
@@ -1807,8 +1810,11 @@ fn load_character_with_avatar_rules_skips_rules_when_appearance_loading_is_off()
         lines(session.server()),
         [
             "state false false",
-            "skipped true nil true false false",
-            "applied true nil true false",
+            "starter player r6 true nil true false false",
+            "starter player r15 true nil false true false",
+            "player r6 true nil true false false",
+            "player r15 true nil false true false",
+            "on true nil false true true",
         ]
     );
     let _ = std::fs::remove_dir_all(dir);
