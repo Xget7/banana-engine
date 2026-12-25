@@ -357,6 +357,24 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
                 .and_then(|model| super::methods::characters::root_part(dom, model))
                 .map(InstanceId::to_ref),
         )),
+        "Part0" | "Part1" if dom.class_name(id) == "AnimationConstraint" => {
+            let end = usize::from(name == "Part1");
+            Some(Value::Ref(
+                rook_physics::joints::endpoints(dom, id)[end].map(InstanceId::to_ref),
+            ))
+        }
+        "C0" | "C1" if dom.class_name(id) == "AnimationConstraint" => {
+            let end = if name == "C0" {
+                "Attachment0"
+            } else {
+                "Attachment1"
+            };
+            Some(Value::CFrame(
+                dom.ref_property(id, end)
+                    .and_then(|at| dom.cframe_property(at, "CFrame"))
+                    .unwrap_or(CFrame::IDENTITY),
+            ))
+        }
         "AssemblyRootPart" if dom.is_a(id, "BasePart") => {
             Some(Value::Ref(Assembly::of(dom, id).map(|a| a.root().to_ref())))
         }

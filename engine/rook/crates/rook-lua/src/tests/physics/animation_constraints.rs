@@ -91,3 +91,43 @@ fn a_new_attachment_frame_waits_for_a_step() {
     );
     expect(&source, 0, &["0, 2, 0", "0, 2, 0"]);
 }
+
+#[test]
+fn part0_part1_c0_and_c1_read_its_attachments_and_refuse_writes() {
+    let source = format!(
+        r#"{PAIR}
+        local _, a, b, joint = pair("AnimationConstraint")
+        print(joint.Part0 == a, joint.Part1 == b, joint.C0.Position, joint.C1.Position)
+        for _, name in {{ "C0", "C1", "Part0", "Part1" }} do
+            print(pcall(function() joint[name] = joint[name] end))
+        end
+        local fired = 0
+        joint:GetPropertyChangedSignal("Transform"):Connect(function() fired += 1 end)
+        joint.Transform = CFrame.new(1, 0, 0)
+        task.wait()
+        print(fired)
+        joint.Attachment1.Parent = nil
+        print(joint.Part1)
+        "#
+    );
+    let refused = |name| format!("false Unable to assign property {name}. Property is read only");
+    let (c0, c1, part0, part1) = (
+        refused("C0"),
+        refused("C1"),
+        refused("Part0"),
+        refused("Part1"),
+    );
+    expect(
+        &source,
+        4,
+        &[
+            "true true 0, 1, 0 0, -1, 0",
+            &c0,
+            &c1,
+            &part0,
+            &part1,
+            "0",
+            "nil",
+        ],
+    );
+}

@@ -206,6 +206,11 @@ fn lighting_changed<H: Clone>(
     }
 }
 
+fn poses_silently(dom: &Dom, id: InstanceId, property: PropertyId) -> bool {
+    dom.class_name(id) == "AnimationConstraint"
+        && dom.database().property(property).name == "Transform"
+}
+
 fn holds_geometry(dom: &Dom, property: PropertyId) -> bool {
     let db = dom.database();
     let property = db.property(property);
@@ -287,6 +292,7 @@ pub(crate) fn expand<H: Clone>(
             if starts.is_empty() && !signals.instance_has_connections(*id) => {}
         Change::Property { id, property } if holds_pins(dom, *id, *property) => {}
         Change::Property { property, .. } if holds_geometry(dom, *property) => {}
+        Change::Property { id, property } if poses_silently(dom, *id, *property) => {}
         Change::Property { id, property } => {
             steps.start(starts);
             if resets_pins(dom, *id, *property) {
