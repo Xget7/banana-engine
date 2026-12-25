@@ -1217,3 +1217,32 @@ fn parts_in_part_threshold_and_tolerance() {
     assert_eq!(found(0.03, 0.04), 1);
     assert_eq!(found(0.01, 0.05), 1);
 }
+
+#[test]
+fn a_ray_finds_a_fill_only_once_the_frame_has_ended() {
+    let mut dom = super::buoyancy::pool();
+    let ws = dom.find_service("Workspace").unwrap();
+    let terrain = dom.find_first_child_of_class(ws, "Terrain").unwrap();
+    let mut physics = Physics::new();
+    let at = glam::IVec3::new(0, 10, 0);
+    let fill = |physics: &mut Physics, dom: &mut Dom, material| {
+        physics.edit_terrain(dom, terrain, |grid| {
+            grid.set(at, material);
+            (
+                (),
+                Some(rook_terrain::grid::edit::Bounds { min: at, max: at }),
+            )
+        });
+    };
+    let height = |physics: &mut Physics, dom: &mut Dom| {
+        let from = Vec3::new(2.0, 60.0, 2.0);
+        (physics.raycast(dom, from, Vec3::NEG_Y * 30.0, &all())).map(|hit| hit.position.y > 40.0)
+    };
+    fill(&mut physics, &mut dom, rook_terrain::Voxel::AIR);
+    physics.write_terrain(&mut dom);
+    let rock = rook_terrain::Voxel::new(rook_terrain::TerrainMaterial::Rock, 255);
+    fill(&mut physics, &mut dom, rock);
+    assert_eq!(height(&mut physics, &mut dom), None);
+    physics.write_terrain(&mut dom);
+    assert_eq!(height(&mut physics, &mut dom), Some(true));
+}

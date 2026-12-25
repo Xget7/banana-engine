@@ -50,6 +50,7 @@ pub(crate) struct Terrain {
     pub(crate) stale: bool,
     /// The voxels scripts edited this frame (see [`edit`]).
     edits: Vec<rook_terrain::grid::edit::Bounds>,
+    unedited: Option<Grid>,
 }
 
 impl Terrain {
@@ -150,6 +151,7 @@ impl Physics {
         self.terrain.unbuilt.clear();
         self.terrain.extent = None;
         self.terrain.edits.clear();
+        self.terrain.unedited = None;
         let Some((terrain, voxels)) = workspace_terrain(dom) else {
             self.terrain.instance = None;
             return;
@@ -182,6 +184,7 @@ impl Physics {
         let changes = self.terrain.grid.changes(&grid);
         self.terrain.grid = grid;
         self.terrain.edits.clear();
+        self.terrain.unedited = None;
         for bounds in changes {
             self.voxels_changed(bounds);
         }
@@ -210,7 +213,7 @@ impl Physics {
         for c in chunks {
             self.terrain.unbuilt.remove(c);
         }
-        let grid = &self.terrain.grid;
+        let grid = self.terrain.unedited.as_ref().unwrap_or(&self.terrain.grid);
         let pieces: Vec<Piece> = rook_platform::get()
             .workers
             .map(chunks, |&c| pieces(mesh_chunk(grid, c)))

@@ -34,6 +34,9 @@ impl Physics {
         if self.terrain.instance != Some(terrain) {
             return None;
         }
+        if self.terrain.unedited.is_none() {
+            self.terrain.unedited = Some(self.terrain.grid.clone());
+        }
         let (out, changed) = edit(&mut self.terrain.grid);
         self.terrain.edits.extend(changed);
         Some(out)
@@ -42,6 +45,7 @@ impl Physics {
     /// The end of a frame: bring collision up to the voxels scripts edited
     /// and write the regions they changed to the Terrain's voxels.
     pub fn write_terrain(&mut self, dom: &mut Dom) {
+        self.terrain.unedited = None;
         if self.terrain.edits.is_empty() {
             return;
         }

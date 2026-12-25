@@ -112,7 +112,7 @@ voxels around them, as far as the mesher reads) come down, sleeping
 bodies there wake, and each edited region goes to the Terrain's voxels
 in the DOM (`Dom::write_voxels`), journaled as that region alone
 (`Change::Voxels`).
-So rays see edits from the next frame.
+A chunk first built during a frame is built from the voxels as they were before that frame's edits, so rays see edits from the next frame.
 A Terrain
 holds its voxels decoded, as Roblox's Terrain holds its voxel storage:
 `SmoothGrid` is their saved form, decoded when it's written whole (a
