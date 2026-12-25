@@ -84,11 +84,7 @@ struct Adorned {
     size: Vec3,
 }
 
-fn adorned(
-    dom: &Dom,
-    id: InstanceId,
-    pivot: impl Fn(InstanceId) -> CFrame,
-) -> Option<Adorned> {
+fn adorned(dom: &Dom, id: InstanceId, pivot: impl Fn(InstanceId) -> CFrame) -> Option<Adorned> {
     let adornee = dom.ref_property(id, "Adornee")?;
     if dom.is_destroyed(adornee)
         || !dom
@@ -147,10 +143,9 @@ fn handle_adornment(
     let ray = view.local(position, turn);
     let (radius, height) = (float("Radius", 1.0), float("Height", 1.0));
     match dom.class_name(id) {
-        "BoxHandleAdornment" => hit::cuboid(
-            ray,
-            dom.vector3_property(id, "Size").unwrap_or(Vec3::ONE),
-        ),
+        "BoxHandleAdornment" => {
+            hit::cuboid(ray, dom.vector3_property(id, "Size").unwrap_or(Vec3::ONE))
+        }
         "SphereHandleAdornment" => hit::ball(ray, radius),
         "PyramidHandleAdornment" => hit::half_ball(ray, float("Size", 1.0) * 0.5),
         "CylinderHandleAdornment" => hit::Tube {
@@ -207,7 +202,10 @@ fn handles(dom: &Dom, id: InstanceId, on: &Adorned, view: &View) -> Option<usize
             } else {
                 let center = base + axis * 2.0;
                 let radius = GRIP_REACH * view.grip_scale(center);
-                (center, hit::ball(view.local(center, Mat3::IDENTITY), radius))
+                (
+                    center,
+                    hit::ball(view.local(center, Mat3::IDENTITY), radius),
+                )
             };
             met.then(|| (index, center.distance_squared(view.ray.origin)))
         })
@@ -321,8 +319,7 @@ impl DataModel {
         let between = on.position - view.ray.origin;
         let lean = axis.dot(view.ray.dir);
         let spread = 1.0 - lean * lean;
-        (spread > 1e-4)
-            .then(|| (lean * view.ray.dir.dot(between) - axis.dot(between)) / spread)
+        (spread > 1e-4).then(|| (lean * view.ray.dir.dot(between) - axis.dot(between)) / spread)
     }
 
     pub(super) fn adornments_move(&mut self, over_gui: bool) {

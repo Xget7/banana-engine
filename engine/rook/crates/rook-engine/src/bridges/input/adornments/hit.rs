@@ -45,15 +45,23 @@ pub(super) fn cuboid(ray: Ray, size: Vec3) -> bool {
 
 pub(super) fn ball(ray: Ray, radius: f32) -> bool {
     let along = ray.dir.dot(ray.origin);
-    roots(1.0, 2.0 * along, ray.origin.length_squared() - radius * radius)
-        .next()
-        .is_some()
+    roots(
+        1.0,
+        2.0 * along,
+        ray.origin.length_squared() - radius * radius,
+    )
+    .next()
+    .is_some()
 }
 
 pub(super) fn half_ball(ray: Ray, radius: f32) -> bool {
     let along = ray.dir.dot(ray.origin);
-    let round = roots(1.0, 2.0 * along, ray.origin.length_squared() - radius * radius)
-        .any(|t| ray.at(t).x <= EPSILON);
+    let round = roots(
+        1.0,
+        2.0 * along,
+        ray.origin.length_squared() - radius * radius,
+    )
+    .any(|t| ray.at(t).x <= EPSILON);
     let flat = ray
         .meets_plane(Vec3::X, 0.0)
         .is_some_and(|p| p.length() <= radius);
@@ -126,9 +134,9 @@ pub(super) fn cone(ray: Ray, radius: f32, height: f32) -> bool {
 
 pub(super) fn front_of_quad(ray: Ray, size: Vec2) -> bool {
     ray.dir.z > 0.0
-        && ray.meets_plane(Vec3::Z, 0.0).is_some_and(|p| {
-            p.x.abs() <= size.x.abs() * 0.5 && p.y.abs() <= size.y.abs() * 0.5
-        })
+        && ray
+            .meets_plane(Vec3::Z, 0.0)
+            .is_some_and(|p| p.x.abs() <= size.x.abs() * 0.5 && p.y.abs() <= size.y.abs() * 0.5)
 }
 
 pub(super) fn segment_distance(at: Vec2, from: Vec2, to: Vec2) -> f32 {
