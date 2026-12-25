@@ -120,6 +120,7 @@ As documented:
 - `Sense` works them out at once.
 - `OnSensorOutputChanged` fires when an output changes, by the sensor or by a script.
 - `SensedMaterial` is the floor's material, terrain included (release note 714).
+- An output a script writes reads back as written until the next frame (measured for `SensedPart` written nil, set `physics` `controller_sensing`).
 
 Measured in Studio (`floor_sensor_profile`, `floor_sensor_shape`):
 

@@ -315,6 +315,42 @@ fn controller_sensor_reads_refresh_as_in_studio() {
 }
 
 #[test]
+fn a_written_sensor_output_reads_back_until_the_next_frame() {
+    for client in [false, true] {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = client;
+        rt.run_source(
+            "Workspace.Script",
+            r#"
+            local floor = Instance.new("Part", workspace)
+            floor.Anchored = true
+            floor.Size = Vector3.new(20, 2, 20)
+            floor.CFrame = CFrame.new(0, -5, 0)
+            local root = Instance.new("Part", workspace)
+            root.Anchored = true
+            root.CanCollide = false
+            local sensor = Instance.new("ControllerPartSensor", root)
+            sensor.SensorMode = Enum.SensorMode.Floor
+            sensor.SearchDistance = 8
+            local found = sensor.SensedPart
+            task.wait()
+            sensor.SensedPart = nil
+            local written = sensor.SensedPart
+            task.wait()
+            print(found == floor, written, sensor.SensedPart == floor)
+            "#,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            crate::tests::finish(&rt, 3),
+            ["true nil true"],
+            "client {client}"
+        );
+    }
+}
+
+#[test]
 fn a_fluid_sensor_reads_zero_until_its_first_physics_step() {
     let mut dom = Dom::new();
     let ws = dom.get_service("Workspace").unwrap();

@@ -78,6 +78,14 @@ fn search(w: &World, id: InstanceId) -> [Option<Value>; 2] {
     ["SearchDistance", "SensorMode"].map(|name| stored(w, id, name))
 }
 
+fn sample(w: &World, id: InstanceId) -> SensorSample {
+    SensorSample {
+        frame: w.scheduler.frame(),
+        pose: parent_pose(w, id),
+        search: search(w, id),
+    }
+}
+
 fn due(w: &World, id: InstanceId) -> bool {
     if w.dom.enum_item_property(id, "UpdateType") == Some("Manual") {
         return false;
@@ -106,11 +114,7 @@ fn due(w: &World, id: InstanceId) -> bool {
 fn recompute(lua: &Lua, id: InstanceId) -> ApiResult<bool> {
     let (start, changed) = with_world(lua, |w| {
         let values = computed(w, id);
-        let sample = SensorSample {
-            frame: w.scheduler.frame(),
-            pose: parent_pose(w, id),
-            search: search(w, id),
-        };
+        let sample = sample(w, id);
         if !w.dom.is_destroyed(id) {
             w.sensor_samples.insert(id, sample);
         }
@@ -190,6 +194,12 @@ pub(crate) fn before_write(lua: &Lua, id: InstanceId, name: &str) -> Option<Valu
 /// Fire the output-changed event after a script writes a sensor's output
 /// property to a different value.
 pub(crate) fn on_write(lua: &Lua, id: InstanceId, name: &str, before: &Value) {
+    with_world(lua, |w| {
+        if PART_OUTPUTS.contains(&name) && !w.dom.is_destroyed(id) {
+            let sample = sample(w, id);
+            w.sensor_samples.insert(id, sample);
+        }
+    });
     if with_world(lua, |w| stored(w, id, name)).as_ref() != Some(before) {
         fire(lua, &SignalKey::event(id, "OnSensorOutputChanged"), &[]);
     }
