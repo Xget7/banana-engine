@@ -187,13 +187,13 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
     }
     check_access(lua, key, p, identity)?;
     if p.read_only() {
-        if let Err(refused) = convert(lua, id, p.name, key, &value) {
-            return Err(refused.under(key));
-        }
         if p.name == "MaxExtents" && with_world(lua, |w| w.dom.is_a(id, "Terrain")) {
             return Err(ScriptError(format!(
                 "Unable to set property {key}, type Region3int16"
             )));
+        }
+        if let Err(refused) = convert(lua, id, p.name, key, &value) {
+            return Err(refused.under(key));
         }
         return Err(read_only(key));
     }

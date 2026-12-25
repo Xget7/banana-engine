@@ -565,3 +565,28 @@ fn distributed_game_time_drops_a_written_value_at_the_next_frame() {
         &["true true true", "true", "5000", "true", "true", "true"],
     );
 }
+
+#[test]
+fn terrain_extents_refuse_any_write_as_in_studio() {
+    let mut dom = Dom::new();
+    let workspace = dom.get_service("Workspace").unwrap();
+    let terrain = dom.create_by_name("Terrain").unwrap();
+    dom.set_parent(terrain, Some(workspace)).unwrap();
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local ok, got = pcall(function() workspace.Terrain.MaxExtents = "banana" end)
+        print((string.gsub(got, "^[^\n]-:%d+: ", "")))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "Unable to set property MaxExtents, type Region3int16",
+            "1, 1, 1"
+        ]
+    );
+}

@@ -159,7 +159,7 @@ again is about 2 ms), however large the terrain.
   It reads `SolidMaterial` and `SolidMaterialIndex` in one call, which `WriteVoxelChannels` still refuses (Inference).
 - `WriteVoxelChannels` takes the table `ReadVoxelChannels` returned, whose `Size` it ignores (creator-docs give the returned table a `Size`; ignoring it on write is Inference).
 - `Terrain.MaxExtents` is the editable region from -32000 to 32000 on each axis, in cells (creator-docs; the bounds are not measured).
-  A script write fails with `Unable to set property MaxExtents, type Region3int16` (measured 2026-12-22).
+  A script write of any value fails with `Unable to set property MaxExtents, type Region3int16` (measured 2026-12-22).
 - Not implemented: the `*_beta` and Roblox-only methods, TerrainRegion's
   transforms.
 - Material slots (`GetMaterialSlot`, `SetMaterialSlot` and
