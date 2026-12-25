@@ -732,3 +732,12 @@ fn a_climber_leaves_the_top_of_a_truss_through_running() {
         [State::Climbing, State::Running, State::Freefall]
     );
 }
+
+#[test]
+fn a_walk_from_a_standstill_takes_a_truss_after_a_moment() {
+    let (mut dom, mut physics, drive) = beside_a_truss();
+    for (count, state) in [(5, State::Running), (5, State::Climbing)] {
+        frames(&mut dom, &mut physics, &drive, count);
+        assert_eq!(physics.humanoid_state(drive.humanoid), Some(state));
+    }
+}

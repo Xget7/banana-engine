@@ -199,6 +199,7 @@ pub(crate) struct Controller {
     unseated: bool,
     /// Seconds in the current state.
     time: f32,
+    walked: f32,
     /// Seconds a grounded state has gone without a floor.
     unsupported: f32,
     settling: bool,
@@ -234,6 +235,7 @@ impl Controller {
             early: true,
             unseated: false,
             time: 0.0,
+            walked: 0.0,
             unsupported: states::FIRST_FRAME - states::SPAWN_GRACE,
             settling: true,
             airborne: false,

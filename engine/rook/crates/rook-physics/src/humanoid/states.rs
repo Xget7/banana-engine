@@ -37,6 +37,7 @@ pub(super) const STOOD_UP: f32 = 0.5;
 
 /// Landed lasts two frames (measured).
 const LANDED_TIME: f32 = 0.03;
+const CLIMB_AFTER: f32 = 7.0 / 60.0 - 1e-3;
 
 /// How long FallingDown and Ragdoll last before GettingUp (measured: 3.0 s
 /// and 0.02 s).
@@ -221,6 +222,11 @@ impl Controller {
 impl Physics {
     pub(super) fn transition(&self, c: &mut Controller, r: &Rooted, dt: f32, ends_frame: bool) {
         c.time += dt;
+        c.walked = if c.drive.walk == glam::Vec3::ZERO {
+            0.0
+        } else {
+            c.walked + dt
+        };
         let root = self.root_pose(r).position.y;
         let supported = !c.airborne
             && c.floor.is_some_and(|f| {
@@ -304,7 +310,7 @@ impl Physics {
                     Some(State::FallingDown)
                 } else if in_water {
                     Some(State::Swimming)
-                } else if climbable && d.walk != glam::Vec3::ZERO {
+                } else if climbable && c.walked >= CLIMB_AFTER {
                     Some(State::Climbing)
                 } else {
                     (c.unsupported >= COYOTE && c.time > HELD).then_some(State::Freefall)
