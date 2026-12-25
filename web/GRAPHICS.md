@@ -682,3 +682,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   An animation is read into its clip on a decode worker, where the main thread spent 35 to 74 ms on each of three of them, and a model a script loads is put back 2 ms a frame.
   The first 240 steps of Clearview run at a median of 41.2 fps in three runs against 33.8 in two before, with a 95th percentile frame of 47 ms against 82.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+- Studio batch 28, 2026-12-25: simulation `e2cc103eeb84110a` installed, built from the engine tree of 903a0280.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch28`.
+  Boxes stay on a hollowed mesh cut precisely, where two sank and two fell through; a mesh above 48 pieces keeps the old cut.
+  Motored wheels roll at the depth of Studio, the mouse wheel turns a UIPageLayout page, `JumpRequest` and `SecondaryActivated` fire as in Studio, and the services Studio starts with answer `FindService`.
+  Over 353 saved Studio sets twelve lines count fewer different rows and none counts more.
+  60 anchored bowls of 192 triangles cost about 1.5 ms more a step natively, measured on a loaded machine; creating one falls from 650 ms to 13 ms.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at a median of 45.0 fps in three runs against 48.2 before, inside the spread between runs, 44 to 52.
