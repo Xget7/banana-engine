@@ -567,7 +567,7 @@ fn distributed_game_time_drops_a_written_value_at_the_next_frame() {
 }
 
 #[test]
-fn terrain_extents_refuse_any_write_as_in_studio() {
+fn terrain_extents_and_region_sizes_read_as_in_studio() {
     let mut dom = Dom::new();
     let workspace = dom.get_service("Workspace").unwrap();
     let terrain = dom.create_by_name("Terrain").unwrap();
@@ -578,6 +578,7 @@ fn terrain_extents_refuse_any_write_as_in_studio() {
         r#"
         local ok, got = pcall(function() workspace.Terrain.MaxExtents = "banana" end)
         print((string.gsub(got, "^[^\n]-:%d+: ", "")))
+        print(Instance.new("TerrainRegion").SizeInCells)
         "#,
         None,
     )

@@ -304,9 +304,9 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         "SizeInCells" if dom.is_a(id, "TerrainRegion") => {
             let (_, size) = super::methods::terrain::region_voxels_of(dom, id);
             Some(Value::Vector3(rook_types::Vector3::new(
-                size.x as f32,
-                size.y as f32,
-                size.z as f32,
+                size.x.max(1) as f32,
+                size.y.max(1) as f32,
+                size.z.max(1) as f32,
             )))
         }
         "IsSmooth" if dom.is_a(id, "TerrainRegion") => Some(Value::Bool(true)),
