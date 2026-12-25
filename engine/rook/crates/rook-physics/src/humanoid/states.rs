@@ -63,8 +63,9 @@ impl Controller {
         if starts_anchored || (self.drive.anchored && self.state == State::FallingDown) {
             self.requested = None;
         }
+        let jumped = self.jump_off_seat();
         let d = &self.drive;
-        let next = if self.state == State::Dead {
+        let next = if jumped || self.state == State::Dead {
             None
         } else if d.dead {
             Some(State::Dead)
@@ -126,9 +127,23 @@ impl Controller {
         requested || jumps
     }
 
+    fn jump_off_seat(&mut self) -> bool {
+        if self.state != State::Seated || self.requested != Some(State::Jumping) || self.drive.dead
+        {
+            return false;
+        }
+        self.requested = None;
+        if self.enter(State::Jumping) {
+            self.launch = true;
+            self.clear_sit = true;
+        }
+        true
+    }
+
     pub(super) fn command(&mut self) {
         let jump = self.drive.jump;
-        if self.requested != Some(State::Jumping)
+        if self.jump_off_seat() {
+        } else if self.requested != Some(State::Jumping)
             && let Some(asked) = self.asked()
         {
             self.enter(asked);

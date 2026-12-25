@@ -1582,3 +1582,25 @@ fn a_forced_state_tells_its_own_event_first_and_has_no_floor() {
         PlatformStanding:false/Plastic Running:0/Plastic PlatformStanding>Running/Plastic";
     assert!(out.iter().any(|l| l == expected), "{out:?}");
 }
+
+#[test]
+fn asking_to_jump_leaves_a_seat_and_a_sit() {
+    let local = r#"local seen = {}
+        h.StateChanged:Connect(function(old, new) table.insert(seen, old.Name .. ">" .. new.Name) end)
+        local seat = workspace:WaitForChild("Chair")
+        task.wait(0.5)
+        for _, way in { function() h.Sit = true end, function() seat:Sit(h) end } do
+            way()
+            task.wait(0.5)
+            table.clear(seen)
+            h:ChangeState(Enum.HumanoidStateType.Jumping)
+            task.wait(1.5)
+            print(seen[1], seen[2], h.Sit, h:GetState().Name)
+        end"#;
+    let setup = r#"local seat = Instance.new("Seat")
+        seat.Name, seat.Anchored, seat.Position = "Chair", true, Vector3.new(20, 1, 0)
+        seat.Parent = workspace"#;
+    let out = drive(setup, "CFrame.new(0, 3, 0)", local, 7.0);
+    let left = "Seated>Jumping Jumping>Freefall false Running";
+    assert_eq!(out.iter().filter(|l| *l == left).count(), 2, "{out:?}");
+}
