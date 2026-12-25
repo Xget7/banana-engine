@@ -46,6 +46,7 @@ impl DataModel {
         let Some(t) = UserInputType::GAMEPADS.get(pad).copied() else {
             return false;
         };
+        self.release_left_keys(pad);
         let was_enabled = {
             let mut w = self.runtime.world_mut();
             let was = w.input.any_gamepad();
@@ -64,21 +65,21 @@ impl DataModel {
         false
     }
 
-    /// A pad left slot `pad`: its held keys and off-center sticks end
-    /// first (measured for sticks; Inference for keys and triggers), then
+    /// A pad left slot `pad`: its off-center sticks end first, then
     /// `GamepadEnabled` and `PreferredInput` follow if it was the last,
-    /// and `GamepadDisconnected` fires. The slot keeps its objects.
+    /// and `GamepadDisconnected` fires. The slot keeps its objects, and a
+    /// held button stays down (measured; Inference for triggers).
     pub(super) fn gamepad_disconnected(&self, pad: usize) -> bool {
         let Some(t) = UserInputType::GAMEPADS.get(pad).copied() else {
             return false;
         };
-        let (sticks, triggers, down) = {
+        let sticks = {
             let w = self.runtime.world();
             let slot = &w.input.gamepads[pad];
             if !slot.connected {
                 return false;
             }
-            (slot.sticks, slot.triggers, slot.down)
+            slot.sticks
         };
         for (i, (x, y)) in sticks.into_iter().enumerate() {
             if (x, y) != (0.0, 0.0) {
@@ -88,22 +89,10 @@ impl DataModel {
                 self.end_pad_key(pad, key);
             }
         }
-        for (i, pull) in triggers.into_iter().enumerate() {
-            if pull != 0.0 {
-                self.runtime.world_mut().input.gamepads[pad].triggers[i] = 0.0;
-                self.end_pad_key(pad, GamepadAxis::Trigger(i).key());
-            }
-        }
-        for &(_, key) in GamepadKey::ITEMS {
-            if !key.is_trigger() && down & (1 << key.index()) != 0 {
-                self.end_pad_key(pad, key);
-            }
-        }
         let any_left = {
             let mut w = self.runtime.world_mut();
             let slot = &mut w.input.gamepads[pad];
             slot.connected = false;
-            slot.down = 0;
             w.input.any_gamepad()
         };
         if !any_left {
@@ -112,6 +101,28 @@ impl DataModel {
         }
         self.fire_gamepad_signal("GamepadDisconnected", t);
         false
+    }
+
+    fn release_left_keys(&self, pad: usize) {
+        let left = (self.runtime.world().input.gamepads.get(pad))
+            .filter(|slot| !slot.connected)
+            .map(|slot| (slot.down, slot.triggers));
+        let Some((down, triggers)) = left else {
+            return;
+        };
+        for &(_, key) in GamepadKey::ITEMS {
+            let pulled =
+                key.is_trigger() && triggers[usize::from(key == GamepadKey::ButtonR2)] != 0.0;
+            if down & (1 << key.index()) == 0 && !pulled {
+                continue;
+            }
+            self.runtime.world_mut().input.gamepads[pad].set_down(key, false);
+            if let Some(obj) = self.pad_object(pad, key) {
+                let zero = Vector3::new(0.0, 0.0, 0.0);
+                self.update_input_object(obj, UserInputState::End, zero, zero);
+            }
+        }
+        self.runtime.world_mut().input.gamepads[pad].triggers = [0.0; 2];
     }
 
     /// A button down or up: Position.Z 1 or 0, Delta.Z the step
@@ -149,7 +160,8 @@ impl DataModel {
     }
 
     /// An axis moved. A thumbstick fires InputChanged for the axis, with
-    /// both axes in Position and only this one in Delta. A trigger fires
+    /// both axes in Position and only this one in Delta, or InputEnded
+    /// once both are at rest. A trigger fires
     /// InputChanged with its pull in Position.Z, then InputBegan once it
     /// reaches 1 and InputEnded each time it's back at 0, with Delta zero,
     /// even if it never began (measured).
@@ -201,8 +213,15 @@ impl DataModel {
         let Some(obj) = self.pad_object(pad, key) else {
             return false;
         };
-        self.update_input_object(obj, UserInputState::Change, position, delta);
-        let mut processed = self.deliver("InputChanged", obj, false);
+        let rests = matches!(axis, GamepadAxis::StickX(_) | GamepadAxis::StickY(_))
+            && position == Vector3::new(0.0, 0.0, 0.0);
+        let (state, event) = if rests {
+            (UserInputState::End, "InputEnded")
+        } else {
+            (UserInputState::Change, "InputChanged")
+        };
+        self.update_input_object(obj, state, position, delta);
+        let mut processed = self.deliver(event, obj, false);
         if let GamepadAxis::Trigger(_) = axis {
             let pull = position.z();
             let began = self.runtime.world().input.gamepads[pad].is_down(key);

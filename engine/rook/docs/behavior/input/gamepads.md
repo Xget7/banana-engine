@@ -21,6 +21,12 @@ pad connected came from the edit DataModel.
   Then `GamepadEnabled` turns false and `PreferredInput` turns
   KeyboardAndMouse, if it was the last pad, and `GamepadDisconnected(pad)`
   fires.
+- A button held as the pad leaves gets no `InputEnded` and its binding no
+  `End`: `IsGamepadButtonDown` stays true and `GetGamepadState` keeps its
+  position (measured in Studio 0.751.0.7511598 with the controller
+  emulator, `interface-input/pad-disconnect`). Rook releases it when a pad
+  takes the slot again (not measured). Triggers are treated as buttons
+  (not measured).
 - `GetConnectedGamepads` lists the connected pads. `GetNavigationGamepads`
   lists all eight with none connected, and `IsNavigationGamepad` is true
   for each.
@@ -62,9 +68,12 @@ pad connected came from the edit DataModel.
 
 ## Thumbsticks
 
-- A stick only fires `InputChanged`, one event per axis that changed:
+- A stick fires `InputChanged`, one event per axis that changed:
   Position holds both axes, Delta only the one that changed, both with Z
-  zero. Right and up are positive; each axis is clamped to -1..1. There
+  zero. Back at rest on both axes it fires `InputEnded` instead, state
+  `End`, and leaving rest fires no `InputBegan` (measured in Studio
+  0.751.0.7511598 with the controller emulator,
+  `interface-input/pad-stick`). Right and up are positive; each axis is clamped to -1..1. There
   is no deadzone: a pad at rest sends its jitter (the DualShock's
   alternated between 0.0196 and 0.0274 several times a second).
 - Values are the device's own steps: the DualShock's in 1/127.5, the

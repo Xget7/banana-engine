@@ -77,6 +77,44 @@ fn pads_connect_and_disconnect_in_studio_order() {
     );
 }
 
+#[test]
+fn a_button_stays_down_when_its_pad_leaves() {
+    let (mut session, index) = client_with(
+        r#"
+        local uis = game:GetService("UserInputService")
+        local pad = Enum.UserInputType.Gamepad1
+        local function down()
+            return uis:IsGamepadButtonDown(pad, Enum.KeyCode.ButtonA)
+        end
+        uis.InputBegan:Connect(function() print("began", down()) end)
+        uis.InputEnded:Connect(function() print("ended", down()) end)
+        uis.GamepadDisconnected:Connect(function() print("left", down()) end)
+        uis.GamepadConnected:Connect(function() print("came", down()) end)
+        "#,
+    );
+    let press = InputEvent::GamepadButton {
+        pad: 0,
+        key: GamepadKey::ButtonA,
+        down: true,
+    };
+    connect(&mut session, index, 0);
+    session.input(index, press.clone());
+    session.input(index, InputEvent::GamepadDisconnected { pad: 0 });
+    connect(&mut session, index, 0);
+    session.input(index, press);
+    session.run_for(0.05);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "came false",
+            "began true",
+            "left true",
+            "came false",
+            "began true",
+        ]
+    );
+}
+
 /// A pad plugged in before the client starts is there for its scripts'
 /// first line, with Gamepad preferred and its own key names (measured).
 #[test]
@@ -141,7 +179,7 @@ fn pad_input_reaches_scripts_as_studio_sends_it() {
     };
     session.input(index, button(true));
     session.input(index, button(false));
-    for value in [0.125, 0.25] {
+    for value in [0.125, 0.25, 0.0] {
         let axis = GamepadAxis::StickY(0);
         session.input(
             index,
@@ -172,6 +210,7 @@ fn pad_input_reaches_scripts_as_studio_sends_it() {
             "InputEnded ButtonA 0, 0, 0 0, 0, -1 true false",
             "InputChanged Thumbstick1 0, 0.125, 0 0, 0.125, 0 true false",
             "InputChanged Thumbstick1 0, 0.25, 0 0, 0.125, 0 true false",
+            "InputEnded Thumbstick1 0, 0, 0 0, -0.25, 0 true false",
             "InputChanged ButtonR2 0, 0, 0.5 0, 0, 0.5 true false",
             "InputChanged ButtonR2 0, 0, 1 0, 0, 0.5 true false",
             "InputBegan ButtonR2 0, 0, 1 0, 0, 0 true true",
