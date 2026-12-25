@@ -134,6 +134,8 @@ fn remote_events_and_functions_cross_the_session() {
         rs.Ping:FireServer({ a = 1, list = { 10, 20 } }, workspace.Target, function() end)
         print("invoke", rs.Ask:InvokeServer(21))
         print("invoke error", pcall(function() return rs.Ask:InvokeServer(-1) end))
+        local own = Instance.new("RemoteFunction", rs)
+        task.spawn(function() print("own answered", pcall(own.InvokeServer, own)) end)
         "#,
     );
     server.start();

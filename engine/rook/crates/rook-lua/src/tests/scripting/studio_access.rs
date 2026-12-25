@@ -264,3 +264,48 @@ fn a_name_the_engine_knows_that_is_no_service_answers_nil() {
         );
     }
 }
+
+#[test]
+fn a_remote_without_a_parent_takes_a_call_from_either_side() {
+    let calls = r#"
+        local remote = Instance.new("RemoteEvent")
+        local asked = Instance.new("RemoteFunction")
+        local function try(f)
+            local ok, message = pcall(f)
+            print(ok or (string.gsub(message, "^[^%s]+:%d+: ", "")))
+        end
+    "#;
+    expect(
+        &format!(
+            r#"{calls}
+            try(function() remote:FireServer() end)
+            try(function() remote:FireClient(Instance.new("Folder")) end)
+            task.spawn(function() print("answered", asked:InvokeServer()) end)
+            try(function() asked:InvokeClient(Instance.new("Folder")) end)
+            "#
+        ),
+        3,
+        &[
+            "true",
+            "true",
+            "Argument 1 is invalid: expected 'Player' instance type",
+        ],
+    );
+    expect_client(
+        &format!(
+            r#"{calls}
+            try(function() remote:FireAllClients() end)
+            try(function() remote:FireClient(Instance.new("Folder")) end)
+            try(function() asked:InvokeClient(Instance.new("Folder")) end)
+            try(function() Instance.new("Part"):GetNetworkOwner() end)
+            "#
+        ),
+        3,
+        &[
+            "true",
+            "true",
+            "Argument 1 is invalid: expected 'Player' instance type",
+            "Can only call Network Ownership API on a part that is descendent of Workspace",
+        ],
+    );
+}

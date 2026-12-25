@@ -774,21 +774,13 @@ impl ClientHost {
                 .collect();
             let remote = remote.and_then(|r| self.sink.server_id(r));
             let kind = match kind {
-                RemoteKind::InvokeServer { call } if remote.is_none() => {
-                    self.client.runtime().deliver_reply(
-                        call,
-                        false,
-                        &[NetValue::String(
-                            b"RemoteFunction is not replicated".to_vec(),
-                        )],
-                    );
-                    continue;
-                }
                 RemoteKind::Reply { call, ok } => match self.calls.remove(&call) {
                     Some(original) => RemoteKind::Reply { call: original, ok },
                     None => continue,
                 },
-                RemoteKind::FireServer if remote.is_none() => continue,
+                RemoteKind::FireServer | RemoteKind::InvokeServer { .. } if remote.is_none() => {
+                    continue;
+                }
                 kind @ (RemoteKind::FireServer | RemoteKind::InvokeServer { .. }) => kind,
                 RemoteKind::FireClient { .. }
                 | RemoteKind::FireAllClients

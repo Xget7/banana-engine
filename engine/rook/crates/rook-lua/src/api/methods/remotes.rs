@@ -58,6 +58,10 @@ fn is_client(lua: &Lua) -> bool {
     with_world(lua, |w| w.is_client)
 }
 
+fn outside(lua: &Lua, remote: InstanceId) -> bool {
+    with_world(lua, |w| !w.dom.is_ancestor_of(w.dom.root(), remote))
+}
+
 fn push(lua: &Lua, remote: InstanceId, kind: RemoteKind, args: &[LuaValue]) -> ApiResult<()> {
     let args = pack(lua, args)?;
     if with_world(lua, |w| w.dom.class_name(remote) == "UnreliableRemoteEvent") {
@@ -101,6 +105,9 @@ fn player_arg(lua: &Lua, a: &Args, method: &str) -> ApiResult<InstanceId> {
 
 fn fire_server(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     if !is_client(lua) {
+        if outside(lua, this) {
+            return Outcome::ret(lua, ());
+        }
         return Err("FireServer can only be called from the client".into());
     }
     push(lua, this, RemoteKind::FireServer, &a.rest(0))?;
@@ -108,6 +115,9 @@ fn fire_server(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn fire_client(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if outside(lua, this) {
+        return Outcome::ret(lua, ());
+    }
     if is_client(lua) {
         return Err("FireClient can only be called from the server".into());
     }
@@ -117,6 +127,9 @@ fn fire_client(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn fire_all_clients(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if outside(lua, this) {
+        return Outcome::ret(lua, ());
+    }
     if is_client(lua) {
         return Err("FireAllClients can only be called from the server".into());
     }
@@ -131,32 +144,42 @@ fn invoke(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let remote = a.instance(0)?;
     let target = a.string(1)?;
     let client = is_client(lua);
-    let kind_for = |call: u64| -> ApiResult<RemoteKind> {
-        match (target.as_str(), client) {
-            ("server", true) => Ok(RemoteKind::InvokeServer { call }),
-            ("server", false) => Err("InvokeServer can only be called from the client".into()),
-            ("client", false) => {
-                if a.rest(2).first().is_none_or(LuaValue::is_nil) {
-                    return Err("Argument 1 missing or nil".into());
-                }
-                let player = a
-                    .opt_instance(2)
-                    .ok()
-                    .flatten()
-                    .filter(|p| with_world(lua, |w| w.dom.is_a(*p, "Player")))
-                    .ok_or_else(|| {
-                        ScriptError("Argument 1 is invalid: expected 'Player' instance type".into())
-                    })?;
-                Ok(RemoteKind::InvokeClient { player, call })
+    let detached = outside(lua, remote);
+    let invoked = match target.as_str() {
+        "server" if detached => return Ok(Outcome::Yield),
+        "server" if !client => {
+            return Err("InvokeServer can only be called from the client".into());
+        }
+        "server" => None,
+        _ => {
+            if a.rest(2).first().is_none_or(LuaValue::is_nil) {
+                return Err("Argument 1 missing or nil".into());
             }
-            _ => Err("InvokeClient can only be called from the server".into()),
+            let player = a
+                .opt_instance(2)
+                .ok()
+                .flatten()
+                .filter(|p| with_world(lua, |w| w.dom.is_a(*p, "Player")))
+                .ok_or_else(|| {
+                    ScriptError("Argument 1 is invalid: expected 'Player' instance type".into())
+                })?;
+            if detached {
+                return Ok(Outcome::Yield);
+            }
+            if client {
+                return Err("InvokeClient can only be called from the server".into());
+            }
+            Some(player)
         }
     };
     let call = with_world(lua, |w| {
         w.next_call += 1;
         w.next_call
     });
-    let kind = kind_for(call)?;
+    let kind = match invoked {
+        Some(player) => RemoteKind::InvokeClient { player, call },
+        None => RemoteKind::InvokeServer { call },
+    };
     push(lua, remote, kind, &a.rest(3))?;
     let thread = lua.current_thread();
     with_world(lua, |w| {
