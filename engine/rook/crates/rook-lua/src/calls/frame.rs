@@ -88,6 +88,10 @@ impl Runtime {
             start
         };
         self.dispatch_since(start);
+        let first_pages = self.world_mut().gui.take_first_pages();
+        for layout in first_pages {
+            self.fire_event(layout, "Stopped", mlua::Value::Nil);
+        }
     }
 
     /// Work out the names and health bars over heads for this frame's

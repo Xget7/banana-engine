@@ -145,7 +145,8 @@ UIListLayout's `HorizontalFlex` and `VerticalFlex` (whichever is along
   alignments; the current page's slot is in view. Hidden pages take no
   slot and keep their place. `AbsoluteContentSize` is the slots along;
   across it's the area (Inference: the measured pages filled it).
-- With no `CurrentPage`, the layout sets it to its first page. When the current page is destroyed or moved out, it
+- With no `CurrentPage`, the layout sets it to its first page and fires
+  `Stopped` with nil. When the current page is destroyed or moved out, it
   takes the first page with no event, and keeps the old one if no page is
   left. An invisible current page stays (measured 2026-12-25, probe set
   `be036-causes`).

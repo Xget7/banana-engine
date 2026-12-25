@@ -99,6 +99,7 @@ fn a_page_layout_shows_its_first_page_when_the_current_one_leaves() {
         frame.Size = UDim2.fromOffset(100, 100)
         local layout = Instance.new("UIPageLayout")
         layout.SortOrder = Enum.SortOrder.LayoutOrder
+        layout.Stopped:Connect(function(page) print("stopped", page) end)
         layout.Parent = frame
         local pages = {}
         for i = 1, 3 do
@@ -128,5 +129,5 @@ fn a_page_layout_shows_its_first_page_when_the_current_one_leaves() {
         rt.sync_gui();
     }
     let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(out, ["P1", "P2", "P1", "P3", "P3"]);
+    assert_eq!(out, ["stopped nil", "P1", "P2", "P1", "P3", "P3"]);
 }

@@ -302,6 +302,10 @@ impl Gui {
         self.layout.pages.get(&layout).cloned().unwrap_or_default()
     }
 
+    pub fn take_first_pages(&mut self) -> Vec<InstanceId> {
+        std::mem::take(&mut self.first_pages)
+    }
+
     /// Show UIPageLayout `layout`'s pages from `at` (a page index,
     /// fractional while it turns), or (`None`) from its `CurrentPage`.
     pub fn turn_pages(&mut self, layout: InstanceId, at: Option<f32>) {
@@ -411,6 +415,9 @@ impl Gui {
             if let Some(&first) = first
                 && current.is_none_or(|page| dom.parent(page) != dom.parent(id))
             {
+                if current.is_none() {
+                    self.first_pages.push(id);
+                }
                 let _ =
                     dom.set_property_by_name(id, "CurrentPage", Value::Ref(Some(first.to_ref())));
             }

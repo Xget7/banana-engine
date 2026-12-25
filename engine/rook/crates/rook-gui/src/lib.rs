@@ -169,6 +169,7 @@ pub struct Gui {
     /// layout: child instance ids in their custom order.
     custom_orders: FxHashMap<InstanceId, Vec<InstanceId>>,
     turning: Turning,
+    first_pages: Vec<InstanceId>,
     /// Each world GUI's canvas as of the last layout, once drawn; one
     /// still drawn is the same `Arc`, so a renderer can keep its copy.
     canvases: FxHashMap<InstanceId, Arc<WorldCanvas>>,
@@ -220,6 +221,7 @@ impl Default for Gui {
             scrolling: FxHashMap::default(),
             custom_orders: FxHashMap::default(),
             turning: Turning::default(),
+            first_pages: Vec::new(),
             canvases: FxHashMap::default(),
             overheads: world::overhead::Overheads::default(),
             tags: FxHashMap::default(),
