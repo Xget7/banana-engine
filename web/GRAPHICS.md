@@ -605,3 +605,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 162 saved Studio sets two look worse: `buoyancy` by one row, the price of the terrain contact skin, and the sound levels of `media-animation`, by 0.01 in a replay in real time on a loaded machine.
   400 parts falling on terrain take 2.2 s of processor for 20 s of play against 2.1 s before.
   `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at 20.9 fps in two runs against 21.6 before, inside the spread between runs.
+- Lamps past thin parts in Soft, 2026-12-24: renderer `861a673154bf0f14` installed, built from the engine tree of the commit before this record.
+  The simulation stays `8f9e53c61b947351`, and the previous files are in `graphics-before-lamp-blockers`.
+  A light voxel stops the share of the light that its parts stop in Studio, for lamps with `Shadows` and for the sun, instead of all or nothing.
+  Over six scenes with one part each, the mean error against Studio fell from 11 to 39 of 255 down to 6 to 7; over the three old views of Glasswake it fell from 7, 10, 8 to 6, 8, 7, from 13, 18, 15 to 8, 10, 10 and from 10, 12, 10 to 5, 6, 6.
+  The five views in Realistic and twelve views of the house keep their error, within 1.
+  `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at 24.2 fps in two runs against 22.8 before, inside the spread between runs.
