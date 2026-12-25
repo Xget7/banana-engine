@@ -1091,6 +1091,9 @@ pub(super) fn load_character_appearance(
     }
     let item = a.instance(0)?;
     if with_world(lua, |w| w.dom.is_a(item, "Tool")) {
+        if with_world(lua, |w| w.reloaded.contains(&this)) {
+            return Outcome::ret(lua, ());
+        }
         let gear = mutate(lua, |w| {
             if let Some(gear) = w.dom.find_first_child(this, "StarterGear", false) {
                 return Ok(gear);

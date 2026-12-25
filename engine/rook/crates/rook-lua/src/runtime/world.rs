@@ -463,6 +463,7 @@ pub struct World {
     /// Players that have had a character, whose next spawns reset their
     /// PlayerGui.
     pub(crate) spawned: FxHashSet<InstanceId>,
+    pub(crate) reloaded: FxHashSet<InstanceId>,
     /// Builds R15 bodies from Roblox's rig file; the engine sets it on
     /// servers. Without it, characters are R6, which Rook builds itself.
     pub rigs: Option<crate::api::methods::characters::RigSource>,
@@ -651,6 +652,7 @@ impl World {
             effect_calls: Vec::new(),
             wire_lines: FxHashMap::default(),
             spawned: FxHashSet::default(),
+            reloaded: FxHashSet::default(),
             rigs: None,
             animate: None,
             avatars: FxHashMap::default(),
@@ -864,6 +866,7 @@ impl World {
         self.audio.waveforms.remove(&id);
         self.audio.streams.forget(id);
         self.spawned.remove(&id);
+        self.reloaded.remove(&id);
         self.avatars.remove(&id);
         self.avatars_pending.remove(&id);
         self.looks.forget(id);

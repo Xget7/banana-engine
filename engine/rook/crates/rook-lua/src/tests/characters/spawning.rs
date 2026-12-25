@@ -88,3 +88,26 @@ fn a_change_made_in_character_added_is_announced_once() {
     rt.load_character(player).unwrap();
     assert_eq!(finish(&rt, 1), ["child Folder"]);
 }
+
+#[test]
+fn a_tool_joins_starter_gear_only_beside_the_first_character() {
+    let (rt, player) = player_with_a_rig();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local player = game:GetService("Players"):GetPlayers()[1]
+        player.CharacterAdded:Connect(function()
+            local tool = Instance.new("Tool")
+            player:LoadCharacterAppearance(tool)
+            print(tool.Parent and tool.Parent.Name)
+        end)
+        "#,
+        None,
+    )
+    .unwrap();
+    for _ in 0..2 {
+        rt.load_character(player).unwrap();
+        step(&rt);
+    }
+    assert_eq!(finish(&rt, 1), ["StarterGear", "nil"]);
+}

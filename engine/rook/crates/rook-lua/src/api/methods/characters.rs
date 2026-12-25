@@ -522,6 +522,9 @@ fn spawn_character_with(
     }
     let character = mutate(lua, |w| {
         let first = w.spawned.insert(player);
+        if !first {
+            w.reloaded.insert(player);
+        }
         let character = match look_ref {
             Some((_, avatar)) => rigs::body_with(w, player, avatar)?,
             None => match rules {
