@@ -106,6 +106,11 @@ fn the_local_player_may_chat() {
             .as_deref(),
         Some("Enabled")
     );
+    let chat = w.dom.find_service("TextChatService").unwrap();
+    assert_eq!(
+        w.dom.bool_property(chat, "ChatTranslationEnabled"),
+        Some(true)
+    );
 }
 
 /// A whisper channel takes only the TextSources the server put in it: all

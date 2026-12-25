@@ -56,13 +56,9 @@ pub(crate) fn set_up_client(dom: &mut Dom) {
     };
     // Translating needs Roblox's servers, so there's no translation for
     // the chat window to introduce.
-    for (property, value) in [
-        ("ChatTranslationEnabled", false),
-        ("ChatTranslationFTUXShown", true),
-    ] {
-        if let Err(e) = dom.set_property_by_name(chat, property, Value::Bool(value)) {
-            tracing::warn!("setting {property} failed: {e}");
-        }
+    let shown = Value::Bool(true);
+    if let Err(e) = dom.set_property_by_name(chat, "ChatTranslationFTUXShown", shown) {
+        tracing::warn!("setting ChatTranslationFTUXShown failed: {e}");
     }
 }
 
