@@ -137,7 +137,7 @@ Known differences:
   U), Rook's cut is exact.
 - Open meshes are not cut. With `PreciseConvexDecomposition` an open mesh that
   lies on its own hull, such as a single-sheet box or bowl, is that one hull, as
-  in Studio. A box dropped on Rook's lid sinks into it (see below).
+  in Studio.
 - With `Default` such a sheet is halved by its triangles into 16 patches, one
   hull each, and is one hull when a patch is flat: the bowl keeps its hollow and
   the box its lid (Approximation: the rule is fitted to those two shapes). VHACD
@@ -146,9 +146,8 @@ Known differences:
   `meshes-decomposition`, `openbowl`): of 153 rays Studio has 40 off the
   surface and Rook 38, the worst by 3.67 studs and 2.38, and three balls rest
   at -1.80 -2.20 -1.80 and -2.60 -2.40 -2.40.
-- A cylinder part lying on a face with more than four corners still sinks into
-  it where it is outside the face's first four corners (see below). A mesh or
-  union against terrain voxels is left to Parry too.
+- A mesh or union against terrain voxels is left to Parry, which clips its
+  contacts against the first four corners of a face only (see below).
 
 Release runners, ms per frame, 6 interleaved runs, minimum and median: meshes
 built at run time against main at 526514cc, creation left out.
@@ -174,8 +173,8 @@ faces, and keeps up to four points of the result: the deepest, the farthest from
 it, and the one on each side that widens the area most. A point keeps the ids of
 the face corners and edges it came from, so it keeps its impulse from step to
 step. It does so only when a face in contact has more than four corners, for a
-box or convex hull against a box or convex hull, pieces of meshes and unions
-included. Parry still picks the normal. Every other pair is Parry's own.
+box, cylinder or convex hull against another, pieces of meshes and unions
+included. A cylinder gives its side line or its cap. Parry still picks the normal. Every other pair is Parry's own.
 
 A standing R6 or R15 Humanoid rested at its height on these faces before, since
 the floor is felt by rays (`humanoid/floor.rs`), which see the whole face, and

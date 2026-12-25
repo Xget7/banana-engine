@@ -36,18 +36,24 @@ fn has_a_wide_face(shape: &dyn Shape) -> bool {
 }
 
 fn flat_sided(shape: &dyn Shape) -> bool {
-    shape.as_cuboid().is_some() || shape.as_convex_polyhedron().is_some()
+    shape.as_cuboid().is_some()
+        || shape.as_convex_polyhedron().is_some()
+        || shape.as_cylinder().is_some()
 }
 
 pub(super) fn needs_whole_faces(g1: &dyn Shape, g2: &dyn Shape) -> bool {
     flat_sided(g1) && flat_sided(g2) && (has_a_wide_face(g1) || has_a_wide_face(g2))
 }
 
-fn polygon(shape: &dyn Shape, toward: Vector) -> Option<Polygon> {
+fn polygon(shape: &dyn Shape, toward: Vector, touch: Vector) -> Option<Polygon> {
+    let mut feature = PolygonalFeature::default();
     if let Some(cuboid) = shape.as_cuboid() {
-        let mut feature = PolygonalFeature::default();
         cuboid.local_support_feature(toward, &mut feature);
-        let count = feature.num_vertices;
+    } else if let Some(cylinder) = shape.as_cylinder() {
+        cylinder.local_support_feature_toward(toward, touch, &mut feature);
+    }
+    let count = feature.num_vertices;
+    if count > 0 {
         return Some(Polygon {
             corners: feature.vertices[..count].to_vec(),
             vertices: feature.vids[..count].to_vec(),
@@ -126,7 +132,11 @@ fn clip(pos12: &Pose, axis: Vector, one: &Polygon, two: &Polygon) -> Vec<Point> 
     let plane = |c: &[Vector]| (c[2] - c[1]).cross(c[0] - c[1]);
     let mut points = Vec::new();
 
-    let normal = plane(&moved);
+    let normal = if moved.len() > 2 {
+        plane(&moved)
+    } else {
+        Vector::ZERO
+    };
     let denom = normal.dot(axis);
     if denom.abs() > Real::EPSILON {
         for (i, &corner) in one.corners.iter().enumerate() {
@@ -141,7 +151,11 @@ fn clip(pos12: &Pose, axis: Vector, one: &Polygon, two: &Polygon) -> Vec<Point> 
             }
         }
     }
-    let normal = plane(&one.corners);
+    let normal = if one.corners.len() > 2 {
+        plane(&one.corners)
+    } else {
+        Vector::ZERO
+    };
     let denom = -normal.dot(axis);
     if denom.abs() > Real::EPSILON {
         for (i, &corner) in moved.iter().enumerate() {
@@ -157,8 +171,9 @@ fn clip(pos12: &Pose, axis: Vector, one: &Polygon, two: &Polygon) -> Vec<Point> 
         }
     }
     let (n, m) = (first.len(), second.len());
-    for j in 0..m {
-        for i in 0..n {
+    let sides = |corners: usize| if corners == 2 { 1 } else { corners };
+    for j in 0..sides(m) {
+        for i in 0..sides(n) {
             let edges = [
                 [first[i], first[(i + 1) % n]],
                 [second[j], second[(j + 1) % m]],
@@ -225,11 +240,16 @@ pub(super) fn whole_faces(
     old: &[Old],
     manifold: &mut Manifold,
 ) {
-    if manifold.points.is_empty() {
+    let Some(deepest) = manifold
+        .points
+        .iter()
+        .min_by(|a, b| a.dist.total_cmp(&b.dist))
+    else {
         return;
-    }
+    };
+    let (touch1, touch2) = (deepest.local_p1, deepest.local_p2);
     let (axis, back) = (manifold.local_n1, manifold.local_n2);
-    let (Some(one), Some(two)) = (polygon(g1, axis), polygon(g2, back)) else {
+    let (Some(one), Some(two)) = (polygon(g1, axis, touch1), polygon(g2, back, touch2)) else {
         return;
     };
     let widest = one.corners.len().max(two.corners.len());

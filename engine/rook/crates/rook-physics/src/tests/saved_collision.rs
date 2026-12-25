@@ -9,6 +9,7 @@ use rook_content::decode::mesh::union::physics;
 use rook_types::Hull;
 
 use crate::query::Filter;
+use glam::Mat3;
 
 const O: Vec3 = Vec3::new(0.0, 1000.0, 0.0);
 
@@ -254,6 +255,47 @@ fn parts_rest_anywhere_on_a_face_with_many_corners() {
         for (id, spot) in boxes.into_iter().zip(spots) {
             let height = position(&dom, id).y - O.y;
             assert!((height - 1.5).abs() < 0.05, "{name} at {spot:?}: {height}");
+        }
+    }
+}
+
+#[test]
+fn a_cylinder_rests_anywhere_on_a_face_with_many_corners() {
+    let spots = [(0.0, 0.0), (-3.0, 0.0), (3.0, 1.0), (0.0, -3.0), (0.0, 3.0)];
+    for (stance, rotation) in [
+        ("lying", Mat3::IDENTITY),
+        (
+            "upright",
+            Mat3::from_rotation_z(std::f32::consts::FRAC_PI_2),
+        ),
+    ] {
+        let mut dom = Dom::new();
+        hulled(
+            &mut dom,
+            Vec3::ZERO,
+            Vec3::new(12.0, 2.0, 12.0),
+            &[prism(16, 6.0, Vec3::ZERO)],
+            true,
+        );
+        let cylinders = spots.map(|(x, z)| {
+            let at = O + Vec3::new(x, 2.0, z);
+            let id = part(&mut dom, at, Vec3::ONE, false);
+            set(&mut dom, id, "Shape", Value::Enum(2));
+            let turned = CFrame {
+                position: at,
+                rotation,
+            };
+            set(&mut dom, id, "CFrame", Value::CFrame(turned));
+            id
+        });
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 3.0);
+        for (id, spot) in cylinders.into_iter().zip(spots) {
+            let height = position(&dom, id).y - O.y;
+            assert!(
+                (height - 1.5).abs() < 0.05,
+                "{stance} at {spot:?}: {height}"
+            );
         }
     }
 }
