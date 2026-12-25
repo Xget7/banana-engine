@@ -86,3 +86,51 @@ fn explosions_hit_break_push_and_go() {
         ]
     );
 }
+
+#[test]
+fn an_explosion_breaks_an_animation_constraint_and_keeps_a_rigid_one() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(
+        &s,
+        "ServerScriptService",
+        "Blast",
+        r#"
+        workspace.Gravity = 0
+        local held = {}
+        for i, class in { "AnimationConstraint", "RigidConstraint" } do
+            local a, b = Instance.new("Part"), Instance.new("Part")
+            a.CanCollide, b.CanCollide = false, false
+            a.Position, b.Position = Vector3.new(i * 100, 50, 0), Vector3.new(i * 100, 51, 0)
+            a.Parent, b.Parent = workspace, workspace
+            local near, far = Instance.new("Attachment"), Instance.new("Attachment")
+            near.Position = Vector3.new(0, 1, 0)
+            near.Parent, far.Parent = a, b
+            local joint = Instance.new(class)
+            if class == "AnimationConstraint" then
+                joint.IsKinematic = true
+            end
+            joint.Attachment0, joint.Attachment1 = near, far
+            joint.Parent = b
+            held[i] = joint
+        end
+        task.wait(0.1)
+        for i = 1, 2 do
+            local x = Instance.new("Explosion")
+            x.BlastRadius = 30
+            x.DestroyJointRadiusPercent = 1
+            x.Position = Vector3.new(i * 100, 52, 0)
+            x.Parent = workspace
+        end
+        task.wait(0.1)
+        for _, joint in held do
+            print(joint.ClassName, joint.Parent ~= nil)
+        end
+        "#,
+    );
+    s.start();
+    s.run_for(0.5);
+    assert_eq!(
+        lines(&s),
+        ["AnimationConstraint false", "RigidConstraint true"]
+    );
+}

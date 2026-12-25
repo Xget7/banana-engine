@@ -177,6 +177,7 @@ fn is_limp(dom: &Dom, joint: InstanceId) -> bool {
 
 pub fn reported_active(dom: &Dom, id: InstanceId) -> Option<bool> {
     match dom.class_name(id) {
+        "AnimationConstraint" => Some(active_joint(dom, id).is_some()),
         "WeldConstraint" => Some(active_joint(dom, id).is_some_and(|weld| {
             let pair = [weld.part0, weld.part1];
             let newest = part_joints(dom, weld.part0).into_iter().rfind(|other| {

@@ -153,7 +153,7 @@ pub(crate) fn first(lua: &Lua, id: InstanceId) {
 
 fn constraint_reading(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     match (w.dom.class_name(id), name) {
-        ("WeldConstraint" | "RigidConstraint", "Active") => {
+        ("WeldConstraint" | "RigidConstraint" | "AnimationConstraint", "Active") => {
             rook_physics::joints::reported_active(&w.dom, id)
                 .map(Value::Bool)
                 .or_else(|| stored(w, id, name))

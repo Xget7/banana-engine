@@ -65,3 +65,16 @@ fn a_part_held_through_attachments_is_joined_as_a_motor_holds_it() {
         ],
     );
 }
+
+#[test]
+fn a_kinematic_one_is_active_until_disabled() {
+    let source = format!(
+        r#"{PAIR}
+        local _, _, _, joint = pair("AnimationConstraint")
+        print(joint.Active)
+        joint.Enabled = false
+        print(joint.Active)
+        "#
+    );
+    expect(&source, 0, &["true", "false"]);
+}

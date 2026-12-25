@@ -102,7 +102,10 @@ impl Physics {
                     for j in breakable_joints(dom, part) {
                         let breakable = matches!(
                             j.kind,
-                            JointKind::Fixed | JointKind::Motor | JointKind::Motor6D
+                            JointKind::Fixed
+                                | JointKind::Motor
+                                | JointKind::Motor6D
+                                | JointKind::Animation
                         );
                         if breakable && !blast.joints.contains(&j.id) {
                             blast.joints.push(j.id);
