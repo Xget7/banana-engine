@@ -611,3 +611,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over six scenes with one part each, the mean error against Studio fell from 11 to 39 of 255 down to 6 to 7; over the three old views of Glasswake it fell from 7, 10, 8 to 6, 8, 7, from 13, 18, 15 to 8, 10, 10 and from 10, 12, 10 to 5, 6, 6.
   The five views in Realistic and twelve views of the house keep their error, within 1.
   `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at 24.2 fps in two runs against 22.8 before, inside the spread between runs.
+- Studio batch 16, 2026-12-24: simulation `b4a6c701ac28d800` installed, built from the engine tree of 9eff0e47.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch17`.
+  A generated R15 Humanoid gets its six body scale values, a path stays on a clear walk instead of a cheap link, a custom sort is called for a child added and destroyed in the same step, and virtual mouse, touch and held actions answer as Studio does in more cases.
+  No ticket got worse over 165 saved Studio sets, `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at 23.4 fps in two runs against 23.1 before, inside the spread between runs.
