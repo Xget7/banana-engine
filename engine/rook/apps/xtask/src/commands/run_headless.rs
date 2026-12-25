@@ -65,6 +65,11 @@ pub(crate) fn run(file: &Path, how: &Run<'_>) -> anyhow::Result<()> {
             .map_err(anyhow::Error::msg)?;
     }
     if how.join {
+        // GUI lays out on a screen the size of rook-player's window.
+        let options = Options {
+            window: Some((1280, 720)),
+            ..options
+        };
         let mut session = Session::new(server, options);
         let present: Vec<InputEvent> = how
             .gamepad
@@ -79,10 +84,6 @@ pub(crate) fn run(file: &Path, how: &Run<'_>) -> anyhow::Result<()> {
             .into_iter()
             .collect();
         let index = session.join_with("Player1", 1, &present)?;
-        // GUI lays out on a screen the size of rook-player's window.
-        if let Some(client) = session.client_mut(index) {
-            client.set_viewport(1280, 720);
-        }
         session.run_for(how.seconds);
         for point in how.clicks {
             for event in point.click() {

@@ -98,6 +98,32 @@ fn session_join_runs_local_scripts_where_roblox_does() {
 }
 
 #[test]
+fn a_client_knows_its_window_before_its_scripts_start() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let rf = service(&server, "ReplicatedFirst");
+    add_under(
+        &server,
+        rf,
+        "LocalScript",
+        "Boot",
+        r#"
+        local screen = Instance.new("ScreenGui")
+        screen.Parent = game.Players.LocalPlayer:WaitForChild("PlayerGui")
+        print(workspace.CurrentCamera.ViewportSize.X, screen.AbsoluteSize.X)
+        "#,
+    );
+    server.start();
+
+    let options = Options {
+        window: Some((1280, 720)),
+        ..Options::default()
+    };
+    let mut session = Session::new(server, options);
+    let index = session.join("Builderman", 156).unwrap();
+    assert_eq!(lines(session.client(index).unwrap()), ["1280 1280"]);
+}
+
+#[test]
 fn remote_events_and_functions_cross_the_session() {
     let mut server = Server::new(&Options::default()).unwrap();
     let rs = service(&server, "ReplicatedStorage");

@@ -103,6 +103,9 @@ impl ClientHost {
         }
         client.reset_cursors();
         client.ensure_mouse();
+        if let Some((width, height)) = options.window {
+            client.set_viewport(width, height);
+        }
         for event in present {
             client.input(event.clone());
         }

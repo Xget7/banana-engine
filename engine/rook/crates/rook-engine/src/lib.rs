@@ -116,6 +116,7 @@ pub struct Options {
     pub data_stores: Option<std::path::PathBuf>,
     pub close_timeout: Duration,
     pub network: session::host::NetworkLimits,
+    pub window: Option<(u32, u32)>,
 }
 
 impl Default for Options {
@@ -132,6 +133,7 @@ impl Default for Options {
             data_stores: None,
             close_timeout: Duration::from_secs(30),
             network: Default::default(),
+            window: None,
         }
     }
 }

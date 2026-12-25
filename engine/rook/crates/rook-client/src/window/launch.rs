@@ -81,7 +81,8 @@ impl Launch {
             gamepads.read(true, |e| present.push(e));
             present
         };
-        let Some(loaded) = loading.poll(present) else {
+        let window = self.gfx.as_ref().map(|gfx| gfx.window.inner_size().into());
+        let Some(loaded) = loading.poll(window, present) else {
             return;
         };
         let name = loading.name().to_owned();

@@ -156,8 +156,10 @@ impl Loading {
     /// `present` gives the input devices there as the client starts.
     pub fn poll(
         &mut self,
+        window: Option<(u32, u32)>,
         present: impl FnOnce() -> Vec<InputEvent>,
     ) -> Option<anyhow::Result<Game>> {
+        self.finish.options.window = window;
         match &mut self.stage {
             Stage::Server(starting) => {
                 let started = starting.poll()?;

@@ -71,7 +71,10 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     } else {
         rook_lua::SignalBehavior::Immediate
     };
-    let options = options();
+    let options = Options {
+        window: case.input.is_some().then_some((display.0, display.1)),
+        ..options()
+    };
     let mut server =
         place(&options, case.file.as_deref(), &case.settings).with_context(|| case.id.clone())?;
     server.runtime().world_mut().signal_behavior = behavior;
@@ -94,7 +97,6 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     let client = match case.input {
         Some(_) => {
             let client = session.client_mut(0).context("the client didn't join")?;
-            client.set_viewport(display.0, display.1);
             client.set_density(display.2);
             client.runtime().world_mut().signal_behavior = behavior;
             client.runtime().world_mut().runs_scripts = true;
