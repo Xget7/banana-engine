@@ -299,9 +299,15 @@ fn wrap16(x: f64) -> i16 {
 impl UserData for LVector3int16 {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
         f.add_meta_field("__type", "Vector3int16");
-        f.add_field_method_get("X", |_, t| Ok(t.0.x));
-        f.add_field_method_get("Y", |_, t| Ok(t.0.y));
-        f.add_field_method_get("Z", |_, t| Ok(t.0.z));
+        for name in ["X", "x"] {
+            f.add_field_method_get(name, |_, t| Ok(t.0.x));
+        }
+        for name in ["Y", "y"] {
+            f.add_field_method_get(name, |_, t| Ok(t.0.y));
+        }
+        for name in ["Z", "z"] {
+            f.add_field_method_get(name, |_, t| Ok(t.0.z));
+        }
     }
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
@@ -341,8 +347,12 @@ fn int16_div(a: i16, b: i16) -> i16 {
 impl UserData for LVector2int16 {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
         f.add_meta_field("__type", "Vector2int16");
-        f.add_field_method_get("X", |_, t| Ok(t.0.x));
-        f.add_field_method_get("Y", |_, t| Ok(t.0.y));
+        for name in ["X", "x"] {
+            f.add_field_method_get(name, |_, t| Ok(t.0.x));
+        }
+        for name in ["Y", "y"] {
+            f.add_field_method_get(name, |_, t| Ok(t.0.y));
+        }
     }
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {

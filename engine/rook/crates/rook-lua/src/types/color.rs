@@ -113,8 +113,12 @@ fn brick_new(lua: &Lua, args: MultiValue) -> mlua::Result<LBrickColor> {
 impl UserData for LBrickColor {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
         f.add_meta_field("__type", "BrickColor");
-        f.add_field_method_get("Name", |_, t| Ok(t.0.to_string()));
-        f.add_field_method_get("Number", |_, t| Ok(t.0 as u16));
+        for name in ["Name", "name"] {
+            f.add_field_method_get(name, |_, t| Ok(t.0.to_string()));
+        }
+        for name in ["Number", "number"] {
+            f.add_field_method_get(name, |_, t| Ok(t.0 as u16));
+        }
         f.add_field_method_get("Color", |_, t| Ok(LColor3(Color3::from(t.0))));
         f.add_field_method_get("r", |_, t| Ok(Color3::from(t.0).r));
         f.add_field_method_get("g", |_, t| Ok(Color3::from(t.0).g));

@@ -157,9 +157,15 @@ impl UserData for LCFrame {
             f.add_field_method_get(name, |_, t| Ok(lv(t.0.position)));
         }
         f.add_field_method_get("Rotation", |_, t| Ok(cf(Vec3::ZERO, t.0.rotation)));
-        f.add_field_method_get("X", |_, t| Ok(t.0.position.x));
-        f.add_field_method_get("Y", |_, t| Ok(t.0.position.y));
-        f.add_field_method_get("Z", |_, t| Ok(t.0.position.z));
+        for name in ["X", "x"] {
+            f.add_field_method_get(name, |_, t| Ok(t.0.position.x));
+        }
+        for name in ["Y", "y"] {
+            f.add_field_method_get(name, |_, t| Ok(t.0.position.y));
+        }
+        for name in ["Z", "z"] {
+            f.add_field_method_get(name, |_, t| Ok(t.0.position.z));
+        }
         for name in ["LookVector", "lookVector"] {
             f.add_field_method_get(name, |_, t| Ok(lv3(t.0.look_vector())));
         }
@@ -241,7 +247,12 @@ impl UserData for LCFrame {
         for name in ["ToEulerAnglesXYZ", "toEulerAnglesXYZ"] {
             m.add_method(name, |_, t, ()| Ok(t.0.to_euler_angles_xyz()));
         }
-        for name in ["ToEulerAnglesYXZ", "toEulerAnglesYXZ", "ToOrientation"] {
+        for name in [
+            "ToEulerAnglesYXZ",
+            "toEulerAnglesYXZ",
+            "ToOrientation",
+            "toOrientation",
+        ] {
             m.add_method(name, |_, t, ()| Ok(t.to_yxz()));
         }
         for name in ["ToAxisAngle", "toAxisAngle"] {

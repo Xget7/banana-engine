@@ -265,3 +265,21 @@ fn axes_and_faces_read_their_members_as_booleans() {
         ],
     );
 }
+
+#[test]
+fn datatypes_answer_to_their_short_member_names() {
+    expect(
+        r##"
+        local cf = CFrame.fromOrientation(0.3, -1.1, 2.2) + Vector3.new(4, 5, 6)
+        print(cf.x, cf.y, cf.z, select("#", cf:toOrientation()), cf:toOrientation() == cf:ToOrientation())
+        local two, three = Vector2int16.new(3, -4), Vector3int16.new(3, -4, 5)
+        print(two.x, two.y, three.x, three.y, three.z)
+        local brick = BrickColor.new("Bright blue")
+        print(brick.name, brick.number)
+        local ray = Ray.new(Vector3.new(1, 2, 3), Vector3.new(0, 3, 4)).unit
+        print(ray.Origin, ray.Direction)
+        "##,
+        0,
+        &["4 5 6 3 true", "3 -4 3 -4 5", "Bright blue 23", "1, 2, 3 0, 0.6, 0.8"],
+    );
+}

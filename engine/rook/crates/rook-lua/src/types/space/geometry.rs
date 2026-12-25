@@ -44,9 +44,11 @@ impl UserData for LRay {
         f.add_meta_field("__type", "Ray");
         f.add_field_method_get("Origin", |_, t| Ok(lv(r3(t.0.origin))));
         f.add_field_method_get("Direction", |_, t| Ok(lv(r3(t.0.direction))));
-        f.add_field_method_get("Unit", |_, t| {
-            Ok(LRay(Ray::new(t.0.origin, r3(t.0.direction).unit().into())))
-        });
+        for name in ["Unit", "unit"] {
+            f.add_field_method_get(name, |_, t| {
+                Ok(LRay(Ray::new(t.0.origin, r3(t.0.direction).unit().into())))
+            });
+        }
     }
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
