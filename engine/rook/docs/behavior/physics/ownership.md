@@ -49,10 +49,10 @@ The API (Studio 0.747, 2026-11-15):
   breaking one of its welds, or anchoring a part of it and unanchoring it
   again puts the whole of it back to automatic at once. Moving the part
   out of Workspace and back keeps it.
-- Errors, checked in this order: on a client every method raises
-  `Network Ownership API can only be called from the Server.`; outside
-  Workspace, `Can only call Network Ownership API on a part that is
-  descendent of Workspace`; for an anchored part or one welded to one,
+- Errors, checked in this order: outside Workspace, on either side,
+  `Can only call Network Ownership API on a part that is descendent of
+  Workspace` (set `sweep-remotes`); on a client
+  `Network Ownership API can only be called from the Server.`; for an anchored part or one welded to one,
   `Network Ownership API cannot be called on Anchored parts or parts
   welded to Anchored parts.`, `GetNetworkOwner` and
   `GetNetworkOwnershipAuto` included. `CanSetNetworkOwnership()` returns

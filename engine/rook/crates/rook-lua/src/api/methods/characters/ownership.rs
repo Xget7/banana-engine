@@ -179,12 +179,9 @@ pub fn assembly_owner(w: &mut World, asm: &Assembly, part: InstanceId) -> Option
 }
 
 /// The errors Roblox raises for the ownership API, in its order
-/// (measured): only on the server, only in Workspace, never for an
+/// (measured): only in Workspace, only on the server, never for an
 /// anchored assembly.
 fn check(w: &World, part: InstanceId) -> Result<(), String> {
-    if w.is_client {
-        return Err("Network Ownership API can only be called from the Server.".into());
-    }
     let in_workspace = w
         .dom
         .find_service("Workspace")
@@ -193,6 +190,9 @@ fn check(w: &World, part: InstanceId) -> Result<(), String> {
         return Err(
             "Can only call Network Ownership API on a part that is descendent of Workspace".into(),
         );
+    }
+    if w.is_client {
+        return Err("Network Ownership API can only be called from the Server.".into());
     }
     if Assembly::of(&w.dom, part).is_some_and(|a| a.anchored) {
         return Err("Network Ownership API cannot be called on Anchored parts or parts welded to Anchored parts.".into());
