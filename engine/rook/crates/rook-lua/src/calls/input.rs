@@ -41,6 +41,61 @@ impl Runtime {
         }
     }
 
+    pub fn touch_tap_in_world(&self, id: InstanceId, at: (f32, f32), processed: bool) {
+        let at = crate::types::LVector2(rook_types::Vector2::new(at.0, at.1));
+        self.fire_event(id, "TouchTapInWorld", (at, processed));
+    }
+
+    pub fn touch_long_press(
+        &self,
+        id: InstanceId,
+        at: (f32, f32),
+        state: rook_types::UserInputState,
+        processed: Option<bool>,
+    ) {
+        let Some((positions, state)) = self.gesture(at, state) else {
+            return;
+        };
+        match processed {
+            Some(processed) => self.fire_event(id, "TouchLongPress", (positions, state, processed)),
+            None => self.fire_event(id, "TouchLongPress", (positions, state)),
+        }
+    }
+
+    pub fn touch_pan(
+        &self,
+        id: InstanceId,
+        at: (f32, f32),
+        [total, velocity]: [(f32, f32); 2],
+        state: rook_types::UserInputState,
+        processed: Option<bool>,
+    ) {
+        let Some((positions, state)) = self.gesture(at, state) else {
+            return;
+        };
+        let total = crate::types::LVector2(rook_types::Vector2::new(total.0, total.1));
+        let velocity = crate::types::LVector2(rook_types::Vector2::new(velocity.0, velocity.1));
+        match processed {
+            Some(processed) => self.fire_event(
+                id,
+                "TouchPan",
+                (positions, total, velocity, state, processed),
+            ),
+            None => self.fire_event(id, "TouchPan", (positions, total, velocity, state)),
+        }
+    }
+
+    fn gesture(
+        &self,
+        at: (f32, f32),
+        state: rook_types::UserInputState,
+    ) -> Option<(mlua::Table, mlua::Value)> {
+        let at = crate::types::LVector2(rook_types::Vector2::new(at.0, at.1));
+        let positions = self.lua.create_sequence_from([at]).ok()?;
+        let state = self.push_enum_item("UserInputState", state.value()).ok()?;
+        Some((positions, state))
+    }
+
     /// Offer an InputObject GUI didn't take to ContextActionService's
     /// bindings. Returns whether one took it.
     pub fn context_action(&self, object: InstanceId) -> bool {

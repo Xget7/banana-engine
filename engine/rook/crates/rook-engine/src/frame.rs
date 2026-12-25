@@ -149,6 +149,7 @@ impl DataModel {
         // the GUI their handlers make is drawn this frame.
         self.runtime.update_prompts();
         self.ease_scrolls();
+        self.hold_fingers();
         self.runtime.world_mut().gui.blink_caret(dt);
         self.lay_out_gui();
         self.runtime.sync_overheads();

@@ -622,7 +622,7 @@ fn touch_session(script: &str) -> Vec<String> {
     let mut session = Session::new(server, Options::default());
     let index = session.join("Touch", 1).unwrap();
     session.client_mut(index).unwrap().set_viewport(800, 600);
-    session.run_for(1.0);
+    session.run_for(2.0);
     lines(session.client(index).unwrap())
 }
 
@@ -680,6 +680,7 @@ fn a_virtual_finger_keeps_the_element_it_touched_down_on() {
         button.Activated:Connect(function() print("activated") end)
         button.InputChanged:Connect(function(input) print("changed", input.Position.X) end)
         button.InputEnded:Connect(function(input) print("ended", input.Position.X) end)
+        uis.TouchEnded:Connect(function(_, processed) print("lifted", processed) end)
         uis.TouchStarted:Connect(function(touch, processed) print("down", touch.Position.X, processed) end)
         vi:SendTouch(1, Begin, Vector2.new(120, 130))
         vi:SendTouch(2, Begin, Vector2.new(20, 20))
@@ -689,7 +690,79 @@ fn a_virtual_finger_keeps_the_element_it_touched_down_on() {
     );
     assert_eq!(
         out,
-        ["down 120 true", "down 20 false", "changed 300", "ended 300"]
+        [
+            "down 120 true",
+            "down 20 false",
+            "changed 300",
+            "ended 300",
+            "lifted false"
+        ]
+    );
+}
+
+#[test]
+fn a_held_finger_long_presses_instead_of_tapping() {
+    let out = touch_session(
+        r#"
+        button.Activated:Connect(function() print("activated") end)
+        button.TouchTap:Connect(function() print("tap") end)
+        uis.TouchTapInWorld:Connect(function(at) print("world", at) end)
+        button.TouchLongPress:Connect(function(at, state) print("button", #at, state.Name) end)
+        uis.TouchLongPress:Connect(function(_, state, processed)
+            print("service", state.Name, processed)
+        end)
+        vi:SendTouch(1, Begin, Vector2.new(120, 130))
+        task.wait(1.2)
+        print("lifting")
+        vi:SendTouch(1, End, Vector2.new(120, 130))
+        task.wait(0.05)
+        vi:SendTouch(2, Begin, Vector2.new(20, 20))
+        vi:SendTouch(2, End, Vector2.new(20, 20))
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "button 1 Begin",
+            "service Begin true",
+            "lifting",
+            "activated",
+            "button 1 End",
+            "service End true",
+            "world 20, 78",
+        ]
+    );
+}
+
+#[test]
+fn a_dragged_finger_pans_and_enters_what_it_crosses() {
+    let out = touch_session(
+        r#"
+        button.InputBegan:Connect(function() print("entered") end)
+        button.MouseButton1Up:Connect(function() print("up") end)
+        button.Activated:Connect(function() print("activated") end)
+        button.TouchPan:Connect(function(_, total, _, state) print("button", total.X, state.Name) end)
+        uis.TouchPan:Connect(function(_, total, _, state, processed)
+            print("service", total.X, state.Name, processed)
+        end)
+        vi:SendTouch(1, Begin, Vector2.new(50, 130))
+        for _, x in { 60, 70, 150 } do
+            vi:SendTouch(1, Change, Vector2.new(x, 130))
+        end
+        vi:SendTouch(1, End, Vector2.new(150, 130))
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "service 20 Begin false",
+            "entered",
+            "button 100 Change",
+            "service 100 Change true",
+            "up",
+            "button 100 End",
+            "service 100 End true",
+        ]
     );
 }
 

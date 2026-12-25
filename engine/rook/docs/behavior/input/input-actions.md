@@ -206,7 +206,14 @@ Valid sends and target restrictions below have only offline coverage.
   The error texts for a bad id, state, position or finger are Studio's, and a server gives them too.
   A finger that lifts within 8 pixels of where it went down raises `TouchTap` on the elements under it and on UserInputService (Studio for a still tap; the distance is Inference).
   Inference: the event order, `Delta` and the processed flags; the harness probe `interface-chat/send_touch` covers them.
-  Not simulated: the touch gestures (`TouchLongPress`, `TouchPan`, `TouchPinch`, `TouchRotate`, `TouchSwipe`, `TouchTapInWorld`), scrolling and dragging by touch, and `TouchEnabled`, which does not change.
+  A finger that moves onto an element gives it `InputBegan`, and `MouseButton1Up` alone if it lifts there.
+  One finger makes three gestures, on the elements under it and on UserInputService (measured with Studio 0.751.0.7511598's emulated phone, `interface-input/touch-gestures`):
+  `TouchTapInWorld` follows a tap's `TouchTap`, at the window position, top inset included;
+  `InputEnded` for a finger lifted outside the GUI it went down on is not processed;
+  `TouchLongPress` begins while a still finger is held, ends after `InputEnded` when it lifts, and takes the tap's place while `Activated` still fires;
+  `TouchPan` begins once the finger is more than 12 pixels from where it went down and carries the total translation.
+  The one second before a long press, the pan's velocity and the order of its `End` are Inference; Studio's pan totals depend on timing.
+  Not simulated: `TouchPinch`, `TouchRotate`, `TouchSwipe`, scrolling and dragging by touch, and `TouchEnabled`, which does not change.
 - `SendTextInput` only reaches the focused TextBox because Rook has no
   experience text-input handler yet.
 
