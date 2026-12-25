@@ -502,9 +502,12 @@ fn drop_on_the_floor() -> (Vec<f32>, usize) {
 }
 
 #[test]
-fn a_small_rebound_leaves_the_floor() {
-    let (tops, _) = drop_on_the_floor();
-    assert!(tops[2] > 0.03, "{tops:?}");
+fn a_dropped_box_rebounds_as_high_as_in_studio() {
+    let (tops, touches) = drop_on_the_floor();
+    for (top, studio) in tops.iter().zip([1.227, 0.342, 0.094]) {
+        assert!((top - studio).abs() < 0.025, "{tops:?}");
+    }
+    assert_eq!(touches, 5, "{tops:?}");
 }
 
 /// Measured: a 2-stud ball dropped past a brick's edge drops straight when

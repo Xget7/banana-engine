@@ -118,6 +118,24 @@ fn across_a_seam(normal: Vector, a: Aabb, b: Aabb) -> bool {
     overlap <= SKIN && overlap * 2.0 < thinnest
 }
 
+pub(crate) type Bounced = Mutex<Vec<(RigidBodyHandle, Vector, f32)>>;
+
+pub(crate) fn leave_bounces(bounced: &mut Bounced, bodies: &mut RigidBodySet, h: f32) {
+    let Ok(bounced) = bounced.get_mut() else {
+        return;
+    };
+    for (handle, out, depth) in bounced.drain(..) {
+        let Some(rb) = bodies.get_mut(handle) else {
+            continue;
+        };
+        let speed = rb.linvel().dot(out);
+        if speed > 0.0 {
+            let at = rb.translation() + out * (depth.max(0.0) + speed * h);
+            rb.set_translation(at, false);
+        }
+    }
+}
+
 /// Sets each contact's friction and elasticity to the two parts' values
 /// averaged by their weights (measured in Studio), makes anchored parts
 /// with a velocity carry what touches them along, and lets a falling
@@ -131,12 +149,35 @@ pub(crate) struct Mixer<'a> {
     pub(crate) sliding: &'a FxHashSet<RigidBodyHandle>,
     pub(crate) passing: &'a Passing,
     pub(crate) eased: &'a Eased,
+    pub(crate) bounced: &'a Bounced,
     pub(crate) parts: &'a FxHashMap<ColliderHandle, InstanceId>,
 }
 
 impl Mixer<'_> {
     fn is_flying(&self, body: Option<RigidBodyHandle>) -> bool {
         body.is_some_and(|b| self.flying.contains(&b))
+    }
+
+    fn alone_against_fixed(context: &ContactModificationContext) -> Option<(RigidBodyHandle, f32)> {
+        let moves = |body: Option<RigidBodyHandle>| {
+            body.filter(|&b| context.bodies.get(b).is_some_and(|rb| !rb.is_fixed()))
+        };
+        match (moves(context.rigid_body1), moves(context.rigid_body2)) {
+            (Some(body), None) => Some((body, -1.0)),
+            (None, Some(body)) => Some((body, 1.0)),
+            _ => None,
+        }
+    }
+
+    fn note_bounce(&self, body: RigidBodyHandle, out: Vector, depth: f32) {
+        let Ok(mut bounced) = self.bounced.lock() else {
+            return;
+        };
+        match bounced.iter_mut().find(|(b, ..)| *b == body) {
+            Some(known) if known.2 < depth => *known = (body, out, depth),
+            Some(_) => {}
+            None => bounced.push((body, out, depth)),
+        }
     }
 
     fn is_sliding(&self, body: Option<RigidBodyHandle>) -> bool {
@@ -173,16 +214,20 @@ impl PhysicsHooks for Mixer<'_> {
         let [f2, fw2, e2, ew2] = unpack(context.colliders[context.collider2].user_data);
         let belt = surface_velocity(context, context.rigid_body1)
             - surface_velocity(context, context.rigid_body2);
+        let grazing = falling && grazes(context);
+        let landing = Self::alone_against_fixed(context)
+            .filter(|&(body, _)| falling && !grazing && self.flying.contains(&body))
+            .filter(|&(body, sign)| {
+                context
+                    .rigid()
+                    .is_some_and(|m| (context.bodies[body].linvel()).dot(*m.normal * sign) < 0.0)
+            });
         let allowed = self
             .eased
             .get(&context.collider1)
             .and_then(|pairs| pairs.iter().find(|(c, _)| *c == context.collider2))
             .map_or(0.0, |&(_, depth)| depth)
-            .max(if falling && grazes(context) {
-                SKIN
-            } else {
-                0.0
-            });
+            .max(if grazing { SKIN } else { 0.0 });
         let weighted = [
             (context.collider1, context.rigid_body1),
             (context.collider2, context.rigid_body2),
@@ -208,6 +253,12 @@ impl PhysicsHooks for Mixer<'_> {
             *m.restitution = mix(e1, ew1, e2, ew2);
             if *m.restitution > 0.0 {
                 land_as_one(m.solver_contacts);
+                if let Some((body, sign)) = landing {
+                    let deepest = m.solver_contacts.iter().map(|c| -c.dist);
+                    if let Some(depth) = deepest.reduce(f32::max) {
+                        self.note_bounce(body, *m.normal * sign, depth);
+                    }
+                }
             }
             if allowed > 0.0 {
                 for c in m.solver_contacts.iter_mut() {

@@ -126,6 +126,12 @@ Without gravity it rebounds at elasticity times the impact speed, within 0.4%, f
 Rook's solver also rebounds at elasticity times the speed at the start of the impact step.
 A speed read after the frame is lower by the gravity of the frame's later steps.
 The 0.05 stud sink allowance held a small rebound inside the floor, so it applies only to grazing contacts.
+In the step it bounces, Studio also lifts the box out of the floor and moves it at the rebound speed: from 4.5 studs it rises 1.227, 0.342, 0.094 and 0.012.
+Rook does the same for a falling body that lands on anchored parts only, and rises 1.233, 0.349, 0.111 and 0.037.
+It gains a little height at elasticity 1, as Studio does (a 2 stud ball went from 5 to 11 studs in 8 seconds there, probe `rest_apex`).
+Approximation: a body that lands on another moving body stays as deep as it hit.
+Approximation: a part that has bounced rests on the surface, 0.001 to 0.002 studs higher than in Studio.
+Approximation: a box dropped from 0.05 rises 0.018 and Rook reports touching until the faces are 0.02 apart, so it begins touching once where Studio's does three times.
 Two boxes resting face to face keep equal tilts in Studio.
 In Rook, two that start 0.05 studs inside the floor do not list each other in `GetTouchingParts`: parting moves each to its resting depth, so neither falls onto it and tilts.
 

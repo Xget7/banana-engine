@@ -114,10 +114,12 @@ impl Physics {
                 sliding: &self.sliding,
                 passing: &self.passing,
                 eased: &self.eased,
+                bounced: &self.bounced,
                 parts: &self.colliders,
             };
             let before = clock.map(|t| t.elapsed());
             self.world.step_with_events(&mixer, &events);
+            contacts::leave_bounces(&mut self.bounced, &mut self.world.bodies, h);
             self.notice_quarantine();
             self.part_sunk_bodies(&placed);
             let clock = staged.then(Instant::now);
