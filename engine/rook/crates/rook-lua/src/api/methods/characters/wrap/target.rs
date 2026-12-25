@@ -39,9 +39,7 @@ fn surface(mesh: &EditableMesh, origin: CFrame) -> Vec<Triangle> {
             uvs: t.uvs,
         })
         .filter(|t| {
-            t.positions.iter().all(|p| p.is_finite())
-                && t.uvs.iter().all(|uv| uv.is_finite())
-                && uv_area(t.uvs[0], t.uvs[1], t.uvs[2]) > f32::EPSILON
+            t.positions.iter().all(|p| p.is_finite()) && t.uvs.iter().all(|uv| uv.is_finite())
         })
         .collect()
 }

@@ -135,6 +135,9 @@ Omitted bounds come from the cage's UV bounds.
 
 Each corner of a parent mesh triangle takes the UV of the closest point
 on the cage.
+Cage triangles whose UVs have no area are part of the cage like any other
+(measured, set `wrap-pixels`: 684 of the 846 triangles of `headH`, under
+`head`, are such triangles).
 The triangle is drawn at those cage UVs and samples the input image at its
 own mesh UVs.
 Texels outside every drawn triangle stay transparent, and the first triangle

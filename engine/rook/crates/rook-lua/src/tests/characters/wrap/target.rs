@@ -73,7 +73,7 @@ fn bake_follows_studio_rules() {
         Vec2::new(1.0, 1.0),
         Vec2::new(0.0, 1.0),
     ];
-    let cases: [(&str, [Vec2; 4], &str, [&str; 4]); 6] = [
+    let cases: [(&str, [Vec2; 4], &str, [&str; 4]); 7] = [
         (
             "cage space draws the mesh in the mirrored window and reads texel i at i",
             square.map(|uv| uv * Vec2::new(1.0, 0.75) + Vec2::new(0.0, 0.25)),
@@ -88,6 +88,12 @@ fn bake_follows_studio_rules() {
         ),
         (
             "cage space keeps what the first mesh triangle drew",
+            square,
+            "return target:CreateTextureInCageSpaceAsync(input)",
+            ["30 30 0 255", "30 90 0 255", "30 150 0 255", "30 180 0 255"],
+        ),
+        (
+            "a cage triangle with no UV area still gives its corner a UV",
             square,
             "return target:CreateTextureInCageSpaceAsync(input)",
             ["30 30 0 255", "30 90 0 255", "30 150 0 255", "30 180 0 255"],
@@ -133,6 +139,12 @@ fn bake_follows_studio_rules() {
             }
         }
         let cage = square_mesh(&mut dom, "Cage", cage_uvs);
+        if name.contains("no UV area") {
+            let editable = dom.editable_mesh_mut(cage).unwrap();
+            let face = editable.face_ids().nth(1).unwrap();
+            let ids = [(); 3].map(|()| editable.add_uv(Vec2::new(0.0, 1.0)).unwrap());
+            editable.set_face_uvs(face, &ids).unwrap();
+        }
         let target = wrap_child(&mut dom, part, "WrapTarget", "Target");
         set_cage(&mut dom, target, Some(cage));
         let decal = wrap_child(&mut dom, part, "Decal", "Decal");
