@@ -34,7 +34,7 @@ fn items(lua: &Lua, name: &str, values: impl IntoIterator<Item = u32>) -> ApiRes
 
 /// Focus until the first input, as a Studio client starts.
 pub(super) fn last_input_type(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let t = with_world(lua, |w| w.input.last_input_type).unwrap_or(UserInputType::Focus);
+    let t = with_world(lua, |w| w.input.last_input_type).unwrap_or(UserInputType::MouseMovement);
     Outcome::ret(lua, enum_item(lua, "UserInputType", t.value())?)
 }
 

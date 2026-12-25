@@ -264,7 +264,6 @@ fn window_focus_is_an_input() {
     assert_eq!(
         lines(session.client(index).unwrap()),
         [
-            "LastInputType MouseMovement",
             "LastInputType Focus",
             "InputEnded Focus true",
             "released",

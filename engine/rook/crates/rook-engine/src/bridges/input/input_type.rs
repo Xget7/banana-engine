@@ -29,9 +29,8 @@ impl DataModel {
     /// KeyboardAndMouse, a pad's counted input Gamepad, mouse movement,
     /// the wheel and focus nothing). The one place both change.
     pub(super) fn note_input_type(&self, kind: UserInputType, preferred: Option<Preferred>) {
-        // A client starts at Focus, as GetLastInputType reads it.
         let was = self.runtime.world_mut().input.last_input_type.replace(kind);
-        if was.unwrap_or(UserInputType::Focus) != kind
+        if was.unwrap_or(UserInputType::MouseMovement) != kind
             && let Some(uis) = self.uis()
             && let Ok(item) = self.runtime.push_enum_item("UserInputType", kind.value())
         {

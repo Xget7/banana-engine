@@ -21,3 +21,12 @@ fn a_server_cannot_hear_device_sensors() {
         ],
     );
 }
+
+#[test]
+fn the_last_input_before_any_input_is_the_mouse() {
+    expect(
+        r#"print(game:GetService("UserInputService"):GetLastInputType().Name)"#,
+        0,
+        &["MouseMovement"],
+    );
+}
