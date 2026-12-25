@@ -28,7 +28,8 @@ Observed in Studio unless marked otherwise:
   A target below a part too heavy to hover can leave the part of it left over pointing away from the target, so the rocket backs off while it falls.
   A drag of MaxThrust times (speed/MaxSpeed)² against the velocity comes off the thrust before each axis is clamped to MaxThrust, so the top speed is MaxSpeed times the square root of the share left toward the target: 20.7 of 30 studs/s for a 4 stud plastic cube with MaxThrust 10000.
   ThrustP and ThrustD made no difference.
-  It turns like a BodyGyro (TurnP, TurnD, MaxTorque) toward a direction between the target's (CartoonFactor 1) and its thrust's (0).
+  It turns toward a direction between the target's (CartoonFactor 1) and its thrust's (0): the angular acceleration is `TurnP` times the sine of the angle left, less `TurnD` times the angular velocity, at one sixteenth strength, the same at any size.
+  `TurnD` counts as written, unlike a BodyGyro's `D`, and a `MaxTorque` of 4000 changed nothing (Studio 0.751).
   Within TargetRadius it fires ReachedTarget and holds still until Abort.
   Rook applies the thrust in shorter steps for a part so light that one step would pass MaxSpeed, where Studio's own velocity reading jitters.
   Open: such a part (1 stud, default MaxThrust) keeps its nose near level on a level flight in Studio, and Rook tilts it up toward the thrust it holds at MaxSpeed. With MaxThrust 200 or 400 both tilt alike (sets `joints-rocket` and `joints-rocket-aim`).

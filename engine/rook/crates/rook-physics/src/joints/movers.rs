@@ -449,7 +449,7 @@ impl Mover {
                 max_thrust: dom.float_property(id, "MaxThrust").unwrap_or(0.0),
                 radius: dom.float_property(id, "TargetRadius").unwrap_or(0.0),
                 turn_p: dom.float_property(id, "TurnP").unwrap_or(0.0),
-                turn_d: damping(dom.float_property(id, "TurnD").unwrap_or(0.0)),
+                turn_d: dom.float_property(id, "TurnD").unwrap_or(0.0).abs(),
                 max_accel: dom.vector3_property(id, "MaxTorque").unwrap_or(Vec3::ZERO),
                 cartoon: dom
                     .float_property(id, "CartoonFactor")
@@ -939,7 +939,7 @@ fn pushes<'a>(
                     .normalize_or(dir);
                 // Inference: MaxTorque's default (no Z) leaves the rocket's
                 // roll free, so it limits the rocket's own axes.
-                let alpha = gyro_accel(look.cross(aim), s.w, *turn_p, *turn_d, h);
+                let alpha = gyro_accel(look.cross(aim), s.w, *turn_p / 4.0, *turn_d / 4.0, h);
                 let local = clamp_axes(r.transpose() * alpha, *max_accel);
                 pushes.entry(body).or_default().torque += s.torque_for(r * local);
             }
