@@ -543,12 +543,14 @@ pub(crate) fn get_member(
         Some(Member::Event {
             name,
             capability: Some(capability),
-        }) if name != "Misprediction"
-            && !crate::api::methods::script_context::may_use_capability(lua) =>
-        {
-            Err(ScriptError(format!(
-                "The current thread cannot access '{key}' (lacking capability {capability})"
-            )))
+        }) if !crate::api::methods::script_context::may_use_capability(lua) => {
+            Ok(mlua::IntoLua::into_lua(
+                LSignal {
+                    instance: id,
+                    kind: SignalKind::Locked(name, capability),
+                },
+                lua,
+            )?)
         }
         Some(Member::Event { name, .. }) => Ok(mlua::IntoLua::into_lua(
             LSignal {
@@ -589,14 +591,14 @@ pub(crate) fn get_member(
         }
         Some(Member::Denied {
             verb: "access",
-            security: Security::PluginSecurity,
+            security,
         }) if let Some((_, Member::Event { name, .. })) =
             find_member_in(&ctx(lua), id, key, Identity::Core) =>
         {
             Ok(mlua::IntoLua::into_lua(
                 LSignal {
                     instance: id,
-                    kind: SignalKind::Locked(name),
+                    kind: SignalKind::Locked(name, security.capability()),
                 },
                 lua,
             )?)

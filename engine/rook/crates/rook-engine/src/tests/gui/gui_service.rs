@@ -129,11 +129,11 @@ fn inspect_menu_calls_validate_arguments() {
         end
         local ok, err = pcall(function() gs.CloseInspectMenu() end)
         print("dot", ok, err)
-        local ok2, err2 = pcall(function() return gs.CloseInspectMenuRequest end)
+        local ok2, err2 = pcall(function() return gs.CloseInspectMenuRequest:Connect(print) end)
         print("request event", ok2, err2)
-        local ok3, err3 = pcall(function() return gs.EmotesMenuOpenChanged end)
+        local ok3, err3 = pcall(function() return gs.EmotesMenuOpenChanged:Connect(print) end)
         print("emotes event", ok3, err3)
-        local ok4, err4 = pcall(function() return gs.InspectMenuEnabledChangedSignal end)
+        local ok4, err4 = pcall(function() return gs.InspectMenuEnabledChangedSignal:Connect(print) end)
         print("enabled event", ok4, err4)
         "#,
         0.05,
@@ -152,9 +152,9 @@ fn inspect_menu_calls_validate_arguments() {
             "name missing false Argument 2 missing or nil",
             "desc destroyed false GuiService:InspectPlayerFromHumanoidDescription - Expected a HumanoidDescription object.",
             "dot false Expected ':' not '.' calling member function CloseInspectMenu",
-            "request event false The current thread cannot access 'CloseInspectMenuRequest' (lacking capability RobloxScript)",
-            "emotes event false The current thread cannot access 'EmotesMenuOpenChanged' (lacking capability RobloxScript)",
-            "enabled event false The current thread cannot access 'InspectMenuEnabledChangedSignal' (lacking capability RobloxScript)",
+            "request event false The current thread cannot connect 'CloseInspectMenuRequest' (lacking capability RobloxScript)",
+            "emotes event false The current thread cannot connect 'EmotesMenuOpenChanged' (lacking capability RobloxScript)",
+            "enabled event false The current thread cannot connect 'InspectMenuEnabledChangedSignal' (lacking capability RobloxScript)",
         ]
     );
 }

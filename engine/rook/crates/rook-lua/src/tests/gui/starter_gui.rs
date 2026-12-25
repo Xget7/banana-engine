@@ -111,7 +111,9 @@ fn starter_gui_core_methods_validate_and_deny_game_scripts() {
         print("getcore", pcall(function() return sg:GetCore("Nope") end))
         print("register set", pcall(function() return sg:RegisterSetCore("Nope", function() end) end))
         print("register get", pcall(function() return sg:RegisterGetCore("Nope", function() end) end))
-        print("event", pcall(function() return sg.CoreGuiChangedSignal end))
+        print("read", pcall(function() return typeof(sg.CoreGuiChangedSignal) end))
+        print("event", pcall(function() return sg.CoreGuiChangedSignal:Once(print) end))
+        print("wait", pcall(function() return sg.CoreGuiChangedSignal:Wait() end))
         print("state", sg:GetCoreGuiEnabled(Enum.CoreGuiType.Backpack), sg:GetCoreGuiEnabled(Enum.CoreGuiType.All))
         sg:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
         print("off", sg:GetCoreGuiEnabled(Enum.CoreGuiType.Backpack), sg:GetCoreGuiEnabled(Enum.CoreGuiType.All))
@@ -128,7 +130,9 @@ fn starter_gui_core_methods_validate_and_deny_game_scripts() {
             "getcore false GetCore: Nope has not been registered by the CoreScripts",
             "register set false The current thread cannot call 'RegisterSetCore' (lacking capability RobloxScript)",
             "register get false The current thread cannot call 'RegisterGetCore' (lacking capability RobloxScript)",
-            "event false The current thread cannot access 'CoreGuiChangedSignal' (lacking capability RobloxScript)",
+            "read true RBXScriptSignal",
+            "event false The current thread cannot connect 'CoreGuiChangedSignal' (lacking capability RobloxScript)",
+            "wait false The current thread cannot wait 'CoreGuiChangedSignal' (lacking capability RobloxScript)",
             "state true true",
             "off false false",
             "all off false false",

@@ -585,9 +585,10 @@ event Roblox's own CoreScripts can connect to:
 and `InspectMenuEnabledChangedSignal(enabled)`.
 Setting the same value
 again fires nothing.
-Game scripts reaching any of these events get
-`The current thread cannot access '<name>' (lacking capability
-RobloxScript)`.
+A game script reads each of these events as a signal, and `Connect`, `Once`
+and `Wait` raise `The current thread cannot connect '<name>' (lacking
+capability RobloxScript)`, with `wait` for `Wait` (measured,
+`restricted-events`).
 The notification and pause behaviour those flags control
 is not drawn.
 

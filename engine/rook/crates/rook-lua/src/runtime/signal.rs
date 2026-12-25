@@ -40,7 +40,7 @@ pub enum SignalKind {
     /// Actor message binding (`Actor:BindToMessage`); its connection is the
     /// binding's lifetime, never fired as a signal.
     ActorBinding,
-    Locked(&'static str),
+    Locked(&'static str, &'static str),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

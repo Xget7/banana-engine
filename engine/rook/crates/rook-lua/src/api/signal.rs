@@ -39,7 +39,7 @@ impl LSignal {
             SignalKind::ContentFetchStatus(_) => "AssetFetchStatusChanged".to_owned(),
             SignalKind::RunBinding => "RunServiceBinding".to_owned(),
             SignalKind::ActorBinding => "ActorMessageBinding".to_owned(),
-            SignalKind::Locked(name) => (*name).to_owned(),
+            SignalKind::Locked(name, _) => (*name).to_owned(),
         }
     }
 }
@@ -108,7 +108,7 @@ pub(crate) fn from_actor(lua: &Lua) -> bool {
     })
 }
 
-fn check_side(lua: &Lua, signal: &LSignal) -> ApiResult<()> {
+fn check_side(lua: &Lua, signal: &LSignal, verb: &str) -> ApiResult<()> {
     if let SignalKind::Event(
         event @ ("RenderStepped"
         | "DeviceAccelerationChanged"
@@ -129,16 +129,8 @@ fn check_side(lua: &Lua, signal: &LSignal) -> ApiResult<()> {
         SignalKind::Event("OnServerEvent") if other_side(false) => Err(ScriptError(
             "OnServerEvent can only be used on the server".into(),
         )),
-        SignalKind::Event("Misprediction")
-            if !crate::api::methods::script_context::may_use_capability(lua) =>
-        {
-            Err(ScriptError(
-                "The current thread cannot connect 'Misprediction' (lacking capability PluginOrOpenCloud)"
-                    .into(),
-            ))
-        }
-        SignalKind::Locked(event) => Err(ScriptError(format!(
-            "The current thread cannot connect '{event}' (lacking capability Plugin)"
+        SignalKind::Locked(event, capability) => Err(ScriptError(format!(
+            "The current thread cannot {verb} '{event}' (lacking capability {capability})"
         ))),
         _ => Ok(()),
     }
@@ -152,7 +144,7 @@ fn connect(lua: &Lua, args: MultiValue, name: &'static str, once: bool) -> ApiRe
             "Event.ConnectParallel: The calling script must be rooted under an Actor.".into(),
         ));
     }
-    check_side(lua, &sig)?;
+    check_side(lua, &sig, "connect")?;
     if matches!(sig.kind, SignalKind::Event("TagAdded" | "TagRemoved")) {
         with_world(lua, |w| {
             let heard = ["TagAdded", "TagRemoved"].iter().any(|name| {
@@ -202,7 +194,7 @@ fn deliver_queued(lua: &Lua, signal: &LSignal) {
 fn wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let mut v = args.into_vec();
     let sig = this_signal(&mut v, "Wait")?;
-    check_side(lua, &sig)?;
+    check_side(lua, &sig, "wait")?;
     let thread = lua.current_thread();
     with_world(lua, |w| {
         w.signals
