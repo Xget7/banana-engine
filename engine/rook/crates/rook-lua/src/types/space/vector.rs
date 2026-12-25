@@ -1,7 +1,7 @@
 use crate::types::{err, wrong_argument};
 use mlua::{
-    Lua, MetaMethod, MultiValue, UserData, UserDataFields, UserDataMethods, UserDataRef, Value as LuaValue,
-    Vector,
+    Lua, MetaMethod, MultiValue, UserData, UserDataFields, UserDataMethods, UserDataRef,
+    Value as LuaValue, Vector,
 };
 use rook_types::{Vector2, Vector3};
 

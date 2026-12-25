@@ -196,9 +196,19 @@ fn frame_of(value: &LuaValue) -> Option<CFrame> {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Luau calls it through mlua, which hands it over"
+)]
 fn angle_between(lua: &Lua, args: MultiValue) -> mlua::Result<f64> {
     let Some(this) = args.front().and_then(frame_of) else {
-        return Err(wrong_argument(lua, "AngleBetween", 1, "CFrame", args.front()));
+        return Err(wrong_argument(
+            lua,
+            "AngleBetween",
+            1,
+            "CFrame",
+            args.front(),
+        ));
     };
     let Some(other) = args.get(1) else {
         return Err(err(format!(
@@ -218,6 +228,10 @@ fn angle_between(lua: &Lua, args: MultiValue) -> mlua::Result<f64> {
     Ok(this.angle_between(&other))
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Luau calls it through mlua, which hands it over"
+)]
 fn between_vectors(lua: &Lua, args: MultiValue) -> mlua::Result<LCFrame> {
     let vector = |at: usize| match args.get(at) {
         Some(LuaValue::Vector(v)) => Ok(g(*v)),
@@ -229,7 +243,10 @@ fn between_vectors(lua: &Lua, args: MultiValue) -> mlua::Result<LCFrame> {
             other,
         )),
     };
-    Ok(LCFrame(CFrame::from_rotation_between(vector(0)?, vector(1)?)))
+    Ok(LCFrame(CFrame::from_rotation_between(
+        vector(0)?,
+        vector(1)?,
+    )))
 }
 
 impl UserData for LCFrame {

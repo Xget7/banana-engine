@@ -29,9 +29,12 @@ impl UserData for LInstanceHandle {
                 _ => Err(err(format!("{key} is not a valid member of {NAME}"))),
             }
         });
-        m.add_meta_method(MetaMethod::NewIndex, |_, _, (key, _): (String, LuaValue)| {
-            Err::<(), _>(err(format!("{key} is not a valid member of {NAME}")))
-        });
+        m.add_meta_method(
+            MetaMethod::NewIndex,
+            |_, _, (key, _): (String, LuaValue)| {
+                Err::<(), _>(err(format!("{key} is not a valid member of {NAME}")))
+            },
+        );
         m.add_meta_method(MetaMethod::Eq, |_, t, o: UserDataRef<Self>| Ok(*t == *o));
         m.add_meta_method(MetaMethod::ToString, |lua, t, ()| {
             Ok(t.0.map_or_else(
@@ -58,8 +61,12 @@ fn instance(lua: &Lua, id: Option<InstanceId>) -> mlua::Result<LuaValue> {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Luau calls it through mlua, which hands it over"
+)]
 fn wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
-    let id = target(lua, args.get(0), "Wait")?;
+    let id = target(lua, args.front(), "Wait")?;
     match args.get(1) {
         None | Some(LuaValue::Nil) => {}
         Some(value) => {
@@ -80,8 +87,12 @@ fn wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     Outcome::ret(lua, instance(lua, id)?)
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Luau calls it through mlua, which hands it over"
+)]
 fn new(_: &Lua, args: MultiValue) -> mlua::Result<LInstanceHandle> {
-    match args.get(0) {
+    match args.front() {
         None | Some(LuaValue::Nil) => Ok(LInstanceHandle(None)),
         Some(LuaValue::UserData(u)) => borrowed_id(u)
             .map(|id| LInstanceHandle(Some(id)))
@@ -94,7 +105,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     lua.set_named_registry_value(
         GET,
         lua.create_function(|lua, args: MultiValue| {
-            let id = target(lua, args.get(0), "Get")?;
+            let id = target(lua, args.front(), "Get")?;
             instance(lua, id)
         })?,
     )?;

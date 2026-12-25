@@ -280,7 +280,12 @@ fn datatypes_answer_to_their_short_member_names() {
         print(ray.Origin, string.format("%.3f %.3f", ray.Direction.Y, ray.Direction.Z))
         "##,
         0,
-        &["4 5 6 3 true", "3 -4 3 -4 5", "Bright blue 23", "1, 2, 3 0.600 0.800"],
+        &[
+            "4 5 6 3 true",
+            "3 -4 3 -4 5",
+            "Bright blue 23",
+            "1, 2, 3 0.600 0.800",
+        ],
     );
 }
 
@@ -462,7 +467,14 @@ fn a_catalog_search_keeps_a_whole_creator_id() {
         "#,
         0,
         &[
-            "0", "5", "-3", "2", "7", "0", "true", "false",
+            "0",
+            "5",
+            "-3",
+            "2",
+            "7",
+            "0",
+            "true",
+            "false",
             "Workspace.Script:11: invalid argument #3 (number expected, got boolean)",
         ],
     );
@@ -519,8 +531,19 @@ fn text_splits_into_grapheme_clusters() {
         0,
         &[
             "[1-1 2-3 4-4] [1-11 12-12] [1-8 9-12] [1-9]",
-            "[1-1 2-4 5-7 8-8]", "[2-4 5-7 8-8]", "[5-7 8-8]", "[5-7 8-8]", "[1-1 2-4 5-7 8-8]", "[]", "[]",
-            "[1-1]", "[1-1 2-4]", "[1-1 2-4 5-7 8-8]", "[1-1]", "[]", "[1-1 2-4 5-7 8-8]",
+            "[1-1 2-4 5-7 8-8]",
+            "[2-4 5-7 8-8]",
+            "[5-7 8-8]",
+            "[5-7 8-8]",
+            "[1-1 2-4 5-7 8-8]",
+            "[]",
+            "[]",
+            "[1-1]",
+            "[1-1 2-4]",
+            "[1-1 2-4 5-7 8-8]",
+            "[1-1]",
+            "[]",
+            "[1-1 2-4 5-7 8-8]",
             "[1-1 2-4] [1-1 2-2] []",
             "Workspace.Script:8: missing argument #1 to 'graphemes' (string expected)",
         ],
@@ -540,7 +563,13 @@ fn a_thread_names_its_memory_category() {
         print(select(2, pcall(debug.dumpcodesize)))
         "#,
         0,
-        &["Script", "Script Paths", "Paths", "Script", "dumpcodesize can only be called from CommandBar"],
+        &[
+            "Script",
+            "Script Paths",
+            "Paths",
+            "Script",
+            "dumpcodesize can only be called from CommandBar",
+        ],
     );
 }
 

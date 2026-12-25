@@ -122,16 +122,19 @@ impl<const KIND: u8> UserData for Opaque<KIND> {
             Err(unknown())
         });
         if matches!(KIND, FACES | AXES) {
-            m.add_meta_method(MetaMethod::NewIndex, |_, t, (key, _): (String, LuaValue)| {
-                Err::<(), _>(if flag(&t.0, &key).is_some() {
-                    err(format!(
-                        "{key} member of {} is read-only and cannot be assigned to",
-                        Self::NAME
-                    ))
-                } else {
-                    not_a_member_name(&key, Self::NAME)
-                })
-            });
+            m.add_meta_method(
+                MetaMethod::NewIndex,
+                |_, t, (key, _): (String, LuaValue)| {
+                    Err::<(), _>(if flag(&t.0, &key).is_some() {
+                        err(format!(
+                            "{key} member of {} is read-only and cannot be assigned to",
+                            Self::NAME
+                        ))
+                    } else {
+                        not_a_member_name(&key, Self::NAME)
+                    })
+                },
+            );
         }
     }
 }

@@ -12,12 +12,7 @@ pub(super) fn install(lua: &Lua) -> mlua::Result<()> {
     memory_categories(lua)
 }
 
-fn integer(
-    lua: &Lua,
-    args: &MultiValue,
-    at: usize,
-    name: &str,
-) -> mlua::Result<i64> {
+fn integer(lua: &Lua, args: &MultiValue, at: usize, name: &str) -> mlua::Result<i64> {
     args.get(at)
         .and_then(number_of)
         .map(|n| n as i64)
@@ -30,14 +25,19 @@ fn buffer_at(
     name: &str,
     size: usize,
 ) -> mlua::Result<(Buffer, usize)> {
-    let buffer = match args.get(0) {
+    let buffer = match args.front() {
         Some(LuaValue::Buffer(buffer)) => buffer.clone(),
         other => return Err(wrong_argument(lua, name, 1, "buffer", other)),
     };
     let offset = integer(lua, args, 1, name)?;
     usize::try_from(offset)
         .ok()
-        .filter(|offset| buffer.len().checked_sub(size).is_some_and(|last| *offset <= last))
+        .filter(|offset| {
+            buffer
+                .len()
+                .checked_sub(size)
+                .is_some_and(|last| *offset <= last)
+        })
         .map(|offset| (buffer, offset))
         .ok_or_else(|| err(located(lua, "buffer access out of bounds")))
 }
@@ -115,14 +115,14 @@ fn graphemes(lua: &Lua) -> mlua::Result<()> {
     library.set(
         NAME,
         lua.create_function(|lua, args: MultiValue| -> mlua::Result<Function> {
-            let text = match args.get(0) {
-                Some(value @ (LuaValue::String(_) | LuaValue::Integer(_) | LuaValue::Number(_))) => {
-                    lua.coerce_string(value.clone())?
-                }
+            let text = match args.front() {
+                Some(
+                    value @ (LuaValue::String(_) | LuaValue::Integer(_) | LuaValue::Number(_)),
+                ) => lua.coerce_string(value.clone())?,
                 _ => None,
             };
             let Some(text) = text else {
-                return Err(wrong_argument(lua, NAME, 1, "string", args.get(0)));
+                return Err(wrong_argument(lua, NAME, 1, "string", args.front()));
             };
             let bytes = text.as_bytes();
             let bound = |at: usize, default: i64| match args.get(at) {
@@ -141,9 +141,10 @@ fn graphemes(lua: &Lua) -> mlua::Result<()> {
             let mut rest = kept.into_iter();
             lua.create_function_mut(move |_, _: MultiValue| {
                 Ok(match rest.next() {
-                    Some((start, end)) => {
-                        MultiValue::from_iter([LuaValue::Number(start as f64), LuaValue::Number(end as f64)])
-                    }
+                    Some((start, end)) => MultiValue::from_iter([
+                        LuaValue::Number(start as f64),
+                        LuaValue::Number(end as f64),
+                    ]),
                     None => MultiValue::new(),
                 })
             })

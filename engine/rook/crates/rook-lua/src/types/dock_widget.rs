@@ -25,9 +25,12 @@ impl UserData for LDockWidgetInfo {
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         add_unknown(m, NAME, Wording::Quoted);
-        m.add_meta_method(MetaMethod::NewIndex, |_, _, (key, _): (String, LuaValue)| {
-            Err::<(), _>(err(format!("{key} is not a valid member of {NAME}")))
-        });
+        m.add_meta_method(
+            MetaMethod::NewIndex,
+            |_, _, (key, _): (String, LuaValue)| {
+                Err::<(), _>(err(format!("{key} is not a valid member of {NAME}")))
+            },
+        );
         m.add_meta_method(MetaMethod::Eq, |_, t, o: UserDataRef<Self>| Ok(*t == *o));
         m.add_meta_method(MetaMethod::ToString, |_, t, ()| {
             let [width, height, least_width, least_height] = t.sizes;
@@ -62,6 +65,10 @@ fn state(lua: &Lua, value: &LuaValue) -> mlua::Result<&'static str> {
     Err(refused("first argument expects InitialDockState input"))
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Luau calls it through mlua, which hands it over"
+)]
 fn new(lua: &Lua, args: MultiValue) -> mlua::Result<LDockWidgetInfo> {
     let mut info = LDockWidgetInfo {
         state: "Right",
@@ -69,7 +76,7 @@ fn new(lua: &Lua, args: MultiValue) -> mlua::Result<LDockWidgetInfo> {
         overrides: false,
         sizes: [0; 4],
     };
-    if let Some(value) = args.get(0) {
+    if let Some(value) = args.front() {
         info.state = state(lua, value)?;
     }
     for (at, into, place, name) in [
