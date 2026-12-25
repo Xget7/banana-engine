@@ -80,3 +80,21 @@ fn attachment_axis_methods_and_constraint_snapshot() {
         ],
     );
 }
+
+#[test]
+fn rotation_at_a_quarter_turn_of_yaw_reads_as_in_studio() {
+    expect(
+        r#"
+        local p = Instance.new("Part")
+        p.Orientation = Vector3.new(0, 90, 0)
+        local a = Instance.new("Attachment", p)
+        a.Orientation = Vector3.new(0, 90, 0)
+        local function r(v) return math.round(v * 100) / 100 + 0 end
+        for _, v in { p.Rotation, a.Rotation } do
+            print(r(v.X), r(v.Y), r(v.Z))
+        end
+        "#,
+        1,
+        &["0 90 0", "0 90 0"],
+    );
+}
