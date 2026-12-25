@@ -863,7 +863,7 @@ fn get_can_collide_on_death_does_not_change_when_the_humanoid_dies() {
         let m = w.dom.find_first_child(w.dom.root(), "Rig", true).unwrap();
         w.dom.find_first_child_of_class(m, "Humanoid").unwrap()
     };
-    rt.humanoids_stepped(vec![Report {
+    rt.humanoids_stepped(&[Report {
         humanoid,
         state: State::Dead,
         changes: vec![(State::Running, State::Dead)],
@@ -1147,7 +1147,7 @@ fn dead_controller_releases_hitbox_and_applies_body_collision_decision() {
         let m = w.dom.find_first_child(w.dom.root(), "Rig", true).unwrap();
         w.dom.find_first_child_of_class(m, "Humanoid").unwrap()
     };
-    rt.humanoids_stepped(vec![Report {
+    rt.humanoids_stepped(&[Report {
         humanoid,
         state: State::Dead,
         changes: vec![(State::Running, State::Dead)],

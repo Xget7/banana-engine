@@ -96,6 +96,12 @@ R6 steps were measured on a body from
   A Humanoid the server simulates is weightless for one 240 Hz step, not two:
   apex 7.307 at JumpHeight 7.2 (R15 at gravity 60 and JumpHeight 15 is 15.087,
   and R6 there is 15.265, unexplained and not matched).
+- `StateChanged`, `FreeFalling`, `Running` and `Jumping` reach server and
+  client scripts after that frame's `Heartbeat` handlers, for a lifted
+  root, a jump and a landing; `Touched` arrives before them, between
+  `PreSimulation` and `PostSimulation`.
+  Studio also enters Jumping in the frame `Jump` was set, before physics
+  moves the root; Rook enters it a frame later.
 - States: Running, then Jumping for one frame, Freefall, Landed for two
   frames when it's back within reach of the floor, then Running.
 - Walking off a ledge it stays Running, with FloorMaterial Air, for 0.1 s,

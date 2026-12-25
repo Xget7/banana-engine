@@ -210,6 +210,25 @@ fn an_upright_ragdoll_gets_up_in_one_frame() {
     assert_eq!(numbers(&out, "up"), [1.0], "{out:?}");
 }
 
+#[test]
+fn humanoid_events_reach_scripts_after_heartbeat() {
+    let local = r#"local phase = "none"
+        RunService.PreSimulation:Connect(function() phase = "PreSimulation" end)
+        RunService.Heartbeat:Connect(function() phase = "Heartbeat" end)
+        h.StateChanged:Connect(function(_, new) print("state", new.Name, phase) end)
+        h.FreeFalling:Connect(function(on) print("falling", on, phase) end)
+        r.CFrame += Vector3.new(0, 15, 0)"#;
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 1.5);
+    let events: Vec<&String> = out
+        .iter()
+        .filter(|l| l.starts_with("state") || l.starts_with("falling"))
+        .collect();
+    assert!(
+        events.len() >= 4 && events.iter().all(|l| l.ends_with(" Heartbeat")),
+        "{out:?}"
+    );
+}
+
 /// A client drawn at 144 Hz walks at WalkSpeed and jumps as high as at
 /// 60 (Inference: Roblox simulates in 240 Hz steps whatever the frame
 /// rate; Studio's playtest client ran at 60, so only that is measured).

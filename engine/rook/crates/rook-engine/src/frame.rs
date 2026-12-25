@@ -65,9 +65,10 @@ impl DataModel {
         self.runtime.keep_seats();
         self.runtime.step_run_service_simulation(dt);
         self.runtime.step_world_drags(dt);
-        self.simulate(dt);
+        let humanoids = self.simulate(dt);
         self.fire(rs, "PostSimulation", simulated);
         self.runtime.step_heartbeat(dt);
+        self.runtime.humanoids_announced(&humanoids);
         if self.role == Role::Server {
             self.runtime.step_tweens();
         }
@@ -335,12 +336,12 @@ impl DataModel {
     /// Parts that fell below Workspace.FallenPartsDestroyHeight are
     /// destroyed on the server, which kills a Humanoid that loses its
     /// head or torso that way.
-    fn simulate(&mut self, dt: f64) {
+    fn simulate(&mut self, dt: f64) -> Vec<rook_physics::humanoid::Report> {
         let server = self.role == Role::Server;
         let authority = rook_lua::authority(&mut self.runtime.world_mut());
         if authority == rook_physics::Authority::Only(Vec::new()) {
             // A client with no character: its world only answers queries.
-            return;
+            return Vec::new();
         }
         if server {
             self.age_explosions(dt);
@@ -374,7 +375,7 @@ impl DataModel {
         for sensor in readied.first {
             self.runtime.sense_first(sensor);
         }
-        self.runtime.humanoids_stepped(humanoids);
+        self.runtime.humanoids_stepped(&humanoids);
         let listening = if touches.is_empty() {
             Default::default()
         } else {
@@ -424,6 +425,7 @@ impl DataModel {
                 }
             }
         }
+        humanoids
     }
 
     fn humanoid_touched(

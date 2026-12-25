@@ -299,9 +299,8 @@ impl Runtime {
         });
     }
 
-    /// The Humanoid controller stepped: its reports' property changes and
-    /// state events.
-    pub fn humanoids_stepped(&self, reports: Vec<rook_physics::humanoid::Report>) {
+    /// The Humanoid controller stepped: its reports' property changes.
+    pub fn humanoids_stepped(&self, reports: &[rook_physics::humanoid::Report]) {
         if reports.is_empty() {
             return;
         }
@@ -310,5 +309,17 @@ impl Runtime {
         if let Err(e) = result {
             tracing::warn!("Humanoid events: {e}");
         }
+    }
+
+    pub fn humanoids_announced(&self, reports: &[rook_physics::humanoid::Report]) {
+        if reports.is_empty() {
+            return;
+        }
+        let result = self
+            .guarded(|| crate::api::methods::characters::movement::announce(&self.lua, reports));
+        if let Err(e) = result {
+            tracing::warn!("Humanoid events: {e}");
+        }
+        self.drain_deferred();
     }
 }

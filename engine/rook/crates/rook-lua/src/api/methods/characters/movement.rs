@@ -461,7 +461,7 @@ fn walk_target(dom: &Dom, walk: &Walk) -> glam::Vec3 {
 
 /// Apply the controller's reports: FloorMaterial, Jump and Sit, finished
 /// walks, and the state events.
-pub(crate) fn stepped(lua: &Lua, reports: Vec<Report>) -> ApiResult<()> {
+pub(crate) fn stepped(lua: &Lua, reports: &[Report]) -> ApiResult<()> {
     for r in reports {
         let id = r.humanoid;
         let finished = mutate(lua, |w| {
@@ -492,9 +492,15 @@ pub(crate) fn stepped(lua: &Lua, reports: Vec<Report>) -> ApiResult<()> {
                 &[LuaValue::Boolean(reached)],
             );
         }
-        fire_state_events(lua, &r)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn announce(lua: &Lua, reports: &[Report]) -> ApiResult<()> {
+    for r in reports {
+        fire_state_events(lua, r)?;
         if r.changes.iter().any(|&(old, _)| old == State::Seated) {
-            super::seats::stood_up(lua, id);
+            super::seats::stood_up(lua, r.humanoid);
         }
     }
     Ok(())
