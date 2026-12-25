@@ -123,4 +123,4 @@ Measured 0.751, set `physics-rest`, probe `rest_contacts`, two captures.
 A 2 stud Plastic box dropped on an anchored floor rebounds at about half its impact speed every time in Studio (41.7 to 20.8, 21.7 to 10.8, 12.1 to 6.0, 7.1 to 3.5 studs a second), so it touches the floor five times before it rests.
 Rook rebounds at 0.44, then 0.38, then 0.36 and touches three times.
 Two boxes resting face to face keep equal tilts in Studio.
-In Rook, when they start 0.05 studs inside the floor, they come to tilt up to 0.0004 radians apart, overlap by more than the touching threshold and list each other in `GetTouchingParts`.
+In Rook, two that start 0.05 studs inside the floor do not list each other in `GetTouchingParts`: parting moves each to its resting depth, so neither falls onto it and tilts.
