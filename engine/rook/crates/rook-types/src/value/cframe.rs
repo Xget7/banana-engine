@@ -137,6 +137,36 @@ impl CFrame {
         }
     }
 
+    pub fn from_rotation_between(from: Vec3, to: Vec3) -> Self {
+        const OPPOSITE: f32 = 1e-5;
+        let (from, to) = (from.normalize(), to.normalize());
+        let cosine = from.dot(to);
+        let turn = if cosine < OPPOSITE - 1.0 {
+            let side = if from.x.abs() <= from.y.abs() {
+                Vec3::X
+            } else {
+                Vec3::Y
+            };
+            let axis = side.cross(from).normalize();
+            Quat::from_xyzw(axis.x, axis.y, axis.z, 0.0)
+        } else {
+            let axis = from.cross(to);
+            unit_turn(Quat::from_xyzw(axis.x, axis.y, axis.z, 1.0 + cosine))
+        };
+        Self {
+            position: Vec3::ZERO,
+            rotation: Mat3::from_quat(turn),
+        }
+    }
+
+    pub fn angle_between(&self, other: &CFrame) -> f64 {
+        let (a, b) = (self.rotation, other.rotation);
+        let trace = a.x_axis.as_dvec3().dot(b.x_axis.as_dvec3())
+            + a.y_axis.as_dvec3().dot(b.y_axis.as_dvec3())
+            + a.z_axis.as_dvec3().dot(b.z_axis.as_dvec3());
+        ((trace - 1.0) / 2.0).clamp(-1.0, 1.0).acos()
+    }
+
     pub fn right_vector(&self) -> Vector3 {
         Vector3(self.rotation.x_axis)
     }

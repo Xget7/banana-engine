@@ -1,4 +1,5 @@
-use crate::types::err;
+use crate::types::enums::LEnumItem;
+use crate::types::{err, located, wrong_argument};
 use glam::{EulerRot, Mat3, Quat, Vec3};
 use mlua::{
     Lua, MetaMethod, MultiValue, UserData, UserDataFields, UserDataMethods, UserDataRef,
@@ -143,11 +144,92 @@ impl LCFrame {
         self.0.to_orientation()
     }
 
+    fn to_euler(self, order: u32) -> (f32, f32, f32) {
+        let turn = self.0.rotation;
+        match order {
+            1 => {
+                let (x, z, y) = turn.to_euler(EulerRot::XZY);
+                (x, y, z)
+            }
+            2 => {
+                let (y, z, x) = turn.to_euler(EulerRot::YZX);
+                (x, y, z)
+            }
+            3 => self.to_yxz(),
+            4 => {
+                let (z, x, y) = turn.to_euler(EulerRot::ZXY);
+                (x, y, z)
+            }
+            5 => {
+                let (z, y, x) = turn.to_euler(EulerRot::ZYX);
+                (x, y, z)
+            }
+            _ => self.0.to_euler_angles_xyz(),
+        }
+    }
+
     fn to_axis_angle(self) -> (Vector, f32) {
         let turn = Quat::from_mat3(&self.0.rotation);
         let (axis, angle) = if turn.w < 0.0 { -turn } else { turn }.to_axis_angle();
         (lv(axis), angle)
     }
+}
+
+fn rotation_order(value: &LuaValue) -> mlua::Result<u32> {
+    if let LuaValue::UserData(u) = value
+        && let Ok(item) = u.borrow::<LEnumItem>()
+    {
+        return match item.enum_name() {
+            "RotationOrder" => Ok(item.value),
+            other => Err(err(format!(
+                "Invalid type '{other}' for enum 'RotationOrder'"
+            ))),
+        };
+    }
+    Err(err("Invalid value for enum 'RotationOrder'"))
+}
+
+fn frame_of(value: &LuaValue) -> Option<CFrame> {
+    match value {
+        LuaValue::UserData(u) => u.borrow::<LCFrame>().ok().map(|c| c.0),
+        _ => None,
+    }
+}
+
+fn angle_between(lua: &Lua, args: MultiValue) -> mlua::Result<f64> {
+    let Some(this) = args.front().and_then(frame_of) else {
+        return Err(wrong_argument(lua, "AngleBetween", 1, "CFrame", args.front()));
+    };
+    let Some(other) = args.get(1) else {
+        return Err(err(format!(
+            "Invalid number of arguments. CFrame:AngleBetween expected 2, got {}.",
+            args.len()
+        )));
+    };
+    let Some(other) = frame_of(other) else {
+        return Err(err(located(
+            lua,
+            format!(
+                "invalid argument #2 (CFrame expected, got {})",
+                type_name(other)
+            ),
+        )));
+    };
+    Ok(this.angle_between(&other))
+}
+
+fn between_vectors(lua: &Lua, args: MultiValue) -> mlua::Result<LCFrame> {
+    let vector = |at: usize| match args.get(at) {
+        Some(LuaValue::Vector(v)) => Ok(g(*v)),
+        other => Err(wrong_argument(
+            lua,
+            "fromRotationBetweenVectors",
+            at + 1,
+            "Vector3",
+            other,
+        )),
+    };
+    Ok(LCFrame(CFrame::from_rotation_between(vector(0)?, vector(1)?)))
 }
 
 impl UserData for LCFrame {
@@ -255,6 +337,16 @@ impl UserData for LCFrame {
         ] {
             m.add_method(name, |_, t, ()| Ok(t.to_yxz()));
         }
+        for name in ["ToEulerAngles", "toEulerAngles"] {
+            m.add_method(name, |_, t, args: MultiValue| {
+                let order = match args.front() {
+                    None => 0,
+                    Some(value) => rotation_order(value)?,
+                };
+                Ok(t.to_euler(order))
+            });
+        }
+        m.add_function("AngleBetween", angle_between);
         for name in ["ToAxisAngle", "toAxisAngle"] {
             m.add_method(name, |_, t, ()| Ok(t.to_axis_angle()));
         }
@@ -361,6 +453,10 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
     t.set("fromMatrix", lua.create_function(from_matrix)?)?;
+    t.set(
+        "fromRotationBetweenVectors",
+        lua.create_function(between_vectors)?,
+    )?;
     lua.globals().set("CFrame", t)?;
     Ok(())
 }

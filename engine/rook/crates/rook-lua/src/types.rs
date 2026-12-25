@@ -54,6 +54,25 @@ pub(crate) fn located(lua: &Lua, message: impl std::fmt::Display) -> String {
     }
 }
 
+pub(crate) fn wrong_argument(
+    lua: &Lua,
+    name: &str,
+    at: usize,
+    expected: &str,
+    got: Option<&LuaValue>,
+) -> mlua::Error {
+    err(located(
+        lua,
+        match got {
+            Some(got) => format!(
+                "invalid argument #{at} to '{name}' ({expected} expected, got {})",
+                type_name(got)
+            ),
+            None => format!("missing argument #{at} to '{name}' ({expected} expected)"),
+        },
+    ))
+}
+
 pub(crate) fn wrong_first(lua: &Lua, expected: &str, got: &LuaValue) -> mlua::Error {
     err(located(
         lua,

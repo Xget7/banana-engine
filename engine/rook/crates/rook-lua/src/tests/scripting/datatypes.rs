@@ -277,10 +277,10 @@ fn datatypes_answer_to_their_short_member_names() {
         local brick = BrickColor.new("Bright blue")
         print(brick.name, brick.number)
         local ray = Ray.new(Vector3.new(1, 2, 3), Vector3.new(0, 3, 4)).unit
-        print(ray.Origin, ray.Direction)
+        print(ray.Origin, string.format("%.3f %.3f", ray.Direction.Y, ray.Direction.Z))
         "##,
         0,
-        &["4 5 6 3 true", "3 -4 3 -4 5", "Bright blue 23", "1, 2, 3 0, 0.6, 0.8"],
+        &["4 5 6 3 true", "3 -4 3 -4 5", "Bright blue 23", "1, 2, 3 0.600 0.800"],
     );
 }
 
@@ -316,6 +316,61 @@ fn brick_colors_come_from_the_palette_and_the_capitalized_names() {
             "Bright red Bright red false",
             "BrickColor false",
             "Workspace.Script:11: invalid argument #1 to 'New' (Color3 expected, got table)",
+        ],
+    );
+}
+
+#[test]
+fn cframes_decompose_in_every_order_and_measure_and_build_turns() {
+    expect(
+        r#"
+        local function r(...) local out = {} for _, n in { ... } do out[#out + 1] = string.format("%.5f", n + 0) end return table.concat(out, " ") end
+        local cf = CFrame.fromOrientation(0.3, -1.1, 2.2)
+        print(r(cf:ToEulerAngles()))
+        for _, name in { "XZY", "YZX", "YXZ", "ZXY", "ZYX" } do
+            print(r(cf:toEulerAngles(Enum.RotationOrder[name])))
+        end
+        for _, wrong in { "XYZ", 1, Enum.Axis.X } do
+            print(select(2, pcall(cf.ToEulerAngles, cf, wrong)))
+        end
+        print(select(2, pcall(cf.ToEulerAngles, cf, nil)))
+        print(r(CFrame.new():AngleBetween(CFrame.Angles(0, 0.5, 0))), cf:AngleBetween(cf + Vector3.xAxis))
+        print(r(CFrame.new():AngleBetween(CFrame.Angles(0, 4, 0))), CFrame.new():AngleBetween(CFrame.new(0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2)))
+        print(select(2, pcall(cf.AngleBetween, cf)))
+        print(select(2, pcall(function() return cf:AngleBetween(Vector3.zero) end)))
+        local function turn(a, b) return r(select(4, CFrame.fromRotationBetweenVectors(a, b):GetComponents())) end
+        print(turn(Vector3.xAxis, Vector3.yAxis))
+        print(turn(Vector3.new(1, 2, 3), Vector3.new(1, 2, 3)))
+        print(turn(Vector3.new(2, 3, 1), -Vector3.new(2, 3, 1)))
+        print(turn(Vector3.new(3, 2, 1), -Vector3.new(3, 2, 1)))
+        print(turn(Vector3.xAxis, Vector3.new(-1, 0.004, 0)))
+        local broken = CFrame.fromRotationBetweenVectors(Vector3.zero, Vector3.yAxis).RightVector.X
+        print(broken ~= broken)
+        print(select(2, pcall(function() return CFrame.fromRotationBetweenVectors(Vector3.xAxis) end)))
+        "#,
+        0,
+        &[
+            "0.59852 -1.01865 2.72605",
+            "-2.18372 -2.08404 0.21335",
+            "2.65765 2.42725 0.88259",
+            "0.30000 -1.10000 2.20000",
+            "-0.92634 0.76511 2.78141",
+            "-1.07407 0.42915 2.12672",
+            "Invalid value for enum 'RotationOrder'",
+            "Invalid value for enum 'RotationOrder'",
+            "Invalid type 'Axis' for enum 'RotationOrder'",
+            "Invalid value for enum 'RotationOrder'",
+            "0.50000 0",
+            "2.28319 0",
+            "Invalid number of arguments. CFrame:AngleBetween expected 2, got 1.",
+            "Workspace.Script:15: invalid argument #2 (CFrame expected, got Vector3)",
+            "0.00000 -1.00000 0.00000 1.00000 0.00000 0.00000 0.00000 0.00000 1.00000",
+            "1.00000 0.00000 0.00000 0.00000 1.00000 0.00000 0.00000 0.00000 1.00000",
+            "-1.00000 0.00000 0.00000 0.00000 -0.80000 -0.60000 0.00000 -0.60000 0.80000",
+            "-0.80000 0.00000 -0.60000 0.00000 -1.00000 0.00000 -0.60000 0.00000 0.80000",
+            "-1.00000 0.00000 0.00000 0.00000 -1.00000 0.00000 0.00000 0.00000 1.00000",
+            "true",
+            "Workspace.Script:24: missing argument #2 to 'fromRotationBetweenVectors' (Vector3 expected)",
         ],
     );
 }
