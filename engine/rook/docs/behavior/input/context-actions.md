@@ -82,3 +82,6 @@ event.
   ContextActionService.
   Streaming/gesture touches aren't implemented, so
   touch buttons exist only when the property is enabled by the host.
+
+`GetBoundActionInfo` and `GetAllBoundActionInfo` carry `createTouchButton`
+only for an action bound with a touch button (measured, `audit-members`).

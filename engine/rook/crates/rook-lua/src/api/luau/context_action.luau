@@ -314,7 +314,7 @@ function api.info(kind)
       inputTypes = table.clone(b.inputs),
       priorityLevel = b.priority,
       stackOrder = b.order,
-      createTouchButton = b.touch,
+      createTouchButton = b.touch or nil,
       description = b.description,
       title = b.title,
       image = b.image,

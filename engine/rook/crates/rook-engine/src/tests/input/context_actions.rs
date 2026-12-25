@@ -257,6 +257,8 @@ fn context_action_customizes_touch_buttons() {
         end
         cas:BindAction("act", function() end, true, Enum.KeyCode.F)
         show("before")
+        cas:BindAction("plain", function() end, false, Enum.KeyCode.G)
+        print("plain", cas:GetBoundActionInfo("plain").createTouchButton)
         local button = cas:GetButton("act")
         print("button", button and button.ClassName,
             button and button.Parent and button.Parent.Name,
@@ -304,6 +306,7 @@ fn context_action_customizes_touch_buttons() {
         lines(session.client(index).unwrap()),
         [
             "before nil nil nil true 2000 true 1",
+            "plain nil",
             "button ImageButton ContextButtonFrame ContextActionGui",
             "position 0 10 0 20",
             "after Do it Use rbxassetid://123 true 2000 true 1",
