@@ -81,7 +81,7 @@ fn land_as_one(contacts: &mut Vec<SolverContact>) {
     contacts.push(one);
 }
 
-/// How deep a falling body's grazing contact may sink before it pushes back, in
+/// How deep a falling body's grazing or settling contact may sink before it pushes back, in
 /// studs (docs/behavior/physics/landing.md#grazing-an-edge). In Studio a
 /// ball falling past a brick that overlaps its edge by a few thousandths
 /// drops straight past it, and by 0.06 or more catches it and spins away.
@@ -90,15 +90,17 @@ fn land_as_one(contacts: &mut Vec<SolverContact>) {
 /// gets: 0.05 lets every graze Studio ignores through.
 const SKIN: f32 = 0.05;
 
-fn grazes(context: &ContactModificationContext) -> bool {
+const SETTLING: f32 = 2.0;
+
+fn may_sink(context: &ContactModificationContext) -> bool {
     let velocity = |body: Option<RigidBodyHandle>| {
         body.and_then(|b| context.bodies.get(b))
             .map_or(Vector::ZERO, RigidBody::linvel)
     };
     let relative = velocity(context.rigid_body1) - velocity(context.rigid_body2);
-    context
-        .rigid()
-        .is_some_and(|m| relative.dot(*m.normal).abs() < 0.5 * relative.length())
+    context.rigid().is_some_and(|m| {
+        relative.length() < SETTLING || relative.dot(*m.normal).abs() < 0.5 * relative.length()
+    })
 }
 
 /// How fast a body must move across the ground, in studs a second, to pay
@@ -150,7 +152,7 @@ pub(crate) fn leave_bounces(
 /// Sets each contact's friction and elasticity to the two parts' values
 /// averaged by their weights (measured in Studio), makes anchored parts
 /// with a velocity carry what touches them along, and lets a falling
-/// body's grazing contacts sink [`SKIN`] deep before they push back. A body that
+/// body's grazing or settling contacts sink [`SKIN`] deep before they push back. A body that
 /// has just landed keeps the hook one step more without the skin
 /// (`Physics::landed`), so the contacts Rapier goes on reusing are plain.
 pub(crate) struct Mixer<'a> {
@@ -225,9 +227,9 @@ impl PhysicsHooks for Mixer<'_> {
         let [f2, fw2, e2, ew2] = unpack(context.colliders[context.collider2].user_data);
         let belt = surface_velocity(context, context.rigid_body1)
             - surface_velocity(context, context.rigid_body2);
-        let grazing = falling && grazes(context);
+        let soft = falling && may_sink(context);
         let landing = Self::alone_against_fixed(context)
-            .filter(|&(body, _)| falling && !grazing && self.flying.contains(&body))
+            .filter(|&(body, _)| falling && !soft && self.flying.contains(&body))
             .and_then(|(body, sign)| {
                 let normal = *context.rigid()?.normal;
                 let approach = -context.bodies[body].linvel().dot(normal * sign);
@@ -238,7 +240,7 @@ impl PhysicsHooks for Mixer<'_> {
             .get(&context.collider1)
             .and_then(|pairs| pairs.iter().find(|(c, _)| *c == context.collider2))
             .map_or(0.0, |&(_, depth)| depth)
-            .max(if grazing { SKIN } else { 0.0 });
+            .max(if soft { SKIN } else { 0.0 });
         let weighted = [
             (context.collider1, context.rigid_body1),
             (context.collider2, context.rigid_body2),

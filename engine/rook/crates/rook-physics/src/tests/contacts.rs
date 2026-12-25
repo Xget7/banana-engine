@@ -532,6 +532,18 @@ fn a_perfectly_elastic_ball_never_gains_height() {
     assert!((3.0..=4.5).contains(&highest), "{highest}");
 }
 
+#[test]
+fn a_box_that_bounced_settles_as_deep_as_in_studio() {
+    let mut dom = Dom::new();
+    let base = Vec3::new(6000.0, 500.0, 6000.0);
+    part(&mut dom, base, Vec3::new(80.0, 2.0, 80.0), true);
+    let fallen = block(&mut dom, base + Vec3::Y * 4.0, false);
+    let mut physics = Physics::new();
+    super::run(&mut physics, &mut dom, 5.0);
+    let depth = 2.0 - (position(&dom, fallen).y - base.y);
+    assert!((0.0015..0.003).contains(&depth), "{depth}");
+}
+
 /// Measured: a 2-stud ball dropped past a brick's edge drops straight when
 /// it misses the brick or overlaps its edge by a few thousandths, and
 /// catches the edge and rolls away when it overlaps by 0.06 or more (in
