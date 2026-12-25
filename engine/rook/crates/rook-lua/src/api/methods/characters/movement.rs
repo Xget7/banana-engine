@@ -34,6 +34,7 @@ const SPEED_STEP: f32 = 0.1;
 
 /// `Enum.Material.Air`, the FloorMaterial with no floor.
 const AIR: u32 = 1792;
+const JUMP_POWER_SCALE: f32 = 1.06;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Walk {
@@ -372,7 +373,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
         }
         let dir = intended_direction(dom, humanoid, Some(root_cf.position), Some(walk));
         let jump_speed = if b("UseJumpPower", true) {
-            f("JumpPower", 50.0)
+            f("JumpPower", 50.0) * JUMP_POWER_SCALE
         } else {
             (2.0 * gravity * f("JumpHeight", 7.2)).max(0.0).sqrt()
         };

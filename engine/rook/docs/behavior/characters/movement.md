@@ -86,7 +86,8 @@ R6 steps were measured on a body from
 ## Jumping and falling
 
 - A jump launches the root at √(2 · gravity · JumpHeight) (53.15), or at
-  `JumpPower` when `UseJumpPower` is on, and is ballistic after that; its
+  1.06 times `JumpPower` when `UseJumpPower` is on (peaks at 30, 50 and 80),
+  and is ballistic after that; its
   first frame rose as if gravity were off for half of it on a client's own
   character: the apex was 7.52 above standing height.
   A Humanoid the server simulates is weightless for one 240 Hz step, not two:

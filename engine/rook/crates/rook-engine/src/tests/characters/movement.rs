@@ -173,7 +173,8 @@ fn a_humanoid_the_server_simulates_jumps_as_studio_measured() {
             for _ = 1, 60 do RunService.Heartbeat:Wait(); top = math.max(top, root.Position.Y) end
             print(("rise %.3f"):format(top - y0))
         end
-        jump(10, false, 7.2)"#;
+        jump(10, false, 7.2)
+        jump(20, true, 50)"#;
     let server = Server::new(&Options::default()).unwrap();
     add_script(
         &server,
@@ -191,7 +192,7 @@ fn a_humanoid_the_server_simulates_jumps_as_studio_measured() {
         .filter_map(|l| l.strip_prefix("rise ")?.parse().ok())
         .collect();
     assert!(
-        rises.len() == 1 && near(rises[0], 7.307, 0.02),
+        rises.len() == 2 && near(rises[0], 7.307, 0.02) && near(rises[1], 7.269, 0.02),
         "{out:?}"
     );
 }
