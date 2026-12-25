@@ -90,9 +90,15 @@ fn settle(contacts: &[Sunk], bodies: usize) -> Vec<Vector> {
 impl Physics {
     pub(crate) fn take_placed(&mut self) -> Speeds {
         let bodies = &self.world.bodies;
+        let turned = &mut self.placed_turned;
+        turned.clear();
         self.placed
             .drain()
-            .filter_map(|h| bodies.get(h).map(|b| (h, (b.linvel(), b.angvel()))))
+            .filter_map(|h| {
+                let body = bodies.get(h)?;
+                turned.insert(h, *body.rotation());
+                Some((h, (body.linvel(), body.angvel())))
+            })
             .collect()
     }
 
@@ -120,6 +126,7 @@ impl Physics {
                 }
             }
         }
+        self.unturn(placed);
         let mut bodies = Vec::new();
         let mut index = FxHashMap::default();
         let mut contacts = Vec::new();
@@ -186,6 +193,20 @@ impl Physics {
         }
         self.take_back(&pushed, &before);
         self.kicked = pushed;
+    }
+
+    fn unturn(&mut self, placed: &Speeds) {
+        let sunk: Vec<RigidBodyHandle> = self
+            .pairs_of(placed)
+            .filter_map(|pair| self.overlap(pair, placed))
+            .filter(|overlap| overlap.dist < -SUNK - KEPT)
+            .flat_map(|overlap| overlap.handles.into_iter().flatten())
+            .collect();
+        for handle in sunk {
+            if let Some(&turned) = self.placed_turned.get(&handle) {
+                self.world.bodies[handle].set_rotation(turned, false);
+            }
+        }
     }
 
     fn speeds_before(&self) -> Speeds {
