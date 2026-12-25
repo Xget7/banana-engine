@@ -163,6 +163,9 @@ fn replay(store: &mut DataStoreStore, record: &Json, kept: &mut Kept) -> Option<
         is_deleted: deleted,
     };
     record_version(store, key, version);
+    if let Some(replaced) = text(record, "replaces") {
+        forget_version(store, key, replaced);
+    }
     if let Some(created) = integer(record, "created")
         && let Some(history) = store.keys.get_mut(key)
     {

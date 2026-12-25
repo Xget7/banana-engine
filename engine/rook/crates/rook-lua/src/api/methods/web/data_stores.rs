@@ -35,6 +35,8 @@ pub(super) const CLIENT_DENIED: &str = "DataStore can't be accessed from client"
 const MAX_VALUE_BYTES: usize = 4 * 1024 * 1024;
 const VERSION_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 const MAX_UPDATE_ATTEMPTS: usize = 6;
+const BACKUP_PERIOD_MS: i64 = 60 * 60 * 1000;
+const VERSION_INVALID: &str = "502: API Services rejected request with error. Error code: 25 Reason: The provided version is not valid.";
 const MAX_KEYS_PER_LIST: usize = 50;
 const MAX_STORE_NAME: usize = 50;
 const MAX_SCOPE: usize = 50;
@@ -422,10 +424,8 @@ fn get_ordered_data_store(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
 
 fn version_arg(a: &Args, index: usize) -> ApiResult<String> {
     let version = a.string(index)?;
-    if version.is_empty() {
-        return Err(ScriptError(
-            "InvalidRequest: version must not be empty.".into(),
-        ));
+    if version.len() != 16 || !version.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(ScriptError(VERSION_INVALID.into()));
     }
     Ok(version)
 }
@@ -738,11 +738,29 @@ pub(super) fn record_version(store: &mut DataStoreStore, full_key: &str, version
     created_at
 }
 
-fn commit(store: &mut DataStoreStore, full_key: &str, version: Version) -> ApiResult<i64> {
-    if store.file.is_some() {
-        store.write(&data_store_files::version_record(full_key, &version))?;
+fn replaced_by(store: &DataStoreStore, full_key: &str, version: &Version) -> Option<String> {
+    if store.kind == StoreKind::Ordered || version.is_deleted {
+        return None;
     }
-    Ok(record_version(store, full_key, version))
+    let last = store.keys.get(full_key)?.versions.last()?;
+    (last.created_at_ms / BACKUP_PERIOD_MS == version.created_at_ms / BACKUP_PERIOD_MS)
+        .then(|| last.id.clone())
+}
+
+fn commit(store: &mut DataStoreStore, full_key: &str, version: Version) -> ApiResult<i64> {
+    let replaced = replaced_by(store, full_key, &version);
+    if store.file.is_some() {
+        let mut record = data_store_files::version_record(full_key, &version);
+        if let Some(replaced) = &replaced {
+            record["replaces"] = replaced.as_str().into();
+        }
+        store.write(&record)?;
+    }
+    let created = record_version(store, full_key, version);
+    if let Some(replaced) = &replaced {
+        forget_version(store, full_key, replaced);
+    }
+    Ok(created)
 }
 
 pub(super) fn forget_version(store: &mut DataStoreStore, full_key: &str, version: &str) {

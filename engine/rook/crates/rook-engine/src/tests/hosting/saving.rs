@@ -60,7 +60,9 @@ const FILL: &str = r#"
     options:SetMetadata({ level = "gold" })
     data:SetAsync("meta", { "a", { deep = true }, "caf\u{e9}\n\0" }, { 7, 8 }, options)
     data:SetAsync("history", 1)
+    data:RemoveAsync("history")
     data:SetAsync("history", 2)
+    data:RemoveAsync("history")
     data:SetAsync("history", 3)
     data:SetAsync("gone", "x")
     data:RemoveAsync("gone")
@@ -125,6 +127,7 @@ fn a_restart_gives_back_every_kind_of_store_exactly() {
 fn new_versions_go_on_from_the_ones_kept() {
     let folder = TempFolder::new("versions");
     let source = "local d = game:GetService('DataStoreService'):GetDataStore('D')
+        d:RemoveAsync('k')
         print(d:SetAsync('k', 1))
         print(#d:ListVersionsAsync('k'):GetCurrentPage())";
     let mut versions = Vec::new();
@@ -145,7 +148,7 @@ fn store_file(folder: &Path) -> PathBuf {
 }
 
 const COUNT: &str =
-    "print(game:GetService('DataStoreService'):GetDataStore('D'):IncrementAsync('k', 1))";
+    "print((game:GetService('DataStoreService'):GetDataStore('D'):IncrementAsync('k', 1)))";
 
 #[test]
 fn a_record_cut_short_loses_only_itself() {

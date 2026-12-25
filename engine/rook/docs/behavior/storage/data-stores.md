@@ -22,3 +22,12 @@ A callback that returns nil cancels the update, and `UpdateAsync` returns one ni
 A callback that errors makes `UpdateAsync` return nothing, without raising.
 A callback that yields also makes `UpdateAsync` return nothing.
 What Studio writes to the output for those two is unmeasured, and Rook logs the callback's error.
+
+## Versions
+
+A standard or global key keeps one version per UTC hour: a later write in the same hour replaces the latest one.
+A removal keeps the version before it and adds a deleted one, which the next write of the same hour replaces.
+The hourly rule is documented by Roblox, and Studio's rows agree with it within one hour.
+A version that no longer exists reads as nothing, and removing it succeeds.
+A version id of another shape raises `502: API Services rejected request with error. Error code: 25 Reason: The provided version is not valid.`
+What Studio does across an hour boundary is unmeasured.

@@ -320,7 +320,9 @@ fn data_store_rate_limits_and_budgets() {
 
 #[test]
 fn data_store_versions_metadata_keys_and_update_conflicts() {
-    expect(
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 3600.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
         r#"
         local service = game:GetService("DataStoreService")
         local ds = service:GetDataStore("Versioned")
@@ -357,6 +359,7 @@ fn data_store_versions_metadata_keys_and_update_conflicts() {
         print("inc", ds:IncrementAsync("count", 3, {}, incOpt), ds:IncrementAsync("count"))
         local countInfo = select(2, ds:GetAsync("count"))
         print("countinfo", countInfo:GetMetadata().Tag, countInfo.Version ~= nil)
+        task.wait()
         local uVal, uInfo = ds:UpdateAsync("k", function(old)
             old.n += 10
             return old, { 7 }, { Update = true }
@@ -387,7 +390,7 @@ fn data_store_versions_metadata_keys_and_update_conflicts() {
         print("at1", at1.n, at1Info.Version == v1)
         local beforeFirst, beforeInfo = ds:GetVersionAtTimeAsync("k", 1)
         print("before_first", beforeFirst, beforeInfo)
-        local badFuture = pcall(function() ds:GetVersionAtTimeAsync("k", oldInfo.UpdatedTime + 11 * 60 * 1000) end)
+        local badFuture = pcall(function() ds:GetVersionAtTimeAsync("k", uInfo.UpdatedTime + 11 * 60 * 1000) end)
         local badZero = pcall(function() ds:GetVersionAtTimeAsync("k", 0) end)
         print("bad_times", badFuture, badZero)
         ds:RemoveVersionAsync("k", v1)
@@ -423,8 +426,12 @@ fn data_store_versions_metadata_keys_and_update_conflicts() {
         local including = keyStore:ListKeysAsync("beta", 10, "", false)
         print("include_deleted", #including:GetCurrentPage(), including:GetCurrentPage()[1].KeyName)
         "#,
-        20,
-        &[
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 20),
+        [
             "missing nil nil",
             "setmeta one 2",
             "v1type string true",
@@ -458,7 +465,7 @@ fn data_store_versions_metadata_keys_and_update_conflicts() {
             "keys_cursor 1 alpine",
             "exclude_deleted alpha,alpine,gamma",
             "include_deleted 1 beta",
-        ],
+        ]
     );
 }
 
@@ -735,6 +742,7 @@ fn data_store_version_retention_expires_older_versions() {
         r#"
         local ds = game:GetService("DataStoreService"):GetDataStore("Retention")
         local v1 = ds:SetAsync("k", 1)
+        task.wait(3600)
         local v2 = ds:SetAsync("k", 2)
         print("initial", #ds:ListVersionsAsync("k"):GetCurrentPage(), v1 ~= v2)
         task.wait(31 * 86_400)
@@ -1013,5 +1021,44 @@ fn update_async_cancel_error_and_yield_return_what_studio_does() {
             "hash true 1 1",
             "sorted true 2 1 nil",
         ],
+    );
+}
+
+#[test]
+fn a_key_keeps_one_version_per_hour() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 3600.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r##"
+        local ds = game:GetService("DataStoreService"):GetDataStore("Hours")
+        local function values()
+            local out = {}
+            for _, version in ds:ListVersionsAsync("k"):GetCurrentPage() do
+                table.insert(out, version.IsDeleted and "deleted" or tostring(ds:GetVersionAsync("k", version.Version)))
+            end
+            return table.concat(out, ",")
+        end
+        local first = ds:SetAsync("k", 1)
+        ds:IncrementAsync("k", 3)
+        print(values(), select("#", ds:GetVersionAsync("k", first)))
+        ds:RemoveAsync("k")
+        print(values())
+        ds:SetAsync("k", 10)
+        ds:SetAsync("k", 20)
+        print(values())
+        task.wait()
+        ds:SetAsync("k", 30)
+        print(values())
+        for _, call in { ds.GetVersionAsync, ds.RemoveVersionAsync } do
+            print((select(2, pcall(call, ds, "k", "none"))))
+        end
+        "##,
+        None,
+    )
+    .unwrap();
+    let refused = "502: API Services rejected request with error. Error code: 25 Reason: The provided version is not valid.";
+    assert_eq!(
+        finish(&rt, 3),
+        ["4 0", "4,deleted", "4,20", "4,20,30", refused, refused]
     );
 }
