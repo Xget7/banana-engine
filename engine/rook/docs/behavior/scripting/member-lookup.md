@@ -52,3 +52,9 @@ Workspace. Code: `own_class` in `rook-lua/src/api/instance/calls.rs`.
 
 `game.ServiceAdded` fires with a service when `GetService` first makes it
 (measured in Studio 0.751 with the probe set `noop-events`).
+
+The services that a script finds with `FindService` before anything asks for
+them are there from the start: `FindService` answers with them on the side
+that has them and `ServiceAdded` stays silent for them. The list for each side,
+with the Studio version it was measured on (probe set `service-start`), is
+`rook-reflection/data/services-at-start.json`. `UserSettings` is not measured.

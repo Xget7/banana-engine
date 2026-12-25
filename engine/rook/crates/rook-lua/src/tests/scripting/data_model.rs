@@ -74,3 +74,23 @@ fn service_added_fires_when_a_service_is_first_made() {
         &["added Geometry"],
     );
 }
+
+#[test]
+fn the_services_studio_has_from_the_start_are_there_and_added_silently() {
+    expect(
+        r#"
+        game.ServiceAdded:Connect(function(service) print("added", service.ClassName) end)
+        for _, name in { "BadgeService", "OpenCloudService", "HapticService", "Geometry" } do
+            print(name, game:FindService(name) ~= nil)
+        end
+        game:GetService("BadgeService")
+        "#,
+        1,
+        &[
+            "BadgeService true",
+            "OpenCloudService true",
+            "HapticService false",
+            "Geometry false",
+        ],
+    );
+}

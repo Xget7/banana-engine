@@ -13,6 +13,7 @@
 mod database;
 pub mod members;
 mod overlay;
+mod started;
 mod supplement;
 pub mod update;
 
@@ -22,6 +23,7 @@ pub use database::{
 };
 pub use members::Members;
 pub use overlay::{Overlay, OverlayError};
+pub use started::started_service;
 pub use supplement::{UNTYPED_PROPERTIES, Untyped};
 
 use std::collections::BTreeMap;

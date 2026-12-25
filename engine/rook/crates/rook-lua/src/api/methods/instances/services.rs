@@ -3,7 +3,7 @@ use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
 use mlua::Lua;
 use rook_dom::InstanceId;
-use rook_reflection::{database, is_engine_name};
+use rook_reflection::{database, is_engine_name, started_service};
 
 use super::internal_services;
 use crate::api::globals::creation_refusal;
@@ -39,7 +39,9 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
             return ret_instance(lua, None);
         }
     }
-    let new = at_root && with_world(lua, |w| w.dom.find_service(&name).is_none());
+    let new = at_root
+        && !started_service(&name, is_client)
+        && with_world(lua, |w| w.dom.find_service(&name).is_none());
     let id = mutate(lua, |w| {
         if at_root {
             let id = w.dom.get_service(&name)?;
@@ -142,6 +144,10 @@ pub(super) fn find_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
         }
         if no_service(&name)? {
             return ret_instance(lua, None);
+        }
+        if started_service(&name, is_client) {
+            let id = mutate(lua, |w| w.dom.get_service(&name))?;
+            return ret_instance(lua, Some(id));
         }
     }
     ret_instance(
