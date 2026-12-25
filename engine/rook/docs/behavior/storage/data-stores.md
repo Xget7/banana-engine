@@ -3,6 +3,12 @@
 Measured in Studio 0.751.0.7511598 in a private published place with API access, set `storage-published`, two Play sessions.
 None of this is a result from a live Roblox server.
 
+## Unpublished places
+
+Studio refuses storage in an unpublished place, for example `You must publish this place to the web to access DataStore.` and `You must publish this place to use MemoryStoreService.`, measured in set `hosted`.
+Rook has no unpublished state: it answers as a published place with API access does, from the session, and nothing is written outside the machine.
+This difference is accepted.
+
 ## Returned values
 
 A read or removal that finds nothing returns no values, not `nil nil`.
