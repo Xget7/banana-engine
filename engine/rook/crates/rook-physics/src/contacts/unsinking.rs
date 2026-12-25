@@ -1,6 +1,6 @@
 use rapier3d::prelude::{
-    Collider, ColliderHandle, ContactPair, JointAxesMask, RigidBody, RigidBodyHandle, SolverFlags,
-    Vector,
+    Collider, ColliderHandle, ContactPair, JointAxesMask, Pose, RigidBody, RigidBodyHandle,
+    SolverFlags, Vector,
 };
 use rustc_hash::FxHashMap;
 
@@ -13,6 +13,9 @@ const ALONG: f32 = 0.1;
 const BY_MASS: f32 = -0.3;
 const KEPT: f32 = 0.01;
 const GIVE: f32 = 0.002;
+const LINEAR: JointAxesMask = JointAxesMask::LIN_X
+    .union(JointAxesMask::LIN_Y)
+    .union(JointAxesMask::LIN_Z);
 
 pub(crate) type Speeds = FxHashMap<RigidBodyHandle, (Vector, Vector)>;
 pub(crate) type Eased = FxHashMap<ColliderHandle, Vec<(ColliderHandle, f32)>>;
@@ -352,6 +355,37 @@ impl Physics {
         })
     }
 
+    fn across_the_plane(
+        &self,
+        (a, b): (RigidBodyHandle, RigidBodyHandle),
+        [(co1, first), (co2, second)]: [(&Collider, Pose); 2],
+        outward: Vector,
+    ) -> Option<(f32, Vector)> {
+        let (_, joint) = self
+            .world
+            .impulse_joints
+            .joints_between(a, b)
+            .find(|(_, joint)| joint.data.locked_axes & LINEAR == JointAxesMask::LIN_X)?;
+        let turned =
+            self.world.bodies[joint.body1()].position().rotation * joint.data.local_frame1.rotation;
+        let [one, two] = [co1, co2].map(|c| c.shape().as_support_map());
+        let (one, two) = (one?, two?);
+        [Vector::Y, Vector::Z]
+            .into_iter()
+            .map(|axis| {
+                let way = turned * axis * if joint.body1() == a { 1.0 } else { -1.0 };
+                let way = if way.dot(outward) < -SETTLED {
+                    -way
+                } else {
+                    way
+                };
+                let reach = one.support_point(&first, way).dot(way);
+                let start = two.support_point(&second, -way).dot(way);
+                (start - reach, way)
+            })
+            .min_by(|a, b| b.0.total_cmp(&a.0))
+    }
+
     fn overlap(&self, pair: &ContactPair, placed: &Speeds) -> Option<Overlap> {
         let co1 = self.world.colliders.get(pair.collider1)?;
         let co2 = self.world.colliders.get(pair.collider2)?;
@@ -401,13 +435,20 @@ impl Physics {
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .filter(|(_, normal)| normal.dot(outward) >= 0.0)?;
-        if handles
+        let (dist, normal) = if handles
             .iter()
             .flatten()
             .any(|&b| self.held_along(b, normal))
         {
-            return None;
-        }
+            let free = weights.iter().all(|&w| w > 0.0);
+            let shapes = [(co1, first), (co2, second)];
+            handles[0]
+                .zip(handles[1])
+                .filter(|_| free)
+                .and_then(|ends| self.across_the_plane(ends, shapes, outward))?
+        } else {
+            (dist, normal)
+        };
         Some(Overlap {
             colliders: [pair.collider1, pair.collider2],
             handles,

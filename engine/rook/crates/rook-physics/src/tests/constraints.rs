@@ -3,7 +3,7 @@
 
 use glam::Vec3;
 use rook_dom::{Dom, InstanceId};
-use rook_types::{CFrame, Value};
+use rook_types::{CFrame, CustomPhysicalProperties, PhysicalProperties, Value};
 
 use super::{block, child, make_joints, part, position, run, set, v3};
 use crate::{Authority, Physics};
@@ -651,4 +651,57 @@ fn debug_applied_force_and_torque_follow_the_supporting_impulses() {
         (tr.z - expected).abs() < expected * 0.15,
         "right torque {tr:?}"
     );
+}
+
+#[test]
+fn free_parts_sunk_along_a_held_axis_part_within_the_plane() {
+    let mut dom = Dom::new();
+    let at = Vec3::new(28360.0, 500.0, 28000.0);
+    let parts = [at, at + Vec3::X].map(|p| block(&mut dom, p, true));
+    let properties = CustomPhysicalProperties::new(1.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+    let ends = [(parts[0], 0.5), (parts[1], -0.5)].map(|(part, x)| {
+        let solid = PhysicalProperties::Custom(properties);
+        let solid = Value::PhysicalProperties(solid);
+        set(&mut dom, part, "CustomPhysicalProperties", solid);
+        let push = child(&mut dom, "Attachment", part, &[]);
+        child(
+            &mut dom,
+            "VectorForce",
+            part,
+            &[
+                ("Attachment0", Value::Ref(Some(push.to_ref()))),
+                ("RelativeTo", Value::Enum(2)),
+                ("ApplyAtCenterOfMass", Value::Bool(true)),
+                ("Force", v3(0.0, 8.0 * 196.2, 0.0)),
+            ],
+        );
+        let frame = CFrame::from_position(Vec3::X * x);
+        child(
+            &mut dom,
+            "Attachment",
+            part,
+            &[("CFrame", Value::CFrame(frame))],
+        )
+    });
+    child(
+        &mut dom,
+        "PlaneConstraint",
+        parts[0],
+        &[
+            ("Attachment0", Value::Ref(Some(ends[0].to_ref()))),
+            ("Attachment1", Value::Ref(Some(ends[1].to_ref()))),
+        ],
+    );
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 1.0 / 60.0);
+    for part in parts {
+        set(&mut dom, part, "Anchored", Value::Bool(false));
+    }
+    run(&mut physics, &mut dom, 1.5);
+    let off = position(&dom, parts[1]) - position(&dom, parts[0]);
+    assert!((off.y - 1.93).abs() < 0.05, "{off}");
+    for part in parts {
+        let v = dom.vector3_property(part, "AssemblyLinearVelocity");
+        assert!(v.unwrap().length() < 0.05, "{off}");
+    }
 }

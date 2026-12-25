@@ -183,6 +183,10 @@ The constraint guide allows Bones on every mechanical constraint, and the others
 
 The queued probes `plane`, `rigid`, `no_collision` and `ball_universal` ask these.
 
+Measured in Studio 2026-12 (set `physics-movers`, `plane_pair`): two 2-stud cubes held by a PlaneConstraint, created anchored 1 stud into each other along its axis and then both freed, end 1.32 studs apart along the axis, 1.93 up and 1.40 across, and stay there.
+Rook parts such a pair within the plane, 1.95 up and 0 across, and leaves it at rest; before, the two flew apart at 12 studs a second each.
+With one cube left anchored Studio moves the other off the plane (1.76 studs from 1.0, 0.40 from 0.4 with 2.84 up), by no rule these rows show, and Rook leaves it where it was placed.
+
 ## Limits, motors and winches
 
 Added 2026-12-22 from the Creator Hub class references; not compared in Studio.
