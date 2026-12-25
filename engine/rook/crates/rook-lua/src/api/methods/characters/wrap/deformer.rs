@@ -25,7 +25,9 @@ pub(super) fn native(name: &str) -> Option<RawMethod> {
 fn set_cage_mesh_content(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let content = content_arg(a, 0)?;
     let origin = optional_cframe_arg(a, 1)?;
-    validate_mesh_content(lua, &content)?;
+    if content.0 != rook_types::Content::none() {
+        validate_mesh_content(lua, &content)?;
+    }
     mutate(lua, |w| {
         w.dom
             .set_property_by_name(this, "CageMeshContent", Value::Content(content.0.clone()))?;

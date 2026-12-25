@@ -163,8 +163,8 @@ fn deformer_rejects_bad_inputs() {
         lines,
         [
             "none false Argument 1 missing or nil",
-            "string false Unable to cast string to Content",
-            "empty false Mesh content must not be empty",
+            "string true",
+            "empty true",
             "image false Mesh content must reference an EditableMesh",
             "origin false Unable to cast string to CoordinateFrame",
             "cfMissing false Argument 1 missing or nil",

@@ -50,7 +50,9 @@ fn opaque_id(uri: &str) -> Option<u64> {
 
 fn content_arg(a: &Args, i: usize) -> ApiResult<LContent> {
     match a.get(i) {
-        LuaValue::Integer(_) | LuaValue::Number(_) => Ok(LContent(Content::from_uri(a.string(i)?))),
+        LuaValue::Integer(_) | LuaValue::Number(_) | LuaValue::String(_) => {
+            Ok(LContent(Content::from_uri(a.string(i)?)))
+        }
         _ => a.userdata::<LContent>(i, "Content"),
     }
 }
