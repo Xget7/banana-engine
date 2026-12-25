@@ -155,6 +155,9 @@ fn deformer_rejects_bad_inputs() {
         print("moved", pcall(function() return deformer:CreateEditableMeshAsync() end))
         deformer.Parent = bare
         print("bareCage", pcall(function() return deformer:CreateEditableMeshAsync() end))
+        Instance.new("WrapTarget").Parent = bare
+        deformer:SetCageMeshContent(content)
+        print("uncaged", pcall(function() return deformer:CreateEditableMeshAsync() end))
         deformer:Destroy()
         print("destroyed", deformer.Parent)
         "#,
@@ -170,19 +173,20 @@ fn deformer_rejects_bad_inputs() {
             "cfMissing false Argument 1 missing or nil",
             "cfWrong false Unable to cast string to CoordinateFrame",
             "orphan false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no WrapTarget. Must be parented to a MeshPart with a WrapTarget or WrapLayer.",
-            "orphanCf false WrapDeformer must be parented to a MeshPart",
+            "orphanCf false WrapDeformer:GetDeformedCFrameAsync(): WrapDeformer has no WrapTarget. Must be parented to a MeshPart with a WrapTarget or WrapLayer.",
             "BaseWrap must be parented to a MeshPart.",
             "part false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no WrapTarget. Must be parented to a MeshPart with a WrapTarget or WrapLayer.",
-            "bare false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no cage mesh set.",
+            "bare false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no WrapTarget. Must be parented to a MeshPart with a WrapTarget or WrapLayer.",
             "emptyCage false WrapDeformer cage mesh has no faces",
             "emptyCageCf false WrapDeformer cage mesh has no faces",
             "mismatch false WrapDeformer cage mesh has no UVs matching the WrapTarget cage mesh",
             "mismatchCf false WrapDeformer cage mesh has no UVs matching the WrapTarget cage mesh",
             "noCage false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no cage mesh set.",
             "uri false Wrap cannot load mesh content \"rbxassetid://1\" offline",
-            "noTarget false MeshPart has no WrapTarget child",
-            "moved false WrapDeformer must be parented to a MeshPart",
-            "bareCage false Mesh content must not be empty",
+            "noTarget false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no WrapTarget. Must be parented to a MeshPart with a WrapTarget or WrapLayer.",
+            "moved false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no WrapTarget. Must be parented to a MeshPart with a WrapTarget or WrapLayer.",
+            "bareCage false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no WrapTarget. Must be parented to a MeshPart with a WrapTarget or WrapLayer.",
+            "uncaged false WrapDeformer:CreateEditableMeshAsync(): Failed to fetch assets",
             "destroyed nil",
         ]
     );

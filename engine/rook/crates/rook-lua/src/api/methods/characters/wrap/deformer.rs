@@ -5,13 +5,17 @@ use rook_types::Value;
 use super::field::{Field, deform_cframe, deform_mesh};
 use super::files::{file_mesh, wait_for_meshes};
 use super::{
-    cage_origin, cframe_arg, content_arg, has_no_mesh, mesh_part_parent, optional_cframe_arg,
-    validate_mesh_content, wrap_target,
+    cage_origin, cframe_arg, content_arg, has_no_mesh, optional_cframe_arg, validate_mesh_content,
 };
 use crate::api::methods::{RawMethod, mutate, ret_instance};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::LCFrame;
+
+struct Cages {
+    source: EditableMesh,
+    field: Field,
+}
 
 pub(super) fn native(name: &str) -> Option<RawMethod> {
     Some(match name {
@@ -49,6 +53,37 @@ fn require_cage(lua: &Lua, this: InstanceId, method: &str) -> ApiResult<()> {
     Ok(())
 }
 
+fn worn_target(lua: &Lua, this: InstanceId, method: &str) -> ApiResult<(InstanceId, InstanceId)> {
+    with_world(lua, |w| {
+        let part = w.dom.parent(this).filter(|&p| w.dom.is_a(p, "MeshPart"))?;
+        Some((part, w.dom.find_first_child_of_class(part, "WrapTarget")?))
+    })
+    .ok_or_else(|| {
+        ScriptError(format!(
+            "WrapDeformer:{method}(): WrapDeformer has no WrapTarget. Must be parented to a MeshPart with a WrapTarget or WrapLayer."
+        ))
+    })
+}
+
+fn cages(lua: &Lua, this: InstanceId, method: &str) -> ApiResult<Cages> {
+    let (part, target) = worn_target(lua, this, method)?;
+    require_cage(lua, this, method)?;
+    if has_no_mesh(lua, target, "CageMeshContent") {
+        return Err(ScriptError(format!(
+            "WrapDeformer:{method}(): Failed to fetch assets"
+        )));
+    }
+    let source = file_mesh(lua, part, "MeshContent", "MeshPart")?;
+    let target_cage = file_mesh(lua, target, "CageMeshContent", "WrapTarget")?;
+    let deformer_cage = file_mesh(lua, this, "CageMeshContent", "WrapDeformer")?;
+    let (target_origin, deformer_origin) = with_world(lua, |w| {
+        (cage_origin(&w.dom, target), cage_origin(&w.dom, this))
+    });
+    let field = Field::new(&target_cage, &deformer_cage, target_origin, deformer_origin)
+        .map_err(ScriptError)?;
+    Ok(Cages { source, field })
+}
+
 fn wait_for_cages(
     lua: &Lua,
     this: InstanceId,
@@ -68,34 +103,12 @@ fn wait_for_cages(
     wait_for_meshes(lua, this, method, a, &holders)
 }
 
-fn deformed_mesh(lua: &Lua, this: InstanceId) -> ApiResult<EditableMesh> {
-    if with_world(lua, |w| {
-        w.dom.parent(this).is_none() && !w.dom.is_destroyed(this)
-    }) {
-        return Err(ScriptError(
-            "WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no WrapTarget. Must be parented to a MeshPart with a WrapTarget or WrapLayer."
-                .into(),
-        ));
-    }
-    let parent = mesh_part_parent(lua, this, "WrapDeformer")?;
-    require_cage(lua, this, "CreateEditableMeshAsync")?;
-    let source = file_mesh(lua, parent, "MeshContent", "MeshPart")?;
-    let target = wrap_target(lua, parent)?;
-    let target_cage = file_mesh(lua, target, "CageMeshContent", "WrapTarget")?;
-    let deformer_cage = file_mesh(lua, this, "CageMeshContent", "WrapDeformer")?;
-    let (target_origin, deformer_origin) = with_world(lua, |w| {
-        (cage_origin(&w.dom, target), cage_origin(&w.dom, this))
-    });
-    let field = Field::new(&target_cage, &deformer_cage, target_origin, deformer_origin)
-        .map_err(ScriptError)?;
-    Ok(deform_mesh(&source, &field))
-}
-
 fn create_editable_mesh(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     if let Some(wait) = wait_for_cages(lua, this, "CreateEditableMeshAsync", a)? {
         return Ok(wait);
     }
-    let mesh = deformed_mesh(lua, this)?;
+    let Cages { source, field } = cages(lua, this, "CreateEditableMeshAsync")?;
+    let mesh = deform_mesh(&source, &field);
     let id = mutate(lua, |w| {
         let id = w.dom.create_by_name("EditableMesh")?;
         *w.dom.editable_mesh_mut(id)? = mesh;
@@ -109,17 +122,7 @@ fn get_deformed_cframe(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     if let Some(wait) = wait_for_cages(lua, this, "GetDeformedCFrameAsync", a)? {
         return Ok(wait);
     }
-    let parent = mesh_part_parent(lua, this, "WrapDeformer")?;
-    require_cage(lua, this, "GetDeformedCFrameAsync")?;
-    let source = file_mesh(lua, parent, "MeshContent", "MeshPart")?;
-    let target = wrap_target(lua, parent)?;
-    let target_cage = file_mesh(lua, target, "CageMeshContent", "WrapTarget")?;
-    let deformer_cage = file_mesh(lua, this, "CageMeshContent", "WrapDeformer")?;
-    let (target_origin, deformer_origin) = with_world(lua, |w| {
-        (cage_origin(&w.dom, target), cage_origin(&w.dom, this))
-    });
-    let field = Field::new(&target_cage, &deformer_cage, target_origin, deformer_origin)
-        .map_err(ScriptError)?;
+    let Cages { source, field } = cages(lua, this, "GetDeformedCFrameAsync")?;
     let deformed = deform_cframe(&source, &field, original).map_err(ScriptError)?;
     Outcome::ret(lua, LCFrame(deformed))
 }

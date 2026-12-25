@@ -31,14 +31,6 @@ fn mesh_part_parent(lua: &Lua, this: InstanceId, class: &str) -> ApiResult<Insta
     })
 }
 
-fn wrap_target(lua: &Lua, mesh_part: InstanceId) -> ApiResult<InstanceId> {
-    with_world(lua, |w| {
-        w.dom
-            .find_first_child_of_class(mesh_part, "WrapTarget")
-            .ok_or_else(|| ScriptError("MeshPart has no WrapTarget child".into()))
-    })
-}
-
 fn cage_origin(dom: &Dom, id: InstanceId) -> CFrame {
     dom.cframe_property(id, "CageOrigin")
         .unwrap_or(CFrame::IDENTITY)
