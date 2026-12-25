@@ -16,6 +16,9 @@ use crate::api::instance::push_instance;
 use crate::api::methods::script_context;
 use crate::runtime::ctx::args::{Args, cast_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use format::{Separators, Token};
+
+mod format;
 
 /// The locale Rook runs in: Roblox's `en-us`.
 pub(crate) const LOCALE: &str = "en-us";
@@ -103,19 +106,30 @@ impl Entry {
         self.locale_key(locale).map(|key| self.values[key].as_str())
     }
 
-    /// The text for `locale`: its own, its language's, or the source.
-    fn text(&self, locale: &str) -> &str {
-        let language = locale.split('-').next().unwrap_or(locale);
-        self.values
-            .get(locale)
+    fn text(&self, locale: &str, source_locale: &str) -> Option<&str> {
+        let language = language_of(locale);
+        let region = format!("{language}-{language}");
+        let filled = |wanted: &str| self.exact_text(wanted).filter(|text| !text.is_empty());
+        filled(locale)
+            .or_else(|| filled(language))
+            .or_else(|| filled(&region).filter(|_| locale != language))
             .or_else(|| {
                 self.values
                     .iter()
-                    .find(|(l, _)| l.split('-').next() == Some(language))
-                    .map(|(_, v)| v)
+                    .map(|(stored, text)| (canonical_locale(stored), text))
+                    .filter(|(stored, text)| language_of(stored) == language && !text.is_empty())
+                    .min()
+                    .map(|(_, text)| text.as_str())
             })
-            .map_or(&self.source, |v| v)
+            .or_else(|| {
+                (language_of(source_locale) == language && !self.source.is_empty())
+                    .then_some(self.source.as_str())
+            })
     }
+}
+
+fn language_of(locale: &str) -> &str {
+    locale.split('-').next().unwrap_or(locale)
 }
 
 /// A table's entries, parsed once from `Contents` and kept until it
@@ -177,7 +191,7 @@ fn new_translator(lua: &Lua, table: Option<InstanceId>, locale: &str) -> ApiResu
 
 fn get_translator(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let locale = a.opt_string(0)?.unwrap_or_else(|| LOCALE.to_owned());
-    new_translator(lua, Some(this), &locale)
+    new_translator(lua, Some(this), &canonical_locale(&locale))
 }
 
 fn translator_for_player(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -200,7 +214,7 @@ fn translator_for_locale(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
     if !a.get(0).is_nil() && cast_name(a.get(0)) == "null" {
         return Ok(Outcome::Yield);
     }
-    new_translator(lua, None, &a.string(0)?)
+    new_translator(lua, None, &canonical_locale(&a.string(0)?))
 }
 
 /// The CoreScripts' own tables (clients running them).
@@ -240,13 +254,15 @@ fn set_entries(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
                 values.insert(locale, value);
             }
         }
-        out.push(Entry {
+        let entry = Entry {
             key: text("Key")?,
             source: text("Source")?,
             context: text("Context")?,
             examples: text("Example")?,
             values,
-        });
+        };
+        check_entry(&out, &entry).map_err(ScriptError)?;
+        out.push(entry);
     }
     store(lua, this, out)?;
     Outcome::ret(lua, ())
@@ -515,32 +531,27 @@ fn set_entry(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-fn validate_format(text: &str) -> ApiResult<()> {
-    let incomplete =
-        || ScriptError("Incomplete parameter or unescaped '{' at end of string.".into());
-    let unescaped =
-        || ScriptError("Unescaped '}' at end of string, not part of a parameter token.".into());
-    let mut from = 0;
-    while let Some(open) = text[from..].find('{').map(|i| from + i) {
-        if text[from..open].contains('}') {
-            return Err(unescaped());
-        }
-        let after = &text[open + 1..];
-        let close = after.find('}').ok_or_else(incomplete)?;
-        let parameter = &after[..close];
-        if parameter.contains('{') {
-            return Err(incomplete());
-        }
-        if parameter.split(':').next().unwrap_or("").trim().is_empty() {
-            return Err(ScriptError(format!(
-                "Empty parameter token at [{}]",
-                open + 1
-            )));
-        }
-        from = open + close + 2;
+fn check_entry(list: &[Entry], entry: &Entry) -> Result<(), String> {
+    let index = list.len() + 1;
+    let invalid = |problem: String| {
+        format!("Entry at index {index} had invalid Key/Source/Context: {problem}")
+    };
+    if entry.key.is_empty() && entry.source.is_empty() {
+        return Err(invalid(
+            "Cannot create entry with empty source text and no key.".into(),
+        ));
     }
-    if text[from..].contains('}') {
-        return Err(unescaped());
+    format::validate(&entry.source).map_err(|problem| {
+        invalid(match problem {
+            format::Malformed::Braces(message) => message.into(),
+            format::Malformed::Parameter(message) => format!("\"{}\". {message}", entry.source),
+        })
+    })?;
+    if !entry.key.is_empty() && list.iter().any(|other| other.key == entry.key) {
+        return Err(format!(
+            "Entry at index {index} has the same (key) or (key,source,context) tuple as another entry. key: \"{}\", source: \"{}\", context: \"{}\"",
+            entry.key, entry.source, entry.context
+        ));
     }
     Ok(())
 }
@@ -555,7 +566,7 @@ fn set_entry_value(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
         remove_value_of(lua, this, &key, &source, &context, &locale)?;
         return Outcome::ret(lua, ());
     }
-    validate_format(&text)?;
+    format::validate(&text).map_err(|problem| ScriptError(problem.message()))?;
     update_entries(lua, this, |list| {
         let i = match find_entry(list, &key, &source, &context) {
             Some(i) => i,
@@ -732,89 +743,132 @@ fn locale_of(lua: &Lua, translator: InstanceId) -> String {
         .unwrap_or_else(|| LOCALE.to_owned())
 }
 
-/// The entry's text with `{1}` or `{name}` (any `:format` after the name
-/// dropped) replaced from `args`. Confirmed: creator-docs
-/// Translator:FormatByKey; a key no table has is an error.
+struct Lookup {
+    locale: String,
+    tables: Vec<(Rc<Vec<Entry>>, String)>,
+}
+
+impl Lookup {
+    fn new(lua: &Lua, translator: InstanceId) -> Self {
+        let tables = tables_of(lua, translator)
+            .into_iter()
+            .map(|table| {
+                let source = with_world(lua, |w| w.dom.string_property(table, "SourceLocaleId"));
+                let source = canonical_locale(source.as_deref().unwrap_or(LOCALE));
+                (entries(lua, table), source)
+            })
+            .collect();
+        Self {
+            locale: canonical_locale(&locale_of(lua, translator)),
+            tables,
+        }
+    }
+
+    fn by_key(&self, key: &str) -> Option<&str> {
+        self.tables.iter().find_map(|(entries, source)| {
+            entries
+                .iter()
+                .filter(|e| e.key == key)
+                .find_map(|e| e.text(&self.locale, source))
+        })
+    }
+
+    fn exact(&self, text: &str, path: &str) -> Option<Option<&str>> {
+        let mut known = false;
+        for (entries, source) in &self.tables {
+            let found = entries
+                .iter()
+                .filter(|e| !e.source.is_empty() && e.source == text)
+                .inspect(|_| known = true)
+                .filter_map(|e| Some((e, e.text(&self.locale, source)?)))
+                .max_by_key(|(e, _)| (shared_suffix(&e.context, path), &e.context, &e.key));
+            if let Some((_, found)) = found {
+                return Some(Some(found));
+            }
+        }
+        known.then_some(None)
+    }
+
+    fn word(&self, text: &str) -> String {
+        self.exact(text, "").flatten().unwrap_or(text).to_owned()
+    }
+
+    fn pattern(&self, text: &str, path: &str) -> ApiResult<Option<String>> {
+        for (entries, source) in &self.tables {
+            let from: Separators = format::separators(source);
+            let found = entries
+                .iter()
+                .filter_map(|e| {
+                    let pattern: Vec<Token> = format::parse(&e.source);
+                    let captures = format::capture(&pattern, text, from)?;
+                    let target = e.text(&self.locale, source)?;
+                    Some((e, pattern, captures, target))
+                })
+                .max_by_key(|(e, pattern, ..)| {
+                    (
+                        format::literal_mask(pattern),
+                        shared_suffix(&e.context, path),
+                        &e.context,
+                        &e.key,
+                    )
+                });
+            if let Some((_, pattern, captures, target)) = found {
+                return format::render(
+                    &pattern,
+                    &format::parse(target),
+                    &captures,
+                    (from, format::separators(&self.locale)),
+                    &|word| self.word(word),
+                )
+                .map(Some);
+            }
+        }
+        Ok(None)
+    }
+}
+
+fn shared_suffix(context: &str, path: &str) -> usize {
+    context
+        .bytes()
+        .rev()
+        .zip(path.bytes().rev())
+        .take_while(|(a, b)| a == b)
+        .count()
+}
+
 fn format_by_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let key = a.string(0)?;
-    let locale = locale_of(lua, this);
-    let text = tables_of(lua, this).into_iter().find_map(|t| {
-        entries(lua, t)
-            .iter()
-            .find(|e| e.key == key)
-            .map(|e| e.text(&locale).to_owned())
-    });
-    let Some(text) = text else {
+    let lookup = Lookup::new(lua, this);
+    let Some(text) = lookup.by_key(&key) else {
         return Err(ScriptError(format!(
-            "Key {key} not found for locale {locale}"
+            "Key {key} not found for locale {}",
+            lookup.locale
         )));
     };
-    let args = match a.get(1) {
-        LuaValue::Table(t) => Some(t.clone()),
-        _ => None,
-    };
-    Outcome::ret(lua, substitute(&text, args.as_ref())?)
+    format::validate(text).map_err(|problem| ScriptError(problem.message()))?;
+    let formatted = format::format(
+        lua,
+        &format::parse(text),
+        a.get(1),
+        &lookup.locale,
+        &|word| lookup.word(word),
+    )?;
+    Outcome::ret(lua, formatted)
 }
 
-fn substitute(text: &str, args: Option<&Table>) -> mlua::Result<String> {
-    let Some(args) = args else {
-        return Ok(text.to_owned());
-    };
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(open) = rest.find('{') {
-        out.push_str(&rest[..open]);
-        let Some(close) = rest[open..].find('}') else {
-            rest = &rest[open..];
-            break;
-        };
-        let name = &rest[open + 1..open + close];
-        let name = name.split(':').next().unwrap_or(name).trim();
-        let value: LuaValue = match name.parse::<i64>() {
-            Ok(i) => args.get(i)?,
-            Err(_) => args.get(name)?,
-        };
-        match value {
-            LuaValue::Nil => out.push_str(&rest[open..=open + close]),
-            LuaValue::String(s) => out.push_str(&s.to_string_lossy()),
-            LuaValue::Integer(n) => out.push_str(&n.to_string()),
-            LuaValue::Number(n) => out.push_str(&crate::runtime::ctx::args::format_number(n)),
-            other => out.push_str(&format!("{other:?}")),
-        }
-        rest = &rest[open + close + 1..];
-    }
-    out.push_str(rest);
-    Ok(out)
-}
-
-/// The entry whose source is `text`, in `locale`; `text` itself without
-/// one.
 fn translate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    a.opt_instance(0)?;
+    let context = a.opt_instance(0)?;
     let text = a.string(1)?;
-    let locale = locale_of(lua, this);
-    let found = tables_of(lua, this).into_iter().find_map(|t| {
-        entries(lua, t)
-            .iter()
-            .find(|e| e.source == text)
-            .map(|e| e.text(&locale).to_owned())
-    });
+    let Some(context) = context else {
+        return Err(ScriptError("Context must be an Instance.".into()));
+    };
+    let path = with_world(lua, |w| w.dom.full_name(context));
+    let lookup = Lookup::new(lua, this);
+    let found = match lookup.exact(&text, &path) {
+        Some(found) => found
+            .filter(|found| format::validate(found).is_ok())
+            .map(str::to_owned),
+        None => lookup.pattern(&text, &path)?,
+    };
     Outcome::ret(lua, found.unwrap_or(text))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn positional_and_named_arguments() {
-        let lua = Lua::new();
-        let args = lua.create_table().unwrap();
-        args.raw_set(1, "Ana").unwrap();
-        args.set("count", 3).unwrap();
-        assert_eq!(
-            substitute("{1} has {count:int} {missing}", Some(&args)).unwrap(),
-            "Ana has 3 {missing}"
-        );
-    }
 }

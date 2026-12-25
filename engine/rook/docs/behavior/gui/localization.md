@@ -159,3 +159,49 @@ agreed in Banana Harness under `out/relay-coverage/world-batches/levels-play/pas
 in the `locale` and `locale_read` probes.
 This comparison covers one table
 and does not establish fallback behavior in a Translator.
+
+## Translator
+
+Measured in Studio 0.751 with the probe sets `translator-rules`,
+`translator-more`, `translator-last` and `translator-locales`.
+
+A translator's `LocaleId` reads lower case with `-`. For an entry it takes, in
+order: the locale itself, the bare language (`es` for `es-mx`), the region named
+after the language (`es-es`), the first other region of that language by name,
+and the entry's source when the table's `SourceLocaleId` has that language. An
+empty value counts as none. `FormatByKey` refuses a key with none of these.
+
+`Translate` compares whole source texts with case, never keys or translations.
+Among entries with the same source, a context wins by how many characters it
+shares with the end of the object's full name, then the last context by byte
+order. An exact source without a translation returns the text and stops the
+pattern search. Among patterns, a literal character beats a parameter at the
+first place they differ. A parameter takes as little as it can.
+
+An untyped capture is translated too when another entry has it as its source.
+
+`SetEntries` refuses a source with a badly formed parameter, an entry with no
+source and no key, and a repeated key. `FormatByKey` refuses a badly formed
+translation, and `Translate` returns the text for one. A parameter name holds
+letters, digits and `_`; the formats are `translate`, `int`, `num`, `fixed`,
+`datetime`, `shorttime`, `shortdate`, `shortdatetime` and `iso8601`, with case
+(probe set `translator-specs`).
+
+A source parameter matches by its format: `int` a plain integer, `num` a number
+grouped in threes, `fixed` a number with a decimal part, `translate` any text,
+which is translated in turn. The translation must use the same format.
+
+`FormatByKey` writes a number without a format with two decimals, `int` rounded
+half to even, and `num` grouped with the locale's separators: a point and a
+comma for `es`, `es-es`, `de`, `de-ch`, `it` and `pt-br`, a no-break space and a
+comma for `fr`, `pt-pt` and `ru`, and the English ones for the other locales
+tried, `es-mx` included.
+
+### Not matched
+
+- With neither the locale nor its language, Studio picks `de-ch` for `de-at`
+  over `de-de`, `en-gb` for `en-au` over `en-ca`, and `es-ar` for `es-419` over
+  `es-es`. Rook takes the region named after the language, or the first by name.
+- A bare `zh` takes no `zh-` region in Studio. Rook takes one.
+- The date formats print in the machine's time zone and format in Studio. Rook
+  writes the number.

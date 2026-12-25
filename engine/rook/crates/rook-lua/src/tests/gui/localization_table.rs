@@ -38,7 +38,7 @@ fn localization_table_entry_methods() {
         read("string missing key", "fr-fr", "nope")
         read("string key case", "fr-fr", "K1")
         t:SetEntrySource("k1", "", "", "Hi")
-        print("translator", q(t:GetTranslator("de-de"):FormatByKey("k1")), q(t:GetTranslator("fr"):FormatByKey("k1")))
+        print("translator", q(t:GetTranslator("en-gb"):FormatByKey("k1")), q(t:GetTranslator("fr"):FormatByKey("k1")))
         t:SetEntryContext("k1", "Hi", "", "Screen.Frame")
         t:SetEntryExample("k1", "Hi", "Screen.Frame", "ex {1}")
         dump("metadata")
@@ -110,7 +110,7 @@ fn localization_table_entry_methods() {
             "string language LocalizationTable entry with key \"k1\" does not contain locale \"fr\"",
             "string missing key LocalizationTable does not contain key \"nope\"",
             "string key case LocalizationTable does not contain key \"K1\"",
-            "translator [Hi] [Bonjour]",
+            "translator [Hello] [Bonjour]",
             "metadata 1 k1|Hi|Screen.Frame|ex {1}|en-us=Hello,fr-fr=Bonjour",
             "rename 1 key1|Hi|Screen.Frame|ex {1}|de-de=Hallo,en-us=Hello,fr-fr=Bonjour",
             "remove value 1 key1|Hi|Screen.Frame|ex {1}|en-us=Hello,fr-fr=Bonjour",

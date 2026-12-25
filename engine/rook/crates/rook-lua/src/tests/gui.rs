@@ -10,6 +10,7 @@ mod drag_detectors;
 mod layouts;
 mod localization_service;
 mod localization_table;
+mod localization_translator;
 mod objects;
 mod path2d;
 mod service;
