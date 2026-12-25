@@ -418,7 +418,7 @@ fn write(
         let parent = r.map(InstanceId::from_ref);
         let result = crate::runtime::removal::set_parent(lua, id, parent);
         if let (Some(rescale), Ok(())) = (rescale, &result)
-            && let Err(e) = crate::api::methods::characters::after_scale_write(lua, rescale)
+            && let Err(e) = crate::api::methods::characters::after_scale_write(lua, &rescale)
         {
             return Ok(Err(e));
         }
@@ -522,7 +522,7 @@ fn write(
         selection.after(lua);
     }
     if let (Some(rescale), Ok(())) = (rescale, &result)
-        && let Err(e) = crate::api::methods::characters::after_scale_write(lua, rescale)
+        && let Err(e) = crate::api::methods::characters::after_scale_write(lua, &rescale)
     {
         return Ok(Err(e));
     }

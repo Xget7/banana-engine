@@ -749,7 +749,7 @@ pub(crate) fn before_scale_write(
     })
 }
 
-pub(crate) fn after_scale_write(lua: &Lua, rescale: Rescale) -> ApiResult<()> {
+pub(crate) fn after_scale_write(lua: &Lua, rescale: &Rescale) -> ApiResult<()> {
     mutate(lua, |w| {
         let Some(model) = w.dom.parent(rescale.humanoid) else {
             return Ok(());
