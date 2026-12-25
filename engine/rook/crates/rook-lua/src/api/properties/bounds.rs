@@ -26,6 +26,7 @@ enum Rule {
     Seated,
     Named,
     Dropped,
+    Chosen,
     Rounded,
     EachWithin(f64, f64),
     PartSize,
@@ -118,7 +119,11 @@ const RULES: &[(&str, &[(&str, Rule)])] = &[
     ("ChannelTabsConfiguration", &[("TextSize", TEXT_SIZE)]),
     (
         "ChatInputBarConfiguration",
-        &[("TextBox", Dropped), ("TextSize", TEXT_SIZE)],
+        &[
+            ("KeyboardKeyCode", Chosen),
+            ("TextBox", Dropped),
+            ("TextSize", TEXT_SIZE),
+        ],
     ),
     (
         "ChatWindowConfiguration",
@@ -762,6 +767,7 @@ pub(crate) fn kept(
         }
         (Named, Value::String(s)) if s.is_empty() => return Ok(None),
         (Dropped, _) => return Ok(None),
+        (Chosen, Value::Enum(0)) if w.is_client => return Ok(None),
         (Rounded, Value::Int64(_)) => match loose_number(given) {
             Some(n) => Value::Int64(n.round() as i64),
             None => converted,

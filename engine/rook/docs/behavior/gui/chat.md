@@ -20,6 +20,11 @@ TextChatService and TextChannel members that read the world in
   `ChatInputBarConfiguration`, `BubbleChatConfiguration` and
   `ChannelTabsConfiguration` (Inference: new places save them, and
   Roblox's chat window reads them in places saved before they existed).
+- On a client, writing `Enum.KeyCode.Unknown` to
+  `ChatInputBarConfiguration.KeyboardKeyCode` keeps the key it had; a
+  server's write takes (measured in Studio 0.751 Play, probes `chatkey` and
+  `sweep_05`; Studio's client also fires the change signal twice, which Rook
+  does not).
 - `ChatVersion` stays what the place saves.
   Unset in a file it reads
   LegacyChatService (Studio 0.746), so every old place is on the

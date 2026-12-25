@@ -278,3 +278,26 @@ fn filter_for_player_passes_text_through_on_the_server_only() {
         ]
     );
 }
+
+#[test]
+fn a_clients_chat_input_bar_keeps_its_key_when_unknown_is_written() {
+    let mut dom = Dom::new();
+    let chat = dom.get_service("TextChatService").unwrap();
+    let bar = dom.create_by_name("ChatInputBarConfiguration").unwrap();
+    dom.set_parent(bar, Some(chat)).unwrap();
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt.run_source(
+        "Workspace.LocalScript",
+        r#"
+        local bar = game.TextChatService.ChatInputBarConfiguration
+        for _, key in { Enum.KeyCode.A, Enum.KeyCode.Unknown } do
+            bar.KeyboardKeyCode = key
+            print(bar.KeyboardKeyCode)
+        end
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 0), ["Enum.KeyCode.A", "Enum.KeyCode.A"]);
+}
