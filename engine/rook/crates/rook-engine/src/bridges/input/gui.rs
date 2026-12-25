@@ -355,7 +355,7 @@ impl DataModel {
         };
         let shown = pressed.filter(|&p| self.on_screen(p));
         let released_outside =
-            shown.filter(|_| self.input.virtual_cursor && button == 1 && over.is_none());
+            shown.filter(|_| self.input.virtual_jumped && button == 1 && over.is_none());
         if let Some(t) = released_outside {
             self.fire(t, click, ());
         }

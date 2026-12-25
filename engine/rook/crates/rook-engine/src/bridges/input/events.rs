@@ -395,6 +395,8 @@ impl DataModel {
     fn virtual_move(&mut self, x: f32, y: f32, jump: bool) -> Vec<ClickEvent> {
         self.ensure_mouse();
         let mut clicks = Vec::new();
+        let (cx, cy) = self.mouse_position();
+        self.input.virtual_jumped = jump && ((x - cx).abs() > 0.5 || (y - cy).abs() > 0.5);
         if jump {
             let from = self
                 .input

@@ -328,9 +328,20 @@ fn a_virtual_button_jumps_in_its_delta_and_never_hovers() {
         press(inside, true)
         press(outside, false)
         press(inside, true)
+        vi:SendMousePosition(outside)
+        task.wait(0.05)
+        press(outside, false)
         "#,
     );
-    assert_eq!(out, ["began 120 188", "MouseButton1Click", "began 0 -200"]);
+    assert_eq!(
+        out,
+        [
+            "began 120 188",
+            "MouseButton1Click",
+            "began 0 -200",
+            "moved"
+        ]
+    );
 }
 
 #[test]
