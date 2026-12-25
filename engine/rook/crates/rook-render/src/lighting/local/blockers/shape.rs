@@ -100,12 +100,14 @@ impl Shares {
         if overlap.min_element() <= 1e-3 {
             return [0; 3];
         }
-        let part = |v: f32| (v * (255.0 / (VOXEL * VOXEL)) + 0.5) as u16;
         if self.boxed {
+            let filled = overlap / VOXEL;
+            let held = overlap / (b.true_max - b.true_min).min(Vec3::splat(VOXEL));
+            let part = |v: f32| (v * 255.0 + 0.5) as u16;
             return [
-                part(overlap.x * overlap.z),
-                part(overlap.y * overlap.z),
-                part(overlap.x * overlap.y),
+                part(filled.x * filled.z * held.y),
+                part(filled.y * filled.z * held.x),
+                part(filled.x * filled.y * held.z),
             ];
         }
         let middle = self.to_local * (low + VOXEL * 0.5 - b.center);

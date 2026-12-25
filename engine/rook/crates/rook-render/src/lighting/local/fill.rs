@@ -333,14 +333,13 @@ impl GpuLights {
                         let at = (words.start * 4) as u64;
                         let bits = &marked.bits[words];
                         queue.write_buffer(&self.sky_buffers.solid, at, bytemuck::cast_slice(bits));
+                        shade(run);
                         if soil_read && !soil_came {
                             bytes(&self.sky_buffers.soils, marked.soils, run);
-                            shade(run);
                         }
                     }
                     if soil_came {
                         bytes(&self.sky_buffers.soils, marked.soils, &every);
-                        shade(&every);
                     }
                     touched = marked.touched;
                 }

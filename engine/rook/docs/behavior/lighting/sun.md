@@ -164,8 +164,9 @@ shadow pass: the light volume also holds how much of the sun reaches
 each voxel, swept a layer at a time from the top and along each row away
 from the sun.
 Each face of a voxel lets through what opaque `CastShadow` parts leave of
-it, measured as their share of that face, whatever their thickness along
-it; terrain covers every face by how full the voxel is (`SOIL_SUN`, fitted
+it: their share of that face times the share of their thickness along it,
+4 studs at most, that the voxel holds, as [local lights](local-lights.md#shadows) do
+(over the 40 points below the error fell from 0.049 to 0.035 of the sun); terrain covers every face by how full the voxel is (`SOIL_SUN`, fitted
 to the terrain slabs above), and the larger of the two counts.
 A voxel takes light from the voxel above it through its top and from the
 two voxels towards the sun through its sides, weighted by each axis of
@@ -188,8 +189,8 @@ the browser build is off by 4.1, 3.3, 2.6 and 2.4 levels RMS, and by
 1.4 at 14:00 and 16.33 when only the shadow's depth is compared (shot
 with shadows less shot without), and the test
 `voxel_sun_shadows_match_studios_on_the_ground` holds the spots it reads
-to 0.08 of the full shadow at the three higher suns and 0.15 at the
-lowest, where the whole shadow is only 38 levels and Rook's is darker
+to 0.08 of the full shadow at the two highest suns, 0.12 at the third and
+0.15 at the lowest, where the whole shadow is only 38 levels and Rook's is darker
 than Studio's just past low casters.
 Rotated parts, corner wedges and shadows on walls are not compared.
 

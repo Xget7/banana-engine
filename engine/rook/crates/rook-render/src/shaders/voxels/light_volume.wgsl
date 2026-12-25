@@ -78,24 +78,53 @@ fn is_solid(x: u32, y: u32, z: u32) -> bool {
     return ((solid[i >> 5u] >> (i & 31u)) & 1u) != 0u;
 }
 
-// Whether a part blocks the voxel `p` is in; outside the volume nothing
-// does.
-fn blocks(p: vec3<f32>) -> bool {
-    let c = round((p - params.origin.xyz) / VOXEL);
-    let n = vec3<f32>(params.size.yzw);
-    if any(c < vec3(0.0)) || any(c >= n) {
-        return false;
+fn past_parts(light: Light, start: vec3<f32>, end: vec3<f32>) -> f32 {
+    let ray = (end - start) / VOXEL;
+    let begin = (start - params.origin.xyz) / VOXEL + 0.5;
+    let way = vec3<i32>(sign(ray));
+    let each = 1.0 / max(abs(ray), vec3(1e-6));
+    var cell = vec3<i32>(floor(begin));
+    let last = vec3<i32>(floor(begin + ray));
+    var next = select(1.0 - fract(begin), fract(begin), ray < vec3(0.0)) * each;
+    let n = vec3<i32>(params.size.yzw);
+    var left = 1.0;
+    let crossed = abs(last - cell);
+    for (var k = crossed.x + crossed.y + crossed.z; k > 1; k--) {
+        var axis = 2;
+        var at = next.z;
+        if next.x <= next.y && next.x <= next.z {
+            axis = 0;
+            at = next.x;
+        } else if next.y <= next.z {
+            axis = 1;
+            at = next.y;
+        }
+        cell[axis] += way[axis];
+        next[axis] += each[axis];
+        let p = mix(start, end, min(at + 1e-3, 1.0));
+        if all(p >= light.part_min.xyz) && all(p <= light.part_max.xyz) {
+            break;
+        }
+        if any(cell < vec3(0)) || any(cell >= n) {
+            continue;
+        }
+        let i = slot(vec3<u32>(cell));
+        let word = shades[i >> 1u] >> ((i & 1u) * 16u);
+        let shift = select(select(10u, 0u, axis == 1), 5u, axis == 0);
+        left *= 1.0 - f32((word >> shift) & 31u) / 31.0;
+        if left <= 0.0 {
+            break;
+        }
     }
-    return is_solid(u32(c.x), u32(c.y), u32(c.z));
+    return left;
 }
 
 // How much of `light` reaches the voxel centered at `v` past the parts
 // (Approximation of Studio's voxel shadows, docs/behavior/lighting/local-lights.md):
-// nine parallel rays, from `v` to the light and from the voxels around
-// `v` across the ray to as far around the light, weighted 1-2-1 each
-// way; a ray is blocked by any blocked voxel it crosses, but not by the
-// light's own part. So a wall blocks all of it, a one-voxel post about
-// half, and shadows have soft edges.
+// nine rays to the light, from `v` and from the voxels around `v` across
+// the ray, weighted 1-2-1 each way; each voxel a ray enters stops the
+// share of it that parts stop (`shades`), but not the light's own voxel or
+// part. The voxels hold the square root of what gets through.
 fn unblocked(light: Light, v: vec3<f32>) -> f32 {
     let to = light.position.xyz - v;
     let d = length(to);
@@ -111,25 +140,11 @@ fn unblocked(light: Light, v: vec3<f32>) -> f32 {
         for (var j = -1; j <= 1; j++) {
             let offset = a * f32(i) + b * f32(j);
             let start = v + offset;
-            let end = light.position.xyz + offset;
-            let steps = ceil(d / VOXEL);
-            var clear = true;
-            for (var k = 0.0; k < steps; k += 1.0) {
-                let p = mix(start, end, k / steps);
-                if all(p >= light.part_min.xyz) && all(p <= light.part_max.xyz) {
-                    break;
-                }
-                if blocks(p) {
-                    clear = false;
-                    break;
-                }
-            }
-            if clear {
-                open += select(2.0, 1.0, i != 0) * select(2.0, 1.0, j != 0);
-            }
+            let end = light.position.xyz;
+            open += past_parts(light, start, end) * select(2.0, 1.0, i != 0) * select(2.0, 1.0, j != 0);
         }
     }
-    return open / 16.0;
+    return sqrt(open / 16.0);
 }
 
 // How full of solid terrain voxel `c` is, 0 to 1.

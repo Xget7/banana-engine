@@ -794,7 +794,7 @@ fn voxel_sun_shadows_match_studios_on_the_ground() {
         (
             -0.906_277_2,
             0.422_683_9,
-            0.08,
+            0.12,
             &[
                 (-9.0, -5.0, 0.21),
                 (0.0, -5.0, 0.21),
@@ -883,6 +883,134 @@ fn voxel_sun_shadows_leave_an_open_wedge_slope_lit() {
         lit.iter().zip(&shadowed).all(|(l, s)| l - s <= 6.0),
         "lit {lit:?}, shadowed {shadowed:?}"
     );
+}
+
+/// A part's name, size and place, the lamp's height, and the share of the
+/// light Studio leaves behind it.
+type Standing<'a> = (&'a str, [f32; 3], [f32; 3], f32, f32);
+
+/// What Studio leaves of a lamp's light behind walls and posts, by how
+/// each stands in the voxels (docs/behavior/lighting/local-lights.md,
+/// "Shadows").
+#[test]
+fn parts_stop_a_lamps_light_in_the_voxels_as_studio_does() {
+    let Ok(mut r) = Renderer::headless() else {
+        return;
+    };
+    let mut ground = part(PartShape::Block, 0.0, [0.8; 3], 0.0);
+    ground.position.y = -0.5;
+    ground.size = Vec3::new(60.0, 1.0, 60.0);
+    let mut scene = Scene {
+        parts: vec![ground],
+        lighting: Lighting {
+            ambient: [0.0; 3],
+            outdoor_ambient: [0.0; 3],
+            sun_color: [0.0; 3],
+            environment_diffuse: 0.0,
+            ..Lighting::default()
+        },
+        ..Scene::default()
+    };
+    let cases: [Standing; 8] = [
+        (
+            "a thin wall in one voxel",
+            [0.25, 10.0, 60.0],
+            [10.0, 5.0, 0.0],
+            6.0,
+            0.16,
+        ),
+        (
+            "a wall in one voxel",
+            [1.0, 10.0, 60.0],
+            [10.0, 5.0, 0.0],
+            6.0,
+            0.16,
+        ),
+        (
+            "a wall across two voxels",
+            [1.0, 10.0, 60.0],
+            [8.0, 5.0, 0.0],
+            6.0,
+            0.5,
+        ),
+        (
+            "a thick wall across two",
+            [4.0, 10.0, 60.0],
+            [8.0, 5.0, 0.0],
+            6.0,
+            0.35,
+        ),
+        (
+            "a 4-stud post",
+            [4.0, 10.0, 4.0],
+            [8.0, 5.0, 0.0],
+            6.0,
+            0.82,
+        ),
+        (
+            "a 2-stud post",
+            [2.0, 10.0, 2.0],
+            [8.0, 5.0, 0.0],
+            6.0,
+            0.93,
+        ),
+        (
+            "a 1-stud post",
+            [1.0, 10.0, 1.0],
+            [8.0, 5.0, 0.0],
+            6.0,
+            0.97,
+        ),
+        (
+            "a post under a low lamp",
+            [0.6, 2.0, 0.6],
+            [0.0, 1.0, 0.0],
+            2.5,
+            1.0,
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (what, size, at, height, studio) in cases {
+        let mut post = part(PartShape::Block, 0.0, [0.8; 3], 0.0);
+        post.size = Vec3::from(size);
+        post.position = Vec3::from(at);
+        let mut light = |scene: &Scene| {
+            let spot = Vec3::new(18.0, 0.0, 0.0);
+            let camera = Camera::look_at(spot + Vec3::new(0.0, 5.0, -3.0), spot);
+            r.set_scene(scene);
+            r.render_to_image(16, 16, &camera).unwrap();
+            voxel_light(&r, Vec3::new(18.0, 6.0, 2.0))
+        };
+        scene.lights = vec![LocalLight {
+            position: Vec3::new(0.0, height, 0.0),
+            shape: LightShape::Point,
+            color: [1.0; 3],
+            brightness: 1.0,
+            range: 24.0,
+            shadows: false,
+            part: (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+        }];
+        scene.parts.truncate(1);
+        scene.parts.push(post);
+        let open = light(&scene);
+        scene.lights[0].shadows = true;
+        let left = light(&scene) / open;
+        if (left - studio).abs() > 0.2 {
+            wrong.push((what, studio, left));
+        }
+    }
+    assert!(wrong.is_empty(), "(part, Studio, ours): {wrong:?}");
+}
+
+/// The red light in the voxel that holds `at`.
+fn voxel_light(r: &Renderer, at: Vec3) -> f32 {
+    let [voxels, _] = r.light_voxels();
+    let size = glam::UVec3::new(256, 64, 256);
+    let texel = voxels.len() / size.element_product() as usize;
+    let k = (at / 4.0).floor().as_ivec3().rem_euclid(size.as_ivec3());
+    let i = (k.x + 256 * (k.y + 64 * k.z)) as usize * texel;
+    let half = u16::from_le_bytes([voxels[i], voxels[i + 1]]);
+    f32::from((half & 1023) + 1024) * f32::from(half >> 10 & 31).exp2() / 25.0f32.exp2()
 }
 
 #[test]

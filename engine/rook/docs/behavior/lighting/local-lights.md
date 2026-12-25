@@ -189,19 +189,28 @@ less the cell's occupancy. That explains the softness and the lean (an
 off-center start), but fitting it to the two posts left 0.13 of error
 on one of them, so Rook doesn't use it.
 
-**Rook's fit** (Approximation): for each light with `Shadows`, each voxel
-it reaches casts nine parallel rays toward it, from the voxel and from
-the voxels around it across the ray, weighted 1-2-1 each way, and keeps
-the share that no blocked voxel stops. Blocked voxels are those the sky's
-light uses ([materials](../rendering/materials.md#the-skys-diffuse-light)): opaque
-parts casting shadows, as boxes, at least a voxel thick; terrain isn't
-among them, as in Studio. The part the light hangs from doesn't block
-it. A wall blocks all of it, a one-voxel
-post half, as in Studio; the lean isn't reproduced. Against Studio on
-the same scenes, behind the post the darkest strip draws 84 where Studio
-draws 79 to 90; Rook's soft edge reaches a voxel further on the side
-Studio leaves lit, and Studio's long tail to −Z is missing (up to 30
-levels).
+**What a voxel stops** (measured in Studio 0.751 on 2026-12-24, `LightingStyle` Soft, a Range 24, Brightness 1 PointLight 6 studs over a floor, walls 10 studs tall and 60 long with their middle 8 to 11.5 studs away, posts as tall at 8 studs; the light at 16 to 20 studs with the part over without it):
+
+| Part | Studio | Rook |
+| --- | --- | --- |
+| Wall 0.25, 0.5 or 1 stud thick, inside one voxel | 0.16 | 0.34 to 0.29 |
+| Wall 1 stud thick, half in each of two voxels | 0.50 | 0.49 |
+| Wall 4 studs thick, half in each of two voxels | 0.35 | 0.41 |
+| Post 4 × 4, on the corner of four voxels | 0.82 | 0.71 |
+| Post 2 × 2, there | 0.93 | 0.86 |
+| Post 1 × 1, there | 0.97 | 0.94 |
+| Post 0.6 × 2 × 0.6 under a lamp at 2.5 studs | 1 | 1 |
+
+- **A wall's thickness hardly counts, its place among the voxels does** (Observed): 0.25 and 4 studs inside one voxel stop the same, and one that two voxels share lets half through.
+- **What stands in the lamp's own voxel stops nothing** (Observed): the low post darkens no floor.
+
+**Rook's fit** (Approximation): each voxel stops, on each axis, the share of its face that the part covers times the share of the part's thickness it holds (of 4 studs at most).
+The sun's shadow uses the same shares ([sun](sun.md#shadows)).
+For each light with `Shadows`, each voxel it reaches casts nine rays to it, from the voxel and from the voxels around it across the ray, weighted 1-2-1 each way.
+A ray loses what each voxel it enters stops, the light's own voxel and part aside, and the voxel keeps the square root of what is left.
+What blocks is what blocks the sky's light ([materials](../rendering/materials.md#the-skys-diffuse-light)): opaque parts casting shadows, balls and meshes as boxes; terrain isn't among them, as in Studio.
+Over six scenes with one part each, the mean error against Studio is 6 to 7 levels of 255, where taking each voxel for solid or empty gave 11 to 39.
+The lean isn't reproduced, and Studio darkens the floor in front of a wall by a quarter within a voxel of it, which Rook doesn't.
 
 ## Rook against Studio
 
