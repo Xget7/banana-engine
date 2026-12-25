@@ -631,3 +631,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   No ticket got worse over 207 saved Studio sets but the sound levels of `media-animation`, by one row; the same levels move by 0.01 between runs of one build.
   `PivotTo` on a model of 200 parts costs about 12 % more, some 0.1 microseconds a part, in a debug build.
   `check.mjs --tier correct` passes 23 of 23, Glasswake runs at 59 fps, the porch at 58 and 59 fps against 60 before on a loaded machine, and Clearview at a median of 23.9 fps in three runs against 23.4 before, inside the spread between runs.
+- Studio batches 20 and 21, 2026-12-25: simulation `317092122941ba22` installed, built from the engine tree of 5aaf783b.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch21`.
+  A part that lands rests as deep as in Studio, a steering VehicleSeat holds its inner wheels, a rocket carries its weight before it pushes, a Humanoid that stands up can sit elsewhere at once, a GUI object under a virtual cursor gets its hover events, and remotes, services and `LoadAnimation` answer wrong calls as Studio does in more cases.
+  Over 215 saved Studio sets one looks worse, `adornment-late` BE-408, by one row: a GUI button that the virtual cursor reaches from an adornment fires a `MouseEnter` that Studio does not; the same change takes `virtual-hover` from 50 different rows to 0.
+  `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at a median of 24.3 fps in four runs against 24.6 before, inside the spread between runs.
