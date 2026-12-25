@@ -839,3 +839,17 @@ fn look_along_uses_the_direction_as_given() {
         ],
     );
 }
+
+#[test]
+fn a_quaternion_given_to_cframe_new_is_made_unit_as_studio_does() {
+    rows(
+        r#"
+        print(t(CFrame.new(u.X, u.Y, u.Z, x, y, z, v.X)))
+        print(t(CFrame.new(0, 0, 0, 1e-20, 0, 0, 0)))
+        "#,
+        &[
+            "-0.144109607 0.930779636 0.335978597 -0.0568525791 -0.346749425 0.936233163 0.987927198 0.115818977 0.102887154",
+            "nan nan nan nan nan nan nan nan nan",
+        ],
+    );
+}

@@ -45,6 +45,14 @@ impl Vector2 {
     }
 }
 
+pub(crate) fn flushed(squared: f32) -> f32 {
+    if squared < f32::MIN_POSITIVE {
+        0.0
+    } else {
+        squared
+    }
+}
+
 impl Vector3 {
     pub const ZERO: Self = Self(glam::Vec3::ZERO);
     pub const ONE: Self = Self(glam::Vec3::ONE);
@@ -74,13 +82,7 @@ impl Vector3 {
 
     /// `Vector3.Unit`. Like Roblox, the zero vector produces NaN components.
     pub fn unit(self) -> Self {
-        let squared = self.0.length_squared();
-        let squared = if squared < f32::MIN_POSITIVE {
-            0.0
-        } else {
-            squared
-        };
-        Self(self.0 * (1.0 / squared.sqrt()))
+        Self(self.0 * (1.0 / flushed(self.0.length_squared()).sqrt()))
     }
 
     pub fn dot(self, other: Self) -> f32 {

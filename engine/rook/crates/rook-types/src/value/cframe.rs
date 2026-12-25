@@ -3,6 +3,7 @@ use std::ops::Mul;
 use glam::{Mat3, Quat, Vec3};
 
 use crate::Vector3;
+use crate::value::vector::flushed;
 
 /// Roblox `CFrame`: a position and a rotation matrix.
 ///
@@ -480,7 +481,8 @@ fn largest_diagonal(m: &[[f32; 3]; 3]) -> (usize, usize, usize) {
 }
 
 pub fn unit_turn(q: Quat) -> Quat {
-    let over = 1.0 / ((q.x * q.x + q.y * q.y) + (q.z * q.z + q.w * q.w)).sqrt();
+    let squared = (q.x * q.x + q.y * q.y) + (q.z * q.z + q.w * q.w);
+    let over = 1.0 / flushed(squared).sqrt();
     Quat::from_xyzw(q.x * over, q.y * over, q.z * over, q.w * over)
 }
 

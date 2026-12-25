@@ -5,7 +5,7 @@ use mlua::{
     Lua, MetaMethod, MultiValue, UserData, UserDataFields, UserDataMethods, UserDataRef,
     Value as LuaValue, Variadic, Vector,
 };
-use rook_types::{CFrame, RotationOrder, Vector3};
+use rook_types::{CFrame, RotationOrder, Vector3, unit_turn};
 
 use crate::runtime::ctx::args::{number_of, type_name};
 use crate::types::fmt_f32;
@@ -83,7 +83,7 @@ fn new(_: &Lua, args: MultiValue) -> mlua::Result<LCFrame> {
             Ok(match n.len() {
                 3 => cf(pos, Mat3::IDENTITY),
                 7 => {
-                    let q = Quat::from_xyzw(n[3], n[4], n[5], n[6]).normalize();
+                    let q = unit_turn(Quat::from_xyzw(n[3], n[4], n[5], n[6]));
                     cf(pos, Mat3::from_quat(q))
                 }
                 _ => {
