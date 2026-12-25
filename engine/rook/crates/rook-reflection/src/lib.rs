@@ -126,9 +126,20 @@ static NAMES: LazyLock<rustc_hash::FxHashSet<&'static str>> = LazyLock::new(|| {
         std::iter::once(info.name).chain(info.items.iter().map(|&(item, _)| item))
     });
     let members = MEMBERS.classes.values().flat_map(|class| {
-        let calls = class.functions.iter().chain(&class.callbacks);
-        let events = class.events.iter().map(|event| event.name.as_str());
-        calls.map(|call| call.name.as_str()).chain(events)
+        let calls = class
+            .functions
+            .iter()
+            .chain(&class.callbacks)
+            .flat_map(|call| {
+                let returns = call.returns.iter().map(|ty| ty.name.as_str());
+                std::iter::once(call.name.as_str())
+                    .chain(returns)
+                    .chain(parameter_names(&call.params))
+            });
+        let events = class.events.iter().flat_map(|event| {
+            std::iter::once(event.name.as_str()).chain(parameter_names(&event.params))
+        });
+        calls.chain(events)
     });
     classes
         .chain(enums)
@@ -136,6 +147,12 @@ static NAMES: LazyLock<rustc_hash::FxHashSet<&'static str>> = LazyLock::new(|| {
         .filter(|name| !supplement::NOT_CLASSES.contains(name))
         .collect()
 });
+
+fn parameter_names(params: &[members::Param]) -> impl Iterator<Item = &str> {
+    params
+        .iter()
+        .flat_map(|param| [param.name.as_str(), param.ty.name.as_str()])
+}
 
 pub fn is_engine_name(name: &str) -> bool {
     NAMES.contains(name)

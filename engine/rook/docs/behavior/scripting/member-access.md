@@ -54,11 +54,11 @@ The harness probes `plugin_debug`, `plugin_service`, `remote_commands`, `script_
 
 `GetService` and `FindService` answer by name (measured in Studio 0.751 Play, probes `members-getservice` and `members-getservice-names`):
 a name the engine knows that is not a service answers `nil`, and any other raises `'<name>' is not a valid Service name`.
-Known names include classes, abstract and creatable, and members, enums and enum items, by exact case.
+Known names include classes, abstract and creatable, members, enums, enum items, parameter names and value type names, by exact case (the last two measured with probe `members-getservice-params`).
 Rook takes these from its API data.
 `PlayerDataRecord` and `PlayerDataRecordConfig` are in that data and unknown to Studio 0.751, so they raise.
-Studio also answers `nil` for some strings Rook does not know, such as `x`, `true`, `string` and `workspace`.
 `GetService("Player")` and `GetService("AuroraScript")` raise the errors `Instance.new` gives for them, and `FindService` answers `nil`.
+Studio also answers `nil` for `number` and `nil`, which the API data does not name; Rook raises.
 
 ## Instance.Capabilities
 
