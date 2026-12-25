@@ -200,6 +200,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
         debug.set(name, noop.clone())?;
     }
     protected_calls(lua)?;
+    finalizers(lua, &std)?;
     libraries::install(lua)?;
     g.set("shared", lua.create_table()?)?;
     g.set("Instance", instance_table(lua)?)?;
@@ -249,6 +250,30 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     lua.set_named_registry_value("rook.loadstring", loadstring)?;
     install_engine_helpers(lua)?;
     Ok(())
+}
+
+fn finalizers(lua: &Lua, std: &Table) -> mlua::Result<()> {
+    let coroutine: Table = lua.globals().get("coroutine")?;
+    let close: Function = coroutine.get("close")?;
+    std.set("close", close.clone())?;
+    let wrapped: Table = lua
+        .load(include_str!("luau/finally.luau"))
+        .set_name("=[rook] coroutine.finally")
+        .call((
+            coroutine.get::<Function>("resume")?,
+            close,
+            coroutine.get::<Function>("status")?,
+            lua.globals().get::<Function>("select")?,
+            lua.globals().get::<Function>("type")?,
+            lua.globals().get::<Function>("typeof")?,
+            lua.globals().get::<Function>("pcall")?,
+            std.get::<Function>("error")?,
+        ))?;
+    for name in ["finally", "resume", "close"] {
+        coroutine.set(name, wrapped.get::<Function>(name)?)?;
+    }
+    lua.set_named_registry_value("rook.finalizers", wrapped.get::<Table>("finalizers")?)?;
+    lua.set_named_registry_value("rook.finalize", wrapped.get::<Function>("run")?)
 }
 
 /// Enable or disable the Luau `loadstring` global, from

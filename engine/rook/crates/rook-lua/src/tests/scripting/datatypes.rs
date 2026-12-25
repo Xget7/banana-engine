@@ -543,3 +543,65 @@ fn a_thread_names_its_memory_category() {
         &["Script", "Script Paths", "Paths", "Script", "dumpcodesize can only be called from CommandBar"],
     );
 }
+
+#[test]
+fn finalizers_run_when_a_coroutine_ends_by_any_route() {
+    expect(
+        r##"
+        local seen = {}
+        local function note(tag) return function(...) local out = { tag } for i = 1, select("#", ...) do out[#out + 1] = tostring((select(i, ...))) end seen[#seen + 1] = table.concat(out, ",") end end
+        local function report(...) print(table.concat(seen, ";"), ...) table.clear(seen) end
+        local co = coroutine.create(function(a) return a, nil, 3 end)
+        report(coroutine.finally(co, note("a")), coroutine.finally(co, note("b")))
+        report(coroutine.resume(co, 1))
+        co = coroutine.create(function() error("boom", 0) end)
+        coroutine.finally(co, note("a"))
+        report(coroutine.resume(co))
+        co = coroutine.create(function() coroutine.yield() end)
+        coroutine.finally(co, note("a"))
+        coroutine.resume(co)
+        report(coroutine.close(co))
+        report(coroutine.close(co))
+        co = coroutine.create(function() end)
+        coroutine.finally(co, note("a"))
+        coroutine.finally(co, function() error("cb", 0) end)
+        report(coroutine.resume(co))
+        co = task.spawn(function() task.wait(10) end)
+        coroutine.finally(co, note("a"))
+        task.cancel(co)
+        report()
+        co = task.defer(function(a) return a end, 4)
+        coroutine.finally(co, note("a"))
+        task.spawn(function() coroutine.finally(coroutine.running(), note("b")) task.wait() end)
+        task.wait(0.1)
+        report()
+        co = coroutine.create(function() end)
+        coroutine.finally(co, 1)
+        report(coroutine.resume(co))
+        report(pcall(coroutine.finally, co, print))
+        for _, call in {
+            function() coroutine.finally() end,
+            function() coroutine.finally(co) end,
+            function() coroutine.finally(1, print) end,
+        } do
+            print(select(2, pcall(call)))
+        end
+        "##,
+        30,
+        &[
+            " nil",
+            "b,finished,1,nil,3;a,finished,1,nil,3 true 1 nil 3",
+            "a,error,boom false boom",
+            "a,cancelled true",
+            " true",
+            " false cb",
+            "a,cancelled",
+            "a,finished,4;b,finished",
+            " false attempt to call a number value",
+            " false cannot register a finalizer on dead coroutine",
+            "Workspace.Script:34: missing argument #1 to 'finally' (thread expected)",
+            "Workspace.Script:35: missing argument #2",
+            "Workspace.Script:36: invalid argument #1 to 'finally' (thread expected, got number)",
+        ],
+    );
+}

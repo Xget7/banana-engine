@@ -42,17 +42,47 @@ pub(crate) fn resume(lua: &Lua, thread: &Thread, args: impl IntoLuaMulti) {
     if thread.status() != ThreadStatus::Resumable || stopped_thread(lua, thread) {
         return;
     }
-    if let Err(e) = watchdog::turn(|| thread.resume::<MultiValue>(args)) {
-        report_error(lua, thread, &e);
-    }
+    let ended = match watchdog::turn(|| thread.resume::<MultiValue>(args)) {
+        Ok(values) => ("finished", values),
+        Err(e) => {
+            report_error(lua, thread, &e);
+            let message = lua
+                .create_string(lua_error_message(&e))
+                .map(LuaValue::String)
+                .unwrap_or(LuaValue::Nil);
+            ("error", MultiValue::from_iter([message]))
+        }
+    };
     raised::forget(lua);
+    if thread.status() != ThreadStatus::Resumable {
+        finalize(lua, thread, ended.0, ended.1);
+    }
+}
+
+fn finalize(lua: &Lua, thread: &Thread, state: &str, mut values: MultiValue) {
+    let registered = lua
+        .named_registry_value::<Table>("rook.finalizers")
+        .and_then(|t| t.raw_get::<Option<Table>>(thread.clone()));
+    if !matches!(registered, Ok(Some(_))) {
+        return;
+    }
+    let Ok(run) = lua.named_registry_value::<Function>("rook.finalize") else {
+        return;
+    };
+    let Ok(state) = lua.create_string(state) else {
+        return;
+    };
+    values.push_front(LuaValue::String(state));
+    values.push_front(LuaValue::Thread(thread.clone()));
+    if let Err(e) = spawn(lua, run, values) {
+        tracing::warn!("coroutine finalizers: {e}");
+    }
 }
 
 pub(crate) fn cancel(lua: &Lua, thread: &Thread) -> ApiResult<()> {
-    let co: Table = lua
+    let close: Function = lua
         .named_registry_value::<Table>("rook.std")?
-        .get("coroutine")?;
-    let close: Function = co.get("close")?;
+        .get("close")?;
     // Close before dropping the scheduled job: a thread that can't be
     // closed stays scheduled, and its error reaches the caller.
     let (closed, message): (bool, Option<LuaValue>) = close.call(thread.clone())?;
@@ -64,6 +94,7 @@ pub(crate) fn cancel(lua: &Lua, thread: &Thread) -> ApiResult<()> {
         };
         return Err(message.into());
     }
+    finalize(lua, thread, "cancelled", MultiValue::new());
     with_world(lua, |w| {
         w.scheduler
             .cancel(|j| matches!(j, Job::Resume { thread: t, .. } if t == thread));
