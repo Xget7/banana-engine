@@ -59,7 +59,7 @@ impl Rates {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Window {
     pub(super) lo: IVec2,
     pub(super) hi: IVec2,
@@ -117,6 +117,26 @@ impl<T: Copy + Default> Grid<T> {
             .unwrap_or_default()
     }
 
+    pub(super) fn row(&self, z: i32, from: i32, to: i32) -> &[T] {
+        let from = from.max(self.window.lo.x);
+        let to = to.min(self.window.hi.x);
+        self.window
+            .index(IVec2::new(from, z))
+            .filter(|_| from < to)
+            .and_then(|start| self.data.get(start..start + (to - from) as usize))
+            .unwrap_or_default()
+    }
+
+    pub(super) fn at(&self, index: usize) -> T {
+        self.data.get(index).copied().unwrap_or_default()
+    }
+
+    pub(super) fn set_at(&mut self, index: usize, value: T) {
+        if let Some(slot) = self.data.get_mut(index) {
+            *slot = value;
+        }
+    }
+
     pub(super) fn set(&mut self, cell: IVec2, value: T) {
         if let Some(slot) = self.window.index(cell).and_then(|i| self.data.get_mut(i)) {
             *slot = value;
@@ -124,13 +144,13 @@ impl<T: Copy + Default> Grid<T> {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Outline {
     Aligned,
     Turned([Vec2; 4]),
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Block {
     pub(super) lo: IVec2,
     pub(super) hi: IVec2,

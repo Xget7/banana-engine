@@ -1,6 +1,9 @@
+use std::sync::Arc;
+
 use glam::{DVec2, IVec2, Vec2, Vec3};
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use super::cache::MeshCache;
 use super::corridor::{self, Corner, Portal, Step};
 use super::outline::NEIGHBORS;
 use super::polygons::{Hit, Link};
@@ -69,7 +72,7 @@ struct Edge {
 }
 
 struct Network {
-    storeys: Vec<Storey>,
+    storeys: Vec<Arc<Storey>>,
     leaps: Vec<Leap>,
     exits: FxHashMap<Place, Vec<(usize, bool)>>,
     strides: FxHashMap<Place, Vec<(Place, Link)>>,
@@ -231,9 +234,10 @@ impl Scene {
     fn storeys(
         &self,
         blocks: &[Block],
-        first: Storey,
+        cache: &MeshCache,
+        first: Arc<Storey>,
         reached: Grid<bool>,
-    ) -> Option<Vec<(Storey, Grid<bool>)>> {
+    ) -> Option<Vec<(Arc<Storey>, Grid<bool>)>> {
         let window = first.level.floor.window;
         let mut pending: Vec<(usize, IVec2)> = window
             .iter()
@@ -268,7 +272,7 @@ impl Scene {
                             return None;
                         }
                         found.push((
-                            Storey::new(self.level(window, top), &[])?,
+                            cache.storey(&self.level(cache, window, top), &[])?,
                             Grid::new(window),
                         ));
                         found.len() - 1
@@ -284,7 +288,7 @@ impl Scene {
         Some(found)
     }
 
-    fn leaps(&self, blocks: &[Block], found: &[(Storey, Grid<bool>)]) -> Vec<Leap> {
+    fn leaps(&self, blocks: &[Block], found: &[(Arc<Storey>, Grid<bool>)]) -> Vec<Leap> {
         let mut rims = Vec::new();
         for (index, (storey, reached)) in found.iter().enumerate() {
             for (origin, rim) in outlines(&storey.level.areas, reached) {
@@ -364,14 +368,14 @@ impl Scene {
 
     pub(super) fn vault(
         &self,
-        first: Storey,
-        reached: Grid<bool>,
+        cache: &MeshCache,
+        (first, reached): (Arc<Storey>, Grid<bool>),
         start: Hit,
         finish: (Vec3, i32),
         body: Body,
     ) -> Attempt {
         let blocks = self.nearby(first.level.floor.window);
-        let Some(found) = self.storeys(&blocks, first, reached) else {
+        let Some(found) = self.storeys(&blocks, cache, first, reached) else {
             return Attempt::Unsupported;
         };
         if found
@@ -398,7 +402,7 @@ impl Scene {
             Vec::new()
         };
         let ends = [(0, start), (goal, last)];
-        let storeys: Vec<Storey> = found.into_iter().map(|(storey, _)| storey).collect();
+        let storeys: Vec<Arc<Storey>> = found.into_iter().map(|(storey, _)| storey).collect();
         let network = Network::new(storeys, leaps);
         let Some(route) = network.route(&ends, body) else {
             return Attempt::Blocked;
@@ -447,7 +451,7 @@ fn overlap(upper: (&Storey, usize), lower: (&Storey, usize)) -> Option<Link> {
 }
 
 impl Network {
-    fn new(storeys: Vec<Storey>, leaps: Vec<Leap>) -> Self {
+    fn new(storeys: Vec<Arc<Storey>>, leaps: Vec<Leap>) -> Self {
         let mut exits = FxHashMap::<Place, Vec<(usize, bool)>>::default();
         let mut order: Vec<usize> = (0..leaps.len()).rev().collect();
         order.sort_by_key(|&index| leaps[index].mount);

@@ -14,7 +14,7 @@ use rook_dom::Dom;
 use rook_physics::Physics;
 
 use super::geometry::{Geometry, NavSnapshot, Support};
-use super::mesh;
+use super::mesh::{self, MeshCache};
 use super::{Action, Agent, JUMP, links};
 
 pub(super) struct Route {
@@ -41,6 +41,7 @@ pub(super) fn find_path_snapshot(
     finish: Vec3,
     agent: &Agent,
     tallest: f32,
+    cache: &MeshCache,
 ) -> Option<Route> {
     if !start.is_finite()
         || !finish.is_finite()
@@ -69,16 +70,16 @@ pub(super) fn find_path_snapshot(
         if from.distance(to) > MAX_DISTANCE {
             return None;
         }
-        let by_grid = || grid_route(snapshot, &walled, from, to, agent, tallest);
+        let by_grid = || grid_route(snapshot, &walled, from, to, agent, tallest, cache);
         if snapshot.is_plain() && !agent.costs.is_empty() && !agent.costs.contains_key(JUMP) {
             return by_grid().or_else(|| {
-                match mesh::find_route(snapshot, from, to, agent, tallest) {
+                match mesh::find_route(snapshot, from, to, agent, tallest, cache) {
                     mesh::Outcome::Found(route) => Some(route),
                     mesh::Outcome::Blocked | mesh::Outcome::Unsupported => None,
                 }
             });
         }
-        match mesh::find_route(snapshot, from, to, agent, tallest) {
+        match mesh::find_route(snapshot, from, to, agent, tallest, cache) {
             mesh::Outcome::Found(route) => Some(route),
             mesh::Outcome::Blocked => None,
             mesh::Outcome::Unsupported => by_grid(),
@@ -118,6 +119,7 @@ fn grid_route(
     finish: Vec3,
     agent: &Agent,
     tallest: f32,
+    cache: &MeshCache,
 ) -> Option<Route> {
     let (original_world, ground) =
         Geometry::read_supported_snapshot(snapshot, start, finish, agent, SEARCH_RADIUS)?;
@@ -204,7 +206,7 @@ fn grid_route(
     if plan.finish.projected && !validate_anchor(&world, anchor_finish, ground) {
         return None;
     }
-    let base = walking_route(plain, anchor_start, anchor_finish, agent, tallest)
+    let base = walking_route(plain, anchor_start, anchor_finish, agent, tallest, cache)
         .or_else(|| flat_route(&world, anchor_start, anchor_finish, agent));
     let candidate =
         super::jump::find_route(snapshot, anchor_start, anchor_finish, ground, agent, &world);
@@ -240,6 +242,7 @@ fn walking_route(
     finish: Vec3,
     agent: &Agent,
     tallest: f32,
+    cache: &MeshCache,
 ) -> Option<Route> {
     if !agent.can_jump || !agent.costs.is_empty() {
         return None;
@@ -248,7 +251,7 @@ fn walking_route(
         can_jump: false,
         ..agent.clone()
     };
-    match mesh::find_route(snapshot, start, finish, &walker, tallest) {
+    match mesh::find_route(snapshot, start, finish, &walker, tallest, cache) {
         mesh::Outcome::Found(route) => Some(route),
         mesh::Outcome::Blocked | mesh::Outcome::Unsupported => None,
     }
@@ -263,7 +266,14 @@ pub(super) fn find_path(
     agent: &Agent,
 ) -> Option<Route> {
     let snapshot = NavSnapshot::capture(dom);
-    find_path_snapshot(&snapshot, start, finish, agent, agent.height)
+    find_path_snapshot(
+        &snapshot,
+        start,
+        finish,
+        agent,
+        agent.height,
+        &MeshCache::default(),
+    )
 }
 
 fn validate_endpoint(

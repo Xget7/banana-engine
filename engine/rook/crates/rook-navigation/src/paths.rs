@@ -12,6 +12,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::geometry::{
     Geometry, NavSnapshot, NavigationRegion, STEP, Support, WorldChange, query_region,
 };
+use crate::mesh::MeshCache;
 use crate::modifiers::{self, Built, Modifier, Remembered};
 use crate::{Action, Agent, JUMP, links, search};
 
@@ -305,6 +306,7 @@ pub struct Navigation {
     opened: bool,
     contact_at: Option<f64>,
     world: WorldCache,
+    mesh: MeshCache,
     moved: FxHashSet<InstanceId>,
     joined: FxHashSet<InstanceId>,
     shifted: FxHashSet<InstanceId>,
@@ -558,6 +560,7 @@ impl Navigation {
         let Navigation {
             paths,
             world,
+            mesh,
             moved,
             tallest,
             ..
@@ -572,7 +575,8 @@ impl Navigation {
             state.revision += 1;
             state.retained = false;
             *tallest = tallest.max(state.agent.height);
-            match search::find_path_snapshot(snapshot, start, finish, &state.agent, *tallest) {
+            match search::find_path_snapshot(snapshot, start, finish, &state.agent, *tallest, mesh)
+            {
                 Some(route) => {
                     state.labels = route
                         .points

@@ -1,3 +1,4 @@
+mod cache;
 mod corridor;
 mod leaps;
 mod outline;
@@ -8,17 +9,20 @@ mod seams;
 mod storey;
 mod tree;
 
+use std::sync::{Arc, OnceLock};
+
 use glam::{DVec2, IVec2, Vec2, Vec3};
 use rustc_hash::FxHashMap;
 
 use super::geometry::{Geometry, NavSnapshot, Support};
 use super::search::Route;
 use super::{Action, Agent, JUMP};
+pub(crate) use cache::MeshCache;
+use cache::{Built, LevelKey};
 use corridor::Corner;
 use outline::NEIGHBORS;
 use polygons::{Hit, Polygon};
 use raster::{Area, Block, Grid, Rates, Solid, Window};
-use regions::Regions;
 use storey::{Body, Storey};
 
 pub(super) const TILE: i32 = 64;
@@ -75,11 +79,16 @@ struct Level {
     areas: Grid<Area>,
     floor: Grid<bool>,
     walls: Grid<bool>,
+    mesh: OnceLock<Option<Built>>,
 }
 
 impl Level {
     fn walkable(&self, cell: IVec2) -> bool {
         self.floor.get(cell) && !self.areas.get(cell).is_barred()
+    }
+
+    fn walkable_at(&self, index: usize) -> bool {
+        self.floor.at(index) && !self.areas.at(index).is_barred()
     }
 }
 
@@ -89,7 +98,9 @@ pub(super) fn find_route(
     finish: Vec3,
     agent: &Agent,
     tallest: f32,
+    cache: &MeshCache,
 ) -> Outcome {
+    cache.begin();
     let Some(scene) = Scene::read(snapshot, agent, tallest) else {
         return Outcome::Unsupported;
     };
@@ -98,7 +109,7 @@ pub(super) fn find_route(
         if window.cells() > MAX_CELLS {
             break;
         }
-        match scene.search(window, start, finish, agent) {
+        match scene.search(cache, window, start, finish, agent) {
             Attempt::Found(legs, storeys) => {
                 return scene
                     .route(snapshot, &legs, &storeys, agent)
@@ -118,7 +129,7 @@ struct Leg {
 }
 
 enum Attempt {
-    Found(Vec<Leg>, Vec<Storey>),
+    Found(Vec<Leg>, Vec<Arc<Storey>>),
     Blocked,
     Unsupported,
     Clipped,
@@ -231,7 +242,38 @@ impl Scene {
         block.top - top > STEP && ((block.bottom - top) as f32) < self.height
     }
 
-    fn level(&self, window: Window, top: i32) -> Level {
+    fn key(&self, window: Window, top: i32) -> LevelKey {
+        let inside =
+            |block: &Block| block.lo.cmplt(window.hi).all() && block.hi.cmpgt(window.lo).all();
+        LevelKey {
+            window,
+            top,
+            height: self.height.to_bits(),
+            tallest: self.tallest.to_bits(),
+            painted: !self.materials.is_empty(),
+            blocks: self
+                .blocks
+                .iter()
+                .filter(|block| inside(block))
+                .map(|&block| {
+                    let zone = self.materials.get(block.material).copied();
+                    (block, zone.unwrap_or_default())
+                })
+                .collect(),
+            zones: self
+                .zones
+                .iter()
+                .filter(|zone| inside(&zone.block))
+                .map(|zone| (zone.block, zone.marks(top), zone.zone))
+                .collect(),
+        }
+    }
+
+    fn level(&self, cache: &MeshCache, window: Window, top: i32) -> Arc<Level> {
+        cache.level(self.key(window, top), || self.raster(window, top))
+    }
+
+    fn raster(&self, window: Window, top: i32) -> Level {
         let mut areas = Grid::new(window);
         let mut floor = Grid::new(window);
         let mut walls = Grid::new(window);
@@ -280,10 +322,11 @@ impl Scene {
             areas,
             floor,
             walls,
+            mesh: OnceLock::new(),
         }
     }
 
-    fn others(&self, window: Window, top: i32) -> Vec<(i32, Vec<Polygon>)> {
+    fn others(&self, cache: &MeshCache, window: Window, top: i32) -> Vec<(i32, Arc<Level>)> {
         let mut tops: Vec<i32> = self
             .blocks
             .iter()
@@ -293,7 +336,11 @@ impl Scene {
         tops.sort_unstable();
         tops.dedup();
         tops.into_iter()
-            .filter_map(|top| Some((top, build(&self.level(window, top).areas)?.1)))
+            .filter_map(|top| {
+                let level = self.level(cache, window, top);
+                cache.built(&level)?;
+                Some((top, level))
+            })
             .collect()
     }
 
@@ -314,14 +361,15 @@ impl Scene {
         (levels.len() <= MAX_LEVELS).then_some(levels)
     }
 
-    fn level_of(&self, window: Window, query: Vec3) -> Option<(f32, i32)> {
+    fn level_of(&self, cache: &MeshCache, window: Window, query: Vec3) -> Option<(f32, i32)> {
         let mut best: Option<(f32, i32)> = None;
         let p = Vec2::new(query.x, query.z);
         for (bound, top) in self.levels(window, query)? {
             if best.is_some_and(|(distance, _)| bound >= distance) {
                 break;
             }
-            let Level { floor, .. } = self.level(window, top);
+            let level = self.level(cache, window, top);
+            let floor = &level.floor;
             let rise = query.y - top as f32;
             let distance = if floor.get(p.floor().as_ivec2()) {
                 Some(polygons::above(rise))
@@ -344,13 +392,23 @@ impl Scene {
         best
     }
 
-    fn search(&self, window: Window, start: Vec3, finish: Vec3, agent: &Agent) -> Attempt {
-        let (Some(from), Some(to)) = (self.level_of(window, start), self.level_of(window, finish))
-        else {
+    fn search(
+        &self,
+        cache: &MeshCache,
+        window: Window,
+        start: Vec3,
+        finish: Vec3,
+        agent: &Agent,
+    ) -> Attempt {
+        let (Some(from), Some(to)) = (
+            self.level_of(cache, window, start),
+            self.level_of(cache, window, finish),
+        ) else {
             return Attempt::Unsupported;
         };
         let top = from.1;
-        let Some(storey) = Storey::new(self.level(window, top), &self.others(window, top)) else {
+        let level = self.level(cache, window, top);
+        let Some(storey) = cache.storey(&level, &self.others(cache, window, top)) else {
             return Attempt::Unsupported;
         };
         let Some(first) = storey.nearest(start, self.height) else {
@@ -359,16 +417,17 @@ impl Scene {
         if self.unknown_nearer(start, first.distance) || self.unknown_nearer(finish, to.0) {
             return Attempt::Unsupported;
         }
-        let reached = component(&storey, &first);
-        if self.irregular(&reached, &storey.level)
-            || agent.can_jump && self.raised(&reached, &storey.polygons, top)
+        let shared = storey.component(&first);
+        let reached: &Grid<bool> = &shared;
+        if self.irregular(reached, &storey.level)
+            || agent.can_jump && self.raised(reached, &storey.polygons, top)
         {
             return Attempt::Unsupported;
         }
         let clipped = window
             .border()
             .any(|cell| reached.get(cell) && self.extends(cell, window, top));
-        let jumps = agent.can_jump && self.jumpable(&reached, &storey.level);
+        let jumps = agent.can_jump && self.jumpable(reached, &storey.level);
         let no_route = if clipped && !jumps {
             Attempt::Clipped
         } else if agent.can_jump {
@@ -376,7 +435,7 @@ impl Scene {
         } else {
             Attempt::Blocked
         };
-        let strides = self.strides(&reached, &storey.level);
+        let strides = self.strides(reached, &storey.level);
         let drops = jumps
             && agent.costs.is_empty()
             && (to.1 - top).abs() <= JUMP_RISE
@@ -401,7 +460,8 @@ impl Scene {
             rates: &self.rates,
         };
         if jumps || strides {
-            return match self.vault(storey, reached, first, (finish, to.1), body) {
+            let held = (storey, reached.clone());
+            return match self.vault(cache, held, first, (finish, to.1), body) {
                 Attempt::Blocked if clipped => Attempt::Clipped,
                 attempt => attempt,
             };
@@ -580,7 +640,7 @@ impl Scene {
         &self,
         snapshot: &NavSnapshot,
         legs: &[Leg],
-        storeys: &[Storey],
+        storeys: &[Arc<Storey>],
         agent: &Agent,
     ) -> Option<Route> {
         let spacing = agent.waypoint_spacing;
@@ -667,97 +727,40 @@ fn gapped(reached: &Grid<bool>, floor: &Grid<bool>, walls: &Grid<bool>) -> bool 
     })
 }
 
-fn build(areas: &Grid<Area>) -> Option<(Grid<u32>, Vec<Polygon>)> {
-    let window = areas.window;
-    let mut regions = Regions {
-        ids: Grid::new(window),
-        areas,
-    };
-    let mut patches: Vec<(IVec2, Vec<IVec2>)> = Vec::new();
-    let tiles = Window {
-        lo: window.lo / TILE,
-        hi: window.hi / TILE,
-    };
-    for tile in tiles.iter() {
-        let bounds = Window {
-            lo: tile * TILE,
-            hi: (tile + 1) * TILE,
-        };
-        let swept = regions::sweep(areas, bounds);
-        for cells in regions::absorb(areas, bounds, swept, SMALL_REGION) {
-            let id = u32::try_from(patches.len() + 1).ok()?;
-            for &cell in &cells {
-                regions.ids.set(cell, id);
-            }
-            patches.push((tile, cells));
-        }
-    }
-    let mut polygons = Vec::new();
-    for patches in patches.chunk_by(|a, b| a.0 == b.0) {
-        let tile = patches.first()?.0;
-        let bounds = Window {
-            lo: tile * TILE,
-            hi: (tile + 1) * TILE,
-        };
-        let mut corners: Vec<IVec2> = Vec::new();
-        let mut pieces = Vec::new();
-        for (_, cells) in patches {
-            let outline = outline::outlines(&regions, cells, bounds, bounds.lo - TILE_BORDER)?;
-            if outline.len() > MAX_OUTLINE {
-                return None;
-            }
-            let first = *cells.first()?;
-            let area = areas.get(first);
-            let merged = polygons::merge(&outline::triangulate(&outline));
-            pieces.extend(merged.into_iter().map(|corners| Polygon {
-                tile,
-                corners,
-                area,
-                born: (first.y, first.x),
-            }));
-            for corner in outline {
-                if !corners.contains(&corner) {
-                    corners.push(corner);
-                }
-            }
-        }
-        seams::dissolve(&regions, bounds, &corners, &mut pieces);
-        polygons.append(&mut pieces);
-    }
-    Some((regions.ids, polygons))
-}
-
-fn component(storey: &Storey, hit: &Hit) -> Grid<bool> {
-    let level = &storey.level;
-    let mut reached = Grid::new(level.floor.window);
-    let inside = storey.polygons.get(hit.polygon).and_then(|polygon| {
-        let count = polygon.corners.len() as f64;
-        let middle = polygon
-            .corners
-            .iter()
-            .map(|corner| corner.as_dvec2())
-            .sum::<DVec2>()
-            / count;
-        let cell = cell_of(middle);
-        corner_cells(cell).find(|&cell| storey.regions.get(cell) != 0)
-    });
-    if let Some(cell) = inside {
-        flood(level, &mut reached, cell);
-    }
-    reached
+fn component(polygons: &[Polygon], regions: &Grid<u32>, hit: &Hit) -> Option<IVec2> {
+    let polygon = polygons.get(hit.polygon)?;
+    let count = polygon.corners.len() as f64;
+    let middle = polygon
+        .corners
+        .iter()
+        .map(|corner| corner.as_dvec2())
+        .sum::<DVec2>()
+        / count;
+    let cell = cell_of(middle);
+    corner_cells(cell).find(|&cell| regions.get(cell) != 0)
 }
 
 fn flood(level: &Level, reached: &mut Grid<bool>, start: IVec2) -> Vec<IVec2> {
+    let window = reached.window;
+    let width = (window.hi.x - window.lo.x).max(0) as usize;
     let mut cells = vec![start];
     reached.set(start, true);
     let mut next = 0;
     while let Some(&cell) = cells.get(next) {
         next += 1;
-        for step in NEIGHBORS {
-            let beside = cell + step;
-            if level.walkable(beside) && !reached.get(beside) {
-                reached.set(beside, true);
-                cells.push(beside);
+        let Some(at) = window.index(cell) else {
+            continue;
+        };
+        let around = [
+            (cell.x > window.lo.x, at.wrapping_sub(1)),
+            (cell.y + 1 < window.hi.y, at + width),
+            (cell.x + 1 < window.hi.x, at + 1),
+            (cell.y > window.lo.y, at.wrapping_sub(width)),
+        ];
+        for (step, (inside, beside)) in NEIGHBORS.into_iter().zip(around) {
+            if inside && !reached.at(beside) && level.walkable_at(beside) {
+                reached.set_at(beside, true);
+                cells.push(cell + step);
             }
         }
     }
@@ -771,6 +774,8 @@ mod tests {
     use rook_physics::Physics;
     use rook_types::{CFrame, Value, Vector3};
 
+    use super::MeshCache;
+    use crate::geometry::NavSnapshot;
     use crate::{Action, Agent, search};
 
     fn block(dom: &mut Dom, center: Vec3, size: Vec3) {
@@ -783,6 +788,54 @@ mod tests {
         dom.set_property_by_name(id, "Anchored", Value::Bool(true))
             .unwrap();
         dom.set_parent(id, Some(workspace)).unwrap();
+    }
+
+    #[test]
+    fn a_kept_mesh_builds_only_the_tiles_a_moved_wall_changed() {
+        let mut dom = Dom::new();
+        block(
+            &mut dom,
+            Vec3::new(0.0, -0.5, 0.0),
+            Vec3::new(300.0, 1.0, 300.0),
+        );
+        block(
+            &mut dom,
+            Vec3::new(0.0, 4.0, 10.0),
+            Vec3::new(2.0, 8.0, 40.0),
+        );
+        let workspace = dom.get_service("Workspace").unwrap();
+        let wall = *dom.children(workspace).last().unwrap();
+        let cache = MeshCache::default();
+        let agent = Agent {
+            can_jump: false,
+            waypoint_spacing: f32::INFINITY,
+            ..Agent::default()
+        };
+        let route = |dom: &Dom| {
+            search::find_path_snapshot(
+                &NavSnapshot::capture(dom),
+                Vec3::new(-24.0, 3.0, 0.0),
+                Vec3::new(24.0, 3.0, 0.0),
+                &agent,
+                agent.height,
+                &cache,
+            )
+            .expect("a route")
+            .points
+        };
+
+        let first = route(&dom);
+        let built = cache.built_tiles();
+        assert_eq!(route(&dom), first);
+        assert_eq!(cache.built_tiles(), built);
+
+        let moved = CFrame::from_position(Vec3::new(0.0, 4.0, -10.0));
+        dom.set_property_by_name(wall, "CFrame", Value::CFrame(moved))
+            .unwrap();
+        let after = route(&dom);
+        assert!(first.iter().any(|point| point.z < -10.0));
+        assert!(after.iter().any(|point| point.z > 10.0));
+        assert!(cache.built_tiles() > built && cache.built_tiles() < 2 * built);
     }
 
     #[test]

@@ -1,22 +1,27 @@
+use std::sync::{Arc, Mutex, PoisonError};
+
 use glam::{DVec2, IVec2, Vec2, Vec3};
 
+use super::cache::MeshCache;
 use super::corridor::{self, Corner, Portal, Step};
 use super::polygons::{self, Hit, Link, Polygon};
 use super::raster::{Grid, Rates};
 use super::{
-    CLEARANCE_SLACK, CORNER_MARGIN, LOW_PORTAL, Level, OPEN, TILE, build, cell_of, corner_cells,
-    masses, tree,
+    CLEARANCE_SLACK, CORNER_MARGIN, LOW_PORTAL, Level, OPEN, TILE, cell_of, component,
+    corner_cells, flood, masses, tree,
 };
 
 const HALF_CELL: f64 = 0.5;
 
 pub(super) struct Storey {
-    pub(super) level: Level,
+    pub(super) level: Arc<Level>,
     pub(super) regions: Grid<u32>,
     pub(super) polygons: Vec<Polygon>,
     pub(super) links: Vec<Vec<Link>>,
     order: Vec<usize>,
     masses: Grid<u32>,
+    others: Vec<Arc<Level>>,
+    reached: Mutex<Vec<Arc<Grid<bool>>>>,
 }
 
 #[derive(Clone, Copy)]
@@ -47,16 +52,55 @@ pub(super) fn middle(link: &Link) -> Vec2 {
 }
 
 impl Storey {
-    pub(super) fn new(level: Level, others: &[(i32, Vec<Polygon>)]) -> Option<Self> {
-        let (regions, polygons) = build(&level.areas)?;
+    pub(super) fn new(
+        cache: &MeshCache,
+        level: Arc<Level>,
+        others: &[(i32, Arc<Level>)],
+    ) -> Option<Self> {
+        let (regions, polygons) = cache.built(&level)?.clone();
+        let beside: Vec<(i32, &[Polygon])> = others
+            .iter()
+            .filter_map(|(top, other)| Some((*top, cache.built(other)?.1.as_slice())))
+            .collect();
         Some(Self {
             links: polygons::links(&polygons),
-            order: tree::scan_order(&polygons, level.top, others),
+            order: tree::scan_order(&polygons, level.top, &beside),
             masses: masses(&level.walls),
+            others: others.iter().map(|(_, other)| other.clone()).collect(),
+            reached: Mutex::default(),
             level,
             regions,
             polygons,
         })
+    }
+
+    pub(super) fn of(&self, level: &Arc<Level>, others: &[(i32, Arc<Level>)]) -> bool {
+        Arc::ptr_eq(&self.level, level)
+            && self.others.len() == others.len()
+            && self
+                .others
+                .iter()
+                .zip(others)
+                .all(|(known, (_, other))| Arc::ptr_eq(known, other))
+    }
+
+    pub(super) fn component(&self, hit: &Hit) -> Arc<Grid<bool>> {
+        let start = component(&self.polygons, &self.regions, hit);
+        let mut known = self.reached.lock().unwrap_or_else(PoisonError::into_inner);
+        let shared = start.filter(|&cell| self.level.walkable(cell));
+        if let Some(found) = shared.and_then(|cell| known.iter().find(|reached| reached.get(cell)))
+        {
+            return found.clone();
+        }
+        let mut reached = Grid::new(self.level.floor.window);
+        if let Some(cell) = start {
+            flood(&self.level, &mut reached, cell);
+        }
+        let reached = Arc::new(reached);
+        if shared.is_some() {
+            known.push(reached.clone());
+        }
+        reached
     }
 
     pub(super) fn nearest(&self, query: Vec3, height: f32) -> Option<Hit> {

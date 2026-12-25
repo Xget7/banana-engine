@@ -29,7 +29,7 @@ impl Leaf {
 pub(super) fn scan_order(
     polygons: &[Polygon],
     top: i32,
-    others: &[(i32, Vec<Polygon>)],
+    others: &[(i32, &[Polygon])],
 ) -> Vec<usize> {
     let mut order = Vec::with_capacity(polygons.len());
     let mut first = 0;
