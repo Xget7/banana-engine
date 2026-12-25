@@ -884,3 +884,39 @@ fn the_angle_between_vectors_is_taken_from_the_vectors_as_given() {
         ],
     );
 }
+
+#[test]
+fn a_part_reads_its_orientation_and_rotation_to_three_decimals() {
+    rows(
+        r#"
+        local part = Instance.new("Part")
+        part.Parent = workspace
+        part.Orientation = Vector3.new(119.272102, 94.7805252, 143.582336)
+        print(t(part.Orientation))
+        part.CFrame = turn
+        print(t(part.Orientation, part.Rotation))
+        part.Orientation = Vector3.new(0, -180, 0)
+        print(t(part.Orientation))
+        part.Orientation = Vector3.new(0, -179.999, 0)
+        print(t(part.Orientation))
+        part.Rotation = Vector3.new(370, -190, 720.12345)
+        print(t(part.Rotation))
+        part.CFrame = CFrame.fromOrientation(0.1234567, 0.7654321, -0.3333333)
+        local before = part.CFrame
+        part.Orientation = part.Orientation
+        print(part.CFrame == before)
+        local attachment = Instance.new("Attachment", part)
+        attachment.Orientation = Vector3.new(0.123456, 0, 0)
+        print(math.abs(attachment.Orientation.X - 0.123456) < 1e-5)
+        "#,
+        &[
+            "60.7280006 -85.2190018 -36.4179993",
+            "60.7280006 -85.2190018 -36.4179993 87.3249969 -29.1599998 48.105999",
+            "0 180 0",
+            "0 -179.998993 0",
+            "-170 10 -179.876007",
+            "false",
+            "true",
+        ],
+    );
+}

@@ -125,6 +125,18 @@ pub(super) fn degrees(v: (f32, f32, f32)) -> Vector3 {
     Vector3::new(d(v.0), d(v.1), d(v.2))
 }
 
+pub(super) fn to_three_decimals(v: Vector3) -> Vector3 {
+    let round = |angle: f32| {
+        let rounded = ((f64::from(angle) * 1000.0).round() / 1000.0) as f32;
+        if rounded == -180.0 {
+            180.0
+        } else {
+            rounded + 0.0
+        }
+    };
+    Vector3::new(round(v.x()), round(v.y()), round(v.z()))
+}
+
 pub(super) fn radians(degrees: f32) -> f32 {
     degrees * std::f32::consts::PI / 180.0
 }
@@ -136,12 +148,6 @@ pub(super) fn orientation(c: &CFrame) -> Vector3 {
         return Vector3::new(-90.0, f32::NAN, 0.0);
     }
     degrees(c.to_orientation())
-}
-
-pub(super) fn half_turns_up(v: Vector3, c: &CFrame) -> Vector3 {
-    let [.., r02, r10, _, _, _, _, _, _] = c.components();
-    let up = |angle: f32, element: f32| if element == 0.0 { angle.abs() } else { angle };
-    Vector3::new(v.x(), up(v.y(), r02), up(v.z(), r10))
 }
 
 /// `Rotation`: degrees, the XYZ Euler angles (Confirmed: creator-docs
