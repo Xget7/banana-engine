@@ -1160,7 +1160,16 @@ fn storage_refusals_use_the_published_place_texts() {
         let said = finish(&rt, 1).join("\n");
         assert!(said.ends_with(&expected), "{call}: {said}");
     }
-    rt.world_mut().is_client = true;
+    let counter = "print((select(2, pcall(function() game:GetService('MemoryStoreService'):GetDistributedCounter('a') end))))";
+    for client in [false, true] {
+        rt.world_mut().is_client = client;
+        rt.run_source("Workspace.Script", counter, None).unwrap();
+        let said = finish(&rt, 1).join("\n");
+        assert!(
+            said.ends_with("MemoryStoreDistributedCounter is not enabled."),
+            "{said}"
+        );
+    }
     for name in ["GetHashMap", "GetQueue", "GetSortedMap"] {
         let source = format!(
             "print((select(2, pcall(function() game:GetService('MemoryStoreService'):{name}('a') end))))"

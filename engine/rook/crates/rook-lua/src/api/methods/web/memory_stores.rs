@@ -19,9 +19,7 @@ use super::RawMethod;
 use super::memory_store_hash::HashMapStore;
 use super::memory_store_queue::{QueueStore, ReadWaiter};
 use super::memory_store_sorted::SortedMapStore;
-use super::memory_store_value::{
-    CLIENT_DENIED, expiration_arg, int64_arg, reached, store_name_arg,
-};
+use super::memory_store_value::{CLIENT_DENIED, store_name_arg};
 use crate::api::instance::push_instance;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
@@ -33,40 +31,7 @@ pub(super) struct QueueInstance {
 }
 
 #[derive(Debug, Default)]
-pub(super) struct CounterStore {
-    value: i64,
-    expires_at: Option<f64>,
-}
-
-impl CounterStore {
-    fn expire(&mut self, now: f64) {
-        if self.expires_at.is_some_and(|at| reached(now, at)) {
-            self.value = 0;
-            self.expires_at = None;
-        }
-    }
-
-    fn get(&mut self, now: f64) -> i64 {
-        self.expire(now);
-        self.value
-    }
-
-    fn increment(&mut self, now: f64, delta: i64, expiration: f64) -> Result<i64, ScriptError> {
-        self.expire(now);
-        let Some(value) = self.value.checked_add(delta) else {
-            return Err(ScriptError("InvalidRequest: Increment overflow.".into()));
-        };
-        self.value = value;
-        self.expires_at = Some(now + expiration);
-        Ok(value)
-    }
-}
-
-#[derive(Debug, Default)]
 pub(super) struct MemoryStores {
-    pub(super) counters: FxHashMap<String, Rc<RefCell<CounterStore>>>,
-    pub(super) counter_instances: FxHashMap<InstanceId, Rc<RefCell<CounterStore>>>,
-    pub(super) counter_cache: FxHashMap<String, InstanceId>,
     pub(super) hashes: FxHashMap<String, Rc<RefCell<HashMapStore>>>,
     pub(super) hash_instances: FxHashMap<InstanceId, Rc<RefCell<HashMapStore>>>,
     pub(super) hash_cache: FxHashMap<String, InstanceId>,
@@ -106,59 +71,11 @@ fn alive(lua: &Lua, id: InstanceId) -> bool {
     with_world(lua, |world| world.dom.get(id).is_some())
 }
 
-fn get_distributed_counter(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua, CLIENT_DENIED)?;
-    let name = store_name_arg(a, 0)?;
-    let handle = state(lua)?;
-    let cache_key = format!("counter\0{name}");
-    if let Some(id) = handle.0.borrow().counter_cache.get(&cache_key).copied()
-        && alive(lua, id)
-    {
-        return Outcome::ret(lua, push_instance(lua, id)?);
-    }
-    let id = create_instance(lua, "MemoryStoreDistributedCounter", &name)?;
-    {
-        let mut state = handle.0.borrow_mut();
-        let store = state
-            .counters
-            .entry(name)
-            .or_insert_with(|| Rc::new(RefCell::new(CounterStore::default())))
-            .clone();
-        state.counter_instances.insert(id, store);
-        state.counter_cache.insert(cache_key, id);
-    }
-    Outcome::ret(lua, push_instance(lua, id)?)
-}
-
-fn counter_store(lua: &Lua, this: InstanceId) -> ApiResult<Rc<RefCell<CounterStore>>> {
-    let handle = state(lua)?;
-    handle
-        .0
-        .borrow()
-        .counter_instances
-        .get(&this)
-        .cloned()
-        .ok_or_else(|| {
-            ScriptError("MemoryStoreDistributedCounter is not available in this session.".into())
-        })
-}
-
-fn counter_get_async(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua, CLIENT_DENIED)?;
-    let store = counter_store(lua, this)?;
-    let now = now(lua);
-    let value = store.borrow_mut().get(now);
-    Outcome::ret(lua, value)
-}
-
-fn counter_increment_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua, CLIENT_DENIED)?;
-    let delta = int64_arg(a, 0)?;
-    let expiration = expiration_arg(a, 1)?;
-    let store = counter_store(lua, this)?;
-    let now = now(lua);
-    let value = store.borrow_mut().increment(now, delta, expiration)?;
-    Outcome::ret(lua, value)
+fn get_distributed_counter(_: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.string(0)?;
+    Err(ScriptError(
+        "MemoryStoreDistributedCounter is not enabled.".into(),
+    ))
 }
 
 fn get_hash_map(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -251,8 +168,6 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         return Some(method);
     }
     Some(match (owner, name) {
-        ("MemoryStoreDistributedCounter", "GetAsync") => counter_get_async,
-        ("MemoryStoreDistributedCounter", "IncrementAsync") => counter_increment_async,
         ("MemoryStoreService", "GetDistributedCounter") => get_distributed_counter,
         ("MemoryStoreService", "GetHashMap") => get_hash_map,
         ("MemoryStoreService", "GetQueue") => get_queue,

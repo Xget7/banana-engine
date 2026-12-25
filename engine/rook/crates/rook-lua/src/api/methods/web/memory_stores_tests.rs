@@ -859,7 +859,6 @@ fn memory_store_state_is_shared_in_session_and_isolated_between_sessions() {
         service:GetHashMap("session_hash"):SetAsync("k", { v = 1 }, 60)
         service:GetSortedMap("session_sorted"):SetAsync("k", "sorted", 60, 5)
         service:GetQueue("session_queue"):AddAsync("queued", 60)
-        service:GetDistributedCounter("session_counter"):IncrementAsync(7, 60)
         print("set")
         "#;
     let read = r#"
@@ -867,8 +866,7 @@ fn memory_store_state_is_shared_in_session_and_isolated_between_sessions() {
         local hashValue = service:GetHashMap("session_hash"):GetAsync("k")
         local sortedValue, sortKey = service:GetSortedMap("session_sorted"):GetAsync("k")
         local items = service:GetQueue("session_queue"):ReadAsync(1, false, 0)
-        local counterValue = service:GetDistributedCounter("session_counter"):GetAsync()
-        print(hashValue and hashValue.v, sortedValue, sortKey, items and items[1], counterValue)
+        print(hashValue and hashValue.v, sortedValue, sortKey, items and items[1])
         "#;
     let first = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     first.run_source("Workspace.A", write, None).unwrap();
@@ -876,12 +874,12 @@ fn memory_store_state_is_shared_in_session_and_isolated_between_sessions() {
     assert_eq!(wrote, vec!["set"]);
     first.run_source("Workspace.B", read, None).unwrap();
     let shared: Vec<String> = first.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(shared, vec!["1 sorted 5 queued 7"]);
+    assert_eq!(shared, vec!["1 sorted 5 queued"]);
 
     let second = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     second.run_source("Workspace.C", read, None).unwrap();
     let isolated: Vec<String> = second.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(isolated, vec!["nil nil nil nil 0"]);
+    assert_eq!(isolated, vec!["nil nil nil nil"]);
 }
 
 #[test]
@@ -1007,112 +1005,4 @@ fn page_snapshots_retire_when_handles_and_dom_references_are_gone() {
     .unwrap();
     assert_eq!(collect(), 2);
     assert!(rt.take_log().is_empty());
-}
-
-#[test]
-fn distributed_counter_increments_expires_and_isolates() {
-    expect(
-        r#"
-        local service = game:GetService("MemoryStoreService")
-        local counter = service:GetDistributedCounter("counter_main")
-        print(counter.ClassName, counter.Name, counter == service:GetDistributedCounter("counter_main"))
-        print("initial", counter:GetAsync())
-        print("inc", counter:IncrementAsync(5, 60))
-        print("get", counter:GetAsync())
-        print("dec", counter:IncrementAsync(-2, 60))
-        local other = service:GetDistributedCounter("counter_other")
-        print("other", other:GetAsync(), counter:GetAsync())
-        other:IncrementAsync(10, 60)
-        print("isolated", other:GetAsync(), counter:GetAsync())
-        counter:IncrementAsync(1, 2)
-        print("t0", counter:GetAsync())
-        task.wait(1)
-        print("t1", counter:GetAsync())
-        task.wait(1.5)
-        print("t2", counter:GetAsync())
-        print("restart", counter:IncrementAsync(3, 60))
-        "#,
-        240,
-        &[
-            "MemoryStoreDistributedCounter counter_main true",
-            "initial 0",
-            "inc 5",
-            "get 5",
-            "dec 3",
-            "other 0 3",
-            "isolated 10 3",
-            "t0 4",
-            "t1 4",
-            "t2 0",
-            "restart 3",
-        ],
-    );
-}
-
-#[test]
-fn distributed_counter_invalid_inputs_and_limits() {
-    expect(
-        r#"
-        local service = game:GetService("MemoryStoreService")
-        local counter = service:GetDistributedCounter("counter_invalid")
-        local function check(label, fragment, f)
-            local ok, e = pcall(f)
-            print(label, ok, type(e) == "string" and string.find(e, fragment, 1, true) ~= nil)
-        end
-        check("service_missing", "Argument 1", function() service:GetDistributedCounter() end)
-        check("inc_missing_delta", "Argument 1", function() counter:IncrementAsync() end)
-        check("inc_missing_expiration", "Argument 2", function() counter:IncrementAsync(1) end)
-        check("inc_delta_type", "int64", function() counter:IncrementAsync("x", 60) end)
-        check("inc_expiration_high", "InvalidExpirationTime", function() counter:IncrementAsync(1, 3888001) end)
-        print("unchanged", counter:GetAsync())
-        counter:IncrementAsync(9223372036854775807, 60)
-        check("overflow", "Increment overflow", function() counter:IncrementAsync(1, 60) end)
-        print("after_overflow", counter:GetAsync() > 0)
-        "#,
-        0,
-        &[
-            "service_missing false true",
-            "inc_missing_delta false true",
-            "inc_missing_expiration false true",
-            "inc_delta_type false true",
-            "inc_expiration_high false true",
-            "unchanged 0",
-            "overflow false true",
-            "after_overflow true",
-        ],
-    );
-}
-
-#[test]
-fn distributed_counter_methods_deny_client_calls() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    rt.run_source_in(
-        "memory_guard_counter",
-        "setup",
-        r#"
-        memory_counter = game:GetService("MemoryStoreService"):GetDistributedCounter("guard")
-        memory_counter:IncrementAsync(1, 30)
-        "#,
-    )
-    .unwrap();
-    rt.take_log();
-    rt.world_mut().is_client = true;
-    rt.run_source_in(
-        "memory_guard_counter",
-        "client",
-        r#"
-        local calls = {
-            function() game:GetService("MemoryStoreService"):GetDistributedCounter("client") end,
-            function() memory_counter:GetAsync() end,
-            function() memory_counter:IncrementAsync(1, 30) end,
-        }
-        for _, call in calls do
-            local ok, e = pcall(call)
-            print(ok, string.find(tostring(e), "MemoryStoreService must be called from a Server.", 1, true) ~= nil)
-        end
-        "#,
-    )
-    .unwrap();
-    let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(out, vec!["false true"; 3]);
 }
