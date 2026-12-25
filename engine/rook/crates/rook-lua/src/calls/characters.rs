@@ -58,12 +58,13 @@ impl Runtime {
         })
     }
 
-    /// Server: remove a leaving player from the game. `Players.PlayerRemoving`
-    /// fires with `reason` (a `PlayerExitReason` value) while the Player and
-    /// its Character still exist; `Player.CharacterRemoving` follows (after
-    /// PlayerRemoving, as release 486 notes), then the character and Player are
-    /// destroyed and runtime state kept for them is dropped. Returns the
-    /// character that was removed, if any.
+    /// Server: remove a leaving player from the game. The character leaves
+    /// Workspace, then `Players.PlayerRemoving` fires with `reason` (a
+    /// `PlayerExitReason` value) while the Player and its Character still
+    /// exist; `Player.CharacterRemoving` follows (after PlayerRemoving, as
+    /// release 486 notes), then the character and Player are destroyed and
+    /// runtime state kept for them is dropped. Returns the character that was
+    /// removed, if any.
     pub fn remove_player(&self, player: InstanceId, reason: u32) -> Option<InstanceId> {
         self.guarded(|| {
             let (alive, players, character) = {
@@ -77,6 +78,11 @@ impl Runtime {
                     .filter(|&c| !dom.is_destroyed(c) && dom.parent(c).is_some());
                 (alive, players, character)
             };
+            if let Some(character) = character {
+                let start = self.world().dom.journal().end();
+                let _ = self.world_mut().dom.set_parent(character, None);
+                self.dispatch_since(start);
+            }
             if let Some(players) = players
                 && let (Ok(ud), Ok(reason)) = (
                     self.push_instance(player),
@@ -86,10 +92,7 @@ impl Runtime {
                 self.fire_event(players, "PlayerRemoving", (ud, reason));
                 self.drain_deferred();
             }
-            let removing = character.filter(|&c| {
-                let w = self.world();
-                !w.dom.is_destroyed(c) && w.dom.parent(c).is_some()
-            });
+            let removing = character.filter(|&c| !self.world().dom.is_destroyed(c));
             if let Some(character) = removing
                 && let Ok(ud) = self.push_instance(character)
             {

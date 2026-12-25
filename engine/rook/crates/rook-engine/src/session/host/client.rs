@@ -348,6 +348,10 @@ impl ClientHost {
                     rt.fire_event(player, "CharacterRemoving", ud);
                     rt.drain_deferred();
                 }
+                let others: Vec<_> = other_characters(rt)
+                    .into_iter()
+                    .map(|(player, old)| (player, old, old.and_then(|c| rt.push_instance(c).ok())))
+                    .collect();
                 let (local, added, mut deaths, dead) = {
                     let mut w = rt.world_mut();
                     let character =
@@ -405,6 +409,28 @@ impl ClientHost {
                 }
                 self.heard = Some(time);
                 rt.dispatch_replicated(start);
+                for (player, old, removed) in others {
+                    let now = {
+                        let w = rt.world();
+                        if w.dom.is_destroyed(player) {
+                            continue;
+                        }
+                        w.dom.ref_property(player, "Character")
+                    };
+                    if now == old {
+                        continue;
+                    }
+                    if let Some(ud) = removed {
+                        rt.fire_event(player, "CharacterRemoving", ud);
+                        rt.drain_deferred();
+                    }
+                    if let Some(character) = now
+                        && let Ok(ud) = rt.push_instance(character)
+                    {
+                        rt.fire_event(player, "CharacterAdded", ud);
+                        rt.drain_deferred();
+                    }
+                }
                 deaths.retain(|&h| !rt.died(h));
                 for humanoid in dead {
                     rt.mark_died(humanoid);
@@ -445,6 +471,24 @@ impl ClientHost {
                 };
                 rt.world_mut().join_data.remove(&player);
                 let character = character.and_then(|c| self.sink.client_id(c));
+                let other = rt.world().dom.local_player() != Some(player);
+                if other
+                    && let Some(character) = character
+                    && rt.world().dom.ref_property(player, "Character") == Some(character)
+                    && let Ok(ud) = rt.push_instance(character)
+                {
+                    let start = rt.world().dom.journal().end();
+                    {
+                        let mut w = rt.world_mut();
+                        let _ = w.dom.set_parent(character, None);
+                        let _ = w
+                            .dom
+                            .set_property_by_name(player, "Character", Value::Ref(None));
+                    }
+                    rt.dispatch_replicated(start);
+                    rt.fire_event(player, "CharacterRemoving", ud);
+                    rt.drain_deferred();
+                }
                 let players = rt.world().dom.find_service("Players");
                 if let Some(players) = players {
                     let reason = rt
@@ -455,7 +499,8 @@ impl ClientHost {
                         rt.drain_deferred();
                     }
                 }
-                if let Some(character) = character
+                if !other
+                    && let Some(character) = character
                     && let Ok(ud) = rt.push_instance(character)
                 {
                     rt.fire_event(player, "CharacterRemoving", ud);
@@ -845,4 +890,19 @@ fn replicate_slots(client: &DataModel, sink: &Sink, changes: &[rook_lua::Materia
             client.runtime().material_slot_replicated(change);
         }
     }
+}
+
+fn other_characters(rt: &rook_lua::Runtime) -> Vec<(InstanceId, Option<InstanceId>)> {
+    let w = rt.world();
+    let local = w.dom.local_player();
+    let Some(players) = w.dom.find_service("Players") else {
+        return Vec::new();
+    };
+    w.dom
+        .children(players)
+        .iter()
+        .copied()
+        .filter(|&p| Some(p) != local && w.dom.is_a(p, "Player"))
+        .map(|p| (p, w.dom.ref_property(p, "Character")))
+        .collect()
 }

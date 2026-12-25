@@ -1699,3 +1699,74 @@ fn a_copy_kept_out_of_view_learns_nothing_more() {
     let expected: Vec<String> = hidden.iter().map(|l| format!("B {l}")).collect();
     assert_eq!(logged(&session, b), expected);
 }
+
+fn watched_by_b(server_script: &str) -> (Session, usize, usize) {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(&server, "ServerScriptService", "Setup", server_script);
+    add_local_script(
+        &server,
+        "Watch",
+        r#"
+        local Players = game:GetService("Players")
+        if Players.LocalPlayer.Name ~= "B" then return end
+        local a = Players:WaitForChild("A")
+        a.CharacterAdded:Connect(function(c)
+            print("added", c.Parent == workspace)
+            c.AncestryChanged:Connect(function() print("parent", c.Parent) end)
+        end)
+        a.CharacterRemoving:Connect(function() print("removing") end)
+        Players.PlayerRemoving:Connect(function(p) print("gone", p.Name, p.Character ~= nil) end)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let a = session.join("A", 1).unwrap();
+    let b = session.join("B", 2).unwrap();
+    (session, a, b)
+}
+
+#[test]
+fn another_client_hears_a_player_respawn() {
+    let (mut session, _, b) = watched_by_b(
+        r#"
+        local Players = game:GetService("Players")
+        Players.CharacterAutoLoads = false
+        task.wait(0.5)
+        Players.A:LoadCharacter()
+        task.wait(0.5)
+        Players.A:LoadCharacter()
+        "#,
+    );
+    session.run_for(1.5);
+    assert_eq!(
+        lines(session.client(b).unwrap()),
+        ["added true", "parent nil", "removing", "added true"]
+    );
+}
+
+#[test]
+fn a_leaving_players_character_goes_before_player_removing() {
+    let (mut session, a, b) = watched_by_b(
+        r#"
+        local Players = game:GetService("Players")
+        Players.CharacterAutoLoads = false
+        Players.PlayerRemoving:Connect(function(p)
+            print("gone", p.Character ~= nil and p.Character.Parent == workspace)
+        end)
+        task.wait(0.5)
+        Players.A:LoadCharacter()
+        Players.A.Character.AncestryChanged:Connect(function(c) print("parent", c.Parent) end)
+        "#,
+    );
+    session.run_for(1.0);
+    lines(session.server());
+    lines(session.client(b).unwrap());
+    assert!(session.leave(a));
+    session.run_for(0.3);
+    assert_eq!(lines(session.server()), ["parent nil", "gone false"]);
+    assert_eq!(
+        lines(session.client(b).unwrap()),
+        ["parent nil", "removing", "gone A false"]
+    );
+}

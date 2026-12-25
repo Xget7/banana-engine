@@ -115,6 +115,14 @@ server-only description loads documented in
 A manual `LoadCharacter` while a dead character waits to respawn cancels
 the pending respawn: a dead entry is dropped once the player's current
 Humanoid is another one.
+On a client, another player's `Character` change fires that player's
+`CharacterRemoving` and `CharacterAdded`.
+When a player leaves, the character leaves Workspace before
+`Players.PlayerRemoving`: the server's handler sees it unparented, and another
+client sees the parent become nil, then `CharacterRemoving`, then
+`PlayerRemoving` with `Character` nil (measured in Studio 0.751 with two
+clients, set `multi-client/replication`). A kick takes the same order (Inference).
+The leaving client's own events are unchanged.
 A client script may kick only its own `LocalPlayer`.
 A kick queues one
 removal per player, fires `Players.PlayerRemoving` with

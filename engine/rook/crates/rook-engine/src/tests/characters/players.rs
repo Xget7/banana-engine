@@ -155,7 +155,7 @@ fn server_kick_removes_player_and_signals_clients() {
         "server before kick 2",
         "server kick true nil true nil 2",
         "server leave A CreatorKick true true true",
-        "server char- A A true true true",
+        "server char- A A false true true",
         "server after kick 1 true true",
         "server repeat true nil 1",
     ] {
@@ -170,7 +170,7 @@ fn server_kick_removes_player_and_signals_clients() {
         .unwrap();
     let char_at = server_log
         .iter()
-        .position(|l| l == "server char- A A true true true")
+        .position(|l| l == "server char- A A false true true")
         .unwrap();
     assert!(leave_at < char_at, "{server_log:?}");
     assert_eq!(
@@ -192,11 +192,11 @@ fn server_kick_removes_player_and_signals_clients() {
 
     let b_log = lines(session.client(1).unwrap());
     assert!(
-        b_log.contains(&"client B leave A CreatorKick true true".to_owned()),
+        b_log.contains(&"client B leave A CreatorKick true false".to_owned()),
         "{b_log:?}"
     );
     assert!(
-        b_log.contains(&"client B char- A true true true".to_owned()),
+        b_log.contains(&"client B char- A false false true".to_owned()),
         "{b_log:?}"
     );
     assert!(
@@ -205,13 +205,13 @@ fn server_kick_removes_player_and_signals_clients() {
     );
     let b_leave = b_log
         .iter()
-        .position(|l| l == "client B leave A CreatorKick true true")
+        .position(|l| l == "client B leave A CreatorKick true false")
         .unwrap();
     let b_char_at = b_log
         .iter()
-        .position(|l| l == "client B char- A true true true")
+        .position(|l| l == "client B char- A false false true")
         .unwrap();
-    assert!(b_leave < b_char_at, "{b_log:?}");
+    assert!(b_char_at < b_leave, "{b_log:?}");
 
     let a_log = lines(session.client(0).unwrap());
     assert!(
