@@ -311,6 +311,9 @@ The guide records detached Edit observations only; live Play, replication, loade
 
 A Humanoid whose root part is anchored from the start goes from `Running` to `FallingDown` at its first step and stays there, ignoring `ChangeState` (Observed: Studio play sessions, `studio-queue-5/avatar` `limb_collision_states` and `studio-queue/avatar-audio` `avatar_reset_flags`; anchoring a Humanoid that is already moving is not measured).
 
+A new Humanoid fires `StateChanged(RunningNoPhysics, Running)` on its first frame, with `GetState` reading `Running` before it.
+One that goes to another state on that frame, as in water, fires only `StateChanged(Running, Swimming)` (measured, set `platform-water-spawn`, loose server rigs).
+
 ## A forced state in the air
 
 Measured in Studio (`studio-queue-5/avatar`, `limb_collision_states`), on a Humanoid with no floor under it:

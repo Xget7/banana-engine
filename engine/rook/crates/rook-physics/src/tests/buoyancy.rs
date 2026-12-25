@@ -8,7 +8,7 @@ use crate::Physics;
 
 const SURFACE: f32 = 12.0;
 
-fn pool() -> Dom {
+pub(super) fn pool() -> Dom {
     let mut dom = Dom::new();
     let mut grid = Grid::new();
     for x in -12..12 {

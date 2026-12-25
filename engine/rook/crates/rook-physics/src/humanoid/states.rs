@@ -177,8 +177,12 @@ impl Physics {
             c.clear_sit = false;
             return;
         }
+        let fresh = std::mem::take(&mut c.fresh);
         if let Some(next) = self.next_state(c, r, ends_frame) {
             c.enter(next);
+        }
+        if fresh && c.state == State::Running && c.changes.is_empty() {
+            c.changes.push((State::RunningNoPhysics, State::Running));
         }
         // Jump and Sit come once a frame and are cleared after it; the
         // frame's later steps see them used up, as they are.

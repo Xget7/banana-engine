@@ -205,6 +205,7 @@ pub(crate) struct Controller {
     lift: f32,
     /// It left Seated and its root hasn't reached standing height yet.
     rising: bool,
+    fresh: bool,
     /// A script's ChangeState, applied at the next step.
     requested: Option<State>,
     changes: Vec<(State, State)>,
@@ -230,6 +231,7 @@ impl Controller {
             water: None,
             lift: 0.0,
             rising: false,
+            fresh: true,
             requested: None,
             changes: Vec::new(),
             clear_jump: false,

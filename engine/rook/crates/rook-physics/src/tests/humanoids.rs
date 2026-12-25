@@ -570,3 +570,23 @@ fn a_character_moved_into_a_wall_is_parted_like_a_part() {
     let depth = position(&dom, drive.root).x + 1.0 - face;
     assert!((depth - 0.05).abs() < 0.02, "{depth}");
 }
+
+#[test]
+fn a_new_humanoid_reports_running_from_no_physics_unless_it_is_already_something_else() {
+    let swimming = vec![(State::Running, State::Swimming)];
+    let running = vec![(State::RunningNoPhysics, State::Running)];
+    for (mut dom, height, changes) in [
+        (Dom::new(), 3.0, running),
+        (super::buoyancy::pool(), 6.0, swimming),
+    ] {
+        let mut physics = Physics::new();
+        let mut drive = standing(&mut dom, &mut physics);
+        let start = CFrame::from_position(Vec3::new(0.0, height, 0.0));
+        set(&mut dom, drive.root, "CFrame", Value::CFrame(start));
+        (drive.walk, drive.jump) = (Vec3::ZERO, false);
+        frames(&mut dom, &mut physics, &drive, 1);
+        assert_eq!(physics.humanoid_reports(&dom)[0].changes, changes);
+        frames(&mut dom, &mut physics, &drive, 1);
+        assert_eq!(physics.humanoid_reports(&dom)[0].changes, []);
+    }
+}
