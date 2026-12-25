@@ -5,11 +5,11 @@
 
 use std::cmp::Ordering;
 
-use mlua::{Lua, Value as LuaValue};
+use mlua::{Function, Lua, MultiValue, Table, Value as LuaValue};
 use serde_json::{Map, Number, Value as Json};
 
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, ScriptError};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
 
 pub(super) const CLIENT_DENIED: &str =
     "InvalidClientAccess: MemoryStoreService must be called from server.";
@@ -19,9 +19,62 @@ pub(super) const SORT_KEY_INVALID: &str =
 pub(super) const VALUE_TOO_LARGE: &str = "ItemValueSizeTooLarge: Value size exceeds limit (32 KB).";
 pub(super) const EXPIRATION_INVALID: &str =
     "InvalidExpirationTime: The field 'expiration' time must be between 0 and 3,888,000.";
-pub(super) const TRANSFORM_FAILED: &str =
-    "TransformCallbackFailed: Failed to invoke transformation callback function.";
-pub(super) const UPDATE_CONFLICT: &str = "UpdateConflict: Exceeded max number of retries.";
+const TRANSFORM_FAILED: &str = "TransformCallbackFailed: Failed to invoke transformation function.";
+const UPDATE_CONFLICT: &str = "UpdateConflict: Exceeded max number of retries.";
+const UPDATE_ATTEMPTS: usize = 6;
+
+const TRANSFORMING: &str = r#"
+local pcall, error, pack, unpack, attempts, failed, conflict = ...
+return function(transform, read, write)
+    local function apply(ok, ...)
+        if not ok then
+            error(failed, 0)
+        end
+        return write(...)
+    end
+    for _ = 1, attempts do
+        local results = pack(apply(pcall(transform, read())))
+        if results[1] then
+            return unpack(results, 2, results.n)
+        end
+    end
+    error(conflict, 0)
+end
+"#;
+
+pub(super) fn transforming(
+    lua: &Lua,
+    transform: Function,
+    read: Function,
+    write: Function,
+) -> ApiResult<Outcome> {
+    let driver = match lua.named_registry_value::<Option<Function>>("rook.memory_transforming")? {
+        Some(driver) => driver,
+        None => {
+            let globals = lua.globals();
+            let table: Table = globals.get("table")?;
+            let driver: Function = lua.load(TRANSFORMING).set_name("=[rook]").call((
+                globals.get::<Function>("pcall")?,
+                globals.get::<Function>("error")?,
+                table.get::<Function>("pack")?,
+                table.get::<Function>("unpack")?,
+                UPDATE_ATTEMPTS,
+                TRANSFORM_FAILED,
+                UPDATE_CONFLICT,
+            ))?;
+            lua.set_named_registry_value("rook.memory_transforming", driver.clone())?;
+            driver
+        }
+    };
+    Ok(Outcome::Call(
+        driver,
+        MultiValue::from_vec(vec![
+            LuaValue::Function(transform),
+            LuaValue::Function(read),
+            LuaValue::Function(write),
+        ]),
+    ))
+}
 
 pub(super) const MAX_KEY_CHARS: usize = 128;
 pub(super) const MAX_EXPIRATION_SECONDS: i64 = 3_888_000;

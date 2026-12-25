@@ -4,28 +4,22 @@
 
 use super::ensure_server;
 use super::memory_store_value::CLIENT_DENIED;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use mlua::{Lua, MultiValue, Value as LuaValue};
+use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use serde_json::Value as Json;
 
 use super::memory_store_value::{
-    TRANSFORM_FAILED, UPDATE_CONFLICT, checked_value, count_arg, expiration_arg, key_arg,
-    value_to_lua,
+    checked_value, count_arg, expiration_arg, key_arg, transforming, value_to_lua,
 };
 use super::memory_stores::{now as clock_now, state};
 use super::pages;
 use super::versioned::{Expires, Versioned};
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, lua_error_message};
-
-/// Roblox retries conflicting update callbacks after re-reading; the exact
-/// server cap is not documented, so this local bound keeps a forever-mutating
-/// callback from spinning forever (Approximation).
-const MAX_UPDATE_ATTEMPTS: usize = 6;
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn};
 
 #[derive(Debug)]
 pub(super) struct MapItem {
@@ -122,50 +116,43 @@ fn update_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let transform = a.function(1)?;
     let expiration = expiration_arg(a, 2)?;
     let store = hash_store(lua, this)?;
-    for attempt in 1..=MAX_UPDATE_ATTEMPTS {
-        let now = clock_now(lua);
-        let (version, old) = store.borrow_mut().snapshot(now, &key);
-        let old_lua = match old {
-            Some(value) => value_to_lua(lua, &value)?,
-            None => LuaValue::Nil,
-        };
-        let returned = transform.call::<MultiValue>(old_lua).map_err(|error| {
-            ScriptError(format!(
-                "{TRANSFORM_FAILED} ({})",
-                lua_error_message(&error)
-            ))
-        })?;
+    let seen = Rc::new(Cell::new(0));
+    let read = {
+        let (store, key, seen) = (store.clone(), key.clone(), seen.clone());
+        api_fn(lua, move |lua, _| {
+            let (version, old) = store.borrow_mut().snapshot(clock_now(lua), &key);
+            seen.set(version);
+            match old {
+                Some(value) => Outcome::ret(lua, value_to_lua(lua, &value)?),
+                None => Outcome::ret(lua, LuaValue::Nil),
+            }
+        })?
+    };
+    let write = api_fn(lua, move |lua, returned| {
         let first = returned.into_iter().next().unwrap_or(LuaValue::Nil);
         if first.is_nil() {
-            return Outcome::ret(lua, ());
+            return Outcome::ret(lua, true);
         }
-        let new_value = checked_value(&first)?;
+        let value = checked_value(&first)?;
         let now = clock_now(lua);
-        let applied = {
+        {
             let mut store = store.borrow_mut();
             store.expire(now);
-            if store.version(&key) == version {
-                store.items.insert(
-                    key.clone(),
-                    MapItem {
-                        value: new_value.clone(),
-                        expires_at: now + expiration,
-                    },
-                );
-                store.bump(&key);
-                true
-            } else {
-                false
+            if store.version(&key) != seen.get() {
+                return Outcome::ret(lua, false);
             }
-        };
-        if applied {
-            return Outcome::ret(lua, value_to_lua(lua, &new_value)?);
+            store.items.insert(
+                key.clone(),
+                MapItem {
+                    value: value.clone(),
+                    expires_at: now + expiration,
+                },
+            );
+            store.bump(&key);
         }
-        if attempt == MAX_UPDATE_ATTEMPTS {
-            break;
-        }
-    }
-    Err(ScriptError(UPDATE_CONFLICT.into()))
+        Outcome::ret(lua, (true, value_to_lua(lua, &value)?))
+    })?;
+    transforming(lua, transform, read, write)
 }
 
 fn list_items_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {

@@ -4,26 +4,23 @@
 
 use super::ensure_server;
 use super::memory_store_value::CLIENT_DENIED;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::rc::Rc;
 
-use mlua::{Lua, MultiValue, Value as LuaValue};
+use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use serde_json::Value as Json;
 
 use super::memory_store_value::{
-    SortKey, TRANSFORM_FAILED, UPDATE_CONFLICT, checked_value, compare_items, compare_sort_keys,
-    count_arg, expiration_arg, invalid, key_arg, key_from_lua, sort_key_from_lua, sort_key_to_lua,
-    value_to_lua,
+    SortKey, checked_value, compare_items, compare_sort_keys, count_arg, expiration_arg, invalid,
+    key_arg, key_from_lua, sort_key_from_lua, sort_key_to_lua, transforming, value_to_lua,
 };
 use super::memory_stores::{now as clock_now, state};
 use super::versioned::{Expires, Versioned};
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, lua_error_message};
-
-const MAX_UPDATE_ATTEMPTS: usize = 6;
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn};
 
 #[derive(Debug)]
 pub(super) struct SortedItem {
@@ -228,75 +225,67 @@ fn update_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let transform = a.function(1)?;
     let expiration = expiration_arg(a, 2)?;
     let store = sorted_store(lua, this)?;
-    for attempt in 1..=MAX_UPDATE_ATTEMPTS {
-        let now = clock_now(lua);
-        let (version, old) = {
-            let mut store = store.borrow_mut();
-            store.expire(now);
-            (
-                store.version(&key),
+    let seen = Rc::new(Cell::new(0));
+    let read = {
+        let (store, key, seen) = (store.clone(), key.clone(), seen.clone());
+        api_fn(lua, move |lua, _| {
+            let old = {
+                let mut store = store.borrow_mut();
+                store.expire(clock_now(lua));
+                seen.set(store.version(&key));
                 store
                     .items
                     .get(&key)
-                    .map(|item| (item.value.clone(), item.sort_key.clone())),
-            )
-        };
-        let (old_value, old_sort) = match old {
-            Some((value, sort_key)) => (
-                value_to_lua(lua, &value)?,
-                sort_key_to_lua(lua, sort_key.as_ref())?,
-            ),
-            None => (LuaValue::Nil, LuaValue::Nil),
-        };
-        let returned = transform
-            .call::<MultiValue>((old_value, old_sort))
-            .map_err(|error| {
-                ScriptError(format!(
-                    "{TRANSFORM_FAILED} ({})",
-                    lua_error_message(&error)
-                ))
-            })?;
+                    .map(|item| (item.value.clone(), item.sort_key.clone()))
+            };
+            match old {
+                Some((value, sort_key)) => Outcome::ret(
+                    lua,
+                    (
+                        value_to_lua(lua, &value)?,
+                        sort_key_to_lua(lua, sort_key.as_ref())?,
+                    ),
+                ),
+                None => Outcome::ret(lua, (LuaValue::Nil, LuaValue::Nil)),
+            }
+        })?
+    };
+    let write = api_fn(lua, move |lua, returned| {
         let returned = returned.into_vec();
         let new_value_lua = returned.first().cloned().unwrap_or(LuaValue::Nil);
         if new_value_lua.is_nil() {
-            return Outcome::ret(lua, (LuaValue::Nil, LuaValue::Nil));
+            return Outcome::ret(lua, (true, LuaValue::Nil, LuaValue::Nil));
         }
         let new_value = checked_value(&new_value_lua)?;
         let new_sort_lua = returned.get(1).cloned().unwrap_or(LuaValue::Nil);
         let new_sort = sort_key_from_lua(&new_sort_lua)?;
         let now = clock_now(lua);
-        let applied = {
+        {
             let mut store = store.borrow_mut();
             store.expire(now);
-            if store.version(&key) == version {
-                store.items.insert(
-                    key.clone(),
-                    SortedItem {
-                        value: new_value.clone(),
-                        sort_key: new_sort.clone(),
-                        expires_at: now + expiration,
-                    },
-                );
-                store.bump(&key);
-                true
-            } else {
-                false
+            if store.version(&key) != seen.get() {
+                return Outcome::ret(lua, false);
             }
-        };
-        if applied {
-            return Outcome::ret(
-                lua,
-                (
-                    value_to_lua(lua, &new_value)?,
-                    sort_key_to_lua(lua, new_sort.as_ref())?,
-                ),
+            store.items.insert(
+                key.clone(),
+                SortedItem {
+                    value: new_value.clone(),
+                    sort_key: new_sort.clone(),
+                    expires_at: now + expiration,
+                },
             );
+            store.bump(&key);
         }
-        if attempt == MAX_UPDATE_ATTEMPTS {
-            break;
-        }
-    }
-    Err(ScriptError(UPDATE_CONFLICT.into()))
+        Outcome::ret(
+            lua,
+            (
+                true,
+                value_to_lua(lua, &new_value)?,
+                sort_key_to_lua(lua, new_sort.as_ref())?,
+            ),
+        )
+    })?;
+    transforming(lua, transform, read, write)
 }
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {

@@ -1128,23 +1128,20 @@ fn update_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             }
             _ => None,
         };
-        let old_info_lua = old_info.clone().map_or(LuaValue::Nil, LuaValue::UserData);
-        let returned = transform
-            .call::<MultiValue>((old_lua, old_info_lua))
-            .map_err(|error| {
-                ScriptError(format!(
-                    "TransformCallbackFailed: Failed to invoke transformation callback function. ({})",
-                    lua_error_message(&error)
-                ))
-            })?;
+        let old_info_lua = old_info.map_or(LuaValue::Nil, LuaValue::UserData);
+        let returned = match transform.call::<MultiValue>((old_lua, old_info_lua)) {
+            Ok(returned) => returned,
+            Err(error) => {
+                with_world(lua, |world| {
+                    world.push_log(MessageType::Error, lua_error_message(&error))
+                });
+                return nothing(lua);
+            }
+        };
         let returned: Vec<LuaValue> = returned.into_iter().collect();
         let first = returned.first().cloned().unwrap_or(LuaValue::Nil);
         if first.is_nil() {
-            return value_info_outcome(
-                lua,
-                current.as_ref().map(|version| &version.value),
-                old_info,
-            );
+            return Outcome::ret(lua, LuaValue::Nil);
         }
         let value = data_value(lua, &first)?;
         let value = if ordered {

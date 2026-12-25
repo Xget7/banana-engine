@@ -362,10 +362,6 @@ fn data_store_versions_metadata_keys_and_update_conflicts() {
             return old, { 7 }, { Update = true }
         end)
         print("update", uVal.n, uInfo:GetUserIds()[1], uInfo:GetMetadata().Update, uInfo.Version ~= v2)
-        local okErr, err = pcall(function() ds:UpdateAsync("k", function() error("boom") end) end)
-        print("update_error", okErr, string.find(tostring(err), "TransformCallbackFailed", 1, true) ~= nil)
-        local cancelVal, cancelInfo = ds:UpdateAsync("k", function() return nil end)
-        print("cancel", cancelVal.n, cancelInfo.Version == uInfo.Version)
         local calls = 0
         ds:UpdateAsync("conflict", function(old)
             calls += 1
@@ -441,8 +437,6 @@ fn data_store_versions_metadata_keys_and_update_conflicts() {
             "inc 3 4 DataStoreKeyInfo",
             "countinfo nil true",
             "update 12 7 true true",
-            "update_error false true",
-            "cancel 12 true",
             "conflict 11 2",
             "versions_type DataStoreVersionPages true true 3",
             "version_item DataStoreObjectVersionInfo true number false",
@@ -973,6 +967,51 @@ fn storage_names_and_limits_studio_accepts_or_refuses() {
             "ok",
             "ok",
             "ok",
+        ],
+    );
+}
+
+#[test]
+fn update_async_cancel_error_and_yield_return_what_studio_does() {
+    expect(
+        r##"
+        local data = game:GetService("DataStoreService"):GetDataStore("updates")
+        local memory = game:GetService("MemoryStoreService")
+        local hash, sorted = memory:GetHashMap("updates"), memory:GetSortedMap("updates")
+        data:SetAsync("k", 1)
+        hash:SetAsync("k", 1, 60)
+        sorted:SetAsync("k", 1, 60)
+        local transforms = {
+            function() return nil end,
+            function() error("stop") end,
+            function(old) task.wait() return old end,
+        }
+        local function show(ok, ...)
+            local out = { tostring(ok), select("#", ...) }
+            for index = 1, select("#", ...) do
+                table.insert(out, (string.gsub(tostring((select(index, ...))), "^.-:%d+: ", "")))
+            end
+            return table.concat(out, " ")
+        end
+        for _, transform in transforms do
+            print("data", show(pcall(data.UpdateAsync, data, "k", transform)))
+            print("hash", show(pcall(hash.UpdateAsync, hash, "k", transform, 60)))
+            print("sorted", show(pcall(sorted.UpdateAsync, sorted, "k", transform, 60)))
+        end
+        "##,
+        6,
+        &[
+            "data true 1 nil",
+            "hash true 0",
+            "sorted true 2 nil nil",
+            "ERR Workspace.Script:10: stop",
+            "data true 0",
+            "hash false 1 TransformCallbackFailed: Failed to invoke transformation function.",
+            "sorted false 1 TransformCallbackFailed: Failed to invoke transformation function.",
+            "ERR attempt to yield across metamethod/C-call boundary",
+            "data true 0",
+            "hash true 1 1",
+            "sorted true 2 1 nil",
         ],
     );
 }

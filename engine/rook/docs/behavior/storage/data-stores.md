@@ -15,3 +15,10 @@ An empty store name raises `DataStore name can't be empty string`.
 A scope over 50 characters raises `DataStore scope is too long`.
 `ListKeysAsync`, `ListVersionsAsync` and `ListDataStoresAsync` take a negative page size.
 Which size Studio uses for a negative page size is unmeasured, and Rook uses the default.
+
+## UpdateAsync
+
+A callback that returns nil cancels the update, and `UpdateAsync` returns one nil.
+A callback that errors makes `UpdateAsync` return nothing, without raising.
+A callback that yields also makes `UpdateAsync` return nothing.
+What Studio writes to the output for those two is unmeasured, and Rook logs the callback's error.
