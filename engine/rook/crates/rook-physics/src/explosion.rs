@@ -57,7 +57,11 @@ impl Physics {
             .unwrap_or(Vec3::ZERO);
         let radius = number("BlastRadius", 4.0).max(0.0) as f32;
         let pressure = number("BlastPressure", 500_000.0) as f32;
-        let breaks = radius * number("DestroyJointRadiusPercent", 1.0).clamp(0.0, 1.0) as f32;
+        let breaks = if pressure > 0.0 {
+            radius * number("DestroyJointRadiusPercent", 1.0).clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        };
         // Craters unless set otherwise, as for a new Explosion.
         let craters = dom.enum_item_property(explosion, "ExplosionType") != Some("NoCraters");
         self.prepare(dom);

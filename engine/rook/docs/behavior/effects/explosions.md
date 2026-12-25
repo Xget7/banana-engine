@@ -41,8 +41,15 @@ platform they're joined to, and whatever else is joined to that, in place.
 ManualWeld, Snap, Glue, Motor and Motor6D break (their `Parent` becomes
 nil) when either part is within the joint radius, a Weld from a part 4.5
 studs out to one 6.5 out included. WeldConstraint, Rotate, RotateP,
-RotateV, VelocityMotor and the constraints (Hinge, Rod, Rigid) stay. A
-modern R15 character's AnimationConstraints don't break either.
+RotateV, VelocityMotor and the constraints (Hinge, Rod, Rigid) stay.
+
+In Studio 0.751 a kinematic or soft AnimationConstraint breaks as a Motor6D
+does, a spawned R15 rig's included, and a `BlastPressure` of 0 breaks no
+joint at any `DestroyJointRadiusPercent` (measured, set `joint-gaps`, probe
+`explosion_joints`: anchored and free pairs, Craters and NoCraters).
+WeldConstraint stayed in every one of those cells and beside other joints on
+one part; one older run that unparented it (set `animation-joints`, probe
+`kinematic`) could not be reproduced.
 
 **The push** (Measured, Workspace.Gravity 0, parts owned by the server):
 
