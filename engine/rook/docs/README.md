@@ -136,6 +136,7 @@
     - [Datatype errors](behavior/scripting/datatype-errors.md): their messages in `pcall`
     - [Encoding](behavior/scripting/encoding.md): EncodingService's Base64 and zstd, and their errors
     - [Datatype and library members](behavior/scripting/datatype-members.md): what the less common ones answer, and what Rook leaves different
+    - [Datatype rounding](behavior/scripting/datatype-rounding.md): CFrames made from and read back as angles, and a part's Orientation
     - [Faces, Axes and PhysicalProperties](behavior/scripting/faces-and-axes.md): their `typeof` and printing
     - [FunctionalTest](behavior/scripting/functional-test.md): result methods' output, counters and collection events
     - [JSON](behavior/scripting/json.md): which tables `JSONEncode` writes as arrays
