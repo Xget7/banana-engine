@@ -48,13 +48,16 @@ pub fn pivot_of(w: &World, id: InstanceId) -> CFrame {
     }
 }
 
-/// Move every part of a model rigidly by `delta` (applied in world space),
-/// taking along whatever they're joined to.
-fn transform_model(w: &mut World, model: InstanceId, delta: CFrame) -> Result<(), DomError> {
-    let delta = rigid(delta);
+fn transform_model(
+    w: &mut World,
+    model: InstanceId,
+    from: CFrame,
+    to: CFrame,
+) -> Result<(), DomError> {
+    let moved = |c: CFrame| to * from.to_object_space(c);
     let moves: Vec<_> = parts_of(w, model)
         .into_iter()
-        .map(|part| (part, delta * part_cframe(w, part)))
+        .map(|part| (part, moved(part_cframe(w, part))))
         .collect();
     assembly::move_parts(&mut w.dom, moves)?;
     if let Some(p) = w.dom.optional_cframe_property(model, "WorldPivotData") {
@@ -63,22 +66,9 @@ fn transform_model(w: &mut World, model: InstanceId, delta: CFrame) -> Result<()
             .property_id(model, "WorldPivotData")
             .ok_or(DomError::Stale)?;
         w.dom
-            .set_property(model, pid, Value::OptionalCFrame(Some(delta * p)))?;
+            .set_property(model, pid, Value::OptionalCFrame(Some(moved(p))))?;
     }
     Ok(())
-}
-
-/// A move made from a place's slightly skewed CFrames (`target *
-/// current.inverse()`, where the inverse is a transpose) is skewed too;
-/// left that way, moving a model again and again scales its pivot further
-/// each time until it's infinite. Moves are rigid.
-fn rigid(delta: CFrame) -> CFrame {
-    let cleaned = delta.orthonormalize();
-    if cleaned.rotation.is_finite() {
-        cleaned
-    } else {
-        delta
-    }
 }
 
 pub(super) fn get_pivot(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -111,8 +101,8 @@ pub(crate) fn set_pivot(w: &mut World, this: InstanceId, target: CFrame) -> Resu
             .set_property_by_name(this, "WorldPivotData", Value::OptionalCFrame(Some(target)))?;
         return Ok(());
     }
-    let delta = target * pivot_of(w, this).inverse();
-    transform_model(w, this, delta)
+    let from = pivot_of(w, this);
+    transform_model(w, this, from, target)
 }
 
 pub(super) fn pivot_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -139,8 +129,8 @@ pub(super) fn set_primary_part_cframe(lua: &Lua, this: InstanceId, a: &Args) -> 
     let primary = with_world(lua, |w| primary_part(w, this))
         .ok_or_else(|| no_primary_part("SetPrimaryPartCFrame"))?;
     mutate(lua, |w| {
-        let delta = target.0 * cframe(w, primary).inverse();
-        transform_model(w, this, delta)
+        let from = cframe(w, primary);
+        transform_model(w, this, from, target.0)
     })?;
     Outcome::ret(lua, ())
 }
@@ -156,7 +146,7 @@ pub(super) fn get_model_cframe(lua: &Lua, this: InstanceId, _: &Args) -> ApiResu
 pub(super) fn translate_by(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let v = a.vector3(0)?;
     mutate(lua, |w| {
-        transform_model(w, this, CFrame::from_position(v.0))
+        transform_model(w, this, CFrame::IDENTITY, CFrame::from_position(v.0))
     })?;
     Outcome::ret(lua, ())
 }
@@ -185,7 +175,12 @@ pub(super) fn model_move_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
             .collect();
         let w = &mut *w;
         let rise = w.physics.rise_out_of_parts(&mut w.dom, &moved);
-        transform_model(w, this, CFrame::from_position(shift + glam::Vec3::Y * rise))
+        transform_model(
+            w,
+            this,
+            CFrame::IDENTITY,
+            CFrame::from_position(shift + glam::Vec3::Y * rise),
+        )
     })?;
     Outcome::ret(lua, ())
 }

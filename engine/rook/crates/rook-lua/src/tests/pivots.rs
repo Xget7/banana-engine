@@ -28,6 +28,27 @@ fn repeated_model_moves_keep_parts_rigid() {
     );
 }
 
+#[test]
+fn a_model_turned_in_place_a_thousand_times_stays_there() {
+    expect(
+        r#"
+        local m = Instance.new("Model")
+        for i = 1, 2 do
+            local p = Instance.new("Part")
+            p.Anchored = true
+            p.CFrame = CFrame.new(3 * i, 500, i) * CFrame.Angles(0.3 * i, 0.7, 0.2)
+            p.Parent = m
+        end
+        m.PrimaryPart = m:GetChildren()[1]
+        m.Parent = workspace
+        for _ = 1, 1000 do m:PivotTo(m:GetPivot() * CFrame.Angles(0, 0.1, 0)) end
+        print((m:GetPivot().Position - Vector3.new(3, 500, 1)).Magnitude < 0.05)
+        "#,
+        0,
+        &["true"],
+    );
+}
+
 /// Doors that turn every part about `GetModelCFrame()` swing about the
 /// bounding box center (turned to the primary part), not the primary part
 /// itself: an invisible part beside the hinge pulls it there.
