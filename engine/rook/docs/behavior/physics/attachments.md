@@ -191,3 +191,4 @@ This test checks the direction of drag in Banana.
 A Studio capture and a numerical comparison of the force remain open.
 
 When a script writes `AlignOrientation.PrimaryAxis` onto the line of `SecondaryAxis`, the secondary axis that replaces it is `(old PrimaryAxis × old SecondaryAxis) × new PrimaryAxis` (measured, `studio-queue-5/properties`, `align_secondary_axis`).
+Studio prints the zero that formula leaves with its sign (`-0` in that probe), but `0` for the X of `SecondaryAxis` set to (1, 2, 3) with the default primary, where Rook prints `-0` (`sweep-08`).
