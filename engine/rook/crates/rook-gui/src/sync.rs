@@ -407,8 +407,9 @@ impl Gui {
             // Measured: a UIPageLayout without a current page shows its
             // first.
             let first = self.layout.pages.get(&id).and_then(|p| p.first());
+            let current = dom.ref_property(id, "CurrentPage");
             if let Some(&first) = first
-                && dom.ref_property(id, "CurrentPage").is_none()
+                && current.is_none_or(|page| dom.parent(page) != dom.parent(id))
             {
                 let _ =
                     dom.set_property_by_name(id, "CurrentPage", Value::Ref(Some(first.to_ref())));
