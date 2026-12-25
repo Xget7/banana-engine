@@ -98,3 +98,49 @@ fn accessories_stay_on_their_side_and_client_edits_do_not_reach_server() {
         );
     }
 }
+
+#[test]
+fn an_r15_body_holds_its_scales_as_number_values() {
+    let (options, dir) = super::players::r15_options("body-scale-values");
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Scales",
+        r#"
+        local Players = game:GetService("Players")
+        local function show(label, model)
+            local out = {}
+            for _, name in { "Head", "BodyDepth", "BodyWidth", "BodyHeight", "BodyProportion", "BodyType" } do
+                local value = model.Humanoid:FindFirstChild(name == "Head" and "HeadScale" or name .. "Scale")
+                table.insert(out, value and string.format("%.2f", value.Value) or "nil")
+            end
+            print(label, table.concat(out, " "))
+        end
+        local p = Players.PlayerAdded:Wait()
+        show("spawned", p.Character or p.CharacterAdded:Wait())
+        local tall = Instance.new("HumanoidDescription")
+        tall.HeadScale, tall.HeightScale = 0.95, 1.05
+        local model = Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+        model.Parent = workspace
+        show("created", model)
+        model.Humanoid:ApplyDescription(tall)
+        show("applied", model)
+        show("r6", Players:CreateHumanoidModelFromDescription(tall, Enum.HumanoidRigType.R6))
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("Ada", 1).unwrap();
+    session.run_for(1.0);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "spawned 1.00 1.00 1.00 1.00 1.00 0.30",
+            "created 1.00 1.00 1.00 1.00 1.00 0.30",
+            "applied 0.95 1.00 1.00 1.05 1.00 0.30",
+            "r6 nil nil nil nil nil nil",
+        ]
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

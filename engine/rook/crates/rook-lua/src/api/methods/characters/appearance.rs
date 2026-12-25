@@ -412,6 +412,9 @@ pub(super) fn dress(dom: &mut Dom, model: InstanceId, avatar: &Avatar) -> Result
         return Ok(());
     };
     scale(dom, model, Scales::UNSCALED, avatar.scales)?;
+    if dom.enum_item_property(humanoid, "RigType") == Some("R15") {
+        hold_scales(dom, humanoid, avatar.scales, true)?;
+    }
     let description = dom.create_by_name("HumanoidDescription")?;
     write_description(dom, description, avatar)?;
     dom.set_parent(description, Some(humanoid))
@@ -452,6 +455,7 @@ pub(super) fn apply_spawn_description(
         w.dom.set_parent(colors, Some(model))?;
     }
     scale(&mut w.dom, model, from, avatar.scales)?;
+    hold_scales(&mut w.dom, humanoid, avatar.scales, false)?;
     description_parts::replace_applied(
         &mut w.dom,
         &mut w.looks.applied_children,
@@ -695,6 +699,35 @@ fn hip_height(dom: &Dom, model: InstanceId) -> Option<f32> {
         })
         .reduce(f32::min)?;
     Some(-lowest - root_half)
+}
+
+fn hold_scales(
+    dom: &mut Dom,
+    humanoid: InstanceId,
+    s: Scales,
+    create: bool,
+) -> Result<(), DomError> {
+    for (name, value) in [
+        ("BodyHeightScale", s.height),
+        ("BodyWidthScale", s.width),
+        ("BodyDepthScale", s.depth),
+        ("BodyTypeScale", s.body_type),
+        ("BodyProportionScale", s.proportion),
+        ("HeadScale", s.head),
+    ] {
+        let held = match dom.find_first_child(humanoid, name, false) {
+            Some(held) if dom.is_a(held, "NumberValue") => held,
+            None if create => {
+                let held = dom.create_by_name("NumberValue")?;
+                dom.set_name(held, name.into())?;
+                dom.set_parent(held, Some(humanoid))?;
+                held
+            }
+            _ => continue,
+        };
+        dom.set_property_by_name(held, "Value", Value::Float64(f64::from(value)))?;
+    }
+    Ok(())
 }
 
 fn requested_scales(dom: &Dom, h: InstanceId) -> (Scales, bool) {
@@ -995,6 +1028,7 @@ fn apply(lua: &Lua, this: InstanceId, a: &Args, reset: bool) -> ApiResult<Outcom
             }
         }
         scale(dom, model, from, to.scales)?;
+        hold_scales(dom, this, to.scales, false)?;
         let wanted = to.worn.assets();
         let mut worn = w.looks.put_on.remove(&model).unwrap_or_default();
         if reset {

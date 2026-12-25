@@ -26,6 +26,12 @@ by name (Motor6D is in 1,674 files).
 
 ## R15
 
+A generated R15 body's Humanoid holds `BodyHeightScale`, `BodyWidthScale`,
+`BodyDepthScale`, `BodyTypeScale`, `BodyProportionScale` and `HeadScale`
+as NumberValues at its description's scales, which `ApplyDescription`
+updates; an R6 body holds none (measured in Studio 0.751.0.7511598).
+Studio also rescales the body when a script changes one; Rook does not.
+
 Roblox's own rig file, `avatar/characterR15DynamicHeadV2.rbxm` from its
 client packages (or the install), loaded when the first R15 character
 spawns: 15 MeshParts (the body meshes 7430070991 and on, the head
