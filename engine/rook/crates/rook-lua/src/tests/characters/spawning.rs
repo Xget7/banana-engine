@@ -111,3 +111,23 @@ fn a_tool_joins_starter_gear_only_beside_the_first_character() {
     }
     assert_eq!(finish(&rt, 1), ["StarterGear", "nil"]);
 }
+
+#[test]
+fn the_head_collides_on_a_body_that_wears_no_look_of_the_player() {
+    let (rt, _) = player_with_a_rig();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local player = game:GetService("Players"):GetPlayers()[1]
+        player.CharacterAdded:Connect(function(c) print(c.Head.CanCollide) end)
+        player:LoadCharacter()
+        player.CanLoadCharacterAppearance = false
+        player:LoadCharacter()
+        player.CanLoadCharacterAppearance = true
+        player:LoadCharacterWithHumanoidDescription(Instance.new("HumanoidDescription"))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 5), ["false", "true", "true"]);
+}

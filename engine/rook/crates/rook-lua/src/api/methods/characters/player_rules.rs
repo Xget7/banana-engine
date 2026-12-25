@@ -86,6 +86,12 @@ pub(super) fn spawn_with_rules(
     Ok(character)
 }
 
+pub(super) fn loads_appearance(dom: &Dom, player: InstanceId) -> bool {
+    dom.find_service("StarterPlayer")
+        .is_none_or(|starter| dom.bool_property(starter, "LoadCharacterAppearance") != Some(false))
+        && dom.bool_property(player, "CanLoadCharacterAppearance") != Some(false)
+}
+
 fn rules_for(
     w: &crate::runtime::world::World,
     player: InstanceId,
@@ -100,10 +106,7 @@ fn rules_for(
     if has_character {
         return SpawnRules::default();
     }
-    let loads_appearance = starter
-        .is_none_or(|starter| dom.bool_property(starter, "LoadCharacterAppearance") != Some(false))
-        && dom.bool_property(player, "CanLoadCharacterAppearance") != Some(false);
-    if loads_appearance {
+    if loads_appearance(dom, player) {
         asked
     } else {
         SpawnRules {

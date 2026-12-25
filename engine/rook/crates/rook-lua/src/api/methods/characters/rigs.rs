@@ -8,6 +8,7 @@ use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::{CFrame, Color3, Value, Vector3};
 
 use super::appearance::{self, Avatar};
+use super::player_rules;
 use crate::api::properties::content_value;
 use crate::runtime::world::World;
 
@@ -65,7 +66,7 @@ pub(super) fn body_with_rule(
     choice: RigChoice,
 ) -> Result<InstanceId, DomError> {
     let avatar = w.avatars.get(&player).cloned().unwrap_or_default();
-    body_with_choice(w, player, &avatar, choice)
+    body_with_choice(w, player, &avatar, choice, false)
 }
 
 pub(super) fn body_with(
@@ -73,7 +74,8 @@ pub(super) fn body_with(
     player: InstanceId,
     avatar: &Avatar,
 ) -> Result<InstanceId, DomError> {
-    body_with_choice(w, player, avatar, RigChoice::Experience)
+    let headless = avatar.worn.singles[4] == 0;
+    body_with_choice(w, player, avatar, RigChoice::Experience, headless)
 }
 
 fn body_with_choice(
@@ -81,7 +83,9 @@ fn body_with_choice(
     player: InstanceId,
     avatar: &Avatar,
     choice: RigChoice,
+    headless: bool,
 ) -> Result<InstanceId, DomError> {
+    let wears_head = !headless && player_rules::loads_appearance(&w.dom, player);
     let starter = w
         .dom
         .find_service("StarterPlayer")
@@ -95,7 +99,9 @@ fn body_with_choice(
                 (RigType::R15, Some(source)) => (source.0)(&mut w.dom, RigType::R15),
                 _ => None,
             };
-            if let Some(head) = built.and_then(|m| w.dom.find_first_child(m, "Head", false)) {
+            if wears_head
+                && let Some(head) = built.and_then(|m| w.dom.find_first_child(m, "Head", false))
+            {
                 w.dom
                     .set_property_by_name(head, "CanCollide", Value::Bool(false))?;
             }
