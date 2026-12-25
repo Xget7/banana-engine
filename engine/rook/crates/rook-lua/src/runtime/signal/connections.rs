@@ -139,13 +139,12 @@ impl<H: Clone> Signals<H> {
         self.by_instance.contains_key(&instance)
     }
 
-    /// The handlers a firing reaches, in the order they run. `Once`
-    /// connections are disconnected before their handler is returned.
+    /// The handlers a firing reaches, in the order they run.
     ///
     /// Order: most recent connection first. Inference from long-standing
     /// Immediate-mode behavior; Roblox documents the order as unspecified.
     /// Pinned by the conformance suite.
-    pub fn take_handlers(&mut self, key: &SignalKey) -> Vec<(ConnectionId, H)> {
+    pub fn take_handlers(&self, key: &SignalKey) -> Vec<(ConnectionId, H)> {
         let Some(ids) = self.by_key.get(key) else {
             return Vec::new();
         };
@@ -154,11 +153,18 @@ impl<H: Clone> Signals<H> {
         for id in ids {
             let conn = &self.connections[id];
             out.push((id, conn.handler.clone()));
-            if conn.once {
-                self.disconnect(id);
-            }
         }
         out
+    }
+
+    pub fn claim(&mut self, id: ConnectionId) -> bool {
+        let Some(conn) = self.connections.get(id) else {
+            return false;
+        };
+        if conn.once {
+            self.disconnect(id);
+        }
+        true
     }
 
     /// Enter an Immediate handler. Fails when already [`MAX_REENTRANCY`] deep.
@@ -234,9 +240,11 @@ mod tests {
         let mut s: Signals<&str> = Signals::default();
         let key = SignalKey::event(a, "Touched");
         let first = s.connect(key.clone(), "first", false);
-        s.connect(key.clone(), "once", true);
+        let once = s.connect(key.clone(), "once", true);
         let handlers: Vec<_> = s.take_handlers(&key).into_iter().map(|h| h.1).collect();
         assert_eq!(handlers, ["once", "first"]);
+        assert!(s.claim(once));
+        assert!(!s.claim(once));
         let handlers: Vec<_> = s.take_handlers(&key).into_iter().map(|h| h.1).collect();
         assert_eq!(handlers, ["first"]);
         assert_eq!(s.disconnect(first), Some("first"));

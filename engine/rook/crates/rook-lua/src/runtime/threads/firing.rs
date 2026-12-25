@@ -30,6 +30,7 @@ pub(crate) fn fire_with(lua: &Lua, key: &SignalKey, args: impl Fn() -> Vec<LuaVa
         }
         match behavior {
             SignalBehavior::Deferred => with_world(lua, |w| {
+                w.signals.claim(connection);
                 let job = Job::Fire {
                     connection,
                     handler,
@@ -43,6 +44,9 @@ pub(crate) fn fire_with(lua: &Lua, key: &SignalKey, args: impl Fn() -> Vec<LuaVa
                 }
             }),
             SignalBehavior::Immediate => {
+                if !with_world(lua, |w| w.signals.claim(connection)) {
+                    continue;
+                }
                 let entered = with_world(lua, |w| w.signals.enter());
                 if let Err(e) = entered {
                     with_world(lua, |w| w.push_log(MessageType::Error, e.to_string()));

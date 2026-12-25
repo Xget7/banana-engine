@@ -418,3 +418,53 @@ fn resuming_a_waiting_thread_ends_its_wait() {
         &["A true", "B true", "C true", "end true"],
     );
 }
+
+#[test]
+fn a_connection_cut_during_a_firing_does_not_run_in_it() {
+    expect(
+        r#"
+        local function case(name, body)
+            local event, out = Instance.new("BindableEvent"), { name }
+            local function note(text)
+                return function()
+                    table.insert(out, text)
+                end
+            end
+            body(event, note)
+            event:Fire()
+            event:Fire()
+            print(table.concat(out, " "))
+        end
+        case("disconnected", function(event, note)
+            local once = event.Event:Once(note("once"))
+            local plain = event.Event:Connect(note("plain"))
+            event.Event:Connect(function()
+                note("cutter")()
+                once:Disconnect()
+                plain:Disconnect()
+            end)
+        end)
+        case("destroyed", function(event, note)
+            task.spawn(function()
+                event.Event:Wait()
+                note("waiter")()
+            end)
+            event.Event:Connect(note("older"))
+            event.Event:Connect(function()
+                note("destroyer")()
+                event:Destroy()
+            end)
+        end)
+        case("once", function(event, note)
+            event.Event:Once(note("once"))
+            event.Event:Connect(note("plain"))
+        end)
+        "#,
+        1,
+        &[
+            "disconnected cutter cutter",
+            "destroyed destroyer",
+            "once plain once plain",
+        ],
+    );
+}

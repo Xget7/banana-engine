@@ -40,3 +40,8 @@ has no `x`, and `{[1] = 1, [3] = 3}`, of length 1, loses 3.
 So `{[2] = "a", x = 1}`, having no length, arrives with keys `"2"` and `"x"`.
 Other datatypes as keys follow the same form with their type's name
 (Inference).
+
+## Disconnecting during a firing
+
+With immediate signals a connection or a `Wait` cut by an earlier handler of the same firing does not run in it, whether by `Disconnect` or by `Destroy`, for bindables, `Changed` and the frame signals (Studio 0.751, set `signal-cut`).
+Deferred signals are unmeasured.
