@@ -125,7 +125,7 @@ evidence.
   and the documented output is per byte; Studio wasn't asked.
   Rook used
   to read the string lossily, so `\255` became `%EF%BF%BD`.
-- A `newproxy()` given to `UrlEncode` reads as the text `nil`; `PhysicsService:RegisterCollisionGroup(newproxy())` registers a group named `nil` (Studio 0.751, rows `BE-410` and set `sweep-remotes`).
+- A `newproxy()` given to `UrlEncode` reads as the text `nil`; `PhysicsService:RegisterCollisionGroup(newproxy())` and `CreateCollisionGroup(newproxy())` register a group named `nil` (Studio 0.751, rows `BE-410` and set `sweep-remotes`).
 - `HttpEnabled` reads false and can't be written by game or core code
   (`Unable to assign property HttpEnabled. Property is read only`).
   No

@@ -154,7 +154,7 @@ fn max_groups(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
 /// Deprecated: registers the group and returns its id; the name must be
 /// new.
 fn create(lua: &Lua, target: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = name_argument(a, 0)?;
     deny_client(lua)?;
     if read(lua, target).get(&name).is_some() {
         return Err(ScriptError(GroupError::Exists.to_string()));
