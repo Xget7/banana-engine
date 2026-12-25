@@ -5,6 +5,7 @@
 
 use glam::Vec2;
 use rook_dom::InstanceId;
+use rook_gui::BarDrag;
 use rook_types::{Value, Vector2, Viewer};
 
 use super::gui_point;
@@ -275,6 +276,16 @@ impl DataModel {
         self.press_target(&self.input.gui.hovered)
     }
 
+    fn bar_under(&self, hits: &[InstanceId], at: Vec2) -> Option<BarDrag> {
+        for &hit in hits {
+            let drag = self.runtime.world().gui.grab_bar(hit, at);
+            if drag.is_some() || self.any_active(&[hit]) {
+                return drag;
+            }
+        }
+        None
+    }
+
     /// Mouse button 1 or 2 went down. Measured order: the top button's
     /// `MouseButton1Down`, `InputBegan` on everything under the cursor
     /// top first, then `GuiState` Press.
@@ -295,11 +306,8 @@ impl DataModel {
         } else {
             false
         };
-        if button == 1
-            && !drag_started
-            && let Some(&top) = hits.first()
-        {
-            self.input.gui.drag = self.runtime.world().gui.grab_bar(top, Vec2::new(x, y));
+        if button == 1 && !drag_started {
+            self.input.gui.drag = self.bar_under(&hits, Vec2::new(x, y));
         }
         let button_target = target.filter(|_| !is_box);
         let at = self.window_point();

@@ -149,3 +149,53 @@ fn scroll_velocity_is_zero_on_the_server() {
         ]
     );
 }
+
+#[test]
+fn a_scroll_bar_drags_under_a_frame_that_is_not_active() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    let starter = service(&server, "StarterPlayer");
+    let scripts = add_under(
+        &server,
+        starter,
+        "StarterPlayerScripts",
+        "StarterPlayerScripts",
+        "",
+    );
+    add_under(
+        &server,
+        scripts,
+        "LocalScript",
+        "DragProbe",
+        r#"
+        local gui = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+        local screen = Instance.new("ScreenGui", gui)
+        local frame = Instance.new("ScrollingFrame", screen)
+        frame.Position = UDim2.fromOffset(20, 120)
+        frame.Size = UDim2.fromOffset(200, 120)
+        frame.CanvasSize = UDim2.fromOffset(0, 800)
+        local over = Instance.new("ScreenGui", gui)
+        over.DisplayOrder = 10
+        local cover = Instance.new("Frame", over)
+        cover.Size = UDim2.fromScale(1, 1)
+        cover.BackgroundTransparency = 1
+        task.wait(0.1)
+        local vi = game:GetService("UserInputService"):CreateVirtualInput()
+        local at = frame.AbsolutePosition + game:GetService("GuiService"):GetGuiInset()
+            + Vector2.new(194, 4)
+        vi:SendMousePosition(at)
+        task.wait(0.05)
+        vi:SendMouseButton(at, Enum.UserInputType.MouseButton1, true)
+        task.wait(0.05)
+        vi:SendMousePosition(at + Vector2.new(0, 10))
+        task.wait(0.05)
+        print("dragged", frame.CanvasPosition.Y > 0)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Player1", 1).unwrap();
+    session.client_mut(index).unwrap().set_viewport(800, 600);
+    session.run_for(1.0);
+    assert_eq!(lines(session.client(index).unwrap()), ["dragged true"]);
+}
