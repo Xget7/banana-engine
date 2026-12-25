@@ -596,10 +596,10 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
     for &(old, new) in &r.changes {
         let args = [state_item(lua, old)?, state_item(lua, new)?];
         let edges = [(old, false), (new, true)];
-        let fire_active = |falling: bool| {
+        let fire_active = |before: bool| {
             for (state, active) in edges {
                 if let Some(event) = active_event(state)
-                    && (event == FALLING) == falling
+                    && matches!(event, FALLING | JUMPING) == before
                 {
                     fire(
                         lua,
@@ -610,39 +610,46 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
             }
             mlua::Result::Ok(())
         };
+        if speed_event(old) == Some(RUNNING) && speed_event(new) != Some(RUNNING) {
+            fire_speed(lua, id, RUNNING, 0.0);
+        }
         fire_active(true)?;
+        if let Some(event) = speed_event(new) {
+            let speed = if new == r.state { r.speed } else { 0.0 };
+            fire_speed(lua, id, event, speed);
+        }
         fire(lua, &SignalKey::event(id, "StateChanged"), &args);
         fire_active(false)?;
-        if speed_event(new).is_some() {
-            with_world(lua, |w| w.movement.speeds.remove(&id));
-        }
     }
     let Some(event) = speed_event(r.state) else {
         return Ok(());
     };
     let changed = with_world(lua, |w| {
         let last = w.movement.speeds.get(&id).copied();
-        let changed = last.is_none_or(|s| (s - r.speed).abs() > SPEED_STEP);
-        if changed {
-            w.movement.speeds.insert(id, r.speed);
-        }
-        changed
+        last.is_none_or(|s| (s - r.speed).abs() > SPEED_STEP)
     });
     if changed {
-        fire(
-            lua,
-            &SignalKey::event(id, event),
-            &[LuaValue::Number(f64::from(r.speed))],
-        );
+        fire_speed(lua, id, event, r.speed);
     }
     Ok(())
 }
 
+fn fire_speed(lua: &Lua, id: InstanceId, event: &'static str, speed: f32) {
+    with_world(lua, |w| w.movement.speeds.insert(id, speed));
+    fire(
+        lua,
+        &SignalKey::event(id, event),
+        &[LuaValue::Number(f64::from(speed))],
+    );
+}
+
 const FALLING: &str = "FreeFalling";
+const JUMPING: &str = "Jumping";
+const RUNNING: &str = "Running";
 
 fn active_event(state: State) -> Option<&'static str> {
     Some(match state {
-        State::Jumping => "Jumping",
+        State::Jumping => JUMPING,
         State::Freefall | State::Landed => FALLING,
         State::FallingDown => "FallingDown",
         State::GettingUp => "GettingUp",
@@ -674,7 +681,7 @@ fn active_args(
 
 fn speed_event(state: State) -> Option<&'static str> {
     Some(match state {
-        State::Running | State::RunningNoPhysics => "Running",
+        State::Running | State::RunningNoPhysics => RUNNING,
         State::Climbing => "Climbing",
         State::Swimming => "Swimming",
         _ => return None,

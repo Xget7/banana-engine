@@ -235,6 +235,24 @@ fn humanoid_events_reach_scripts_after_heartbeat() {
     );
 }
 
+#[test]
+fn humanoid_events_come_in_studios_order() {
+    let local = r#"local seen = {}
+        h.StateChanged:Connect(function(a, b) table.insert(seen, a.Name .. ">" .. b.Name) end)
+        h.Running:Connect(function(speed) table.insert(seen, "Running:" .. math.round(speed)) end)
+        h.Jumping:Connect(function(on) table.insert(seen, "Jumping:" .. tostring(on)) end)
+        h.FreeFalling:Connect(function(on) table.insert(seen, "FreeFalling:" .. tostring(on)) end)
+        h:ChangeState(Enum.HumanoidStateType.Jumping)
+        task.wait(1.5)
+        print(table.concat(seen, " "))"#;
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 2.0);
+    let expected = "Running:0 Jumping:true Running>Jumping \
+        Jumping:false FreeFalling:true Jumping>Freefall \
+        FreeFalling:false FreeFalling:true Freefall>Landed \
+        FreeFalling:false Running:0 Landed>Running";
+    assert!(out.iter().any(|l| l == expected), "{out:?}");
+}
+
 /// A client drawn at 144 Hz walks at WalkSpeed and jumps as high as at
 /// 60 (Inference: Roblox simulates in 240 Hz steps whatever the frame
 /// rate; Studio's playtest client ran at 60, so only that is measured).

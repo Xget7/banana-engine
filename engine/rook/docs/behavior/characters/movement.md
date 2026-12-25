@@ -107,6 +107,9 @@ R6 steps were measured on a body from
   `PreSimulation` and `PostSimulation`.
   Studio also enters Jumping in the frame `Jump` was set, before physics
   moves the root; Rook enters it a frame later.
+- Events of one frame come as: `Running(0)` on leaving Running, the old state's
+  `Jumping` or `FreeFalling` false, the new one's true, `Running` with its
+  speed on entering it, then `StateChanged`.
 - States: Running, then Jumping for one frame, Freefall, Landed for two
   frames when it's back within reach of the floor, then Running.
 - Walking off a ledge it stays Running, with FloorMaterial Air, for 0.1 s,
