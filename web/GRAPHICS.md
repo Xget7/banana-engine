@@ -698,3 +698,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 357 saved Studio sets six count fewer different rows and none counts more, leaving out one audio set that varies between runs.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
   The first 240 steps of Clearview run at 42.2 and 41.9 fps against 38.6 and 43.9 before.
+- Studio batch 30, 2026-12-25: simulation `5da8d8003d416407` installed, built from the engine tree of e9ca0144.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch30`.
+  `game:IsLoaded()` is false on a server, `Teams:RebalanceTeams` moves nobody and a look at its own position gives NaN, all as in Studio.
+  `GetTouchingParts` lists Terrain only while the part reaches its surface.
+  The engine makes the one finger gestures, but this page sends it no touch events, so only simulated input reaches them.
+  Over 364 saved Studio sets thirteen count fewer different rows and none counts more, leaving out the audio set that varies between runs.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at a median of 44.6 fps in five runs against 43.3 before, inside the spread between runs, 41 to 53.
