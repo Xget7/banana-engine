@@ -188,8 +188,17 @@ impl CFrame {
     /// at 5e-7 the usual rule). A zero `up` or `target` at `at` gives NaN, as
     /// Studio's does.
     pub fn look_at(at: Vec3, target: Vec3, up: Vec3) -> Self {
+        Self::facing(at, (target - at).normalize(), up)
+    }
+
+    /// `CFrame.lookAlong(at, direction, up)`: the direction is used as given,
+    /// without first adding it to `at` (Observed: Studio 0.751).
+    pub fn look_along(at: Vec3, direction: Vec3, up: Vec3) -> Self {
+        Self::facing(at, Vector3(direction).unit().0, up)
+    }
+
+    fn facing(at: Vec3, look: Vec3, up: Vec3) -> Self {
         const PARALLEL: f32 = 5e-7;
-        let look = (target - at).normalize();
         let across = look.cross(up.normalize());
         let right = if across.length() < PARALLEL {
             if look.x.abs() > look.y.abs() {

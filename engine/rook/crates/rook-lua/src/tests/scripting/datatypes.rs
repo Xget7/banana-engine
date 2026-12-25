@@ -825,3 +825,17 @@ fn unit_vectors_round_as_studio_does() {
         ],
     );
 }
+
+#[test]
+fn look_along_uses_the_direction_as_given() {
+    rows(
+        r#"
+        print(t(CFrame.lookAlong(u, v)))
+        print(t(CFrame.lookAlong(Vector3.new(1, 2, 3), Vector3.new(0, 1, 1e-7))))
+        "#,
+        &[
+            "0.943162918 -0.21782878 0.250986993 0 0.755232155 0.655457437 -0.332330942 -0.618203163 0.712306857",
+            "0 1 -0 1.00000001e-07 -0 -1 -1 0 -1.00000001e-07",
+        ],
+    );
+}

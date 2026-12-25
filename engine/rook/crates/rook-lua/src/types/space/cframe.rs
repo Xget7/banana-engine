@@ -415,10 +415,9 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     t.set(
         "lookAlong",
         lua.create_function(|_, (at, dir, up): (Vector, Vector, Option<Vector>)| {
-            let at = g(at);
-            Ok(LCFrame(CFrame::look_at(
-                at,
-                at + g(dir),
+            Ok(LCFrame(CFrame::look_along(
+                g(at),
+                g(dir),
                 up.map_or(Vec3::Y, g),
             )))
         })?,
