@@ -43,9 +43,11 @@ pub(crate) fn rim([f0, f1]: [Pose; 2], angle: f32) -> [Rotation; 2] {
     let x = (f0.rotation * Vec3::X).normalize();
     let out = f1.translation - f0.translation;
     let across = out - x * out.dot(x);
-    let side = unit(across)
-        .filter(|_| across.length() > out.length() * IN_LINE)
-        .unwrap_or(f0.rotation * Vec3::NEG_Y);
+    let side = unit(across).filter(|_| across.length() > out.length() * IN_LINE);
+    if side.is_none() && out.dot(x) < 0.0 {
+        return [along(out.normalize()); 2];
+    }
+    let side = side.unwrap_or(f0.rotation * Vec3::NEG_Y);
     let angle = angle.max(x.angle_between(out) - std::f32::consts::FRAC_PI_3);
     [along(x * angle.sin() - side * angle.cos()); 2]
 }

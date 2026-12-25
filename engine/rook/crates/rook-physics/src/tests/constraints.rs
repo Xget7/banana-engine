@@ -705,3 +705,50 @@ fn free_parts_sunk_along_a_held_axis_part_within_the_plane() {
         assert!(v.unwrap().length() < 0.05, "{off}");
     }
 }
+
+#[test]
+fn a_rod_limit_at_the_antipode_turns_nothing() {
+    let mut dom = Dom::new();
+    let at = Vec3::new(24000.0, 500.0, 24000.0);
+    let base = block(&mut dom, at, true);
+    let load = block(&mut dom, at - Vec3::Y * 6.0, false);
+    let down = CFrame::angles(0.0, 0.0, -std::f32::consts::FRAC_PI_2);
+    let ends = [load, base].map(|p| {
+        child(
+            &mut dom,
+            "Attachment",
+            p,
+            &[("CFrame", Value::CFrame(down))],
+        )
+    });
+    child(
+        &mut dom,
+        "RodConstraint",
+        base,
+        &[
+            ("Attachment0", Value::Ref(Some(ends[0].to_ref()))),
+            ("Attachment1", Value::Ref(Some(ends[1].to_ref()))),
+            ("Length", Value::Float32(6.0)),
+            ("LimitsEnabled", Value::Bool(true)),
+            ("LimitAngle0", Value::Float32(20.0)),
+            ("LimitAngle1", Value::Float32(180.0)),
+        ],
+    );
+    let held = child(&mut dom, "Attachment", load, &[]);
+    child(
+        &mut dom,
+        "AngularVelocity",
+        load,
+        &[
+            ("Attachment0", Value::Ref(Some(held.to_ref()))),
+            ("MaxTorque", Value::Float32(1e6)),
+            ("RelativeTo", Value::Enum(2)),
+        ],
+    );
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 4.0);
+    let up = dom.cframe_property(load, "CFrame").unwrap().rotation * Vec3::Y;
+    assert!(up.angle_between(Vec3::Y) < 0.02, "{up}");
+    let away = position(&dom, load) - at;
+    assert!((away - Vec3::Y * -6.0).length() < 0.1, "{away}");
+}

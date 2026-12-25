@@ -216,6 +216,8 @@ Inference, each to be measured by the queued probe named (harness `out/relay-cov
   Studio under adaptive stepping takes fewer of these steps for some assemblies, which Rook does not copy.
 - `LimitAngle1` is measured from `Attachment1`'s X axis to the direction back to `Attachment0`.
   `rope_rod` measures it.
+- Measured in Studio 2026-12 (set `physics-movers`, `rod_limit`): a rod that hangs exactly opposite a limit's X axis, with nothing pushing it, is left where it is.
+  Rook turned the load to -160 degrees before.
 - Twist limits need `LimitsEnabled` as well (`ball_universal` sets both).
 - A hinge servo takes the shortest way to its target, through half a turn when that is nearer, unless limits are on (`hinge`).
   A target of 270 therefore settles at -90.
