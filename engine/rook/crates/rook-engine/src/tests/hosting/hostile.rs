@@ -2,6 +2,7 @@ use rook_dom::InstanceId;
 use rook_lua::{
     NetValue, PromptAction, PromptActionKind, RemoteKind, RemoteMessage, ToolActivation,
 };
+use rook_physics::humanoid::State;
 use rook_types::{CFrame, Ray, Vector3};
 
 use super::*;
@@ -111,7 +112,10 @@ fn every_message_on(id: InstanceId) -> Vec<ToServer> {
             activated: true,
         }),
         ToServer::LeaveSeat { seat: id },
-        ToServer::Died { humanoid: id },
+        ToServer::HumanoidState {
+            humanoid: id,
+            state: State::Jumping,
+        },
         ToServer::Sit { seat: id },
         ToServer::Drive {
             seat: id,
@@ -384,11 +388,56 @@ fn one_client_cant_move_kill_or_kick_another() {
     host.deliver(0, pose(root, 90.0));
     assert_eq!(position(host.server(), root), before);
     let humanoid = find(&host, "Workspace", "B.Humanoid");
-    host.deliver(0, ToServer::Died { humanoid });
+    host.deliver(
+        0,
+        ToServer::HumanoidState {
+            humanoid,
+            state: State::Dead,
+        },
+    );
+    step(&mut host);
     assert_eq!(health(host.server(), humanoid), 100.0);
     host.deliver(0, ToServer::Kick { message: None });
     step(&mut host);
     assert!(!host.is_connected(0) && host.is_connected(1));
+}
+
+#[test]
+fn a_client_reports_only_its_own_humanoids_states_and_within_its_budget() {
+    let mut options = Options::default();
+    options.network.requests_per_second = 4;
+    let mut host = host_with(
+        r#"game:GetService("Players").PlayerAdded:Connect(function(p)
+            p.CharacterAdded:Connect(function(c)
+                c:WaitForChild("Humanoid").StateChanged:Connect(function(_, new)
+                    print(p.Name, new.Name)
+                end)
+            end)
+        end)"#,
+        &options,
+    );
+    for _ in 0..60 {
+        step(&mut host);
+    }
+    let own = find(&host, "Workspace", "A.Humanoid");
+    let other = find(&host, "Workspace", "B.Humanoid");
+    let report = |humanoid, state| ToServer::HumanoidState { humanoid, state };
+    lines(host.server());
+    host.deliver(0, report(other, State::Jumping));
+    host.deliver(0, report(own, State::None));
+    assert!(lines(host.server()).is_empty());
+    for _ in 0..60 {
+        step(&mut host);
+    }
+    for state in [State::Jumping, State::Freefall].repeat(5) {
+        host.deliver(0, report(own, state));
+    }
+    let at_once = lines(host.server());
+    assert_eq!(at_once.len(), 4, "{at_once:?}");
+    for _ in 0..180 {
+        step(&mut host);
+    }
+    assert_eq!(lines(host.server()).len(), 6);
 }
 
 #[test]

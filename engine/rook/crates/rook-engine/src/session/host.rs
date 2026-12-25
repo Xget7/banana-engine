@@ -25,6 +25,7 @@ use rustc_hash::FxHashMap;
 use rook_dom::InstanceId;
 use rook_lua::{EffectCall, NetValue, RemoteKind, RemoteMessage, ToolActivation, ToolMove};
 use rook_net::{Sink, Snapshot, Source, Update};
+use rook_physics::humanoid::State;
 use rook_types::Value;
 
 use crate::{DataModel, EngineError, InputEvent, Options};
@@ -138,8 +139,9 @@ pub enum ToServer {
     LeaveSeat {
         seat: InstanceId,
     },
-    Died {
+    HumanoidState {
         humanoid: InstanceId,
+        state: State,
     },
     Sit {
         seat: InstanceId,

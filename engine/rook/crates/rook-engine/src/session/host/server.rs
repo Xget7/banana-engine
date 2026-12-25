@@ -951,7 +951,9 @@ impl ServerHost {
             }
             ToServer::Prompt(action) => rt.deliver_prompt_action(player, action),
             ToServer::LeaveSeat { seat } => rt.leave_seat(player, seat),
-            ToServer::Died { humanoid } => rt.client_died(player, humanoid),
+            ToServer::HumanoidState { humanoid, state } => {
+                rt.client_humanoid_state(player, humanoid, state);
+            }
             ToServer::Sit { seat } => rt.sit_on_seat(player, seat),
             ToServer::Drive { seat, controls } => rt.drive_seat(player, seat, controls),
             ToServer::Pose {

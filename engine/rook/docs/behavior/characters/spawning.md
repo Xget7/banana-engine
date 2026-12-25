@@ -139,7 +139,8 @@ the spawn leaves the property set.
 
 A client that sets its character's `Health` to 0, calls `BreakJoints` or `ChangeState(Dead)` dies on the server one frame later: `Health` 0, `Died`, `StateChanged(Running, Dead)` and the usual respawn.
 Any other `Health` write by the client stays on the client (measured, set `player-states`).
-Rook sends the death in `ToServer::Died`, which the server accepts for the sender's own character; it has no `StateChanged` for it ([movement](movement.md)).
+The server also sees the owner's state changes one frame later, `GetState` reading each; a jump off a `Seat` reaches it without `Jumping` (measured, set `player-states`).
+Rook sends each change in `ToServer::HumanoidState`, which the server accepts for the sender's own character within the client's action budget; `Dead` is the death above.
 
 ## Losing the neck
 

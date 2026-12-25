@@ -637,3 +637,54 @@ fn a_death_the_client_causes_reaches_the_server_and_it_respawns() {
         ]
     );
 }
+
+#[test]
+fn the_server_hears_the_states_of_a_clients_jump_and_death() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_local_script(
+        &server,
+        "Drive",
+        r#"
+        local p = game.Players.LocalPlayer
+        local h = (p.Character or p.CharacterAdded:Wait()):WaitForChild("Humanoid")
+        task.wait(3)
+        h:ChangeState(Enum.HumanoidStateType.Jumping)
+        task.wait(2)
+        h.Health = 0
+        "#,
+    );
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Watch",
+        r#"
+        local floor = Instance.new("Part")
+        floor.Anchored, floor.Size = true, Vector3.new(400, 1, 400)
+        floor.Position = Vector3.new(0, -0.5, 0)
+        floor.Parent = workspace
+        game.Players.RespawnTime = 30
+        local h = game.Players.PlayerAdded:Wait().CharacterAdded:Wait():WaitForChild("Humanoid")
+        task.wait(2.5)
+        h.Died:Connect(function() print("died") end)
+        h.StateChanged:Connect(function(old, new)
+            print(old.Name, new.Name, h:GetState().Name)
+        end)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(7.0);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "Running Jumping Jumping",
+            "Jumping Freefall Freefall",
+            "Freefall Landed Landed",
+            "Landed Running Running",
+            "died",
+            "Running Dead Dead",
+        ]
+    );
+}

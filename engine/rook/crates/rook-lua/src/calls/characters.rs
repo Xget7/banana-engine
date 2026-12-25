@@ -282,16 +282,21 @@ impl Runtime {
         });
     }
 
-    pub fn take_own_deaths(&self) -> Vec<InstanceId> {
-        self.world_mut().movement.take_own_deaths()
+    pub fn take_own_states(&self) -> Vec<(InstanceId, rook_physics::humanoid::State)> {
+        self.world_mut().movement.take_own_states()
     }
 
-    pub fn client_died(&self, player: InstanceId, humanoid: InstanceId) {
+    pub fn client_humanoid_state(
+        &self,
+        player: InstanceId,
+        humanoid: InstanceId,
+        state: rook_physics::humanoid::State,
+    ) {
         self.guarded(|| {
             use crate::api::methods::characters::movement;
-            if let Err(e) = movement::died_on_client(&self.lua, player, humanoid) {
+            if let Err(e) = movement::state_on_client(&self.lua, player, humanoid, state) {
                 self.world_mut()
-                    .push_log(MessageType::Error, format!("Died: {e}"));
+                    .push_log(MessageType::Error, format!("HumanoidState: {e}"));
             }
             crate::runtime::threads::drain_deferred(&self.lua);
         });

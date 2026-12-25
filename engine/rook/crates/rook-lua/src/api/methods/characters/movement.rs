@@ -52,7 +52,8 @@ pub(crate) struct Movement {
     pub(crate) died: rustc_hash::FxHashSet<InstanceId>,
     headed: rustc_hash::FxHashSet<InstanceId>,
     necked: rustc_hash::FxHashMap<InstanceId, Option<InstanceId>>,
-    own_deaths: Vec<InstanceId>,
+    own_states: Vec<(InstanceId, State)>,
+    reported: rustc_hash::FxHashMap<InstanceId, State>,
     walks: rustc_hash::FxHashMap<InstanceId, Walk>,
     /// States SetStateEnabled turned off, as `State::bit`s.
     disabled: rustc_hash::FxHashMap<InstanceId, u32>,
@@ -70,6 +71,7 @@ impl Movement {
         self.died.remove(&id);
         self.headed.remove(&id);
         self.necked.remove(&id);
+        self.reported.remove(&id);
         for joint in self.necked.values_mut() {
             joint.take_if(|joint| *joint == id);
         }
@@ -219,7 +221,7 @@ fn get_state(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
             } else if !in_workspace(&w.dom, this) {
                 State::None
             } else {
-                State::Running
+                (w.movement.reported.get(&this).copied()).unwrap_or(State::Running)
             }
         })
     });
@@ -353,6 +355,9 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
         let held = (anchored || seated) && w.physics.answers_for(dom, root)
             || seated && super::is_own_character(w, model);
         let bystander = !w.physics.simulates(root) && !held;
+        if !bystander {
+            w.movement.reported.remove(&humanoid);
+        }
         if bystander && anchored {
             continue;
         }
@@ -668,6 +673,15 @@ fn walk_finished(w: &mut World, humanoid: InstanceId) -> Option<bool> {
 /// as the speed changes (Inference from creator-docs' event list).
 fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
     let id = r.humanoid;
+    with_world(lua, |w| {
+        if w.is_client && w.dom.parent(id) == own_character(&w.dom) {
+            w.movement.own_states.extend(
+                (r.changes.iter())
+                    .filter(|(old, new)| *old != State::RunningNoPhysics && *new != State::Dead)
+                    .map(|&(_, new)| (id, new)),
+            );
+        }
+    });
     for &(old, new) in &r.changes {
         let args = [state_item(lua, old)?, state_item(lua, new)?];
         let edges = [(old, false), (new, true)];
@@ -789,24 +803,84 @@ pub(super) fn apply_starter_settings(dom: &mut Dom, character: InstanceId) -> Re
 }
 
 impl Movement {
-    pub(crate) fn take_own_deaths(&mut self) -> Vec<InstanceId> {
-        std::mem::take(&mut self.own_deaths)
+    pub(crate) fn take_own_states(&mut self) -> Vec<(InstanceId, State)> {
+        std::mem::take(&mut self.own_states)
     }
 }
 
-pub(crate) fn died_on_client(lua: &Lua, player: InstanceId, h: InstanceId) -> ApiResult<()> {
-    mutate(lua, |w| {
-        let own = w.dom.ref_property(player, "Character");
-        if own.is_some()
-            && w.dom.parent(h) == own
-            && w.dom
+pub(crate) fn state_on_client(
+    lua: &Lua,
+    player: InstanceId,
+    h: InstanceId,
+    state: State,
+) -> ApiResult<()> {
+    let owned = with_world(lua, |w| {
+        let character = w.dom.ref_property(player, "Character");
+        character.is_some()
+            && w.dom.parent(h) == character
+            && w.physics.humanoid_state(h).is_none()
+            && !w.movement.died.contains(&h)
+    });
+    if !owned {
+        return Ok(());
+    }
+    if state == State::Dead {
+        mutate(lua, |w| {
+            if w.dom
                 .number_property(h, "Health_XML")
                 .is_some_and(|health| health > 0.0)
-        {
-            set(&mut w.dom, h, "Health_XML", Value::Float32(0.0))?;
+            {
+                set(&mut w.dom, h, "Health_XML", Value::Float32(0.0))?;
+            }
+            Ok(())
+        })?;
+        if with_world(lua, deaths).contains(&h) {
+            die(lua, h);
         }
-        Ok(())
-    })
+        return Ok(());
+    }
+    let jumps_off_a_seat =
+        state == State::Jumping && with_world(lua, |w| w.dom.ref_property(h, "SeatPart").is_some());
+    if jumps_off_a_seat {
+        return Ok(());
+    }
+    report_state(lua, h, state)
+}
+
+fn report_state(lua: &Lua, h: InstanceId, state: State) -> ApiResult<()> {
+    let old = with_world(lua, |w| {
+        w.movement
+            .reported
+            .insert(h, state)
+            .unwrap_or(State::Running)
+    });
+    if old == state {
+        return Ok(());
+    }
+    mutate(lua, |w| collide_for_state(w, h, state))?;
+    Ok(fire_state_events(
+        lua,
+        &Report {
+            humanoid: h,
+            changes: vec![(old, state)],
+            state,
+            floor_material: None,
+            speed: 0.0,
+            clear_jump: false,
+            clear_sit: false,
+        },
+    )?)
+}
+
+fn simulated_by_its_client(w: &World, h: InstanceId) -> bool {
+    !w.is_client
+        && w.physics.humanoid_state(h).is_none()
+        && w.dom.parent(h).is_some_and(|model| {
+            w.dom.find_service("Players").is_some_and(|players| {
+                (w.dom.children(players).iter())
+                    .any(|&p| w.dom.ref_property(p, "Character") == Some(model))
+            })
+        })
 }
 
 pub(crate) fn lose_heads(lua: &Lua) -> ApiResult<()> {
@@ -945,7 +1019,7 @@ pub(crate) fn die(lua: &Lua, h: InstanceId) {
     }
     with_world(lua, |w| {
         if w.is_client && w.dom.parent(h) == own_character(&w.dom) {
-            w.movement.own_deaths.push(h);
+            w.movement.own_states.push((h, State::Dead));
         }
     });
     if let Err(e) = break_rig(lua, h) {
@@ -954,6 +1028,13 @@ pub(crate) fn die(lua: &Lua, h: InstanceId) {
         });
     }
     fire(lua, &SignalKey::event(h, "Died"), &[]);
+    if with_world(lua, |w| simulated_by_its_client(w, h))
+        && let Err(e) = report_state(lua, h, State::Dead)
+    {
+        with_world(lua, |w| {
+            w.push_log(MessageType::Error, format!("HumanoidState: {e}"));
+        });
+    }
 }
 
 fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {

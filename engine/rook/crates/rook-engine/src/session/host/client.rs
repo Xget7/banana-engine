@@ -750,6 +750,11 @@ impl ClientHost {
                 });
             }
         }
+        for (humanoid, state) in self.client.runtime().take_own_states() {
+            if let Some(humanoid) = self.sink.server_id(humanoid) {
+                out.push(ToServer::HumanoidState { humanoid, state });
+            }
+        }
         let poses = self.owned_poses();
         self.last_poses.retain(|root, _| {
             poses
@@ -763,11 +768,6 @@ impl ClientHost {
             if self.last_poses.get(&part) != Some(&pose) {
                 self.last_poses.insert(part, pose.clone());
                 out.push(pose);
-            }
-        }
-        for humanoid in self.client.runtime().take_own_deaths() {
-            if let Some(humanoid) = self.sink.server_id(humanoid) {
-                out.push(ToServer::Died { humanoid });
             }
         }
         for seat in self.client.runtime().take_seats_left() {
