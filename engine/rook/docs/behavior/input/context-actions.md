@@ -60,8 +60,18 @@ emulator's phone (viewport 801x413), in `interface-input/cas-touch` and
   `InputBegan` listeners until after its `InputEnded` listeners.
 - Binding over a key or a held input calls the covered action with
   `Cancel`, and `UnbindAction` calls the unbound action with `Cancel`.
-- Studio's `stackOrder` counts the bindings the PlayerModule made first
-  (9 in Studio, 1 in Rook without it).
+
+## Stack order
+
+Measured in Studio 0.751.0.7511598 on 2026-12-25, `interface-input/cas-order`.
+
+- `stackOrder` is a binding's place, by the time it was bound, among the
+  ones bound now: 1 to 13 for Roblox's PlayerModule and core ones, so a
+  game's first is 14.
+- Binding a name again moves it to the end, and unbinding closes the gap.
+- `BindActivate` takes a place too, and `UnbindAllActions` starts again
+  from 1. Binding an activation again keeps its place, and unbinding it
+  gives the place up (neither is measured).
 
 ## Customization and local tool icons
 

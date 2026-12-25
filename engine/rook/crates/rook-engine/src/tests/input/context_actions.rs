@@ -812,3 +812,44 @@ fn a_finger_on_a_touch_button_presses_its_action() {
         ]
     );
 }
+
+#[test]
+fn stack_order_is_the_place_among_the_bindings_held_now() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Order",
+        r#"
+        local cas = game:GetService("ContextActionService")
+        local function none() end
+        local function bind(name)
+            cas:BindAction(name, none, false, Enum.KeyCode.G)
+        end
+        local function say(name)
+            print(name, cas:GetBoundActionInfo(name).stackOrder)
+        end
+        bind("A") say("A")
+        bind("B") say("B")
+        bind("A") say("A") say("B")
+        cas:UnbindAction("A")
+        cas:UnbindAction("B")
+        bind("C") say("C")
+        cas:BindActivate(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonR2)
+        bind("D") say("D")
+        cas:UnbindAllActions()
+        bind("E") say("E")
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Binder", 1).unwrap();
+    session.run_for(0.1);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        ["A 1", "B 2", "A 2", "B 1", "C 1", "D 3", "E 1"]
+    );
+}

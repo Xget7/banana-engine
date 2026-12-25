@@ -16,6 +16,7 @@ local stacks = { core = {}, game = {} }
 local count = 0
 -- Inputs a binding sank and hasn't seen end, by InputObject.
 local active = {}
+local activation_places = {}
 
 local BUTTON_IMAGE = "https://www.roblox.com/asset/?id=97166444"
 local PRESSED_IMAGE = "https://www.roblox.com/asset/?id=97166756"
@@ -142,6 +143,9 @@ end
 function api.unbind_all(kind)
   local old = stacks[kind]
   stacks[kind] = {}
+  if kind == "game" then
+    activation_places = {}
+  end
   for _, b in old do
     destroy_button(b)
   end
@@ -351,6 +355,10 @@ function api.bind_activate(inputType, ...)
     end
   end
   activators[inputType] = keys
+  if not activation_places[inputType] then
+    count += 1
+    activation_places[inputType] = count
+  end
 end
 
 -- Without a key (or with KeyCode.Unknown), every key of the type.
@@ -361,11 +369,15 @@ function api.unbind_activate(inputType, key)
   end
   if key == nil or key == Enum.KeyCode.Unknown then
     activators[inputType] = nil
+    activation_places[inputType] = nil
     return
   end
   local i = table.find(keys, key)
   if i then
     table.remove(keys, i)
+  end
+  if #keys == 0 then
+    activation_places[inputType] = nil
   end
 end
 
@@ -376,13 +388,28 @@ function api.activates(inputType, key)
 end
 
 -- What GetAllBoundActionInfo returns: each binding's info by name.
+local function held_orders(kind)
+  local orders = {}
+  for _, b in stacks[kind] do
+    table.insert(orders, b.order)
+  end
+  if kind == "game" then
+    for _, order in activation_places do
+      table.insert(orders, order)
+    end
+  end
+  table.sort(orders)
+  return orders
+end
+
 function api.info(kind)
   local all = {}
+  local orders = held_orders(kind)
   for _, b in stacks[kind] do
     all[b.name] = {
       inputTypes = table.clone(b.inputs),
       priorityLevel = b.priority,
-      stackOrder = b.order,
+      stackOrder = table.find(orders, b.order),
       createTouchButton = b.touch or nil,
       description = b.description,
       title = b.title,
