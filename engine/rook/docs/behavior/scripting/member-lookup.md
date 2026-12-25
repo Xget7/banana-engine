@@ -58,3 +58,9 @@ them are there from the start: `FindService` answers with them on the side
 that has them and `ServiceAdded` stays silent for them. The list for each side,
 with the Studio version it was measured on (probe set `service-start`), is
 `rook-reflection/data/services-at-start.json`. `UserSettings` is not measured.
+
+## IsLoaded
+
+On a Studio Play server `game:IsLoaded()` stays false and `Loaded` never fires.
+On a client it is already true when a script starts (measured in Studio 0.751
+with the probe set `runtime-loaded`).

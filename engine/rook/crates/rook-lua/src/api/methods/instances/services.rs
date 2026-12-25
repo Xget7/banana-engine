@@ -162,6 +162,10 @@ pub(super) fn find_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
     )
 }
 
+fn is_loaded(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Outcome::ret(lua, with_world(lua, |w| w.is_client))
+}
+
 /// The Teams under Teams, in order (creator-docs Teams:GetTeams).
 pub(super) fn get_teams(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let teams = with_world(lua, |w| {
@@ -263,7 +267,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ServiceProvider", "GetService" | "service") => get_service,
         ("ServiceProvider", "FindService") => find_service,
-        ("DataModel", "IsLoaded") => true_,
+        ("DataModel", "IsLoaded") => is_loaded,
         // Measured on Roblox's servers: true (the PGS solver is the only
         // one left; A-Chassis cars ask before they build themselves).
         ("Workspace", "PGSIsEnabled") => true_,

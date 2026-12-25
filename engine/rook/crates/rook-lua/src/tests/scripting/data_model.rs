@@ -94,3 +94,10 @@ fn the_services_studio_has_from_the_start_are_there_and_added_silently() {
         ],
     );
 }
+
+#[test]
+fn a_server_is_never_loaded_and_a_client_already_is() {
+    let source = "print(game:IsLoaded())";
+    assert_eq!(run_with_player(false, source, 0), ["false"]);
+    assert_eq!(run_with_player(true, source, 0), ["true"]);
+}
