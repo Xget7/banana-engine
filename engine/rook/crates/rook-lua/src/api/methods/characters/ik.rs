@@ -13,7 +13,7 @@
 use glam::{Mat3, Quat, Vec3};
 use mlua::Lua;
 use rook_dom::{Dom, InstanceId};
-use rook_physics::joints::held_frame;
+use rook_physics::joints::{endpoints, frames, held_frame};
 use rook_types::CFrame;
 use rustc_hash::FxHashMap;
 
@@ -212,7 +212,7 @@ fn joint_nodes(dom: &Dom, start: InstanceId, joints: &[InstanceId]) -> Vec<Node>
         let pivot = pivot(dom, joint, part, at);
         nodes.push(Node {
             at: pivot,
-            turned: if dom.is_a(joint, "JointInstance") {
+            turned: if frames_parts(dom, joint) {
                 pivot * outward(dom, joint, part, transform)
             } else {
                 pivot
@@ -224,8 +224,12 @@ fn joint_nodes(dom: &Dom, start: InstanceId, joints: &[InstanceId]) -> Vec<Node>
     nodes
 }
 
+fn frames_parts(dom: &Dom, joint: InstanceId) -> bool {
+    dom.is_a(joint, "JointInstance") || dom.is_a(joint, "AnimationConstraint")
+}
+
 fn pivot(dom: &Dom, joint: InstanceId, near: InstanceId, at: CFrame) -> CFrame {
-    if dom.is_a(joint, "JointInstance") {
+    if frames_parts(dom, joint) {
         at * joint_frames(dom, joint, near).0
     } else {
         at
@@ -233,7 +237,7 @@ fn pivot(dom: &Dom, joint: InstanceId, near: InstanceId, at: CFrame) -> CFrame {
 }
 
 fn across(dom: &Dom, joint: InstanceId, near: InstanceId, at: CFrame, transform: CFrame) -> CFrame {
-    if dom.is_a(joint, "JointInstance") {
+    if frames_parts(dom, joint) {
         let (near_frame, far_frame) = joint_frames(dom, joint, near);
         return at * near_frame * outward(dom, joint, near, transform) * far_frame.inverse();
     }
@@ -243,10 +247,8 @@ fn across(dom: &Dom, joint: InstanceId, near: InstanceId, at: CFrame, transform:
 }
 
 fn other_part(dom: &Dom, joint: InstanceId, part: InstanceId) -> Option<InstanceId> {
-    let (p0, p1) = (
-        dom.ref_property(joint, "Part0")?,
-        dom.ref_property(joint, "Part1")?,
-    );
+    let [p0, p1] = endpoints(dom, joint);
+    let (p0, p1) = (p0?, p1?);
     Some(if p0 == part { p1 } else { p0 })
 }
 
@@ -260,9 +262,8 @@ fn anchor_part(dom: &Dom, id: InstanceId) -> Option<InstanceId> {
     if dom.is_a(id, "Attachment") || dom.is_a(id, "Bone") {
         return dom.ancestors(id).find(|&p| dom.is_a(p, "BasePart"));
     }
-    dom.ref_property(id, "Part1")
-        .or_else(|| dom.ref_property(id, "Part0"))
-        .filter(|&p| dom.is_a(p, "BasePart"))
+    let [p0, p1] = endpoints(dom, id);
+    p1.or(p0).filter(|&p| dom.is_a(p, "BasePart"))
 }
 
 fn chain_joints(
@@ -272,17 +273,24 @@ fn chain_joints(
 ) -> Option<(InstanceId, Vec<InstanceId>)> {
     let mut joints = joint_path(dom, root, end)?;
     let top = topmost(dom, root);
-    let holding = dom.referrers(root).iter().find_map(|&(joint, _)| {
-        let parent = dom.ref_property(joint, "Part0")?;
-        (dom.is_a(joint, "JointInstance")
-            && !dom.is_destroyed(joint)
-            && !joints.contains(&joint)
-            && dom.ref_property(joint, "Part1") == Some(root)
-            && parent != root
-            && dom.is_a(parent, "BasePart")
-            && topmost(dom, joint) == top)
-            .then_some((parent, joint))
-    });
+    let attached = dom.children(root).iter().flat_map(|&at| dom.referrers(at));
+    let holding = dom
+        .referrers(root)
+        .iter()
+        .chain(attached)
+        .find_map(|&(joint, _)| {
+            let [Some(parent), Some(child)] = endpoints(dom, joint) else {
+                return None;
+            };
+            (frames_parts(dom, joint)
+                && !dom.is_destroyed(joint)
+                && !joints.contains(&joint)
+                && child == root
+                && parent != root
+                && dom.is_a(parent, "BasePart")
+                && topmost(dom, joint) == top)
+                .then_some((parent, joint))
+        });
     Some(match holding {
         Some((parent, joint)) => {
             joints.insert(0, joint);
@@ -297,11 +305,10 @@ fn chain_joints(
 fn joint_path(dom: &Dom, from: InstanceId, to: InstanceId) -> Option<Vec<InstanceId>> {
     let mut links: FxHashMap<InstanceId, Vec<(InstanceId, InstanceId)>> = FxHashMap::default();
     for id in dom.descendants(topmost(dom, from)) {
-        if dom.is_destroyed(id) {
+        if dom.is_destroyed(id) || dom.class_name(id) == "RigidConstraint" {
             continue;
         }
-        let (Some(p0), Some(p1)) = (dom.ref_property(id, "Part0"), dom.ref_property(id, "Part1"))
-        else {
+        let [Some(p0), Some(p1)] = endpoints(dom, id) else {
             continue;
         };
         if !dom.is_a(p0, "BasePart") || !dom.is_a(p1, "BasePart") {
@@ -358,11 +365,12 @@ fn node_cframe(dom: &Dom, id: InstanceId) -> CFrame {
     if dom.is_a(id, "Attachment") || dom.is_a(id, "Bone") {
         return local_in_world(dom, id);
     }
-    if let Some(part) = dom.ref_property(id, "Part1") {
-        return part_cframe(dom, part) * held_frame(dom, id, "C1");
+    let [p0, p1] = endpoints(dom, id);
+    if let Some(part) = p1 {
+        return part_cframe(dom, part) * frames(dom, id)[1];
     }
-    if let Some(part) = dom.ref_property(id, "Part0") {
-        return part_cframe(dom, part) * held_frame(dom, id, "C0");
+    if let Some(part) = p0 {
+        return part_cframe(dom, part) * frames(dom, id)[0];
     }
     dom.cframe_property(id, "CFrame")
         .unwrap_or(CFrame::IDENTITY)
@@ -667,7 +675,7 @@ impl Limb {
 }
 
 fn far_frame(dom: &Dom, joint: InstanceId, far: InstanceId) -> CFrame {
-    if dom.is_a(joint, "JointInstance") {
+    if frames_parts(dom, joint) {
         joint_frames(dom, joint, far).0
     } else {
         CFrame::IDENTITY
@@ -701,7 +709,7 @@ fn solve_control(
         LOOK_AT => count >= 1,
         _ => (2..=3).contains(&count),
     };
-    if !solves || !limb.joints.iter().all(|&j| dom.is_a(j, "Motor6D")) {
+    if !solves || !limb.joints.iter().all(|&j| posable(dom, j)) {
         return Vec::new();
     }
     let mut solved = limb.clone();
@@ -793,9 +801,13 @@ fn look(dom: &Dom, limb: &mut Limb, target: Vec3, weight: f32) {
     }
 }
 
+fn posable(dom: &Dom, joint: InstanceId) -> bool {
+    dom.is_a(joint, "Motor6D") || dom.is_a(joint, "AnimationConstraint")
+}
+
 fn joint_frames(dom: &Dom, joint: InstanceId, near: InstanceId) -> (CFrame, CFrame) {
-    let (c0, c1) = (held_frame(dom, joint, "C0"), held_frame(dom, joint, "C1"));
-    if dom.ref_property(joint, "Part0") == Some(near) {
+    let [c0, c1] = frames(dom, joint);
+    if endpoints(dom, joint)[0] == Some(near) {
         (c0, c1)
     } else {
         (c1, c0)
@@ -803,7 +815,7 @@ fn joint_frames(dom: &Dom, joint: InstanceId, near: InstanceId) -> (CFrame, CFra
 }
 
 fn outward(dom: &Dom, joint: InstanceId, near: InstanceId, transform: CFrame) -> CFrame {
-    if dom.ref_property(joint, "Part0") == Some(near) {
+    if endpoints(dom, joint)[0] == Some(near) {
         transform
     } else {
         transform.inverse()

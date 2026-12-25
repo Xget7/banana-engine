@@ -339,6 +339,75 @@ end
 "#;
 
 #[test]
+fn an_ik_control_drives_animation_constraints_as_motors() {
+    expect(
+        &format!(
+            r#"
+        {RIG}
+        local function arm(class, x)
+            local model = Instance.new("Model")
+            model.Parent = workspace
+            local base = part(model, "Base", x, 0, 0)
+            local lower = part(model, "Lower", x + 1, 0, 0)
+            local hand = part(model, "Hand", x + 2, 0, 0)
+            lower.Anchored, hand.Anchored = false, false
+            local joints = {{}}
+            for i, ends in {{ {{ base, lower }}, {{ lower, hand }} }} do
+                local joint
+                if class == "Motor6D" then
+                    joint = motor("Joint" .. i, ends[1], ends[2])
+                    joint.C0 = CFrame.new(1, 0, 0)
+                else
+                    local near, far = Instance.new("Attachment"), Instance.new("Attachment")
+                    near.Position = Vector3.new(1, 0, 0)
+                    near.Parent, far.Parent = ends[1], ends[2]
+                    joint = Instance.new(class)
+                    joint.IsKinematic = true
+                    joint.Attachment0, joint.Attachment1 = near, far
+                    joint.Parent = ends[2]
+                end
+                joints[i] = joint
+            end
+            local humanoid = Instance.new("Humanoid")
+            humanoid.Parent = model
+            local animator = Instance.new("Animator")
+            animator.Parent = humanoid
+            local clip = Instance.new("Animation")
+            clip.AnimationId = "rbxassetid://0"
+            animator:LoadAnimation(clip)
+            local target = Instance.new("Attachment")
+            target.Position = Vector3.new(1, 1, 0)
+            target.Parent = base
+            local ik = Instance.new("IKControl")
+            ik.Type = Enum.IKControlType.Position
+            ik.SmoothTime = 0
+            ik.ChainRoot, ik.EndEffector, ik.Target = base, hand, target
+            ik.Parent = humanoid
+            local function solved()
+                local at = base.CFrame
+                for _, joint in joints do
+                    at = at * joint.C0 * joint.Transform * joint.C1:Inverse()
+                end
+                return at.Position - base.Position
+            end
+            return ik, solved
+        end
+        for i, class in {{ "Motor6D", "AnimationConstraint" }} do
+            local ik, solved = arm(class, i * 10)
+            for _ = 1, 30 do task.wait() end
+            print(class, ik:GetChainCount(), vec(solved()))
+        end
+        "#
+        ),
+        70,
+        &[
+            "Motor6D 1 1.000,1.000,0.000",
+            "AnimationConstraint 1 1.000,1.000,0.000",
+        ],
+    );
+}
+
+#[test]
 fn ik_control_solves_two_joint_chain_toward_target() {
     expect(
         &format!(

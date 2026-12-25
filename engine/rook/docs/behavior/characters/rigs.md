@@ -287,7 +287,8 @@ Automated coverage: `rook-lua` tests `characters::humanoid` (`get_limb...`, `lim
 Compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-batches/motion-play`, probe `humanoid_rig_build`).
 
 - `Humanoid:BuildRigFromAttachments()` joins each pair of parts whose attachments share a `RigAttachment` name.
-  Studio makes an `AnimationConstraint` for each pair (measured); Rook makes a Motor6D, because its animator does not drive an AnimationConstraint.
+  Studio makes an `AnimationConstraint` for each pair (measured); Rook makes a Motor6D, because its rig builders do not make AnimationConstraints.
+  An AnimationConstraint that already has the joint's name keeps it and takes the pair's attachments (Inference).
   What the change needs and what is still unmeasured is in the [design](../../roadmap/m11-animation-constraint-joints.md).
 - `Humanoid:ReplaceBodyPartR15(bodyPart, part)` destroys the old part and puts `part` in the character under its own name, with its own size and place and the old part's `CanCollide` (measured with a part that has no attachments).
   It returns true when `part` has another name than the limb (measured).

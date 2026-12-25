@@ -117,13 +117,10 @@ fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
     });
     if has_pose {
         for joint in dom.descendants(model) {
-            if dom.class_name(joint) != "Motor6D" {
+            if !matches!(dom.class_name(joint), "Motor6D" | "AnimationConstraint") {
                 continue;
             }
-            let (Some(p0), Some(p1)) = (
-                dom.ref_property(joint, "Part0"),
-                dom.ref_property(joint, "Part1"),
-            ) else {
+            let [Some(p0), Some(p1)] = rook_physics::joints::endpoints(dom, joint) else {
                 continue;
             };
             let Some(transform) = joint_pose(dom, a, animator, p0, p1, 0.0) else {

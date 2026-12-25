@@ -115,6 +115,13 @@ fn held_by(dom: &Dom, rigid: InstanceId) -> [Option<(InstanceId, CFrame)>; 2] {
     })
 }
 
+pub fn frames(dom: &Dom, id: InstanceId) -> [CFrame; 2] {
+    if JointKind::of(dom.class_name(id)).is_some_and(JointKind::holds_attachments) {
+        return held_by(dom, id).map(|held| held.map_or(CFrame::IDENTITY, |(_, f)| f));
+    }
+    ["C0", "C1"].map(|name| held_frame(dom, id, name))
+}
+
 pub(crate) fn rigid_holders(dom: &Dom, attachment: InstanceId) -> Vec<InstanceId> {
     let mut out = Vec::new();
     let mut todo = vec![attachment];
@@ -236,8 +243,6 @@ pub fn part_joints(dom: &Dom, part: InstanceId) -> Vec<Joint> {
     out
 }
 
-/// The joints that breaking a part's joints destroys: all but
-/// RigidConstraints.
 pub fn breakable_joints(dom: &Dom, part: InstanceId) -> Vec<Joint> {
     let mut out = part_joints(dom, part);
     out.retain(|j| j.kind != JointKind::Rigid);

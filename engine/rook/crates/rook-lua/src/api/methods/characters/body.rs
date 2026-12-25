@@ -229,7 +229,15 @@ fn connect(
         .into_iter()
         .flat_map(|p| dom.children(p))
         .copied()
-        .find(|&j| dom.name(j) == name && dom.is_a(j, "Motor6D"));
+        .find(|&j| {
+            dom.name(j) == name && (dom.is_a(j, "Motor6D") || dom.is_a(j, "AnimationConstraint"))
+        });
+    if let Some(held) = old.filter(|&j| dom.is_a(j, "AnimationConstraint")) {
+        for (end, at) in [("Attachment0", a), ("Attachment1", b)] {
+            dom.set_property_by_name(held, end, Value::Ref(Some(at.to_ref())))?;
+        }
+        return Ok(());
+    }
     let joint = match old {
         Some(j) => j,
         None => {

@@ -319,6 +319,43 @@ fn a_pose_of_weight_zero_keys_nothing() {
     );
 }
 
+#[test]
+fn an_animator_drives_an_animation_constraint_and_velocities_refuse_it() {
+    expect(
+        &rig(r#"
+            local hand = Instance.new("Part")
+            hand.Name = "Hand"
+            hand.Parent = rig
+            local near, far = Instance.new("Attachment"), Instance.new("Attachment")
+            near.Parent, far.Parent = torso, hand
+            local held = Instance.new("AnimationConstraint")
+            held.IsKinematic = true
+            held.Attachment0, held.Attachment1 = near, far
+            held.Parent = hand
+            local s = Instance.new("KeyframeSequence")
+            for _, time in { 0, 1 } do
+                local key = Instance.new("Keyframe")
+                key.Time = time
+                local root, pose = Instance.new("Pose"), Instance.new("Pose")
+                root.Name, pose.Name = "LowerTorso", "Hand"
+                pose.CFrame = CFrame.new(1, 0, 0)
+                pose.Parent = root
+                root.Parent = key
+                key.Parent = s
+            end
+            local a = Instance.new("Animation")
+            a.AnimationId = game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(s)
+            humanoid:LoadAnimation(a):Play(0)
+            frames(10)
+            print(held.Transform.Position.X)
+            local animator = humanoid:FindFirstChildOfClass("Animator")
+            print((pcall(animator.ApplyJointVelocities, animator, { held })))
+        "#),
+        20,
+        &["1", "false"],
+    );
+}
+
 /// Rows of the Studio probes `anim_tracks` and `anim_blend`.
 #[test]
 fn a_track_stops_keeps_and_restarts_as_in_studio() {

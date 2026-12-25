@@ -154,7 +154,12 @@ Studio lets the part fall then, holds it with `IsKinematic` true, and pulls it b
 Not simulated: with one limit 0, Studio frees only that half (`MaxTorque` 0 swings the part about its attachment; `MaxForce` 0 lets it fall), and Rook still holds both.
 Finite limits and the strength and damping properties change nothing in Rook, so it has no soft joint.
 
-Automated coverage: `rook-physics` tests `powered`, `aligners` and `places`.
+A kinematic one is a joint like a Motor6D (measured, set `animation-joints`): `GetJoints`, `Active`, `BreakJoints` and explosions see it, a part written by script carries the other, and `Part0`, `Part1`, `C0` and `C1` read from its attachments and refuse writes.
+A new attachment `CFrame` moves the parts at the next step.
+Its `Transform` fires no change signal.
+Not matched: Studio applies a `Transform` write between `PreSimulation` and `PostSimulation`, and Rook by the next `PreSimulation`; a `Position` write on the outer part of an anchored pair changed nothing in Studio.
+
+Automated coverage: `rook-physics` tests `powered`, `aligners`, `places` and `holding`, and `rook-lua` tests `animation_constraints`.
 
 ## Last applied force (`GetLastForce`, `lastForce`)
 

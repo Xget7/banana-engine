@@ -33,6 +33,8 @@ Switching the rig builder before all of them agree would make rigs fall apart.
 
 ## Design
 
+Steps 1 to 5 are done; 6 and 7 are not.
+
 1. `rook_physics::joints::endpoints` becomes the one place that says which parts a joint holds.
    It answers from `Part0` and `Part1` for a JointInstance and from the attachments' parents for an AnimationConstraint.
    `part_joints` also looks through a part's attachments.

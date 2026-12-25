@@ -336,6 +336,16 @@ pub(super) fn replace_part(
     }
     dom.set_parent(new, Some(character))?;
     for joint in dom.descendants(character) {
+        for end in ["Attachment0", "Attachment1"] {
+            let Some(at) = dom.ref_property(joint, end) else {
+                continue;
+            };
+            if dom.parent(at) == Some(old)
+                && let Some(same) = dom.find_first_child(new, dom.name(at), false)
+            {
+                dom.set_property_by_name(joint, end, Value::Ref(Some(same.to_ref())))?;
+            }
+        }
         if !dom.is_a(joint, "JointInstance") {
             continue;
         }
@@ -429,6 +439,26 @@ mod tests {
         let other = part(&mut dom, asset, "Folder", "R15Fixed");
         part(&mut dom, other, "MeshPart", "LeftUpperLeg");
         (dom, character, asset)
+    }
+
+    #[test]
+    fn a_body_part_takes_over_the_old_ones_animation_constraint() {
+        let (mut dom, character, asset) = body_and_leg();
+        let held = part(&mut dom, character, "AnimationConstraint", "Hip");
+        let ends = ["HumanoidRootPart", "LeftUpperLeg"].map(|name| {
+            let p = dom.find_first_child(character, name, false).unwrap();
+            dom.find_first_child(p, "LeftHipRigAttachment", false)
+                .unwrap()
+        });
+        for (name, at) in ["Attachment0", "Attachment1"].into_iter().zip(ends) {
+            dom.set_property_by_name(held, name, Value::Ref(Some(at.to_ref())))
+                .unwrap();
+        }
+        put_on(&mut dom, character, Slot::Single(8), asset).unwrap();
+        let leg = dom
+            .find_first_child(character, "LeftUpperLeg", false)
+            .unwrap();
+        assert_eq!(rook_physics::joints::endpoints(&dom, held)[1], Some(leg));
     }
 
     #[test]

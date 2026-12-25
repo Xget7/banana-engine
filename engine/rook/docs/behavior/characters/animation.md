@@ -48,7 +48,8 @@ Without them characters don't animate, and the log says so once.
   The pose derivative is sampled over 1/240 s of track time scaled by each track's speed; blending uses the current weights and priorities, and the result is an Approximation.
   Called in the frame `Play` began the track, it gives Part1 only Part0's motion (measured, probe `animator_tracks`); Rook leaves a track out until an animation step has moved it (Inference for the cause).
   A probe that repeats the call after a Heartbeat, with the joint inside and outside the rig, would settle the cause.
-  Only Motor6D joints are supported; AnimationConstraint and animation graphs are not.
+  `ApplyJointVelocities` takes only Motor6D joints; Studio refuses an AnimationConstraint too (measured, set `animation-joints`).
+  Tracks drive Motor6D and AnimationConstraint joints; animation graphs are not supported.
 
 ## Tracks
 

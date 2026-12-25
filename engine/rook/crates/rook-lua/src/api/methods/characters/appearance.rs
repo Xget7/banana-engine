@@ -5,7 +5,7 @@
 
 use mlua::{Lua, MultiValue, Thread};
 use rook_dom::{Dom, DomError, InstanceId};
-use rook_physics::joints::held_frame;
+use rook_physics::joints::{endpoints, frames};
 use rook_types::{CFrame, Color3, Value, Vector3};
 use rustc_hash::FxHashMap;
 use serde_json::Value as Json;
@@ -1001,14 +1001,11 @@ fn snap(dom: &mut Dom, model: InstanceId) -> Result<(), DomError> {
     let joints: Vec<(InstanceId, InstanceId, CFrame, CFrame)> = dom
         .descendants(model)
         .into_iter()
-        .filter(|&j| dom.is_a(j, "JointInstance"))
+        .filter(|&j| dom.is_a(j, "JointInstance") || dom.is_a(j, "AnimationConstraint"))
         .filter_map(|j| {
-            Some((
-                dom.ref_property(j, "Part0")?,
-                dom.ref_property(j, "Part1")?,
-                held_frame(dom, j, "C0"),
-                held_frame(dom, j, "C1"),
-            ))
+            let [p0, p1] = endpoints(dom, j);
+            let [c0, c1] = frames(dom, j);
+            Some((p0?, p1?, c0, c1))
         })
         .collect();
     let mut placed = vec![root];

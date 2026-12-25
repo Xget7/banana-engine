@@ -105,7 +105,7 @@ old rotation to the new one.
   arbitrary perpendicular is chosen.
   Studio's arm and leg bend preference is
   not reproduced.
-- No AnimationConstraint or Bone chains are solved, and apart from `LookAt` none of more than three joints.
+- Motor6D and AnimationConstraint chains are solved; Bone chains are not, and apart from `LookAt` none of more than three joints.
 - The smoothing curve is Inference from the Creator Hub page.
   The Animation sandbox capability is not
   separately enforced.
