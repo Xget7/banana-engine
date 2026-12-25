@@ -134,6 +134,7 @@ impl Physics {
         let steered = |c: &&mut Controller| c.drive.evaluate && !c.about_to_sit();
         for c in controllers.values_mut().filter(steered) {
             if let Some(r) = self.rooted(c.drive.root) {
+                self.launch(c, &r);
                 self.steer(c, &r, h);
             }
         }
@@ -206,6 +207,42 @@ impl Physics {
             .is_some_and(|f| f.y + height - root.position.y > states::STOOD_UP);
         c.climb = self.sense_climb(c, r.body, &root);
         c.water = self.water_surface(root.position);
+    }
+
+    pub fn controlled(&self) -> impl Iterator<Item = InstanceId> + '_ {
+        self.controllers.keys().copied()
+    }
+
+    pub fn jump_humanoids(
+        &mut self,
+        dom: &Dom,
+        disabled: impl Fn(InstanceId) -> u32,
+    ) -> Vec<Report> {
+        let mut controllers = std::mem::take(&mut self.controllers);
+        let mut asked = false;
+        for c in controllers.values_mut().filter(|c| c.drive.evaluate) {
+            let id = c.drive.humanoid;
+            let set = |name| dom.bool_property(id, name) == Some(true);
+            c.drive.disabled = disabled(id);
+            c.drive.sit = set("Sit");
+            c.drive.platform_stand = set("PlatformStand");
+            let jump = set("Jump");
+            let before = c.state;
+            if let Some(r) = self.rooted(c.drive.root)
+                && c.jump_asked(jump)
+            {
+                asked = true;
+                if c.state.upright() != before.upright() {
+                    self.hold(r.body, Some(c.state));
+                }
+            }
+        }
+        self.controllers = controllers;
+        if asked {
+            self.humanoid_reports(dom)
+        } else {
+            Vec::new()
+        }
     }
 
     /// What each Humanoid did since the last call.

@@ -105,9 +105,12 @@ R6 steps were measured on a body from
   client scripts after that frame's `Heartbeat` handlers, for a lifted
   root, a jump and a landing; `Touched` arrives before them, between
   `PreSimulation` and `PostSimulation`.
-  Studio also enters Jumping in the frame `Jump` was set, before physics
-  moves the root; Rook enters it a frame later.
-- Events of one frame come as: `Running(0)` on leaving Running, the old state's
+  Within a frame the order is `PreSimulation`, `task.wait`,
+  `Heartbeat:Wait`, `Heartbeat` handlers, then these events, on server and
+  client in both Studio sessions.
+  A `Jump` or `ChangeState(Jumping)` made before the events enters Jumping
+  in that same frame, after `Heartbeat`, with the root not yet moving.
+  Events come as: `Running(0)` on leaving Running, the old state's
   `Jumping` or `FreeFalling` false, the new one's true, `Running` with its
   speed on entering it, then `StateChanged`.
 - States: Running, then Jumping for one frame, Freefall, Landed for two

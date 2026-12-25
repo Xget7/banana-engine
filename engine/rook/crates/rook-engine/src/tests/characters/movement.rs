@@ -253,6 +253,20 @@ fn humanoid_events_come_in_studios_order() {
     assert!(out.iter().any(|l| l == expected), "{out:?}");
 }
 
+#[test]
+fn a_jump_starts_in_the_frame_that_asked_for_it() {
+    let local = r#"local frame, asked = 0, nil
+        RunService.PreSimulation:Connect(function() frame += 1 end)
+        h.Jumping:Connect(function(on)
+            if on then print("jumping", frame - asked, math.round(r.AssemblyLinearVelocity.Y)) end
+        end)
+        task.wait()
+        asked = frame
+        h.Jump = true"#;
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 1.5);
+    assert!(out.iter().any(|l| l == "jumping 0 0"), "{out:?}");
+}
+
 /// A client drawn at 144 Hz walks at WalkSpeed and jumps as high as at
 /// 60 (Inference: Roblox simulates in 240 Hz steps whatever the frame
 /// rate; Studio's playtest client ran at 60, so only that is measured).

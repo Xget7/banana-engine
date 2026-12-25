@@ -317,6 +317,10 @@ fn get_relative_velocity_at_floor(lua: &Lua, h: InstanceId, _: &Args) -> ApiResu
 }
 
 /// The drives for every Humanoid whose root this DataModel simulates.
+pub fn disabled_states(w: &World, humanoid: InstanceId) -> u32 {
+    w.movement.disabled.get(&humanoid).copied().unwrap_or(0)
+}
+
 pub fn drives(w: &mut World) -> Vec<Drive> {
     let ids = w.physics.humanoids(&w.dom);
     let now = w.scheduler.now();
@@ -410,7 +414,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
                 .number_property(humanoid, "Health_XML")
                 .is_some_and(|h| h <= 0.0)
                 && !(w.is_client && anchored),
-            disabled: w.movement.disabled.get(&humanoid).copied().unwrap_or(0),
+            disabled: disabled_states(w, humanoid),
             evaluate: b("EvaluateStateMachine", true) && !w.physics.is_managed(root),
         });
     }

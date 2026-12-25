@@ -95,6 +95,32 @@ impl Controller {
         }
     }
 
+    pub(super) fn jump_asked(&mut self, jump: bool) -> bool {
+        let requested = self.requested == Some(State::Jumping);
+        if requested {
+            self.requested = None;
+        }
+        let d = &self.drive;
+        let jumps = jump
+            && !d.dead
+            && !d.sit
+            && !d.platform_stand
+            && matches!(
+                self.state,
+                State::Running
+                    | State::RunningNoPhysics
+                    | State::StrafingNoPhysics
+                    | State::Landed
+                    | State::Climbing
+                    | State::Swimming
+            );
+        self.clear_jump |= jumps;
+        if (requested || jumps) && self.enter(State::Jumping) {
+            self.launch = true;
+        }
+        requested || jumps
+    }
+
     fn asked(&mut self) -> Option<State> {
         (self.requested.take()).filter(|&asked| asked != State::None && self.enabled(asked))
     }
@@ -124,7 +150,7 @@ impl Controller {
 }
 
 impl Physics {
-    pub(super) fn transition(&mut self, c: &mut Controller, r: &Rooted, dt: f32, ends_frame: bool) {
+    pub(super) fn transition(&self, c: &mut Controller, r: &Rooted, dt: f32, ends_frame: bool) {
         c.time += dt;
         let root = self.root_pose(r).position.y;
         let supported = !c.airborne
@@ -139,8 +165,10 @@ impl Physics {
             c.unsupported += dt;
             c.airborne |= legless(&c.drive) && !c.drive.r6;
         }
-        if let Some(asked) = c.asked() {
-            self.enter(c, r, asked);
+        if c.requested != Some(State::Jumping)
+            && let Some(asked) = c.asked()
+        {
+            c.enter(asked);
             c.forced = c.state == asked;
             return;
         }
@@ -150,7 +178,7 @@ impl Physics {
             return;
         }
         if let Some(next) = self.next_state(c, r, ends_frame) {
-            self.enter(c, r, next);
+            c.enter(next);
         }
         // Jump and Sit come once a frame and are cleared after it; the
         // frame's later steps see them used up, as they are.
@@ -191,21 +219,6 @@ impl Physics {
         }
         let climbable = c.climb.is_some();
         let in_water = c.water.is_some();
-        let jumps = matches!(
-            state,
-            State::Running
-                | State::RunningNoPhysics
-                | State::StrafingNoPhysics
-                | State::Landed
-                | State::Climbing
-                | State::Swimming
-        );
-        if jumps && d.jump {
-            c.clear_jump = true;
-            if c.enabled(State::Jumping) {
-                return Some(State::Jumping);
-            }
-        }
         let landed = || {
             let root = self.root_pose(r).position.y;
             let v = self.world.bodies[r.body].linvel();
@@ -267,24 +280,19 @@ impl Physics {
         }
     }
 
-    /// Move to `next`, if it's enabled: a disabled state is skipped, and
-    /// the Humanoid stays as it is (Inference from SetStateEnabled's
-    /// documented use).
-    fn enter(&mut self, c: &mut Controller, r: &Rooted, next: State) {
-        if !c.enter(next) {
+    pub(super) fn launch(&mut self, c: &mut Controller, r: &Rooted) {
+        if !std::mem::take(&mut c.launch) || c.state != State::Jumping {
             return;
         }
-        if c.state == State::Jumping {
-            let floor = c.floor.as_ref().map_or(glam::Vec3::ZERO, |f| f.velocity);
-            let rb = &mut self.world.bodies[r.body];
-            let mut v = rb.linvel();
-            v.y = floor.y + c.drive.jump_speed;
-            rb.set_linvel(v, true);
-            c.lift = if c.drive.client {
-                CLIENT_JUMP_LIFT
-            } else {
-                SERVER_JUMP_LIFT
-            };
-        }
+        let floor = c.floor.as_ref().map_or(glam::Vec3::ZERO, |f| f.velocity);
+        let rb = &mut self.world.bodies[r.body];
+        let mut v = rb.linvel();
+        v.y = floor.y + c.drive.jump_speed;
+        rb.set_linvel(v, true);
+        c.lift = if c.drive.client {
+            CLIENT_JUMP_LIFT
+        } else {
+            SERVER_JUMP_LIFT
+        };
     }
 }

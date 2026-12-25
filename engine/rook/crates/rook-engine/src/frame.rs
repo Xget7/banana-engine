@@ -69,6 +69,18 @@ impl DataModel {
         self.fire(rs, "PostSimulation", simulated);
         self.runtime.step_heartbeat(dt);
         self.runtime.humanoids_announced(&humanoids);
+        let jumps = {
+            let mut w = self.runtime.world_mut();
+            let w = &mut *w;
+            let disabled: rustc_hash::FxHashMap<_, _> = w
+                .physics
+                .controlled()
+                .map(|id| (id, rook_lua::humanoid_disabled_states(w, id)))
+                .collect();
+            w.physics.jump_humanoids(&w.dom, |id| disabled[&id])
+        };
+        self.runtime.humanoids_stepped(&jumps);
+        self.runtime.humanoids_announced(&jumps);
         if self.role == Role::Server {
             self.runtime.step_tweens();
         }
