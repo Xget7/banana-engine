@@ -263,3 +263,54 @@ fn a_right_click_over_a_button_is_its_secondary_activation() {
         ["click", "secondary 1 MouseButton2", "up", "left", "away"]
     );
 }
+
+#[test]
+fn the_wheel_over_a_page_layout_turns_one_page() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Pages",
+        r##"
+        local vi = game:GetService("UserInputService"):CreateVirtualInput()
+        local holder = Instance.new("Frame")
+        holder.Size = UDim2.fromOffset(100, 100)
+        holder.Parent = script.Parent
+        script.Parent.IgnoreGuiInset = true
+        local layout = Instance.new("UIPageLayout")
+        layout.Animated = false
+        layout.SortOrder = Enum.SortOrder.LayoutOrder
+        layout.Parent = holder
+        for i = 1, 3 do
+            local page = Instance.new("TextButton")
+            page.Name, page.LayoutOrder = "P" .. i, i
+            page.Parent = holder
+        end
+        local function wheel(at, amount)
+            vi:SendMousePosition(at)
+            vi:SendPointerAction(at, { Wheel = amount })
+            task.wait(0.05)
+            print(layout.CurrentPage.Name)
+        end
+        local over = Vector2.new(50, 50)
+        task.wait(0.05)
+        wheel(over, -3)
+        wheel(over, 1)
+        wheel(over, 1)
+        wheel(Vector2.new(300, 300), -1)
+        layout.ScrollWheelInputEnabled = false
+        wheel(over, -1)
+        "##,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Pages", 1).unwrap();
+    session.run_for(0.5);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        ["P2", "P1", "P1", "P1", "P1"]
+    );
+}

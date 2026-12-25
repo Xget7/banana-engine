@@ -1,6 +1,7 @@
 //! Input that reaches scripts: InputObjects, PointerAction,
 //! ContextActionService's bindings and TextBox focus.
 
+use mlua::ObjectLike;
 use rook_dom::{Dom, InstanceId};
 use rook_types::{UserInputState, UserInputType};
 
@@ -15,6 +16,16 @@ impl Runtime {
         };
         let pan = crate::types::LVector2(rook_types::Vector2::new(pan.0, pan.1));
         self.fire_event(uis, "PointerAction", (wheel, pan, pinch, processed));
+    }
+
+    pub fn turn_page(&self, layout: InstanceId, forward: bool) {
+        let method = if forward { "Next" } else { "Previous" };
+        let turned = self
+            .push_instance(layout)
+            .and_then(|layout| layout.call_method::<()>(method, ()));
+        if let Err(e) = turned {
+            tracing::warn!("UIPageLayout not turned: {e}");
+        }
     }
 
     pub fn touch_tap(&self, id: InstanceId, at: (f32, f32), processed: Option<bool>) {

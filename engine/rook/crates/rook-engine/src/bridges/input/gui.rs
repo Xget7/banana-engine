@@ -435,6 +435,17 @@ impl DataModel {
         count
     }
 
+    fn paged_under(&self, hits: &[InstanceId]) -> Option<InstanceId> {
+        let w = self.runtime.world();
+        hits.iter().find_map(|&id| {
+            w.dom
+                .find_first_child_of_class(id, "UIPageLayout")
+                .filter(|&layout| {
+                    w.dom.bool_property(layout, "ScrollWheelInputEnabled") != Some(false)
+                })
+        })
+    }
+
     /// The wheel turned: `MouseWheelForward` or `Backward` and
     /// `InputChanged` on what's under the cursor, then the innermost
     /// ScrollingFrame that can move scrolls.
@@ -455,7 +466,13 @@ impl DataModel {
             let w = &mut *w;
             w.gui.wheel(&w.dom, &hits, delta)
         };
-        scrolled.is_some() || self.any_active(&hits)
+        let pages = self.paged_under(&hits);
+        if delta != 0.0
+            && let Some(layout) = pages
+        {
+            self.runtime.turn_page(layout, delta < 0.0);
+        }
+        pages.is_some() || scrolled.is_some() || self.any_active(&hits)
     }
 
     /// Move the wheel's eased scrolls a frame on.

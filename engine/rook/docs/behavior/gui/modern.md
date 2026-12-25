@@ -157,8 +157,13 @@ UIListLayout's `HorizontalFlex` and `VerticalFlex` (whichever is along
   page leaves the view one page before it, the last page far off to the
   right) until the next jump. An index out of range does nothing.
 - `PageEnter` and `PageLeave` fired only when the layout's parent clips,
-  in an order not worked out yet; Rook doesn't fire them. The wheel, touch
-  and gamepad don't turn pages in Rook yet.
+  in an order not worked out yet; Rook doesn't fire them. Touch and
+  gamepad don't turn pages in Rook yet.
+- With `ScrollWheelInputEnabled`, a wheel movement over the layout turns one
+  page, down to the next and up to the previous, whatever its size, also
+  over a button on the page, along either `FillDirection` and during a turn,
+  and it is processed input (measured in Studio Play on 2026-12-25). Past
+  an end it does what `Next` and `Previous` do.
 
 ## CanvasGroup
 
