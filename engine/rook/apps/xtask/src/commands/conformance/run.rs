@@ -82,11 +82,18 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     if case.file.is_some() {
         server.start();
     }
+    let freecam = options
+        .core_scripts
+        .as_ref()
+        .and_then(|patch| patch.server_script_source("FreeCamera"));
     let mut session = Session::new(server, options);
     for name in &case.players {
         let index = session.join(name, case.user_id(name))?;
         if let Some(player) = session.player(index) {
             session.server().runtime().player_loaded(player);
+            if let Some(source) = &freecam {
+                install_freecam(session.server(), player, source)?;
+            }
         }
     }
     if let Some(helper) = &case.server {
@@ -175,6 +182,23 @@ fn probe_script(model: &DataModel, client: bool, source: String) -> anyhow::Resu
     dom.set_property_by_name(script, "Source", Value::String(source))?;
     dom.set_parent(script, Some(parent))?;
     Ok(script)
+}
+
+fn install_freecam(server: &DataModel, player: InstanceId, source: &str) -> anyhow::Result<()> {
+    let mut world = server.runtime().world_mut();
+    let dom = &mut world.dom;
+    let gui = dom
+        .find_first_child(player, "PlayerGui", false)
+        .context("the player has no PlayerGui")?;
+    let screen = dom.create_by_name("ScreenGui")?;
+    dom.set_name(screen, "Freecam".into())?;
+    dom.set_property_by_name(screen, "ResetOnSpawn", Value::Bool(false))?;
+    let script = dom.create_by_name("LocalScript")?;
+    dom.set_name(script, "FreecamScript".into())?;
+    dom.set_property_by_name(script, "Source", Value::String(source.into()))?;
+    dom.set_parent(script, Some(screen))?;
+    dom.set_parent(screen, Some(gui))?;
+    Ok(())
 }
 
 fn options() -> Options {

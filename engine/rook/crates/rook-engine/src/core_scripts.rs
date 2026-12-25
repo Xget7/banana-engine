@@ -99,6 +99,16 @@ impl CorePatch {
         })
     }
 
+    pub fn server_script_source(&self, name: &str) -> Option<String> {
+        let file = self.server_scripts.as_ref()?;
+        file.descendants().filter(|i| i.name == name).find_map(|i| {
+            match i.properties.get(&"Source".into()) {
+                Some(rbx_dom_weak::types::Variant::String(source)) => Some(source.clone()),
+                _ => None,
+            }
+        })
+    }
+
     pub(crate) fn server_scripts(&self) -> Option<&WeakDom> {
         self.server_scripts.as_ref()
     }
