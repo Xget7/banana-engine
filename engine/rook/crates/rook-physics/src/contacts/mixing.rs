@@ -113,13 +113,13 @@ pub(crate) const SLIDING: f32 = 0.2;
 /// the two overlap in height by no more than [`SKIN`], as a body resting on
 /// one floor does with the side of the one beside it
 /// (docs/behavior/physics/landing.md#in-rook).
-fn across_a_seam(normal: Vector, a: Aabb, b: Aabb) -> bool {
+fn across_a_seam(normal: Vector, a: Aabb, b: Aabb, kept: f32) -> bool {
     if normal.y.abs() >= 0.5 {
         return false;
     }
     let overlap = a.maxs.y.min(b.maxs.y) - a.mins.y.max(b.mins.y);
     let thinnest = (a.maxs.y - a.mins.y).min(b.maxs.y - b.mins.y);
-    overlap <= SKIN && overlap * 2.0 < thinnest
+    overlap <= SKIN + kept && overlap * 2.0 < thinnest
 }
 
 #[derive(Clone, Copy)]
@@ -246,8 +246,13 @@ impl PhysicsHooks for Mixer<'_> {
             let parts = [context.collider1, context.collider2].map(|c| &context.colliders[c]);
             if parts.iter().all(|c| c.shape().as_support_map().is_some()) {
                 let [a, b] = parts.map(Collider::compute_aabb);
+                let kept = [context.collider1, context.collider2]
+                    .iter()
+                    .filter_map(|c| self.eased.get(c))
+                    .flatten()
+                    .fold(0.0, |deepest: f32, &(_, depth)| deepest.max(depth));
                 if let Some(m) = context.rigid_mut()
-                    && across_a_seam(*m.normal, a, b)
+                    && across_a_seam(*m.normal, a, b, kept)
                 {
                     m.solver_contacts.clear();
                     return;

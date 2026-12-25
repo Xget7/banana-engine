@@ -74,7 +74,7 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   Approximation: the two-cube bar `UnionAsync` makes offline is not one, so it keeps Rapier's push where Studio parts it like a part.
   A ball whose center sits exactly on a face is left where it is, where Studio pushes it out.
 - A body resting on one floor sits a little below its top (0.0014 studs), and Rapier, solving the next floor alone, met its side face there and stopped the body dead.
-  So a contact of a body moving across the ground faster than 0.2 studs/s is dropped where it points sideways and the two overlap in height by 0.05 or less (and by less than half of the thinner one).
+  So a contact of a body moving across the ground faster than 0.2 studs/s is dropped where it points sideways and the two overlap in height by 0.05 or less (and by less than half of the thinner one), plus the depth a sunk body is kept at, so one kept 0.05 deep passes on too (Studio, the load probe's `slide` rows).
   Approximation: only between two convex shapes, so a floor made of a mesh or a several-piece union can still catch a body.
   Approximation: such a body also goes up a step of 0.05 or less at any speed, where Studio at 40 studs/s can tumble onto it.
 - Approximation: a ball or cylinder rolling over a seam ends a little behind one on a single floor: 0.02 studs for one seam at 10 studs/s, 0.17 for a wheel over 4-stud tiles at 20, and a car loses up to 0.3.

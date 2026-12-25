@@ -5,7 +5,7 @@ use glam::{Mat3, Vec3};
 use rook_dom::{Dom, InstanceId};
 use rook_types::{CFrame, CustomPhysicalProperties, PhysicalProperties, Value};
 
-use super::{block, child, floor, part, part_of, position, set};
+use super::{block, child, floor, part, part_of, position, set, v3};
 use crate::Physics;
 use crate::contacts::Touch;
 use crate::contacts::groups::{CollisionGroups, GroupError};
@@ -995,6 +995,33 @@ fn a_jointed_part_freed_along_its_joint_is_parted_like_a_part() {
         let speed = super::movers::velocity(&dom, free).length();
         assert!((now - 1.95).abs() < 0.01, "{class}: {now}");
         assert!(speed < 0.01, "{class}: {speed}");
+    }
+}
+
+#[test]
+fn a_sunk_part_slides_on_to_the_next_floor() {
+    for (rise, depth) in [(0.0, 0.2), (0.03, 0.2), (0.03, 0.04)] {
+        let mut dom = Dom::new();
+        let at = Vec3::new(0.0, 180.0, 0.0);
+        for (x, width, top) in [(-4.0, 8.0, 0.0), (20.0, 40.0, rise)] {
+            let floor = part(
+                &mut dom,
+                at + Vec3::new(x, top - 0.5, 0.0),
+                Vec3::new(width, 1.0, 6.0),
+                true,
+            );
+            custom(&mut dom, floor, 1.0, 0.0, 0.0, 100.0, 100.0);
+        }
+        let above = at + Vec3::new(-5.0, 1.0 - depth, 0.0);
+        let free = part(&mut dom, above, Vec3::splat(2.0), false);
+        custom(&mut dom, free, 1.0, 0.0, 0.0, 100.0, 100.0);
+        let mut physics = Physics::new();
+        super::run(&mut physics, &mut dom, 1.0);
+        let push = v3(10.0, 0.0, 0.0);
+        set(&mut dom, free, "AssemblyLinearVelocity", push);
+        super::run(&mut physics, &mut dom, 1.0);
+        let speed = super::movers::velocity(&dom, free).x;
+        assert!(speed > 9.0, "{rise} {depth}: {speed}");
     }
 }
 
