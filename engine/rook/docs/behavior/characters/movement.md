@@ -99,8 +99,12 @@ R6 steps were measured on a body from
   first frame rose as if gravity were off for half of it on a client's own
   character: the apex was 7.52 above standing height.
   A Humanoid the server simulates is weightless for one 240 Hz step, not two:
-  apex 7.307 at JumpHeight 7.2 (R15 at gravity 60 and JumpHeight 15 is 15.087,
-  and R6 there is 15.265, unexplained and not matched).
+  apex 7.307 at JumpHeight 7.2 (R15 at gravity 60 and JumpHeight 15 is 15.087).
+  Studio sometimes rises one more 240 Hz step, the takeoff speed over 240
+  studs, and Rook never does: at gravity 30 and `JumpPower` 40 to 59, R6 at
+  43, 47 to 50, 52 and 59 and R15 at 43. It follows the launch speed, not the
+  place, and no rule was found (measured 0.751.0.7511598, set
+  `be029-jumpsweep`).
 - `StateChanged`, `FreeFalling`, `Running` and `Jumping` reach server and
   client scripts after that frame's `Heartbeat` handlers, for a lifted
   root, a jump and a landing; `Touched` arrives before them, between
