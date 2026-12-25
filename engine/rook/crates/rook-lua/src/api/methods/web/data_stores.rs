@@ -1560,6 +1560,7 @@ fn on_update(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let view = view_for(lua, this)?;
     let full_key = view.full_key(&key)?;
     let underlying = view.underlying_key();
+    consume_budget(lua, &handle, &[5]);
     let active = Rc::new(Cell::new(true));
     let id = {
         let mut state = handle.0.borrow_mut();

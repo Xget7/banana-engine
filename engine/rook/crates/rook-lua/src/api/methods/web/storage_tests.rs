@@ -284,6 +284,8 @@ fn data_store_rate_limits_and_budgets() {
         pcall(function() store:GetAsync("missing") end)
         store:SetAsync("k", 1)
         print(budget("StandardRead"), budget("StandardWrite"))
+        store:OnUpdate("k", function() end):Disconnect()
+        print(budget("OnUpdate"))
         local legacyRead = Enum.DataStoreRequestType.GetAsync
         local bad = {
             function() service:SetRateLimitForRequestType(Enum.DataStoreRequestType.UpdateAsync, 1, 1) end,
@@ -309,6 +311,7 @@ fn data_store_rate_limits_and_budgets() {
             "580 34",
             "590 581 0 17",
             "589 580",
+            "16",
             "invalid false",
             "invalid false",
             "invalid false",
