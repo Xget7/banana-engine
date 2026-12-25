@@ -767,3 +767,29 @@ fn cframes_made_from_angles_round_as_studio_does() {
         ],
     );
 }
+
+#[test]
+fn angles_read_back_from_a_cframe_round_as_studio_does_and_lock_near_the_poles() {
+    rows(
+        r#"
+        print(t(turn:ToEulerAnglesXYZ()))
+        print(t(turn:ToEulerAngles(Enum.RotationOrder.XZY)))
+        print(t(CFrame.Angles(0.3, math.pi / 2, 0.4):ToEulerAnglesXYZ()))
+        print(t(CFrame.Angles(0.3, math.pi / 2 - 0.0008, 0.4):ToEulerAnglesXYZ()))
+        print(t(CFrame.Angles(0.3, math.pi / 2 - 0.001, 0.4):ToEulerAnglesXYZ()))
+        print(t(CFrame.fromOrientation(math.pi / 2, 0.3, 0.4):ToOrientation()))
+        local s = 1 - 7 * 2 ^ -24
+        local c = math.sqrt(1 - s * s)
+        print(t(CFrame.new(0, 0, 0, c, 0, s, 0.6 * s, 0.8, -0.6 * c, -0.8 * s, 0.6, 0.8 * c):ToEulerAnglesXYZ()))
+        "#,
+        &[
+            "1.5241158 -0.508945763 0.839608073",
+            "1.02653062 -0.696074247 0.707633793",
+            "0.700000048 1.57079637 0",
+            "0.699999928 1.57079637 0",
+            "0.299999982 1.56981981 0.400000006",
+            "1.57079637 -0.0999999791 0",
+            "0.643500865 1.57079637 0",
+        ],
+    );
+}

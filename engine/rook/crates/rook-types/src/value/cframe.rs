@@ -26,6 +26,19 @@ pub enum RotationOrder {
     Zyx,
 }
 
+impl RotationOrder {
+    fn axes(self) -> [usize; 3] {
+        match self {
+            Self::Xyz => [0, 1, 2],
+            Self::Xzy => [0, 2, 1],
+            Self::Yzx => [1, 2, 0],
+            Self::Yxz => [1, 0, 2],
+            Self::Zxy => [2, 0, 1],
+            Self::Zyx => [2, 1, 0],
+        }
+    }
+}
+
 impl Default for CFrame {
     fn default() -> Self {
         Self::IDENTITY
@@ -132,13 +145,28 @@ impl CFrame {
 
     /// `CFrame:ToEulerAnglesXYZ()`, the inverse of [`CFrame::angles`].
     pub fn to_euler_angles_xyz(&self) -> (f32, f32, f32) {
-        // With R = Rx*Ry*Rz: R02 = sin(ry), R12 = -sin(rx)cos(ry), R22 = cos(rx)cos(ry),
-        // R01 = -cos(ry)sin(rz), R00 = cos(ry)cos(rz).
-        let [_, _, _, r00, r01, r02, _, _, r12, _, _, r22] = self.components();
-        let ry = r02.clamp(-1.0, 1.0).asin();
-        let rx = (-r12).atan2(r22);
-        let rz = (-r01).atan2(r00);
-        (rx, ry, rz)
+        self.to_euler_angles(RotationOrder::Xyz)
+    }
+
+    /// The angles about X, Y and Z that turn in `order` to this rotation. Within
+    /// 5e-7 of a pole the last angle of the order is 0 (Observed: Studio 0.751).
+    pub fn to_euler_angles(&self, order: RotationOrder) -> (f32, f32, f32) {
+        const POLE: f32 = 1.0 - 5e-7;
+        let [first, middle, last] = order.axes();
+        let sign = if (first + 1) % 3 == middle { 1.0 } else { -1.0 };
+        let m = |row: usize, column: usize| self.rotation.col(column)[row];
+        let atan2 = |y: f32, x: f32| f64::from(y).atan2(f64::from(x)) as f32;
+        let sine = sign * m(first, last);
+        let mut angles = [0.0; 3];
+        if sine.abs() > POLE {
+            angles[first] = atan2(m(middle, first) * 1.0_f32.copysign(sine), m(middle, middle));
+            angles[middle] = std::f32::consts::FRAC_PI_2.copysign(sine);
+        } else {
+            angles[first] = atan2(-sign * m(middle, last), m(last, last));
+            angles[middle] = f64::from(sine.clamp(-1.0, 1.0)).asin() as f32;
+            angles[last] = atan2(-sign * m(first, middle), m(first, first));
+        }
+        (angles[0], angles[1], angles[2])
     }
 
     /// `CFrame.fromOrientation` / `CFrame.fromEulerAnglesYXZ`: the matrix is
@@ -150,8 +178,7 @@ impl CFrame {
     /// `CFrame:ToOrientation()`, the inverse of [`CFrame::from_orientation`],
     /// as `(rx, ry, rz)` in radians.
     pub fn to_orientation(&self) -> (f32, f32, f32) {
-        let (ry, rx, rz) = self.rotation.to_euler(glam::EulerRot::YXZ);
-        (rx, ry, rz)
+        self.to_euler_angles(RotationOrder::Yxz)
     }
 
     /// `CFrame.lookAt(at, target, up)`. A look along `up` (within 5e-7 of

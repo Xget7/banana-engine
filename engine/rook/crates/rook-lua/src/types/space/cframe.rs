@@ -1,6 +1,6 @@
 use crate::types::enums::LEnumItem;
 use crate::types::{err, located, wrong_argument};
-use glam::{EulerRot, Mat3, Quat, Vec3};
+use glam::{Mat3, Quat, Vec3};
 use mlua::{
     Lua, MetaMethod, MultiValue, UserData, UserDataFields, UserDataMethods, UserDataRef,
     Value as LuaValue, Variadic, Vector,
@@ -145,27 +145,7 @@ impl LCFrame {
     }
 
     fn to_euler(self, order: u32) -> (f32, f32, f32) {
-        let turn = self.0.rotation;
-        match order {
-            1 => {
-                let (x, z, y) = turn.to_euler(EulerRot::XZY);
-                (x, y, z)
-            }
-            2 => {
-                let (y, z, x) = turn.to_euler(EulerRot::YZX);
-                (x, y, z)
-            }
-            3 => self.to_yxz(),
-            4 => {
-                let (z, x, y) = turn.to_euler(EulerRot::ZXY);
-                (x, y, z)
-            }
-            5 => {
-                let (z, y, x) = turn.to_euler(EulerRot::ZYX);
-                (x, y, z)
-            }
-            _ => self.0.to_euler_angles_xyz(),
-        }
+        self.0.to_euler_angles(order_of(order))
     }
 
     fn to_axis_angle(self) -> (Vector, f32) {
