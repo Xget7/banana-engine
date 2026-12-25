@@ -799,13 +799,16 @@ fn value_info_outcome(
 ) -> ApiResult<Outcome> {
     let value = match value {
         Some(value) => storage_value::json_to_lua(lua, value)?,
-        None => LuaValue::Nil,
+        None => return nothing(lua),
     };
-    let info = match info {
-        Some(info) => LuaValue::UserData(info),
-        None => LuaValue::Nil,
-    };
-    Outcome::ret(lua, (value, info))
+    match info {
+        Some(info) => Outcome::ret(lua, (value, info)),
+        None => Outcome::ret(lua, value),
+    }
+}
+
+fn nothing(lua: &Lua) -> ApiResult<Outcome> {
+    Outcome::ret(lua, ())
 }
 
 fn startup_budget(request_type: u32) -> f32 {
@@ -918,15 +921,15 @@ fn get_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let snapshot = {
         let store = view.store.borrow();
         let Some(history) = store.keys.get(&full_key) else {
-            return value_info_outcome(lua, None, None);
+            return nothing(lua);
         };
         let Some(version) = history.current() else {
-            return value_info_outcome(lua, None, None);
+            return nothing(lua);
         };
         Some((history.created_at_ms, version.clone()))
     };
     let Some((created_at, version)) = snapshot else {
-        return value_info_outcome(lua, None, None);
+        return nothing(lua);
     };
     if ordered {
         return value_info_outcome(lua, Some(&version.value), None);
@@ -984,7 +987,11 @@ fn set_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     }
     fire_updates(lua, &handle, &view, &full_key, &value);
     consume_budget(lua, &handle, if ordered { &[14, 4] } else { &[10, 1] });
-    Outcome::ret(lua, version_id)
+    if ordered {
+        nothing(lua)
+    } else {
+        Outcome::ret(lua, version_id)
+    }
 }
 
 fn increment_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -1040,13 +1047,17 @@ fn increment_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
         metadata: if ordered { empty_metadata() } else { metadata },
         is_deleted: false,
     };
-    {
+    let key_created = {
         let mut store = view.store.borrow_mut();
-        commit(&mut store, &full_key, version)?;
-    }
+        commit(&mut store, &full_key, version.clone())?
+    };
     fire_updates(lua, &handle, &view, &full_key, &json_value);
     consume_budget(lua, &handle, if ordered { &[14, 4] } else { &[10, 1] });
-    Outcome::ret(lua, new_value)
+    if ordered {
+        return Outcome::ret(lua, new_value);
+    }
+    let info = insert_key_info(lua, &handle, key_created, &version)?;
+    Outcome::ret(lua, (new_value, info))
 }
 
 fn remove_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -1065,7 +1076,7 @@ fn remove_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         })
     };
     let Some((created_at, previous)) = previous else {
-        return value_info_outcome(lua, None, None);
+        return nothing(lua);
     };
     let (version_id, timestamp) = allocate_version(lua, &handle);
     let tombstone = Version {
@@ -1214,7 +1225,7 @@ fn get_version_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
     let snapshot = {
         let store = view.store.borrow();
         let Some(history) = store.keys.get(&full_key) else {
-            return value_info_outcome(lua, None, None);
+            return nothing(lua);
         };
         history
             .versions
@@ -1227,7 +1238,7 @@ fn get_version_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
             let info = insert_key_info(lua, &handle, created_at, &entry)?;
             value_info_outcome(lua, Some(&entry.value), Some(info))
         }
-        None => value_info_outcome(lua, None, None),
+        None => nothing(lua),
     }
 }
 
@@ -1249,7 +1260,7 @@ fn get_version_at_time_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult
     let snapshot = {
         let store = view.store.borrow();
         let Some(history) = store.keys.get(&full_key) else {
-            return value_info_outcome(lua, None, None);
+            return nothing(lua);
         };
         history
             .versions
@@ -1264,7 +1275,7 @@ fn get_version_at_time_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult
             let info = insert_key_info(lua, &handle, created_at, &entry)?;
             value_info_outcome(lua, Some(&entry.value), Some(info))
         }
-        None => value_info_outcome(lua, None, None),
+        None => nothing(lua),
     }
 }
 

@@ -83,7 +83,7 @@ fn hash_map_roundtrip_copy_isolation_and_pages() {
             "2 one",
             "2",
             "1 true",
-            "5 other nil",
+            "5 other",
             "MemoryStoreHashMapPages false 2",
             "k1 1 k2 2",
             "1",
@@ -91,7 +91,7 @@ fn hash_map_roundtrip_copy_isolation_and_pages() {
             "true 1",
             "false No pages to advance to",
             "true 1",
-            "nil",
+            "",
             "true 4",
         ],
     );
@@ -171,7 +171,7 @@ fn hash_map_update_is_atomic_and_expiry_uses_engine_clock() {
             "conflict false true",
             "t0 alive",
             "t1 alive",
-            "t2 nil",
+            "t2",
         ],
     );
 }
@@ -311,20 +311,20 @@ fn queue_priority_invisibility_retry_and_expiry() {
         print(queue:GetSizeAsync(), queue:GetSizeAsync(true))
 
         local first, id = queue:ReadAsync(2, false, 0)
-        print(#first, first[1].n, first[2], type(id), #id > 0)
+        print(#(first or {}), first[1].n, first[2], type(id), #id > 0)
         first[1].n = 77
         print(queue:GetSizeAsync(), queue:GetSizeAsync(true))
         local second, id2 = queue:ReadAsync(5, false, 0)
-        print(#second, second[1], second[2])
+        print(#(second or {}), second[1], second[2])
         print(queue:GetSizeAsync(), queue:GetSizeAsync(true))
 
         task.wait(2.1)
         local visible, id3 = queue:ReadAsync(10, false, 0)
-        print("retry", #visible, visible[1].n)
+        print("retry", #(visible or {}), visible[1].n)
         queue:RemoveAsync(id)
         task.wait(2.1)
         local again, id4 = queue:ReadAsync(10, false, 0)
-        print("after_expired_remove", #again)
+        print("after_expired_remove", #(again or {}))
         queue:RemoveAsync(id4)
         print(queue:GetSizeAsync(), queue:GetSizeAsync(true))
 
@@ -338,30 +338,30 @@ fn queue_priority_invisibility_retry_and_expiry() {
         long:AddAsync("shared_item", 30)
         local held, held_id = short:ReadAsync(1, false, 0)
         local hidden, hidden_id = long:ReadAsync(1, false, 0)
-        print("shared", #held, held[1], #hidden)
+        print("shared", #(held or {}), held[1], #(hidden or {}))
         task.wait(1.1)
         local returned, returned_id = long:ReadAsync(1, false, 0)
-        print("shared_returned", #returned, returned[1])
+        print("shared_returned", #(returned or {}), returned[1])
         long:RemoveAsync(returned_id)
         print("shared_size", long:GetSizeAsync())
 
         local all_or_nothing = service:GetQueue("queue_aon")
         all_or_nothing:AddAsync("one", 30)
         local none, none_id = all_or_nothing:ReadAsync(2, true, 0)
-        print("aon_none", #none, none_id, all_or_nothing:GetSizeAsync(true))
+        print("aon_none", #(none or {}), none_id, all_or_nothing:GetSizeAsync(true))
         local all, all_id = all_or_nothing:ReadAsync(1, true, 0)
-        print("aon_all", #all, all[1], all_or_nothing:GetSizeAsync(true))
+        print("aon_all", #(all or {}), all[1], all_or_nothing:GetSizeAsync(true))
         all_or_nothing:RemoveAsync(all_id)
         print("aon_final", all_or_nothing:GetSizeAsync())
 
         local waiting = service:GetQueue("queue_wait")
         task.delay(0.2, function() waiting:AddAsync("late", 30) end)
         local waited, wait_id = waiting:ReadAsync(1, false, 3)
-        print("wait", #waited, waited[1], type(wait_id) == "string" and #wait_id > 0)
+        print("wait", #(waited or {}), waited[1], type(wait_id) == "string" and #wait_id > 0)
 
         local timing_out = service:GetQueue("queue_timeout")
         local empty, empty_id = timing_out:ReadAsync(1, false, 0.5)
-        print("timeout", #empty, empty_id)
+        print("timeout", #(empty or {}), empty_id)
         "#,
         720,
         &[
@@ -378,11 +378,11 @@ fn queue_priority_invisibility_retry_and_expiry() {
             "shared 1 shared_item 0",
             "shared_returned 1 shared_item",
             "shared_size 0",
-            "aon_none 0  1",
+            "aon_none 0 nil 1",
             "aon_all 1 one 0",
             "aon_final 0",
             "wait 1 late true",
-            "timeout 0 ",
+            "timeout 0 nil",
         ],
     );
 }
@@ -886,7 +886,7 @@ fn memory_store_state_is_shared_in_session_and_isolated_between_sessions() {
         local sortedValue, sortKey = service:GetSortedMap("session_sorted"):GetAsync("k")
         local items = service:GetQueue("session_queue"):ReadAsync(1, false, 0)
         local counterValue = service:GetDistributedCounter("session_counter"):GetAsync()
-        print(hashValue and hashValue.v, sortedValue, sortKey, #items, items[1], counterValue)
+        print(hashValue and hashValue.v, sortedValue, sortKey, items and items[1], counterValue)
         "#;
     let first = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     first.run_source("Workspace.A", write, None).unwrap();
@@ -894,12 +894,12 @@ fn memory_store_state_is_shared_in_session_and_isolated_between_sessions() {
     assert_eq!(wrote, vec!["set"]);
     first.run_source("Workspace.B", read, None).unwrap();
     let shared: Vec<String> = first.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(shared, vec!["1 sorted 5 1 queued 7"]);
+    assert_eq!(shared, vec!["1 sorted 5 queued 7"]);
 
     let second = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     second.run_source("Workspace.C", read, None).unwrap();
     let isolated: Vec<String> = second.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(isolated, vec!["nil nil nil 0 nil 0"]);
+    assert_eq!(isolated, vec!["nil nil nil nil 0"]);
 }
 
 #[test]

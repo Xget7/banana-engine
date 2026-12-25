@@ -60,7 +60,7 @@ fn service_store_identity_isolation() {
         local gv, gi = g:GetAsync("k")
         print(gv, a:GetAsync("k").n, gi.ClassName)
         local ordered = service:GetOrderedDataStore("Isolated")
-        assert(ordered:SetAsync("k", 7) ~= nil)
+        ordered:SetAsync("k", 7)
         local ov, oi = ordered:GetAsync("k")
         print(ordered.ClassName, ov, oi)
         local v2, info = a:GetAsync("k")
@@ -441,7 +441,7 @@ fn data_store_versions_metadata_keys_and_update_conflicts() {
             "v2diff true string",
             "get2 2 true true true 0 true",
             "incmeta inc",
-            "inc 3 4",
+            "inc 3 4 DataStoreKeyInfo",
             "countinfo nil true",
             "update 12 7 true true",
             "update_error false true",
@@ -917,5 +917,25 @@ fn metadata_limits_apply_when_a_request_uses_the_options() {
             "false AttributeSizeTooLarge: Metadata attribute size exceeds limit.",
             "1 DataStoreKeyInfo",
         ],
+    );
+}
+
+#[test]
+fn storage_calls_return_as_many_values_as_studio_does() {
+    expect(
+        r##"
+        local stores = game:GetService("DataStoreService")
+        local memory = game:GetService("MemoryStoreService")
+        local data, ordered = stores:GetDataStore("counts"), stores:GetOrderedDataStore("counts")
+        local hash, sorted, queue = memory:GetHashMap("counts"), memory:GetSortedMap("counts"), memory:GetQueue("counts")
+        local function count(...) return select("#", ...) end
+        print(count(data:GetAsync("k")), count(data:RemoveAsync("k")), count(data:GetVersionAtTimeAsync("k", 1000)))
+        print(count(data:IncrementAsync("k")), count(data:GetAsync("k")), count(data:RemoveAsync("k")))
+        print(count(ordered:SetAsync("k", 1)), count(ordered:GetAsync("k")), count(ordered:IncrementAsync("k")))
+        print(count(ordered:UpdateAsync("k", function(v) return v end)), count(ordered:RemoveAsync("k")))
+        print(count(hash:GetAsync("k")), count(sorted:GetAsync("k")), count(queue:ReadAsync(1, false, 0)))
+        "##,
+        0,
+        &["0 0 0", "2 2 2", "0 1 1", "1 1", "0 2 0"],
     );
 }

@@ -113,7 +113,7 @@ fn services_datastore_http_bindables() {
         &[
             "true DataStore",
             "5 sword",
-            "1 5",
+            "1 5 DataStoreKeyInfo",
             "6",
             "false Cannot store Instance in data store. Data stores can only accept valid UTF-8 characters.",
             "k3 9 5 2",

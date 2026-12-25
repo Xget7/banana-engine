@@ -254,12 +254,12 @@ fn read_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         return Outcome::ret(lua, read_result(lua, &values, read_id)?);
     }
     if wait_timeout == 0.0 {
-        return Outcome::ret(lua, read_result(lua, &[], String::new())?);
+        return Outcome::ret(lua, ());
     }
     let deadline = (wait_timeout >= 0.0).then_some(now + wait_timeout);
     let delay = next_delay(now, deadline);
     if delay <= 0.0 {
-        return Outcome::ret(lua, read_result(lua, &[], String::new())?);
+        return Outcome::ret(lua, ());
     }
     let token = {
         let handle = state(lua)?;
@@ -315,8 +315,7 @@ fn retry_read(lua: &Lua, arguments: MultiValue) -> ApiResult<Outcome> {
         .is_some_and(|deadline| reached(now, deadline));
     let delay = next_delay(now, waiter.deadline);
     if expired || delay <= 0.0 {
-        let result = read_result(lua, &[], String::new())?;
-        threads::resume(lua, &waiter.thread, result);
+        threads::resume(lua, &waiter.thread, ());
         return Outcome::ret(lua, ());
     }
     {

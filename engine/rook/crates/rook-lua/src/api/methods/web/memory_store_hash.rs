@@ -74,7 +74,7 @@ fn get_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     };
     match value {
         Some(value) => Outcome::ret(lua, value_to_lua(lua, &value)?),
-        None => Outcome::ret(lua, LuaValue::Nil),
+        None => Outcome::ret(lua, ()),
     }
 }
 
@@ -137,7 +137,7 @@ fn update_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         })?;
         let first = returned.into_iter().next().unwrap_or(LuaValue::Nil);
         if first.is_nil() {
-            return Outcome::ret(lua, LuaValue::Nil);
+            return Outcome::ret(lua, ());
         }
         let new_value = checked_value(&first)?;
         let now = clock_now(lua);
