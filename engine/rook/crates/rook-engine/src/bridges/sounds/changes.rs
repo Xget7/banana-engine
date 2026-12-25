@@ -170,6 +170,7 @@ impl DataModel {
                 waveforms.push((id, audio));
             }
         }
+        shown.retain(|&id, _| dom.get(id).is_some() && dom.is_ancestor_of(root, id));
         w.audio.shown.extend(shown);
         for (id, audio) in waveforms {
             match audio {

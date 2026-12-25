@@ -457,3 +457,23 @@ fn a_new_sound_file_shows_in_the_write() {
         ]
     );
 }
+
+#[test]
+fn a_write_keeps_nothing_for_a_sound_that_is_gone() {
+    let options = tone_options("sound-gone");
+    let mut server = DataModel::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Gone",
+        "local tone = 'rbxasset://sounds/tone.wav' \
+         local s = Instance.new('Sound') s.SoundId = tone s.Parent = workspace task.wait(0.5) \
+         for _, leave in { game.Destroy, function(x) x.Parent = nil end } do \
+             local gone = Instance.new('Sound') gone.Parent = workspace gone.SoundId = tone leave(gone) \
+         end \
+         task.wait(0.2) print('done')",
+    );
+    server.start();
+    step_until(&mut server, |log| log.iter().any(|l| l == "done"));
+    assert!(server.runtime.world().audio.shown.is_empty());
+}
