@@ -115,7 +115,7 @@ fn virtual_input_injects_events_into_the_client_pipeline() {
             "wheel 1",
             "pointer 1 0 0 0",
             "wheel 3",
-            "pointer 0 2 3 0.5",
+            "pointer 0 5 7.5 0.5",
         ]
     );
 }
@@ -488,6 +488,40 @@ fn a_virtual_pinch_is_a_wheel_input() {
         "#,
     );
     assert_eq!(out, ["MouseWheel 1.5"]);
+}
+
+#[test]
+fn a_mouse_is_idle_each_frame_and_turns_once_for_each_unit_scrolled() {
+    let out = touch_session(
+        r#"
+        local mouse = game:GetService("Players").LocalPlayer:GetMouse()
+        local forward, backward, idle, frames = 0, 0, 0, 0
+        mouse.WheelForward:Connect(function() forward += 1 end)
+        mouse.WheelBackward:Connect(function() backward += 1 end)
+        local at = Vector2.new(120, 130)
+        for _, gesture in {
+            { Wheel = 0.25 },
+            { Wheel = -3 },
+            { Wheel = 1, Pan = Vector2.new(0, 4) },
+            { Pinch = 2 },
+            { Pan = Vector2.new(4, 0) },
+        } do
+            forward, backward = 0, 0
+            vi:SendPointerAction(at, gesture)
+            task.wait(0.05)
+            print(forward, backward)
+        end
+        local run = game:GetService("RunService")
+        mouse.Idle:Connect(function() idle += 1 end)
+        run.RenderStepped:Connect(function() frames += 1 end)
+        task.wait(0.5)
+        print("idle each frame", frames > 0 and math.abs(idle - frames) <= 1)
+        "#,
+    );
+    assert_eq!(
+        out,
+        ["1 0", "0 3", "5 0", "2 0", "0 0", "idle each frame true"]
+    );
 }
 
 #[test]

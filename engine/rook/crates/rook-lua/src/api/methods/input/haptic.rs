@@ -1,16 +1,13 @@
 //! HapticService's motor queries and stored values, and HapticEffect's
-//! waveform and playback lifecycle. Rook has no haptic output hardware, so
-//! it reports no vibration or motor support and a playback only delivers
-//! Ended; SetMotor/GetMotor still keep the values a script set.
+//! waveform. Rook has no haptic output hardware, so it reports no vibration
+//! or motor support and a playback does nothing; SetMotor/GetMotor still keep
+//! the values a script set.
 
 use mlua::{Lua, MultiValue, Value as LuaValue};
 use rook_dom::InstanceId;
 
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
-use crate::runtime::scheduler::Queue;
-use crate::runtime::signal::SignalKey;
-use crate::runtime::world::Job;
 use crate::types::float_curve::{FloatKey, LFloatCurveKey};
 
 pub(super) fn get_motor(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -52,57 +49,14 @@ fn is_custom(w: &crate::runtime::world::World, effect: InstanceId) -> bool {
     w.dom.enum_property(effect, "Type") == Some(custom_type())
 }
 
-/// How long a Play would last: a non-looped Custom waveform ends at its last
-/// key's time, in milliseconds (Inference: creator-docs gives no duration for
-/// the built-in types).
-fn duration(w: &crate::runtime::world::World, effect: InstanceId) -> Option<f64> {
-    if w.dom.bool_property(effect, "Looped") == Some(true) || !is_custom(w, effect) {
-        return None;
-    }
-    let last = w.input.haptics.keys(effect).last()?;
-    Some((last.time / 1000.0).max(0.0))
-}
-
-/// `HapticEffect:Play`: starts the playback. Nothing vibrates without haptic
-/// hardware; a Custom waveform schedules the Ended event for its length.
-pub(super) fn play(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let scheduled = with_world(lua, |w| {
-        let generation = w.input.haptics.play(this);
-        duration(w, this).map(|seconds| (generation, seconds))
-    });
-    if let Some((generation, seconds)) = scheduled {
-        let func = lua.create_function(move |lua, ()| {
-            if with_world(lua, |w| w.input.haptics.complete(this, generation)) {
-                crate::runtime::threads::fire(lua, &SignalKey::event(this, "Ended"), &[]);
-            }
-            Ok(())
-        })?;
-        with_world(lua, |w| {
-            w.scheduler.schedule(
-                Queue::Task,
-                seconds,
-                Job::Call {
-                    func,
-                    args: Vec::new(),
-                    legacy_since: None,
-                },
-            );
-        });
-    }
-    Outcome::ret(lua, ())
-}
-
-/// `HapticEffect:Stop`: ends the playback without firing Ended
-/// (creator-docs HapticEffect.Ended).
-pub(super) fn stop(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    with_world(lua, |w| {
-        w.input.haptics.stop(this);
-    });
+/// `HapticEffect:Play` and `Stop`: without haptic hardware nothing plays and
+/// Ended never fires (measured).
+pub(super) fn play_or_stop(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
 /// `HapticEffect:SetWaveformKeys(keys)`: keeps a sorted copy of the array of
-/// FloatCurveKeys for GetWaveformKeys and later playbacks, only on a Custom
+/// FloatCurveKeys for GetWaveformKeys, only on a Custom
 /// effect.
 pub(super) fn set_waveform_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let LuaValue::Table(list) = a.get(0) else {

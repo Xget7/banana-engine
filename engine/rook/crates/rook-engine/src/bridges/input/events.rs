@@ -107,7 +107,7 @@ impl DataModel {
     }
 
     /// Fire `event` on every Mouse.
-    pub(super) fn fire_mice(&self, event: &'static str) {
+    pub(crate) fn fire_mice(&self, event: &'static str) {
         for m in self.mice() {
             self.fire(m, event, ());
         }
@@ -277,12 +277,15 @@ impl DataModel {
         }
         // Inference: after InputChanged, as Roblox's camera reads both.
         self.runtime.pointer_action(wheel, pan, pinch, processed);
-        if turned {
-            self.fire_mice(if delta > 0.0 {
+        if turned || pinch != 0.0 {
+            let event = if delta > 0.0 {
                 "WheelForward"
             } else {
                 "WheelBackward"
-            });
+            };
+            for _ in 0..delta.abs().ceil().min(1000.0) as u32 {
+                self.fire_mice(event);
+            }
         }
         processed
     }
@@ -352,14 +355,15 @@ impl DataModel {
                         pan,
                         pinch,
                     } => {
-                        let scroll = [wheel, pan.1, pinch]
-                            .into_iter()
-                            .find(|&amount| amount != 0.0)
-                            .unwrap_or(0.0);
+                        let scroll = match wheel + pan.1 {
+                            0.0 => pinch,
+                            sum => sum,
+                        };
+                        let pan_heard = (pan.0 * 2.5, pan.1 * 2.5);
                         if scroll != 0.0 {
-                            self.wheel_at(x, y, scroll, (wheel, pan, pinch));
+                            self.wheel_at(x, y, scroll, (wheel, pan_heard, pinch));
                         } else {
-                            self.runtime.pointer_action(0.0, pan, pinch, false);
+                            self.runtime.pointer_action(0.0, pan_heard, pinch, false);
                         }
                         Vec::new()
                     }

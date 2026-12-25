@@ -264,14 +264,11 @@ Errors on a non-Custom effect were compared with Studio 0.751.0.7511598 Play on 
   empty array.
   Creator Hub documents it, but Rook's 0.744 member snapshot
   omits it, so the member table adds it.
-- `Play` starts a playback and `Stop` ends it without firing `Ended`, as
-  creator-docs says for a haptic stopped before completion.
-  A non-looped
-  Custom waveform schedules `Ended` for its last key's `Time` in
-  milliseconds (Inference: the page gives no duration for the built-in
-  types, so those never end offline). `Looped` effects never fire `Ended`.
-  A new `Play` replaces the earlier playback, and destroying the effect
-  drops it.
+- `Play` and `Stop` do nothing and `Ended` never fires: Studio on a machine
+  whose `IsVibrationSupported` is false fired no `Ended` for `UIClick`,
+  `UINotification` or a Custom waveform ending at 0.3, 1, 50, 300 or 2000
+  (measured, set `input-api-fire`). What a machine with a haptic device does
+  is not measured.
 
 Code: `rook-lua/src/api/methods/input/haptic.rs` and
 `rook-lua/src/haptics.rs`.

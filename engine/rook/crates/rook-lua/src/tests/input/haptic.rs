@@ -73,67 +73,23 @@ fn haptic_effect_waveforms_and_permissions() {
 }
 
 #[test]
-fn haptic_effect_offline_lifecycle() {
+fn a_haptic_playback_never_ends_without_haptic_hardware() {
     expect(
         r#"
         local effect = Instance.new("HapticEffect", workspace)
         effect.Type = Enum.HapticEffectType.Custom
         local ended = 0
         effect.Ended:Connect(function() ended += 1 end)
-        effect:SetWaveformKeys({FloatCurveKey.new(0, 0), FloatCurveKey.new(400, 1)})
-
-        effect:Play()
-        task.wait(0.2)
-        print("early", ended)
-        task.wait(0.3)
-        print("late", ended)
-
-        effect:Play()
-        task.wait(0.1)
-        effect:Play()
-        task.wait(0.35)
-        print("restart early", ended)
-        task.wait(0.1)
-        print("restart late", ended)
-
-        effect:Play()
-        effect:Stop()
-        task.wait(0.5)
-        print("stopped", ended)
-
-        effect.Looped = true
-        effect:Play()
-        task.wait(0.5)
-        print("looped", ended)
-        effect:Stop()
-        effect.Looped = false
-
-        local destroyed = Instance.new("HapticEffect", workspace)
-        destroyed.Type = Enum.HapticEffectType.Custom
-        destroyed:SetWaveformKeys({FloatCurveKey.new(0, 0), FloatCurveKey.new(200, 1)})
-        destroyed.Ended:Connect(function() ended += 1 end)
-        destroyed:Play()
-        destroyed:Destroy()
-        task.wait(0.3)
-        print("destroyed", ended)
-
-        effect.Type = Enum.HapticEffectType.GameplayCollision
-        effect:Play()
-        task.wait(0.2)
-        print("built-in", ended)
-        effect:Stop()
+        for _, length in { 0.3, 400 } do
+            effect:SetWaveformKeys({FloatCurveKey.new(0, 0), FloatCurveKey.new(length, 1)})
+            effect:Play()
+            task.wait(0.6)
+            print(length, ended)
+            effect:Stop()
+        end
         "#,
-        170,
-        &[
-            "early 0",
-            "late 1",
-            "restart early 1",
-            "restart late 2",
-            "stopped 2",
-            "looped 2",
-            "destroyed 2",
-            "built-in 2",
-        ],
+        90,
+        &["0.3 0", "400 0"],
     );
 }
 

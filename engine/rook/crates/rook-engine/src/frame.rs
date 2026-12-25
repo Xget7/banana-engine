@@ -44,6 +44,7 @@ impl DataModel {
         let simulated = f64::from(dt as f32);
         if self.role == Role::Client {
             self.drain_virtual_input();
+            self.fire_mice("Idle");
         }
         let rs = self.run_service;
         if self.role == Role::Server {
