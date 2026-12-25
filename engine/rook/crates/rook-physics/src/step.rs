@@ -116,6 +116,7 @@ impl Physics {
                 bounced: &self.bounced,
                 deadened: &self.deadened,
                 parts: &self.colliders,
+                wheels: &self.wheels,
             };
             let before = clock.map(|t| t.elapsed());
             self.world.step_with_events(&mixer, &events);

@@ -3,6 +3,8 @@ use crate::joints::held_frame;
 use crate::joints::power::power;
 use crate::*;
 
+const ALONG: f32 = 0.99;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum DriveSource {
     /// RotateV or RotateP.
@@ -393,6 +395,7 @@ impl Physics {
         let old = self.drives.get(&id).map(|d| (d.turn, d.slide));
         let Some(c) = self.constraints.get(&id) else {
             self.drives.remove(&id);
+            self.note_wheels(id, &[]);
             return;
         };
         let Some(&joint) = c.joints.first() else {
@@ -400,6 +403,11 @@ impl Physics {
         };
         let bodies = c.bodies;
         let drives = c.spec.drives(dom, id);
+        let wheels = self.wheels_turned_by(&c.spec, &drives);
+        self.note_wheels(id, &wheels);
+        let Some(c) = self.constraints.get(&id) else {
+            return;
+        };
         let h = self.world.integration_parameters.dt;
         let stepped = c.spec.is_stepped()
             || (drives.iter().flatten()).any(|(_, d)| d.is_stepped(h, SERVO_GAIN));
@@ -445,6 +453,66 @@ impl Physics {
             self.world.remove_impulse_joint(joint);
         }
         self.stepped.remove(&id);
+        self.note_wheels(id, &[]);
+    }
+
+    fn wheels_turned_by(
+        &self,
+        spec: &Spec,
+        [turn, _]: &[Option<(JointAxis, Drive)>; 2],
+    ) -> Vec<InstanceId> {
+        let turns = !spec.slides()
+            && matches!(
+                turn,
+                Some((_, Drive::Speed { speed, max_torque, .. }))
+                    if *speed != 0.0 && *max_torque > 0.0
+            );
+        if !turns {
+            return Vec::new();
+        }
+        (spec.parts.iter().zip(&spec.frames))
+            .filter(|(part, frame)| {
+                frame.rotation.x_axis.x.abs() > ALONG
+                    && self
+                        .colliders_of(**part)
+                        .any(|(_, c)| c.shape().as_cylinder().is_some())
+            })
+            .map(|(&part, _)| part)
+            .collect()
+    }
+
+    fn note_wheels(&mut self, id: InstanceId, wheels: &[InstanceId]) {
+        let mut changed: Vec<InstanceId> = Vec::new();
+        self.wheels.retain(|&part, turner| {
+            let stays = *turner != id || wheels.contains(&part);
+            if !stays {
+                changed.push(part);
+            }
+            stays
+        });
+        for &part in wheels {
+            if self.wheels.insert(part, id).is_none() {
+                changed.push(part);
+            }
+        }
+        for part in changed {
+            let colliders: Vec<_> = self.colliders_of(part).map(|(h, _)| h).collect();
+            for collider in colliders {
+                self.set_hooks(collider);
+            }
+        }
+    }
+
+    fn colliders_of(&self, part: InstanceId) -> impl Iterator<Item = (ColliderHandle, &Collider)> {
+        let body = match self.parts.get(&part) {
+            Some(&Home::Body(h)) => self.world.bodies.get(h),
+            _ => None,
+        };
+        let handles = body.map_or(&[][..], RigidBody::colliders);
+        handles
+            .iter()
+            .filter(move |h| self.colliders.get(h) == Some(&part))
+            .filter_map(|&h| Some((h, self.world.colliders.get(h)?)))
     }
 
     fn make_constraint(

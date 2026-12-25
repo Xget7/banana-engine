@@ -287,3 +287,46 @@ fn a_stiff_torsion_spring_does_not_blow_up() {
     assert!(tilt(&dom, pair) < 0.5, "{}", tilt(&dom, pair));
     assert!(spin(&dom, pair[1]).length() < 0.5);
 }
+
+#[test]
+fn a_motored_wheel_rests_as_deep_as_in_studio() {
+    let mut dom = Dom::new();
+    let floor = block(&mut dom, Vec3::new(0.0, -2.0, 0.0), true);
+    set(&mut dom, floor, "Size", v3(400.0, 4.0, 400.0));
+    let chassis = block(&mut dom, Vec3::new(20.0, 3.0, 0.0), false);
+    set(&mut dom, chassis, "Size", v3(6.0, 1.0, 12.0));
+    let wheels: Vec<_> = [(-3.6, -4.0), (3.6, -4.0), (-3.6, 4.0), (3.6, 4.0)]
+        .into_iter()
+        .map(|(x, z)| {
+            let wheel = block(&mut dom, Vec3::new(20.0 + x, 1.5, z), false);
+            set(&mut dom, wheel, "Size", v3(1.0, 3.0, 3.0));
+            set(&mut dom, wheel, "Shape", Value::Enum(2));
+            let a0 = attachment(
+                &mut dom,
+                chassis,
+                CFrame::from_position(Vec3::new(x, -1.5, z)),
+            );
+            let a1 = attachment(&mut dom, wheel, CFrame::IDENTITY);
+            constrain(
+                &mut dom,
+                "HingeConstraint",
+                a0,
+                Some(a1),
+                &[
+                    ("ActuatorType", Value::Enum(1)),
+                    ("MotorMaxTorque", Value::Float32(1e5)),
+                    ("AngularVelocity", Value::Float32(10.0)),
+                ],
+            );
+            wheel
+        })
+        .collect();
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 3.0);
+    for &wheel in &wheels {
+        let depth = 1.5 - position(&dom, wheel).y;
+        assert!((depth - 0.05).abs() < 0.003, "{depth}");
+    }
+    let speed = velocity(&dom, chassis).length();
+    assert!((speed - 14.75).abs() < 0.03, "{speed}");
+}

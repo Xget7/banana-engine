@@ -89,6 +89,7 @@ fn land_as_one(contacts: &mut Vec<SolverContact>) {
 /// a straight line, so a ball passing an edge looks deeper in than it ever
 /// gets: 0.05 lets every graze Studio ignores through.
 pub(crate) const SKIN: f32 = 0.05;
+const DRIVEN_SINK: f32 = SKIN - 0.0035;
 
 const SETTLING: f32 = 2.0;
 
@@ -196,6 +197,7 @@ pub(crate) struct Mixer<'a> {
     pub(crate) deadened: &'a Deadened,
     pub(crate) bounced: &'a Bounced,
     pub(crate) parts: &'a FxHashMap<ColliderHandle, InstanceId>,
+    pub(crate) wheels: &'a FxHashMap<InstanceId, InstanceId>,
 }
 
 impl Mixer<'_> {
@@ -288,6 +290,12 @@ impl PhysicsHooks for Mixer<'_> {
             .and_then(|pairs| pairs.iter().find(|(c, _)| *c == context.collider2))
             .map_or(0.0, |&(_, depth)| depth)
             .max(if soft { SKIN } else { 0.0 });
+        let rolled = Self::alone_against_fixed(context).is_some()
+            && [context.collider1, context.collider2].iter().any(|c| {
+                let part = self.parts.get(c);
+                part.is_some_and(|p| self.wheels.contains_key(p))
+            });
+        let allowed = allowed.max(if rolled { DRIVEN_SINK } else { 0.0 });
         let weighted = [
             (context.collider1, context.rigid_body1),
             (context.collider2, context.rigid_body2),
@@ -305,7 +313,7 @@ impl PhysicsHooks for Mixer<'_> {
         let eased = [context.collider1, context.collider2]
             .iter()
             .any(|c| self.eased.contains_key(c));
-        if !(falling || landed || weighted || eased) {
+        if !(falling || landed || weighted || eased || rolled) {
             return;
         }
         if let Some(m) = context.rigid_mut() {
@@ -324,6 +332,12 @@ impl PhysicsHooks for Mixer<'_> {
                         };
                         self.note_bounce(body, bounce);
                     }
+                }
+            }
+            if rolled {
+                for c in m.solver_contacts.iter_mut() {
+                    let middle = (c.anchor1 + c.anchor2) * 0.5;
+                    (c.anchor1, c.anchor2) = (middle, middle);
                 }
             }
             if allowed > 0.0 {

@@ -175,6 +175,7 @@ pub struct Physics {
     /// body (a place with 79k bodies spent milliseconds a frame finding its
     /// two).
     motored: FxHashSet<RigidBodyHandle>,
+    wheels: FxHashMap<InstanceId, InstanceId>,
     /// Unanchored bodies this world simulates, and those another machine
     /// does, so a step knows whether anything can move without visiting
     /// every body.
@@ -350,6 +351,7 @@ impl Physics {
             props: None,
             bodies: FxHashMap::default(),
             motored: FxHashSet::default(),
+            wheels: FxHashMap::default(),
             moving: [0; 2],
             parts: FxHashMap::default(),
             statics: FxHashMap::default(),

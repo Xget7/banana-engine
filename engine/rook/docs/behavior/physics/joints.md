@@ -226,6 +226,22 @@ Inference, each to be measured by the queued probe named (harness `out/relay-cov
   Its mass stays its own.
 - A joint is as stiff as a contact at 250 radians a second, which leaves a hinged part 0.05 studs inside an anchored one, as Studio 0.742 recorded.
 
+### Motored wheels
+
+Measured in Studio 0.751 (set `car-speeds`): a car on four 3-stud cylinder wheels, `HingeConstraint` motors at w rad/s, 8 copies each.
+
+| w | Studio depth | Studio speed | Rook depth | Rook speed |
+|---|---|---|---|---|
+| 2 | 0.050 | 2.95 | 0.050 | 2.95 |
+| 5 | 0.050 | 7.38 | 0.050 | 7.37 |
+| 10 | 0.050 | 14.75 | 0.050 | 14.73 |
+| 15 | 0.044 | 22.17 | 0.051 | 22.09 |
+| 20 | 0.026 | 29.75 | 0.051 | 29.43 |
+
+Up to w = 10 a motored wheel rests 0.05 deep and rolls at its radius less half that.
+Rook does the same for a cylinder that a motored `HingeConstraint` turns about its axis, against anchored parts; a parked wheel is as before.
+Above w = 10 Studio's depth shrinks, and Rook does not follow it.
+
 ## Constraint outputs
 
 Added 2026-12-22 from the Creator Hub class references; not compared in Studio.
