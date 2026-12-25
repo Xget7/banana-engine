@@ -1538,3 +1538,19 @@ fn asking_for_a_no_physics_running_state_asks_for_running() {
     let out = drive("", "CFrame.new(0, 3, 0)", local, 1.0);
     assert!(out.iter().any(|l| l == "Running Running"), "{out:?}");
 }
+
+#[test]
+fn a_dead_humanoids_health_goes_back_to_zero() {
+    let setup = r#"local p = game.Players.PlayerAdded:Wait()
+        local h = (p.Character or p.CharacterAdded:Wait()):WaitForChild("Humanoid")
+        task.wait(0.5)
+        h.Health = 0
+        task.wait(0.5)
+        h.Health = 100
+        local at = h.Health
+        task.wait(0.1)
+        print("health", at, h.Health)"#;
+    let session = session_with(setup, &["A"], 3.0, &Options::default());
+    let out = lines(session.server());
+    assert!(out.iter().any(|l| l == "health 100 0"), "{out:?}");
+}

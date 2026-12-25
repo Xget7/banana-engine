@@ -813,6 +813,25 @@ pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
         .collect()
 }
 
+pub(crate) fn keep_dead(lua: &Lua) -> ApiResult<()> {
+    let healed: Vec<InstanceId> = with_world(lua, |w| {
+        (w.movement.died.iter().copied())
+            .filter(|&h| {
+                !w.dom.is_destroyed(h)
+                    && w.dom
+                        .number_property(h, "Health_XML")
+                        .is_some_and(|health| health > 0.0)
+            })
+            .collect()
+    });
+    for h in healed {
+        mutate(lua, |w| {
+            set(&mut w.dom, h, "Health_XML", Value::Float32(0.0))
+        })?;
+    }
+    Ok(())
+}
+
 pub(crate) fn die(lua: &Lua, h: InstanceId) {
     let first = with_world(lua, |w| !w.dom.is_destroyed(h) && w.movement.died.insert(h));
     if !first {

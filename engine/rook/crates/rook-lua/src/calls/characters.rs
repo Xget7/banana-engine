@@ -23,6 +23,10 @@ impl Runtime {
             self.world_mut()
                 .push_log(MessageType::Error, format!("RequiresNeck: {e}"));
         }
+        if let Err(e) = self.guarded(|| movement::keep_dead(&self.lua)) {
+            self.world_mut()
+                .push_log(MessageType::Error, format!("Health: {e}"));
+        }
         let deaths = movement::deaths(&mut self.world_mut());
         for h in deaths {
             self.guarded(|| movement::die(&self.lua, h));
