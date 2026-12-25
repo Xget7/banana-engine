@@ -149,16 +149,14 @@ Known differences:
 - A mesh or union against terrain voxels is left to Parry, which clips its
   contacts against the first four corners of a face only (see below).
 
-Release runners, ms per frame, 6 interleaved runs, minimum and median: meshes
-built at run time against main at 526514cc, creation left out.
+Release runners, step time in ms, 30 alternating pairs on a loaded machine,
+median and minimum: meshes built at run time, against batch 26 at cebc0bb3
+without the exact cut. The ratio is the median of the pairs.
 
-| Scene | main | with the exact cut |
-| --- | --- | --- |
-| 60 anchored and 60 moving, both fidelities, six meshes | 5.67, 9.10 | 6.73, 12.31 |
-| 60 anchored `torus96`, Precise | 0.53, 0.75 | 0.49, 0.96 |
-| 60 anchored `torus192`, Precise | 0.65, 0.81 | 0.64, 1.23 |
-| 60 anchored `bowl192`, Precise | 1.82, 2.03 | 3.08, 4.65 |
-| 60 anchored L shape, Precise | 0.52, 0.68 | 0.41, 0.81 |
+| Scene | without | with the exact cut | Ratio |
+| --- | --- | --- | --- |
+| 60 anchored `bowl192`, Precise | 3.60, 1.65 | 4.28, 3.16 | 1.74 |
+| 60 anchored and 60 moving, both fidelities, six meshes | 7.78, 5.08 | 9.39, 5.93 | 1.20 |
 
 ## Faces with more than four corners
 
