@@ -39,6 +39,7 @@ const LANDED_TIME: f32 = 0.03;
 /// and 0.02 s).
 const FALLING_DOWN_TIME: f32 = 3.0;
 const RAGDOLL_TIME: f32 = 0.02;
+const TIPPED_GETTING_UP_TIME: f32 = 0.05;
 
 /// A Running Humanoid whose root's up vector has less Y than this falls
 /// down (measured: it rights itself from 45 degrees, falls from 46, either
@@ -117,6 +118,7 @@ impl Controller {
         self.state = next;
         self.time = 0.0;
         self.forced = false;
+        self.tipped = false;
         true
     }
 }
@@ -219,11 +221,17 @@ impl Physics {
             }
             // Measured: it stays GettingUp while rising from upside down.
             State::GettingUp => {
+                c.tipped |= fallen();
+                let long = if c.tipped {
+                    TIPPED_GETTING_UP_TIME
+                } else {
+                    HELD
+                };
                 let root = self.root_pose(r).position.y;
                 let stood = c
                     .floor
                     .is_none_or(|f| f.y + d.standing_height - root <= STOOD_UP);
-                (c.time >= HELD && !fallen() && stood).then_some(State::Running)
+                (c.time >= long && !fallen() && stood).then_some(State::Running)
             }
             State::Jumping => Some(State::Freefall),
             State::Freefall if in_water => Some(State::Swimming),

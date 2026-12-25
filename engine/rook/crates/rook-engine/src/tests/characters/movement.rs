@@ -198,16 +198,20 @@ fn a_humanoid_the_server_simulates_jumps_as_studio_measured() {
 }
 
 #[test]
-fn an_upright_ragdoll_gets_up_in_one_frame() {
-    let local = r#"local frame, up = 0, nil
+fn getting_up_takes_one_frame_upright_and_three_from_lying() {
+    let local = r#"local frame, up, took = 0, nil, {}
         game:GetService("RunService").Heartbeat:Connect(function() frame += 1 end)
         h.StateChanged:Connect(function(old, new)
             if new == Enum.HumanoidStateType.GettingUp then up = frame end
-            if old == Enum.HumanoidStateType.GettingUp then print("up", frame - up) end
+            if old == Enum.HumanoidStateType.GettingUp then table.insert(took, frame - up) end
+            if #took == 2 then print("up", took[1], took[2]) end
         end)
+        h:ChangeState(Enum.HumanoidStateType.Ragdoll)
+        task.wait(1)
+        r.CFrame *= CFrame.Angles(math.pi / 2, 0, 0)
         h:ChangeState(Enum.HumanoidStateType.Ragdoll)"#;
-    let out = drive("", "CFrame.new(0, 3, 0)", local, 1.5);
-    assert_eq!(numbers(&out, "up"), [1.0], "{out:?}");
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 2.5);
+    assert_eq!(numbers(&out, "up"), [1.0, 3.0], "{out:?}");
 }
 
 #[test]

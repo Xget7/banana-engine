@@ -192,6 +192,7 @@ pub(crate) struct Controller {
     unsupported: f32,
     settling: bool,
     forced: bool,
+    tipped: bool,
     floor: Option<Floor>,
     /// Last support velocity remains the reference during a jump.
     last_floor_velocity: glam::Vec3,
@@ -218,6 +219,7 @@ impl Controller {
             unsupported: -states::SPAWN_GRACE,
             settling: true,
             forced: false,
+            tipped: false,
             floor: None,
             last_floor_velocity: glam::Vec3::ZERO,
             climb: None,
