@@ -125,6 +125,7 @@ impl PathState {
         dom: &mut Dom,
         physics: &mut Physics,
         openings: &[Modifier],
+        reshaped: bool,
         events: &mut Vec<Transition>,
     ) {
         if self.points.is_empty() {
@@ -152,7 +153,7 @@ impl PathState {
             for i in run {
                 let from = self.points[i.saturating_sub(1).max(first)];
                 let blocked = !world.clear(from, self.points[i]);
-                if blocked != self.blocked[i] {
+                if blocked != self.blocked[i] && (blocked || reshaped) {
                     self.blocked[i] = blocked;
                     events.push(Transition {
                         path: id,
@@ -277,6 +278,8 @@ pub struct Navigation {
     used: bool,
     checked: u64,
     dirty: bool,
+    reshaped: bool,
+    opened: bool,
     contact_at: Option<f64>,
     world: WorldCache,
     moved: FxHashSet<InstanceId>,
@@ -341,26 +344,51 @@ impl Navigation {
                 _ => {}
             }
         }
-        if self.used && !self.dirty && self.checked < end {
-            self.dirty = dom
-                .journal()
-                .since(self.checked)
+        if self.used && !self.reshaped && self.checked < end {
+            let changes = dom.journal().since(self.checked);
+            let arrived: FxHashSet<InstanceId> = changes
                 .iter()
-                .any(|change| match change {
+                .filter_map(|change| match change {
+                    Change::Reparented { subtree, .. } => Some(subtree.iter().copied()),
+                    _ => None,
+                })
+                .flatten()
+                .collect();
+            for change in changes {
+                let reshaped = match change {
                     Change::Property { id, property } => {
                         match dom.database().property(*property).name {
                             "CFrame" | "Size" | "size" | "Shape" | "shape" | "CanCollide"
                             | "Material" | "CollisionGroup" => dom.is_a(*id, "BasePart"),
                             "CollisionGroupData" => true,
-                            "PassThrough" => dom.is_a(*id, "PathfindingModifier"),
+                            "PassThrough"
+                                if dom.is_a(*id, "PathfindingModifier")
+                                    && !arrived.contains(id) =>
+                            {
+                                self.shifted.extend(dom.parent(*id));
+                                true
+                            }
                             _ => false,
                         }
                     }
-                    Change::Reparented { subtree, .. } => subtree
-                        .iter()
-                        .any(|&id| dom.is_a(id, "BasePart") || dom.is_a(id, "PathfindingModifier")),
+                    Change::Reparented { subtree, .. } => {
+                        let part = subtree.iter().any(|&id| dom.is_a(id, "BasePart"));
+                        if !part
+                            && subtree
+                                .iter()
+                                .any(|&id| dom.is_a(id, "PathfindingModifier"))
+                        {
+                            (self.dirty, self.opened) = (true, true);
+                        }
+                        part
+                    }
                     _ => false,
-                });
+                };
+                if reshaped {
+                    (self.reshaped, self.opened) = (true, false);
+                }
+            }
+            self.dirty |= self.reshaped;
         }
         if self.remembered.any() && self.checked < end {
             let tiles = self.rebuilt_tiles(dom);
@@ -435,6 +463,7 @@ impl Navigation {
             .filter(|&id| dom.bool_property(id, "Anchored") == Some(true))
             .filter_map(|id| Bounds::of_part(dom, id))
             .collect();
+        let reshaped = std::mem::take(&mut self.reshaped);
         if std::mem::take(&mut self.dirty) {
             let openings = modifiers::openings(dom, &self.remembered.kept(dom));
             for (&id, state) in &mut self.paths {
@@ -442,7 +471,7 @@ impl Navigation {
                     continue;
                 }
                 if state.tracked {
-                    state.refresh(id, dom, physics, &openings, &mut events);
+                    state.refresh(id, dom, physics, &openings, reshaped, &mut events);
                     continue;
                 }
                 let reached = state.segments_reached(&shifted);
@@ -561,14 +590,14 @@ impl Navigation {
                 if succeeded {
                     state.retained = false;
                     if observed(other) {
-                        state.refresh(other, dom, physics, &openings, &mut events);
+                        state.refresh(other, dom, physics, &openings, !self.opened, &mut events);
                     } else {
                         let mut ignored = Vec::new();
-                        state.refresh(other, dom, physics, &openings, &mut ignored);
+                        state.refresh(other, dom, physics, &openings, !self.opened, &mut ignored);
                     }
                 } else {
                     let mut ignored = Vec::new();
-                    state.refresh(other, dom, physics, &openings, &mut ignored);
+                    state.refresh(other, dom, physics, &openings, !self.opened, &mut ignored);
                     if !was_blocked && state.blocked.contains(&true) {
                         state.retained = true;
                     }
@@ -721,6 +750,52 @@ mod tests {
         let moved = Value::CFrame(CFrame::from_position(base + Vec3::new(2.0, 3.0, 0.0)));
         dom.set_property_by_name(wall, "CFrame", moved).unwrap();
         assert_eq!(blocked(&mut dom, 2.0), [("Blocked", 7)]);
+    }
+
+    #[test]
+    fn a_blocked_path_stays_blocked_when_the_wall_on_it_lets_paths_through() {
+        let base = Vec3::new(-4400.0, 900.0, -4000.0);
+        let mut dom = Dom::new();
+        part(
+            &mut dom,
+            base + Vec3::new(0.0, -0.5, 0.0),
+            Vec3::new(60.0, 1.0, 40.0),
+        );
+        let mut navigation = Navigation::default();
+        let path = navigation.create(&mut dom, Agent::default()).unwrap();
+        let mut physics = Physics::new();
+        let (start, finish) = (
+            base + Vec3::new(-20.0, 0.0, 0.0),
+            base + Vec3::new(20.0, 0.0, 0.0),
+        );
+        navigation
+            .compute(path, start, finish, &mut dom, &mut physics, |_| true)
+            .unwrap();
+        let wall = part(
+            &mut dom,
+            base + Vec3::new(2.0, 3.0, 30.0),
+            Vec3::new(2.0, 6.0, 10.0),
+        );
+        dom.set_property_by_name(wall, "Anchored", Value::Bool(true))
+            .unwrap();
+        navigation.step(&mut dom, &mut physics, 0.0, |_| true);
+        navigation.step(&mut dom, &mut physics, 0.5, |_| true);
+        let onto_the_path = CFrame::from_position(base + Vec3::new(2.0, 3.0, 0.0));
+        dom.set_property_by_name(wall, "CFrame", Value::CFrame(onto_the_path))
+            .unwrap();
+        let mut events = |dom: &mut Dom, now| {
+            (navigation.step(dom, &mut physics, now, |_| true).iter())
+                .map(|event| event.name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(events(&mut dom, 1.0), ["Blocked"]);
+        let modifier = dom.create_by_name("PathfindingModifier").unwrap();
+        dom.set_property_by_name(modifier, "PassThrough", Value::Bool(true))
+            .unwrap();
+        dom.set_parent(modifier, Some(wall)).unwrap();
+        assert_eq!(events(&mut dom, 2.0), [""; 0]);
+        dom.destroy(wall).unwrap();
+        assert_eq!(events(&mut dom, 3.0), ["Unblocked"]);
     }
 
     #[test]

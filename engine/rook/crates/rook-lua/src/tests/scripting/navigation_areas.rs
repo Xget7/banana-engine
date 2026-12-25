@@ -548,10 +548,10 @@ fn closing_a_pass_through_door_blocks_the_path() {
         assert(path:CheckOcclusionAsync(1) == -1, "open again")
         modifier:Destroy()
         task.wait(0.2)
-        assert(blocked == 0 and path:CheckOcclusionAsync(1) == -1, "kept " .. blocked)
+        assert(blocked == 1 and path:CheckOcclusionAsync(1) == -1, "kept " .. blocked)
         box(20, 0.5, 20, 1, 1, 1)
         task.wait(0.2)
-        assert(blocked == 1, "blocked " .. blocked)
+        assert(blocked == 2, "blocked " .. blocked)
         "#,
     );
 }
