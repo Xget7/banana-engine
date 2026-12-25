@@ -109,12 +109,17 @@ pub(crate) fn from_actor(lua: &Lua) -> bool {
 }
 
 fn check_side(lua: &Lua, signal: &LSignal) -> ApiResult<()> {
-    if matches!(signal.kind, SignalKind::Event("RenderStepped"))
+    if let SignalKind::Event(
+        event @ ("RenderStepped"
+        | "DeviceAccelerationChanged"
+        | "DeviceGravityChanged"
+        | "DeviceRotationChanged"),
+    ) = signal.kind
         && !with_world(lua, |w| w.is_client)
     {
-        return Err(ScriptError(
-            "RenderStepped event can only be used from local scripts".into(),
-        ));
+        return Err(ScriptError(format!(
+            "{event} event can only be used from local scripts"
+        )));
     }
     let other_side = |client| on_other_side(lua, signal.instance, client);
     match signal.kind {

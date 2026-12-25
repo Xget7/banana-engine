@@ -43,6 +43,10 @@ The server rows were compared with Studio 0.751.0.7511598 Play on 2026-12-22 (ha
   InputObjects of type `Accelerometer`, and `GetDeviceRotation` returns a
   persistent zero `Gyro` InputObject with the identity CFrame; all are
   `UserInputState.Change` with `KeyCode.None`.
+- On the server, connecting `DeviceAccelerationChanged`,
+  `DeviceGravityChanged` or `DeviceRotationChanged` raises
+  `<name> event can only be used from local scripts` (measured in Studio
+  0.751 Play).
   Calling a getter again
   returns the same object (Inference: one sensor object per device, as
   gamepads keep theirs).
