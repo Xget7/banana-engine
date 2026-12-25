@@ -634,3 +634,4 @@ On the corner itself, two sessions disagreed.
 Distances between 1 and 4 studs are unmeasured.
 
 `Spherecast` with a radius below 0 raises `Invalid Radius. Must be greater than or equal to 0, got -1.000000.` (measured 0.751, set `physics`, probe `gaps/shapes`).
+`GetPartBoundsInBox` with a size of -2 on every axis finds nothing (measured 0.751, same probe); Rook also finds nothing when only one axis is negative (Inference).

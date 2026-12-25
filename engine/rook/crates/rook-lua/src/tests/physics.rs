@@ -795,3 +795,18 @@ fn a_spherecast_refuses_a_negative_radius() {
         &["Invalid Radius. Must be greater than or equal to 0, got -1.000000."],
     );
 }
+
+#[test]
+fn a_box_of_negative_size_finds_no_part() {
+    expect(
+        r#"
+        local p = Instance.new("Part")
+        p.Anchored = true
+        p.Parent = workspace
+        print(#workspace:GetPartBoundsInBox(p.CFrame, Vector3.one * 2))
+        print(#workspace:GetPartBoundsInBox(p.CFrame, Vector3.one * -2))
+        "#,
+        0,
+        &["1", "0"],
+    );
+}

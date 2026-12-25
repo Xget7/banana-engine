@@ -414,6 +414,9 @@ fn spherecast(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 fn part_bounds_in_box(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (cf, size) = (cframe(a, 0)?, vector(a, 1)?);
     let params = overlap_params(a, 2)?;
+    if size.min_element() < 0.0 {
+        return ret_parts(lua, &Vec::new());
+    }
     let region = Region::Box { cframe: cf, size };
     let parts = in_bounds(lua, this, region, &params.filter(), params.max());
     ret_parts(lua, &parts)
