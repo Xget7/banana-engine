@@ -285,6 +285,19 @@ impl Physics {
                     .floor
                     .as_ref()
                     .filter(|_| !(c.airborne && c.state == State::Freefall))
+                    .filter(|_| {
+                        !matches!(
+                            c.state,
+                            State::GettingUp
+                                | State::FallingDown
+                                | State::Ragdoll
+                                | State::Physics
+                                | State::PlatformStanding
+                                | State::Seated
+                                | State::Swimming
+                                | State::Dead
+                        )
+                    })
                     .map(|f| self.material_of(dom, f.collider, f.part));
                 c.shown = c.state;
                 Report {

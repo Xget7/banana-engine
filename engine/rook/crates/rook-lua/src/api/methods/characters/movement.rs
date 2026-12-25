@@ -641,24 +641,18 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
     for &(old, new) in &r.changes {
         let args = [state_item(lua, old)?, state_item(lua, new)?];
         let edges = [(old, false), (new, true)];
-        let fire_active = |before: bool| {
-            for (state, active) in edges {
-                if let Some(event) = active_event(state)
-                    && matches!(event, FALLING | JUMPING) == before
-                {
-                    fire(
-                        lua,
-                        &SignalKey::event(id, event),
-                        &active_args(lua, id, state, active)?,
-                    );
-                }
-            }
-            mlua::Result::Ok(())
-        };
         if speed_event(old) == Some(RUNNING) && speed_event(new) != Some(RUNNING) {
             fire_speed(lua, id, RUNNING, 0.0);
         }
-        fire_active(true)?;
+        for (state, active) in edges {
+            if let Some(event) = active_event(state) {
+                fire(
+                    lua,
+                    &SignalKey::event(id, event),
+                    &active_args(lua, id, state, active)?,
+                );
+            }
+        }
         if new == State::Dead {
             die(lua, id);
         }
@@ -667,7 +661,6 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
             fire_speed(lua, id, event, speed);
         }
         fire(lua, &SignalKey::event(id, "StateChanged"), &args);
-        fire_active(false)?;
     }
     let Some(event) = speed_event(r.state) else {
         return Ok(());

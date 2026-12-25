@@ -285,13 +285,17 @@ R6 steps were measured on a body from
 - Events: `StateChanged(old, new)`; `Jumping`, `FreeFalling`,
   `FallingDown`, `GettingUp`, `Ragdoll`, `PlatformStanding` and `Seated`
   fire true on entering their state and false on leaving it;
-  `FreeFalling` also covers Landed, fires false and then true on going
-  from Freefall to Landed, and fires ahead of `StateChanged` (measured;
-  the others' order is not measured); `Running`,
+  `FreeFalling` also covers Landed, and fires false and then true on going
+  from Freefall to Landed.
+  All of them fire ahead of `StateChanged`, after the `Running(0)` of
+  leaving `Running` (measured, sets `fall/states` and `fall/order`);
+  `Running`,
   `Climbing` and `Swimming` fire their speed on entering and whenever it
   changes by more than 0.1 (Inference from creator-docs' event list; the
   threshold is Rook's). `StateEnabledChanged` fires when
-  `SetStateEnabled` changes something. `FloorMaterial` follows the floor.
+  `SetStateEnabled` changes something. `FloorMaterial` follows the floor,
+  and reads Air in GettingUp, FallingDown, Ragdoll, Physics,
+  PlatformStanding, Seated, Swimming and Dead (measured, `fall/states`).
 - `ChangeState` takes effect at the next step, if the state is enabled.
   `GetState` on a Humanoid this DataModel doesn't simulate reads Running,
   or Dead without health (Inference): a client's states don't reach the

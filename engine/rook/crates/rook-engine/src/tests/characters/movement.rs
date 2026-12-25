@@ -1554,3 +1554,19 @@ fn a_dead_humanoids_health_goes_back_to_zero() {
     let out = lines(session.server());
     assert!(out.iter().any(|l| l == "health 100 0"), "{out:?}");
 }
+
+#[test]
+fn a_forced_state_tells_its_own_event_first_and_has_no_floor() {
+    let local = r#"local seen = {}
+        local function note(what) table.insert(seen, what .. "/" .. h.FloorMaterial.Name) end
+        h.Running:Connect(function(speed) note("Running:" .. math.round(speed)) end)
+        h.PlatformStanding:Connect(function(on) note("PlatformStanding:" .. tostring(on)) end)
+        h.StateChanged:Connect(function(a, b) note(a.Name .. ">" .. b.Name) end)
+        h:ChangeState(Enum.HumanoidStateType.PlatformStanding)
+        task.wait(0.3)
+        print(table.concat(seen, " "))"#;
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 1.0);
+    let expected = "Running:0/Air PlatformStanding:true/Air Running>PlatformStanding/Air \
+        PlatformStanding:false/Plastic Running:0/Plastic PlatformStanding>Running/Plastic";
+    assert!(out.iter().any(|l| l == expected), "{out:?}");
+}
