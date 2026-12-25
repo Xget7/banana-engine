@@ -526,3 +526,35 @@ fn a_steering_seat_with_any_turn_speed_holds_its_inner_wheels() {
         assert_eq!(still, held, "TurnSpeed {turn_speed}");
     }
 }
+
+#[test]
+fn a_seat_that_cannot_turn_drives_at_its_max_speed_while_steered() {
+    for (steer, speed) in [(0, 7.5), (1, 8.0), (-1, 8.0)] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        let wheels = cars(&mut dom, 1, 3.5, 6.0);
+        weightless(&mut dom);
+        let home = dom.parent(wheels[0]).unwrap();
+        for part in dom.children(home).to_vec() {
+            if dom.bool_property(part, "Anchored") == Some(true) {
+                set(&mut dom, part, "CanCollide", Value::Bool(false));
+            }
+        }
+        run(&mut physics, &mut dom, 1.0 / 60.0);
+        let seat = *physics.vehicles.keys().next().unwrap();
+        set(&mut dom, seat, "MaxSpeed", Value::Float32(8.0));
+        set(&mut dom, seat, "Torque", Value::Float32(10.0));
+        set(&mut dom, seat, "TurnSpeed", Value::Float32(0.0));
+        set(&mut dom, seat, "Throttle", Value::Int32(1));
+        set(&mut dom, seat, "Steer", Value::Int32(steer));
+        run(&mut physics, &mut dom, 0.5);
+        let spin = |part| {
+            let body = physics.body_of(part).unwrap();
+            physics.world.bodies[body].angvel()
+        };
+        for &wheel in &wheels {
+            let rolls = (spin(wheel) - spin(seat)).length() * 2.0;
+            assert!((rolls - speed).abs() < 0.05, "Steer {steer}: {rolls}");
+        }
+    }
+}

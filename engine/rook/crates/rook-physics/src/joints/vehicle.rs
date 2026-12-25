@@ -38,11 +38,18 @@ impl Controls {
             dom.number_property(seat, name)
                 .map_or(0.0, |v| (v as f32).clamp(-1.0, 1.0))
         };
+        let (throttle, steer) = (whole("Throttle"), whole("Steer"));
+        let turn_speed = number("TurnSpeed");
+        let under = if turn_speed <= 0.0 && throttle > 0.0 && steer != 0.0 {
+            0.0
+        } else {
+            UNDER_MAX_SPEED
+        };
         Self {
-            throttle: whole("Throttle"),
-            steer: whole("Steer"),
-            turn_speed: number("TurnSpeed"),
-            top: (number("MaxSpeed") - UNDER_MAX_SPEED).max(0.0),
+            throttle,
+            steer,
+            turn_speed,
+            top: (number("MaxSpeed") - under).max(0.0),
             torque: number("Torque").max(0.0) * TORQUE_PER_TORQUE,
         }
     }

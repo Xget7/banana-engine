@@ -73,7 +73,8 @@ Inferred, from those rows:
 - A joint turns about the seat's right axis, and one across that axis, as a steering column is, is left alone.
 - With steer and throttle each side's share of the speed is throttle -/+ steer × `TurnSpeed` (right/left), and a side that would turn against the throttle holds still.
   A `TurnSpeed` above 0 and under 1 counts as 1: at `Torque` 0.3 a steering car stalls the same at 0.25, 1 and 4, and at 0 drives straight on both sides (`physics-settled`, probe `seat_settled`, 2026-12-25).
-  At `TurnSpeed` 0 Studio's steering car also reached 7.99 studs/s for `MaxSpeed` 8, where Rook's reaches 7.5 (Approximation).
+  At `TurnSpeed` 0 with forward throttle, steering either way turns both sides at `MaxSpeed` over the radius, without the 0.5 taken off: Studio's car reached 7.99 for `MaxSpeed` 8, 3.99 for 4 and 24.77 for 25, and 7.39 and 24.23 without steer (probe `seat_turn_zero`, 2026-12-25).
+  Reverse throttle with `Steer` 1 at `TurnSpeed` 0 left Studio's car still and steer alone crept at 0.05 studs/s, where Rook's reverses at 7.5 and stands (Approximation: reverse with the other steer is unmeasured).
   Steer alone turns the sides opposite ways.
   Studio turns harder than this at every `TurnSpeed` measured (Approximation).
   Its turning rows do not settle the wheel targets, as the wheel spins change sign between samples and between sessions while the car turns steadily.
