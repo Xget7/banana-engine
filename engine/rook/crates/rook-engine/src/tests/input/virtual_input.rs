@@ -486,17 +486,21 @@ fn a_refused_virtual_button_and_one_sent_where_the_cursor_is_are_no_movement() {
 }
 
 #[test]
-fn a_virtual_touch_keeps_the_preferred_input() {
+fn a_virtual_touch_holds_the_left_button_and_keeps_the_preferred_input() {
     let out = touch_session(
         r#"
         for _, state in { Begin, End } do
             vi:SendTouch(1, state, Vector2.new(400, 400))
             task.wait(0.05)
-            print(uis.PreferredInput.Name)
+            local held = uis:GetMouseButtonsPressed()
+            print(uis.PreferredInput.Name, #held, held[1] and held[1].UserInputType.Name)
         end
         "#,
     );
-    assert_eq!(out, ["KeyboardAndMouse", "KeyboardAndMouse"]);
+    assert_eq!(
+        out,
+        ["KeyboardAndMouse 1 MouseButton1", "KeyboardAndMouse 0 nil"]
+    );
 }
 
 #[test]

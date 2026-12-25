@@ -60,7 +60,12 @@ pub(super) fn get_keys_pressed(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<
 
 pub(super) fn get_mouse_buttons_pressed(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let objects = with_world(lua, |w| {
-        let buttons = w.input.buttons;
+        let mut buttons = w.input.buttons;
+        buttons[0] |= w
+            .input
+            .virtual_touches
+            .values()
+            .any(|fingers| !fingers.is_empty());
         let pos = w.input.mouse;
         UserInputType::MOUSE_BUTTONS
             .into_iter()

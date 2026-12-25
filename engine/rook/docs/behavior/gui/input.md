@@ -100,9 +100,11 @@ Real-mouse hover was not measured, so the pointer above keeps it.
   or release of a button raises
   `VirtualInput::SendMouseButton: duplicate button state.` (measured,
   `interface-input/devices`).
+- A touch leaves `PreferredInput` as it was, and
+  `GetMouseButtonsPressed` lists `MouseButton1` while it is down (measured,
+  `interface-input/devices`).
 - A button type that isn't one of the three raises
   `VirtualInput::SendMouseButton: unsupported button type.` (measured there).
-- A touch leaves `PreferredInput` as it was (measured there).
 - A button sent away from the cursor jumps there: nothing hears
   `InputChanged`, and the button's InputObject carries the way from the
   last virtual button (from the cursor, for the first) as its `Delta`.
