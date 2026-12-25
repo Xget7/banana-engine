@@ -31,11 +31,10 @@ pub(super) const STOOD_UP: f32 = 0.5;
 /// Landed lasts two frames (measured).
 const LANDED_TIME: f32 = 0.03;
 
-/// How long FallingDown and Ragdoll last before GettingUp, and GettingUp
-/// before Running (measured: 3.0 s, 0.02 s and 0.05 s).
+/// How long FallingDown and Ragdoll last before GettingUp (measured: 3.0 s
+/// and 0.02 s).
 const FALLING_DOWN_TIME: f32 = 3.0;
 const RAGDOLL_TIME: f32 = 0.02;
-const GETTING_UP_TIME: f32 = 0.05;
 
 /// A Running Humanoid whose root's up vector has less Y than this falls
 /// down (measured: it rights itself from 45 degrees, falls from 46, either
@@ -220,8 +219,7 @@ impl Physics {
                 let stood = c
                     .floor
                     .is_none_or(|f| f.y + d.standing_height - root <= STOOD_UP);
-                let long = c.floor.map_or(HELD, |_| GETTING_UP_TIME);
-                (c.time >= long && !fallen() && stood).then_some(State::Running)
+                (c.time >= HELD && !fallen() && stood).then_some(State::Running)
             }
             State::Jumping => Some(State::Freefall),
             State::Freefall if in_water => Some(State::Swimming),

@@ -197,6 +197,19 @@ fn a_humanoid_the_server_simulates_jumps_as_studio_measured() {
     );
 }
 
+#[test]
+fn an_upright_ragdoll_gets_up_in_one_frame() {
+    let local = r#"local frame, up = 0, nil
+        game:GetService("RunService").Heartbeat:Connect(function() frame += 1 end)
+        h.StateChanged:Connect(function(old, new)
+            if new == Enum.HumanoidStateType.GettingUp then up = frame end
+            if old == Enum.HumanoidStateType.GettingUp then print("up", frame - up) end
+        end)
+        h:ChangeState(Enum.HumanoidStateType.Ragdoll)"#;
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 1.5);
+    assert_eq!(numbers(&out, "up"), [1.0], "{out:?}");
+}
+
 /// A client drawn at 144 Hz walks at WalkSpeed and jumps as high as at
 /// 60 (Inference: Roblox simulates in 240 Hz steps whatever the frame
 /// rate; Studio's playtest client ran at 60, so only that is measured).

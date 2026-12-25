@@ -170,8 +170,9 @@ R6 steps were measured on a body from
   (Seated, Running, FallingDown, as a body leaning past 45 degrees does);
   from the floor, the root rises to standing height in about 0.1 s.
 - `ChangeState(FallingDown)` goes on to GettingUp after 3.0 s, and `Ragdoll`
-  after 0.02 s; GettingUp goes on to Running after 0.05 s, or once it has
-  risen from upside down (Approximation: Rook also waits for the root to
+  after 0.02 s; an upright rig goes from GettingUp to Running after one
+  frame (16 of 16 transitions), and a fallen one once it has
+  risen (Approximation: Rook also waits for the root to
   reach standing height, a few frames); `Physics` stays until
   another `ChangeState`.
 
