@@ -1,3 +1,6 @@
+use std::cell::Cell;
+
+use mlua::thread::{ThreadEvent, ThreadTriggers};
 use mlua::{Buffer, Function, Lua, MultiValue, Table, Value as LuaValue, Vector};
 
 use unicode_segmentation::UnicodeSegmentation;
@@ -170,6 +173,17 @@ fn memory_category(lua: &Lua, categories: &Table) -> mlua::Result<String> {
     }
 }
 
+fn inherit_memory_categories(lua: &Lua, categories: Table) {
+    lua.set_thread_event_callback(ThreadTriggers::ON_CREATE, move |lua, event| {
+        if let ThreadEvent::Create(thread) = event
+            && let Some(category) = categories.raw_get::<Option<String>>(lua.current_thread())?
+        {
+            categories.raw_set(thread, category)?;
+        }
+        Ok(())
+    });
+}
+
 fn memory_categories(lua: &Lua) -> mlua::Result<()> {
     let debug: Table = lua.globals().get("debug")?;
     let categories = lua.create_table()?;
@@ -182,9 +196,13 @@ fn memory_categories(lua: &Lua) -> mlua::Result<()> {
         lua.create_function(move |lua, _: MultiValue| memory_category(lua, &of))?,
     )?;
     let of = categories.clone();
+    let inherited = Cell::new(false);
     debug.set(
         "setmemorycategory",
         lua.create_function(move |lua, category: String| {
+            if !inherited.replace(true) {
+                inherit_memory_categories(lua, of.clone());
+            }
             let before = memory_category(lua, &of)?;
             of.raw_set(lua.current_thread(), category)?;
             Ok(before)

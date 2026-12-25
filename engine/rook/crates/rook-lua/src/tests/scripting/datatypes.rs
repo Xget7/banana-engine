@@ -558,7 +558,8 @@ fn a_thread_names_its_memory_category() {
         r#"
         print(debug.getmemorycategory())
         print(debug.setmemorycategory("Paths"), debug.getmemorycategory())
-        coroutine.wrap(function() debug.setmemorycategory("Inner") end)()
+        coroutine.wrap(function() print(debug.getmemorycategory()) debug.setmemorycategory("Inner") end)()
+        task.spawn(function() print(debug.getmemorycategory()) end)
         print(debug.getmemorycategory())
         debug.resetmemorycategory()
         print(debug.getmemorycategory())
@@ -568,6 +569,8 @@ fn a_thread_names_its_memory_category() {
         &[
             "Script",
             "Script Paths",
+            "Paths",
+            "Paths",
             "Paths",
             "Script",
             "dumpcodesize can only be called from CommandBar",

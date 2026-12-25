@@ -45,8 +45,8 @@ luminance can differ from Studio's by a few units in the last place.
   split differently: Rook reads each malformed run as U+FFFD, and Studio takes
   as many bytes as the lead byte announces.
 - `debug.getmemorycategory` is the script's name until `setmemorycategory`,
-  which answers the name before. In Studio a new thread starts with its
-  maker's category; in Rook it starts with the script's name.
+  which answers the name before. A new thread starts with its maker's
+  category (measured for `coroutine.wrap`).
 - `debug.dumpcodesize` answers only the command bar.
 
 ## coroutine.finally
