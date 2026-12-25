@@ -107,6 +107,10 @@ Known differences:
   hull each, and is one hull when a patch is flat: the bowl keeps its hollow and
   the box its lid (Approximation: the rule is fitted to those two shapes). VHACD
   took 240 to 640 ms on such a sheet.
+- The `Default` rows of an open bowl still differ (set
+  `meshes-decomposition`, `openbowl`): of 153 rays Studio has 40 off the
+  surface and Rook 38, the worst by 3.67 studs and 2.38, and three balls rest
+  at -1.80 -2.20 -1.80 and -2.60 -2.40 -2.40.
 - A cylinder part lying on a face with more than four corners still sinks into
   it where it is outside the face's first four corners (see below). A mesh or
   union against terrain voxels is left to Parry too.
