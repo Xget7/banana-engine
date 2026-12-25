@@ -31,7 +31,7 @@ pub(in crate::draw) fn radii(dom: &Dom, id: InstanceId, p: Placed) -> Option<[f3
 
 pub(in crate::draw) fn shape(p: Placed, radii: [f32; 4]) -> GuiShape {
     GuiShape {
-        center: p.center,
+        center: p.center(),
         size: p.size().abs(),
         radii,
         ring: 0.0,

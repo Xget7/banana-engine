@@ -180,7 +180,7 @@ pub(crate) fn inside(dom: &Dom, layout: &Layout, s: &Stacked) -> Clip {
                 placed.screen_point(sc.window_at),
                 placed.screen_point(sc.window_at + sc.window),
             ),
-            None => (placed.top_left(), placed.top_left() + placed.size()),
+            None => (placed.corner, placed.corner + placed.size()),
         };
         let r = s.clip;
         inside.rect = [

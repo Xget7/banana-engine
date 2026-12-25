@@ -34,12 +34,12 @@ pub(in crate::draw) fn emit(draw: &mut Draw<'_, '_>, d: &Stacked, held: &[Stacke
     draw.canvas = canvas;
     std::mem::swap(draw.out, &mut inside);
     let turned = p.rotation.to_radians();
-    let local = |v: Vec2| turn(-p.rotation, v - p.center) + size * 0.5;
+    let local = |v: Vec2| turn(-p.rotation, v - p.center()) + size * 0.5;
     for q in &mut inside {
         q.center = local(q.center);
         q.rotation -= turned;
         q.clip = if p.rotation == 0.0 {
-            let shift = p.center - size * 0.5;
+            let shift = p.center() - size * 0.5;
             [
                 q.clip[0] - shift.x,
                 q.clip[1] - shift.y,
@@ -64,7 +64,7 @@ pub(in crate::draw) fn emit(draw: &mut Draw<'_, '_>, d: &Stacked, held: &[Stacke
     let alpha = 1.0 - dom.float_property(d.id, "GroupTransparency").unwrap_or(0.0);
     if alpha > 0.0 {
         draw.out.push(GuiQuad {
-            center: p.center + turn(p.rotation, (pixels - size) * 0.5),
+            center: p.center() + turn(p.rotation, (pixels - size) * 0.5),
             size: pixels,
             rotation: turned,
             color: [tint[0], tint[1], tint[2], alpha],

@@ -52,14 +52,9 @@ pub(in crate::draw) fn emit(
         } else {
             (screen, [0.5, 0.5, 0.5, 0.5])
         };
-        let placed = Placed {
-            center: size * 0.5,
-            local: size,
-            scale: 1.0,
-            rotation: 0.0,
-        };
+        let placed = Placed::flat(Vec2::ZERO, size, 1.0);
         out.push(GuiQuad {
-            center: placed.center,
+            center: placed.center(),
             size,
             rotation: 0.0,
             color: fill,

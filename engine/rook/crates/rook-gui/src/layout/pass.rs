@@ -126,8 +126,20 @@ impl<'a> Pass<'a> {
     pub(super) fn root(&mut self, top: InstanceId) {
         let dom = self.dom;
         if dom.is_a(top, "GuiObject") {
-            let inner = Inner::whole(Vec2::ZERO);
-            self.place_children(Placed::NOWHERE, &[top], inner, None);
+            let kept = self.out.placed.get(&top).map(|p| p.in_parent);
+            let in_parent = (self.out.left.remove(&top).or(kept)).unwrap_or_default();
+            let local = self.size_of(top, Vec2::ZERO);
+            let placed = Placed {
+                corner: in_parent.0,
+                local,
+                scale: ui_scale(dom, top),
+                rotation: in_parent.1,
+                in_parent,
+            };
+            rook_types::count!(GuiNodesLaidOut, 1);
+            self.out.placed.insert(top, placed);
+            self.lay_out_text(top, local);
+            self.lay_out_inside(top, placed, Vec2::ZERO);
             return;
         }
         let (origin, local) = if world::is_world_gui(dom, top) {
@@ -139,12 +151,7 @@ impl<'a> Pass<'a> {
             self.collector_area(top)
         };
         let scale = ui_scale(dom, top);
-        let placed = Placed {
-            center: origin + local * scale * 0.5,
-            local,
-            scale,
-            rotation: 0.0,
-        };
+        let placed = Placed::flat(origin, local, scale);
         self.out.placed.insert(top, placed);
         rook_types::count!(GuiNodesLaidOut, 1);
         self.lay_out_inside(top, placed, local);
@@ -239,7 +246,7 @@ impl<'a> Pass<'a> {
         for (i, &kid) in kids.iter().enumerate() {
             let cell = self.cells.get(&kid).copied();
             let size = cell.map_or(sizes[i], |(_, size)| size);
-            let (top_left, anchor) = match (cell, slots[i]) {
+            let (pivot, anchor) = match (cell, slots[i]) {
                 // Inference: a table's cell is placed from its row's top
                 // left, whatever the row's padding.
                 (Some((at, _)), _) => (at, Vec2::ZERO),
@@ -259,18 +266,26 @@ impl<'a> Pass<'a> {
                 (None, None) => {
                     let anchor = vec2_or(dom, kid, "AnchorPoint", Vec2::ZERO);
                     let position = resolve(position_of(dom, kid), inner.size);
-                    (inner.origin + position - size * anchor, anchor)
+                    (inner.origin + position, anchor)
                 }
             };
             // A UIScale scales the object about its anchor point.
             let k = ui_scale(dom, kid);
-            let pivot = top_left + size * anchor;
-            let center = pivot + size * k * (Vec2::splat(0.5) - anchor);
+            let scale = at.scale * k;
+            let inside = pivot - size * k * anchor;
+            let turned = dom.float_property(kid, "Rotation").unwrap_or(0.0);
+            let corner = if at.rotation == 0.0 {
+                at.screen_point(inside)
+            } else {
+                let center = pivot + size * k * (Vec2::splat(0.5) - anchor);
+                at.screen_point(center) - size * scale * 0.5
+            };
             let placed = Placed {
-                center: at.screen_point(center),
+                corner,
                 local: size,
-                scale: at.scale * k,
-                rotation: at.rotation + dom.float_property(kid, "Rotation").unwrap_or(0.0),
+                scale,
+                rotation: at.rotation + turned,
+                in_parent: (inside, turned),
             };
             self.out.placed.insert(kid, placed);
             self.lay_out_text(kid, size);

@@ -354,6 +354,7 @@ impl Gui {
             }
         }
         self.layout.drop(&FxHashSet::from_iter([id]));
+        self.layout.left.remove(&id);
         self.layout.texts.remove(&id);
         self.images.forget(id);
         self.changed.remove(&id);

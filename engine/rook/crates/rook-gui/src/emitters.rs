@@ -69,7 +69,7 @@ impl Pool {
         let size = parent.size();
         let offset = vector2(dom, id, "EmissionOffset");
         let spread = vector2(dom, id, "EmissionSpread");
-        let center = parent.center + turn(parent.rotation, offset * size);
+        let center = parent.center() + turn(parent.rotation, offset * size);
         let bounding = dom.enum_item_property(id, "EmissionMode") == Some("BoundingBox");
         let half = if bounding {
             size * 0.5 + spread * size
@@ -108,13 +108,13 @@ impl Pool {
     }
 
     fn follow(&mut self, dom: &Dom, id: InstanceId, parent: Placed) -> bool {
-        let now = (parent.center, parent.rotation);
+        let now = (parent.center(), parent.rotation);
         let moved = match self.anchor {
             Some((center, turned)) if dom.bool_property(id, "LockedToParent") == Some(true) => {
                 let spin = parent.rotation - turned;
-                if center != parent.center || spin != 0.0 {
+                if center != parent.center() || spin != 0.0 {
                     for p in &mut self.particles {
-                        p.position = parent.center + turn(spin, p.position - center);
+                        p.position = parent.center() + turn(spin, p.position - center);
                         p.rotation += spin;
                     }
                     true

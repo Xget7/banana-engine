@@ -41,8 +41,8 @@ pub const GUI_INSET: f32 = 58.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Placed {
-    /// Its center on the screen.
-    pub(crate) center: Vec2,
+    /// Its top left on the screen before it turns, its `AbsolutePosition`.
+    pub(crate) corner: Vec2,
     /// Its size before UIScales, which its children's `Size` and
     /// `Position` scale against.
     pub(crate) local: Vec2,
@@ -50,37 +50,41 @@ pub(crate) struct Placed {
     pub(crate) scale: f32,
     /// `AbsoluteRotation`, in degrees.
     pub(crate) rotation: f32,
+    pub(crate) in_parent: (Vec2, f32),
 }
 
 impl Placed {
-    /// What children of an unparented object are placed in: nothing, at
-    /// the origin (measured: an unparented Frame's `AbsoluteSize` is its
-    /// `Size` offsets, at (0, 0)).
-    const NOWHERE: Self = Self {
-        center: Vec2::ZERO,
-        local: Vec2::ZERO,
-        scale: 1.0,
-        rotation: 0.0,
-    };
+    pub(crate) fn flat(corner: Vec2, local: Vec2, scale: f32) -> Self {
+        Self {
+            corner,
+            local,
+            scale,
+            rotation: 0.0,
+            in_parent: (corner, 0.0),
+        }
+    }
 
     pub(crate) fn size(&self) -> Vec2 {
         self.local * self.scale
     }
 
-    pub(crate) fn top_left(&self) -> Vec2 {
-        self.center - self.size() * 0.5
+    pub(crate) fn center(&self) -> Vec2 {
+        self.corner + self.size() * 0.5
     }
 
     /// A point given in this object's own frame (pixels from its top left,
     /// before scaling and turning), on the screen.
     pub(crate) fn screen_point(self, local: Vec2) -> Vec2 {
-        self.center + turn(self.rotation, (local - self.local * 0.5) * self.scale)
+        if self.rotation == 0.0 {
+            return self.corner + local * self.scale;
+        }
+        self.center() + turn(self.rotation, (local - self.local * 0.5) * self.scale)
     }
 
     /// A point on the screen in this object's own frame: the inverse of
     /// [`Placed::screen_point`].
     pub(crate) fn local_point(self, screen: Vec2) -> Vec2 {
-        turn(-self.rotation, screen - self.center) / self.scale + self.local * 0.5
+        turn(-self.rotation, screen - self.center()) / self.scale + self.local * 0.5
     }
 }
 
@@ -112,6 +116,7 @@ pub(crate) struct Layout {
     pub(crate) texts: FxHashMap<InstanceId, Laid>,
     pub(crate) scrolls: FxHashMap<InstanceId, Scroll>,
     pub(crate) world: std::collections::BTreeMap<InstanceId, (Hung, Vec2)>,
+    pub(crate) left: FxHashMap<InstanceId, (Vec2, f32)>,
 }
 
 /// A text object's text, with what it was laid out from, so an unchanged

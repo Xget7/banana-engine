@@ -42,7 +42,10 @@ impl Layout {
             (&*previous, turning),
             (fonts, density),
             custom_orders,
-            Layout::default(),
+            Layout {
+                left: previous.left.clone(),
+                ..Layout::default()
+            },
         );
         for root in roots {
             pass.root(root);
@@ -80,6 +83,20 @@ impl Layout {
         if let Some(v) = from.world.remove(&top) {
             self.world.insert(top, v);
         }
+    }
+
+    pub(crate) fn leave(&mut self, dom: &Dom, ids: &FxHashSet<InstanceId>) {
+        for &id in ids {
+            if let Some(placed) = self.placed.get(&id)
+                && dom.is_a(id, "GuiObject")
+                && gui_parent(dom, id).is_none()
+            {
+                self.left.insert(id, placed.in_parent);
+            } else {
+                self.left.remove(&id);
+            }
+        }
+        self.drop(ids);
     }
 
     /// Forget where `ids` were laid out (they left their tree, or are

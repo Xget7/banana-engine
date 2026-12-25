@@ -17,16 +17,6 @@ pub(crate) struct Inner {
     pub(crate) far: Vec2,
 }
 
-impl Inner {
-    pub(crate) fn whole(size: Vec2) -> Self {
-        Self {
-            origin: Vec2::ZERO,
-            size,
-            far: Vec2::ZERO,
-        }
-    }
-}
-
 /// `id`'s area of `size` less its first UIPadding's and its border's part
 /// inside it. Measured: left and right padding scale with the width inside
 /// the border, top and bottom with the height (a 0.25 left padding in a

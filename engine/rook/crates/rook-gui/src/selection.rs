@@ -20,7 +20,7 @@ impl Gui {
             let Some(bounds) = self.layout.placed.get(&screen) else {
                 continue;
             };
-            let (screen_min, screen_max) = (bounds.top_left(), bounds.top_left() + bounds.size());
+            let (screen_min, screen_max) = (bounds.corner, bounds.corner + bounds.size());
             for s in order::stack(dom, &self.layout, screen, Clip::NONE) {
                 if !dom.is_ancestor_of(parent, s.id)
                     || dom.bool_property(s.id, "Selectable") != Some(true)
@@ -29,7 +29,7 @@ impl Gui {
                     continue;
                 }
                 // Its AbsolutePosition and AbsoluteSize.
-                let (min, max) = (s.placed.top_left(), s.placed.top_left() + s.placed.size());
+                let (min, max) = (s.placed.corner, s.placed.corner + s.placed.size());
                 if max.cmplt(screen_min).any() || min.cmpgt(screen_max).any() {
                     continue;
                 }

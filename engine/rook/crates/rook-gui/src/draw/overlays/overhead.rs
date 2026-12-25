@@ -103,12 +103,7 @@ fn name_quads(
         carets: Carets::None,
     };
     let block = text::lay_out(text.fonts, &source, box_size, None);
-    let placed = Placed {
-        center: Vec2::new(box_size.x * 0.5, bottom - box_size.y * 0.5),
-        local: box_size,
-        scale: 1.0,
-        rotation: 0.0,
-    };
+    let placed = Placed::flat(Vec2::new(0.0, bottom - box_size.y), box_size, 1.0);
     crate::draw::objects::text::emit(&block, (placed, GuiQuad::NO_CLIP), true, None, text, out);
 }
 

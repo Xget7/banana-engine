@@ -31,7 +31,7 @@ pub(in crate::draw) fn emit(
         .color3_property(id, "ImageColor3")
         .map_or([1.0; 3], |c| [c.r, c.g, c.b]);
     out.push(GuiQuad {
-        center: p.center + turn(p.rotation, (pixels - size) * 0.5),
+        center: p.center() + turn(p.rotation, (pixels - size) * 0.5),
         size: pixels,
         rotation: p.rotation.to_radians(),
         color: [tint[0], tint[1], tint[2], alpha.min(1.0)],

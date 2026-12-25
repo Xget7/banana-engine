@@ -66,8 +66,13 @@ GUI pass in `rook-render/src/renderer/gui.rs`.
 - **SizeConstraint** RelativeXX or RelativeYY scales both axes of `Size`
   by the parent's width or height; `Position` still uses both.
 - **Folders** pass through: a Frame in a Folder is placed in the Folder's
-  parent. A Frame with no GUI ancestor is placed in nothing: its offsets,
-  at (0, 0).
+  parent.
+- **No GUI ancestor**: an object outside any GUI takes its size from its
+  offsets alone and keeps the last place and turn it had in its parent,
+  now from the origin: at (110, 70) in a parent at (40, 30) it reads
+  (150, 100), and (110, 70) once out. It is (0, 0) and 0 if it never had a
+  parent, and neither `Position` nor `Rotation` changes it. Its children
+  are placed in it as usual (set `layout-detached`).
 - **Rotation** turns an object about its center, whatever its
   `AnchorPoint`. Children turn with it: their center is turned about the
   parent's center, and `AbsolutePosition` is that center less half the

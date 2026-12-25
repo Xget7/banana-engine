@@ -36,7 +36,7 @@ pub(in crate::draw) fn emit(
         _ => (0.0, border),
     };
     let quad = |offset: Vec2, extent: Vec2, color: [f32; 3]| GuiQuad {
-        center: p.center + turn(p.rotation, offset),
+        center: p.center() + turn(p.rotation, offset),
         size: extent,
         rotation: p.rotation.to_radians(),
         color: [color[0], color[1], color[2], alpha],

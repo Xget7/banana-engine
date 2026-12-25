@@ -62,7 +62,7 @@ impl Gui {
             instance: id,
             class_name: dom.class_name(id).to_owned(),
             name: dom.name(id).to_owned(),
-            position: placed.top_left(),
+            position: placed.corner,
             size: placed.size(),
             rotation: placed.rotation,
             visible,

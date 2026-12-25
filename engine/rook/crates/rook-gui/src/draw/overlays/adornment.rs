@@ -40,12 +40,7 @@ pub(crate) fn canvas(
     };
     let local = box_size(size);
     let block = text::lay_out(text.fonts, &source, local, None);
-    let placed = Placed {
-        center: local * 0.5,
-        local,
-        scale: 1.0,
-        rotation: 0.0,
-    };
+    let placed = Placed::flat(Vec2::ZERO, local, 1.0);
     let mut quads = Vec::new();
     crate::draw::objects::text::emit(
         &block,

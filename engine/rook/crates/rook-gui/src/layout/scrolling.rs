@@ -142,7 +142,7 @@ fn reached(pass: &Pass<'_>, id: InstanceId, at: Placed, scroll: &Scroll) -> Vec2
         let Some(p) = pass.out.placed.get(&d) else {
             continue;
         };
-        let corner = at.local_point(p.center) + p.size() / at.scale * 0.5 - origin;
+        let corner = at.local_point(p.center()) + p.size() / at.scale * 0.5 - origin;
         far = far.max(corner);
         if dom.class_name(d) != "ScrollingFrame" {
             stack.extend(gui_children(dom, d));

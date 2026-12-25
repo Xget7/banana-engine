@@ -47,7 +47,7 @@ pub(in crate::draw) fn of(
         .map_or(Vec2::ZERO, |v| v.0);
     Some(GuiGradient {
         ramp: ramp(&color, &transparency),
-        origin: p.center + turn(p.rotation, offset * size),
+        origin: p.center() + turn(p.rotation, offset * size),
         step: turn(p.rotation, Vec2::new(cos, sin) / length),
     })
 }

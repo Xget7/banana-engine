@@ -105,14 +105,14 @@ pub(in crate::draw) fn emit(
         return;
     }
     out.push(GuiQuad {
-        center: p.center,
+        center: p.center(),
         size,
         rotation: p.rotation.to_radians(),
         color,
         clip,
         paint: Paint::Solid,
         shape: Some(GuiShape {
-            center: p.center,
+            center: p.center(),
             size,
             radii,
             ring: width,

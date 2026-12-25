@@ -341,7 +341,7 @@ impl Gui {
                 } else {
                     placed.size()
                 };
-                let (at, turn) = (placed.top_left(), placed.rotation);
+                let (at, turn) = (placed.corner, placed.rotation);
                 // Measured: a size or place with a NaN in it (a script's
                 // 0/0 scale, a NaN UIScale) reads as nothing at the
                 // screen's top left, inset or not, so laying it out again

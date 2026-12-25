@@ -392,7 +392,7 @@ impl Gui {
         } in moved
         {
             let ids: FxHashSet<InstanceId> = subtree.iter().copied().collect();
-            self.layout.drop(&ids);
+            self.layout.leave(dom, &ids);
             for &id in &subtree {
                 // A ScreenGui or world GUI that came or went.
                 if dom.is_a(id, "LayerCollector") {

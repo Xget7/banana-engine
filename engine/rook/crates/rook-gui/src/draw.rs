@@ -207,7 +207,7 @@ fn touches(p: Placed, area: [f32; 4]) -> bool {
     let half = p.size().abs() * 0.5;
     let corners = [half, Vec2::new(half.x, -half.y)].map(|c| turn(p.rotation, c).abs());
     let reach = corners[0].max(corners[1]);
-    let (lo, hi) = (p.center - reach, p.center + reach);
+    let (lo, hi) = (p.center() - reach, p.center() + reach);
     lo.x <= area[2] && lo.y <= area[3] && hi.x >= area[0] && hi.y >= area[1]
 }
 

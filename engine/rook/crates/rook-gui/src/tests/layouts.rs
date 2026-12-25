@@ -577,6 +577,48 @@ fn reads_lay_out_unparented_trees() {
     assert_eq!(vec2_of(&dom, c, "AbsolutePosition"), Vec2::ZERO);
 }
 
+#[test]
+fn a_detached_object_keeps_its_place_in_its_parent_and_turn_but_not_its_size() {
+    for held in [false, true] {
+        let (mut dom, holder) = boxed();
+        let moved = frame(&mut dom, holder, udim2(0.5, 30, 0.5, 40));
+        set(&mut dom, moved, "Position", udim2(0.0, 10, 0.0, 20));
+        set(&mut dom, moved, "Rotation", Value::Float32(90.0));
+        let inside = frame(&mut dom, moved, udim2(0.5, 0, 0.0, 8));
+        let mut gui = Gui::default();
+        gui.hold_until_read(held);
+        gui.sync(&mut dom);
+        dom.set_parent(moved, None).unwrap();
+        set(&mut dom, moved, "Position", udim2(0.0, 70, 0.0, 80));
+        set(&mut dom, moved, "Rotation", Value::Float32(45.0));
+        gui.sync_for(&mut dom, inside);
+        assert_eq!(
+            vec2_of(&dom, moved, "AbsolutePosition"),
+            Vec2::new(10.0, 20.0)
+        );
+        assert_eq!(vec2_of(&dom, moved, "AbsoluteSize"), Vec2::new(30.0, 40.0));
+        assert_eq!(dom.float_property(moved, "AbsoluteRotation"), Some(90.0));
+        assert_eq!(vec2_of(&dom, inside, "AbsoluteSize"), Vec2::new(15.0, 8.0));
+    }
+    let (mut dom, _) = client();
+    let new = dom.create_by_name("Frame").unwrap();
+    set(&mut dom, new, "Position", udim2(0.0, 10, 0.0, 20));
+    Gui::default().sync_for(&mut dom, new);
+    assert_eq!(vec2_of(&dom, new, "AbsolutePosition"), Vec2::ZERO);
+}
+
+#[test]
+fn a_centered_layout_puts_its_first_item_exactly_at_the_edge() {
+    let (mut dom, holder) = boxed();
+    set(&mut dom, holder, "Position", udim2(0.0, 0, 0.0, 0));
+    set(&mut dom, holder, "Size", udim2(0.0, 195, 0.0, 211));
+    let layout = child(&mut dom, "UIListLayout", holder, &[]);
+    set_enum(&mut dom, layout, "HorizontalAlignment", "Center");
+    let item = frame(&mut dom, holder, udim2(0.6, 5, 0.2, 0));
+    laid_out(&mut dom);
+    assert_eq!(vec2_of(&dom, item, "AbsolutePosition").y, 0.0);
+}
+
 /// A read lays out only its own tree, and nothing when nothing changed:
 /// another ScreenGui's change waits for the frame's layout, and reading
 /// an unparented tree again (even through a second UI layout, which
