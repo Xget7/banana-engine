@@ -374,6 +374,9 @@ pub(crate) fn touched(lua: &Lua, part: InstanceId, other: InstanceId) {
 /// occupied one warns, and a Humanoid sitting elsewhere leaves that seat
 /// without being taken by this one (measured).
 pub(super) fn sit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if crate::runtime::ctx::args::type_name(a.get(0)) == "userdata" {
+        return Outcome::ret(lua, ());
+    }
     let humanoid = a.instance(0)?;
     enum Does {
         Nothing,

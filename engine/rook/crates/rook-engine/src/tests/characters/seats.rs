@@ -118,6 +118,7 @@ fn seats_refuse_as_roblox_does() {
         c.Archivable = true
         local other = c:Clone()
         other.Parent = workspace
+        print("proxy", pcall(a.Sit, a, newproxy()))
         a:Sit(h)
         print("sat", a.Occupant == h, h.SeatPart == a, h.Sit)
         a:Sit(other.Humanoid)
@@ -133,6 +134,7 @@ fn seats_refuse_as_roblox_does() {
         print("later", b.Occupant == h)"#;
     let (server, _) = play(setup, "", 5.0);
     for line in [
+        "proxy true",
         "sat true true true",
         "second true nil",
         "moved nil nil false",
