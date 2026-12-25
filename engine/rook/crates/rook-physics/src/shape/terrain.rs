@@ -22,6 +22,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 mod edit;
 mod near;
+mod surface;
+
+pub use surface::{TerrainChunk, TerrainTriangle};
 
 use crate::Physics;
 use crate::contacts::materials;

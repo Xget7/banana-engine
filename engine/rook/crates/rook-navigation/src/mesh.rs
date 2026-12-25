@@ -1,5 +1,6 @@
 mod cache;
 mod corridor;
+mod ground;
 mod leaps;
 mod outline;
 mod polygons;
@@ -20,6 +21,7 @@ use super::{Action, Agent, JUMP};
 pub(crate) use cache::MeshCache;
 use cache::{Built, LevelKey};
 use corridor::Corner;
+pub(crate) use ground::{blocked as ground_blocked, find_route as find_ground_route, on_ground};
 use outline::NEIGHBORS;
 use polygons::{Hit, Polygon};
 use raster::{Area, Block, Grid, Rates, Solid, Window};
@@ -819,6 +821,7 @@ mod tests {
                 &agent,
                 agent.height,
                 &cache,
+                &[],
             )
             .expect("a route")
             .points

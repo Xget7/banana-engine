@@ -12,6 +12,7 @@ use glam::Vec3;
 use rook_dom::Dom;
 #[cfg(test)]
 use rook_physics::Physics;
+use rook_physics::TerrainChunk;
 
 use super::geometry::{Geometry, NavSnapshot, Support};
 use super::mesh::{self, MeshCache};
@@ -42,6 +43,7 @@ pub(super) fn find_path_snapshot(
     agent: &Agent,
     tallest: f32,
     cache: &MeshCache,
+    terrain: &[TerrainChunk],
 ) -> Option<Route> {
     if !start.is_finite()
         || !finish.is_finite()
@@ -69,6 +71,11 @@ pub(super) fn find_path_snapshot(
     let walk = |from: Vec3, to: Vec3| {
         if from.distance(to) > MAX_DISTANCE {
             return None;
+        }
+        match mesh::find_ground_route(snapshot, terrain, from, to, agent, cache) {
+            Some(mesh::Outcome::Found(route)) => return Some(route),
+            Some(mesh::Outcome::Blocked | mesh::Outcome::Unsupported) => return None,
+            None => {}
         }
         let by_grid = || grid_route(snapshot, &walled, from, to, agent, tallest, cache);
         if snapshot.is_plain() && !agent.costs.is_empty() && !agent.costs.contains_key(JUMP) {
@@ -273,6 +280,7 @@ pub(super) fn find_path(
         agent,
         agent.height,
         &MeshCache::default(),
+        &[],
     )
 }
 

@@ -3,6 +3,7 @@ mod contacts;
 mod jumps;
 mod paths;
 mod search;
+mod terrain;
 mod transitions;
 
 use crate::Runtime;
@@ -24,10 +25,17 @@ fn step(rt: &Runtime) {
         rt.drain_deferred();
     }
     rt.resume_due(Queue::Task);
+    let mut world = rt.world_mut();
+    let world = &mut *world;
+    world.physics.write_terrain(&mut world.dom);
 }
 
 fn run(prelude: &str, script: &str, frames: u32) -> Vec<String> {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    run_in(Dom::new(), prelude, script, frames)
+}
+
+fn run_in(dom: Dom, prelude: &str, script: &str, frames: u32) -> Vec<String> {
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         &format!("{prelude}\n{script}\nprint('done')"),

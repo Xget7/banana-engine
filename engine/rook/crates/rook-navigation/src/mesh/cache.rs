@@ -1,9 +1,11 @@
 use std::sync::{Arc, Mutex};
 
 use glam::IVec2;
+use rook_physics::TerrainChunk;
 use rustc_hash::FxHashMap;
 
 use super::TILE;
+use super::ground::{Ground, GroundKey, Sheet};
 use super::outline;
 use super::polygons::{self, Polygon};
 use super::raster::{Area, Block, Grid, Window};
@@ -15,6 +17,8 @@ use super::{Level, MAX_OUTLINE, SMALL_REGION, TILE_BORDER};
 const MAX_TILES: usize = 1024;
 const MAX_HELD_CELLS: usize = 1 << 22;
 const MAX_STOREYS: usize = 16;
+const MAX_SHEETS: usize = 32;
+const MAX_GROUNDS: usize = 8;
 const ELSEWHERE: u32 = regions::BORDER_REGION - 1;
 
 #[derive(PartialEq)]
@@ -44,6 +48,8 @@ struct Store {
     tiles: FxHashMap<TileKey, Held>,
     levels: Vec<(LevelKey, Arc<Level>)>,
     storeys: Vec<Arc<Storey>>,
+    sheets: Vec<(TerrainChunk, Arc<Sheet>)>,
+    grounds: Vec<(GroundKey, Arc<Ground>)>,
     round: u64,
     built: usize,
 }
@@ -103,6 +109,36 @@ impl MeshCache {
         }
         store.levels.drain(..keep);
         level
+    }
+
+    pub(super) fn sheet(&self, chunk: &TerrainChunk, read: impl FnOnce() -> Sheet) -> Arc<Sheet> {
+        let mut store = self.store();
+        if let Some((_, sheet)) = store.sheets.iter().find(|(known, _)| known == chunk) {
+            return sheet.clone();
+        }
+        let sheet = Arc::new(read());
+        if store.sheets.len() >= MAX_SHEETS {
+            store.sheets.remove(0);
+        }
+        store.sheets.push((chunk.clone(), sheet.clone()));
+        sheet
+    }
+
+    pub(super) fn ground(
+        &self,
+        key: GroundKey,
+        raster: impl FnOnce(&GroundKey) -> Option<Ground>,
+    ) -> Option<Arc<Ground>> {
+        let mut store = self.store();
+        if let Some((_, ground)) = store.grounds.iter().find(|(known, _)| *known == key) {
+            return Some(ground.clone());
+        }
+        let ground = Arc::new(raster(&key)?);
+        if store.grounds.len() >= MAX_GROUNDS {
+            store.grounds.remove(0);
+        }
+        store.grounds.push((key, ground.clone()));
+        Some(ground)
     }
 
     pub(super) fn storey(

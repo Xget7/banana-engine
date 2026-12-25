@@ -201,6 +201,17 @@ impl Grid {
         out
     }
 
+    pub fn around(&self, chunk: IVec3) -> Grid {
+        let near = (-1..=1).flat_map(|z| {
+            (-1..=1).flat_map(move |y| (-1..=1).map(move |x| chunk + IVec3::new(x, y, z)))
+        });
+        Grid {
+            chunks: near
+                .filter_map(|at| Some((at, self.chunks.get(&at)?.clone())))
+                .collect(),
+        }
+    }
+
     pub fn uniform(&self, chunk: IVec3) -> Option<Voxel> {
         match self.chunks.get(&chunk) {
             None => Some(Voxel::AIR),

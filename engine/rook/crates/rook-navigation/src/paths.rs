@@ -12,7 +12,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::geometry::{
     Geometry, NavSnapshot, NavigationRegion, STEP, Support, WorldChange, query_region,
 };
-use crate::mesh::MeshCache;
+use crate::mesh::{self, MeshCache};
 use crate::modifiers::{self, Built, Modifier, Remembered};
 use crate::{Action, Agent, JUMP, links, search};
 
@@ -56,6 +56,7 @@ struct PathState {
     revision: u64,
     tracked: bool,
     retained: bool,
+    grounded: bool,
 }
 
 #[derive(Debug)]
@@ -97,6 +98,12 @@ impl Bounds {
             && self.min.z <= other.max.z
             && other.min.z <= self.max.z
     }
+}
+
+#[derive(Clone, Copy)]
+struct Seen<'a> {
+    openings: &'a [Modifier],
+    cache: &'a MeshCache,
 }
 
 impl PathState {
@@ -141,11 +148,29 @@ impl PathState {
         id: InstanceId,
         dom: &mut Dom,
         physics: &mut Physics,
-        openings: &[Modifier],
+        seen: Seen,
         reshaped: bool,
         events: &mut Vec<Transition>,
     ) {
         if self.points.is_empty() {
+            return;
+        }
+        if self.grounded {
+            for (i, blocked) in self
+                .ground_blocked(dom, physics, seen.cache)
+                .into_iter()
+                .enumerate()
+            {
+                if blocked != self.blocked[i] && (blocked || reshaped) {
+                    self.blocked[i] = blocked;
+                    events.push(Transition {
+                        path: id,
+                        revision: self.revision,
+                        name: if blocked { "Blocked" } else { "Unblocked" },
+                        index: i + 1,
+                    });
+                }
+            }
             return;
         }
         let occluder = Agent {
@@ -164,7 +189,7 @@ impl PathState {
                 &self.points[run.clone()],
                 &occluder,
                 STEP,
-                openings,
+                seen.openings,
             )
             .with_occlusion_coverage(self.agent.radius);
             for i in run {
@@ -189,8 +214,37 @@ impl PathState {
         }
     }
 
-    fn refresh_contact(&mut self, dom: &mut Dom, physics: &mut Physics, openings: &[Modifier]) {
+    fn ground_blocked(&self, dom: &mut Dom, physics: &mut Physics, cache: &MeshCache) -> Vec<bool> {
+        let low = self
+            .points
+            .iter()
+            .copied()
+            .reduce(Vec3::min)
+            .unwrap_or_default();
+        let high = self
+            .points
+            .iter()
+            .copied()
+            .reduce(Vec3::max)
+            .unwrap_or_default();
+        let span = Vec3::splat(REACH_AROUND);
+        let terrain = physics.terrain_chunks(dom, low - span, high + span);
+        let region = NavigationRegion {
+            min: low - span,
+            max: high + span,
+        };
+        let moved = FxHashSet::default();
+        let snapshot = NavSnapshot::capture_region(dom, region, &moved, Vec::new(), &[]);
+        mesh::ground_blocked(cache, &snapshot, &terrain, &self.points, &self.agent)
+    }
+
+    fn refresh_contact(&mut self, dom: &mut Dom, physics: &mut Physics, seen: Seen) {
         if self.points.is_empty() || self.retained {
+            return;
+        }
+        if self.grounded {
+            self.blocked = self.ground_blocked(dom, physics, seen.cache);
+            self.tracked = self.blocked.contains(&true);
             return;
         }
         let occluder = Agent {
@@ -206,7 +260,7 @@ impl PathState {
                 &self.points[run.clone()],
                 &occluder,
                 STEP,
-                openings,
+                seen.openings,
             )
             .with_occlusion_coverage(self.agent.radius);
             for i in run {
@@ -222,6 +276,7 @@ impl PathState {
 const REFRESH_THRESHOLD: f32 = 0.2;
 const CONTACT_DELAY: f64 = 0.25;
 const ABOVE_FLOOR: f32 = 0.05;
+const REACH_AROUND: f32 = 128.0;
 
 #[derive(Debug)]
 struct CachedWorld {
@@ -303,6 +358,7 @@ pub struct Navigation {
     checked: u64,
     dirty: bool,
     reshaped: bool,
+    dug: bool,
     opened: bool,
     contact_at: Option<f64>,
     world: WorldCache,
@@ -330,6 +386,7 @@ impl Navigation {
                 revision: 0,
                 tracked: false,
                 retained: false,
+                grounded: false,
             },
         );
     }
@@ -356,6 +413,7 @@ impl Navigation {
         let end = dom.journal().end();
         for change in dom.journal().since(self.checked) {
             match change {
+                Change::Voxels { .. } => self.dug = true,
                 Change::Property { id, property } if *property == cframe_prop() => {
                     self.moved.insert(*id);
                     self.shifted.insert(*id);
@@ -408,6 +466,7 @@ impl Navigation {
                         }
                         part
                     }
+                    Change::Voxels { .. } => self.paths.values().any(|path| path.grounded),
                     _ => false,
                 };
                 if reshaped {
@@ -490,21 +549,36 @@ impl Navigation {
             .filter_map(|id| Bounds::of_part(dom, id))
             .collect();
         let reshaped = std::mem::take(&mut self.reshaped);
+        let dug = std::mem::take(&mut self.dug);
         if std::mem::take(&mut self.dirty) {
             let openings = modifiers::openings(dom, &self.remembered.kept(dom));
             for (&id, state) in &mut self.paths {
                 if state.retained || dom.is_destroyed(id) || !observed(id) {
                     continue;
                 }
-                if state.tracked {
-                    state.refresh(id, dom, physics, &openings, reshaped, &mut events);
+                if state.tracked || (dug && state.grounded) {
+                    state.refresh(
+                        id,
+                        dom,
+                        physics,
+                        Seen {
+                            openings: &openings,
+                            cache: &self.mesh,
+                        },
+                        reshaped,
+                        &mut events,
+                    );
                     continue;
                 }
                 let reached = state.segments_reached(&shifted);
                 if reached.is_empty() {
                     continue;
                 }
-                state.refresh_contact(dom, physics, &openings);
+                let seen = Seen {
+                    openings: &openings,
+                    cache: &self.mesh,
+                };
+                state.refresh_contact(dom, physics, seen);
                 let revision = state.revision;
                 let blocked = reached.into_iter().filter(|&i| state.blocked[i]);
                 events.extend(blocked.map(|i| Transition {
@@ -535,7 +609,11 @@ impl Navigation {
         let openings = modifiers::openings(dom, &self.remembered.kept(dom));
         for (&id, state) in &mut self.paths {
             if !state.tracked && !dom.is_destroyed(id) && observed(id) {
-                state.refresh_contact(dom, physics, &openings);
+                let seen = Seen {
+                    openings: &openings,
+                    cache: &self.mesh,
+                };
+                state.refresh_contact(dom, physics, seen);
             }
         }
     }
@@ -565,6 +643,9 @@ impl Navigation {
             tallest,
             ..
         } = self;
+        let span = Vec3::new(REACH_AROUND, REACH_AROUND, REACH_AROUND);
+        let terrain =
+            physics.terrain_chunks(dom, start.min(finish) - span, start.max(finish) + span);
         let snapshot = {
             let Some(state) = paths.get(&id) else {
                 return Ok(events);
@@ -575,8 +656,15 @@ impl Navigation {
             state.revision += 1;
             state.retained = false;
             *tallest = tallest.max(state.agent.height);
-            match search::find_path_snapshot(snapshot, start, finish, &state.agent, *tallest, mesh)
-            {
+            match search::find_path_snapshot(
+                snapshot,
+                start,
+                finish,
+                &state.agent,
+                *tallest,
+                mesh,
+                &terrain,
+            ) {
                 Some(route) => {
                     state.labels = route
                         .points
@@ -599,6 +687,7 @@ impl Navigation {
                     state.labels = Vec::new();
                 }
             }
+            state.grounded = mesh::on_ground(mesh, &terrain, start, finish);
             state.blocked = vec![false; state.points.len()];
             state.at_waypoint = vec![Standing::default(); state.points.len()];
             region = Some(Bounds::around(&state.points, start, finish));
@@ -619,14 +708,44 @@ impl Navigation {
                 if succeeded {
                     state.retained = false;
                     if observed(other) {
-                        state.refresh(other, dom, physics, &openings, !self.opened, &mut events);
+                        state.refresh(
+                            other,
+                            dom,
+                            physics,
+                            Seen {
+                                openings: &openings,
+                                cache: mesh,
+                            },
+                            !self.opened,
+                            &mut events,
+                        );
                     } else {
                         let mut ignored = Vec::new();
-                        state.refresh(other, dom, physics, &openings, !self.opened, &mut ignored);
+                        state.refresh(
+                            other,
+                            dom,
+                            physics,
+                            Seen {
+                                openings: &openings,
+                                cache: mesh,
+                            },
+                            !self.opened,
+                            &mut ignored,
+                        );
                     }
                 } else {
                     let mut ignored = Vec::new();
-                    state.refresh(other, dom, physics, &openings, !self.opened, &mut ignored);
+                    state.refresh(
+                        other,
+                        dom,
+                        physics,
+                        Seen {
+                            openings: &openings,
+                            cache: mesh,
+                        },
+                        !self.opened,
+                        &mut ignored,
+                    );
                     if !was_blocked && state.blocked.contains(&true) {
                         state.retained = true;
                     }
