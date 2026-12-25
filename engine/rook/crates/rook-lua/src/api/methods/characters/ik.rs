@@ -583,7 +583,8 @@ pub(crate) fn solve(
         return Vec::new();
     }
     controls.sort_by_key(|&(priority, _)| priority);
-    let mut transforms = animated();
+    let animated = animated();
+    let mut transforms = animated.clone();
     let mut writes = Vec::new();
     for (_, control) in controls {
         let enabled = dom.bool_property(control, "Enabled").unwrap_or(true);
@@ -598,7 +599,11 @@ pub(crate) fn solve(
         let (true, Some(limb), Some(goal)) = (enabled, limb, goal) else {
             continue;
         };
-        let solved = solve_control(dom, control, &limb, goal.raw, weight);
+        let poses = Poses {
+            animated: &animated,
+            current: &transforms,
+        };
+        let solved = solve_control(dom, control, &limb, &poses, goal.raw, weight);
         transforms.extend(solved.iter().copied());
         writes.extend(solved);
     }
@@ -721,10 +726,43 @@ fn aim(dom: &Dom, a: &mut Animations, control: InstanceId, goal: Option<Goal>, d
     });
 }
 
+struct Poses<'a> {
+    animated: &'a FxHashMap<InstanceId, CFrame>,
+    current: &'a FxHashMap<InstanceId, CFrame>,
+}
+
+fn unposed_translations(
+    dom: &Dom,
+    joints: &[InstanceId],
+    poses: &Poses,
+) -> FxHashMap<InstanceId, CFrame> {
+    let mut transforms = poses.current.clone();
+    for &joint in joints {
+        let current = poses
+            .current
+            .get(&joint)
+            .copied()
+            .unwrap_or_else(|| held_frame(dom, joint, "Transform"));
+        let position = poses
+            .animated
+            .get(&joint)
+            .map_or(Vec3::ZERO, |t| t.position);
+        transforms.insert(
+            joint,
+            CFrame {
+                position,
+                rotation: current.rotation,
+            },
+        );
+    }
+    transforms
+}
+
 fn solve_control(
     dom: &Dom,
     control: InstanceId,
     limb: &Limb,
+    poses: &Poses,
     goal: CFrame,
     weight: f32,
 ) -> Vec<(InstanceId, CFrame)> {
@@ -738,6 +776,13 @@ fn solve_control(
         return Vec::new();
     }
     let mut solved = limb.clone();
+    if count > 1 && kind != LOOK_AT {
+        let start = unposed_translations(dom, &limb.joints[1..], poses);
+        let Some(limb) = Limb::of(dom, control, &start) else {
+            return Vec::new();
+        };
+        solved = limb;
+    }
     let goal = limb.base.inverse() * goal;
     let whole = count == 1 && kind != LOOK_AT;
     if whole {
@@ -764,7 +809,12 @@ fn solve_control(
         let motion = pivot(dom, joint, near, of.held[i]).inverse()
             * of.held[i + 1]
             * joint_frames(dom, joint, near).1;
-        outward(dom, joint, near, motion)
+        let mut transform = outward(dom, joint, near, motion);
+        if kind == POSITION && i + 1 == count {
+            transform.rotation =
+                (poses.animated.get(&joint)).map_or(Mat3::IDENTITY, |animated| animated.rotation);
+        }
+        transform
     };
     (0..count)
         .map(|i| (limb.joints[i], transform(&solved, i)))

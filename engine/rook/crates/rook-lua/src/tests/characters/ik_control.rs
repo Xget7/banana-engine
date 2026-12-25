@@ -591,3 +591,31 @@ fn a_rotation_control_keeps_the_end_of_a_longer_chain_where_it_was() {
         &["0.00,0.00/-19 0.00,0.00/76"],
     );
 }
+
+#[test]
+fn a_control_drops_what_a_script_wrote_and_no_animation_gives() {
+    expect(
+        &format!(
+            r#"
+        {RIG}{STACK}
+        for _, count in {{ 1, 2 }} do
+            local rig = stack(count, "Position", count * 20)
+            for _, joint in rig.joints do
+                joint.Transform = CFrame.new(0.5, 0, 0) * CFrame.Angles(0, 0, 0.7)
+            end
+            rig.ik.Parent = rig.humanoid
+            for _ = 1, 10 do task.wait() end
+            local p = rig.last.Position
+            local end_joint = rig.joints[count].Transform
+            local _, _, turn = end_joint:ToOrientation()
+            print(count, string.format("%.2f %.0f", end_joint.Position.Magnitude * (count - 1), math.deg(turn)))
+            if count == 1 then
+                print(rig.read())
+            end
+        end
+        "#
+        ),
+        40,
+        &["1 0.00 0", "2.00,0.00/0", "2 0.00 0"],
+    );
+}

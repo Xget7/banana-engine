@@ -44,6 +44,7 @@ rig's Model, not only under the Humanoid or AnimationController, is solved,
 lowest `Priority` first so a higher priority control wins.
 Every control starts from the pose the animation gives in this step, or from the result of the controls solved before it (measured for one control over a resting track).
 With nothing playing a joint starts from its last `Transform`, so the control goes on from its own last result; with a track playing, a joint it does not pose starts from identity (measured).
+What a script wrote on a joint does not all survive a solve: a `Position` control gives the last joint the animated rotation, identity with no track, and a chain of two joints or more gives every joint but the first the animated translation (measured with Motor6Ds, set `ik-weight`, probe `ik_written`).
 `Weight` blends the target from the EndEffector toward the Target: 0 keeps the animated pose and 1 reaches the target (documented).
 It is not the same as `Enabled = false`: `Type`, `Pole` and `SmoothTime` can still change the pose at 0 (documented; see [Limits](#limits)).
 A joint whose `Part0` is the outer part is solved too, as `ChainRoot` can be at either end.
