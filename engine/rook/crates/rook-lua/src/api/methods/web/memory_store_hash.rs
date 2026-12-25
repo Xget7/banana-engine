@@ -12,7 +12,8 @@ use rook_dom::InstanceId;
 use serde_json::Value as Json;
 
 use super::memory_store_value::{
-    checked_value, count_arg, expiration_arg, key_arg, transforming, value_to_lua,
+    EXPIRATION_INVALID, checked_value, count_arg, count_outside, expiration_arg, int64_arg,
+    key_arg, transforming, value_to_lua,
 };
 use super::memory_stores::{now as clock_now, state};
 use super::pages;
@@ -157,7 +158,10 @@ fn update_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 fn list_items_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     ensure_server(lua, CLIENT_DENIED)?;
-    let count = count_arg(a, 0, 1, 200, "count")?;
+    if int64_arg(a, 0)? < 1 {
+        return Err(ScriptError(EXPIRATION_INVALID.into()));
+    }
+    let count = count_arg(a, 0, 200, &count_outside(200))?;
     let store = hash_store(lua, this)?;
     let now = clock_now(lua);
     let mut entries: Vec<(String, Json)> = {

@@ -13,8 +13,9 @@ use rook_dom::InstanceId;
 use serde_json::Value as Json;
 
 use super::memory_store_value::{
-    SortKey, checked_value, compare_items, compare_sort_keys, count_arg, expiration_arg, invalid,
-    key_arg, key_from_lua, sort_key_from_lua, sort_key_to_lua, transforming, value_to_lua,
+    BOUND_EMPTY, ITEMS_INVALID, SortKey, checked_value, compare_items, compare_sort_keys,
+    count_arg, expiration_arg, invalid, key_arg, key_from_lua, sort_key_from_lua, sort_key_to_lua,
+    transforming, value_to_lua,
 };
 use super::memory_stores::{now as clock_now, state};
 use super::versioned::{Expires, Versioned};
@@ -67,7 +68,7 @@ fn parse_bound(a: &Args, index: usize, which: &str) -> ApiResult<Option<Bound>> 
             };
             let sort_key = sort_key_from_lua(&sort_value)?;
             if key.is_none() && sort_key.is_none() {
-                return Err(invalid(format!("{which} must specify key or sortKey")));
+                return Err(ScriptError(BOUND_EMPTY.into()));
             }
             Ok(Some(Bound { key, sort_key }))
         }
@@ -180,7 +181,7 @@ fn get_size_async(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 fn get_range_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     ensure_server(lua, CLIENT_DENIED)?;
     let direction = a.enum_value(lua, 0, "SortDirection")?;
-    let count = count_arg(a, 1, 1, 200, "count")?;
+    let count = count_arg(a, 1, 200, ITEMS_INVALID)?;
     let lower = parse_bound(a, 2, "exclusiveLowerBound")?;
     let upper = parse_bound(a, 3, "exclusiveUpperBound")?;
     let store = sorted_store(lua, this)?;

@@ -15,8 +15,8 @@ use rook_dom::InstanceId;
 use serde_json::Value as Json;
 
 use super::memory_store_value::{
-    checked_value, count_arg, expiration_arg, finite_number_arg, reached, value_to_lua,
-    wait_timeout_arg,
+    checked_value, count_arg, count_outside, expiration_arg, finite_number_arg, reached,
+    value_to_lua, wait_timeout_arg,
 };
 use super::memory_stores::{QueueInstance, now as clock_now, state};
 use crate::api::methods::RawMethod;
@@ -237,7 +237,7 @@ fn schedule_retry(lua: &Lua, token: u64, delay: f64) -> ApiResult<()> {
 
 fn read_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     ensure_server(lua, CLIENT_DENIED)?;
-    let count = count_arg(a, 0, 1, 100, "count")?;
+    let count = count_arg(a, 0, 100, &count_outside(100))?;
     let all_or_nothing = a.bool_or(1, false)?;
     let wait_timeout = wait_timeout_arg(a, 2)?;
     let instance = queue_instance(lua, this)?;

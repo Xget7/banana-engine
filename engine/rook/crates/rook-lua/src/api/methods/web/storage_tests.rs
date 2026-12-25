@@ -912,8 +912,8 @@ fn metadata_limits_apply_when_a_request_uses_the_options() {
             "false AttributeSizeTooLarge: Metadata attribute size exceeds limit.",
             "false AttributeFormatError: metadata key exceeds the 50 character limit.",
             "false AttributeFormatError: metadata key exceeds the 50 character limit.",
-            "false AttributeSizeTooLarge: Metadata attribute size exceeds limit.",
-            "false AttributeSizeTooLarge: Metadata attribute size exceeds limit.",
+            "false 511: Metadata attribute size exceeds 300 bytes limit.",
+            "false 511: Metadata attribute size exceeds 300 bytes limit.",
             "1 DataStoreKeyInfo",
         ],
     );
@@ -1061,4 +1061,111 @@ fn a_key_keeps_one_version_per_hour() {
         finish(&rt, 3),
         ["4 0", "4,deleted", "4,20", "4,20,30", refused, refused]
     );
+}
+
+#[test]
+fn storage_refusals_use_the_published_place_texts() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let setup = r#"
+        local stores = game:GetService("DataStoreService")
+        local memory = game:GetService("MemoryStoreService")
+        shared.data = stores:GetDataStore("refusals")
+        shared.ordered = stores:GetOrderedDataStore("refusals")
+        shared.hash = memory:GetHashMap("refusals")
+        shared.queue = memory:GetQueue("refusals")
+        shared.sorted = memory:GetSortedMap("refusals")
+        shared.messages = game:GetService("MessagingService")
+    "#;
+    rt.run_source("Workspace.Setup", setup, None).unwrap();
+    let not_text = "Data stores can only accept valid UTF-8 characters.";
+    let publish = "MessagingService:PublishAsync():";
+    for (call, expected) in [
+        ("shared.data:SetAsync('', 1)", "101: Key name can't be empty.".to_owned()),
+        (
+            "shared.data:SetAsync(string.rep('k', 51), 1)",
+            "102: Key name exceeds the 50 character limit.".into(),
+        ),
+        ("shared.ordered:SetAsync('k', 'x')", "103: string is not allowed in data stores.".into()),
+        (
+            "shared.data:SetAsync('k', print)",
+            format!("104: Cannot store Function in data store. {not_text}"),
+        ),
+        (
+            "local o = Instance.new('DataStoreSetOptions') o:SetMetadata({tag = string.rep('x', 301)}) shared.data:SetAsync('k', 1, {}, o)",
+            "511: Metadata attribute size exceeds 300 bytes limit.".into(),
+        ),
+        (
+            "shared.data:BatchGetAsync({'k'})",
+            r#"{"errorType":"BatchGetUnsupportedOperation","errorMessage":"BatchGetAsync is not supported.","callbackMessage":"BatchGetAsync is not supported."}"#.into(),
+        ),
+        (
+            "shared.ordered:BatchGetAsync({})",
+            "OrderedDataStore BatchGetAsync keys array cannot be empty.".into(),
+        ),
+        (
+            "shared.ordered:BatchGetAsync(table.create(101, 'k'))",
+            "OrderedDataStore BatchGetAsync exceeded the 100 key limit.".into(),
+        ),
+        (
+            "shared.hash:ListItemsAsync(0)",
+            "InvalidExpirationTime: The field 'expiration' time must be between 0 and 3,888,000.".into(),
+        ),
+        (
+            "shared.hash:ListItemsAsync(201)",
+            "InvalidParameter: The field count must be between 1 and 200.".into(),
+        ),
+        (
+            "shared.queue:ReadAsync(101)",
+            "InvalidParameter: The field count must be between 1 and 100.".into(),
+        ),
+        (
+            "shared.sorted:GetRangeAsync(Enum.SortDirection.Ascending, 0)",
+            "InvalidRequest: Invalid value for max number of items to get.".into(),
+        ),
+        (
+            "shared.sorted:GetRangeAsync(Enum.SortDirection.Ascending, 1, {})",
+            "InternalError: Unknown Error.".into(),
+        ),
+        (
+            "shared.hash:GetAsync(string.rep('k', 129))",
+            "InvalidParameter: The provided key is not valid.".into(),
+        ),
+        (
+            "shared.sorted:SetAsync('k', 1, 60, string.rep('s', 129))",
+            "InvalidParameter: The provided parameter is not valid.".into(),
+        ),
+        (
+            "shared.hash:SetAsync('k', string.rep('x', 33000), 60)",
+            "ItemValueSizeTooLarge: The item value size is too large.".into(),
+        ),
+        (
+            "shared.messages:PublishAsync('', 1)",
+            "MessagingService: Topic names cannot be empty.".into(),
+        ),
+        (
+            "shared.messages:PublishAsync('t', print)",
+            format!("{publish} Cannot publish message, can only accept valid UTF-8 characters."),
+        ),
+        (
+            "shared.messages:PublishAsync('t', string.rep('x', 2000))",
+            format!("{publish} Cannot publish, data exceeded 1kb"),
+        ),
+    ] {
+        let source = format!("print((select(2, pcall(function() {call} end))))");
+        rt.run_source("Workspace.Script", &source, None).unwrap();
+        let said = finish(&rt, 1).join("\n");
+        assert!(said.ends_with(&expected), "{call}: {said}");
+    }
+    rt.world_mut().is_client = true;
+    for name in ["GetHashMap", "GetQueue", "GetSortedMap"] {
+        let source = format!(
+            "print((select(2, pcall(function() game:GetService('MemoryStoreService'):{name}('a') end))))"
+        );
+        rt.run_source("Workspace.Script", &source, None).unwrap();
+        let said = finish(&rt, 1).join("\n");
+        assert!(
+            said.ends_with("MemoryStoreService must be called from a Server."),
+            "{said}"
+        );
+    }
 }

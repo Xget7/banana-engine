@@ -31,3 +31,10 @@ The hourly rule is documented by Roblox, and Studio's rows agree with it within 
 A version that no longer exists reads as nothing, and removing it succeeds.
 A version id of another shape raises `502: API Services rejected request with error. Error code: 25 Reason: The provided version is not valid.`
 What Studio does across an hour boundary is unmeasured.
+
+## Refusals
+
+Errors carry the hosted service's code: `101` empty key name, `102` key name over 50 characters, `103` a value an ordered store does not take, `104` a value that is not data, `511` metadata over 300 bytes.
+A value of metadata between 251 and 300 characters is unmeasured, and Rook still refuses it with `AttributeSizeTooLarge`.
+`BatchGetAsync` on a store that is not ordered raises its error as a JSON object naming `BatchGetUnsupportedOperation`.
+The error for an ordered value that is a fraction is unmeasured.

@@ -8,14 +8,12 @@ use rook_types::Value;
 use serde_json::Value as Json;
 
 use super::data_stores::CLIENT_DENIED as DATASTORE_CLIENT_DENIED;
+use super::memory_store_value::CLIENT_DENIED as MEMORY_CLIENT_DENIED;
 use super::storage_value::json_to_lua;
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
-
-const MEMORY_CLIENT_DENIED: &str =
-    "InvalidClientAccess: MemoryStoreService must be called from server.";
 
 #[derive(Debug, Clone)]
 pub(crate) enum PageItem {

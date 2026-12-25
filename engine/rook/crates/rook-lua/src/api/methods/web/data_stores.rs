@@ -36,6 +36,7 @@ const MAX_VALUE_BYTES: usize = 4 * 1024 * 1024;
 const VERSION_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 const MAX_UPDATE_ATTEMPTS: usize = 6;
 const BACKUP_PERIOD_MS: i64 = 60 * 60 * 1000;
+const BATCH_GET_UNSUPPORTED: &str = r#"{"errorType":"BatchGetUnsupportedOperation","errorMessage":"BatchGetAsync is not supported.","callbackMessage":"BatchGetAsync is not supported."}"#;
 const VERSION_INVALID: &str = "502: API Services rejected request with error. Error code: 25 Reason: The provided version is not valid.";
 const MAX_KEYS_PER_LIST: usize = 50;
 const MAX_STORE_NAME: usize = 50;
@@ -130,11 +131,11 @@ impl DataStoreView {
     fn full_key(&self, raw: &str) -> ApiResult<String> {
         let count = raw.chars().count();
         if raw.is_empty() {
-            return Err(ScriptError("KeyNameEmpty: Key name can't be empty.".into()));
+            return Err(ScriptError("101: Key name can't be empty.".into()));
         }
         if count > MAX_KEYS_PER_LIST {
             return Err(ScriptError(
-                "KeyNameLimit: Key name exceeds the 50 character limit.".into(),
+                "102: Key name exceeds the 50 character limit.".into(),
             ));
         }
         if self.all_scopes {
@@ -433,11 +434,11 @@ fn version_arg(a: &Args, index: usize) -> ApiResult<String> {
 fn key_arg(a: &Args, index: usize) -> ApiResult<String> {
     let key = a.string(index)?;
     if key.is_empty() {
-        return Err(ScriptError("KeyNameEmpty: Key name can't be empty.".into()));
+        return Err(ScriptError("101: Key name can't be empty.".into()));
     }
     if key.chars().count() > MAX_KEYS_PER_LIST {
         return Err(ScriptError(
-            "KeyNameLimit: Key name exceeds the 50 character limit.".into(),
+            "102: Key name exceeds the 50 character limit.".into(),
         ));
     }
     Ok(key)
@@ -466,8 +467,15 @@ fn data_value(lua: &Lua, value: &LuaValue) -> ApiResult<Json> {
     let json = match storage_value::to_json(lua, value) {
         Ok(json) => json,
         Err(JsonError::Unsupported(kind)) => {
+            let mut letters = kind.chars();
+            let kind: String = letters
+                .next()
+                .map(|first| first.to_ascii_uppercase())
+                .into_iter()
+                .chain(letters)
+                .collect();
             return Err(ScriptError(format!(
-                "Cannot store {kind} in data store. Data stores can only accept valid UTF-8 characters."
+                "104: Cannot store {kind} in data store. Data stores can only accept valid UTF-8 characters."
             )));
         }
         Err(JsonError::InvalidUtf8) => {
@@ -524,9 +532,19 @@ fn ordered_value(json: Json) -> ApiResult<Json> {
             return Ok(Json::Number(Number::from(value as i64)));
         }
     }
-    Err(ScriptError(
-        "InvalidRequest: OrderedDataStore values must be integers.".into(),
-    ))
+    let kind = match json {
+        Json::String(_) => "string",
+        Json::Bool(_) => "boolean",
+        Json::Array(_) | Json::Object(_) => "table",
+        _ => {
+            return Err(ScriptError(
+                "InvalidRequest: OrderedDataStore values must be integers.".into(),
+            ));
+        }
+    };
+    Err(ScriptError(format!(
+        "103: {kind} is not allowed in data stores."
+    )))
 }
 
 fn json_integer(json: &Json) -> Option<i64> {
@@ -573,6 +591,7 @@ fn options_dictionary(lua: &Lua, a: &Args) -> ApiResult<Json> {
 
 fn within_metadata_limits(json: Json) -> ApiResult<Json> {
     let mut total = 0usize;
+    let mut longest = 0usize;
     if let Json::Object(map) = &json {
         for (key, value) in map {
             let key_len = key.chars().count();
@@ -581,20 +600,20 @@ fn within_metadata_limits(json: Json) -> ApiResult<Json> {
                     "AttributeFormatError: metadata key exceeds the 50 character limit.".into(),
                 ));
             }
-            let value_text = match value {
-                Json::String(text) => text.clone(),
-                other => other.to_string(),
+            let value_len = match value {
+                Json::String(text) => text.chars().count(),
+                other => other.to_string().chars().count(),
             };
-            let value_len = value_text.chars().count();
-            if value_len > 250 {
-                return Err(ScriptError(
-                    "AttributeSizeTooLarge: Metadata attribute size exceeds limit.".into(),
-                ));
-            }
+            longest = longest.max(value_len);
             total += key_len + value_len;
         }
     }
     if total > 300 {
+        return Err(ScriptError(
+            "511: Metadata attribute size exceeds 300 bytes limit.".into(),
+        ));
+    }
+    if longest > 250 {
         return Err(ScriptError(
             "AttributeSizeTooLarge: Metadata attribute size exceeds limit.".into(),
         ));
@@ -1466,9 +1485,7 @@ fn batch_get_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
     ensure_server(lua, CLIENT_DENIED)?;
     let view = view_for(lua, this)?;
     if view.store.borrow().kind != StoreKind::Ordered {
-        return Err(ScriptError(
-            "BatchGetAsync is only supported on OrderedDataStore.".into(),
-        ));
+        return Err(ScriptError(BATCH_GET_UNSUPPORTED.into()));
     }
     let LuaValue::Table(keys_table) = a.get(0) else {
         return Err(a.wrong(0, "table"));
@@ -1492,12 +1509,12 @@ fn batch_get_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
     }
     if len == 0 {
         return Err(ScriptError(
-            "InvalidRequest: keys array must contain at least one key.".into(),
+            "OrderedDataStore BatchGetAsync keys array cannot be empty.".into(),
         ));
     }
     if len > 100 {
         return Err(ScriptError(
-            "InvalidRequest: keys array must contain at most 100 keys.".into(),
+            "OrderedDataStore BatchGetAsync exceeded the 100 key limit.".into(),
         ));
     }
     let mut keys = Vec::with_capacity(len);

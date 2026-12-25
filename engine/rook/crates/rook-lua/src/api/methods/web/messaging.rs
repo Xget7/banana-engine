@@ -23,6 +23,9 @@ use crate::runtime::world::Job;
 const CLIENT_DENIED: &str = "MessagingService can only be executed by game server";
 const MAX_TOPIC_CHARS: usize = 80;
 const MAX_MESSAGE_BYTES: usize = 1024;
+const MESSAGE_NOT_TEXT: &str = "MessagingService:PublishAsync(): Cannot publish message, can only accept valid UTF-8 characters.";
+const MESSAGE_TOO_LARGE: &str =
+    "MessagingService:PublishAsync(): Cannot publish, data exceeded 1kb";
 
 #[derive(Debug)]
 struct Subscription {
@@ -76,7 +79,7 @@ fn topic_arg(a: &Args, index: usize) -> ApiResult<String> {
     }
     if length == 0 {
         return Err(ScriptError(
-            "InvalidRequest: topic must be between 1 and 80 characters.".into(),
+            "MessagingService: Topic names cannot be empty.".into(),
         ));
     }
     Ok(topic)
@@ -85,26 +88,14 @@ fn topic_arg(a: &Args, index: usize) -> ApiResult<String> {
 fn message_value(lua: &Lua, value: &LuaValue) -> ApiResult<Json> {
     let json = match storage_value::to_json(lua, value) {
         Ok(json) => json,
-        Err(JsonError::TooLarge) => {
-            return Err(ScriptError(
-                "InvalidRequest: message size exceeds limit (1 kB).".into(),
-            ));
-        }
-        Err(_) => {
-            return Err(ScriptError(
-                "InvalidRequest: Unable to convert value to json.".into(),
-            ));
-        }
+        Err(JsonError::TooLarge) => return Err(ScriptError(MESSAGE_TOO_LARGE.into())),
+        Err(_) => return Err(ScriptError(MESSAGE_NOT_TEXT.into())),
     };
     let Ok(serialized) = serde_json::to_vec(&json) else {
-        return Err(ScriptError(
-            "InvalidRequest: Unable to convert value to json.".into(),
-        ));
+        return Err(ScriptError(MESSAGE_NOT_TEXT.into()));
     };
     if serialized.len() > MAX_MESSAGE_BYTES {
-        return Err(ScriptError(
-            "InvalidRequest: message size exceeds limit (1 kB).".into(),
-        ));
+        return Err(ScriptError(MESSAGE_TOO_LARGE.into()));
     }
     Ok(json)
 }

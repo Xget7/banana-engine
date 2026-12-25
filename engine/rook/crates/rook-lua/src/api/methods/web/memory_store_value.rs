@@ -11,12 +11,11 @@ use serde_json::{Map, Number, Value as Json};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
 
-pub(super) const CLIENT_DENIED: &str =
-    "InvalidClientAccess: MemoryStoreService must be called from server.";
+pub(super) const CLIENT_DENIED: &str = "MemoryStoreService must be called from a Server.";
 pub(super) const VALUE_NOT_JSON: &str = "InvalidRequest: Unable to convert value to json.";
 pub(super) const SORT_KEY_INVALID: &str =
     "InvalidRequest: Unable to convert sortKey to a valid number or string.";
-pub(super) const VALUE_TOO_LARGE: &str = "ItemValueSizeTooLarge: Value size exceeds limit (32 KB).";
+pub(super) const VALUE_TOO_LARGE: &str = "ItemValueSizeTooLarge: The item value size is too large.";
 pub(super) const EXPIRATION_INVALID: &str =
     "InvalidExpirationTime: The field 'expiration' time must be between 0 and 3,888,000.";
 const TRANSFORM_FAILED: &str = "TransformCallbackFailed: Failed to invoke transformation function.";
@@ -75,6 +74,10 @@ pub(super) fn transforming(
         ]),
     ))
 }
+
+pub(super) const ITEMS_INVALID: &str =
+    "InvalidRequest: Invalid value for max number of items to get.";
+pub(super) const BOUND_EMPTY: &str = "InternalError: Unknown Error.";
 
 pub(super) const MAX_KEY_CHARS: usize = 128;
 pub(super) const MAX_EXPIRATION_SECONDS: i64 = 3_888_000;
@@ -272,7 +275,9 @@ pub(super) fn sort_key_from_lua(value: &LuaValue) -> ApiResult<Option<SortKey>> 
             let text =
                 std::str::from_utf8(&bytes).map_err(|_| ScriptError(SORT_KEY_INVALID.into()))?;
             if text.chars().count() > MAX_KEY_CHARS {
-                return Err(invalid("sortKey exceeds 128 characters"));
+                return Err(ScriptError(
+                    "InvalidParameter: The provided parameter is not valid.".into(),
+                ));
             }
             Ok(Some(SortKey::Text(text.to_owned())))
         }
@@ -301,7 +306,9 @@ fn checked_key(key: String) -> ApiResult<String> {
         return Err(invalid("key must not be empty"));
     }
     if key.chars().count() > MAX_KEY_CHARS {
-        return Err(invalid("key exceeds 128 characters"));
+        return Err(ScriptError(
+            "InvalidParameter: The provided key is not valid.".into(),
+        ));
     }
     Ok(key)
 }
@@ -340,12 +347,16 @@ pub(super) fn opt_int_arg(a: &Args, i: usize, default: i64) -> ApiResult<i64> {
     int64_arg(a, i)
 }
 
-pub(super) fn count_arg(a: &Args, i: usize, min: i64, max: i64, what: &str) -> ApiResult<usize> {
+pub(super) fn count_arg(a: &Args, i: usize, max: i64, refusal: &str) -> ApiResult<usize> {
     let n = int64_arg(a, i)?;
-    if !(min..=max).contains(&n) {
-        return Err(invalid(format!("{what} must be between {min} and {max}")));
+    if !(1..=max).contains(&n) {
+        return Err(ScriptError(refusal.into()));
     }
     Ok(n as usize)
+}
+
+pub(super) fn count_outside(max: i64) -> String {
+    format!("InvalidParameter: The field count must be between 1 and {max}.")
 }
 
 pub(super) fn finite_number_arg(a: &Args, i: usize, default: f64) -> ApiResult<f64> {

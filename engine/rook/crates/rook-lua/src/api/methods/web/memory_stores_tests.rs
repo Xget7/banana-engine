@@ -189,7 +189,7 @@ fn hash_map_invalid_inputs_and_limits() {
 
         check("get_missing", "Argument 1", function() hash:GetAsync() end)
         check("get_empty", "InvalidRequest", function() hash:GetAsync("") end)
-        check("get_long", "128", function() hash:GetAsync(string.rep("k", 129)) end)
+        check("get_long", "InvalidParameter", function() hash:GetAsync(string.rep("k", 129)) end)
         check("get_type", "string", function() hash:GetAsync({}) end)
 
         check("set_nil", "Unable to convert value to json", function() hash:SetAsync("k", nil, 30) end)
@@ -214,10 +214,10 @@ fn hash_map_invalid_inputs_and_limits() {
 
         check("remove_missing", "Argument 1", function() hash:RemoveAsync() end)
         check("remove_empty", "InvalidRequest", function() hash:RemoveAsync("") end)
-        check("remove_long", "128", function() hash:RemoveAsync(string.rep("k", 129)) end)
+        check("remove_long", "InvalidParameter", function() hash:RemoveAsync(string.rep("k", 129)) end)
 
-        check("list_zero", "InvalidRequest", function() hash:ListItemsAsync(0) end)
-        check("list_big", "InvalidRequest", function() hash:ListItemsAsync(201) end)
+        check("list_zero", "InvalidExpirationTime", function() hash:ListItemsAsync(0) end)
+        check("list_big", "InvalidParameter", function() hash:ListItemsAsync(201) end)
         check("list_missing", "Argument 1", function() hash:ListItemsAsync() end)
         check("list_type", "Unable to cast string to int", function() hash:ListItemsAsync("bad") end)
 
@@ -285,7 +285,7 @@ fn hash_map_methods_deny_client_calls() {
         }
         for _, call in calls do
             local ok, e = pcall(call)
-            print(ok, string.find(tostring(e), "MemoryStoreService must be called from server.", 1, true) ~= nil)
+            print(ok, string.find(tostring(e), "MemoryStoreService must be called from a Server.", 1, true) ~= nil)
         end
         "#,
     )
@@ -411,8 +411,8 @@ fn queue_invalid_inputs_and_limits() {
 
         check("size_type", "bool", function() queue:GetSizeAsync("bad") end)
         check("read_missing", "Argument 1", function() queue:ReadAsync() end)
-        check("read_zero", "InvalidRequest", function() queue:ReadAsync(0, false, 0) end)
-        check("read_big", "InvalidRequest", function() queue:ReadAsync(101, false, 0) end)
+        check("read_zero", "InvalidParameter", function() queue:ReadAsync(0, false, 0) end)
+        check("read_big", "InvalidParameter", function() queue:ReadAsync(101, false, 0) end)
         check("read_type", "Unable to cast string to int", function() queue:ReadAsync("bad", false, 0) end)
         check("read_aon_type", "bool", function() queue:ReadAsync(1, "bad", 0) end)
         check("read_wait_neg", "InvalidRequest", function() queue:ReadAsync(1, false, -2) end)
@@ -488,7 +488,7 @@ fn queue_methods_deny_client_calls() {
         }
         for _, call in calls do
             local ok, e = pcall(call)
-            print(ok, string.find(tostring(e), "MemoryStoreService must be called from server.", 1, true) ~= nil)
+            print(ok, string.find(tostring(e), "MemoryStoreService must be called from a Server.", 1, true) ~= nil)
         end
         "#,
     )
@@ -680,7 +680,7 @@ fn sorted_map_invalid_inputs_and_limits() {
 
         check("get_missing_arg", "Argument 1", function() map:GetAsync() end)
         check("get_empty", "InvalidRequest", function() map:GetAsync("") end)
-        check("get_long", "128", function() map:GetAsync(string.rep("k", 129)) end)
+        check("get_long", "InvalidParameter", function() map:GetAsync(string.rep("k", 129)) end)
         check("get_type", "string", function() map:GetAsync({}) end)
 
         check("set_nil", "Unable to convert value to json", function() map:SetAsync("k", nil, 30) end)
@@ -690,7 +690,7 @@ fn sorted_map_invalid_inputs_and_limits() {
         check("set_sort_table", "Unable to convert sortKey", function() map:SetAsync("k", 1, 30, {}) end)
         check("set_sort_bool", "Unable to convert sortKey", function() map:SetAsync("k", 1, 30, true) end)
         check("set_sort_nan", "Unable to convert sortKey", function() map:SetAsync("k", 1, 30, 0 / 0) end)
-        check("set_sort_long", "128", function() map:SetAsync("k", 1, 30, string.rep("s", 129)) end)
+        check("set_sort_long", "InvalidParameter", function() map:SetAsync("k", 1, 30, string.rep("s", 129)) end)
 
         check("update_missing_arg", "Argument 2", function() map:UpdateAsync("existing", nil, 30) end)
         check("update_type", "Function", function() map:UpdateAsync("existing", {}, 30) end)
@@ -719,7 +719,7 @@ fn sorted_map_invalid_inputs_and_limits() {
         check("range_bound_type", "InvalidRequest", function()
             map:GetRangeAsync(Enum.SortDirection.Ascending, 10, "bad")
         end)
-        check("range_bound_empty", "InvalidRequest", function()
+        check("range_bound_empty", "InternalError", function()
             map:GetRangeAsync(Enum.SortDirection.Ascending, 10, {})
         end)
         check("range_bound_key_type", "InvalidRequest", function()
@@ -731,7 +731,7 @@ fn sorted_map_invalid_inputs_and_limits() {
 
         check("remove_missing_arg", "Argument 1", function() map:RemoveAsync() end)
         check("remove_empty", "InvalidRequest", function() map:RemoveAsync("") end)
-        check("remove_long", "128", function() map:RemoveAsync(string.rep("k", 129)) end)
+        check("remove_long", "InvalidParameter", function() map:RemoveAsync(string.rep("k", 129)) end)
 
         print(map:SetAsync(string.rep("k", 128), string.rep("x", 32760), 3888000, string.rep("s", 128)))
         local value, sortKey = map:GetAsync(string.rep("k", 128))
@@ -807,7 +807,7 @@ fn sorted_map_methods_deny_client_calls() {
         }
         for _, call in calls do
             local ok, e = pcall(call)
-            print(ok, string.find(tostring(e), "MemoryStoreService must be called from server.", 1, true) ~= nil)
+            print(ok, string.find(tostring(e), "MemoryStoreService must be called from a Server.", 1, true) ~= nil)
         end
         "#,
     )
@@ -908,7 +908,7 @@ fn pages_methods_deny_client_calls() {
             function() memory_pages:AdvanceToNextPageAsync() end,
         } do
             local ok, e = pcall(call)
-            print(ok, string.find(tostring(e), "MemoryStoreService must be called from server.", 1, true) ~= nil)
+            print(ok, string.find(tostring(e), "MemoryStoreService must be called from a Server.", 1, true) ~= nil)
         end
         "#,
     )
@@ -1108,7 +1108,7 @@ fn distributed_counter_methods_deny_client_calls() {
         }
         for _, call in calls do
             local ok, e = pcall(call)
-            print(ok, string.find(tostring(e), "MemoryStoreService must be called from server.", 1, true) ~= nil)
+            print(ok, string.find(tostring(e), "MemoryStoreService must be called from a Server.", 1, true) ~= nil)
         end
         "#,
     )

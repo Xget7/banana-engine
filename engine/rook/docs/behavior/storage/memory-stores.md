@@ -21,3 +21,10 @@ A callback that returns nil cancels the update: a hash map returns nothing, and 
 A callback that errors raises `TransformCallbackFailed: Failed to invoke transformation function.`
 A hash map callback may yield.
 A sorted map callback that yields is unmeasured, and Rook allows it.
+
+## Refusals
+
+A client is refused with `MemoryStoreService must be called from a Server.`
+Studio appends a `RequestId` to some refusals of the hosted service, and Rook has none.
+`ListItemsAsync` with a count of 0 raises the expiration refusal, which is what Studio does.
+An empty sorted map bound raises `InternalError: Unknown Error.`
