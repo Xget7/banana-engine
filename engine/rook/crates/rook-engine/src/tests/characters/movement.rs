@@ -1448,3 +1448,79 @@ fn a_forced_state_in_the_air_holds_a_frame() {
         ]
     );
 }
+
+#[test]
+fn a_humanoids_state_decides_which_of_its_limbs_collide() {
+    let setup = r#"local RunService = game:GetService("RunService")
+        local function frames(n) for _ = 1, n do RunService.Heartbeat:Wait() end end
+        local rigs = {
+            R6 = { "HumanoidRootPart", "Torso", "Head", "Left Arm", "Right Leg", "UpperTorso" },
+            R15 = { "HumanoidRootPart", "UpperTorso", "LowerTorso", "Head", "LeftHand", "RightFoot", "Torso" },
+        }
+        for i, rig in { "R6", "R15" } do
+            local model, parts = Instance.new("Model"), {}
+            for n, name in rigs[rig] do
+                local p = Instance.new("Part")
+                p.Name, p.Size = name, n == 1 and Vector3.new(2, 2, 1) or Vector3.one / 2
+                p.Position = Vector3.new(20 * i, 3, 0)
+                p.Parent = model
+                parts[n] = p
+                if n > 1 then
+                    local weld = Instance.new("WeldConstraint")
+                    weld.Part0, weld.Part1, weld.Parent = parts[1], p, p
+                end
+            end
+            local function pattern()
+                local out = ""
+                for _, p in parts do out ..= p.CanCollide and "1" or "0" end
+                return out
+            end
+            local h = Instance.new("Humanoid")
+            h.RigType, h.HipHeight = Enum.HumanoidRigType[rig], 2
+            h.RequiresNeck, h.BreakJointsOnDeath = false, false
+            h.Parent, model.PrimaryPart = model, parts[1]
+            model.Parent = workspace
+            task.spawn(function()
+                frames(30)
+                for _, case in { { "Jumping", true }, { "Seated", true }, { "Swimming", false }, { "Dead", false } } do
+                    local name, before = case[1], case[2]
+                    for _, p in parts do p.CanCollide = before end
+                    local seen
+                    local link = h.StateChanged:Connect(function(_, new)
+                        if new.Name == name then seen = pattern() end
+                    end)
+                    h:ChangeState(Enum.HumanoidStateType[name])
+                    frames(3)
+                    link:Disconnect()
+                    print(rig, name, seen)
+                    if name ~= "Dead" then
+                        h:ChangeState(Enum.HumanoidStateType.GettingUp)
+                        frames(60)
+                    end
+                end
+            end)
+        end"#;
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(
+        &s,
+        "ServerScriptService",
+        "Setup",
+        &format!("{FLOOR}\n{setup}"),
+    );
+    s.start();
+    s.run_for(6.0);
+    let mut got = lines(&s);
+    got.sort();
+    let mut expected = vec![
+        "R15 Dead 0110110",
+        "R15 Jumping 1001001",
+        "R15 Seated 1111001",
+        "R15 Swimming 0110110",
+        "R6 Dead 010110",
+        "R6 Jumping 101001",
+        "R6 Seated 111001",
+        "R6 Swimming 010110",
+    ];
+    expected.sort_unstable();
+    assert_eq!(got, expected);
+}

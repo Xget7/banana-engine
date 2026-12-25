@@ -560,10 +560,22 @@ pub(crate) fn entered_workspace(lua: &Lua, h: InstanceId) -> Result<(), DomError
 }
 
 fn collide_for_state(w: &mut World, h: InstanceId, state: State) -> Result<(), DomError> {
-    let limbs = match state {
-        State::Running | State::GettingUp => false,
-        State::FallingDown | State::Ragdoll | State::Physics | State::Swimming => true,
-        _ => return Ok(()),
+    let (torso, limbs) = match state {
+        State::Jumping => (false, false),
+        State::Running
+        | State::GettingUp
+        | State::Freefall
+        | State::Landed
+        | State::Seated
+        | State::PlatformStanding
+        | State::Climbing => (true, false),
+        State::FallingDown
+        | State::Ragdoll
+        | State::Physics
+        | State::Swimming
+        | State::Flying
+        | State::Dead => (true, true),
+        State::RunningNoPhysics | State::StrafingNoPhysics | State::None => return Ok(()),
     };
     let dom = &mut w.dom;
     let covered = w
@@ -571,23 +583,28 @@ fn collide_for_state(w: &mut World, h: InstanceId, state: State) -> Result<(), D
         .colliders
         .get(&h)
         .is_some_and(super::avatar_rules::Applied::single);
-    if covered || dom.enum_item_property(h, "RigType") != Some("R15") {
+    if covered {
         return Ok(());
     }
     let Some(model) = dom.parent(h) else {
         return Ok(());
     };
+    let r15 = dom.enum_item_property(h, "RigType") == Some("R15");
     for part in dom.children(model).to_vec() {
+        let name = dom.name(part);
+        if r15 == (name == "Torso" || name.contains(' ')) {
+            continue;
+        }
         let collides = match super::body::limb_name(dom, part) {
             "Unknown" | "Head" => continue,
-            "Torso" => true,
+            "Torso" => torso,
             _ => limbs,
         };
         if dom.bool_property(part, "CanCollide") != Some(collides) {
             dom.set_property_by_name(part, "CanCollide", Value::Bool(collides))?;
         }
     }
-    if w.is_client {
+    if !r15 || w.is_client {
         return Ok(());
     }
     for handle in super::body::accessory_handles(dom, model) {
