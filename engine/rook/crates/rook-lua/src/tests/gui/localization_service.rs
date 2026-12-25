@@ -169,3 +169,16 @@ fn a_table_of_contents_that_is_not_a_list_is_refused_in_studio_words() {
         &["entries was not an array.", "Root is not an array"],
     );
 }
+
+#[test]
+fn translating_for_something_that_is_not_an_instance_is_refused() {
+    expect(
+        r#"
+        local translator = Instance.new("LocalizationTable"):GetTranslator("es")
+        print(pcall(function() return translator:Translate(5, "Five") end))
+        print(translator:Translate(workspace, "Five"))
+        "#,
+        0,
+        &["false Unable to cast value to Object", "Five"],
+    );
+}

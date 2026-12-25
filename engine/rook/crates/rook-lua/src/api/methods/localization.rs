@@ -785,6 +785,7 @@ fn substitute(text: &str, args: Option<&Table>) -> mlua::Result<String> {
 /// The entry whose source is `text`, in `locale`; `text` itself without
 /// one.
 fn translate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.opt_instance(0)?;
     let text = a.string(1)?;
     let locale = locale_of(lua, this);
     let found = tables_of(lua, this).into_iter().find_map(|t| {
