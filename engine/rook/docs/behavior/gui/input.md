@@ -136,6 +136,8 @@ Vector2 is `Variant cast failed` (measured, BE-297).
   not, or a button) don't get the click; behind inactive ones they do.
   Their hover kept going while the cursor was over an Active Frame (no
   `MouseHoverLeave`).
+- A part that appears under a still cursor is hovered at once, but not one
+  that appears in the frame the cursor moves off it (BE-408).
 - **World GUI** behind the screen's GUI takes the mouse by the same
   rule: a SurfaceGui button under an inactive Frame or TextLabel, or a
   non-interactable button, got `InputBegan` after the screen object and

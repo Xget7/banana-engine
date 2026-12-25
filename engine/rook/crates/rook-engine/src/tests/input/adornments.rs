@@ -150,3 +150,20 @@ fn handles_name_the_face_and_measure_a_drag_along_it() {
         ]
     );
 }
+
+#[test]
+fn a_part_the_cursor_is_leaving_is_not_hovered() {
+    let printed = heard(
+        r#"
+        move(center)
+        local arrived = part(Vector3.new(4, 4, 4), 0)
+        local detector = Instance.new("ClickDetector")
+        detector.MaxActivationDistance = 1000
+        detector.Parent = arrived
+        hear("part", detector, { "MouseHoverEnter", "MouseHoverLeave" })
+        move(away)
+        print("done")
+        "#,
+    );
+    assert_eq!(printed, ["done"]);
+}

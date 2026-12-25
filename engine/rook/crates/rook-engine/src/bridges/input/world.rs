@@ -158,7 +158,7 @@ impl DataModel {
         // Measured: a detector's hover goes on under an Active GUI object.
         let from = self.character_position().unwrap_or(origin);
         let detector = click_hit.and_then(|h| self.detector_for(h.part, from.distance(h.position)));
-        if detector != self.input.hover {
+        if detector != self.input.hover && !self.cursor_leaving() {
             if let Some(old) = self.input.hover {
                 clicks.push(ClickEvent {
                     detector: old,
@@ -174,6 +174,13 @@ impl DataModel {
             self.input.hover = detector;
         }
         detector
+    }
+
+    fn cursor_leaving(&self) -> bool {
+        let w = self.runtime.world();
+        w.input.virtual_events.iter().any(|event| {
+            matches!(*event, rook_lua::VirtualInputEvent::MouseMove { x, y } if (x, y) != w.input.mouse)
+        })
     }
 
     pub(super) fn detector_at(&self, at: (f32, f32)) -> Option<InstanceId> {
