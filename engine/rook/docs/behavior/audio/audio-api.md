@@ -380,6 +380,7 @@ The new effects, by
   The gain reduction is what `Threshold` and `Ratio` give for that level; it deepens along an exponential of 0.15 × `Attack` and recovers at once.
   The twelve compressor settings of `compressor_shapes` are within 0.035 of Studio's rms ratios, the four on the explosion within 0.01 (2026-12-23).
   The older explosion table above, measured another way, is within 31%.
+  67 of the 168 rows of `compressor_shapes` differ between two Studio captures, by up to 0.188, and 11 rows that do repeat are more than 0.035 from Rook, by up to 0.148 (2026-12-24).
   On `dynamics_levels` the `MakeupGain` row reads 0.72 against 0.77, and the first point of the slow attack in `effect_shapes` reads 0.21 against 0.12.
   `MakeupGain` is exact (10 dB was 3.16 times).
 - **AudioFlanger** (measured).
