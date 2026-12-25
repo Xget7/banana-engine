@@ -487,3 +487,29 @@ fn two_no_collision_constraints_on_a_pair_act_until_both_are_gone() {
     run(&mut physics, &mut dom, 1.0);
     assert!((position(&dom, b).y - 1.5).abs() < 0.05);
 }
+
+#[test]
+fn a_new_attachment_frame_moves_an_animation_constraint_at_the_next_step() {
+    let mut dom = Dom::new();
+    let root = block(&mut dom, AT, true);
+    let limb = cube(&mut dom, 0.0);
+    let near = attachment(&mut dom, root, CFrame::from_position(Vec3::Y));
+    let far = attachment(&mut dom, limb, CFrame::from_position(-Vec3::Y));
+    let held = constrain(&mut dom, "AnimationConstraint", near, Some(far), &[]);
+    set(&mut dom, held, "IsKinematic", Value::Bool(true));
+    let mut physics = Physics::new();
+    let mut step = |dom: &mut Dom| {
+        run(&mut physics, dom, 0.1);
+        (position(dom, limb) - position(dom, root)).y
+    };
+    assert!((step(&mut dom) - 2.0).abs() < 1e-3);
+    for (end, to, apart) in [(near, Vec3::Y * 2.0, 3.0), (far, Vec3::Y * -2.0, 4.0)] {
+        set(
+            &mut dom,
+            end,
+            "CFrame",
+            Value::CFrame(CFrame::from_position(to)),
+        );
+        assert!((step(&mut dom) - apart).abs() < 1e-3);
+    }
+}

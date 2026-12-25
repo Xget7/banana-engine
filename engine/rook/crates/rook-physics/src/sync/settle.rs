@@ -41,12 +41,14 @@ fn places(j: &Joint) -> bool {
     j.kind.is_rigid() && j.kind != JointKind::WeldConstraint
 }
 
-fn attached_parts(dom: &Dom, attachment: InstanceId) -> Vec<InstanceId> {
+fn attached_parts(dom: &Dom, attachment: InstanceId, animated: bool) -> Vec<InstanceId> {
     if !joints::is_attachment(dom.class_name(attachment)) {
         return Vec::new();
     }
     (joints::rigid_holders(dom, attachment).into_iter())
-        .filter_map(|j| Some(joints::active_joint(dom, j)?.part0))
+        .filter_map(|j| joints::active_joint(dom, j))
+        .filter(|j| animated || j.kind != JointKind::Animation)
+        .map(|j| j.part0)
         .collect()
 }
 
@@ -118,7 +120,7 @@ impl Physics {
                     }
                     "CFrame" if unsettled.targets.contains_key(id) => changed = true,
                     "CFrame" => {
-                        for part in attached_parts(dom, *id) {
+                        for part in attached_parts(dom, *id, false) {
                             changed = true;
                             unsettled.seeds.insert(part);
                         }
@@ -135,7 +137,7 @@ impl Physics {
                             changed = true;
                             unsettled.seeds.insert(i);
                         }
-                        for part in attached_parts(dom, i) {
+                        for part in attached_parts(dom, i, true) {
                             changed = true;
                             unsettled.seeds.insert(part);
                         }

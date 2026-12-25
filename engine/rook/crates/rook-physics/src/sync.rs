@@ -77,7 +77,9 @@ impl Physics {
                         if !self.drives.is_empty() && self.parts.contains_key(id) {
                             surfaces.push(*id);
                         }
-                    } else if !(self.constraint_ids.is_empty() && self.mover_ids.is_empty())
+                    } else if !(self.constraint_ids.is_empty()
+                        && self.mover_ids.is_empty()
+                        && dom.referrers(*id).is_empty())
                         && joints::is_attachment(dom.class_name(*id))
                     {
                         if dom.class_name(*id) == "Attachment" || db.property(p).name == "CFrame" {

@@ -78,3 +78,16 @@ fn a_kinematic_one_is_active_until_disabled() {
     );
     expect(&source, 0, &["true", "false"]);
 }
+
+#[test]
+fn a_new_attachment_frame_waits_for_a_step() {
+    let source = format!(
+        r#"{PAIR}
+        local _, a, b, joint = pair("AnimationConstraint")
+        print(b.Position - a.Position)
+        joint.Attachment0.Position = Vector3.new(0, 2, 0)
+        print(b.Position - a.Position)
+        "#
+    );
+    expect(&source, 0, &["0, 2, 0", "0, 2, 0"]);
+}
