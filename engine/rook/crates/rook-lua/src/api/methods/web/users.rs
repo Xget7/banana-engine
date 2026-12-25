@@ -222,6 +222,18 @@ fn player_id(lua: &Lua, player: InstanceId) -> i64 {
     with_world(lua, |w| w.dom.number_property(player, "UserId")).unwrap_or(0.0) as i64
 }
 
+fn local_user(lua: &Lua) -> Option<i64> {
+    with_world(lua, |w| {
+        if !w.is_client {
+            return None;
+        }
+        let players = w.dom.find_service("Players")?;
+        let local = w.dom.ref_property(players, "LocalPlayer")?;
+        w.dom.number_property(local, "UserId")
+    })
+    .map(|id| id as i64)
+}
+
 /// Ask `domain` for `path` and answer with what `decode` makes of its
 /// `data` array, or with `local` when the domain has no endpoint.
 fn ask<T: mlua::IntoLuaMulti + 'static>(
@@ -296,6 +308,16 @@ fn is_in_group(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 /// `GET badges/v1/users/{id}/badges/awarded-dates?badgeIds={badge}`.
 fn user_has_badge(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (user, badge) = (id(a, 0)?, id(a, 1)?);
+    if local_user(lua).is_some_and(|local| local != user) {
+        return Err(ScriptError(
+            "UserHasBadgeAsync: can only query local player".into(),
+        ));
+    }
+    if user == 0 {
+        return Err(ScriptError(
+            "UserHasBadgeAsync: User is invalid or does not exist.".into(),
+        ));
+    }
     let path = format!("/v1/users/{user}/badges/awarded-dates?badgeIds={badge}");
     ask(lua, "badges", &path, false, |d| !d.is_empty())
 }
@@ -311,6 +333,11 @@ fn owns_game_pass(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 fn player_owns_asset(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let player = a.instance(0)?;
     let asset = id(a, 1)?;
+    if asset <= 0 {
+        return Err(ScriptError(
+            "MarketplaceService:PlayerOwnsAsset() second argument is not a valid assetId (supplied assetId was less than 0)".into(),
+        ));
+    }
     let path = format!("/v1/users/{}/items/Asset/{asset}", player_id(lua, player));
     ask(lua, "inventory", &path, false, |d| !d.is_empty())
 }

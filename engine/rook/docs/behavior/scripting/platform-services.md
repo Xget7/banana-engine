@@ -91,6 +91,16 @@ Runs count them under "Accepted but ignored".
 
 Roblox's own scripts get nil from every member in the offline and dropped lists.
 
+## Ownership lookups
+
+Measured in Studio 0.751.0.7511598, unpublished place, set `be010-ownership`, two Play sessions.
+
+`UserHasBadgeAsync` and `UserHasBadge` on a client answer only about the local player, and any other id raises `UserHasBadgeAsync: can only query local player`.
+On a server, user 0 raises `UserHasBadgeAsync: User is invalid or does not exist.` and user -1 returns `false`.
+Studio raises the same text for user 9007199254740991, which needs Roblox to know the users, so Rook returns `false` for an id it cannot check.
+`PlayerOwnsAsset` and `PlayerOwnsAssetAsync` with asset 0 raise `MarketplaceService:PlayerOwnsAsset() second argument is not a valid assetId (supplied assetId was less than 0)`.
+What either answers for a real asset is unmeasured, and Rook returns `false`.
+
 ## HTTP secrets, streams and requests
 
 Measured on a server and a client with `HttpEnabled` off, in two equal Studio sessions: `studio-queue-25/http-secrets` and `studio-queue-25/http-streams`.
@@ -132,4 +142,4 @@ Its one member Rook has is the `EvaluatePlayerDeviceTrust` callback (measured, s
 - The offline texts: Studio reaches Roblox for those calls.
 - The message `Error` carries, and whether `Close` fires `Closed` on an open stream.
 - Whether `RegisterAdOpportunityAsync` raises for an instance that is not a GuiButton.
-- Whether `UserHasBadge` and `PlayerOwnsAssetAsync` should raise offline: Creator Hub says a failed query throws, and Rook answers `false`.
+- What an ownership lookup answers when Roblox cannot be reached: Creator Hub says a failed query throws, and Rook answers `false`.
