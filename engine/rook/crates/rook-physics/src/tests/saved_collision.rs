@@ -9,6 +9,7 @@ use rook_content::decode::mesh::union::physics;
 use rook_types::Hull;
 
 use crate::query::Filter;
+use crate::{MeshHulls, mesh_hulls};
 use glam::Mat3;
 
 const O: Vec3 = Vec3::new(0.0, 1000.0, 0.0);
@@ -433,4 +434,47 @@ fn a_union_created_into_a_part_is_parted_like_a_part() {
     let speed = super::movers::velocity(&dom, free).length();
     assert!((now - 3.95).abs() < 0.01, "{now}");
     assert!(speed < 0.01, "{speed}");
+}
+
+fn cup() -> Vec<[Vec3; 3]> {
+    let mut points = vec![Vec3::Y];
+    for (radius, y) in [(6.0, 1.0), (6.0, -1.0), (4.0, -1.0), (4.0, 0.0)] {
+        points.extend((0..16).map(|i| {
+            let (sin, cos) = (std::f64::consts::TAU * f64::from(i) / 16.0).sin_cos();
+            let written = |v: f64| ((v * 1e6).round() / 1e6) as f32;
+            Vec3::new(written(radius * cos), y, written(radius * sin))
+        }));
+    }
+    points.push(Vec3::ZERO);
+    let next = |i: usize| (i + 1) % 16;
+    let mut faces: Vec<[usize; 3]> = (0..16).map(|i| [0, 1 + next(i), 1 + i]).collect();
+    for ring in 0..3 {
+        for i in 0..16 {
+            let (a, b) = (1 + ring * 16 + i, 1 + ring * 16 + next(i));
+            faces.push([a, b, b + 16]);
+            faces.push([a, b + 16, a + 16]);
+        }
+    }
+    faces.extend((0..16).map(|i| [49 + i, 49 + next(i), 65]));
+    faces.iter().map(|f| f.map(|i| points[i])).collect()
+}
+
+#[test]
+fn boxes_stay_on_top_of_a_hollowed_mesh_cut_precisely() {
+    let mut dom = Dom::new();
+    hulled(
+        &mut dom,
+        Vec3::ZERO,
+        Vec3::new(12.0, 2.0, 12.0),
+        &mesh_hulls(&cup(), MeshHulls::Decomposed),
+        true,
+    );
+    let spots = [(-3.0, 0.0), (-1.5, -1.5)];
+    let boxes = spots.map(|(x, z)| part(&mut dom, O + Vec3::new(x, 2.0, z), Vec3::ONE, false));
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 4.0);
+    for (id, spot) in boxes.into_iter().zip(spots) {
+        let height = position(&dom, id).y - O.y;
+        assert!((height - 1.5).abs() < 0.05, "{spot:?}: {height}");
+    }
 }
