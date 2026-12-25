@@ -5,6 +5,7 @@ use rapier3d::prelude::*;
 use rook_types::Hull;
 
 const FLAT: f32 = 1e-4;
+const SPLIT_PIECES: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeshHulls {
@@ -19,6 +20,9 @@ pub fn mesh_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
     };
     if detail == MeshHulls::Whole || is_convex(triangles, &whole) {
         return vec![whole];
+    }
+    if let Some(pieces) = super::split::split(triangles, SPLIT_PIECES) {
+        return pieces;
     }
     let faces: Vec<[u32; 3]> = (0..triangles.len() as u32)
         .map(|i| [3 * i, 3 * i + 1, 3 * i + 2])
@@ -49,7 +53,7 @@ pub fn box_hull(low: Vec3, high: Vec3) -> Option<Hull> {
     hull(&corners)
 }
 
-fn hull(points: &[Vector]) -> Option<Hull> {
+pub(super) fn hull(points: &[Vector]) -> Option<Hull> {
     let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
     for &p in points {
         low = low.min(p);
@@ -172,6 +176,15 @@ mod tests {
         assert!(inside(&split, Vec3::new(5.0, 0.5, 0.0)));
         assert!(inside(&split, Vec3::new(0.5, 5.0, 0.0)));
         assert_eq!(split, mesh_hulls(&corner(), MeshHulls::Decomposed));
+    }
+
+    #[test]
+    fn a_decomposed_prism_collides_on_its_own_surface() {
+        let split = mesh_hulls(&corner(), MeshHulls::Decomposed);
+        for x in [2.0, 3.0, 5.0] {
+            assert!(inside(&split, Vec3::new(x, 0.99, 0.0)), "under {x}");
+            assert!(!inside(&split, Vec3::new(x, 1.01, 0.0)), "over {x}");
+        }
     }
 
     #[test]

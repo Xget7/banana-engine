@@ -1,5 +1,6 @@
 pub(crate) mod mesh;
 pub(crate) mod saved;
+mod split;
 pub(crate) mod terrain;
 
 use rapier3d::prelude::*;

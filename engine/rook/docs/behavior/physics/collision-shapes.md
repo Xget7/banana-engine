@@ -49,6 +49,54 @@ needs the part's shape or mass, rather than being handed decoded shapes by
 the engine, so a blob written at run time works and nothing rescans a place
 for them.
 
+## Meshes built while the game runs
+
+A MeshPart made with `CreateMeshPartAsync` from an `EditableMesh` has no saved
+collision. `Default` and `PreciseConvexDecomposition` break its mesh into
+convex pieces.
+
+*Measured in Studio 0.751 (2026-12-24), 153 rays against each mesh's own
+triangles:*
+
+- `PreciseConvexDecomposition` collides on the true surface for every flat
+  faced mesh measured (five prisms, a plate with a hole, two separate boxes)
+  and for a bowl and a torus of 192 triangles.
+- Above that, curved meshes drift from their surface, by up to 0.12 stud on
+  bowls and tori of 768 to 2,048 triangles.
+- `Default` is approximate on curved meshes, off by up to 1.3 studs on a bowl
+  and 0.15 on a torus.
+- Open meshes become solid. `PreciseConvexDecomposition` caps an open box and
+  an open bowl flat at the rim. `Default` caps the box and keeps a hollow in
+  the bowl.
+
+Rook cuts a closed mesh along its own faces when that gives 16 pieces or fewer,
+for both settings. The pieces then follow the surface exactly. A larger or open
+mesh is broken up by VHACD instead. A mesh with thousands of faces may also go
+to VHACD when the cut costs too much to finish.
+
+The limit is the cost of a physics step with moving parts. Milliseconds per
+1/240 step for 10 bowls, release build, rough to within about two times:
+
+| Pieces | On a floor | Resting on each other | VHACD, resting on each other |
+| --- | --- | --- | --- |
+| 16 | 0.21 | 1.2 | 0.63 |
+| 32 | 0.33 | 4.0 | 0.86 |
+| 64 | 0.45 | 10.6 | 1.2 |
+| 128 | 0.69 | 9.6 | 0.58 |
+| 784 | 4.2 | 24 | 1.9 |
+
+Known differences:
+
+- Curved concave meshes usually need more than 16 pieces, so VHACD fills part
+  of their hollow and they sit up to 1.7 studs off their surface, where Studio
+  is within 0.12 with `PreciseConvexDecomposition`.
+- Where Studio's `Default` is a little off a flat face (up to 0.75 stud on a
+  U), Rook's cut is exact.
+- Open meshes are not cut. Rays on an open box and an open bowl match
+  `PreciseConvexDecomposition`, but a box dropped on Rook's open bowl rests 0.9
+  stud lower than on Studio's, and with `Default` Rook fills the hollow that
+  Studio keeps.
+
 ## Unions
 
 **Built 2026-10-14** (`rook_content::decode::mesh::union::physics`,
