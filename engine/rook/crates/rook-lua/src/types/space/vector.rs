@@ -26,8 +26,8 @@ fn sign(x: f32) -> f32 {
 }
 
 fn angle(a: Vector3, b: Vector3) -> f32 {
-    let d = a.unit().dot(b.unit()).clamp(-1.0, 1.0);
-    d.acos()
+    let across = a.cross(b);
+    f64::from(across.dot(across).sqrt()).atan2(f64::from(a.dot(b))) as f32
 }
 
 /// Members of Vector3 that aren't components (those are native).

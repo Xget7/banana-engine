@@ -868,3 +868,19 @@ fn cframe_lerp_moves_from_the_start_towards_the_goal() {
         ],
     );
 }
+
+#[test]
+fn the_angle_between_vectors_is_taken_from_the_vectors_as_given() {
+    rows(
+        r#"
+        print(t(u:Angle(v)))
+        print(t(Vector3.zAxis:Angle(Vector3.zero)))
+        print(t(Vector3.zero:Angle(Vector3.xAxis, Vector3.yAxis)))
+        "#,
+        &[
+            "1.48734736",
+            "0",
+            "0",
+        ],
+    );
+}
