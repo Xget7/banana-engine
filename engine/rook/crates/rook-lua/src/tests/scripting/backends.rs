@@ -81,7 +81,9 @@ fn avatar_creation_fails_instead_of_inventing_an_avatar() {
         .into_iter()
         .map(|(name, side)| match side {
             "server" if client => server(name),
-            "client" if !client => format!("false {name} can only be called on the client"),
+            "client" if !client => {
+                "false LoadAvatarPreviewImageAsync should only be called on the client.".to_owned()
+            }
             "prepared" => "true nil".to_owned(),
             _ => offline(name),
         })
@@ -103,6 +105,8 @@ fn avatar_creation_checks_its_arguments_first() {
         print(pcall(function() service:GenerateAvatarAsync("x") end))
         print(pcall(function() service:LoadGeneratedAvatarAsync() end))
         print(pcall(function() service:RequestAvatarGenerationSessionAsync(player) end))
+        print(pcall(function() service:ValidateUGCBodyPartAsync() end))
+        print(pcall(function() service:ValidateUGCBodyPartAsync(true) end))
         "#,
     );
     assert_eq!(
@@ -113,6 +117,8 @@ fn avatar_creation_checks_its_arguments_first() {
             "false Unable to cast string to Dictionary",
             "false Argument 1 missing or nil",
             "false Argument 2 missing or nil",
+            "false Argument 2 missing or nil",
+            "false Unable to cast value to Object",
         ]
     );
 }

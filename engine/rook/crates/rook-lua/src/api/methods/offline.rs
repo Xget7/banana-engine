@@ -15,6 +15,10 @@ pub(super) enum Side {
 
 const SIDE_TEXTS: &[(&str, &str)] = &[
     (
+        "AvatarCreationService:LoadAvatar2DPreviewAsync",
+        "AvatarCreationService:LoadAvatarPreviewImageAsync should only be called on the client.",
+    ),
+    (
         "AdService:GetAdAvailabilityNowAsync",
         "Local player is not available",
     ),
@@ -244,8 +248,11 @@ pub(super) fn unavailable(member: &str) -> ScriptError {
 }
 
 fn web_service(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    a.check_declared(lua)?;
     let (owner, name) = a.member();
+    if name.starts_with("ValidateUGC") && a.get(0).is_nil() && a.get(1).is_nil() {
+        return Err(a.missing(1));
+    }
+    a.check_declared(lua)?;
     let member = format!("{owner}:{name}");
     let side = METHODS
         .iter()

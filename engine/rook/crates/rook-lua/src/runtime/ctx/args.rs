@@ -35,7 +35,10 @@ const MEMBERS_NAMING_THE_CLASS: [(&str, &str); 15] = [
     ("TeleportService", "PromptExperienceDetailsAsync"),
 ];
 
-const MEMBERS_CASTING_THEMSELVES: [(&str, &str); 4] = [
+const MEMBERS_CASTING_THEMSELVES: [(&str, &str); 7] = [
+    ("AvatarCreationService", "ValidateUGCAccessoryAsync"),
+    ("AvatarCreationService", "ValidateUGCBodyPartAsync"),
+    ("AvatarCreationService", "ValidateUGCFullBodyAsync"),
     ("GamepadService", "EnableGamepadCursor"),
     ("Humanoid", "AddStatus"),
     ("Humanoid", "HasStatus"),
