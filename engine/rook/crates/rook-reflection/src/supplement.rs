@@ -241,7 +241,11 @@ pub(crate) const MEMBERS: &str = r#"{
             "tags": ["Yields"]
         }]
     },
-    "IntegrityService": {},
+    "IntegrityService": {
+        "callbacks": [
+            {"name": "EvaluatePlayerDeviceTrust", "params": [["player", "c:Player"]], "returns": ["g:Variant"]}
+        ]
+    },
     "PlaceSettings": {
         "functions": [
             {"name": "GetActiveRollouts", "returns": ["g:Array"], "capability": "PluginOrOpenCloud"},

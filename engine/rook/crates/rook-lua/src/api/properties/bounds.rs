@@ -612,6 +612,12 @@ fn referent(w: &World, value: &Value, classes: &[&str]) -> Option<(InstanceId, b
 
 const CALLBACK_SIDES: &[(&str, &str, bool, &str)] = &[
     (
+        "IntegrityService",
+        "EvaluatePlayerDeviceTrust",
+        false,
+        "EvaluatePlayerDeviceTrust can only be assigned on the server",
+    ),
+    (
         "MarketplaceService",
         "ProcessReceipt",
         false,

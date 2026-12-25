@@ -1333,3 +1333,31 @@ fn a_request_checks_its_options_and_address() {
         );
     }
 }
+
+#[test]
+fn only_a_server_assigns_the_device_trust_callback() {
+    let source = r#"
+        local service = game:GetService("IntegrityService")
+        local function try(value)
+            print(pcall(function() service.EvaluatePlayerDeviceTrust = value end))
+        end
+        try(function() end)
+        try(nil)
+        try("text")
+        print(pcall(function() return service.EvaluatePlayerDeviceTrust end))
+        "#;
+    let refused_read = "false EvaluatePlayerDeviceTrust is a callback member of IntegrityService; you can only set the callback value, get is not available";
+    for (client, assigned) in [
+        (false, "true"),
+        (
+            true,
+            "false EvaluatePlayerDeviceTrust can only be assigned on the server",
+        ),
+    ] {
+        assert_eq!(
+            run_as(client, source),
+            [assigned, assigned, assigned, refused_read],
+            "client {client}"
+        );
+    }
+}
