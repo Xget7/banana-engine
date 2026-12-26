@@ -772,3 +772,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients give the same replication and seat traces as batch 37.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
   The first 240 steps of Clearview run at a median of 42.3 fps against 42.7 before, in four alternating pairs.
+- Studio batch 39, 2026-12-26: simulation `64f953b4b8fdfbd2` installed, built from the engine tree of bb202197.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch39`.
+  An attribute can hold an Instance or an InstanceHandle: it is remapped on clone, reaches clients and resolves when its target arrives, and a file that cannot store one is saved without it and reports it.
+  Opening a Studio file that holds such an attribute still drops every attribute of that instance (BE-409).
+  A `RocketPropulsion` turns as Studio's does in a place saved with `PhysicsSteppingMethod` Fixed.
+  Over 416 saved Studio sets three count fewer different rows and none counts more, leaving out the audio set that varies between runs; attribute references go from 157 different rows to none.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at a median of 42.3 fps against 43.3 before, in four alternating pairs that range from 39 to 45.
