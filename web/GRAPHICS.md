@@ -828,3 +828,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients give the same replication and seat traces as batch 38.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
   The first 240 steps of Clearview run at a median of 42.5 fps against 43.7 before, in four alternating pairs on a loaded machine.
+- Studio batch 45, 2026-12-26: simulation `25f2c3670fc1af17` installed, built from the engine tree of 6c4fc53c.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch45`.
+  A `Jump` written mid-air to a `Humanoid` the server simulates no longer jumps again on landing; a client's character is unmeasured and keeps it, and swimming still differs (BE-026).
+  A `Position` `IKControl` over a straight chain of three joints folds it along its line, and keeps the fold when it is disabled, unparented or bound again (BE-107, partial).
+  Against captures of the same straight chain, joints more than 0.02 studs off go from 2014 to 1016 of 2140 rows with live `C0` and `C1` edits, and from 275 to 96 of 522 with an animation.
+  Two cases are worse than batch 44: after a live `C1` edit 21 rows go from about 8 studs off to between 13 and 14.5 and alternate between two poses, and for the four frames measured after a translating animation stops the tip alternates one step out of phase, where batch 44 had two of the four positions.
+  Over 420 saved Studio sets two count fewer different rows and none counts more, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps, with one lower run on each build on a loaded machine.
+  The first 240 steps of Clearview run at a median of 42.2 fps against 42.0 before, in six runs and four on a loaded machine.
