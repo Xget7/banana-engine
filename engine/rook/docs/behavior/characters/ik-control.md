@@ -126,3 +126,26 @@ The fold keeps the segment lengths the control had when it first folded: a `C0` 
 Disabling the control, or removing and giving back its `ChainRoot`, `EndEffector`, `Target` or `Parent`, takes the present lengths (measured, probes of `verify-107-length-guard` and `verify-107-length-live`).
 The way the last segment points is the direction the pass measures its wrist point along.
 While a track plays, each step starts again from the pose it gives, and a pose that keeps the chain straight, a middle joint turned half way round or slid along the line, is folded like the rest pose, with the lengths of the joints themselves (measured, probe `track` of `verify-107-local-track`); a pose that bends it is solved as other chains are.
+
+### Open on straight chains
+
+Joint twist limits on a straight chain are not measured.
+No saved Studio case with an `IKControl` gives its chain a limit constraint or enables twist limits (56 distinct probe sources searched), so whether Studio clamps such a chain, folds past the limit or does something else is unknown.
+Rook's solver reads no joint limits, so its fold is the same with or without them.
+
+Dropped twist is a separate matter from limits.
+Rook's fold writes each joint of the chain from no turn and no offset, then adds its half turns and slides, so a turn about the chain's line that a track gives the first or second joint is lost (read from the code, not run).
+No saved Studio case poses such a turn, so whether Studio keeps it is not measured either.
+
+The bent-chain rows of probe `track` of `verify-107-local-track` still differ in position and rotation, 28 in all.
+In each a track turns the middle joint 30 degrees, and the fold above does not apply.
+`history-bend2` has bones 3, 5 and 2 long, `alternate-bend2` 5, 2 and 3, and the position difference is the largest over the rows listed, in studs.
+
+| Case | Phase | Goal | Steps | Position difference |
+| --- | --- | --- | --- | --- |
+| `history-bend2` | first | 3 | 1 to 6 | 1.51 |
+| `history-bend2` | second | 4 | 1 to 4 | 0.24 |
+| `history-bend2` | released | 4 | 1 to 4 | 0.56 |
+| `alternate-bend2` | first | 3 | 1 to 6 | 0.27 |
+| `alternate-bend2` | second | 3 | 1 to 4 | 0.27 |
+| `alternate-bend2` | released | 3 | 1 to 4 | 0.62 |
