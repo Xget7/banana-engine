@@ -84,7 +84,7 @@ fn wait_for(child: &mut Child, text: &str) {
 
 const COUNT: &str = r#"
     local store = game:GetService("DataStoreService"):GetDataStore("Runs")
-    print("@ run", store:IncrementAsync("count", 1))
+    print("@ run", (store:IncrementAsync("count", 1)))
 "#;
 
 #[test]
