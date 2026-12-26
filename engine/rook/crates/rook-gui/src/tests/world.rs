@@ -366,3 +366,18 @@ fn label_canvases_draw_glyphs() {
     let empty = gui.label_canvas("", 12.0, [1.0, 0.0, 0.0], 0.0);
     assert!(empty.quads.is_empty());
 }
+
+#[test]
+fn a_billboard_in_core_gui_draws_over_its_part() {
+    let (mut dom, part) = world_part(Vec3::splat(4.0), Vec3::new(0.0, 0.0, -20.0));
+    let core_gui = dom.get_service("CoreGui").unwrap();
+    let billboard = child(
+        &mut dom,
+        "BillboardGui",
+        core_gui,
+        &[("Size", udim2(0.0, 100, 0.0, 50))],
+    );
+    dom.set_property_by_name(billboard, "Adornee", Value::Ref(Some(part.to_ref())))
+        .unwrap();
+    assert_eq!(laid_out(&mut dom).draw_world(&dom).len(), 1);
+}

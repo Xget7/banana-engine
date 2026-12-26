@@ -39,6 +39,9 @@ pub(crate) fn held_where_drawn(dom: &Dom, gui: InstanceId) -> bool {
         .find_service("Workspace")
         .is_some_and(|ws| dom.is_ancestor_of(ws, gui));
     in_workspace
+        || dom
+            .find_service("CoreGui")
+            .is_some_and(|core| dom.is_ancestor_of(core, gui))
         || (dom.local_player())
             .and_then(|p| dom.find_first_child_of_class(p, "PlayerGui"))
             .is_some_and(|pg| dom.is_ancestor_of(pg, gui))

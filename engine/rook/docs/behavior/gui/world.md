@@ -21,7 +21,8 @@ ScreenGui's do ([GUI](layout.md)), text from distance fields
 - A SurfaceGui draws on its `Adornee`, or else its parent, which must be
   a BasePart; a BillboardGui hangs on its `Adornee` or parent, a BasePart
   or an Attachment. Inference: Models as adornees aren't drawn yet.
-- They draw from the Workspace and from the local player's PlayerGui
+- They draw from the Workspace, from the local player's PlayerGui and
+  from `CoreGui`, where Roblox's dialog script hangs its bubble
   (with an `Adornee` in the Workspace), when `Enabled`, however deep: one
   inside a ScreenGui there is its own tree, not part of the ScreenGui
   (measured: Roblox's prompt GUI hangs in one). Inference: never
