@@ -1255,3 +1255,67 @@ fn a_falling_miss_moves_one_placed_part_toward_the_origin_by_whole_grid_steps() 
         ],
     );
 }
+
+#[test]
+fn a_part_between_two_faces_lies_on_the_first_in_right_top_back_left_bottom_front_order() {
+    expect(
+        r#"
+        local function block(size, frame)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.CFrame = true, size, frame
+            part.Parent = workspace
+            return part
+        end
+        local function resting(frame, normal)
+            for _, axis in { { "X", frame.RightVector }, { "Y", frame.UpVector }, { "Z", -frame.LookVector } } do
+                local along = axis[2]:Dot(normal)
+                if math.abs(along) > 0.99 then
+                    return (along < 0 and "+" or "-") .. axis[1]
+                end
+            end
+        end
+        local function turned(x, y, z)
+            return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
+        end
+        for _, case in {
+            { "z", 45, turned(0, 0, 0) },
+            { "z", -45, turned(0, 0, 0) },
+            { "x", 45, turned(0, 0, 0) },
+            { "x", -45, turned(0, 0, 0) },
+            { "z", 45, turned(180, 0, 0) },
+            { "z", 45, turned(180, 180, 0) },
+            { "wall", 45, turned(0, 180, 0) },
+            { "z", 44.999, turned(0, 0, 0) },
+            { "z", 45.001, turned(0, 270, 0) },
+        } do
+            local kind, tilt = case[1], math.rad(case[2])
+            local surface, ray
+            if kind == "wall" then
+                surface = block(Vector3.new(2, 30, 30), CFrame.new(200, 60, 200) * CFrame.Angles(0, tilt, 0))
+                local out = -surface.CFrame.RightVector
+                local at = surface.Position + out
+                local from = at + out * 20 + Vector3.new(0, 0.5, 0)
+                ray = Ray.new(from, (at - from) * 2)
+            else
+                local turn = kind == "z" and CFrame.Angles(0, 0, tilt) or CFrame.Angles(tilt, 0, 0)
+                surface = block(Vector3.new(20, 2, 20), CFrame.new(200, 40, 200) * turn)
+                ray = Ray.new(Vector3.new(200, 200, 200), Vector3.new(0, -300, 0))
+            end
+            local part = block(Vector3.new(2, 6, 4), CFrame.new(-100, 120, -110) * case[3])
+            local params = RaycastParams.new()
+            params.FilterType = Enum.RaycastFilterType.Exclude
+            params.FilterDescendantsInstances = { part }
+            local normal = workspace:Raycast(ray.Origin, ray.Direction, params).Normal
+            local d = Instance.new("Dragger")
+            d:MouseDown(part, Vector3.zero, { part })
+            d:MouseMove(ray)
+            print(resting(part.CFrame, normal))
+            d:Destroy()
+            surface:Destroy()
+            part:Destroy()
+        end
+        "#,
+        1,
+        &["+X", "-X", "-Y", "+Z", "+X", "+Y", "+Z", "-Y", "-Z"],
+    );
+}

@@ -53,7 +53,6 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   A group takes the drop from under it (measured on a level floor, `be175-plane`).
   With no earlier placement, the mouse part's faces toward +X and +Z land on the grid there (measured on one part); where a face is half a step off, the side chosen is Inference.
   After a hit has placed one part, the drop keeps the rotation it has, turns included, moves it by whole grid steps in X and Z toward 0, halves away from 0, and rests its bounding box on Y 0 (measured, `be175-drop`).
-  On a 45 degree slope Studio lays a 2 by 1 by 4 part on its -X face and Rook on its bottom face, so their poses differ there and after the drop (measured, `be175-drop`).
   A further miss leaves it there, and with snapping off the drop is as before a placement (Inference).
   A single part then rests on the highest part under its footprint, including one that can't collide, can't be queried or is invisible (measured, `next4`).
   Parts whose bottom is below the top of the dragged part where the drag started count; one that only touches it there does not (measured, `next6`).
@@ -75,6 +74,9 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   recorded as the base of the drag.
 - The parts rest on the hit surface, and the grabbed point follows the ray at the height it has there (measured).
 - A single part is turned by the smallest rotation that lays its nearest face flat on the surface (measured on a slope).
+  Where two faces are equally near, the first of its Right, Top, Back, Left, Bottom and Front faces goes on the surface (measured on 45 degree floors and walls, `be175-face`, `be175-rank`).
+  Studio tells faces apart that 44.999 degrees separates, and Rook takes alignments within eight `f32` rounding steps as equal (the width is Inference).
+  At 45 degrees a drop often aims halfway between two grid lines, and which one Studio takes there follows no rule found.
   Groups keep their rotation (Inference).
 - With `DraggerService.LinearSnapEnabled` the mouse part is snapped across the surface so that its faces fall on the `LinearSnapIncrement` grid of the surface part, never along the normal (measured).
   Without a `DraggerService` in the place the increment is 1 stud and snapping is on (Inference).

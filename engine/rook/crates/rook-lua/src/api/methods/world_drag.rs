@@ -1306,6 +1306,7 @@ fn dragger_collides(
         .any(|&(c, size)| w.physics.solid_terrain_meets_box(&mut w.dom, c, size))
 }
 
+const FACE_TIE: f32 = 8.0 * f32::EPSILON;
 const DRAG_REACH: f32 = 15_000.0;
 const DRAG_LIFTS: u32 = 64;
 
@@ -1322,10 +1323,14 @@ fn surface_frame(part: Mat3, normal: Vec3) -> Mat3 {
 }
 
 fn aligned(rotation: Mat3, normal: Vec3) -> Mat3 {
-    let nearest = [rotation.x_axis, rotation.y_axis, rotation.z_axis]
+    let axes = [rotation.x_axis, rotation.y_axis, rotation.z_axis];
+    let faces = [-axes[0], -axes[1], -axes[2], axes[0], axes[1], axes[2]];
+    let best = faces
+        .iter()
+        .fold(f32::MIN, |best, face| best.max(face.dot(normal)));
+    let nearest = faces
         .into_iter()
-        .flat_map(|axis| [axis, -axis])
-        .max_by(|a, b| a.dot(normal).total_cmp(&b.dot(normal)))
+        .find(|face| face.dot(normal) >= best - FACE_TIE)
         .unwrap_or(normal);
     Mat3::from_quat(Quat::from_rotation_arc(nearest, normal)) * rotation
 }
