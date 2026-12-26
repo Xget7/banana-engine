@@ -108,3 +108,35 @@ fn dialog_state_and_hud_layout_match_on_two_viewports() {
         ]
     );
 }
+
+#[test]
+fn roblox_dialog_server_script_runs_on_the_server_and_its_remote_reaches_a_client() {
+    let code = mlua::chunk::Compiler::new()
+        .compile(
+            r#"
+            local remote = Instance.new("RemoteEvent")
+            remote.Name = "SetDialogInUse"
+            remote.Parent = game:GetService("RobloxReplicatedStorage")
+        "#,
+        )
+        .unwrap();
+    let patch =
+        crate::core_scripts::CorePatch::with_core_script("ServerCoreScripts/ServerDialog", code);
+    let options = Options {
+        core_scripts: Some(std::sync::Arc::new(patch)),
+        ..Options::default()
+    };
+    let mut server = Server::new(&options).unwrap();
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let client = session.join("Player", 1).unwrap();
+    session.run_for(0.5);
+    let world = session.client(client).unwrap().runtime().world();
+    let storage = world.dom.find_service("RobloxReplicatedStorage").unwrap();
+    assert!(
+        world
+            .dom
+            .find_first_child(storage, "SetDialogInUse", false)
+            .is_some()
+    );
+}

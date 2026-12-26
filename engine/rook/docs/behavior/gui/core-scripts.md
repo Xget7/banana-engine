@@ -86,6 +86,9 @@ Code: loading in `rook-engine`'s `core_scripts.rs` (and the
 
 ## What runs
 
+A server runs one of them, `ServerCoreScripts/ServerDialog`, for legacy
+[dialogs](dialogs.md).
+
 On an empty baseplate, 29 CoreScripts start and run without errors.
 The top bar (Roblox's logo button, and the menu and chat buttons in their
 pill), the player list and Roblox's notification toasts draw (Roblox's

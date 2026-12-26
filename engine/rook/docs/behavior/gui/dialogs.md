@@ -11,10 +11,32 @@ their documented defaults (`BehaviorType` SinglePlayer,
 and `InitialPrompt` empty, `InUse` false, `Purpose` Help, `Tone`
 Neutral, `TriggerDistance` 0, `TriggerOffset` (0, 0, 0)) and are
 ReadWrite for scripts.
-The legacy speech-bubble/choice UI is not drawn
-yet, so no player becomes engaged through clicks; a player is engaged
-only through the CoreScript-only hook below. `Dialog:SetGuiObject` stays
-unimplemented (counted for Roblox's own code, denied to game scripts).
+`Dialog:SetGuiObject` stays unimplemented (counted for Roblox's own code,
+denied to game scripts).
+
+## Bubble and choices
+
+Roblox's own scripts draw and run the conversation; Rook has none of its
+own, so without the CoreScripts there is no bubble.
+
+- A client runs `CoreScripts/MainBotChatScript2`, which hangs a bubble
+  (a BillboardGui in `CoreGui`) over each dialog's part and lists the
+  choices at the bottom left once it is pressed.
+- A server runs `ServerCoreScripts/ServerDialog`, which makes the
+  `SetDialogInUse` remote the client script waits for. Studio's
+  `ServerStarterScript` starts it; Rook runs none of the rest of that
+  script.
+- The client script waits for `RobloxGui.ControlFrame.BottomLeftControl`,
+  which neither it nor the CoreScript files make, so Rook makes both as
+  empty transparent frames (Inference: the engine makes them in Roblox;
+  their size and place are unmeasured).
+- It learns of dialogs from `CollectionService.ItemAdded`
+  ([tags](../scripting/tags.md#collections)).
+
+Unmeasured: whether a press reaches the bubble through a part or the local
+character (Rook blocks it, [world GUI](world.md)). In `dialog-click`, whose
+camera looks past the player's head, Studio engaged and Rook does not; with
+the character moved aside the same press engages in Rook.
 
 ## Public method and event
 
@@ -87,10 +109,7 @@ After the change:
 
 Limits: creator-docs describe the public method and event but not the
 CoreScript-only hooks' error text or SinglePlayer hook behavior, so
-those details are Inference; the legacy bubble UI, proximity selection
-by `ConversationDistance`/`TriggerDistance`, and clicking choices are
-not implemented; Studio comparison is pending.
+those details are Inference.
 
-Next tests: compare defaults, GetCurrentPlayers contents, choice-event
-order, InUse changes and the single-player vs multiple-player rule
-against Studio 0.749+, then build the bubble UI and choice click path.
+Next measurement: the `dialog-bounds` sets (two viewports): what of the
+conversation takes a press, focus, choice and layout rows.

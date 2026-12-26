@@ -24,6 +24,11 @@ impl DataModel {
         self.sync_loadstring();
         let root = self.runtime.world().dom.root();
         self.runtime.world_mut().runs_scripts = true;
+        if self.role == Role::Server
+            && let Some(patch) = self.core_scripts.as_deref()
+        {
+            patch.install_server(self);
+        }
         self.start_scripts_under(root);
         if self.role == Role::Server {
             self.install_legacy_chat();

@@ -21,7 +21,7 @@ use std::sync::Arc;
 use rbx_dom_weak::WeakDom;
 use rook_dom::{Dom, InstanceId};
 use rook_lua::Compiled;
-use rook_types::Value;
+use rook_types::{UDim2, Value};
 
 use crate::DataModel;
 
@@ -97,6 +97,101 @@ impl CorePatch {
             flags: Arc::new(flags),
             server_scripts,
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_core_script(name: &str, code: Vec<u8>) -> Self {
+        use rbx_dom_weak::InstanceBuilder;
+        let script = InstanceBuilder::new("ModuleScript").with_name(name);
+        let folder = InstanceBuilder::new("Folder")
+            .with_name("CoreScripts")
+            .with_child(script);
+        let root = InstanceBuilder::new("Folder").with_child(folder);
+        Self {
+            dom: WeakDom::new(InstanceBuilder::new("DataModel").with_child(root)),
+            compiled: vec![(vec![0, 0, 0], Arc::from(code))],
+            flags: Arc::default(),
+            server_scripts: None,
+        }
+    }
+
+    fn control_frame(dom: &mut Dom, robloxgui: InstanceId) -> Result<(), String> {
+        let mut frame = |parent, name: &str, position, size| {
+            let id = dom.create_by_name("Frame").map_err(|e| e.to_string())?;
+            dom.set_name(id, name.into()).map_err(|e| e.to_string())?;
+            for (property, value) in [
+                ("Position", Value::UDim2(position)),
+                ("Size", Value::UDim2(size)),
+                ("BackgroundTransparency", Value::Float32(1.0)),
+            ] {
+                dom.set_property_by_name(id, property, value)
+                    .map_err(|e| e.to_string())?;
+            }
+            dom.set_parent(id, Some(parent))
+                .map_err(|e| e.to_string())?;
+            Ok::<_, String>(id)
+        };
+        let full = UDim2::from_scale(1.0, 1.0);
+        let control = frame(robloxgui, "ControlFrame", UDim2::default(), full)?;
+        let corner = UDim2::from_scale(0.0, 1.0);
+        frame(control, "BottomLeftControl", corner, UDim2::default())?;
+        Ok(())
+    }
+
+    fn core_script(&self, name: &str) -> Option<Compiled> {
+        let child = |at: rbx_dom_weak::types::Ref, wanted: &str| {
+            let children = self.dom.get_by_ref(at)?.children();
+            children.iter().enumerate().find_map(|(i, &child)| {
+                (self.dom.get_by_ref(child)?.name == wanted).then_some((i as u32, child))
+            })
+        };
+        let root = *self.dom.root().children().first()?;
+        let (folder_at, folder) = child(root, "CoreScripts")?;
+        let (script_at, _) = child(folder, name)?;
+        let code = self
+            .compiled
+            .iter()
+            .find(|(path, _)| path[..] == [0, folder_at, script_at])
+            .map(|(_, code)| code.clone())?;
+        Some(Compiled { code, core: true })
+    }
+
+    pub(crate) fn install_server(&self, dm: &DataModel) {
+        const DIALOG: &str = "ServerCoreScripts/ServerDialog";
+        let Some(code) = self.core_script(DIALOG) else {
+            return;
+        };
+        let script = {
+            let mut w = dm.runtime().world_mut();
+            w.fast_flags = self.flags.clone();
+            let journaling = w.dom.journal().is_enabled();
+            w.dom.journal_mut().set_enabled(false);
+            let script = Self::core_script_under_core_gui(&mut w.dom, DIALOG);
+            w.dom.journal_mut().set_enabled(journaling);
+            match script {
+                Ok(script) => {
+                    w.bytecode.insert(script, code);
+                    script
+                }
+                Err(e) => {
+                    w.push_log(rook_lua::MessageType::Error, format!("CoreScripts: {e}"));
+                    return;
+                }
+            }
+        };
+        dm.runtime().run_script(script);
+    }
+
+    fn core_script_under_core_gui(dom: &mut Dom, name: &str) -> Result<InstanceId, String> {
+        let core_gui = dom.get_service("CoreGui").map_err(|e| e.to_string())?;
+        let script = dom
+            .create_by_name("CoreScript")
+            .map_err(|e| e.to_string())?;
+        dom.set_name(script, name.into())
+            .map_err(|e| e.to_string())?;
+        dom.set_parent(script, Some(core_gui))
+            .map_err(|e| e.to_string())?;
+        Ok(script)
     }
 
     pub fn server_script_source(&self, name: &str) -> Option<String> {
@@ -195,6 +290,7 @@ impl CorePatch {
         }
         dom.set_parent(robloxgui, Some(core_gui))
             .map_err(|e| e.to_string())?;
+        Self::control_frame(dom, robloxgui)?;
 
         let packages = dom.get_service("CorePackages").map_err(|e| e.to_string())?;
         let patch_packages = child(dom, instances, "CorePackages")?;
