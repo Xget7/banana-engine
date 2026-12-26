@@ -331,6 +331,14 @@ fn a_virtual_button_jumps_in_its_delta_and_never_hovers() {
         vi:SendMousePosition(outside)
         task.wait(0.05)
         press(outside, false)
+        print("hovered first")
+        vi:SendMousePosition(inside)
+        task.wait(0.05)
+        press(inside, true)
+        vi:SendMousePosition(outside)
+        task.wait(0.05)
+        press(outside, false)
+        print("other button")
         button.MouseButton2Up:Connect(function() print("MouseButton2Up") end)
         vi:SendMouseButton(outside, Enum.UserInputType.MouseButton2, true)
         task.wait(0.05)
@@ -345,6 +353,15 @@ fn a_virtual_button_jumps_in_its_delta_and_never_hovers() {
             "MouseButton1Click",
             "began 0 -200",
             "moved",
+            "MouseButton1Click",
+            "hovered first",
+            "MouseEnter",
+            "hover",
+            "moved",
+            "began 0 -200",
+            "MouseLeave",
+            "moved",
+            "other button",
             "began 0 0"
         ]
     );

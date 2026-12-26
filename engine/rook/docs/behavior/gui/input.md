@@ -128,9 +128,11 @@ Real-mouse hover was not measured, so the pointer above keeps it.
   over it or Idle elsewhere (measured, `virtual-hover`).
 - An object hidden under a still virtual cursor goes to `GuiState` Idle at once
   and hears `MouseLeave` on the next move off it (measured, `virtual-hover`).
-- A release sent over no button, away from the cursor, fires the pressed
-  button's `MouseButton1Click`; after `SendMousePosition` took the cursor
-  there, it fires nothing (measured, `be036-causes`).
+- A release sent over no button fires the pressed button's
+  `MouseButton1Click`, also after `SendMousePosition` took the cursor there
+  (measured, `interface-input/input2`). It fires nothing when
+  `SendMousePosition` had put the cursor over the button and then took it off
+  while pressed, which fires `MouseLeave` (measured, `be036-causes`).
 - A button hidden while pressed leaves the release unprocessed.
 - A key's InputObject is at the mouse in window coordinates, the top bar
   included, unlike the mouse's own. Inference: a real keyboard does the

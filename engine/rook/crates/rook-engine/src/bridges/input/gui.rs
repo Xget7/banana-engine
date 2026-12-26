@@ -28,6 +28,7 @@ pub(crate) struct GuiInput {
     last_activation: Option<(InstanceId, f64, i32)>,
     /// The GUI layout hover was last worked out on.
     hover_generation: u64,
+    press_left: bool,
 }
 
 impl GuiInput {
@@ -208,6 +209,7 @@ impl DataModel {
             if gone {
                 continue;
             }
+            self.input.gui.press_left |= self.input.gui.pressed[0] == Some(id);
             self.fire(id, "MouseLeave", at);
             self.fire_object_input(id, "InputEnded", obj);
             self.update_gui_state(id, &hits);
@@ -297,6 +299,7 @@ impl DataModel {
         // Measured: clicking elsewhere takes a TextBox's focus, passing
         // the click's InputObject.
         if button == 1 {
+            self.input.gui.press_left = false;
             self.leave_text_box(target, obj);
         }
         let (x, y) = gui_point(self.runtime.world().input.mouse);
@@ -354,8 +357,9 @@ impl DataModel {
             ("MouseButton2Click", "MouseButton2Up")
         };
         let shown = pressed.filter(|&p| self.on_screen(p));
-        let released_outside =
-            shown.filter(|_| self.input.virtual_jumped && button == 1 && over.is_none());
+        let released_outside = shown.filter(|_| {
+            self.input.virtual_cursor && !self.input.gui.press_left && button == 1 && over.is_none()
+        });
         if let Some(t) = released_outside {
             self.fire(t, click, ());
         }
