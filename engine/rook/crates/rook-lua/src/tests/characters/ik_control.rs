@@ -932,3 +932,40 @@ fn a_bent_chain_twists_its_second_joint_along_the_way_of_the_passes() {
         &["0.97 0.00 -0.26"],
     );
 }
+
+#[test]
+fn a_bent_transform_chain_takes_the_passes_at_any_weight_and_after_its_target_moves() {
+    expect(
+        &format!(
+            r#"
+        {RIG}{STRAIGHT}
+        local ik, humanoid, _, joints = chain(30, {{ 2, 2, 1 }})
+        ik.Type, ik.Weight = Enum.IKControlType.Transform, 0.5
+        ik.Target.CFrame = CFrame.new(3, 3.5, 0) * CFrame.Angles(0, 0, 1)
+        ik.Parent = humanoid
+        local function frames(expected)
+            local near = {{}}
+            for i, studio in expected do
+                task.wait()
+                local off = {{}}
+                for j = 1, 2 do
+                    local _, _, turn = joints[j].Transform:ToOrientation()
+                    if math.abs(math.deg(turn) - studio[j]) > 0.5 then
+                        table.insert(off, string.format("%.2f", math.deg(turn)))
+                    end
+                end
+                near[i] = #off == 0 and "studio" or table.concat(off, ",")
+            end
+            print(table.concat(near, " "))
+        end
+        frames({{ {{ -9.9, -44.93 }}, {{ -39.33, -14.38 }}, {{ -51.37, -2 }}, {{ -54.79, -0.51 }} }})
+        task.wait()
+        task.wait()
+        ik.Target.CFrame = CFrame.new(-3, 3.5, 0)
+        frames({{ {{ -66.57, 119.92 }}, {{ -18.13, 106.28 }}, {{ 5.38, 85.08 }} }})
+        "#
+        ),
+        40,
+        &["studio studio studio studio", "studio studio studio"],
+    );
+}

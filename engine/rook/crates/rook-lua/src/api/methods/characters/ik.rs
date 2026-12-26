@@ -879,9 +879,14 @@ fn runs_passes(dom: &Dom, control: InstanceId, limb: &Limb, poses: &Poses, weigh
         dom.cframe_property(control, name)
             .is_none_or(|offset| offset == CFrame::IDENTITY)
     };
-    if dom.enum_property(control, "Type") != Some(POSITION)
+    let kind = dom.enum_property(control, "Type").unwrap_or(TRANSFORM);
+    let measured = match kind {
+        POSITION => weight >= 1.0,
+        TRANSFORM => weight > 0.0,
+        _ => false,
+    };
+    if !measured
         || limb.joints.len() != 3
-        || weight < 1.0
         || !unset("Offset")
         || !unset("EndEffectorOffset")
         || dom
@@ -895,9 +900,23 @@ fn runs_passes(dom: &Dom, control: InstanceId, limb: &Limb, poses: &Poses, weigh
             posed.position == Vec3::ZERO && (i < 2 || posed.rotation == Mat3::IDENTITY)
         })
     });
+    if !unmoved {
+        return false;
+    }
+    if kind == TRANSFORM {
+        let mut transforms = poses.current.clone();
+        if let Some(&last) = limb.joints.last() {
+            transforms.insert(last, CFrame::IDENTITY);
+        }
+        return Limb::of(dom, control, &transforms).is_some_and(|rest| ends_straight(dom, &rest));
+    }
+    ends_straight(dom, limb)
+}
+
+fn ends_straight(dom: &Dom, limb: &Limb) -> bool {
     let second = limb.wrist.position - limb.turns_about(dom, 1);
     let last = limb.effector.position - limb.wrist.position;
-    unmoved && last.dot(second) > 0.0 && last.cross(second).length() <= 1e-4 * second.length()
+    last.dot(second) > 0.0 && last.cross(second).length() <= 1e-4 * second.length()
 }
 
 fn passes(root: Vec3, middle: Vec3, end: Vec3, goal: Vec3) -> Option<(Vec3, Quat)> {

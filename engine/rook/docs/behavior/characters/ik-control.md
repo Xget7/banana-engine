@@ -141,7 +141,8 @@ No saved Studio case poses such a turn, so whether Studio keeps it is not measur
 
 With `Position` and three joints, each step takes ten passes from the pose the joints hold, a backward and a forward pass over the first two segments toward the target less the third segment along its present direction.
 A step under a track starts from the track's pose, and one after it from the step before.
+With `Transform` the passes take the blended position less the third segment along the blended rotation, at any `Weight` above 0, and ten passes reproduce the joints where nine and eleven do not (measured, probe `ik_weight` of set `ik-weight`).
 Ten passes reproduce Studio's pivots where nine and eleven do not (measured, probes `track` of `verify-107-local-track` and `oop` of `verify-107-oop`); this is a fit to those rows, not a known fact of Studio's solver.
-Rook does this with `Weight` 1, no `Pole`, `Offset` or `EndEffectorOffset`, no animated position, no animated turn on the last joint, and the end effector on the line of the second segment.
+Rook does this with `Transform` at a `Weight` above 0, or with `Position` at `Weight` 1, and with no `Pole`, `Offset` or `EndEffectorOffset`, no animated position, no animated turn on the last joint, and the end effector on the line of the second segment at rest for `Transform` and as posed for `Position`.
 Other controls, and a chain lying on the line to its target, are solved exactly, as a two-bone chain.
 The second joint turns with the second segment through every direction the passes give it, backward and forward, so it can end twisted about its own segment (measured, probe `oop` of `verify-107-oop` and probe `hold` of `verify-107-hold`).
