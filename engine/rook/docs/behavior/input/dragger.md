@@ -81,6 +81,7 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   Studio's first move of a group does not see a surface that was created in the same step and never queried or stepped (measured, `studio-queue-14/closing`, `dragger_group_fresh`); Rook sees it, so `dragger_group`, `dragger_group_why`, `dragger_group_first` and the two-part drag of `dragger_wall` are declared differences.
   Its third move at heights 0 and 5 lifts the group to y 11 because the captured place already held two walls there (`studio-queue-17`, `dragger_group_third`); with them Rook answers the same.
 - Parts that would overlap others are lifted until they clear: a single part by 0.1 along the surface normal, a group by a grid step in Y (measured).
+  Parts in a `WorldModel` are not collided with (measured).
   If 64 steps don't clear them, the parts stay where they were (Inference).
   `DraggerService.CollisionsEnabled = false` skips the check.
 

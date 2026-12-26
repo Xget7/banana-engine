@@ -152,6 +152,32 @@ fn dragger_moves_groups_and_avoids_collisions() {
 }
 
 #[test]
+fn a_dragged_part_is_not_lifted_over_a_part_in_a_world_model() {
+    expect(
+        r#"
+        local function block(size, position, parent)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.Position = true, size, position
+            part.Parent = parent or workspace
+            return part
+        end
+        block(Vector3.new(20, 2, 20), Vector3.new(30, 0, 0))
+        local model = Instance.new("WorldModel")
+        model.Parent = workspace
+        block(Vector3.new(1, 1, 1), Vector3.new(31.5, 1.5, 1.5), model)
+        local part = block(Vector3.new(4, 2, 4), Vector3.new(0, 10, 0))
+        local d = Instance.new("Dragger")
+        d:MouseDown(part, Vector3.zero, { part })
+        d:MouseMove(Ray.new(Vector3.new(30, 100, 0), Vector3.new(0, -100, 0)))
+        print(part.Position.Y)
+        d:MouseUp()
+        "#,
+        1,
+        &["2"],
+    );
+}
+
+#[test]
 fn a_miss_keeps_the_last_placement_or_takes_a_falling_drag_to_the_origin() {
     expect(
         r#"

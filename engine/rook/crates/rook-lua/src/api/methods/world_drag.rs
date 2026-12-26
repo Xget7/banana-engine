@@ -1280,6 +1280,7 @@ fn dragger_collides(
             || !live_instance(&w.dom, part)
             || !w.dom.is_a(part, "BasePart")
             || w.dom.is_a(part, "Terrain")
+            || !rook_physics::in_workspace_world(&w.dom, workspace, part)
             || w.dom.bool_property(part, "CanCollide") == Some(false)
         {
             continue;
