@@ -59,7 +59,7 @@ pub(crate) enum Work {
         reading: Vec<Reading>,
         next: usize,
     },
-    Ground(Box<Rastering>),
+    Ground(Box<Rastering>, bool),
 }
 
 #[derive(Default)]
@@ -73,6 +73,8 @@ struct Store {
     wanted: Option<Work>,
     round: u64,
     built: usize,
+    #[cfg(test)]
+    rasters: usize,
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -182,6 +184,7 @@ impl MeshCache {
         if let Some((_, ground)) = known.find(|(known, _)| *known == key) {
             return Some(ground.clone());
         }
+        let mut counted = false;
         let mut pinned = pins.grounds.iter().rev();
         if let Some((_, ground)) = pinned.find(|(known, _)| known.covers(&key)) {
             if pins.rebuilt >= MAX_REBUILDS {
@@ -189,11 +192,12 @@ impl MeshCache {
             }
             if store.wanted.is_none() {
                 store.pins.rebuilt += 1;
+                counted = true;
             }
         }
-        store
-            .wanted
-            .get_or_insert_with(|| Work::Ground(Box::new(Rastering::new(key, sheets, agent))));
+        store.wanted.get_or_insert_with(|| {
+            Work::Ground(Box::new(Rastering::new(key, sheets, agent)), counted)
+        });
         None
     }
 
@@ -216,6 +220,13 @@ impl MeshCache {
                 None => at += 1,
             }
         }
+    }
+
+    fn take_built(&self, key: &GroundKey, pins: &mut Pins) -> bool {
+        let store = self.store();
+        let held = store.grounds.iter().find(|(known, _)| known == key);
+        pins.grounds.extend(held.cloned());
+        held.is_some()
     }
 
     pub(crate) fn advance(&self, work: &mut Work, pins: &mut Pins) -> (bool, bool) {
@@ -253,18 +264,28 @@ impl MeshCache {
                 }
                 (*next == total, !batch.is_empty())
             }
-            Work::Ground(rastering) => {
+            Work::Ground(rastering, counted) => {
+                if self.take_built(&rastering.key, pins) {
+                    pins.rebuilt -= usize::from(*counted);
+                    return (true, false);
+                }
                 if !rastering.advance() {
                     return (false, true);
                 }
                 if let Some((key, ground)) = rastering.finish() {
                     let ground = Arc::new(ground);
                     let mut store = self.store();
-                    pins.grounds.push((key.clone(), ground.clone()));
-                    if store.grounds.len() >= MAX_GROUNDS {
-                        store.grounds.remove(0);
+                    #[cfg(test)]
+                    {
+                        store.rasters += 1;
                     }
-                    store.grounds.push((key, ground));
+                    pins.grounds.push((key.clone(), ground.clone()));
+                    if !store.grounds.iter().any(|(known, _)| *known == key) {
+                        if store.grounds.len() >= MAX_GROUNDS {
+                            store.grounds.remove(0);
+                        }
+                        store.grounds.push((key, ground));
+                    }
                 }
                 (true, true)
             }
@@ -537,5 +558,47 @@ mod tests {
         let after = chunks(&mut dom, 2);
         assert_eq!(finish(ask(&after)), after.len());
         assert!(cache.store().sheets.len() > before.len());
+    }
+
+    #[test]
+    fn a_raster_asked_for_twice_is_built_once_and_again_for_a_moved_wall() {
+        let cache = MeshCache::default();
+        let agent = Agent::default();
+        let window = Window {
+            lo: IVec2::ZERO,
+            hi: IVec2::splat(64),
+        };
+        let ask = |pins: &mut Pins, parts| {
+            let key = GroundKey::of_parts(window, parts);
+            let asked = cache.attempt(pins, || cache.ground(key, Vec::new(), &agent).map(drop));
+            asked.err()
+        };
+        let finish = |pins: &mut Pins, work: Option<Work>| {
+            let mut work = work.expect("a raster to build");
+            while !cache.advance(&mut work, pins).0 {}
+        };
+        let counts = |parts| {
+            let key = GroundKey::of_parts(window, parts);
+            let store = cache.store();
+            let held = store.grounds.iter().filter(|(known, _)| *known == key);
+            (store.rasters, held.count())
+        };
+        let (mut first, mut second) = (Pins::default(), Pins::default());
+
+        let one = ask(&mut first, 1);
+        let two = ask(&mut second, 1);
+        finish(&mut first, one);
+        finish(&mut second, two);
+        assert_eq!(counts(1), (1, 1));
+        assert!(ask(&mut second, 1).is_none());
+
+        let moved = ask(&mut first, 2);
+        assert_eq!(first.rebuilt, 1);
+        let other = ask(&mut Pins::default(), 2);
+        finish(&mut Pins::default(), other);
+        finish(&mut first, moved);
+        assert_eq!(counts(2), (2, 1));
+        assert_eq!(first.rebuilt, 0);
+        assert!(ask(&mut first, 2).is_none());
     }
 }

@@ -222,7 +222,7 @@ fn column(faces: &mut Vec<Face>, blocks: &[(Block, bool)], cell: IVec2, key: &Gr
 }
 
 pub(crate) struct Rastering {
-    key: GroundKey,
+    pub(super) key: GroundKey,
     sheets: Vec<Arc<Sheet>>,
     agent: Agent,
     row: i32,
