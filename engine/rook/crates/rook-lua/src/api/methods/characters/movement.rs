@@ -1303,7 +1303,7 @@ fn owned_npc(w: &mut World, h: InstanceId) -> bool {
     });
     !worn
         && root_part(&w.dom, model)
-            .is_some_and(|root| super::ownership::network_owner(w, root).is_some())
+            .is_some_and(|root| crate::api::methods::ownership::network_owner(w, root).is_some())
 }
 
 fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {

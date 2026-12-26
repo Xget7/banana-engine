@@ -45,6 +45,7 @@ mod materials;
 pub(crate) mod navigation;
 mod network;
 mod offline;
+pub(crate) mod ownership;
 pub(crate) mod physics;
 mod player_scripts;
 pub(crate) mod procedural_models;

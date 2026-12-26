@@ -67,7 +67,7 @@ impl Owners {
         let mut taken = FxHashSet::default();
         let mut joined = Vec::new();
         for (player, _) in client_characters(w) {
-            let Some(root) = super::character_root(&w.dom, player) else {
+            let Some(root) = super::dom_queries::character_root(&w.dom, player) else {
                 continue;
             };
             if set.contains_key(&root) || taken.contains(&root) {
@@ -114,7 +114,8 @@ pub fn authority(w: &mut World) -> Authority {
     let mut owned: Vec<InstanceId> = client_characters(w)
         .into_iter()
         .filter(|&(p, _)| {
-            super::character_root(&w.dom, p).is_none_or(|root| !owners.set.contains_key(&root))
+            super::dom_queries::character_root(&w.dom, p)
+                .is_none_or(|root| !owners.set.contains_key(&root))
         })
         .flat_map(|(_, c)| w.dom.children(c).iter().copied())
         .filter(|&child| !w.dom.is_a(child, "Tool"))
@@ -136,7 +137,7 @@ pub fn authority(w: &mut World) -> Authority {
 /// character is still its own.
 pub fn owned_by(w: &mut World, player: InstanceId) -> OwnedHere {
     let owners = Owners::of(w);
-    let root = super::character_root(&w.dom, player);
+    let root = super::dom_queries::character_root(&w.dom, player);
     let character = root.is_none_or(|root| match owners.set.get(&root) {
         Some(owner) => *owner == Some(player),
         None => {

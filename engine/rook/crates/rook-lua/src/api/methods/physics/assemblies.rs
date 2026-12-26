@@ -29,7 +29,7 @@ pub(in crate::api::methods) fn impulse(
     value: Impulse,
 ) -> ApiResult<Outcome> {
     with_world(lua, |w| {
-        let authority = crate::api::methods::characters::ownership::authority(w);
+        let authority = crate::api::methods::ownership::authority(w);
         w.physics.set_authority(&w.dom, authority);
         w.physics.apply_impulse(&mut w.dom, this, value);
     });

@@ -14,7 +14,6 @@ mod friends;
 pub(crate) mod ik;
 mod legacy_data;
 pub(crate) mod movement;
-pub(crate) mod ownership;
 mod player_camera;
 mod player_rules;
 mod player_view;
@@ -41,6 +40,7 @@ use crate::api::methods::dom_queries::players_of;
 pub(crate) use crate::api::methods::dom_queries::{
     character_root, humanoid_of_root, humanoid_root, root_part,
 };
+use crate::api::methods::ownership;
 use crate::api::methods::{RawMethod, mutate, ret_instance, ret_instances};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};

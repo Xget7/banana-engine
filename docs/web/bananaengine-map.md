@@ -110,7 +110,7 @@ flowchart TB
 ```
 
 - **Physics** groups rigidly connected parts into [assemblies](../../engine/rook/crates/rook-physics/src/assembly.rs).
-  [Ownership](../../engine/rook/crates/rook-lua/src/api/methods/characters/ownership.rs) determines which side simulates each moving assembly.
+  [Ownership](../../engine/rook/crates/rook-lua/src/api/methods/ownership.rs) determines which side simulates each moving assembly.
   A count of scene parts cannot tell you how many bodies are awake.
 - **Scene extraction** turns client changes and arriving files into [renderable entries](../../engine/rook/crates/rook-scene/src/frame.rs).
   The [remote scene](../../engine/rook/crates/rook-render/src/remote.rs) tracks which meshes the page already has.

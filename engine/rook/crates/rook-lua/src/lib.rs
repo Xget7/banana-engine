@@ -24,15 +24,13 @@ pub use api::methods::camera::rays::{Lens, rolled, viewport_ray};
 pub use api::methods::characters::movement::disabled_states as humanoid_disabled_states;
 pub use api::methods::characters::movement::drives as humanoid_drives;
 pub use api::methods::characters::movement::face_camera;
-pub use api::methods::characters::ownership::{
-    OwnedHere, assembly_owner, authority, network_owner, owned_by,
-};
 pub use api::methods::characters::{
     Avatar, BuildDefaultScript, BuildRig, DefaultScript, DefaultScripts, Dressed, RigSource,
     RigType, Scales,
 };
 pub use api::methods::content::assets::AssetModel;
 pub use api::methods::dom_queries::{character_root, humanoid_of_root, humanoid_root, root_part};
+pub use api::methods::ownership::{OwnedHere, assembly_owner, authority, network_owner, owned_by};
 pub use api::methods::physics::models::pivot_of;
 pub use api::methods::prompts::{Action as PromptAction, ActionKind as PromptActionKind};
 pub use api::methods::terrain::MaterialSlotChange;
