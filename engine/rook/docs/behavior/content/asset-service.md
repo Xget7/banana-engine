@@ -15,8 +15,9 @@ not available offline`.
 Meshes still neither draw nor collide through MeshParts.
 A Decal or Texture whose `TextureContent` holds an `EditableImage` object draws that local image incrementally on its part, and an ImageLabel or ImageButton whose `ImageContent`, `HoverImageContent` or `PressedImageContent` holds one draws it in the GUI (see [editable-image.md](../meshes/editable-image.md#drawing-local-images-on-parts)).
 
-- A client has 80 MiB for editable meshes and images together: an image costs width x height x 4 bytes, a mesh 9.5 MiB, and `Destroy` frees it, except for one pixel of an image.
-  Past that, `CreateEditableMesh` and `CreateEditableImage` return nil; a server has no limit (measured, `sweep-rules2-memory`; the mesh cost is fitted to the counts, and what a mesh's geometry adds is unmeasured).
+- A client has 80 MiB for editable meshes and images together: an image costs width x height x 4 bytes, a mesh 10,480,000 bytes, and `Destroy` frees it, except for one pixel of an image.
+  Past that, `CreateEditableMesh` and `CreateEditableImage` return nil; a server has no limit (measured, `sweep-rules2-memory`, and `be114-mesh1`, `be114-mesh5`, `be114-mesh5tri` and `be114-mesh8` in `verify-114-main38`).
+  One, five and eight empty meshes cost that much each, and five with one triangle each cost the same as five empty ones; what more geometry adds is unmeasured.
 - A destroyed `EditableImage` keeps 4 bytes of the budget, whatever its size, until Rook collects the instance, once nothing holds it; a destroyed mesh keeps none (measured, `be114-*` in `verify-114-main38`).
   In two Studio captures the weak values of 64 destroyed images were gone 10 s after the last strong references were dropped, yet every ten seconds through 120 s a 1x1 image was still refused, and one was made after a large image was destroyed (measured, `be114-lifetime120`).
   That is only a lower bound: when Studio gives a pixel back is unmeasured, so a script that reads the budget after dropping its references can see Rook give it back sooner.

@@ -261,7 +261,7 @@ fn is_content_uri(content: &LContent) -> bool {
 }
 
 const CLIENT_EDITABLE_BUDGET: u64 = 80 << 20;
-const EDITABLE_MESH_BYTES: u64 = 19 << 19;
+const EDITABLE_MESH_BYTES: u64 = 10_480_000;
 
 fn over_client_budget(lua: &Lua, added: u64) -> bool {
     with_world(lua, |w| {

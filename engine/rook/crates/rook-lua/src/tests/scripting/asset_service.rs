@@ -380,8 +380,8 @@ fn refusals_read_as_studio_words_them() {
 #[test]
 fn only_a_client_runs_out_of_editable_memory() {
     for (client, expected) in [
-        (true, "8 EditableImage nil true"),
-        (false, "12 EditableImage EditableImage true"),
+        (true, "8 7 true true false true"),
+        (false, "12 12 true true true true"),
     ] {
         let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
         rt.world_mut().is_client = client;
@@ -397,13 +397,19 @@ fn only_a_client_runs_out_of_editable_memory() {
                 end
             end
             local held = #meshes
-            local function image()
-                local made = service:CreateEditableImage({Size = Vector2.new(1024, 1024)})
-                return made and made.ClassName
+            local function image(width, height)
+                return service:CreateEditableImage({Size = Vector2.new(width, height)}) ~= nil
             end
-            local first, second = image(), image()
+            for i = 6, held do
+                meshes[i]:Destroy()
+            end
+            local images = 0
+            while images < 12 and image(1024, 1024) do
+                images += 1
+            end
+            local most, rest, over = image(1024, 519), image(32, 1), image(1, 1)
             meshes[1]:Destroy()
-            print(held, first, second, service:CreateEditableMesh() ~= nil)
+            print(held, images, most, rest, over, service:CreateEditableMesh() ~= nil)
             "#,
             None,
         )
