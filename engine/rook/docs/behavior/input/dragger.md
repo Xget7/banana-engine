@@ -94,6 +94,7 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
 
 - `AxisRotate(axis)` does nothing without an active drag, before
   `MouseDown` and before a moving `MouseMove` alike (measured).
+- After a miss took one part to the origin it does nothing until a ray hits again; a group still turns (measured, `be175-turn2`, `be175-plane2`).
 - The optional `Axis` argument is `X` (default), `Y` or `Z`, and turns the parts 90 degrees.
 - A single part turns about its center, in the frame of the face it rests on: `Z` about the normal, `Y` about the face's back direction and `X` about their cross product (measured).
   The back direction is the surface part's +Z on its top and bottom and its +Y on its sides.

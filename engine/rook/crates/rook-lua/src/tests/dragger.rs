@@ -890,3 +890,53 @@ fn a_falling_miss_takes_a_single_part_to_the_origin_only_from_above_the_last_hit
         ],
     );
 }
+
+#[test]
+fn a_single_part_does_not_turn_after_a_falling_miss_took_it_to_the_origin() {
+    expect(
+        r#"
+        local floor = Instance.new("Part")
+        floor.Anchored, floor.Size, floor.Position = true, Vector3.new(20, 2, 20), Vector3.new(200, 40, 200)
+        floor.Parent = workspace
+        local onto = Ray.new(Vector3.new(200, 200, 200), Vector3.new(0, -300, 0))
+        local past = Ray.new(Vector3.new(-150, 300, -170), Vector3.new(0, -100, 0))
+        local below = Ray.new(Vector3.new(-150, -5, -170), Vector3.new(0, -100, 0))
+        local up = Ray.new(Vector3.new(-150, 300, -170), Vector3.new(0, 100, 0))
+        for _, case in {
+            { "after a hit", 1, { onto } },
+            { "after a miss", 1, { onto, past } },
+            { "miss then kept rays", 1, { past, up, below } },
+            { "miss then hit", 1, { past, onto } },
+            { "group after a miss", 2, { past } },
+        } do
+            local parts = {}
+            for i = 1, case[2] do
+                parts[i] = Instance.new("Part")
+                parts[i].Anchored, parts[i].Size = true, Vector3.new(2, 1, 4)
+                parts[i].Position = Vector3.new(-100 + i * 6, 120, -110)
+                parts[i].Parent = workspace
+            end
+            local d = Instance.new("Dragger")
+            d:MouseDown(parts[1], Vector3.zero, parts)
+            for _, ray in case[3] do
+                d:MouseMove(ray)
+            end
+            local before = parts[1].CFrame
+            d:AxisRotate(Enum.Axis.Z)
+            print(case[1], parts[1].CFrame ~= before)
+            d:Destroy()
+            for _, part in parts do
+                part:Destroy()
+            end
+        end
+        "#,
+        1,
+        &[
+            "after a hit true",
+            "after a miss false",
+            "miss then kept rays false",
+            "miss then hit true",
+            "group after a miss true",
+        ],
+    );
+}

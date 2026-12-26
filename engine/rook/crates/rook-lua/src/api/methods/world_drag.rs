@@ -50,6 +50,7 @@ struct DraggerDrag {
     held: Vec<(InstanceId, bool)>,
     column: Option<FxHashSet<InstanceId>>,
     last_hit: Option<(Vec3, Vec3)>,
+    dropped_at_origin: bool,
 }
 
 impl DraggerDrag {
@@ -1571,6 +1572,7 @@ fn dragger_mouse_down(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
                 active: false,
                 column: None,
                 last_hit: None,
+                dropped_at_origin: false,
                 surface: surface_frame(Mat3::IDENTITY, Vec3::Y),
                 resting_on: None,
                 held: Vec::new(),
@@ -1618,8 +1620,10 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             && (group || drag.last_hit.is_none_or(|last| above(origin, last)));
         if let Some((_, point, normal)) = hit {
             drag.last_hit = Some((point, normal));
+            drag.dropped_at_origin = false;
         } else if fell {
             drag.last_hit = None;
+            drag.dropped_at_origin = !group;
         }
         let landing = hit
             .filter(|&(_, _, normal)| !kept && normal.y > -1e-3)
@@ -1734,7 +1738,7 @@ fn dragger_axis_rotate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
         let Some(mut drag) = w.world_drags.draggers.get(&this).cloned() else {
             return Ok(());
         };
-        if !drag.active {
+        if !drag.active || drag.dropped_at_origin {
             return Ok(());
         }
         drag.base.retain(|(part, _)| live_instance(&w.dom, *part));
