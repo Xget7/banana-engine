@@ -11,6 +11,7 @@ mod dressing;
 mod emotes;
 mod focus;
 pub(crate) mod ik;
+mod legacy_data;
 pub(crate) mod movement;
 pub(crate) mod ownership;
 mod player_camera;
@@ -129,6 +130,11 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     }
     if owner == "AvatarEditorService" && matches!(name, "GetOutfits" | "GetOutfitsAsync") {
         return Some(players_api::outfits);
+    }
+    if owner == "Player"
+        && let Some(m) = legacy_data::native(name)
+    {
+        return Some(m);
     }
     if let Some(m) = ik::native(owner, name) {
         return Some(m);

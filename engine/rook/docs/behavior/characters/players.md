@@ -45,6 +45,18 @@ The deprecated names behave like their `Async` counterparts.
 
 `NumPlayers` and `numPlayers` count the Players, on the server and the client (measured in Studio 0.751 Play on a client with one player, probe `sweep-04`).
 
+## Legacy data persistence
+
+Measured on 2026-12-26 in an unpublished place, on the server and on the client with the same rows.
+`Save*` and `Load*` for Boolean, Number, String and Instance check their arguments and keep nothing.
+A load answers `false`, `0`, `""` or `nil`, also right after a save of the same key.
+`WaitForDataReady` returns `true` while `DataReady` stays `false`.
+The lowercase spellings behave the same.
+A key only has to be present and not `nil`.
+A value that is missing raises `Argument 2 missing or nil`, and `SaveInstance` accepts an explicit `nil`.
+`SaveBoolean` takes a boolean or a number, `SaveNumber` also a string that reads as a number, `SaveString` any value and `SaveInstance` an Instance.
+What a published place stores is not verified.
+
 ## Friends and profile configuration
 
 - `Players:GetFriendsAsync(userId)` returns a `FriendPages` whose entries

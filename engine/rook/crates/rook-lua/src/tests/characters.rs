@@ -7,6 +7,7 @@ mod avatar_rules;
 mod descriptions;
 mod humanoid;
 mod ik_control;
+mod legacy_data;
 mod player_view;
 mod players_api;
 mod rig_descriptions;
