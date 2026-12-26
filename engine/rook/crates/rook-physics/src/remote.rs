@@ -67,6 +67,7 @@ pub(crate) struct Playback {
     /// wrote.
     received: Vec<(RigidBodyHandle, InstanceId)>,
     placements: Vec<InstanceId>,
+    carrying: Vec<RigidBodyHandle>,
     /// The far ones put somewhere new after the last frame, in handle
     /// order: the only ones to write.
     moved: Vec<RigidBodyHandle>,
@@ -293,6 +294,9 @@ impl Physics {
             (std::mem::take(&mut self.playback.placements).into_iter())
                 .filter_map(|part| Some((part, Written::named(dom, part)?)))
                 .collect();
+        for h in std::mem::take(&mut self.playback.carrying) {
+            self.set_surface_velocity(h, glam::Vec3::ZERO);
+        }
         self.playback.receiving = Some(time);
         self.sync(dom);
         self.playback.receiving = None;
@@ -356,6 +360,7 @@ impl Physics {
         self.playback.forget(h);
         self.teleport(dom, props, h, part);
         self.set_surface_velocity(h, at.linear);
+        self.playback.carrying.push(h);
         Some(h)
     }
 
@@ -463,12 +468,6 @@ impl Physics {
         if !body.remote {
             return false;
         }
-        if rb.user_data != 0 {
-            self.set_surface_velocity(h, glam::Vec3::ZERO);
-        }
-        let (Some(body), Some(rb)) = (self.bodies.get(&h), self.world.bodies.get(h)) else {
-            return false;
-        };
         // The part the server sent, usually its root: the others follow
         // it by this client's copy of the joints.
         let Some(Written {

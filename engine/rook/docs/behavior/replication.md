@@ -89,7 +89,7 @@ newest frame it goes on at its velocity for at most 0.146 s (Inference:
 the delay covers late updates).
 A server update says when a script placed an unanchored part: any write of its CFrame but the server's physics, where a joint that turned holds it, a pose relayed from its owner's machine and a server-processed drag.
 The client puts a placed assembly there at once and drops what it had still to play, so a teleport sweeps through nothing, and a part a script moves in steps is seen in those steps.
-  What stands on a placed assembly is carried at the linear velocity the server sent with it.
+  What stands on a placed assembly is carried at the linear velocity the server sent with it, until a server frame that does not place it again.
 Studio does so for server script writes, server `TweenService` and server teleports, and glides a teleport its owner makes (measured 2026-12-26, two sessions each with two players).
 An owner's teleport still sweeps physically on the other clients here; what Studio's glide pushes is not measured, nor is what stands on a part a server script moves.
 Scripts on the client read the velocity the server sent, between updates as the pose is; contacts and a floor's velocity under a Humanoid use how the played body actually moves.

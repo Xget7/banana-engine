@@ -120,6 +120,36 @@ fn an_update_writes_back_only_what_it_moved() {
     assert_eq!(touched, 1, "a alone");
 }
 
+#[test]
+fn a_placed_assembly_carries_only_until_a_frame_leaves_it_where_it_is() {
+    for (quiet_frames, carried) in [(0, true), (1, false)] {
+        let mut dom = Dom::new();
+        let platform = part(
+            &mut dom,
+            Vec3::new(0.0, 20.0, 0.0),
+            Vec3::new(40.0, 1.0, 12.0),
+            false,
+        );
+        let (model, rider) = owned_block(&mut dom, Vec3::new(0.0, 22.5, 0.0));
+        let mut physics = Physics::with_authority(Authority::Only(vec![model]));
+        physics.sync(&mut dom);
+        set(
+            &mut dom,
+            platform,
+            "AssemblyLinearVelocity",
+            v3(10.0, 0.0, 0.0),
+        );
+        physics.receive_placements(vec![platform]);
+        physics.receive_updates(&mut dom, 1.0);
+        for frame in 0..quiet_frames {
+            physics.receive_updates(&mut dom, 1.1 + 0.1 * f64::from(frame));
+        }
+        run(&mut physics, &mut dom, 0.5);
+        let moved = position(&dom, rider).x;
+        assert_eq!(moved > 2.0, carried, "{quiet_frames}: moved {moved}");
+    }
+}
+
 /// A played assembly nothing simulated is near sleeps in Rapier and is
 /// put in place once a frame, one beside the client's own moves at every
 /// step, and the far one ends each frame where the near one does: the
