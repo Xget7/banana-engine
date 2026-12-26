@@ -1007,3 +1007,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
   Two native clients give the same replication and seat traces as before.
   `check.mjs --tier correct` passes 24 of 24, and the test place runs at 60 fps before and after in five alternating pairs.
+- Studio batch 65, 2026-12-26: simulation `e6b501c1b96a1b1c` installed, built from the engine tree of 20a8aaa3, whose code is that of c4542a09 without its test cases.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch65`.
+  A path no longer crosses a part refused for its material because an unrelated taller part stands elsewhere (BE-002).
+  The 12 routes of the saved `be002-rotated` capture that crossed it now go around it, but Studio starts or ends some of them at the near edge, so its 36 rows still differ.
+  A single dragged part exactly half a step off a grid line takes the lower one, as in Studio (BE-175): the saved `be175-half` capture goes from 24 different rows to 12, none newly different.
+  Calls to hosted Roblox services stay refused offline in 17 checked calls run without a network (BE-010).
+  A search costs as much as before over 25, 100 and 400 refused patches.
+  Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as before.
+  `check.mjs --tier correct` passes 24 of 24, and the test place runs at about 60 fps in five alternating pairs, with one run of the previous version at 53.
