@@ -218,6 +218,16 @@ Vector2 is `Variant cast failed` (measured, BE-297).
   `InputBegan` comes after, with `gameProcessedEvent` true; its
   `InputEnded`, with no box focused, false. Escape's `InputEnded` is
   still processed.
+- **A virtual key takes focus back** (measured 2026-12-26 with
+  `CreateVirtualInput`; a real keyboard is unmeasured). A box that
+  `ReleaseFocus` left before any key reached it is focused again by the
+  next `SendKey` press, whether or not a key was held, or release of a
+  held key: `Focused` and `TextBoxFocused` fire first, `ClearTextOnFocus`
+  applies, and the key is processed, so no bound action runs. That key
+  has reached the box, so releasing focus again ends it. A box captured
+  and released since is the one focused, and a box holding focus keeps
+  it. Releasing a key that isn't held, a click that took the focus away
+  and a destroyed box bring nothing back.
 - **Moving the box** loses focus at once: destroying it or an ancestor,
   unparenting it, or reparenting it or an ancestor anywhere, even to a
   sibling Frame in the same ScreenGui (measured 2026-10-30). Right after

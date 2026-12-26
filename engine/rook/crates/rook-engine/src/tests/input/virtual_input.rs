@@ -1064,8 +1064,9 @@ fn a_virtual_key_returns_focus_to_a_box_left_without_input() {
             return made
         end
         local function key(code, down)
-            pcall(vi.SendKey, vi, down, Enum.KeyCode[code])
+            vi:SendKey(down, Enum.KeyCode[code])
             task.wait(0.05)
+            assert(uis:IsKeyDown(Enum.KeyCode[code]) == down, "key not delivered")
         end
         local function click(down)
             vi:SendMouseButton(Vector2.new(600, 500), Enum.UserInputType.MouseButton1, down)
@@ -1088,6 +1089,7 @@ fn a_virtual_key_returns_focus_to_a_box_left_without_input() {
             end },
             { "only once", function()
                 key("J", true) key("K", true) leave(a) key("J", false)
+                assert(a:IsFocused(), "not refocused")
                 a:ReleaseFocus()
                 key("K", false)
             end },
@@ -1095,7 +1097,9 @@ fn a_virtual_key_returns_focus_to_a_box_left_without_input() {
                 a:CaptureFocus() key("K", true) a:ReleaseFocus() key("K", false)
             end },
             { "clicked away", function()
-                a:CaptureFocus() click(true) click(false) key("K", true)
+                a:CaptureFocus() click(true) click(false)
+                assert(not a:IsFocused(), "still focused")
+                key("K", true)
             end },
             { "destroyed", function() leave(a) a:Destroy() key("K", true) end },
             { "out of the tree", function()
