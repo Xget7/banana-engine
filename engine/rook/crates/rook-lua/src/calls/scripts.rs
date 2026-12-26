@@ -2,7 +2,7 @@
 //! handing out script-side values.
 
 use mlua::IntoLuaMulti;
-use rook_dom::InstanceId;
+use rook_dom::{Dom, InstanceId};
 use rustc_hash::FxHashMap;
 
 use crate::Runtime;
@@ -142,6 +142,17 @@ impl Runtime {
         });
     }
 
+    pub fn destroy_fallen(&self, id: InstanceId) {
+        let mut at = self.world().dom.parent(id);
+        self.destroy(id);
+        while let Some(model) = at.filter(|&m| empty_of_parts(&self.world().dom, m)) {
+            at = self.world().dom.parent(model);
+            self.guarded(|| {
+                let _ = crate::runtime::removal::set_parent(&self.lua, model, None);
+            });
+        }
+    }
+
     /// Resume due jobs on one queue, then drain the deferred queue.
     pub fn resume_due(&self, queue: Queue) {
         profiling::scope!("resume_due");
@@ -189,4 +200,14 @@ impl Runtime {
     pub fn push_enum_item(&self, enum_name: &str, value: u32) -> mlua::Result<mlua::Value> {
         crate::types::enums::enum_item(&self.lua, enum_name, value)
     }
+}
+
+fn empty_of_parts(dom: &Dom, id: InstanceId) -> bool {
+    !dom.is_destroyed(id)
+        && ["Model", "Tool", "Accoutrement"]
+            .iter()
+            .any(|class| dom.is_a(id, class))
+        && !dom.is_a(id, "WorldRoot")
+        && dom.find_first_child_of_class(id, "Humanoid").is_none()
+        && !dom.descendants(id).iter().any(|&d| dom.is_a(d, "BasePart"))
 }

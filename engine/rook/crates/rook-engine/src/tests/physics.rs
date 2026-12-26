@@ -318,3 +318,38 @@ fn a_dying_npc_keeps_its_joints_on_the_server_while_a_player_owns_it() {
     client.run_extra_script(count).unwrap();
     assert_eq!(lines(client), ["Theirs false", "Ours false"]);
 }
+
+#[test]
+fn a_tool_handle_nothing_joins_falls_out_of_the_world_from_a_players_character() {
+    let server = Server::new(&Options::default()).unwrap();
+    let mut session = Session::new(server, Options::default());
+    session.join("Holder", 10).unwrap();
+    session.run_for(0.5);
+    session
+        .server()
+        .run_extra_script(
+            r#"
+            local player = game:GetService("Players"):GetPlayers()[1]
+            local character = Instance.new("Model")
+            local root = Instance.new("Part")
+            root.Name, root.Anchored, root.Parent = "HumanoidRootPart", true, character
+            Instance.new("Humanoid").Parent = character
+            character.Parent = workspace
+            player.Character = character
+            local tool = Instance.new("Tool")
+            local handle = Instance.new("Part")
+            handle.Name, handle.Parent = "Handle", tool
+            handle.Position = Vector3.new(0, workspace.FallenPartsDestroyHeight + 5, 50)
+            tool.Parent = character
+            "#,
+        )
+        .unwrap();
+    session.run_for(1.0);
+    session
+        .server()
+        .run_extra_script(
+            r#"print(game:GetService("Players"):GetPlayers()[1].Character:FindFirstChildOfClass("Tool"))"#,
+        )
+        .unwrap();
+    assert_eq!(lines(session.server()), ["nil"]);
+}

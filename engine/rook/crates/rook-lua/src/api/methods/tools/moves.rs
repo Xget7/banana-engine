@@ -15,6 +15,8 @@ use rook_dom::{Dom, InstanceId};
 use super::{grip, held_tools, holder};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::runtime::signal::SignalKey;
+use crate::runtime::threads::fire;
 use crate::runtime::world::World;
 
 /// A Tool move a client's scripts made, for the server to repeat.
@@ -73,6 +75,31 @@ pub(crate) fn after(lua: &Lua, tool: InstanceId, leaving: Leaving) {
         super::retire_mice(w, tool);
         note_move(w, tool, leaving.parent);
     });
+}
+
+pub(crate) fn lose_handle(lua: &Lua, id: InstanceId, parent: Option<InstanceId>) {
+    let held = with_world(lua, |w| {
+        if w.dom.name(id) != "Handle" {
+            return None;
+        }
+        let tool = w.dom.parent(id).filter(|&tool| parent != Some(tool))?;
+        let needed = super::handle(&w.dom, tool) == Some(id)
+            && w.dom.bool_property(tool, "RequiresHandle") != Some(false);
+        (needed && gripped_by(w, tool).is_some()).then_some(tool)
+    });
+    let Some(tool) = held else {
+        return;
+    };
+    if let Some(weld) = with_world(lua, |w| grip::find(&w.dom, tool))
+        && let Err(e) = crate::runtime::removal::destroy(lua, weld)
+    {
+        tracing::debug!("removing a tool's grip failed: {e}");
+    }
+    with_world(lua, |w| {
+        w.gripless_tools.insert(tool);
+        super::retire_mice(w, tool);
+    });
+    fire(lua, &SignalKey::event(tool, "Unequipped"), &[]);
 }
 
 fn gripped_by(w: &World, tool: InstanceId) -> Option<InstanceId> {
@@ -207,7 +234,12 @@ fn owner(dom: &Dom, humanoid: InstanceId) -> (Option<InstanceId>, Option<Instanc
 pub(super) fn unequip_tools(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let (character, backpack) = with_world(lua, |w| owner(&w.dom, this));
     if let Some(character) = character {
-        for tool in with_world(lua, |w| held_tools(&w.dom, character)) {
+        let tools: Vec<InstanceId> = with_world(lua, |w| {
+            (w.dom.children(character).iter().copied())
+                .filter(|&c| w.dom.is_a(c, "Tool"))
+                .collect()
+        });
+        for tool in tools {
             move_tool(lua, tool, backpack)?;
         }
     }

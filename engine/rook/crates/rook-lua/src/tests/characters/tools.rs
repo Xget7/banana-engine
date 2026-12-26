@@ -1,4 +1,5 @@
 use crate::tests::*;
+use rook_dom::InstanceId;
 use rook_types::Value;
 
 /// Luau building an NPC: a Humanoid of `rig`, an anchored root turned 90
@@ -396,5 +397,117 @@ fn context_action_hears_the_local_players_tools() {
             "local unequipped Tool",
             "unequipped",
         ]
+    );
+}
+
+#[test]
+fn a_part_fallen_out_of_the_world_takes_the_model_it_leaves_without_parts() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Setup",
+        &format!(
+            r#"{NPC}
+            local function model(class, name, parts, extra)
+                local m = Instance.new(class)
+                m.Name = name
+                for i = 1, parts do
+                    local p = Instance.new("Part")
+                    p.Name = i == 1 and "Falls" or "Stays"
+                    p.Parent = m
+                end
+                if extra then Instance.new("Configuration").Parent = m end
+                m.Parent = workspace
+            end
+            model("Model", "One", 1)
+            model("Model", "Marked", 1, true)
+            model("Model", "Two", 2)
+            model("Folder", "Folder", 1)
+            model("Model", "Outer", 0)
+            model("Model", "Inner", 1)
+            workspace.Inner.Parent = workspace.Outer
+            shared.marked = workspace.Marked
+            shared.outer = workspace.Outer
+            local m, h = npc(Enum.HumanoidRigType.R6)
+            m.Name = "Npc"
+            local t = tool("Held", true)
+            t.Unequipped:Connect(function() print("unequipped") end)
+            h:EquipTool(t)
+            "#
+        ),
+        None,
+    )
+    .unwrap();
+    let fallen: Vec<InstanceId> = {
+        let w = rt.world();
+        let root = w.dom.root();
+        let named = |name| w.dom.find_first_child(root, name, true).unwrap();
+        let in_model = |name| w.dom.find_first_child(named(name), "Falls", true).unwrap();
+        let mut fallen: Vec<InstanceId> = ["One", "Marked", "Two", "Folder", "Inner"]
+            .map(in_model)
+            .into();
+        fallen.push(
+            w.dom
+                .find_first_child(named("Held"), "Handle", false)
+                .unwrap(),
+        );
+        fallen
+    };
+    for part in fallen {
+        rt.destroy_fallen(part);
+    }
+    rt.run_source(
+        "Workspace.Check",
+        r#"
+        local found = {}
+        for _, name in {"One", "Marked", "Two", "Folder", "Outer", "Npc"} do
+            table.insert(found, name .. " " .. tostring(workspace:FindFirstChild(name) ~= nil))
+        end
+        print(table.concat(found, ", "), workspace.Npc:FindFirstChild("Held"))
+        local marked = shared.marked
+        marked.Parent = workspace
+        print(marked.Parent == workspace, #marked:GetChildren(), #shared.outer:GetChildren())
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "unequipped",
+            "One false, Marked false, Two true, Folder true, Outer false, Npc true nil",
+            "true 1 0",
+        ]
+    );
+}
+
+#[test]
+fn a_held_tool_that_loses_its_handle_is_unequipped() {
+    expect_npc(
+        r#"
+        local m, h, _, hand = npc(Enum.HumanoidRigType.R6)
+        for _, lose in {
+            function(handle) handle:Destroy() end,
+            function(handle) handle.Parent = nil end,
+            function(handle) handle.Name = "Other" end,
+        } do
+            local t = tool("T", true)
+            t.Unequipped:Connect(function() print("unequipped") end)
+            h:EquipTool(t)
+            lose(t.Handle or t.Other)
+            print(t.Parent == m, hand:FindFirstChild("RightGrip") ~= nil)
+            h:UnequipTools()
+            print(t.Parent)
+        end
+        "#,
+        &[
+            "unequipped",
+            "true false",
+            "nil",
+            "unequipped",
+            "true false",
+            "nil",
+            "true true",
+            "nil",
+        ],
     );
 }

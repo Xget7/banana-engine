@@ -116,7 +116,8 @@ pub fn authority(w: &mut World) -> Authority {
         .filter(|&(p, _)| {
             super::character_root(&w.dom, p).is_none_or(|root| !owners.set.contains_key(&root))
         })
-        .map(|(_, c)| c)
+        .flat_map(|(_, c)| w.dom.children(c).iter().copied())
+        .filter(|&child| !w.dom.is_a(child, "Tool"))
         .collect();
     owned.extend(
         (owners.set.iter())

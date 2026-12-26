@@ -84,6 +84,24 @@ rotation. Without a root part, the point is measured from another body
 part (Inference: Rook uses the root part's fallback, as `Humanoid.RootPart`
 does).
 
+A held Tool whose `Handle` is destroyed, moved out or falls out of the world
+fires `Unequipped`, loses its grip and stays in the character, and
+`UnequipTools` still moves it to the Backpack, without a second
+`Unequipped`. Renaming the Handle keeps the grip; Studio then fires
+`Unequipped` on unequipping, which Rook does not (measured 0.751.0.7511598,
+set `be029-fallen`).
+
+## Falling out of the world
+
+A part destroyed below `FallenPartsDestroyHeight` also takes every Model,
+Tool or Accessory it leaves without a part, innermost first: each is
+unparented, not destroyed, so a script can parent it again, and what else it
+holds stays in it. A Folder stays, as does a model with a part left, anchored
+or not. Destroying a model's last part by script removes nothing (measured,
+set `be029-fallen`). Models with a Humanoid are unmeasured, and Rook leaves
+them. A Handle nothing joins falls from a player's character as from
+anywhere, so Rook's server simulates a character's unjoined Tools.
+
 ## Death and respawn
 
 Rook's behavior, covered by its tests; Studio comparison pending.

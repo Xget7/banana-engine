@@ -32,6 +32,7 @@ pub(crate) fn set_parent(
     if !with_world(lua, |w| w.dom.check_parent(id, parent))? {
         return Ok(());
     }
+    tools::lose_handle(lua, id, parent);
     let tool = tools::before(lua, id, parent);
     let humanoid = with_world(lua, |w| movement::entering_workspace(&w.dom, id));
     let holding = with_world(lua, |w| {
@@ -67,6 +68,7 @@ pub(crate) fn set_parent(
 /// destroyed, even one a handler moved elsewhere meanwhile.
 pub(crate) fn destroy(lua: &Lua, id: InstanceId) -> Result<(), DomError> {
     prompts::leaving(lua, id, true);
+    tools::lose_handle(lua, id, None);
     if let Some(weld) = with_world(lua, |w| {
         (!w.is_client)
             .then(|| characters::head_weld(&w.dom, id))

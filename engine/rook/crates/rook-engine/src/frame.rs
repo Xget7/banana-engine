@@ -470,7 +470,7 @@ impl DataModel {
             };
             if server || local() {
                 let humanoid = self.humanoid_needing(id);
-                self.runtime.destroy(id);
+                self.runtime.destroy_fallen(id);
                 if let Some(humanoid) = humanoid {
                     self.set_property(humanoid, "Health_XML", Value::Float32(0.0));
                 }
