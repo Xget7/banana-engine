@@ -78,6 +78,7 @@ impl Looks {
     /// A character went: whatever it waited for is put on nothing.
     pub(crate) fn forget(&mut self, character: InstanceId) {
         self.client_humanoids.remove(&character);
+        self.retired.retain(|_, retired| *retired != character);
         self.colliders.remove(&character);
         self.death_rules.remove(&character);
         self.put_on.remove(&character);

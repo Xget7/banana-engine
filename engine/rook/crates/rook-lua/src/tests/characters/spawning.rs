@@ -71,6 +71,25 @@ fn a_load_announces_the_character_first_and_keeps_one_retired_body() {
 }
 
 #[test]
+fn a_load_after_the_retired_body_was_destroyed_and_collected() {
+    let (rt, player) = player_with_a_rig();
+    let first = rt.load_character(player).unwrap();
+    rt.load_character(player).unwrap();
+    rt.destroy(first);
+    for _ in 0..3 {
+        rt.lua().gc_collect().unwrap();
+        {
+            let w = &mut *rt.world_mut();
+            w.physics.sync(&mut w.dom);
+        }
+        let end = rt.world().dom.journal().end();
+        rt.trim_journal(end);
+    }
+    assert!(!rt.world().dom.contains(first));
+    rt.load_character(player).unwrap();
+}
+
+#[test]
 fn a_change_made_in_character_added_is_announced_once() {
     let (rt, player) = player_with_a_rig();
     rt.run_source(
