@@ -119,6 +119,7 @@ pub struct Dom {
     destroyed: Vec<InstanceId>,
     /// Instances announced as [`Change::Collected`], freed at the next trim.
     collecting: Vec<InstanceId>,
+    destroyed_editable_images: u64,
     /// The instances with each tag, in the tree or not (see `attributes.rs`).
     tagged: FxHashMap<String, FxHashSet<InstanceId>>,
     /// The instances of each class callers look up often, by
@@ -179,6 +180,7 @@ impl Dom {
             observer: None,
             destroyed: Vec::new(),
             collecting: Vec::new(),
+            destroyed_editable_images: 0,
             tagged: FxHashMap::default(),
             of_class: FxHashMap::default(),
             services: FxHashMap::default(),

@@ -92,6 +92,9 @@ impl Dom {
     /// children (a destroyed instance leaves its parent, and a child would
     /// hold it).
     fn free(&mut self, id: InstanceId) {
+        if self.is_a(id, "EditableImage") {
+            self.destroyed_editable_images -= 1;
+        }
         let inst = self.instances.remove(id).expect("collected instance");
         debug_assert!(inst.parent.is_none() && inst.children.as_slice().is_empty());
         for (property, value) in inst.properties.iter() {

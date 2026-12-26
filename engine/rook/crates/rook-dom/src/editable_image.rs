@@ -23,6 +23,7 @@ pub use projection::{DrawProjectionBrush, Projector, SampleProjectionBrush};
 pub const MAX_IMAGE_DIMENSION: u32 = 1024;
 /// The size `AssetService:CreateEditableImage` uses without options.
 pub const DEFAULT_IMAGE_DIMENSION: u32 = 512;
+const DESTROYED_IMAGE_BYTES: u64 = 4;
 
 /// Why an EditableImage operation failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -704,11 +705,13 @@ fn blend(d: i32, s: i32, mode: u32) -> i32 {
 
 impl crate::Dom {
     pub fn editable_image_bytes(&self) -> u64 {
-        self.editable_images
+        let live: u64 = self
+            .editable_images
             .iter()
             .filter(|(id, _)| !self.is_destroyed(**id))
             .map(|(_, image)| u64::from(image.width) * u64::from(image.height) * 4)
-            .sum()
+            .sum();
+        live + self.destroyed_editable_images * DESTROYED_IMAGE_BYTES
     }
 
     /// EditableImage `id`'s pixels, if it holds an image.

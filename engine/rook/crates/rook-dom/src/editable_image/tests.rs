@@ -590,6 +590,31 @@ fn dom_owns_images_isolated_and_drops_them() {
     assert!(!dom.editable_images.contains_key(&copy));
 }
 
+#[test]
+fn a_destroyed_image_is_charged_one_pixel_until_it_is_collected() {
+    let mut dom = crate::Dom::new();
+    let images = [(2, 2), (64, 32)].map(|(width, height)| {
+        let id = dom.create_by_name("EditableImage").unwrap();
+        *dom.editable_image_mut(id).unwrap() = EditableImage::blank(width, height).unwrap();
+        id
+    });
+    let mesh = dom.create_by_name("EditableMesh").unwrap();
+    assert_eq!(dom.editable_image_bytes(), (4 + 2048) * 4);
+    for id in images.into_iter().chain([mesh]) {
+        dom.destroy(id).unwrap();
+    }
+    dom.remove_editable_image(images[0]);
+    assert_eq!(dom.editable_image_bytes(), 2 * 4);
+    let held = |id| id == images[0];
+    dom.announce_collectable(held);
+    assert_eq!(dom.editable_image_bytes(), 2 * 4);
+    dom.free_collected(held);
+    assert_eq!(dom.editable_image_bytes(), 4);
+    dom.announce_collectable(|_| false);
+    dom.free_collected(|_| false);
+    assert_eq!(dom.editable_image_bytes(), 0);
+}
+
 use glam::Vec3;
 
 use crate::EditableMesh;

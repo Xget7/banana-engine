@@ -322,6 +322,9 @@ impl Dom {
         inst.parent_locked = true;
         let children = inst.children.as_slice().to_vec();
         self.destroyed.push(id);
+        if self.is_a(id, "EditableImage") {
+            self.destroyed_editable_images += 1;
+        }
         self.journal.push(Change::Destroying(id));
         Ok(Some(children))
     }
