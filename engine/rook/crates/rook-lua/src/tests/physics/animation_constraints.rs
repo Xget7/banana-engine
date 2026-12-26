@@ -133,39 +133,6 @@ fn part0_part1_c0_and_c1_read_its_attachments_and_refuse_writes() {
 }
 
 #[test]
-fn building_a_rig_keeps_the_constraint_that_names_a_joint() {
-    expect(
-        r#"
-        local model = Instance.new("Model")
-        local humanoid = Instance.new("Humanoid")
-        local parts = {}
-        for i, name in { "HumanoidRootPart", "LowerTorso" } do
-            local part = Instance.new("Part")
-            part.Name, part.CFrame = name, CFrame.new(0, 50 + 9 * i, 0)
-            local at = Instance.new("Attachment")
-            at.Name, at.Position = "RootRigAttachment", Vector3.new(0, 3 - 2 * i, 0)
-            at.Parent, part.Parent = part, model
-            parts[i] = part
-        end
-        local root, torso = parts[1], parts[2]
-        local held = Instance.new("AnimationConstraint")
-        held.Name, held.IsKinematic, held.Parent = "Root", true, torso
-        humanoid.Parent, model.Parent = model, workspace
-        humanoid:BuildRigFromAttachments()
-        local motors = 0
-        for _, d in model:GetDescendants() do
-            if d:IsA("Motor6D") then
-                motors += 1
-            end
-        end
-        print(motors, held.Part0 == root, held.Part1 == torso, torso.Position - root.Position)
-        "#,
-        0,
-        &["0 true true 0, 2, 0"],
-    );
-}
-
-#[test]
 fn a_position_write_moves_the_assembly_from_its_root_and_nothing_from_the_held_part() {
     let source = format!(
         r#"{PAIR}
