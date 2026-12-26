@@ -189,7 +189,7 @@ speech recognition runs and no device or external service is used;
 `Text` and `VoiceDetected` only keep their values.
 
 *AudioTextToSpeech* (creator-docs; Rook implementation and tests
-2026-12-20, Studio unmeasured): its one pin is `Output` and it has no input
+2026-12-20; unmeasured in Studio unless a sentence says so): its one pin is `Output` and it has no input
 pin; `GetInputPins`/`GetOutputPins`/`GetConnectedWires` and
 `WiringChanged` work as for the other graph classes (a Wire from it to an
 AudioDeviceOutput or AudioEmitter connects; a lowercase or unknown pin
@@ -211,6 +211,15 @@ Access exceptions, each from the pinned 0.744 data:
 raise `Unable to assign property IsLoaded. Property is read only`;
 `IsPlaying` reads but writing raises `lacking capability RobloxEngine`;
 `TimeLength` is read only.
+
+Offline limitation, not yet accepted as an exception (the decision is the user's): Studio generates speech through Roblox's service, and Rook does not.
+One Studio 0.751.0.7511605 Play client call with voice "1" and no output wired returned `Success` with a `TimeLength` of 3.77325 and a waveform of 64 nonzero samples.
+There `Pause` held the position, playback resumed from a seek, `Ended` fired once and reset the position to 0, and `Unload` cleared `TimeLength` and `IsLoaded`.
+This is one client call, not repeated, and says nothing about a server or a live game.
+The harness keeps it in `out/relay-coverage/be142-once/studio.json` (SHA-256 `232d2b021c6286134f9660f544100a5a03a5c6e26584b9ba24ea4064e5ccf62e`).
+Rook returns `Failure`, so `IsLoaded` stays false and `TimeLength` 0.
+`Play` still sets `IsPlaying`, which stays true until `Pause` or `Unload`, and `Ended` never fires: a script that waits for `Ended` without checking what `LoadAsync` returned waits forever.
+`Pause`, `Unload` and `LoadAsync` with a missing or foreign receiver are refused and change nothing (Inference for these three names).
 
 *AudioWindSynthesizer* (pinned 0.744 declaration; Rook implementation
 and tests 2026-12-20, Studio unmeasured): it has no Creator Hub page.

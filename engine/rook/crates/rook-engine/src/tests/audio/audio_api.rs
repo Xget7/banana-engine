@@ -1659,6 +1659,14 @@ fn audio_text_to_speech_api() {
         print("play", tts:Play(), tts.IsPlaying)
         print("pause", tts:Pause(), tts.IsPlaying)
         print("unload", tts:Unload(), tts.IsLoaded, tts.IsPlaying)
+        tts:Play()
+        for _, name in {"Pause", "Unload", "LoadAsync"} do
+            print(name, "missing", (pcall(function() tts[name]() end)),
+                tts.IsPlaying, tts.IsLoaded, tts.TimePosition)
+            print(name, "foreign", (pcall(function() tts[name](workspace) end)),
+                tts.IsPlaying, tts.IsLoaded, tts.TimePosition)
+        end
+        tts:Pause()
 
         tts.Parent = workspace
         print("waveform in tree", #tts:GetWaveformAsync(NumberRange.new(0, 1), 10))
@@ -1739,6 +1747,12 @@ fn audio_text_to_speech_api() {
         "play nil true",
         "pause nil false",
         "unload nil false false",
+        "Pause missing false true false 1.5",
+        "Pause foreign false true false 1.5",
+        "Unload missing false true false 1.5",
+        "Unload foreign false true false 1.5",
+        "LoadAsync missing false true false 1.5",
+        "LoadAsync foreign false true false 1.5",
         "wired true 1 true:Output:Feed:Out 1",
         "invalid pin false 2 true:Output:Feed:Out|false:Output:Feed:Out",
         "rewired true 3 true:Output:Feed:Out|false:Output:Feed:Out|true:Output:Feed:Out",
