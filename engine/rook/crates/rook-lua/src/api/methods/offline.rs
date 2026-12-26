@@ -134,6 +134,14 @@ const SIDE_TEXTS: &[(&str, &str)] = &[
         "UserService:GetUserFromGlobalUserIdAsync",
         "UserService: GetUserFromGlobalUserIdAsync can only be called from the server",
     ),
+    (
+        "StudioTestService:AddPlayers",
+        "AddPlayers: can only be called from the server DataModel of a running Studio test session",
+    ),
+    (
+        "StudioTestService:EndTest",
+        "EndTest: can only be called from the server DataModel of a running Studio play session",
+    ),
 ];
 
 const METHODS: [(&str, &str, Side); 16] = [

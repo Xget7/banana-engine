@@ -79,8 +79,21 @@ Probes: `studio-queue-3/audio-video/video_service` and `video_sampler`.
 
 No Studio test session runs in Rook.
 `CanLeaveTest` is false and `GetTestArgs` is nil.
-`AddPlayers` and `EndTest` belong to the server and `LeaveTest` to a client (Creator Hub), and each raises that no session is running.
+`AddPlayers` and `EndTest` belong to the server and `LeaveTest` to a client (Creator Hub).
+A client that calls `AddPlayers` or `EndTest` gets Studio's refusal, after the argument errors.
+`AddPlayers` and `EndTest` on the server and `LeaveTest` on a client raise that no session is running.
 `ExecutePlayModeAsync`, `ExecuteRunModeAsync` and `ExecuteMultiplayerTestAsync` belong to plugins.
 
 Probe: `studio-queue-3/studio-only/studio_tests`.
 It calls neither `EndTest` on a server nor `LeaveTest` on a client, because either would end the session.
+
+Two Studio 0.751 multiplayer test sessions with two clients and the test argument 260 measured an active test (probe `be260-multi`), with the same 38 rows:
+
+- `GetTestArgs` returns the argument on the server and on every client.
+- `CanLeaveTest` is true on a client.
+- `LeaveTest` returns nothing, and the server sees that player removed.
+- `AddPlayers(1)` returns nothing and one more client joins; `AddPlayers(0)` raises `number of players should be integer between 1 and 8`.
+- The server ends the test with `EndTest`, and the string it passes is returned to Edit.
+
+Rook's exception: it runs no active session, so none of these succeed, and `AddPlayers(0)` on the server raises that no session is running.
+What a client still runs after `LeaveTest` returns and what `EndTest` tears down are not measured.

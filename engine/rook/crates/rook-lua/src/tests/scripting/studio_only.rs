@@ -344,9 +344,9 @@ fn no_studio_test_session_is_running() {
             "true false",
             "function",
             "false Argument 1 missing or nil",
-            "false StudioTestService:AddPlayers can only be called on the server",
+            "false AddPlayers: can only be called from the server DataModel of a running Studio test session",
             "false Unable to cast string to int",
-            "false StudioTestService:EndTest can only be called on the server",
+            "false EndTest: can only be called from the server DataModel of a running Studio play session",
             "false StudioTestService:LeaveTest needs an active multiplayer test, and Rook runs none",
             shared,
         ]
