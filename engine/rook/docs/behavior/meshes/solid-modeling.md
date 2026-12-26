@@ -158,7 +158,8 @@ In the browser build in Chrome the same fixture stalls the game for 0.46 s at mo
 `UnionAsync` takes `Cylinder` parts.
 Measured in Studio 0.751 on 2026-12-26: a cylinder alone, or around a part hidden inside it, makes a union of 92 triangles with 0.775461 of the volume of its box, the box as wide as the smaller of the cylinder's Y and Z, turned or not.
 That is a prism of 24 sides whose corners are where the sides of a square, cut in thirds, project onto the circle; Rook uses it for the mesh (Inference: rays at `PreciseConvexDecomposition` fit those corners, and the drawn vertices aren't read).
-The cylinder collides as a regular prism of 24 sides otherwise, fitted to rays at `Default`.
+Rook collides the cylinder as a regular prism of 24 sides at both of those fidelities.
+Rays at `Default` fit it; at `PreciseConvexDecomposition` Studio's don't, and Rook differs.
 A part strictly inside a cylinder adds nothing to the union's surface.
 Parts that cross or touch a cylinder's surface aren't measured.
 A union with a cylinder fails as too complex past the limits above, counting 26 input faces for each cylinder; this refusal is Rook's own.
