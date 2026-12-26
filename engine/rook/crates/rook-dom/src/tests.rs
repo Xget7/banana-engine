@@ -316,6 +316,31 @@ fn stale_ids_never_alias() {
 }
 
 #[test]
+fn many_held_destroyed_instances_are_not_all_checked_at_every_trim() {
+    let mut dom = Dom::new();
+    let len = dom.len();
+    let parts: Vec<_> = (0..5_000).map(|_| part(&mut dom, "Held")).collect();
+    for &p in &parts {
+        dom.destroy(p).unwrap();
+    }
+    let checks = std::cell::Cell::new(0);
+    for _ in 0..100 {
+        let brief = part(&mut dom, "Brief");
+        dom.destroy(brief).unwrap();
+        let freed = collect_holding(&mut dom, |id| {
+            checks.set(checks.get() + 1);
+            id != brief
+        });
+        assert_eq!(freed, [brief]);
+    }
+    assert!(checks.get() < 100_000, "{} checks", checks.get());
+    for _ in 0..20 {
+        collect(&mut dom);
+    }
+    assert_eq!(dom.len(), len);
+}
+
+#[test]
 fn collects_destroyed_instances_nothing_holds() {
     let mut dom = Dom::new();
     let len = dom.len();

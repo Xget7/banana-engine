@@ -119,6 +119,8 @@ pub struct Dom {
     /// Destroyed instances still in the arena, each trim checking whether
     /// anything holds them (see `collect.rs`).
     destroyed: Vec<InstanceId>,
+    lingering: Vec<InstanceId>,
+    lingering_wait: usize,
     /// Instances announced as [`Change::Collected`], freed at the next trim.
     collecting: Vec<InstanceId>,
     destroyed_editable_images: u64,
@@ -183,6 +185,8 @@ impl Dom {
             drawn: FxHashMap::default(),
             observer: None,
             destroyed: Vec::new(),
+            lingering: Vec::new(),
+            lingering_wait: 0,
             collecting: Vec::new(),
             destroyed_editable_images: 0,
             tagged: FxHashMap::default(),

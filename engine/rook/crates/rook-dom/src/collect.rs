@@ -10,6 +10,8 @@ use crate::properties::ref_target;
 use rustc_hash::FxHashSet;
 use std::cell::LazyCell;
 
+const LINGERING_PER_TRIM: usize = 512;
+
 impl Dom {
     pub fn abandon(&mut self, id: InstanceId) {
         if self.instances.get(id).is_some_and(|i| !i.destroyed) {
@@ -43,11 +45,18 @@ impl Dom {
             // Readers couldn't hear of it; the next trim checks again.
             return;
         }
-        let mut destroyed = std::mem::take(&mut self.destroyed);
-        let mut seen = FxHashSet::default();
-        destroyed.retain(|&id| self.instances.contains_key(id) && seen.insert(id));
-        let (unheld, kept) = self.split_unheld(destroyed, &held);
-        self.destroyed = kept;
+        let mut candidates = std::mem::take(&mut self.destroyed);
+        let every = self.lingering_wait == 0;
+        if every {
+            candidates.append(&mut self.lingering);
+        } else {
+            self.lingering_wait -= 1;
+        }
+        let (unheld, kept) = self.split_unheld(candidates, &held);
+        self.lingering.extend(kept);
+        if every {
+            self.lingering_wait = self.lingering.len() / LINGERING_PER_TRIM;
+        }
         for &id in &unheld {
             self.journal.push(Change::Collected(id));
         }
@@ -58,10 +67,11 @@ impl Dom {
     /// and the rest.
     fn split_unheld(
         &self,
-        candidates: Vec<InstanceId>,
+        mut candidates: Vec<InstanceId>,
         held: &impl Fn(InstanceId) -> bool,
     ) -> (Vec<InstanceId>, Vec<InstanceId>) {
-        let candidate: FxHashSet<InstanceId> = candidates.iter().copied().collect();
+        let mut candidate = FxHashSet::default();
+        candidates.retain(|&id| self.instances.contains_key(id) && candidate.insert(id));
         let mut kept = FxHashSet::default();
         let by_attribute = LazyCell::new(|| self.holders_by_attribute());
         let mut pending: Vec<InstanceId> = candidates
