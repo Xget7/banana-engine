@@ -1177,3 +1177,280 @@ fn health_changed_fires_when_max_health_changes() {
         &["h 100", "h 100"],
     );
 }
+
+const JOINT_UPGRADE: &str = r#"
+local JOINTS = {
+    {"Root", "HumanoidRootPart", "LowerTorso"}, {"Waist", "LowerTorso", "UpperTorso"},
+    {"Neck", "UpperTorso", "Head"},
+}
+for _, side in {"Left", "Right"} do
+    for _, joint in {
+        {"Shoulder", "UpperTorso", "UpperArm"}, {"Elbow", "UpperArm", "LowerArm"},
+        {"Wrist", "LowerArm", "Hand"}, {"Hip", "LowerTorso", "UpperLeg"},
+        {"Knee", "UpperLeg", "LowerLeg"}, {"Ankle", "LowerLeg", "Foot"},
+    } do
+        local from = string.find(joint[2], "Torso") and joint[2] or side .. joint[2]
+        table.insert(JOINTS, {side .. joint[1], from, side .. joint[3]})
+    end
+end
+local m, h, parts = Instance.new("Model"), Instance.new("Humanoid"), {}
+h.RigType = Enum.HumanoidRigType.R15
+h.Parent = m
+local SIZES = {
+    HumanoidRootPart = Vector3.new(2, 2, 1), LowerTorso = Vector3.new(2.25, 0.5, 1.25),
+    UpperTorso = Vector3.new(2.25, 1.5, 1.25), Head = Vector3.new(1.25, 1.25, 1.25),
+    UpperArm = Vector3.new(0.75, 1.25, 0.75), LowerArm = Vector3.new(0.75, 1, 0.75),
+    Hand = Vector3.new(0.75, 0.25, 0.75), UpperLeg = Vector3.new(0.75, 1.25, 0.75),
+    LowerLeg = Vector3.new(0.75, 1.25, 0.75), Foot = Vector3.new(0.75, 0.25, 0.75),
+}
+local function part(name)
+    if not parts[name] then
+        local p = Instance.new("Part")
+        p.Size = SIZES[name] or SIZES[(string.gsub(string.gsub(name, "^Left", ""), "^Right", ""))]
+        p.Name, p.Parent, parts[name] = name, m, p
+    end
+    return parts[name]
+end
+for i, joint in JOINTS do
+    for end_, name in {joint[2], joint[3]} do
+        local a = Instance.new("Attachment")
+        a.Name = joint[1] .. "RigAttachment"
+        a.Position = Vector3.new(0, 3 - 2 * end_, 0)
+        a.Parent = part(name)
+    end
+end
+parts.HumanoidRootPart.Anchored = true
+m.Parent = workspace
+local function all()
+    local found = {}
+    for _, d in m:GetDescendants() do
+        if d:IsA("Motor6D") or d:IsA("Constraint") or d:IsA("NoCollisionConstraint")
+            or d.Name == "JointRotation" then
+            table.insert(found, d)
+        end
+    end
+    return found
+end
+local function report(label)
+    local counts = {Motor6D = 0, AnimationConstraint = 0, BallSocketConstraint = 0,
+        NoCollisionConstraint = 0, Attachment = 0}
+    for _, d in all() do
+        counts[d.ClassName] += 1
+    end
+    local joined = 0
+    for _, p in parts do
+        joined += if p.AssemblyRootPart == parts.HumanoidRootPart then 1 else 0
+    end
+    print(label, counts.Motor6D, counts.AnimationConstraint, counts.BallSocketConstraint,
+        counts.NoCollisionConstraint, joined)
+end
+local function rebuild(label)
+    h:BuildRigFromAttachments()
+    local first = all()
+    h:BuildRigFromAttachments()
+    local same = #first == #all()
+    for _, d in first do
+        same = same and d.Parent ~= nil
+    end
+    report(label)
+    print(label, "kept", same)
+end
+"#;
+
+fn joint_upgrade_place(rollout: Option<u32>, script: &str) -> Vec<String> {
+    finish(&joint_upgrade_runtime(rollout, script), 0)
+}
+
+fn joint_upgrade_runtime(rollout: Option<u32>, script: &str) -> Runtime {
+    let property = rollout.map_or_else(String::new, |value| {
+        format!(r#"<token name="AvatarJointUpgrade_SerializedRollout">{value}</token>"#)
+    });
+    let file = format!(
+        r#"<roblox version="4"><Item class="StarterPlayer" referent="RBX1"><Properties>{property}</Properties></Item></roblox>"#
+    );
+    let loaded = rook_formats::load(file.as_bytes()).unwrap();
+    let mut dom = Dom::new();
+    let root = dom.root();
+    rook_formats::into_dom(loaded.dom, &mut dom, root);
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        &format!("{JOINT_UPGRADE}{script}"),
+        None,
+    )
+    .unwrap();
+    rt
+}
+
+#[test]
+fn only_an_enabled_joint_upgrade_builds_animation_constraints() {
+    for (rollout, built) in [
+        (None, "stripped 15 0 0 0 16"),
+        (Some(0), "stripped 15 0 0 0 16"),
+        (Some(1), "stripped 15 0 0 0 16"),
+        (Some(2), "stripped 0 15 14 19 16"),
+    ] {
+        assert_eq!(
+            joint_upgrade_place(rollout, r#"rebuild("stripped")"#),
+            [built, "stripped kept true"],
+            "rollout={rollout:?}"
+        );
+    }
+}
+
+#[test]
+fn an_enabled_joint_upgrade_keeps_saved_motors_and_adds_no_collisions() {
+    let script = r#"
+        for _, joint in JOINTS do
+            local motor = Instance.new("Motor6D")
+            motor.Name, motor.Part0, motor.Part1 = joint[1], parts[joint[2]], parts[joint[3]]
+            motor.Parent = parts[joint[3]]
+        end
+        local saved = all()
+        rebuild("saved")
+        local held = 0
+        for _, d in saved do
+            held += if d.Parent and d.ClassName == "Motor6D" then 1 else 0
+        end
+        local pair = parts.UpperTorso.HumanoidRootPartNoCollision
+        print(held, pair.Part0 == parts.UpperTorso, pair.Part1 == parts.HumanoidRootPart)
+        h.RigType = Enum.HumanoidRigType.R6
+        for _, d in all() do
+            d:Destroy()
+        end
+        rebuild("r6")
+        "#;
+    assert_eq!(
+        joint_upgrade_place(Some(2), script),
+        [
+            "saved 15 0 0 19 16",
+            "saved kept true",
+            "15 true true",
+            "r6 15 0 0 1 16",
+            "r6 kept true",
+        ]
+    );
+}
+
+#[test]
+fn an_enabled_build_gives_the_measured_sockets() {
+    let script = r#"
+        h:BuildRigFromAttachments()
+        local function socket(name)
+            for _, d in all() do
+                if d.Name == name .. "BallSocket" then
+                    return d
+                end
+            end
+        end
+        for _, name in {"Neck", "Waist", "LeftShoulder", "LeftElbow", "LeftWrist", "RightHip",
+            "RightKnee", "RightAnkle"} do
+            local s = socket(name)
+            print(name, s.Parent.Name, s.Attachment0.Parent.Name, s.UpperAngle, s.TwistLowerAngle,
+                s.TwistUpperAngle, s.LimitsEnabled, s.TwistLimitsEnabled, s.Radius > 0.14,
+                math.round(s.MaxFrictionTorque * 100) / 100)
+        end
+        for _, side in {"Left", "Right"} do
+            local s = socket(side .. "Shoulder")
+            for _, a in {s.Attachment0, s.Attachment1} do
+                local _, _, _, a1, a2, _, b1, b2, _, _, _, c3 = a.CFrame:GetComponents()
+                print(a.Name, a.Parent.Name, a1, a2, b1, b2, c3)
+            end
+        end
+        local waist = parts.UpperTorso.Waist
+        print(waist.IsKinematic, waist.MaxForce, waist.MaxTorque)
+        local function strip()
+            for _, d in all() do
+                if d:IsA("Constraint") or d:IsA("NoCollisionConstraint") then
+                    d:Destroy()
+                end
+            end
+        end
+        strip()
+        parts.LeftHand.CustomPhysicalProperties = PhysicalProperties.new(1.4, 0.3, 0.5)
+        h:BuildRigFromAttachments()
+        print(math.round(socket("LeftWrist").MaxFrictionTorque * 100) / 100)
+        strip()
+        parts.LeftHand:Destroy()
+        parts.RightLowerLeg:Destroy()
+        parts.LeftHand, parts.RightLowerLeg = nil, nil
+        h:BuildRigFromAttachments()
+        report("partial")
+        "#;
+    assert_eq!(
+        joint_upgrade_place(Some(2), script),
+        [
+            "Neck Head UpperTorso 45 -40 40 true true true 66.7",
+            "Waist UpperTorso LowerTorso 20 -40 20 true true true 51.6",
+            "LeftShoulder LeftUpperArm LeftShoulderRigAttachment 110 -85 85 true true true 27.07",
+            "LeftElbow LeftLowerArm LeftUpperArm 20 5 120 true true true 28.05",
+            "LeftWrist LeftHand LeftLowerArm 30 -10 10 true true true 7.12",
+            "RightHip RightUpperLeg LowerTorso 40 -5 80 true true true 12.83",
+            "RightKnee RightLowerLeg RightUpperLeg 5 -120 -5 true true true 37.64",
+            "RightAnkle RightFoot RightLowerLeg 10 -10 10 true true true 11.27",
+            "JointRotation LeftShoulderRigAttachment -1 0 0 1 -1",
+            "JointRotation LeftShoulderRigAttachment 0 -1 -1 0 -1",
+            "JointRotation RightShoulderRigAttachment 1 0 0 1 1",
+            "JointRotation RightShoulderRigAttachment 0 1 -1 0 1",
+            "true 0 3000",
+            "14.24",
+            "partial 0 12 11 16 13",
+        ]
+    );
+}
+
+#[test]
+fn breaking_an_upgraded_rig_keeps_its_sockets_for_the_next_build() {
+    let script = r#"
+        h:BuildRigFromAttachments()
+        local function retained()
+            local found = {}
+            for _, d in all() do
+                if not d:IsA("AnimationConstraint") then
+                    table.insert(found, d)
+                end
+            end
+            return found
+        end
+        local held = retained()
+        m:BreakJoints()
+        report("broken")
+        h:BuildRigFromAttachments()
+        local same = #held == #retained()
+        for _, d in held do
+            same = same and d.Parent ~= nil
+        end
+        report("rebuilt")
+        print(same)
+        parts.HumanoidRootPart.Anchored = false
+        m.Name = "Rig"
+        h.Health = 0
+        "#;
+    let rt = joint_upgrade_runtime(Some(2), script);
+    {
+        let world = &mut *rt.world_mut();
+        world.physics.sync(&mut world.dom);
+    }
+    rt.process_deaths();
+    rt.run_source(
+        "Workspace.Check",
+        r#"
+        local counts = {}
+        for _, d in workspace.Rig:GetDescendants() do
+            counts[d.ClassName] = (counts[d.ClassName] or 0) + 1
+        end
+        print(counts.AnimationConstraint, counts.BallSocketConstraint, counts.NoCollisionConstraint)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "broken 0 0 14 19 1",
+            "rebuilt 0 15 14 19 16",
+            "true",
+            "nil 14 19",
+        ]
+    );
+}

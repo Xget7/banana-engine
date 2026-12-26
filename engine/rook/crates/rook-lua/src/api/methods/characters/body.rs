@@ -1,5 +1,7 @@
 //! R6 and R15 part identity, replacement and attachment-based assembly.
 
+mod upgrade;
+
 use mlua::Lua;
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::Value;
@@ -143,7 +145,7 @@ pub(super) fn replace(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> 
             && let Some(root) = super::humanoid_root(dom, h)
         {
             appearance::fit_replacement(dom, model, replacement)?;
-            assemble(dom, model, h, root)?;
+            assemble(dom, model, h, root, false)?;
         }
         Ok(true)
     })?;
@@ -155,7 +157,15 @@ pub(super) fn build_rig(lua: &Lua, h: InstanceId, _: &Args) -> ApiResult<Outcome
         w.dom.parent(h).zip(super::humanoid_root(&w.dom, h))
     })
     .ok_or_else(|| ScriptError("Humanoid has no HumanoidRootPart.".into()))?;
-    mutate(lua, |w| assemble(&mut w.dom, model, h, root))?;
+    mutate(lua, |w| {
+        let Some(upgrade) = upgrade::of(&w.dom, h) else {
+            return assemble(&mut w.dom, model, h, root, false);
+        };
+        let before = upgrade::animation_joints(&w.dom, model);
+        assemble(&mut w.dom, model, h, root, upgrade == upgrade::Upgrade::R15)?;
+        upgrade::sockets(w, model, &before)?;
+        upgrade::no_collisions(&mut w.dom, model, upgrade)
+    })?;
     Outcome::ret(lua, ())
 }
 
@@ -172,6 +182,7 @@ fn assemble(
     model: InstanceId,
     h: InstanceId,
     root: InstanceId,
+    upgraded: bool,
 ) -> Result<(), DomError> {
     appearance::prepare_rig(dom, model, h)?;
     let mut pairs: FxHashMap<String, Vec<(InstanceId, InstanceId)>> = FxHashMap::default();
@@ -209,7 +220,7 @@ fn assemble(
             else {
                 continue;
             };
-            connect(dom, name, part, a, other, b)?;
+            connect(dom, name, part, a, other, b, upgraded)?;
             visited.insert(other);
             work.push(other);
         }
@@ -224,6 +235,7 @@ fn connect(
     a: InstanceId,
     other: InstanceId,
     b: InstanceId,
+    upgraded: bool,
 ) -> Result<(), DomError> {
     let old = [other, part]
         .into_iter()
@@ -237,6 +249,9 @@ fn connect(
             dom.set_property_by_name(held, end, Value::Ref(Some(at.to_ref())))?;
         }
         return Ok(());
+    }
+    if upgraded && old.is_none() {
+        return upgrade::animation_joint(dom, name, a, b, other);
     }
     let joint = match old {
         Some(j) => j,

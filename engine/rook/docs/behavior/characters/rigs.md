@@ -287,9 +287,39 @@ Automated coverage: `rook-lua` tests `characters::humanoid` (`get_limb...`, `lim
 Compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-batches/motion-play`, probe `humanoid_rig_build`).
 
 - `Humanoid:BuildRigFromAttachments()` joins each pair of parts whose attachments share a `RigAttachment` name.
-  Studio makes an `AnimationConstraint` for each pair (measured); Rook makes a Motor6D, because its rig builders do not make AnimationConstraints.
-  An AnimationConstraint that already has the joint's name keeps it and takes the pair's attachments (Inference).
-  What the change needs and what is still unmeasured is in the [design](../../roadmap/m11-animation-constraint-joints.md).
+  A joint that already has the pair's name is kept, so a second call adds nothing.
+  An AnimationConstraint with that name takes the pair's attachments (Inference).
+- `StarterPlayer.AvatarJointUpgrade` picks what the build adds.
+  A file saves it as `AvatarJointUpgrade_SerializedRollout`, 0 for Default, 1 for Disabled and 2 for Enabled, and a script cannot read it.
+  Measured in Studio 0.751.0.7511598 Play, harness `out/be568-joint-controls`, `out/be568-saved-control`, `out/be568-scale-control` and `out/be568-detail`.
+- With Enabled on an R15 Humanoid, a joint that no existing joint names becomes a kinematic `AnimationConstraint` with `MaxForce` 0 and `MaxTorque` 3000.
+  A saved `Motor6D` is kept and gets no ball socket.
+- Each new `AnimationConstraint` but `Root` gets a `<Joint>BallSocket` under the outer part, on the two rig attachments, unless the part already has one.
+  The shoulders use a turned `JointRotation` attachment inside each rig attachment.
+  `BreakJoints` and death remove the `AnimationConstraint`s and leave the sockets and no-collision constraints, which the next build keeps.
+- A socket's `MaxFrictionTorque` is a number per joint times the outer part's mass at the build.
+
+  | Joint | Torque per mass | `UpperAngle` | Twist |
+  | --- | --- | --- | --- |
+  | Neck | 48.784 | 45 | -40 to 40 |
+  | Waist | 17.473 | 20 | -40 to 20 |
+  | Shoulder | 54.994 | 110 | -85 to 85 |
+  | Elbow | 71.229 | 20 | 5 to 120 |
+  | Wrist | 72.325 | 30 | -10 to 10 |
+  | Hip | 26.076 | 40 | -5 to 80 |
+  | Knee | 76.465 | 5 | -120 to -5 |
+  | Ankle | 114.491 | 10 | -10 to 10 |
+
+  Denser parts and scaled models follow the mass (harness `out/be568-friction`, `out/be568-density`).
+  The waist, wrist and ankle numbers also give the generated rig's torques from its differently shaped parts, taken as blocks of density 0.7.
+- The build also adds the `NoCollisionConstraint`s of the pairs whose two parts are in the model, each under its `Part0` and named after its `Part1`: 19 on a whole R15 rig, and only `Head` to `HumanoidRootPart` on R6.
+- With Disabled or no saved value, Rook makes a `Motor6D` and no constraints.
+  Studio with a saved Default does what it does with Enabled; Rook treats Default as Disabled until that is decided.
+- Gaps against Enabled Studio:
+  - Rook's physics only joins an attachment that is a child of a part, so the two shoulder sockets hold nothing.
+  - Studio also builds the joints of a rig with `AutomaticScalingEnabled` when it is parented.
+  - Generated characters and `ReplaceBodyPartR15` still get `Motor6D`s.
+  What the rest of the change needs is in the [design](../../roadmap/m11-animation-constraint-joints.md).
 - `Humanoid:ReplaceBodyPartR15(bodyPart, part)` destroys the old part and puts `part` in the character under its own name, with its own size and place and the old part's `CanCollide` (measured with a part that has no attachments).
   It returns true when `part` has another name than the limb (measured).
   A nil or non-BasePart replacement raises `ReplaceBodyPartR15 must be passed a non-nil BasePart.` (measured).
