@@ -47,7 +47,8 @@ impl Sink {
         self.offered.insert(client);
     }
 
-    fn map(&mut self, server: InstanceId, client: InstanceId) {
+    fn map(&mut self, dom: &mut Dom, server: InstanceId, client: InstanceId) {
+        dom.map_remote(RemoteRef(server.to_ref()), client);
         self.to_client.insert(server, client);
         self.to_server.insert(client, server);
         if self.refs.has_target(server) {
@@ -167,13 +168,13 @@ impl Sink {
         }
     }
 
-    fn recall(&mut self, client: &Dom, server: InstanceId) -> Option<InstanceId> {
+    fn recall(&mut self, client: &mut Dom, server: InstanceId) -> Option<InstanceId> {
         let c = self.hidden.remove(&server)?;
         self.hidden_copies.remove(&c);
         if client.is_destroyed(c) {
             return None;
         }
-        self.map(server, c);
+        self.map(client, server, c);
         Some(c)
     }
 
@@ -192,13 +193,13 @@ impl Sink {
         client.journal_mut().set_enabled(false);
         let root = client.root();
         mark_replicated(client, root);
-        self.map(snapshot.root.id, root);
+        self.map(client, snapshot.root.id, root);
         for (class, service) in &snapshot.services {
             let Ok(cid) = client.get_service(class) else {
                 continue;
             };
             mark_replicated(client, cid);
-            self.map(service.id, cid);
+            self.map(client, service.id, cid);
             self.copy_data(service, client, cid, false);
             for child in &service.children {
                 let c = self.build(child, client, &mut placing);
@@ -276,7 +277,7 @@ impl Sink {
                             self.hidden_copies.remove(&old);
                         }
                         mark_replicated(client, *c);
-                        self.map(*server, *c);
+                        self.map(client, *server, *c);
                     }
                 }
                 Update::Leave(id) => {
@@ -327,7 +328,8 @@ impl Sink {
                 }
                 Update::Attribute { id, name, value } => {
                     if let Some(c) = self.client_id(*id) {
-                        let result = client.set_attribute(c, name, value.clone());
+                        let value = value.as_ref().map(remote_value);
+                        let result = write_attribute(client, c, name, value);
                         warn_failed(result, client, c, "setting an attribute");
                     }
                 }
@@ -371,7 +373,7 @@ impl Sink {
             cid,
             "naming",
         );
-        self.map(node.id, cid);
+        self.map(client, node.id, cid);
         for child in &node.children {
             if let Some(existing) = self.client_id(child.id) {
                 if !client.is_destroyed(existing) {
@@ -439,9 +441,12 @@ impl Sink {
             .map(|(name, _)| name.to_owned())
             .filter(|name| node.attributes.iter().all(|(sent, _)| sent != name))
             .collect();
-        let sent = node.attributes.iter().map(|(k, v)| (k, Some(v.clone())));
+        let sent = node
+            .attributes
+            .iter()
+            .map(|(k, v)| (k, Some(remote_value(v))));
         for (name, value) in local.iter().map(|k| (k.as_str(), None)).chain(sent) {
-            let result = client.set_attribute(cid, name, value);
+            let result = write_attribute(client, cid, name, value);
             warn_failed(result, client, cid, "setting an attribute");
         }
         let _ = client.set_tags(cid, node.tags.clone());
@@ -488,10 +493,8 @@ impl Sink {
             self.store(client, cid, *property, value, journaled);
         }
         client.settle_properties(cid);
-        if let Some(c) = client.instance_mut(cid) {
-            for (k, v) in node.attributes.iter() {
-                c.attributes.insert(k.to_owned(), v.clone());
-            }
+        for (k, v) in node.attributes.iter() {
+            client.load_attribute(cid, k, remote_value(v));
         }
         let _ = client.set_tags(cid, node.tags.clone());
     }
@@ -506,6 +509,25 @@ impl Sink {
             ),
             other => other.clone(),
         }
+    }
+}
+
+fn remote_value(value: &Value) -> Value {
+    match value {
+        Value::Ref(Some(server)) => Value::RemoteRef(RemoteRef(*server)),
+        other => other.clone(),
+    }
+}
+
+fn write_attribute(
+    client: &mut Dom,
+    id: InstanceId,
+    name: &str,
+    value: Option<Value>,
+) -> Result<(), rook_dom::DomError> {
+    match value {
+        Some(value @ Value::RemoteRef(_)) => client.set_reference_attribute(id, name, value),
+        value => client.set_attribute(id, name, value),
     }
 }
 

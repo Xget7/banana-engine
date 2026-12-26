@@ -218,6 +218,33 @@ fn references_wait_for_their_target() {
 }
 
 #[test]
+fn attribute_references_resolve_once_their_target_arrives() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    let holder = part(&mut server, "Holder", ws);
+    let target = part(&mut server, "Target", ss);
+    server
+        .set_reference_attribute(holder, "Link", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.initial(&server, &mut client);
+    let copy = r.client_id(holder).unwrap();
+    let held = client.attribute(copy, "Link").unwrap().clone();
+    assert_eq!(client.attribute_target(&held), None);
+
+    let changes = client.journal().end();
+    server.set_parent(target, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.attribute_target(&held), r.client_id(target));
+    let changed = client.journal().since(changes);
+    assert!(
+        !changed
+            .iter()
+            .any(|c| matches!(c, Change::Attribute { .. }))
+    );
+}
+
+#[test]
 fn a_copy_kept_out_of_sight_holds_its_references_until_it_returns_or_is_destroyed() {
     let (mut server, mut client, mut r) = setup();
     let ws = server.find_service("Workspace").unwrap();

@@ -18,7 +18,7 @@ use rook_dom::{Attributes, Change, Dom, InstanceId};
 use rook_reflection::{ClassId, PropertyId, PropertyKind, Serialization};
 use rook_terrain::Grid;
 use rook_terrain::grid::edit::Bounds;
-use rook_types::Value;
+use rook_types::{RemoteRef, Value};
 
 /// Ids are the server's, and so are references in property values.
 #[derive(Debug, Clone, PartialEq)]
