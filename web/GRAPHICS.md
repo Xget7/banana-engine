@@ -949,3 +949,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients give the same replication and seat traces as batch 38.
   `check.mjs --tier correct` passes 24 of 24.
   The first 240 steps of Clearview run at a median of 45.7 fps against 44.0 before in four alternating pairs.
+- Studio batch 59, 2026-12-26: simulation `b470287d3ca75e61` installed, built from the engine tree of 636dfdf0.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch59`.
+  A ceiling above the pointer takes a dragged part from below once the drag has moved it, as in Studio (BE-175).
+  Fifteen saved dragger captures were replayed: the thirteen with differences go from 226 to 193 different rows, five of them improve and none has a newly different row.
+  Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as before.
+  `check.mjs --tier correct` passes 24 of 24.
+  The first 240 steps of Clearview run at a median of 44.4 fps against 42.9 before in four alternating pairs on a loaded Mac, which is within the noise.
