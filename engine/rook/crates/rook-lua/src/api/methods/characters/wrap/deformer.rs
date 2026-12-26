@@ -3,10 +3,10 @@ use rook_dom::{EditableMesh, InstanceId};
 use rook_types::Value;
 
 use super::field::{Field, deform_cframe, deform_mesh};
-use super::files::{file_mesh, wait_for_meshes};
 use super::{
     cage_origin, cframe_arg, content_arg, has_no_mesh, optional_cframe_arg, validate_mesh_content,
 };
+use crate::api::methods::wrap_files::{file_mesh, wait_for_meshes};
 use crate::api::methods::{RawMethod, mutate, ret_instance};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};

@@ -11,7 +11,7 @@ use rook_types::Color3;
 
 use super::RawMethod;
 use crate::api::instance::instance_id;
-use crate::api::methods::characters::wrap::files::wait_for_meshes;
+use crate::api::methods::wrap_files::wait_for_meshes;
 use crate::runtime::ctx::args::{Args, borrow_clone, cast_error, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::{LColor3, LVector2};

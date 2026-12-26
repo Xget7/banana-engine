@@ -43,8 +43,7 @@ impl Runtime {
     ) -> bool {
         let mut waited = false;
         self.guarded(|| {
-            waited =
-                crate::api::methods::characters::wrap::files::deliver(&self.lua, request, mesh);
+            waited = crate::api::methods::wrap_files::deliver(&self.lua, request, mesh);
             crate::runtime::threads::drain_deferred(&self.lua);
         });
         waited

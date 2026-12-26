@@ -1,6 +1,5 @@
 mod deformer;
 mod field;
-pub(crate) mod files;
 mod target;
 
 pub(crate) use field::Solved;
@@ -8,11 +7,11 @@ pub(crate) use field::Solved;
 use mlua::{Lua, Table, Value as LuaValue};
 use rook_dom::{
     Dom, EditableMesh, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent, content_object_id,
-    generated_content_id,
 };
 use rook_types::{CFrame, Content};
 
 use super::RawMethod;
+use crate::api::methods::wrap_files::{mesh_from_content, opaque_id, stored_content};
 use crate::runtime::ctx::args::{Args, borrow_clone, cast_error};
 use crate::runtime::ctx::{ApiResult, ScriptError, with_world};
 use crate::types::{LCFrame, LContent, LVector2};
@@ -37,10 +36,6 @@ fn mesh_part_parent(lua: &Lua, this: InstanceId, class: &str) -> ApiResult<Insta
 fn cage_origin(dom: &Dom, id: InstanceId) -> CFrame {
     dom.cframe_property(id, "CageOrigin")
         .unwrap_or(CFrame::IDENTITY)
-}
-
-fn opaque_id(uri: &str) -> Option<u64> {
-    uri.strip_prefix(OPAQUE_CONTENT_PREFIX)?.parse().ok()
 }
 
 fn content_arg(a: &Args, i: usize) -> ApiResult<LContent> {
@@ -147,74 +142,10 @@ fn validate_mesh_content(lua: &Lua, content: &LContent) -> ApiResult<()> {
     Err(ScriptError("Mesh content must not be empty".into()))
 }
 
-fn mesh_from_content(lua: &Lua, content: &LContent) -> ApiResult<EditableMesh> {
-    if let Some(uri) = content.0.as_uri() {
-        if let Some(id) = generated_content_id(uri) {
-            return with_world(lua, |w| w.dom.generated_mesh(id).cloned())
-                .ok_or_else(|| ScriptError("Mesh content must not be empty".into()));
-        }
-        if let Some(id) = opaque_id(uri) {
-            return with_world(lua, |w| match w.dom.opaque_content(id) {
-                Some(OpaqueContent::Mesh(mesh)) => Ok(mesh.as_ref().clone()),
-                Some(OpaqueContent::Image(_)) => Err(ScriptError(
-                    "Content holds an EditableImage, not an EditableMesh".into(),
-                )),
-                None => Err(ScriptError(
-                    "Opaque content is not held by this DataModel".into(),
-                )),
-            });
-        }
-        if uri.is_empty() {
-            return Err(ScriptError("Mesh content must not be empty".into()));
-        }
-        return Err(ScriptError(format!(
-            "Wrap cannot load mesh content \"{uri}\" offline"
-        )));
-    }
-    if let Some(reference) = content.0.as_object() {
-        return with_world(lua, |w| {
-            let id = content_object_id(&reference).ok_or_else(|| {
-                ScriptError("Content object does not name a live EditableMesh".into())
-            })?;
-            if w.dom.get(id).is_none() || w.dom.is_destroyed(id) || !w.dom.is_a(id, "EditableMesh")
-            {
-                return Err(ScriptError(
-                    "Content object does not name a live EditableMesh".into(),
-                ));
-            }
-            w.dom
-                .editable_mesh(id)
-                .cloned()
-                .ok_or_else(|| ScriptError("EditableMesh has been destroyed".into()))
-        });
-    }
-    Err(ScriptError("Mesh content must not be empty".into()))
-}
-
-fn stored_content(lua: &Lua, holder: InstanceId, property: &str) -> Option<Content> {
-    with_world(lua, |w| {
-        w.dom.read_by_name(holder, property, |value| match value {
-            rook_types::Value::Content(content) => Some(content.clone()),
-            _ => None,
-        })
-    })
-}
-
 fn has_no_mesh(lua: &Lua, holder: InstanceId, property: &str) -> bool {
     stored_content(lua, holder, property).is_none_or(|content| {
         matches!(content.value(), rbx_types::ContentType::None) || content.as_uri() == Some("")
     })
-}
-
-fn stored_mesh(
-    lua: &Lua,
-    holder: InstanceId,
-    property: &str,
-    label: &str,
-) -> ApiResult<EditableMesh> {
-    let content = stored_content(lua, holder, property)
-        .ok_or_else(|| ScriptError(format!("{label} has no mesh content")))?;
-    mesh_from_content(lua, &LContent(content))
 }
 
 fn optional_stored_mesh(

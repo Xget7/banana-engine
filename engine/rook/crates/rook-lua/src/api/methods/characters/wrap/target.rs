@@ -6,11 +6,11 @@ use rook_types::CFrame;
 use super::field::{
     UV_TOLERANCE, barycentric, closest_on_triangle, inside, interpolate_uv, placed, uv_area,
 };
-use super::files::{file_mesh, wait_for_meshes};
 use super::{
     cage_origin, has_no_mesh, image_arg, instance_arg, mesh_part_parent, optional_dict,
-    optional_stored_mesh, stored_content, vector2_value,
+    optional_stored_mesh, vector2_value,
 };
+use crate::api::methods::wrap_files::{file_mesh, stored_content, wait_for_meshes};
 use crate::api::methods::{RawMethod, mutate, ret_instance};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};

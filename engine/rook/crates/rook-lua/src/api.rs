@@ -21,7 +21,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     methods::remotes::install(lua)?;
     methods::gui::layouts::install(lua)?;
     methods::gui::text::install(lua)?;
-    methods::characters::wrap::files::install(lua)?;
+    methods::wrap_files::install(lua)?;
     methods::gui::text_chat::install(lua)?;
     methods::instances::collections::install(lua)?;
     Ok(())

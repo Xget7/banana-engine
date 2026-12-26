@@ -3,7 +3,7 @@
 //! SurfaceAppearances, and clear errors for the web-backed calls.
 //! See `docs/behavior/meshes/asset-service.md`.
 
-use crate::api::methods::characters::wrap::files::wait_for_uris;
+use crate::api::methods::wrap_files::wait_for_uris;
 use crate::api::methods::{dict_arg, live_instance, raw_key, tuple};
 use mlua::{IntoLua, Lua, Table, Value as LuaValue};
 use rbx_types::ContentType;

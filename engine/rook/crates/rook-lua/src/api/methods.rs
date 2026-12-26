@@ -66,6 +66,7 @@ mod user_settings;
 pub(crate) mod web;
 pub(crate) mod world_drag;
 pub(crate) mod worn_slots;
+pub(crate) mod wrap_files;
 
 pub(crate) type RawMethod = fn(&Lua, InstanceId, &Args) -> ApiResult<Outcome>;
 
