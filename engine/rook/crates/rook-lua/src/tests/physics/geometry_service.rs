@@ -3,7 +3,7 @@ use crate::tests::*;
 use glam::Vec3;
 use rook_content::decode::mesh::Mesh;
 use rook_content::decode::mesh::union::physics;
-use rook_dom::{Dom, OPAQUE_CONTENT_PREFIX, OpaqueContent};
+use rook_dom::Dom;
 use rook_types::{CFrame, SavedCollision};
 
 /// The published Luau replacement's grid: a centered jittered lattice over
@@ -320,15 +320,8 @@ fn editable_mesh(dom: &Dom, id: rook_dom::InstanceId) -> &rook_dom::EditableMesh
     let uri = dom
         .content_property(id, "MeshContent")
         .expect("MeshContent uri");
-    let key: u64 = uri
-        .strip_prefix(OPAQUE_CONTENT_PREFIX)
-        .expect("opaque MeshContent")
-        .parse()
-        .expect("opaque content id");
-    match dom.opaque_content(key).expect("opaque content held") {
-        OpaqueContent::Mesh(mesh) => mesh.as_ref(),
-        OpaqueContent::Image(_) => panic!("expected an opaque mesh"),
-    }
+    let key = rook_dom::generated_content_id(&uri).expect("generated MeshContent");
+    dom.generated_mesh(key).expect("generated mesh held")
 }
 
 fn editable_mesh_volume(mesh: &rook_dom::EditableMesh) -> f64 {

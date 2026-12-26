@@ -9,7 +9,9 @@ use mlua::{
 };
 use rbx_types::ContentType;
 pub(crate) use rook_dom::content_object_id as object_id;
-use rook_dom::{InstanceId, OPAQUE_CONTENT_PREFIX, content_object_id, object_ref};
+use rook_dom::{
+    InstanceId, OPAQUE_CONTENT_PREFIX, content_object_id, generated_content_id, object_ref,
+};
 use rook_types::Content;
 
 use crate::runtime::ctx::args::{format_number, number_of, type_name};
@@ -26,6 +28,7 @@ impl LContent {
     pub(crate) fn new(c: Content) -> Self {
         match c.as_uri() {
             Some("") => Self(Content::none()),
+            Some(uri) if generated_content_id(uri).is_some() => Self(Content::none()),
             _ => Self(c),
         }
     }

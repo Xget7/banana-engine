@@ -125,6 +125,18 @@ its own by Position (Inference).
 A part a motor turns while its root holds
 still is sent itself.
 
+## Generated meshes
+
+Measured 2026-12-26 in Studio 0.751, two playtest sessions: clients see the
+MeshParts a server `Script` gets from `GeometryService:FragmentAsync` and
+`SweepPartAsync`. Their `MeshContent.SourceType` reads None, and
+`AssetService:CreateEditableMeshAsync` refuses it on both sides, a mesh the
+client generated itself included.
+
+Rook sends each such mesh to a client once, however many parts draw it, and
+the client drops it after the last of them is destroyed or given another mesh.
+The server keeps it until its DataModel ends.
+
 ## Terrain
 
 Measured 2026-11-03 in a Baseplate playtest (Studio 0.743, streaming on):

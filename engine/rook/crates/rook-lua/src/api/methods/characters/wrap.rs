@@ -6,6 +6,7 @@ mod target;
 use mlua::{Lua, Table, Value as LuaValue};
 use rook_dom::{
     Dom, EditableMesh, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent, content_object_id,
+    generated_content_id,
 };
 use rook_types::{CFrame, Content};
 
@@ -146,6 +147,10 @@ fn validate_mesh_content(lua: &Lua, content: &LContent) -> ApiResult<()> {
 
 fn mesh_from_content(lua: &Lua, content: &LContent) -> ApiResult<EditableMesh> {
     if let Some(uri) = content.0.as_uri() {
+        if let Some(id) = generated_content_id(uri) {
+            return with_world(lua, |w| w.dom.generated_mesh(id).cloned())
+                .ok_or_else(|| ScriptError("Mesh content must not be empty".into()));
+        }
         if let Some(id) = opaque_id(uri) {
             return with_world(lua, |w| match w.dom.opaque_content(id) {
                 Some(OpaqueContent::Mesh(mesh)) => Ok(mesh.as_ref().clone()),

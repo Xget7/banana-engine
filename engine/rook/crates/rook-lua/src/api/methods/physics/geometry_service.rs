@@ -6,7 +6,7 @@ use mlua::{Lua, Value as LuaValue, Vector};
 use rook_content::decode::mesh::Mesh;
 pub(super) use rook_csg::BooleanKind;
 use rook_csg::{InputSolid, SolidPiece, Surface};
-use rook_dom::{Dom, EditableMesh, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent};
+use rook_dom::{Dom, EditableMesh, GENERATED_CONTENT_PREFIX, InstanceId, generated_content_id};
 use rook_types::{CFrame, Content, PartShape, Value};
 
 use super::RawMethod;
@@ -363,10 +363,7 @@ pub(crate) fn geometry_offset(dom: &Dom, id: InstanceId) -> Option<Vec3> {
         let (min, max) = mesh.bounds();
         (Vec3::from(min), Vec3::from(max))
     } else {
-        let opaque = generated_mesh(dom, id)?;
-        let Some(OpaqueContent::Mesh(mesh)) = dom.opaque_content(opaque) else {
-            return None;
-        };
+        let mesh = dom.generated_mesh(generated_mesh(dom, id)?)?;
         let mut points = mesh.vertex_ids().filter_map(|v| mesh.get_position(v).ok());
         let first = points.next()?;
         points.fold((first, first), |(min, max), p| (min.min(p), max.max(p)))
@@ -383,10 +380,10 @@ fn generated_mesh(dom: &Dom, id: InstanceId) -> Option<u64> {
     let Some(Value::Content(content)) = dom.property(id, key) else {
         return None;
     };
-    let opaque = content.as_uri()?.strip_prefix(OPAQUE_CONTENT_PREFIX)?;
+    let generated = generated_content_id(content.as_uri()?)?;
     let collision = dom.binary_property(id, "PhysicalConfigData")?;
     (collision.get(6) == Some(&SOLID_MODEL_VERSION)).then_some(())?;
-    opaque.parse().ok()
+    Some(generated)
 }
 
 fn collect_solids_for(
@@ -748,10 +745,10 @@ fn create_mesh_part(
     editable: EditableMesh,
     options: SweepOptions,
 ) -> Result<InstanceId, rook_dom::DomError> {
-    let opaque = dom.store_opaque_content(OpaqueContent::Mesh(Box::new(editable)));
+    let generated = dom.store_generated_mesh(editable);
     let id = dom.create_by_name("MeshPart")?;
     let size = Value::Vector3(rook_types::Vector3((piece.max - piece.min).as_vec3()));
-    let content = Content::from_uri(format!("{OPAQUE_CONTENT_PREFIX}{opaque}"));
+    let content = Content::from_uri(format!("{GENERATED_CONTENT_PREFIX}{generated}"));
     for (property, value) in [
         ("CFrame", Value::CFrame(frame)),
         ("Size", size.clone()),

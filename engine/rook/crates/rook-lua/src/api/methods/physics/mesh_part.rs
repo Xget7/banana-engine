@@ -8,7 +8,10 @@
 use glam::Vec3;
 use mlua::Lua;
 use rook_content::decode::mesh::union::physics;
-use rook_dom::{Dom, DomError, EditableMesh, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent};
+use rook_dom::{
+    Dom, DomError, EditableMesh, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent,
+    generated_content_id,
+};
 use rook_physics::{MeshHulls, box_hull, mesh_hulls};
 use rook_types::{Content, Hull, SavedMass, Value, Vector3};
 use rustc_hash::FxHashMap;
@@ -37,6 +40,9 @@ pub(crate) fn runtime_mesh<'a>(dom: &'a Dom, content: &Content) -> Option<&'a Ed
         return dom.editable_mesh(rook_dom::content_object_id(&reference)?);
     }
     let uri = content.as_uri()?;
+    if let Some(id) = generated_content_id(uri) {
+        return dom.generated_mesh(id);
+    }
     let Some(id) = uri.strip_prefix(OPAQUE_CONTENT_PREFIX) else {
         return dom.asset_mesh(uri);
     };

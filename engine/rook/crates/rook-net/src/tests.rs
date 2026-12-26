@@ -1136,3 +1136,41 @@ fn a_client_frees_many_copies_in_time_in_a_place_full_of_references() {
     assert_eq!(sink.client_id(holders[0]), None);
     assert!(sink.client_id(holders[5_000]).is_some());
 }
+
+#[test]
+fn a_generated_mesh_is_sent_once_and_released_with_its_last_part() {
+    let (mut server, _, _) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let id = server.store_generated_mesh(rook_dom::EditableMesh::new(false));
+    let uri = format!("{}{id}", rook_dom::GENERATED_CONTENT_PREFIX);
+    let content = Value::Content(rook_types::Content::from_uri(uri));
+    let add = |server: &mut Dom| {
+        let part = server.create_by_name("MeshPart").unwrap();
+        server
+            .set_property_by_name(part, "MeshContent", content.clone())
+            .unwrap();
+        server.set_parent(part, Some(ws)).unwrap();
+        part
+    };
+    let first = add(&mut server);
+    let second = add(&mut server);
+    let mut source = Source::new(None);
+    assert_eq!(source.snapshot(&server).generated.len(), 1);
+    let count = |updates: &[Update]| {
+        let sent = |u: &&Update| matches!(u, Update::Generated { .. });
+        let released = |u: &&Update| matches!(u, Update::ReleaseGenerated(_));
+        (
+            updates.iter().filter(sent).count(),
+            updates.iter().filter(released).count(),
+        )
+    };
+    let third = add(&mut server);
+    assert_eq!(count(&source.updates(&server)), (0, 0));
+    server.destroy(first).unwrap();
+    server.destroy(second).unwrap();
+    assert_eq!(count(&source.updates(&server)), (0, 0));
+    server.destroy(third).unwrap();
+    assert_eq!(count(&source.updates(&server)), (0, 1));
+    add(&mut server);
+    assert_eq!(count(&source.updates(&server)), (1, 0));
+}

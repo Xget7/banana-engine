@@ -11,6 +11,7 @@ mod collect;
 mod drawn;
 mod editable_image;
 mod editable_mesh;
+mod generated;
 mod instance;
 mod journal;
 mod observe;
@@ -29,6 +30,7 @@ pub use editable_mesh::{
     EditableMesh, MAX_BONE_NAME, MAX_BONES, MAX_TRIANGLES, MAX_VERTICES, MeshAttr, MeshError,
     MeshTriangle,
 };
+pub use generated::{GENERATED_CONTENT_PREFIX, GeneratedMesh, generated_content_id};
 pub use instance::{Attributes, Properties};
 pub use journal::Change;
 pub use observe::Observed;
@@ -144,6 +146,7 @@ pub struct Dom {
     /// DataModel-scoped opaque content snapshots, by id.
     opaque_contents: FxHashMap<u64, OpaqueContent>,
     next_opaque_content: u64,
+    generated_meshes: FxHashMap<u64, GeneratedMesh>,
     asset_meshes: FxHashMap<String, EditableMesh>,
     /// Debug builds remember freed ids, so reading one fails: a slot that
     /// is gone reads like a removed one, and the holder that read it kept
@@ -197,6 +200,7 @@ impl Dom {
             reported_editable_images: FxHashMap::default(),
             opaque_contents: FxHashMap::default(),
             next_opaque_content: 0,
+            generated_meshes: FxHashMap::default(),
             #[cfg(debug_assertions)]
             freed: rustc_hash::FxHashSet::default(),
         }

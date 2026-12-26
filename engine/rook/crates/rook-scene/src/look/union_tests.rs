@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::sync::Arc;
 
 use glam::{Mat3, Vec3};
@@ -506,6 +507,12 @@ fn fragment_and_sweep_results_are_drawn_replaced_and_unloaded() {
     let content = empty_content();
     let mut cache = SceneCache::for_data_model(&mut dm, &content, Vec3::ZERO);
     let mut renderer = Renderer::headless().ok();
+    if renderer.is_none() {
+        let _ = writeln!(
+            std::io::stderr(),
+            "SKIPPED pixels: no GPU adapter, fragment and sweep pixels were not checked"
+        );
+    }
     if let Some(renderer) = &mut renderer {
         cache.show_all(renderer);
         renderer.finish_uploads();

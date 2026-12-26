@@ -7,6 +7,7 @@
 //! can run on different threads. New subtrees are built detached and
 //! parented last, so the client sees them arrive at once.
 
+mod generated;
 mod refs;
 mod replicator;
 mod sink;
@@ -14,7 +15,7 @@ mod source;
 
 use rustc_hash::FxHashMap;
 
-use rook_dom::{Attributes, Change, Dom, InstanceId};
+use rook_dom::{Attributes, Change, Dom, GeneratedMesh, InstanceId};
 use rook_reflection::{ClassId, PropertyId, PropertyKind, Serialization};
 use rook_terrain::Grid;
 use rook_terrain::grid::edit::Bounds;
@@ -61,6 +62,11 @@ pub enum Update {
     Hide(InstanceId),
     Leave(InstanceId),
     Destroying(InstanceId),
+    Generated {
+        id: u64,
+        mesh: GeneratedMesh,
+    },
+    ReleaseGenerated(u64),
     Name {
         id: InstanceId,
         name: String,
@@ -101,6 +107,7 @@ pub struct Snapshot {
     pub root: Node,
     /// Each service by class name, with its visible children.
     pub services: Vec<(String, Node)>,
+    pub generated: Vec<(u64, GeneratedMesh)>,
 }
 
 pub use replicator::Replicator;

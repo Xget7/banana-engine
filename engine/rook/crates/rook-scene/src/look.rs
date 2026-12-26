@@ -8,6 +8,8 @@ pub(super) use editable_images::EditableImageState;
 pub(crate) use editable_images::is_live_editable_image;
 mod local_mesh;
 pub(super) use local_mesh::LocalMeshes;
+#[cfg(test)]
+mod generated_tests;
 pub(super) mod materials;
 mod meshes;
 #[cfg(test)]
@@ -18,8 +20,6 @@ mod truss;
 mod union;
 #[cfg(test)]
 mod union_tests;
-#[cfg(test)]
-mod generated_tests;
 
 use super::*;
 use meshes::is_fallback_head;

@@ -1,3 +1,4 @@
+use super::generated::Generated;
 use super::*;
 
 /// The server half: what one client should see.
@@ -13,6 +14,7 @@ pub struct Source {
     /// Server instances this client made its own copy of first (by the
     /// client's id), adopted when they're first sent.
     adopted: FxHashMap<InstanceId, InstanceId>,
+    generated: Generated,
 }
 
 impl Source {
@@ -22,6 +24,7 @@ impl Source {
             player,
             echoes: FxHashMap::default(),
             adopted: FxHashMap::default(),
+            generated: Generated::default(),
         }
     }
 
@@ -84,16 +87,23 @@ impl Source {
     /// Everything a new client starts with. Later [`Source::updates`]
     /// describe changes after this.
     pub fn snapshot(&mut self, server: &Dom) -> Snapshot {
-        let services = server
+        let services: Vec<(String, Node)> = server
             .children(server.root())
             .iter()
             .filter(|s| self.visible(server, **s))
             .map(|&s| (server.class_name(s).to_owned(), self.node(server, s)))
             .collect();
         self.cursor = server.journal().end();
+        self.generated = Generated::default();
+        if !self.generated.idle(server) {
+            for (_, service) in &services {
+                self.generated.node(service);
+            }
+        }
         Snapshot {
             root: self.alone(server, server.root()),
             services,
+            generated: self.generated.added(server),
         }
     }
 
@@ -247,6 +257,18 @@ impl Source {
             self.adopted.retain(|id, _| !destroyed.contains(id));
         }
         self.cursor = end;
+        if !self.generated.idle(server) {
+            for update in &out {
+                self.generated.update(update);
+            }
+            let added = self.generated.added(server);
+            let added = added
+                .into_iter()
+                .map(|(id, mesh)| Update::Generated { id, mesh });
+            out.splice(0..0, added);
+            let released = self.generated.released();
+            out.extend(released.into_iter().map(Update::ReleaseGenerated));
+        }
         out
     }
 

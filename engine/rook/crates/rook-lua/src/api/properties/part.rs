@@ -84,7 +84,10 @@ pub(super) fn saved_fidelity(dom: &Dom, id: InstanceId) -> u32 {
         && matches!(
             dom.property_id(id, "MeshContent").and_then(|key| dom.property(id, key)),
             Some(Value::Content(content)) if content.as_object().is_some()
-                || content.as_uri().is_some_and(|uri| uri.starts_with(rook_dom::OPAQUE_CONTENT_PREFIX))
+                || content.as_uri().is_some_and(|uri| {
+                    uri.starts_with(rook_dom::OPAQUE_CONTENT_PREFIX)
+                        || rook_dom::generated_content_id(uri).is_some()
+                })
         )
         && let Some(fidelity) = dom.enum_property(id, "CollisionFidelity")
     {

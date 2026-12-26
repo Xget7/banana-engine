@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::mem::size_of;
 
 use mlua::{Lua, Table};
-use rook_dom::{Dom, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent};
+use rook_dom::{Dom, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent, generated_content_id};
 use rook_types::{Material, MeshHost, MeshKind, MeshLook, MeshType, PartShape};
 
 use crate::animation::clip::{Clip, Curve, Key, Marker, Named};
@@ -610,6 +610,10 @@ fn part_local_triangles(
         return match content_uri(dom, id, &["MeshContent", "MeshID"]) {
             None => Some(shape_triangles(PartShape::Block)),
             Some(uri) if uri.starts_with(OPAQUE_CONTENT_PREFIX) => opaque_mesh_triangles(dom, &uri),
+            Some(uri) if generated_content_id(&uri).is_some() => {
+                let mesh = dom.generated_mesh(generated_content_id(&uri)?)?;
+                Some(mesh.triangles().len() as u64)
+            }
             Some(_) => None,
         };
     }

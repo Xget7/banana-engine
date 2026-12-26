@@ -21,6 +21,7 @@ pub struct Sink {
     offered: FxHashSet<InstanceId>,
     returning: FxHashSet<InstanceId>,
     awaiting_parent: FxHashSet<InstanceId>,
+    releasing: FxHashSet<u64>,
     cursor: u64,
 }
 
@@ -191,6 +192,9 @@ impl Sink {
         let was = client.journal().is_enabled();
         let mut placing = Placing::default();
         client.journal_mut().set_enabled(false);
+        for (id, mesh) in &snapshot.generated {
+            client.keep_generated_mesh(*id, mesh.clone());
+        }
         let root = client.root();
         mark_replicated(client, root);
         self.map(client, snapshot.root.id, root);
@@ -241,8 +245,17 @@ impl Sink {
             returning: std::mem::take(&mut self.returning),
             ..Placing::default()
         };
+        let mut released = false;
         for update in updates {
             match update {
+                Update::Generated { id, mesh } => {
+                    self.releasing.remove(id);
+                    client.keep_generated_mesh(*id, mesh.clone());
+                }
+                Update::ReleaseGenerated(id) => {
+                    released = true;
+                    self.releasing.insert(*id);
+                }
                 Update::Place { parent, tree } => {
                     let known = self.client_id(tree.id);
                     let Some(parent) = self.client_id(*parent) else {
@@ -352,6 +365,9 @@ impl Sink {
             }
         }
         self.resolve_arrived(client, true);
+        if released {
+            client.release_generated_meshes(&mut self.releasing);
+        }
         let mapped = &self.to_server;
         placing.returning.retain(|c| mapped.contains_key(c));
         awaiting_parent.retain(|c| mapped.contains_key(c));

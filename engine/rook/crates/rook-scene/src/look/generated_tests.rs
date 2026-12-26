@@ -40,7 +40,7 @@ fn server(session: &mut Session, script: &str) {
     session.run_for(0.2);
 }
 
-fn client<'a>(session: &'a mut Session, index: usize) -> &'a mut DataModel {
+fn client(session: &mut Session, index: usize) -> &mut DataModel {
     session.client_mut(index).unwrap()
 }
 
@@ -49,16 +49,16 @@ fn uri(dm: &DataModel, name: &str) -> String {
     let workspace = world.dom.find_service("Workspace").unwrap();
     let part = world.dom.find_first_child(workspace, name, false).unwrap();
     let content = world.dom.content_property(part, "MeshContent");
-    content.unwrap().to_owned()
+    content.unwrap()
 }
 
 fn held(dm: &DataModel, uri: &str) -> bool {
-    let id = uri.rsplit('/').next().unwrap().parse().unwrap();
-    dm.runtime().world().dom.opaque_content(id).is_some()
+    let id = rook_dom::generated_content_id(uri).unwrap();
+    dm.runtime().world().dom.generated_mesh(id).is_some()
 }
 
 fn drawn(dm: &mut DataModel, cache: &mut SceneCache, name: &str) -> Vec3 {
-    cache.update(dm, Vec3::ZERO);
+    let _ = cache.update(dm, Vec3::ZERO);
     let id = {
         let world = dm.runtime().world();
         let workspace = world.dom.find_service("Workspace").unwrap();
@@ -69,10 +69,9 @@ fn drawn(dm: &mut DataModel, cache: &mut SceneCache, name: &str) -> Vec3 {
         panic!("{name} should draw as a mesh, got {:?}", part.shape);
     };
     let points = cache.scene.meshes[&hash].positions.iter();
-    let (lo, hi) = points.fold(
-        (Vec3::INFINITY, Vec3::NEG_INFINITY),
-        |(lo, hi), &p| (lo.min(p.into()), hi.max(p.into())),
-    );
+    let (lo, hi) = points.fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(lo, hi), &p| {
+        (lo.min(p.into()), hi.max(p.into()))
+    });
     hi - lo
 }
 
@@ -116,6 +115,7 @@ fn a_client_draws_the_servers_generated_meshes_as_its_own_private_copies() {
         let log: Vec<String> = dm.take_log().into_iter().map(|e| e.message).collect();
         let private = |name: &str| format!("{name} None nil false");
         assert_eq!(log[..2], [private("Early"), private("Late")]);
+        assert_eq!(log.get(2), (index == 0).then(|| private("Mine")).as_ref());
     }
     let mine = client(&mut session, 0);
     let mut own = cache(mine);
@@ -125,7 +125,10 @@ fn a_client_draws_the_servers_generated_meshes_as_its_own_private_copies() {
     let early = uri(client(&mut session, 0), "Early");
     let late = uri(client(&mut session, 0), "Late");
     server(&mut session, "workspace.Late:Destroy()");
-    assert!(held(client(&mut session, 0), &late), "the copy still uses it");
+    assert!(
+        held(client(&mut session, 0), &late),
+        "the copy still uses it"
+    );
     server(&mut session, "workspace.Copy:ApplyMesh(workspace.Early)");
     assert!(!held(client(&mut session, 0), &late), "replaced");
     assert!(held(client(&mut session, 0), &early));

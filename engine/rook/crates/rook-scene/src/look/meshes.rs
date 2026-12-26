@@ -18,8 +18,10 @@ impl SceneCache {
         let initial = dom
             .vector3_property(id, "InitialSize")
             .unwrap_or(Vec3::ZERO);
-        let drawn = if url.starts_with(rook_dom::OPAQUE_CONTENT_PREFIX) {
-            self.use_opaque_mesh(dom, id, &url)
+        let drawn = if url.starts_with(rook_dom::OPAQUE_CONTENT_PREFIX)
+            || rook_dom::generated_content_id(&url).is_some()
+        {
+            self.use_held_mesh(dom, id, &url)
                 .map_or(FileDraw::Nothing, FileDraw::Mesh)
         } else {
             #[cfg(feature = "spatial-loading-lab")]
