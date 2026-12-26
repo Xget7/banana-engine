@@ -8,7 +8,7 @@ pub(crate) mod collections;
 pub(crate) mod custom_events;
 pub(crate) mod internal_services;
 mod query;
-mod scene_analysis;
+pub(crate) mod scene_analysis;
 mod services;
 mod style;
 pub(crate) mod tree;

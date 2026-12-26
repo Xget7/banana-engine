@@ -15,6 +15,7 @@ pub(crate) mod blend;
 pub(crate) mod clip;
 pub(crate) mod easing;
 mod loading;
+pub(crate) mod memory;
 pub(crate) mod track;
 mod velocities;
 

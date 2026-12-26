@@ -7,14 +7,12 @@
 //! VM or GPU totals, which an offline script runtime cannot read.
 
 use std::collections::BTreeMap;
-use std::mem::size_of;
 
 use mlua::{Lua, Table};
 use rook_dom::{Dom, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent, generated_content_id};
 use rook_types::{Material, MeshHost, MeshKind, MeshLook, MeshType, PartShape};
 
-use crate::animation::clip::{Clip, Curve, Key, Marker, Named};
-use crate::animation::{ClipKey, ClipState};
+use crate::animation::memory::clip_reports;
 use crate::api::methods::RawMethod;
 use crate::api::methods::instances::internal_services;
 use crate::api::methods::web::http::resume_next;
@@ -271,33 +269,11 @@ fn get_script_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     resume_next(lua, branch(lua, "ScriptMemory", total, children)?)
 }
 
-fn clip_bytes(clip: &Clip) -> u64 {
-    let mut total = size_of::<Clip>();
-    total += clip.curves.capacity() * size_of::<Curve>();
-    for curve in &clip.curves {
-        total += curve.part0.capacity() + curve.part1.capacity();
-        total += curve.keys.capacity() * size_of::<Key>();
-    }
-    total += clip.keyframes.capacity() * size_of::<Named>();
-    for named in &clip.keyframes {
-        total += named.name.capacity();
-    }
-    total += clip.reached.capacity() * size_of::<Named>();
-    for named in &clip.reached {
-        total += named.name.capacity();
-    }
-    total += clip.markers.capacity() * size_of::<Marker>();
-    for marker in &clip.markers {
-        total += marker.name.capacity() + marker.value.capacity();
-    }
-    total as u64
-}
-
-struct ClipReport {
-    name: String,
-    size: u64,
-    owners: Vec<(String, &'static str)>,
-    in_model: bool,
+pub(crate) struct AnimationClipReport {
+    pub(crate) name: String,
+    pub(crate) size: u64,
+    pub(crate) owners: Vec<(String, &'static str)>,
+    pub(crate) in_model: bool,
 }
 
 fn owner_entry(lua: &Lua, name: &str, class: &str) -> ApiResult<Table> {
@@ -307,7 +283,7 @@ fn owner_entry(lua: &Lua, name: &str, class: &str) -> ApiResult<Table> {
     Ok(table)
 }
 
-fn clip_entry(lua: &Lua, report: &ClipReport) -> ApiResult<Table> {
+fn clip_entry(lua: &Lua, report: &AnimationClipReport) -> ApiResult<Table> {
     let table = entry(lua, &report.name, report.size)?;
     table.set("AssetId", report.name.as_str())?;
     let mut owners = Vec::new();
@@ -319,56 +295,7 @@ fn clip_entry(lua: &Lua, report: &ClipReport) -> ApiResult<Table> {
 }
 
 fn get_animation_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let reports = with_world(lua, |w| {
-        let root = w.dom.root();
-        let mut reports = Vec::new();
-        for (key, state) in &w.animation.clips {
-            let ClipState::Ready(clip) = state else {
-                continue;
-            };
-            let mut registered = None;
-            let mut owners: BTreeMap<InstanceId, (String, &'static str, bool)> = BTreeMap::new();
-            for (&track_id, track) in &w.animation.tracks {
-                if track.clip != Some(*key) {
-                    continue;
-                }
-                if let ClipKey::Registered(_) = key {
-                    if !track.running() || w.dom.is_destroyed(track_id) {
-                        continue;
-                    }
-                    registered = Some(track.animation_id.clone());
-                }
-                let animator = track.animator;
-                let in_model = w.dom.is_ancestor_of(root, animator);
-                let name = if in_model {
-                    w.dom.full_name(animator)
-                } else {
-                    w.dom.class_name(animator).to_owned()
-                };
-                owners
-                    .entry(animator)
-                    .or_insert((name, "Animator", in_model));
-            }
-            let name = match key {
-                ClipKey::Asset(asset) => format!("rbxassetid://{asset}"),
-                ClipKey::Registered(_) => match registered {
-                    Some(id) => id,
-                    None => continue,
-                },
-            };
-            let in_model = owners.is_empty() || owners.values().any(|(_, _, in_model)| *in_model);
-            reports.push(ClipReport {
-                name,
-                size: clip_bytes(clip),
-                owners: owners
-                    .into_values()
-                    .map(|(name, class, _)| (name, class))
-                    .collect(),
-                in_model,
-            });
-        }
-        reports
-    });
+    let reports = with_world(lua, |w| clip_reports(w));
 
     let mut total = 0u64;
     let mut loose_size = 0u64;
