@@ -3389,3 +3389,33 @@ fn a_walk_around_a_refused_material_turns_at_its_far_corner() {
     "#,
     );
 }
+
+#[test]
+fn a_tall_part_elsewhere_does_not_open_a_refused_material() {
+    scene(
+        r#"
+        floor()
+        local patch = box(-8, 40.5, 0, 16, 1, 24)
+        patch.Material = Enum.Material.Wood
+        local inside = Vector3.new(-8, 40.25, 0)
+        local function walk()
+            local p = service:CreatePath({ AgentCanJump = false, WaypointSpacing = math.huge, Costs = { Wood = math.huge } })
+            p:ComputeAsync(inside, goal)
+            local out = {}
+            for _, point in p:GetWaypoints() do
+                table.insert(out, tostring(point.Position))
+            end
+            return p.Status.Name .. " " .. table.concat(out, "; ")
+        end
+        local alone = walk()
+        for _, at in { Vector3.new(0, 40, 30), Vector3.new(-14, 41, 10) } do
+            for _, height in { 2, 8 } do
+                local other = box(at.X, at.Y + height / 2, at.Z, 1, height, 1)
+                local beside = walk()
+                assert(beside == alone, tostring(at) .. " " .. height .. ": " .. beside .. " | " .. alone)
+                other:Destroy()
+            end
+        end
+    "#,
+    );
+}

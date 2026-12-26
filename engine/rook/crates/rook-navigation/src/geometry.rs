@@ -985,14 +985,18 @@ impl NavSnapshot {
         });
         let moved = [start?, finish?];
         let ground = refused?;
+        let stood = moved
+            .iter()
+            .filter_map(|end| under(end.xz(), end.y))
+            .filter(|(_, allowed, _)| *allowed)
+            .map(|(surface, ..)| surface.top)
+            .max_by(f32::total_cmp);
         let mut view = self.clone();
         view.parts.retain(|part| {
             self.part_rate(part.id, agent).is_finite()
                 || part.surface.is_none_or(|refused| {
                     refused.top > ground + FLAT_EPSILON
-                        || !surfaces.iter().any(|(above, allowed, _)| {
-                            *allowed && above.top > refused.top + FLAT_EPSILON
-                        })
+                        || stood.is_none_or(|top| top <= refused.top + FLAT_EPSILON)
                 })
         });
         Some((view, moved, left))
