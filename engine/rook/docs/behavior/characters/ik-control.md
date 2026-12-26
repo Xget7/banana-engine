@@ -137,15 +137,13 @@ Dropped twist is a separate matter from limits.
 Rook's fold writes each joint of the chain from no turn and no offset, then adds its half turns and slides, so a turn about the chain's line that a track gives the first or second joint is lost (read from the code, not run).
 No saved Studio case poses such a turn, so whether Studio keeps it is not measured either.
 
-The bent-chain rows of probe `track` of `verify-107-local-track` still differ in position and rotation, 28 in all.
-In each a track turns the middle joint 30 degrees, and the fold above does not apply.
-`history-bend2` has bones 3, 5 and 2 long, `alternate-bend2` 5, 2 and 3, and the position difference is the largest over the rows listed, in studs.
+The middle joint's twist on a bent chain is open.
+Where the chain bends out of one plane, Studio leaves the second joint turned about its own segment by an angle Rook does not reproduce; the pivots and the tip match, since both lie on that axis (measured, Studio 0.751, probe `oop` of `verify-107-oop`).
 
-| Case | Phase | Goal | Steps | Position difference |
-| --- | --- | --- | --- | --- |
-| `history-bend2` | first | 3 | 1 to 6 | 1.51 |
-| `history-bend2` | second | 4 | 1 to 4 | 0.24 |
-| `history-bend2` | released | 4 | 1 to 4 | 0.56 |
-| `alternate-bend2` | first | 3 | 1 to 6 | 0.27 |
-| `alternate-bend2` | second | 3 | 1 to 4 | 0.27 |
-| `alternate-bend2` | released | 3 | 1 to 4 | 0.62 |
+### A bent chain
+
+With `Position` and three joints, each step takes ten passes from the pose the joints hold, a backward and a forward pass over the first two segments toward the target less the third segment along its present direction.
+A step under a track starts from the track's pose, and one after it from the step before.
+Ten passes reproduce Studio's pivots where nine and eleven do not (measured, probes `track` of `verify-107-local-track` and `oop` of `verify-107-oop`); this is a fit to those rows, not a known fact of Studio's solver.
+Rook does this with `Weight` 1, no `Pole`, `Offset` or `EndEffectorOffset`, no animated position, no animated turn on the last joint, and the end effector on the line of the second segment.
+Other controls, and a chain lying on the line to its target, are solved exactly, as a two-bone chain.

@@ -839,3 +839,59 @@ fn a_straight_chain_a_track_poses_is_folded_from_the_pose_at_every_step() {
         ],
     );
 }
+
+#[test]
+fn a_bent_chain_takes_ten_passes_a_step_under_a_track_and_after_it() {
+    expect(
+        &format!(
+            r#"
+        {RIG}{STRAIGHT}
+        local ik, humanoid, frames, joints = chain(30, {{ 3, 5, 2 }})
+        local made = Instance.new("KeyframeSequence")
+        made.Loop = true
+        for _, time in {{ 0, 1 }} do
+            local key = Instance.new("Keyframe")
+            key.Time = time
+            local base, first, second = Instance.new("Pose"), Instance.new("Pose"), Instance.new("Pose")
+            base.Name, base.Weight = "Base", 0
+            first.Name, first.Weight = "Limb1", 0
+            second.Name, second.CFrame = "Limb2", CFrame.Angles(0, 0, math.rad(30))
+            second.Parent, first.Parent, base.Parent = first, base, key
+            key.Parent = made
+        end
+        local animation = Instance.new("Animation")
+        animation.AnimationId = game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(made)
+        local track = humanoid.Animator:LoadAnimation(animation)
+        track:Play(0)
+        for _ = 1, 4 do task.wait() end
+        ik.Parent = humanoid
+        local base = joints[1].Part0
+        local function tips(distance, expected)
+            frames(distance, 0)
+            local near = {{}}
+            for i, studio in expected do
+                task.wait()
+                local at = base.CFrame
+                for _, joint in joints do
+                    at = at * joint.C0 * joint.Transform * joint.C1:Inverse()
+                end
+                local tip = (at * CFrame.new(0, 1, 0)).Position - base.Position - Vector3.new(0, 0.5, 0)
+                near[i] = (tip - Vector3.new(studio[1], studio[2], 0)).Magnitude < 0.02
+                    and "studio" or string.format("%.2f,%.2f", tip.X, tip.Y)
+            end
+            print(table.concat(near, " "))
+        end
+        tips(3, {{ {{ 3.63, 2.16 }}, {{ 3.63, 2.16 }} }})
+        tips(4, {{ {{ 2.78, 3.51 }}, {{ 2.78, 3.51 }} }})
+        track:Stop(0)
+        tips(4, {{ {{ -1.45, 4.85 }}, {{ 0.39, 4.13 }}, {{ -0.29, 4.16 }}, {{ 0.07, 4.08 }} }})
+        "#
+        ),
+        80,
+        &[
+            "studio studio",
+            "studio studio",
+            "studio studio studio studio",
+        ],
+    );
+}

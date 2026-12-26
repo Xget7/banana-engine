@@ -847,8 +847,11 @@ fn bend(
     let whole = count == 1 && kind != LOOK_AT;
     if whole {
         solved.place_wrist(goal);
-    } else if kind != LOOK_AT && !reach(dom, control, &mut solved, goal.position) {
-        return None;
+    } else if kind != LOOK_AT {
+        let passing = runs_passes(dom, control, &solved, poses, weight);
+        if !reach(dom, control, &mut solved, goal.position, passing) {
+            return None;
+        }
     }
     match kind {
         TRANSFORM | ROTATION if !whole => solved.turn_wrist(goal.rotation),
@@ -871,7 +874,50 @@ fn orthonormal(cf: CFrame) -> CFrame {
     }
 }
 
-fn reach(dom: &Dom, control: InstanceId, limb: &mut Limb, goal: Vec3) -> bool {
+fn runs_passes(dom: &Dom, control: InstanceId, limb: &Limb, poses: &Poses, weight: f32) -> bool {
+    let unset = |name| {
+        dom.cframe_property(control, name)
+            .is_none_or(|offset| offset == CFrame::IDENTITY)
+    };
+    if dom.enum_property(control, "Type") != Some(POSITION)
+        || limb.joints.len() != 3
+        || weight < 1.0
+        || !unset("Offset")
+        || !unset("EndEffectorOffset")
+        || dom
+            .ref_property(control, "Pole")
+            .is_some_and(|p| !dom.is_destroyed(p))
+    {
+        return false;
+    }
+    let unmoved = (limb.joints.iter().enumerate()).all(|(i, joint)| {
+        poses.animated.get(joint).is_none_or(|posed| {
+            posed.position == Vec3::ZERO && (i < 2 || posed.rotation == Mat3::IDENTITY)
+        })
+    });
+    let second = limb.wrist.position - limb.turns_about(dom, 1);
+    let last = limb.effector.position - limb.wrist.position;
+    unmoved && last.dot(second) > 0.0 && last.cross(second).length() <= 1e-4 * second.length()
+}
+
+fn passes(root: Vec3, middle: Vec3, end: Vec3, goal: Vec3) -> Option<(Vec3, Vec3)> {
+    const PASSES: usize = 10;
+    let (first, second) = ((middle - root).length(), (end - middle).length());
+    let line = (goal - root).try_normalize()?;
+    let off = |at: Vec3| (at - root).cross(line).length();
+    if off(middle) <= 1e-4 && off(end) <= 1e-4 {
+        return None;
+    }
+    let (mut joint_at, mut end_at) = (middle, end);
+    for _ in 0..PASSES {
+        let back = goal + (joint_at - goal).try_normalize()? * second;
+        joint_at = root + (back - root).try_normalize()? * first;
+        end_at = joint_at + (goal - joint_at).try_normalize()? * second;
+    }
+    Some((joint_at, end_at))
+}
+
+fn reach(dom: &Dom, control: InstanceId, limb: &mut Limb, goal: Vec3, passing: bool) -> bool {
     let at = |limb: &Limb, i: usize| limb.turns_about(dom, i);
     let root = at(limb, 0);
     if limb.joints.len() == 2 {
@@ -887,12 +933,20 @@ fn reach(dom: &Dom, control: InstanceId, limb: &mut Limb, goal: Vec3) -> bool {
         .filter(|&p| !dom.is_destroyed(p))
         .map(|p| (limb.base.inverse() * node_cframe(dom, p)).position);
     let middle = at(limb, 1);
-    let Some((joint_at, end_at)) = two_bone(root, middle, limb.wrist.position, goal, pole) else {
+    let end = limb.wrist.position;
+    let passed = passing.then(|| passes(root, middle, end, goal)).flatten();
+    let Some((joint_at, end_at)) = passed.or_else(|| two_bone(root, middle, end, goal, pole))
+    else {
         return false;
     };
-    limb.turn(dom, 0, arc(middle - root, joint_at - root));
+    let toward = if passed.is_some() { slight_arc } else { arc };
+    limb.turn(dom, 0, toward(middle - root, joint_at - root));
     let middle = at(limb, 1);
-    limb.turn(dom, 1, arc(limb.wrist.position - middle, end_at - middle));
+    limb.turn(
+        dom,
+        1,
+        toward(limb.wrist.position - middle, end_at - middle),
+    );
     true
 }
 
@@ -953,6 +1007,15 @@ fn arc(from: Vec3, to: Vec3) -> Quat {
         return Quat::IDENTITY;
     }
     Quat::from_rotation_arc(from, to)
+}
+
+fn slight_arc(from: Vec3, to: Vec3) -> Quat {
+    let (from, to) = (from.normalize_or_zero(), to.normalize_or_zero());
+    let across = from.cross(to);
+    across.try_normalize().map_or_else(
+        || arc(from, to),
+        |axis| Quat::from_axis_angle(axis, across.length().atan2(from.dot(to))),
+    )
 }
 
 fn turned_about(cf: CFrame, pivot: Vec3, turn: Quat) -> CFrame {
