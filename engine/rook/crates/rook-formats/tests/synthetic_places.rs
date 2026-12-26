@@ -989,11 +989,15 @@ fn write_studio_fixture() {
 }
 
 #[test]
-fn control_characters_in_xml_text_load_again() {
+fn xml_text_saves_in_one_piece_and_loads_whole() {
     for text in [
+        "a\r\nb\r\n",
+        "-- ]]> <&>\nreturn 1\n",
         "a\u{0}b",
         "\u{1}\u{8}\u{b}\u{c}\u{e}\u{10}\u{1f}",
         "]]>\u{10}\r\n\t",
+        "\r\n",
+        "\n\n  a\n\n",
     ] {
         let dom = WeakDom::new(
             InstanceBuilder::new("DataModel")
@@ -1004,22 +1008,49 @@ fn control_characters_in_xml_text_load_again() {
                 )
                 .with_child(InstanceBuilder::new("Script").with_property("Source", text)),
         );
-        let loaded = load(&save(&dom, Format::Xml).unwrap()).unwrap().dom;
-        let child = |class: &str| {
-            loaded
-                .descendants()
-                .find(|instance| instance.class == class)
-                .unwrap()
-        };
-        let value = child("StringValue");
+        let bytes = save(&dom, Format::Xml).unwrap();
+        let saved = String::from_utf8(bytes.clone()).unwrap();
+        for after in saved.split("]]>").skip(1) {
+            assert!(after.starts_with("</"), "{text:?}: {saved}");
+        }
+        let loaded = load(&bytes).unwrap().dom;
+        let value = child(&loaded, "StringValue");
         assert_eq!(value.name, text);
         assert_eq!(
             value.properties.get(&"Value".into()),
             Some(&Variant::String(text.into()))
         );
         assert_eq!(
-            child("Script").properties.get(&"Source".into()),
+            child(&loaded, "Script").properties.get(&"Source".into()),
             Some(&Variant::String(text.into()))
+        );
+    }
+}
+
+fn child<'a>(dom: &'a WeakDom, class: &str) -> &'a rbx_dom_weak::Instance {
+    dom.descendants()
+        .find(|instance| instance.class == class)
+        .unwrap()
+}
+
+#[test]
+fn xml_text_from_a_file_keeps_its_carriage_returns() {
+    for (written, read) in [
+        ("<![CDATA[a\r\nb\rc\n]]>", "a\r\nb\rc\n"),
+        ("<![CDATA[\r\n]]>", "\r\n"),
+        (
+            "<![CDATA[a]]>&#13;<![CDATA[\nb ]]]]><![CDATA[>]]>&#16;<![CDATA[]]>",
+            "a\r\nb ]]>\u{10}",
+        ),
+    ] {
+        let file = format!(
+            "<roblox version=\"4\">\r\n<Item class=\"Script\" referent=\"1\">\r\n<Properties>\r\n<string name=\"Name\">S</string>\r\n<ProtectedString name=\"Source\">{written}</ProtectedString>\r\n<BinaryString name=\"Tags\"><![CDATA[YWI=\r\n]]></BinaryString>\r\n</Properties>\r\n</Item>\r\n</roblox>"
+        );
+        let loaded = load(file.as_bytes()).unwrap().dom;
+        assert_eq!(
+            child(&loaded, "Script").properties.get(&"Source".into()),
+            Some(&Variant::String(read.into())),
+            "{written:?}"
         );
     }
 }

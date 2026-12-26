@@ -1,6 +1,10 @@
 use rbx_dom_weak::{Instance, WeakDom};
 use rbx_types::{Content, ContentType, Ref, Variant};
 
+const CDATA_START: &[u8] = b"<![CDATA[";
+const CDATA_END: &[u8] = b"]]>";
+const CDATA_SEAM: &[u8] = b"]]><![CDATA[";
+
 fn is_escaped(value: u32) -> bool {
     value < 0x20 && value != 0x09 && value != 0x0A
 }
@@ -14,31 +18,16 @@ fn push_reference(out: &mut Vec<u8>, byte: u8) {
 }
 
 pub(crate) fn preserve_control_characters(xml: Vec<u8>) -> Vec<u8> {
-    if !xml.iter().copied().any(is_escaped_byte) {
+    if !xml.iter().copied().any(is_escaped_byte) && find(&xml, CDATA_SEAM).is_none() {
         return xml;
     }
     let mut out = Vec::with_capacity(xml.len() + 16);
     let mut i = 0;
     let mut in_tag = false;
     let mut quote: Option<u8> = None;
-    let mut in_cdata = false;
     while i < xml.len() {
         let byte = xml[i];
-        if in_cdata {
-            if xml[i..].starts_with(b"]]>") {
-                out.extend_from_slice(b"]]>");
-                i += 3;
-                in_cdata = false;
-            } else if is_escaped_byte(byte) {
-                out.extend_from_slice(b"]]>");
-                push_reference(&mut out, byte);
-                out.extend_from_slice(b"<![CDATA[");
-                i += 1;
-            } else {
-                out.push(byte);
-                i += 1;
-            }
-        } else if in_tag {
+        if in_tag {
             if let Some(active) = quote {
                 if byte == active {
                     quote = None;
@@ -61,10 +50,17 @@ pub(crate) fn preserve_control_characters(xml: Vec<u8>) -> Vec<u8> {
                 out.push(byte);
                 i += 1;
             }
-        } else if xml[i..].starts_with(b"<![CDATA[") {
-            out.extend_from_slice(b"<![CDATA[");
-            in_cdata = true;
-            i += 9;
+        } else if xml[i..].starts_with(CDATA_START) {
+            let mut text = Vec::new();
+            let mut sections = 0;
+            while xml[i..].starts_with(CDATA_START) {
+                let start = i + CDATA_START.len();
+                let end = find(&xml[start..], CDATA_END).map_or(xml.len(), |at| start + at);
+                text.extend_from_slice(&xml[start..end]);
+                i = xml.len().min(end + CDATA_END.len());
+                sections += 1;
+            }
+            push_text(&mut out, &text, sections == 1);
         } else if byte == b'<' {
             in_tag = true;
             out.push(byte);
@@ -80,6 +76,34 @@ pub(crate) fn preserve_control_characters(xml: Vec<u8>) -> Vec<u8> {
     out
 }
 
+fn push_text(out: &mut Vec<u8>, text: &[u8], was_whole: bool) {
+    if was_whole && !text.iter().copied().any(is_escaped_byte) {
+        out.extend_from_slice(CDATA_START);
+        out.extend_from_slice(text);
+        out.extend_from_slice(CDATA_END);
+        return;
+    }
+    for &byte in text {
+        match byte {
+            b'&' => out.extend_from_slice(b"&amp;"),
+            b'<' => out.extend_from_slice(b"&lt;"),
+            b'>' => out.extend_from_slice(b"&gt;"),
+            _ if is_escaped_byte(byte) => push_reference(out, byte),
+            _ => out.push(byte),
+        }
+    }
+}
+
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
+fn opens_text_element(xml: &[u8]) -> bool {
+    xml.starts_with(b"<string ") || xml.starts_with(b"<ProtectedString ")
+}
+
 pub(crate) fn protect_control_characters(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
     if !xml.iter().copied().any(is_escaped_byte) && !xml.windows(2).any(|window| window == b"&#") {
         return (None, None);
@@ -92,9 +116,10 @@ pub(crate) fn protect_control_characters(xml: &[u8]) -> (Option<Vec<u8>>, Option
         out.extend_from_slice(stand_in(first, value).encode_utf8(&mut buffer).as_bytes());
     };
     let mut in_cdata = false;
+    let mut in_text_element = false;
     let mut i = 0;
     while i < xml.len() {
-        if is_escaped_byte(xml[i]) && xml[i] != b'\r' {
+        if is_escaped_byte(xml[i]) && (xml[i] != b'\r' || (in_cdata && in_text_element)) {
             protect(&mut out, u32::from(xml[i]));
             i += 1;
             continue;
@@ -110,11 +135,14 @@ pub(crate) fn protect_control_characters(xml: &[u8]) -> (Option<Vec<u8>>, Option
             }
             continue;
         }
-        if xml[i..].starts_with(b"<![CDATA[") {
-            out.extend_from_slice(b"<![CDATA[");
-            i += 9;
+        if xml[i..].starts_with(CDATA_START) {
+            out.extend_from_slice(CDATA_START);
+            i += CDATA_START.len();
             in_cdata = true;
             continue;
+        }
+        if xml[i] == b'<' && xml.get(i + 1) != Some(&b'/') {
+            in_text_element = opens_text_element(&xml[i..]);
         }
         if xml[i] == b'&'
             && xml.get(i + 1) == Some(&b'#')
@@ -254,30 +282,10 @@ fn restore_variant(value: &mut Variant, block: char) {
 mod tests {
     use super::*;
 
-    fn escaped(input: &[u8]) -> String {
-        String::from_utf8(preserve_control_characters(input.to_vec())).unwrap()
-    }
-
     #[test]
     fn leaves_documents_without_carriage_returns_alone() {
         let input = b"<roblox version=\"4\">\n  <string name=\"x\">a\nb</string>\n</roblox>";
         assert_eq!(preserve_control_characters(input.to_vec()), input.to_vec());
-    }
-
-    #[test]
-    fn escapes_text_attribute_and_cdata_carriage_returns() {
-        assert_eq!(
-            escaped(b"<a x=\"1\r2\">a\rb</a>"),
-            "<a x=\"1&#13;2\">a&#13;b</a>"
-        );
-        assert_eq!(
-            escaped(b"<a><![CDATA[a\rb]]></a>"),
-            "<a><![CDATA[a]]>&#13;<![CDATA[b]]></a>"
-        );
-        assert_eq!(
-            escaped(b"<a><![CDATA[\r]]></a>"),
-            "<a><![CDATA[]]>&#13;<![CDATA[]]></a>"
-        );
     }
 
     #[test]

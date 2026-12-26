@@ -19,10 +19,11 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   `from_dom` also no longer rewrites `Color3` properties to `Color3uint8`, so the runtime DOM round-trips without a type change.
   Saving still stores `Color3uint8`, so a color that is not an exact 8-bit multiple quantizes and `compare` reports the changed `Color`.
 
-- **XML carriage returns** (`xml.rs`): XML 1.0 normalizes literal `\r` to `\n`, and `xml-rs` classifies whitespace-only character events so `rbx_xml` skips a `&#13;` that stands alone between CDATA pieces.
-  Saving XML now writes carriage returns as `&#13;` in text and attributes and splits CDATA sections around the reference.
-  Before decoding, `&#13;` references outside CDATA are swapped for an unused private-use character; after decoding, that character is restored to `\r` in instance names, `String` properties, `ContentId`, URI `Content`, `Font` strings and `EnumItem` type names.
-  Scripts and string values with CRLF now round-trip byte for byte in XML, including leading CR and text containing `]]>`.
+- **XML text** (`xml.rs`): Studio 0.751.0.7511598 reads only the first CDATA section of a property, so a split text opens cut there; escaped text (`&#13;`, `&#xD;`, `]]&gt;`, `&#16;`) and leading or trailing blank lines are read whole (observed, sets `rt-text-xml` and `rt-control-xml`).
+  Saving keeps a single CDATA section, and writes a text escaped, with no CDATA, when it holds a carriage return, another control character or `]]>`.
+  Studio keeps a carriage return written literally inside CDATA (observed), so loading keeps it in `string` and `ProtectedString` values.
+  A literal CR LF in escaped text loads as LF, as XML 1.0 says; Studio's reading of it is unobserved.
+  Files saved with split sections load whole.
 
 - **Unknown classes** (`normalize.rs`): an unknown class has no reflection descriptors, so both decoders returned its `AttributesSerialize` and `Tags` strings as `BinaryString`, and `rbx_binary` refused to encode a `Variant::Attributes` property on it.
   On load, an unknown class's `AttributesSerialize` and `Tags` strings are parsed into canonical `Attributes` and `Tags` properties when valid.
@@ -95,8 +96,7 @@ The synthetic suite reports these differences instead of hiding them.
   Through the runtime DOM, a valid grid is decoded into voxels and re-encoded canonically, so a valid non-canonical encoding can change bytes without changing voxels.
 - Binary script bytecode stored as `Source` property type 0x1D is exposed by `compiled_scripts` and is not part of the decoded DOM tree, so saving does not write it back.
 - **XML control characters** (`xml.rs`): XML 1.0 forbids the control characters other than tab, line feed and carriage return, and `rbx_xml` wrote them literally, so Rook could not load a place it had saved (an installed `ServerCoreScripts.rbxm` holds U+0010).
-  Saving writes each as a character reference, as carriage returns are, and loading keeps them.
-  Whether Studio opens such a file is unobserved.
+  Saving writes each as a character reference, which Studio reads (observed), and loading keeps them.
 - Shared string values and their deduplication are preserved in both formats.
   XML writes a truncated 16-byte blake3 hash as the MD5 attribute and binary writes zero hash fields in `SSTR`; whether Studio preserves or recomputes those hashes is still unobserved.
 
