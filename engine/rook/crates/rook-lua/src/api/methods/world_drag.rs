@@ -48,6 +48,7 @@ struct DraggerDrag {
     surface: Mat3,
     resting_on: Option<InstanceId>,
     held: Vec<(InstanceId, bool)>,
+    column: Option<FxHashSet<InstanceId>>,
 }
 
 impl DraggerDrag {
@@ -1401,6 +1402,7 @@ fn height_over_parts_below(
     target: Vec3,
     rotation: Mat3,
     dragged: &FxHashSet<InstanceId>,
+    column: &mut Option<FxHashSet<InstanceId>>,
 ) -> f32 {
     let Some(size) = w.dom.vector3_property(part, "Size") else {
         return target.y;
@@ -1414,19 +1416,27 @@ fn height_over_parts_below(
     let min = Vec3::new(target.x - half.x, f32::MIN, target.z - half.z);
     let max = Vec3::new(target.x + half.x, start_top, target.z + half.z);
     w.physics.sync(&mut w.dom);
-    w.physics
+    let mut found = FxHashSet::default();
+    let height = w
+        .physics
         .parts_by_box(&w.dom, min, max)
         .into_iter()
         .filter(|other| !dragged.contains(other))
-        .filter_map(|other| part_bounds(&w.dom, other))
-        .filter(|&(min, max)| {
+        .filter(|other| column.as_ref().is_none_or(|kept| kept.contains(other)))
+        .filter_map(|other| Some((other, part_bounds(&w.dom, other)?)))
+        .filter(|&(_, (min, max))| {
             min.y < start_top - 1e-3
                 && min.x < target.x + half.x - 1e-3
                 && max.x > target.x - half.x + 1e-3
                 && min.z < target.z + half.z - 1e-3
                 && max.z > target.z - half.z + 1e-3
         })
-        .fold(target.y, |height, (_, max)| height.max(max.y + half.y))
+        .fold(target.y, |height, (other, (_, max))| {
+            found.insert(other);
+            height.max(max.y + half.y)
+        });
+    *column = Some(found);
+    height
 }
 
 fn rest_height(w: &World, parts: &[(InstanceId, CFrame)], grab: Vec3, normal: Vec3) -> f32 {
@@ -1554,6 +1564,7 @@ fn dragger_mouse_down(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
                 down_point: grab,
                 base: Vec::new(),
                 active: false,
+                column: None,
                 surface: surface_frame(Mat3::IDENTITY, Vec3::Y),
                 resting_on: None,
                 held: Vec::new(),
@@ -1680,7 +1691,8 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         }
         if fell && single {
             let part = (drag.mouse_part, base_mouse);
-            target.y = height_over_parts_below(w, part, target, rotation, &dragged);
+            target.y =
+                height_over_parts_below(w, part, target, rotation, &dragged, &mut drag.column);
         }
         let delta = target - base_mouse.position;
         let lift = if single { normal * 0.1 } else { Vec3::Y * grid };

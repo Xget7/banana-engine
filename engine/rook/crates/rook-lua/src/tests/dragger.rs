@@ -228,6 +228,59 @@ fn a_miss_keeps_the_last_placement_or_takes_a_falling_drag_to_the_origin() {
 }
 
 #[test]
+fn a_drag_keeps_the_parts_its_first_falling_miss_found_under_it() {
+    expect(
+        r#"
+        local function block(size, position)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.Position = true, size, position
+            part.Parent = workspace
+            return part
+        end
+        local under, aside = Vector3.new(0, 29, 0), Vector3.new(500, 29, 0)
+        local start = Vector3.new(-100, 70, -110)
+        block(Vector3.new(20, 2, 20), Vector3.new(200, 40, 200))
+        local counted = block(Vector3.new(6, 2, 6), aside)
+        local part = block(Vector3.new(2, 1, 4), start)
+        local d = Instance.new("Dragger")
+        local function drop(name)
+            d:MouseMove(Ray.new(Vector3.new(-150, 300, -170), Vector3.new(0, -100, 0)))
+            print(name, part.Position.Y)
+        end
+        d:MouseDown(part, Vector3.zero, { part })
+        d:MouseMove(Ray.new(Vector3.new(200, 100, 200), Vector3.new(0, -100, 0)))
+        counted.Position = under
+        drop("there at the first miss")
+        counted.Size = Vector3.new(6, 6, 6)
+        drop("grown")
+        block(Vector3.new(6, 2, 6), Vector3.new(0, 45, 0))
+        drop("another arrives")
+        counted.Parent = nil
+        drop("gone")
+        counted.Parent = workspace
+        drop("back")
+        d:MouseUp()
+        part.Position = start
+        d:MouseDown(part, Vector3.zero, { part })
+        drop("next drag")
+        counted:Destroy()
+        drop("destroyed")
+        d:MouseUp()
+        "#,
+        1,
+        &[
+            "there at the first miss 30.5",
+            "grown 32.5",
+            "another arrives 32.5",
+            "gone 0.5",
+            "back 0.5",
+            "next drag 46.5",
+            "destroyed 46.5",
+        ],
+    );
+}
+
+#[test]
 fn a_group_snaps_across_x_and_z_from_the_hit_toward_where_it_was() {
     expect(
         r#"
@@ -353,17 +406,6 @@ fn a_single_part_dropped_at_the_origin_rests_on_what_is_under_it() {
                 under:Destroy()
             end
         end
-        local under = block(slab, Vector3.new(500, 29, 0))
-        local part = block(two, Vector3.new(-100, 70, -110))
-        local d = Instance.new("Dragger")
-        d:MouseDown(part, Vector3.zero, { part })
-        for _, case in { { "moved under during the drag", 0 }, { "moved away during the drag", 500 } } do
-            under.Position = Vector3.new(case[2], 29, 0)
-            d:MouseMove(Ray.new(Vector3.new(-150, 30, -170), Vector3.new(0, -100, 0)))
-            local at = part.Position
-            print(case[1], string.format("%.2f %.2f %.2f", at.X, at.Y, at.Z))
-        end
-        d:MouseUp()
         "#,
         1,
         &[
@@ -376,8 +418,6 @@ fn a_single_part_dropped_at_the_origin_rests_on_what_is_under_it() {
             "touching the start 0.00 0.50 0.00",
             "fraction 0.35 0.50 -0.35",
             "ray under the ground -100.00 70.00 -110.00",
-            "moved under during the drag 0.00 30.50 0.00",
-            "moved away during the drag 0.00 0.50 0.00",
         ],
     );
 }

@@ -51,6 +51,9 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   The mouse part's faces toward +X and +Z land on the grid there (measured on one part); where a face is half a step off, the side chosen is Inference.
   A single part then rests on the highest part under its footprint, including one that can't collide, can't be queried or is invisible (measured, `next4`).
   Parts whose bottom is below the top of the dragged part where the drag started count; one that only touches it there does not (measured, `next6`).
+  The first falling miss of a drag settles which parts count (measured, `be175-snapshot`, `be175-snapshot2`, one part).
+  Later misses read those again where they are, and drop for the rest of the drag one that no longer counts.
+  A part that arrives afterwards is ignored until the next `MouseDown`.
   Studio also lifts past a further part met on the way up (`next6`, `next7`, `next8`); no rule fits those captures, and Rook does not do it.
   A tilted part counts up to the top of its bounding box, which is higher than Studio's contact (Inference).
   A group is only lifted out of parts it would overlap, so it stays under a part that only one part's lift would reach (measured, `next3`).
