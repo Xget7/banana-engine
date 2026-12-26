@@ -1028,3 +1028,14 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Memory after 80 cycles of hidden models is 92 MB against 90 MB, within the noise of the measure.
   `check.mjs --tier correct` passes 24 of 24.
   The test place runs at about 60 fps in nine alternating pairs, except one run of this version at 43.8 that did not repeat in the six that followed.
+- Studio batch 67, 2026-12-26: simulation `9930864eb03de897` installed, built from the engine tree of 616b7e8a, whose code is that of 7690490e without a test case.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch67`.
+  `UnionAsync` takes cylinders, as Studio's 24-sided prism, alone or with other parts (BE-024).
+  In the saved cylinder captures 16 of 72 rows differ from Studio, against 48 before.
+  Twelve of those left are rays at PreciseConvexDecomposition, where Rook uses the Default hull.
+  `SubtractAsync` and `IntersectAsync` still refuse cylinders, and all three refuse balls.
+  In the page three unions of 2, 3 and 13 parts took 2.4, 4.6 and 9.3 ms, measured once.
+  A client frees a generated mesh when Luau collects the last handle to a part that has it; the test that expected it sooner had failed since batch 62 (BE-187).
+  Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
+  Two native clients, which share one process, give the same replication and seat traces as before.
+  `check.mjs --tier correct` passes 24 of 24, and the test place runs at about 60 fps in five alternating pairs, with one run of the previous version at 56.
