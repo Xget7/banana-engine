@@ -21,6 +21,7 @@ use crate::api::properties::{
 };
 use crate::runtime::area::{Area, AreaData, Key, Moving};
 use crate::runtime::ctx::with_world;
+use crate::runtime::threads::dispatch;
 use crate::runtime::world::World;
 
 pub(crate) const AT: Key<Characters> = Key::new();

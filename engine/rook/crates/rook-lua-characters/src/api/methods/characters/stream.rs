@@ -48,7 +48,7 @@ impl StreamRequests {
         self.pending.remove(&player);
     }
 
-    fn of(&self, player: InstanceId) -> Vec<(Vector3, f64)> {
+    pub(crate) fn of(&self, player: InstanceId) -> Vec<(Vector3, f64)> {
         self.pending
             .get(&player)
             .map(|list| {

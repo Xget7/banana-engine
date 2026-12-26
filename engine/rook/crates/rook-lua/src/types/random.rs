@@ -11,7 +11,7 @@ const INCREMENT: u64 = 105;
 const WORD: f64 = 4_294_967_296.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct LRandom {
+pub struct LRandom {
     state: u64,
 }
 

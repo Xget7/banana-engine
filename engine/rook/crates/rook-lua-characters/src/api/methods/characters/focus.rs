@@ -38,7 +38,7 @@ impl Focuses {
         });
     }
 
-    fn of(&self, player: InstanceId) -> Vec<InstanceId> {
+    pub(crate) fn of(&self, player: InstanceId) -> Vec<InstanceId> {
         self.added.get(&player).cloned().unwrap_or_default()
     }
 }

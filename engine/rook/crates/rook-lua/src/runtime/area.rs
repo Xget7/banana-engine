@@ -32,7 +32,7 @@ impl AreaData for NoData {
 }
 
 #[derive(Debug)]
-pub(crate) struct AreaState(Box<dyn AreaData>);
+pub struct AreaState(Box<dyn AreaData>);
 
 impl AreaState {
     pub fn new(dom: &Dom) -> Self {

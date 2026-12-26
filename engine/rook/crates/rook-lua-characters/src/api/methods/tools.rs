@@ -23,7 +23,7 @@ pub(crate) use activation::{activate_held, deliver_activation};
 pub(crate) use grip::follow_grip;
 pub(crate) use mouse::{equipped_mouse, inactive_mouse_error, is_tool_mouse, retire_mice};
 pub use moves::ToolMove;
-pub(crate) use moves::{after, before, drop_held, lose_handle, repeat_move};
+pub(crate) use moves::{Leaving, after, before, drop_held, lose_handle, repeat_move};
 pub(crate) use pickup::touched;
 
 use super::RawMethod;

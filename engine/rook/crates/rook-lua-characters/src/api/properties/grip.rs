@@ -7,7 +7,11 @@
 
 use glam::{Mat3, Vec3};
 
-use super::*;
+use rook_dom::{DomError, InstanceId};
+use rook_types::{CFrame, Value, Vector3};
+
+use super::set_named;
+use crate::runtime::world::World;
 
 /// What a degenerate write leaves: the neighbor kept was parallel to the
 /// new direction. Measured: always this matrix, whatever was written
