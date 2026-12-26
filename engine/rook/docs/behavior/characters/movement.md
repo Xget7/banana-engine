@@ -136,7 +136,6 @@ R6 steps were measured on a body from
 - FloorMaterial kept the floor's material for the first frames of a jump,
   until about 2.5 studs up.
 - With Jumping disabled by `SetStateEnabled`, `Jump = true` does nothing
-- With Jumping disabled by `SetStateEnabled`, `Jump = true` does nothing
   to the player's own character and `Jump` goes back to false. A Humanoid
   the server simulates still leaves the floor, going to Freefall with no
   Jumping state (measured 2026-12-25, probe sets `be036-hop`,
