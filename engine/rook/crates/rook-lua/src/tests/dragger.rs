@@ -1152,3 +1152,52 @@ fn a_refused_move_forgets_the_support_until_the_part_is_placed_again() {
         ],
     );
 }
+
+#[test]
+fn a_group_on_a_slope_snaps_across_x_and_z_and_every_part_clears_the_surface() {
+    expect(
+        r#"
+        local function block(size, frame)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.CFrame = true, size, frame
+            part.Parent = workspace
+            return part
+        end
+        for _, case in {
+            { 0, 6, 0, Vector3.new(10.3, 180, 130) },
+            { 0, 6, 0, Vector3.new(10.7, 180, 130.4) },
+            { 37, 0, 6, Vector3.new(10.3, 180, 130.7) },
+            { 0, 6, 0, Vector3.new(10.3, 180, 130), true },
+        } do
+            local turn, target = math.rad(case[1]), case[4]
+            local lean = math.rad(45)
+            local n = Vector3.new(-math.sin(lean) * math.cos(turn), math.cos(lean), -math.sin(lean) * math.sin(turn))
+            local uphill = Vector3.new(math.cos(lean) * math.cos(turn), math.sin(lean), math.cos(lean) * math.sin(turn))
+            local forward = Vector3.new(math.cos(turn), 0, math.sin(turn))
+            local across = Vector3.new(-math.sin(turn), 0, math.cos(turn))
+            local surface = block(Vector3.new(2, 40, 30), CFrame.fromMatrix(target - n, n, uphill))
+            local start = target + Vector3.new(-30, 25, -15)
+            local a = block(Vector3.new(2, 2, 2), CFrame.new(start))
+            local offset = case[5] and forward * case[2] or across * (case[2] + case[3])
+            local b = block(Vector3.new(2, 2, 2), CFrame.new(start + offset))
+            local d = Instance.new("Dragger")
+            d:MouseDown(a, Vector3.zero, { a, b })
+            local from = target - forward * 20 + Vector3.new(0, 10, 0)
+            d:MouseMove(Ray.new(from, (target - from) * 2))
+            local at, other = a.Position, b.Position
+            print(string.format("%.3f %.3f %.3f %.3f %.3f %.3f", at.X, at.Y, at.Z, other.X, other.Y, other.Z))
+            d:Destroy()
+            surface:Destroy()
+            a:Destroy()
+            b:Destroy()
+        end
+        "#,
+        1,
+        &[
+            "10.000 181.700 130.000 10.000 181.700 136.000",
+            "11.000 182.300 130.000 11.000 182.300 136.000",
+            "10.000 182.341 131.000 6.389 182.341 135.792",
+            "10.000 187.700 130.000 16.000 187.700 130.000",
+        ],
+    );
+}

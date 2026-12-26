@@ -81,6 +81,8 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
 - A group moves rigidly by the same displacement.
   On a face square to the world axes its mouse part is snapped across X and Z on the world grid, whatever the grab point: the hit point is rounded first, halves away from 0, then the part's face toward +X or +Z, halves toward the rounded hit from where the part is (measured, `next4`, `next5`, `next7`).
   A half with no direction goes up (measured only at positive coordinates).
+  On a tilted face that points up the group's mouse part is snapped across X and Z the same way, and Y is then the lowest at which every dragged part clears the face's plane, whichever way the ray runs (measured on two cubes at 30, 45 and 75 degrees, `be175-tilt`).
+  At 75 degrees Studio rests them 0.012 studs lower than that.
   The height of a group dropped on a wall is not modelled.
   A level or rising ray that hits a wall does not move a group, square to the face or oblique, while a falling ray does, down to 0.05 studs over 20 (measured before any move, `angles175`, `walls175`).
   After an earlier move the group stays where that move put it (Inference).

@@ -1731,9 +1731,16 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
                 surface
             };
             target = snapped(w, (drag.mouse_part, rotation), target, anchor, faces, grid);
-            if !single && !fell && normal.abs().max_element() > 0.999 {
+            let tilted = normal.abs().max_element() <= 0.999;
+            if !single && !fell && (!tilted || normal.y > 1e-3) {
                 let part = (drag.mouse_part, base_mouse);
                 target = group_snapped_across(w, part, target, hit, grid);
+                if tilted {
+                    let along = target - hit;
+                    let across = normal.x * along.x + normal.z * along.z;
+                    let height = rest_height(w, &posed, base_mouse.position, normal);
+                    target.y = hit.y + (height - across) / normal.y;
+                }
             }
         }
         if fell && single {
