@@ -76,7 +76,8 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
 - A single part is turned by the smallest rotation that lays its nearest face flat on the surface (measured on a slope).
   Where two faces are equally near, the first of its Right, Top, Back, Left, Bottom and Front faces goes on the surface (measured on 45 degree floors and walls, `be175-face`, `be175-rank`).
   Studio tells faces apart that 44.999 degrees separates, and Rook takes alignments within eight `f32` rounding steps as equal (the width is Inference).
-  At 45 degrees a drop often aims halfway between two grid lines, and which one Studio takes there follows no rule found.
+  When a face of one part is exactly halfway between two grid lines, it takes the lower one along the surface's axes (measured on flat floors, `be175-half`).
+  At 45 degrees a drop often aims near such a half, and there Studio's choice changes when the whole scene moves (measured, `be175-half`), so it is rounding that Rook does not reproduce.
   Groups keep their rotation (Inference).
 - With `DraggerService.LinearSnapEnabled` the mouse part is snapped across the surface so that its faces fall on the `LinearSnapIncrement` grid of the surface part, never along the normal (measured).
   Without a `DraggerService` in the place the increment is 1 stud and snapping is on (Inference).

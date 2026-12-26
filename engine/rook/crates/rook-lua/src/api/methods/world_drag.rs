@@ -1342,6 +1342,7 @@ fn snapped(
     anchor: Vec3,
     surface: Mat3,
     grid: f32,
+    halves_down: bool,
 ) -> Vec3 {
     let half = w
         .dom
@@ -1352,7 +1353,14 @@ fn snapped(
         .fold(position, |moved, axis| {
             let reach = (part.1.transpose() * axis).abs().dot(half);
             let at = (position - anchor).dot(axis) - reach;
-            moved + axis * ((at / grid).round() * grid - at)
+            let steps = at / grid;
+            let line = if halves_down {
+                let low = steps.floor();
+                if steps - low > 0.5 { low + 1.0 } else { low }
+            } else {
+                steps.round()
+            };
+            moved + axis * (line * grid - at)
         })
 }
 
@@ -1749,7 +1757,8 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             } else {
                 surface
             };
-            target = snapped(w, (drag.mouse_part, rotation), target, anchor, faces, grid);
+            let part = (drag.mouse_part, rotation);
+            target = snapped(w, part, target, anchor, faces, grid, single && !fell);
             let tilted = normal.abs().max_element() <= 0.999;
             if !single && !fell && (!tilted || normal.y > 1e-3) {
                 let part = (drag.mouse_part, base_mouse);

@@ -1319,3 +1319,38 @@ fn a_part_between_two_faces_lies_on_the_first_in_right_top_back_left_bottom_fron
         &["+X", "-X", "-Y", "+Z", "+X", "+Y", "+Z", "-Y", "-Z"],
     );
 }
+
+#[test]
+fn a_single_part_halfway_between_grid_lines_takes_the_lower_one_in_the_surface_frame() {
+    expect(
+        r#"
+        local function block(size, frame)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.CFrame = true, size, frame
+            part.Parent = workspace
+            return part
+        end
+        local centre = Vector3.new(200, 40, 200)
+        for _, way in { 1, -1 } do
+            local floor = block(Vector3.new(20, 2, 20), CFrame.fromMatrix(centre, Vector3.new(way, 0, 0), Vector3.new(0, 1, 0), Vector3.new(0, 0, way)))
+            for _, x in { 2.5, -2.5 } do
+                for _, z in { 2.5, -2.5 } do
+                    local part = block(Vector3.new(2, 1, 2), CFrame.new(-100, 120, -110))
+                    local d = Instance.new("Dragger")
+                    d:MouseDown(part, Vector3.zero, { part })
+                    d:MouseMove(Ray.new(centre + Vector3.new(x, 160, z), Vector3.new(0, -300, 0)))
+                    local at = part.Position - centre
+                    print(at.X, at.Z)
+                    d:Destroy()
+                    part:Destroy()
+                end
+            end
+            floor:Destroy()
+        end
+        "#,
+        1,
+        &[
+            "3 2", "3 -3", "-2 2", "-2 -3", "2 3", "2 -2", "-3 3", "-3 -2",
+        ],
+    );
+}
