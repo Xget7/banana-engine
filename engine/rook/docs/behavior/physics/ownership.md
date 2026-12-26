@@ -87,8 +87,8 @@ Roblox documents that the engine picks one owner for a whole mechanism, and that
   assemblies (a joint's `Part0`, `Part1` or `Enabled`, a joint added or
   removed, `Anchored`) put the assembly back to automatic, read before
   every question about ownership, so a script sees the reset at once. A
-  player that leaves loses what it owned (Inference: nothing is left to
-  simulate it).
+  player that leaves loses what it owned, and Rook's server takes it (not
+  what Studio does, see below).
   A destroyed part drops out of its setting, and the rest of the mechanism keeps it, as after a destroyed constraint (Inference).
 - Automatic ownership is the character rule alone: a player's client owns
   its character's assembly, and the server everything else. Roblox's
@@ -153,5 +153,10 @@ Checked 2026-12-19 in local two-client sessions, not in Studio
 - A pose sent by a client that no longer owns the assembly is rejected
   at the server, including a stale pose that arrives after the transfer;
   the current owner's pose is taken.
-- When the owner leaves, the server takes the assembly back and the
-  remaining client sees it simulated by the server.
+- When the owner leaves, Rook's server takes the assembly back and the
+  remaining client sees it simulated by the server. Studio 0.751 does not:
+  with two clients, a part set to the first player with `SetNetworkOwner`
+  answered the second player three seconds after the first left
+  (set `multi-client/replication`). The part lay 30 studs from the second
+  player's character, and `GetNetworkOwnershipAuto()` was not read. Rook has
+  no automatic ownership for loose parts, so it cannot hand the part on.
