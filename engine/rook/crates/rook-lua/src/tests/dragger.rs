@@ -1102,3 +1102,53 @@ fn a_part_that_cannot_collide_still_blocks_a_dragged_part_and_lifts_a_group() {
         ],
     );
 }
+
+#[test]
+fn a_refused_move_forgets_the_support_until_the_part_is_placed_again() {
+    expect(
+        r#"
+        local function block(size, position)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.Position = true, size, position
+            part.Parent = workspace
+            return part
+        end
+        local function down(x)
+            return Ray.new(Vector3.new(x, 200, 200), Vector3.new(0, -300, 0))
+        end
+        block(Vector3.new(60, 2, 60), Vector3.new(200, 40, 200))
+        block(Vector3.new(4, 6, 4), Vector3.new(200, 44, 200))
+        block(Vector3.new(8, 1, 4), Vector3.new(202, 50, 200))
+        block(Vector3.new(1, 4, 1), Vector3.new(205, 53, 200))
+        block(Vector3.new(1, 4, 1), Vector3.new(181, 43, 200))
+        for _, case in {
+            { "no refusal", {} },
+            { "refused on the support", { 204.2 } },
+            { "refused elsewhere", { 180.2 } },
+            { "placed again", { 180.2, 201.2 } },
+        } do
+            local part = block(Vector3.new(2, 1, 4), Vector3.new(188, 41.5, 188))
+            local d = Instance.new("Dragger")
+            d:MouseDown(part, Vector3.zero, { part })
+            d:MouseMove(down(200.2))
+            for _, x in case[2] do
+                d:MouseMove(down(x))
+            end
+            d:MouseMove(down(197.6))
+            local at = part.Position
+            local before = part.CFrame
+            d:AxisRotate(Enum.Axis.X)
+            print(case[1], at.X, at.Y, part.CFrame ~= before)
+            d:Destroy()
+            part:Destroy()
+        end
+        "#,
+        1,
+        &[
+            "no refusal 198 51 true",
+            "refused on the support 200 51 true",
+            "refused elsewhere 200 51 true",
+            "placed again 198 51 true",
+        ],
+    );
+}

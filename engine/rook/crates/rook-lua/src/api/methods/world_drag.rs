@@ -51,6 +51,7 @@ struct DraggerDrag {
     column: Option<FxHashSet<InstanceId>>,
     last_hit: Option<(Vec3, Vec3)>,
     dropped_at_origin: bool,
+    refused: bool,
 }
 
 impl DraggerDrag {
@@ -1598,6 +1599,7 @@ fn dragger_mouse_down(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
                 column: None,
                 last_hit: None,
                 dropped_at_origin: false,
+                refused: false,
                 surface: surface_frame(Mat3::IDENTITY, Vec3::Y),
                 resting_on: None,
                 held: Vec::new(),
@@ -1751,9 +1753,12 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             && support.is_none_or(|part| !w.dom.is_a(part, "Terrain"))
         {
             drag.resting_on = support;
-            support
+            let rested = support
+                .filter(|_| !drag.refused)
                 .and_then(|part| rested_on(w, part, &aimed))
-                .filter(|frames| !dragger_collides(w, frames, &dragged, false))
+                .filter(|frames| !dragger_collides(w, frames, &dragged, false));
+            drag.refused = rested.is_none();
+            rested
         } else {
             (1..=DRAG_LIFTS)
                 .map(|step| shifted(&posed, delta + lift * step as f32))
@@ -1761,6 +1766,7 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         };
         if let Some(frames) = clear {
             place(w, &frames);
+            drag.refused = false;
         }
         w.world_drags.draggers.insert(this, drag);
         Ok(())

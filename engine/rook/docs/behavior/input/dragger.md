@@ -89,6 +89,7 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   Its third move at heights 0 and 5 lifts the group to y 11 because the captured place already held two walls there (`studio-queue-17`, `dragger_group_third`); with them Rook answers the same.
 - One part that would overlap another on a face that points up rests on top of the part it last rested on, while that part is still under the new place, at that part's present height (measured on level boxes, `be175-control`, `be175-support`, `be175-history`).
   With no such part, or when it would still overlap there, the part stays where it was, as on a drag's first move and after a drop to the origin.
+  Once a move is refused this way, later blocked moves are refused too until the part is placed again (measured, `be175-refused`).
   A dragged terrain support, a tilted one and one that can't collide are Inference.
 - Otherwise parts that would overlap others are lifted until they clear: a single part by 0.1 along the surface normal, a group by a grid step in Y (measured).
   Parts in a `WorldModel` are not collided with (measured).
