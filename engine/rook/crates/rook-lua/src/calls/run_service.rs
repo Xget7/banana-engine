@@ -21,6 +21,11 @@ impl Runtime {
 
     pub fn step_heartbeat(&self, dt: f64) {
         self.resume_tasks();
+        {
+            let mut w = self.world_mut();
+            let w = &mut *w;
+            w.physics.write_terrain(&mut w.dom);
+        }
         self.world_mut().written_game_time = None;
         let service = self.world().dom.find_service("RunService");
         if let Some(service) = service {

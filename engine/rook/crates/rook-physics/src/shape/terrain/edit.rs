@@ -1,13 +1,14 @@
 //! Scripts' edits to the voxels (the Terrain API in `rook-lua`). The
 //! physics world holds the one decoded copy of Workspace's Terrain on
 //! each DataModel, so scripts read and edit that copy at once. Collision
-//! catches up at the end of the frame ([`Physics::write_terrain`]), as in
-//! Studio, where rays find a fill 2 frames later and miss a carved hole's
-//! old surface 1 frame later: the colliders of the chunks the frame's
-//! edits touched come down, to be built again when something comes near,
-//! what rested there wakes, and the edited regions go to the Terrain's
-//! voxels in the DOM (`Dom::write_voxels`), where the renderer and
-//! replication take just those regions.
+//! catches up before Heartbeat and again at the end of the frame
+//! ([`Physics::write_terrain`]), so a ray on the line after an edit still
+//! finds the old surface and one at the next Heartbeat the new, as on a
+//! Studio Play server: the colliders of the chunks the edits touched come
+//! down, to be built again when something comes near, what rested there
+//! wakes, and the edited regions go to the Terrain's voxels in the DOM
+//! (`Dom::write_voxels`), where the renderer and replication take just
+//! those regions.
 
 use rook_terrain::MESH_REACH;
 use rook_terrain::grid::edit::Bounds;
@@ -42,8 +43,8 @@ impl Physics {
         Some(out)
     }
 
-    /// The end of a frame: bring collision up to the voxels scripts edited
-    /// and write the regions they changed to the Terrain's voxels.
+    /// Bring collision up to the voxels scripts edited and write the
+    /// regions they changed to the Terrain's voxels.
     pub fn write_terrain(&mut self, dom: &mut Dom) {
         self.terrain.unedited = None;
         if self.terrain.edits.is_empty() {

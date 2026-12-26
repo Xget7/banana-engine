@@ -192,3 +192,125 @@ fn a_box_wedged_in_a_carved_hole_stays_wherever_the_map_stands() {
         }
     }
 }
+
+#[test]
+fn a_fill_or_carve_before_heartbeat_reaches_that_frames_rays() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Script",
+        r#"
+        local rs = game:GetService("RunService")
+        local terrain = workspace.Terrain
+        local rows = {}
+        local function hit(at)
+            return workspace:Raycast(at + Vector3.new(0, 30, 0), Vector3.new(0, -40, 0)) ~= nil
+        end
+        local function enter(phase)
+            if phase == "task.wait" then task.wait()
+            elseif phase ~= "startup" then rs[phase]:Wait() end
+        end
+        local phases = { "startup", "Heartbeat", "Stepped", "PreSimulation", "PostSimulation", "task.wait" }
+        for n, phase in phases do
+            enter(phase)
+            local at = Vector3.new(n * 100, 80, 0)
+            local seen = { phase }
+            for _, material in { Enum.Material.Grass, Enum.Material.Air } do
+                if material == Enum.Material.Air and phase ~= "startup" then enter(phase) end
+                terrain:FillBlock(CFrame.new(at), Vector3.new(64, 8, 32), material)
+                table.insert(seen, tostring(hit(at)))
+                rs.Heartbeat:Wait()
+                table.insert(seen, tostring(hit(at)))
+            end
+            table.insert(rows, table.concat(seen, " "))
+        end
+        local beats, runs, at = 0, 0, {}
+        rs.Heartbeat:Connect(function() beats += 1 end)
+        task.wait()
+        task.spawn(function()
+            task.wait()
+            table.insert(at, beats)
+            task.wait()
+            runs += 1
+            table.insert(at, beats)
+        end)
+        task.wait(0.2)
+        table.insert(rows, "nested " .. runs .. " " .. at[2] - at[1])
+        for _, row in rows do print(row) end
+        "#,
+    );
+    server.start();
+    server.run_for(1.0);
+    assert_eq!(
+        lines(&server),
+        [
+            "startup false true true false",
+            "Heartbeat false true true false",
+            "Stepped false true true false",
+            "PreSimulation false true true false",
+            "PostSimulation false true true false",
+            "task.wait false true true false",
+            "nested 1 1",
+        ]
+    );
+}
+
+#[test]
+fn edits_on_both_sides_of_heartbeat_end_as_the_last_one() {
+    let server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Script",
+        r#"
+        local rs = game:GetService("RunService")
+        local terrain = workspace.Terrain
+        local first, second = Vector3.new(20, 82, 20), Vector3.new(52, 82, 20)
+        local function block(at, material)
+            terrain:FillBlock(CFrame.new(at), Vector3.new(16, 4, 16), material)
+        end
+        local function hits(label)
+            local function hit(at)
+                return workspace:Raycast(at + Vector3.new(0, 30, 0), Vector3.new(0, -40, 0)) ~= nil
+            end
+            print(label, hit(first), hit(second))
+        end
+        game.Players.PlayerAdded:Connect(function()
+            task.wait(0.2)
+            block(first, Enum.Material.Grass)
+            rs.Heartbeat:Wait()
+            hits("published")
+            block(first, Enum.Material.Air)
+            block(second, Enum.Material.Grass)
+            hits("same line")
+            rs.Heartbeat:Wait()
+            hits("next")
+        end)
+        "#,
+    );
+    add_local_script(
+        &server,
+        "TerrainClient",
+        r#"
+        task.wait(1)
+        local function hit(x)
+            return workspace:Raycast(Vector3.new(x, 112, 20), Vector3.new(0, -40, 0)) ~= nil
+        end
+        print("client", hit(20), hit(52))
+        "#,
+    );
+    let mut session = Session::new(server, Options::default());
+    session.server_mut().start();
+    let index = session.join("A", 1).unwrap();
+    session.run_for(2.0);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "published true false",
+            "same line true false",
+            "next false true",
+        ]
+    );
+    assert_eq!(lines(session.client(index).unwrap()), ["client false true"]);
+}

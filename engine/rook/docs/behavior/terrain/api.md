@@ -100,19 +100,30 @@ other materials "Invalid terrain material".
 *When collision follows* (Confirmed): reads see an edit at once, but rays
 find a fill only 2 frames later, and still hit a carved hole's old
 surface for a frame.
+On a Play server (Studio 0.751.0.7511598, set `be004-first-heartbeat`), a
+ray on the line after a `FillBlock` misses it and one at the next
+`Heartbeat` hits it, wherever in the frame the fill was made: at startup,
+in `Heartbeat`, `Stepped`, `PreSimulation` or `PostSimulation`, or after
+`task.wait()`.
+A carve follows the same rule (set `be004-publish-1226`): one made in
+`Heartbeat` or after `task.wait()` is hit on the same line and missed at
+the next `Heartbeat`.
+A Play client times both the same way (set `be004-publish-client-1226`:
+fills and carves from `PostSimulation`, `Heartbeat` and `task.wait()`).
 
 *Rook*: the edits live in `rook_terrain::edit` and `rook_terrain::cells`;
 the Lua side is `rook-lua`'s `api/methods/terrain.rs`.
 Scripts edit the
 physics world's decoded copy of Workspace's Terrain
 (`rook_physics::terrain::edit`), so reads see edits at once.
-At the end
-of the frame the colliders of the chunks the frame's edits reach (2
+After the `task` threads resume and before `Heartbeat`
+(`Runtime::step_heartbeat`), and again at the end of the frame for what was
+edited since, the colliders of the chunks the frame's edits reach (2
 voxels around them, as far as the mesher reads) come down, sleeping
 bodies there wake, and each edited region goes to the Terrain's voxels
 in the DOM (`Dom::write_voxels`), journaled as that region alone
 (`Change::Voxels`).
-A chunk first built during a frame is built from the voxels as they were before that frame's edits, so rays see edits from the next frame.
+A chunk first built before an edit is published is built from the voxels as they were before it, so rays see edits from the next `Heartbeat` or the end of the frame, whichever comes first.
 A Terrain
 holds its voxels decoded, as Roblox's Terrain holds its voxel storage:
 `SmoothGrid` is their saved form, decoded when it's written whole (a
