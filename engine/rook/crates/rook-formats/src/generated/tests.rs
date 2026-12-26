@@ -113,9 +113,10 @@ fn a_part_takes_only_a_whole_valid_mesh() {
 
 #[test]
 fn one_buffer_holds_a_bounded_amount_of_geometry() {
+    let triangles: Vec<[u16; 3]> = (0..20_000).map(|n| [n * 3, n * 3 + 1, n * 3 + 2]).collect();
     let parts = (0..11)
         .map(|n| {
-            let mesh = blob(&vec![[n as f32, 0.0, 0.0]; 60_000], &[]);
+            let mesh = blob(&vec![[n as f32, 0.0, 0.0]; 60_000], &triangles);
             (EMBEDDED_URI, Some(mesh))
         })
         .collect();

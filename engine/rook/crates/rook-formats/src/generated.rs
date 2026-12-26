@@ -166,22 +166,19 @@ fn decode(blob: &[u8], budget: &mut Budget) -> Option<EditableMesh> {
     budget.vertices -= vertices;
     budget.triangles -= triangles;
     let (positions, corners) = body.split_at(12 * vertices);
-    let mut mesh = EditableMesh::new(false);
-    let mut ids = Vec::with_capacity(vertices);
-    for position in positions.as_chunks::<4>().0.as_chunks::<3>().0 {
-        let [x, y, z] = position.map(f32::from_le_bytes);
-        let position = rook_types::Vector3::new(x, y, z).0;
-        if !position.is_finite() {
-            return None;
-        }
-        ids.push(mesh.add_vertex(position).ok()?);
+    let positions: Vec<_> = (positions.as_chunks::<4>().0.as_chunks::<3>().0.iter())
+        .map(|position| {
+            let [x, y, z] = position.map(f32::from_le_bytes);
+            rook_types::Vector3::new(x, y, z).0
+        })
+        .collect();
+    if !positions.iter().all(|position| position.is_finite()) {
+        return None;
     }
-    for triangle in corners.as_chunks::<2>().0.as_chunks::<3>().0 {
-        let [a, b, c] = triangle.map(|corner| usize::from(u16::from_le_bytes(corner)));
-        mesh.add_triangle(*ids.get(a)?, *ids.get(b)?, *ids.get(c)?)
-            .ok()?;
-    }
-    Some(mesh)
+    let triangles: Vec<_> = (corners.as_chunks::<2>().0.as_chunks::<3>().0.iter())
+        .map(|triangle| triangle.map(|corner| usize::from(u16::from_le_bytes(corner))))
+        .collect();
+    EditableMesh::from_triangles(&positions, &triangles).ok()
 }
 
 #[cfg(test)]
