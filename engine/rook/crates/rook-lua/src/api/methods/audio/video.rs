@@ -5,7 +5,7 @@ use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::{Args, cast_error, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("VideoService", "CreateVideoSamplerAsync") => create_sampler,
         ("VideoSampler", "GetSamplesAtTimesAsync") => samples_at_times,

@@ -191,7 +191,7 @@ pub(super) fn play_local_sound(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<
     Outcome::ret(lua, ())
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Sound", "Play") => sound_play,
         ("Sound", "Resume") => sound_resume,

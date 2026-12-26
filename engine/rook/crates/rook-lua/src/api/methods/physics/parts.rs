@@ -22,7 +22,7 @@ use crate::runtime::world::MessageType;
 
 mod csg;
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("BasePart", "GetClosestPointOnSurface") => closest_point_on_surface,
         ("BasePart", "Resize" | "resize") => resize,

@@ -41,7 +41,7 @@ pub(crate) struct Translated {
     locales: Vec<String>,
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("TextService", "FilterStringAsync") => filter_string,
         ("TextService", "FilterAndTranslateStringAsync") => filter_and_translate,

@@ -10,7 +10,7 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::types::LVector2;
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ScrollingFrame", "GetScrollVelocity") => get_scroll_velocity,
         ("ScrollingFrame", "ResetScrollVelocity") => reset_scroll_velocity,

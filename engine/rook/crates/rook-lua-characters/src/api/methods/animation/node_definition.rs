@@ -195,7 +195,6 @@ fn set_ordered_input_pin_names(lua: &Lua, this: InstanceId, a: &Args) -> ApiResu
 mod tests {
     use rook_dom::Dom;
 
-    use crate::Runtime;
     use crate::runtime::scheduler::Clock;
     use crate::runtime::world::MessageType;
 

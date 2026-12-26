@@ -158,7 +158,7 @@ impl UserData for LCapabilities {
     }
 }
 
-pub fn install(lua: &Lua) -> mlua::Result<()> {
+pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     let table = lua.create_table()?;
     table.set(
         "new",

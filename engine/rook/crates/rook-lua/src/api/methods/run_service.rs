@@ -242,7 +242,7 @@ fn set_prediction_mode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome>
     Outcome::ret(lua, ())
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("RunService", "BindToAnimation") => bind_animation,
         ("RunService", "BindToAnimationParallel") => bind_animation_parallel,

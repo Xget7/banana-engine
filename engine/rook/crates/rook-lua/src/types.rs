@@ -32,7 +32,7 @@ pub use content::LContent;
 pub use format::{fmt_f32, fmt_g};
 pub use gui::font::LFont;
 pub use gui::udim::{LUDim, LUDim2};
-pub use opaque::{LAxes, LFaces, LOther, LPhysicalProperties};
+pub(crate) use opaque::{LAxes, LFaces, LOther, LPhysicalProperties};
 pub use path::LPathWaypoint;
 pub use sequences::{LColorSequence, LNumberRange, LNumberSequence};
 pub(crate) use shared_table::LSharedTable;

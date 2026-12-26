@@ -25,7 +25,7 @@ pub(crate) enum Combinator {
 /// One chain: compounds left to right, each with how it joins the one
 /// before, and the pseudo-instance's class if it ends in one.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Chain {
+pub(super) struct Chain {
     pub parts: Vec<(Combinator, Compound)>,
     pub(crate) pseudo: Option<String>,
 }
@@ -39,7 +39,7 @@ impl Chain {
 }
 
 /// Parse a selector list; chains Rook can't follow are left out.
-pub fn parse(selector: &str) -> Vec<Chain> {
+pub(super) fn parse(selector: &str) -> Vec<Chain> {
     selector
         .split(',')
         .filter_map(|c| chain(c.trim()))
@@ -136,7 +136,7 @@ pub(crate) fn matches_compound(
 }
 
 /// Whether `id`, inside `scope` (the linked tree's root), meets `chain`.
-pub fn matches(
+pub(super) fn matches(
     dom: &Dom,
     scope: InstanceId,
     id: InstanceId,

@@ -469,7 +469,7 @@ pub(crate) fn fire_wiring_changed(lua: &Lua, events: Vec<audio_api::WiringEvent>
     }
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("SoundService", "GetMixerTime") => get_mixer_time,
         ("AudioPlayer", "Play") => audio_play,

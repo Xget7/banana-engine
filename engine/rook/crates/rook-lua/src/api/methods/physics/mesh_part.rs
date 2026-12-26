@@ -210,7 +210,7 @@ fn collision_hulls(mesh: &EditableMesh, fidelity: u32, weighed: bool) -> Vec<Hul
     mesh_hulls(&triangles, detail)
 }
 
-pub fn create(
+pub(crate) fn create(
     w: &mut World,
     content: Content,
     fidelities: &Fidelities,

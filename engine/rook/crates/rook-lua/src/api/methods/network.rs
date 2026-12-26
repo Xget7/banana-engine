@@ -57,7 +57,7 @@ fn encrypt_string_for_player_id(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult
     Outcome::ret(lua, encrypted)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("NetworkReplicator", "GetPlayer") => get_player,
         ("NetworkServer", "EncryptStringForPlayerId") => encrypt_string_for_player_id,

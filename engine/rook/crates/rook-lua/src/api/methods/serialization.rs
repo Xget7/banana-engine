@@ -165,7 +165,7 @@ fn deserialize_value(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, value)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("SerializationService", "SerializeInstancesAsync") => serialize_instances,
         ("SerializationService", "DeserializeInstancesAsync") => deserialize_instances,

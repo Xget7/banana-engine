@@ -268,6 +268,7 @@ fn get_script_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     resume_next(lua, branch(lua, "ScriptMemory", total, children)?)
 }
 
+#[derive(Debug)]
 pub struct AnimationClipReport {
     pub name: String,
     pub size: u64,

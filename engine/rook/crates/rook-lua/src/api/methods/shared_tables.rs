@@ -75,7 +75,7 @@ fn set_shared_table(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("SharedTableRegistry", "GetSharedTable") => get_shared_table,
         ("SharedTableRegistry", "SetSharedTable") => set_shared_table,

@@ -291,7 +291,7 @@ fn update_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     transforming(lua, transform, read, write)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("MemoryStoreSortedMap", "GetAsync") => get_async,
         ("MemoryStoreSortedMap", "GetRangeAsync") => get_range_async,

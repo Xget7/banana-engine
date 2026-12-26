@@ -96,7 +96,7 @@ pub(super) struct DataStoreStore {
 }
 
 impl DataStoreStore {
-    pub fn new(kind: StoreKind, name: String) -> Self {
+    pub(super) fn new(kind: StoreKind, name: String) -> Self {
         Self {
             kind,
             name,
@@ -257,7 +257,7 @@ fn state(lua: &Lua) -> ApiResult<StateHandle> {
     Ok(handle)
 }
 
-pub fn keep(lua: &Lua, dir: &Path) -> std::io::Result<()> {
+pub(crate) fn keep(lua: &Lua, dir: &Path) -> std::io::Result<()> {
     let (folder, kept) = data_store_files::Folder::open(dir)?;
     for path in &kept.cut_short {
         tracing::warn!(
@@ -1847,7 +1847,7 @@ pub(crate) fn datastore_helpers(lua: &Lua) -> mlua::Result<Table> {
     Ok(ds)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("DataStoreService", "GetDataStore") => get_data_store,
         ("DataStoreService", "GetGlobalDataStore") => get_global_data_store,

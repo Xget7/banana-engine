@@ -26,7 +26,7 @@ pub(crate) struct ActorBinding {
 }
 
 impl Actors {
-    pub fn forget(&mut self, actor: InstanceId) {
+    pub(crate) fn forget(&mut self, actor: InstanceId) {
         self.bindings.remove(&actor);
     }
 
@@ -135,7 +135,7 @@ fn send_message(lua: &Lua, actor: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-pub fn deliver(lua: &Lua) {
+pub(crate) fn deliver(lua: &Lua) {
     let mut queued = with_world(lua, |w| std::mem::take(&mut w.actors.queued));
     if queued.is_empty() {
         return;
@@ -147,7 +147,7 @@ pub fn deliver(lua: &Lua) {
     drain_deferred(lua);
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Actor", "BindToMessage") => bind_to_message,
         ("Actor", "BindToMessageParallel") => bind_to_message_parallel,

@@ -29,7 +29,7 @@ pub(crate) enum CompareOp {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Filter {
+pub(crate) enum Filter {
     Property {
         name: String,
         op: CompareOp,

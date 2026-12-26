@@ -31,16 +31,16 @@ pub(crate) struct Paths {
 }
 
 impl Paths {
-    pub fn get(&self, path: InstanceId) -> &[LPath2DControlPoint] {
+    pub(crate) fn get(&self, path: InstanceId) -> &[LPath2DControlPoint] {
         self.points.get(&path).map_or(&[], Vec::as_slice)
     }
 
-    pub fn forget(&mut self, id: InstanceId) {
+    pub(crate) fn forget(&mut self, id: InstanceId) {
         self.points.remove(&id);
     }
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Path2D", "GetBoundingRect") => get_bounding_rect,
         ("Path2D", "GetControlPoint") => get_control_point,

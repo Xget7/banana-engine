@@ -26,7 +26,7 @@ pub(crate) struct Move {
 /// selection to what it is fires nothing.
 // TODO: Studio refuses some objects ("Setting GuiService.SelectedObject to
 // invalid GuiObject"); which ones is M19 step 3's to measure.
-pub fn before(lua: &Lua, id: InstanceId, name: &str, value: &Value) -> Option<Move> {
+pub(crate) fn before(lua: &Lua, id: InstanceId, name: &str, value: &Value) -> Option<Move> {
     let Value::Ref(r) = value else {
         return None;
     };
@@ -57,7 +57,7 @@ impl Move {
     /// previous, new)` on the old object and its GUI ancestors, nearest
     /// first, then on the new one and those of its ancestors not reached
     /// yet. Only the new object hears true (measured).
-    pub fn after(self, lua: &Lua) {
+    pub(crate) fn after(self, lua: &Lua) {
         let order = with_world(lua, |w| {
             let mut order = Vec::new();
             for end in [self.old, self.new].into_iter().flatten() {

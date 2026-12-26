@@ -54,7 +54,7 @@ impl DragDetectors {
 }
 
 impl DragDetectors {
-    pub fn forget(&mut self, id: InstanceId) {
+    pub(crate) fn forget(&mut self, id: InstanceId) {
         self.style_fns.remove(&id);
         self.constraints.remove(&id);
         if self
@@ -74,7 +74,7 @@ impl DragDetectors {
     }
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("UIDragDetector", "AddConstraintFunction") => add_constraint_function,
         ("UIDragDetector", "GetReferencePosition") => get_reference_position,
@@ -279,7 +279,7 @@ fn angle(from: (f32, f32), at: (f32, f32), center: (f32, f32)) -> f32 {
 }
 
 /// Move the active drag to `at`; returns whether a drag is active.
-pub fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
+pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
     let snapshot = with_world(lua, |w| {
         let active = w.drag_detectors.drag.as_mut()?;
         let moved = active.last_input != at;
@@ -508,7 +508,7 @@ pub fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
 }
 
 /// Release the active drag; returns whether one was active.
-pub fn release(lua: &Lua, at: (f32, f32)) -> bool {
+pub(crate) fn release(lua: &Lua, at: (f32, f32)) -> bool {
     let Some(active) = with_world(lua, |w| w.drag_detectors.drag.take()) else {
         return false;
     };

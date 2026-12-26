@@ -22,7 +22,7 @@ impl fmt::Debug for SignalConnection {
 }
 
 impl SignalConnection {
-    pub fn new(active: Rc<Cell<bool>>, disconnect: Rc<dyn Fn()>) -> Self {
+    pub(super) fn new(active: Rc<Cell<bool>>, disconnect: Rc<dyn Fn()>) -> Self {
         Self { active, disconnect }
     }
 }

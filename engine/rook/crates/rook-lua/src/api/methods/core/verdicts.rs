@@ -14,7 +14,7 @@ pub(super) struct Origin {
     pub line: i32,
 }
 
-pub fn report(lua: &Lua, origin: &Origin, kind: MessageType, text: &str) {
+pub(super) fn report(lua: &Lua, origin: &Origin, kind: MessageType, text: &str) {
     with_world(lua, |world| {
         world.push_log_from(kind, text.to_owned(), origin.source.clone());
         world

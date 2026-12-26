@@ -13,7 +13,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::{dispatch, fire};
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("TextBox", "CaptureFocus") => capture_focus,
         ("TextBox", "ReleaseFocus") => release_focus,
@@ -70,7 +70,7 @@ fn fire_service(lua: &Lua, event: &'static str, args: &[LuaValue]) {
 /// `CursorPosition` moves, then `Focused` and UserInputService's
 /// `TextBoxFocused`. A box losing focus to it gets `FocusLost(false,
 /// nil)` and no `TextBoxFocusReleased`.
-pub fn focus(lua: &Lua, id: InstanceId, caret: Option<usize>) -> mlua::Result<()> {
+pub(crate) fn focus(lua: &Lua, id: InstanceId, caret: Option<usize>) -> mlua::Result<()> {
     let current = focused(lua);
     if current == Some(id) {
         if let Some(caret) = caret {
@@ -133,7 +133,12 @@ pub fn focus(lua: &Lua, id: InstanceId, caret: Option<usize>) -> mlua::Result<()
 /// becomes −1, then `FocusLost(enter_pressed, cause)`, then
 /// UserInputService's `TextBoxFocusReleased`. A box another takes focus
 /// from (`stolen`) keeps its `CursorPosition` and fires only `FocusLost`.
-pub fn release(lua: &Lua, enter_pressed: bool, cause: LuaValue, stolen: bool) -> mlua::Result<()> {
+pub(crate) fn release(
+    lua: &Lua,
+    enter_pressed: bool,
+    cause: LuaValue,
+    stolen: bool,
+) -> mlua::Result<()> {
     let Some(id) = focused(lua) else {
         with_world(lua, |w| w.gui.set_focus(None));
         return Ok(());

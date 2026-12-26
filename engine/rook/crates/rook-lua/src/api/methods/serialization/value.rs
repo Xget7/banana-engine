@@ -76,13 +76,13 @@ fn error(message: impl Into<String>) -> ScriptError {
 }
 
 #[derive(Clone, Copy)]
-pub enum Direction {
+pub(super) enum Direction {
     Serialize,
     Deserialize,
 }
 
 impl Direction {
-    pub fn error(self, message: impl std::fmt::Display) -> ScriptError {
+    pub(super) fn error(self, message: impl std::fmt::Display) -> ScriptError {
         let method = match self {
             Direction::Serialize => "SerializeValue",
             Direction::Deserialize => "DeserializeValue",

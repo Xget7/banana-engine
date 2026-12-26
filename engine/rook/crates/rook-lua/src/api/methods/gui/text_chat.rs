@@ -11,7 +11,7 @@ use crate::net::{RemoteKind, RemoteMessage, pack};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, api_fn, with_world};
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         // Everyone may chat with everyone in a local server.
         ("TextChatService" | "Chat", "CanUserChatAsync" | "CanUsersChatAsync") => super::true_,
@@ -60,7 +60,7 @@ fn chat_send(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-pub fn install(lua: &Lua) -> mlua::Result<()> {
+pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     let std: Table = lua.named_registry_value("rook.std")?;
     std.set("chat_send", api_fn(lua, chat_send)?)?;
     std.set("chat_requester", api_fn(lua, chat_requester)?)?;

@@ -35,7 +35,7 @@ pub(crate) enum FetchStatus {
 }
 
 impl FetchStatus {
-    pub fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::None => "None",
             Self::Loading => "Loading",
@@ -143,7 +143,7 @@ impl ContentRequests {
         ready.into_iter().map(|(thread, _)| thread).collect()
     }
 
-    pub fn status(&self, text: &str) -> FetchStatus {
+    pub(crate) fn status(&self, text: &str) -> FetchStatus {
         if text.is_empty() {
             return FetchStatus::Failure;
         }
@@ -231,7 +231,7 @@ pub(crate) fn status_changed(lua: &Lua, text: &str, status: FetchStatus) {
     fire(lua, &key, &[item]);
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ContentProvider", "PreloadAsync") => preload_async,
         _ => return None,
@@ -382,7 +382,7 @@ fn preload_async(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 /// Deliver finished requests: run each one's callback, and resume a
 /// PreloadAsync when its last entry is done.
-pub fn deliver(lua: &Lua, results: &[(u64, bool)]) {
+pub(crate) fn deliver(lua: &Lua, results: &[(u64, bool)]) {
     let status = |ok: bool| {
         let name = if ok { "Success" } else { "Failure" };
         crate::types::enums::named_item(lua, "AssetFetchStatus", name).unwrap_or(LuaValue::Nil)

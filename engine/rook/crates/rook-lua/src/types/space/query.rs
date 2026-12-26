@@ -93,7 +93,7 @@ impl Default for Params {
 }
 
 impl Params {
-    pub fn filter(&self) -> Filter {
+    pub(crate) fn filter(&self) -> Filter {
         Filter {
             instances: self.instances.iter().copied().collect(),
             include: self.filter_type == INCLUDE,
@@ -108,7 +108,7 @@ impl Params {
     }
 
     /// `MaxParts` as a limit; 0 or less means none.
-    pub fn max(&self) -> usize {
+    pub(crate) fn max(&self) -> usize {
         self.max_parts.max(0) as usize
     }
 }
@@ -436,7 +436,7 @@ impl UserData for LRaycastResult {
     }
 }
 
-pub fn install(lua: &Lua) -> mlua::Result<()> {
+pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     let g = lua.globals();
     // Observed: `new` ignores any arguments.
     let raycast = lua.create_table()?;

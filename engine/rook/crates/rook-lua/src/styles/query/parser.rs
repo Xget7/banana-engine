@@ -3,7 +3,7 @@
 use super::*;
 
 impl Query {
-    pub fn parse(text: &str) -> Result<Self, SelectorError> {
+    pub(super) fn parse(text: &str) -> Result<Self, SelectorError> {
         let mut p = Parser {
             text,
             pos: 0,

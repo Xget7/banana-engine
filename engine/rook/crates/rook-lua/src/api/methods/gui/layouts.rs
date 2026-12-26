@@ -35,7 +35,7 @@ pub(crate) struct LayoutSorts {
 }
 
 impl LayoutSorts {
-    pub fn forget(&mut self, id: InstanceId) {
+    pub(crate) fn forget(&mut self, id: InstanceId) {
         self.layouts.remove(&id);
     }
 
@@ -73,7 +73,7 @@ impl LayoutSorts {
 /// neighbouring runs, asking whether the later item goes first (measured
 /// with comparators that are not consistent). It returns nil and the text of
 /// an error the comparator raised.
-pub fn install(lua: &Lua) -> mlua::Result<()> {
+pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     let pcall: Function = lua.globals().get("pcall")?;
     let tostring: Function = lua.globals().get("tostring")?;
     let helper: Function = lua
@@ -116,7 +116,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     lua.set_named_registry_value("rook.custom_sort", helper)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("UIGridStyleLayout", "ApplyLayout") => apply_layout,
         ("UIGridStyleLayout", "SetCustomSortFunction") => set_custom_sort_function,

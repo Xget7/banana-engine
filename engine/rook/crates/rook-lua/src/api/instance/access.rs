@@ -18,7 +18,7 @@ pub(crate) fn read_property(lua: &Lua, id: InstanceId, name: &str) -> ApiResult<
 /// Read a property given its canonical name and, when the database has
 /// it, its ID and enum. Also says whether this was a plain read of the
 /// stored value (not a derived property or a view of another).
-pub fn read(
+pub(super) fn read(
     lua: &Lua,
     c: &Ctx,
     id: InstanceId,

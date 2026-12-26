@@ -43,7 +43,7 @@ pub(crate) struct CustomEvents {
 }
 
 impl CustomEvents {
-    pub fn attached(&self, dom: &Dom, event: InstanceId) -> Vec<InstanceId> {
+    pub(crate) fn attached(&self, dom: &Dom, event: InstanceId) -> Vec<InstanceId> {
         let Some(class) = database().class_by_name("CustomEventReceiver") else {
             return Vec::new();
         };
@@ -127,7 +127,7 @@ impl CustomEvents {
         }
     }
 
-    pub fn forget(&mut self, id: InstanceId) {
+    pub(crate) fn forget(&mut self, id: InstanceId) {
         self.values.remove(&id);
         self.sources.remove(&id);
         self.held.remove(&id);
@@ -187,7 +187,7 @@ pub(crate) fn tracked(dom: &mut Dom) -> CustomEvents {
     events
 }
 
-pub fn apply(lua: &Lua, pending: Pending) {
+pub(crate) fn apply(lua: &Lua, pending: Pending) {
     match pending {
         Pending::Source {
             receiver,
@@ -325,7 +325,7 @@ fn get_current_value(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome
     Outcome::ret(lua, f64::from(value))
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("CustomEvent", "GetAttachedReceivers") => get_attached_receivers,
         ("CustomEvent", "SetValue") => set_value,

@@ -16,7 +16,7 @@ use crate::runtime::ctx::args::{Args, cast_error};
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::types::enums::enum_item;
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if owner != "AvatarEditorService" {
         return None;
     }

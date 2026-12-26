@@ -51,7 +51,7 @@ pub(super) struct StateHandle(pub(super) Rc<RefCell<MemoryStores>>);
 
 impl UserData for StateHandle {}
 
-pub fn state(lua: &Lua) -> ApiResult<StateHandle> {
+pub(super) fn state(lua: &Lua) -> ApiResult<StateHandle> {
     if let Some(ud) = lua.named_registry_value::<Option<AnyUserData>>("rook.memory_stores")?
         && let Ok(handle) = ud.borrow::<StateHandle>()
     {
@@ -63,7 +63,7 @@ pub fn state(lua: &Lua) -> ApiResult<StateHandle> {
     Ok(handle)
 }
 
-pub fn now(lua: &Lua) -> f64 {
+pub(super) fn now(lua: &Lua) -> f64 {
     with_world(lua, |world| world.scheduler.now())
 }
 
@@ -157,7 +157,7 @@ fn get_sorted_map(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, push_instance(lua, id)?)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if let Some(method) = super::memory_store_hash::native(owner, name) {
         return Some(method);
     }

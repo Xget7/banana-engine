@@ -19,7 +19,7 @@ pub(super) fn add_text(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     Outcome::ret(lua, ())
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     match (owner, name) {
         ("WireframeHandleAdornment", "AddText") => Some(add_text),
         _ => None,

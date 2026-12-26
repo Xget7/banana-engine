@@ -52,7 +52,7 @@ impl ModelTurns {
         }
     }
 
-    pub fn forget(&mut self, model: InstanceId) {
+    pub(crate) fn forget(&mut self, model: InstanceId) {
         self.0.get_mut().remove(&model);
     }
 }

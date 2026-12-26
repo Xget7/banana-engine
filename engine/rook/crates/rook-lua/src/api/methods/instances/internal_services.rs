@@ -44,7 +44,7 @@ fn find(name: &str) -> Option<&'static Hidden> {
         .map(|i| &HIDDEN[i])
 }
 
-pub fn hidden(name: &str, is_client: bool) -> bool {
+pub(crate) fn hidden(name: &str, is_client: bool) -> bool {
     find(name).is_some_and(|h| h.hidden.holds(is_client))
 }
 

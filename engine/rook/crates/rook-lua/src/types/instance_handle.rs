@@ -154,7 +154,7 @@ fn new(lua: &Lua, args: MultiValue) -> mlua::Result<AnyUserData> {
     handle(lua, Value::Ref(id.map(InstanceId::to_ref)))
 }
 
-pub fn handle(lua: &Lua, value: Value) -> mlua::Result<AnyUserData> {
+pub(crate) fn handle(lua: &Lua, value: Value) -> mlua::Result<AnyUserData> {
     let id = resolve(lua, &value);
     let handle = lua.create_userdata(LInstanceHandle(value))?;
     if let Some(id) = id {
@@ -163,7 +163,7 @@ pub fn handle(lua: &Lua, value: Value) -> mlua::Result<AnyUserData> {
     Ok(handle)
 }
 
-pub fn install(lua: &Lua) -> mlua::Result<()> {
+pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     lua.set_named_registry_value(
         GET,
         lua.create_function(|lua, args: MultiValue| {

@@ -2,8 +2,6 @@ use std::any::Any;
 
 use mlua::Lua;
 use rook_dom::{Dom, DomError, InstanceId};
-use rook_physics::assembly::mechanism;
-use rook_reflection::PropertyId;
 use rook_types::{Value, Vector3};
 use rustc_hash::FxHashMap;
 

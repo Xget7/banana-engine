@@ -57,7 +57,7 @@ fn substitute_geometry(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     Outcome::ret(lua, ())
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     match (owner, name) {
         ("PartOperation", "SubstituteGeometry") => Some(substitute_geometry),
         _ => None,

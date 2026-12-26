@@ -410,7 +410,7 @@ fn get_properties(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, list)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ReflectionService", "GetClass") => get_class,
         ("ReflectionService", "GetClasses") => get_classes,

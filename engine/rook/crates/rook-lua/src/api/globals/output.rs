@@ -5,7 +5,7 @@ use super::*;
 use crate::runtime::log_history::{EventContext, Message, Row};
 use crate::runtime::threads::raised;
 
-pub fn log(lua: &Lua, kind: MessageType, args: &MultiValue) {
+pub(super) fn log(lua: &Lua, kind: MessageType, args: &MultiValue) {
     let text = args
         .iter()
         .map(|v| display_value(lua, v))

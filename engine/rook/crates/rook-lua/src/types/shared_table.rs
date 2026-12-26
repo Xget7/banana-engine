@@ -116,7 +116,7 @@ impl LSharedTable {
         KEY.hash_one(self.handle)
     }
 
-    pub fn push(&self, lua: &Lua) -> mlua::Result<AnyUserData> {
+    pub(crate) fn push(&self, lua: &Lua) -> mlua::Result<AnyUserData> {
         lua.create_userdata(Self {
             data: self.data.clone(),
             handle: next_handle(),
@@ -447,7 +447,7 @@ impl UserData for LSharedTable {
     }
 }
 
-pub fn install(lua: &Lua) -> mlua::Result<()> {
+pub(super) fn install(lua: &Lua) -> mlua::Result<()> {
     let shared = lua.create_table()?;
     shared.set("new", lua.create_function(shared_table_new)?)?;
     shared.set("clear", lua.create_function(shared_table_clear)?)?;

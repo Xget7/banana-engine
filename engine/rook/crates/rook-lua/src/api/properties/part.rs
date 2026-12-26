@@ -32,7 +32,7 @@ pub(crate) struct PartIds {
     pub size: PropertyId,
 }
 
-pub fn part_ids() -> &'static PartIds {
+pub(crate) fn part_ids() -> &'static PartIds {
     static IDS: LazyLock<PartIds> = LazyLock::new(|| {
         let db = rook_reflection::database();
         let class = db.class_by_name("BasePart").expect("BasePart").id;

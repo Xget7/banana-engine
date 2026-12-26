@@ -63,7 +63,7 @@ pub(crate) struct MaterialSlots {
 }
 
 impl MaterialSlots {
-    pub fn forget(&mut self, id: InstanceId) {
+    pub(crate) fn forget(&mut self, id: InstanceId) {
         self.by_terrain.remove(&id);
         self.changes.retain(|c| c.terrain != id);
     }
@@ -72,7 +72,7 @@ impl MaterialSlots {
         std::mem::take(&mut self.changes)
     }
 
-    pub fn all(&self) -> Vec<MaterialSlotChange> {
+    pub(crate) fn all(&self) -> Vec<MaterialSlotChange> {
         let mut all: Vec<_> = (self.by_terrain.iter())
             .flat_map(|(&terrain, slots)| {
                 let touched =
@@ -90,7 +90,7 @@ impl MaterialSlots {
         all
     }
 
-    pub fn apply(&mut self, change: MaterialSlotChange) {
+    pub(crate) fn apply(&mut self, change: MaterialSlotChange) {
         let slots = self.by_terrain.entry(change.terrain).or_default();
         slots.freed[change.index] = change.slot.is_none();
         slots.set[change.index] = change.slot;

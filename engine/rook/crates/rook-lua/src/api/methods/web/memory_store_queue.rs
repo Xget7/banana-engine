@@ -340,7 +340,7 @@ fn remove_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("MemoryStoreQueue", "AddAsync") => add_async,
         ("MemoryStoreQueue", "GetSizeAsync") => get_size_async,

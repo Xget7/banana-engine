@@ -5,7 +5,7 @@
 use super::*;
 use crate::runtime::scheduler::MAX_DEFER_DEPTH;
 
-pub fn now(lua: &Lua) -> f64 {
+pub(super) fn now(lua: &Lua) -> f64 {
     with_world(lua, |w| w.scheduler.now())
 }
 
@@ -20,7 +20,7 @@ fn seconds(a: &Args, i: usize, default: f64) -> ApiResult<f64> {
 }
 
 /// `wait(t)`: legacy scheduler, at least [`LEGACY_MIN_WAIT`].
-pub fn wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
+pub(super) fn wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let a = Args::new(args, "wait");
     let t = seconds(&a, 0, LEGACY_MIN_WAIT)?.max(LEGACY_MIN_WAIT);
     let thread = lua.current_thread();

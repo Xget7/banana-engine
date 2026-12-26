@@ -38,7 +38,7 @@ fn get_moon_phase(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, rook_types::MOON_PHASE)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Lighting", "GetMinutesAfterMidnight") => get_minutes_after_midnight,
         ("Lighting", "SetMinutesAfterMidnight") => set_minutes_after_midnight,

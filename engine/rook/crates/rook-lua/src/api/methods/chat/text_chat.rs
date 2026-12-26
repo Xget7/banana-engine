@@ -9,7 +9,7 @@ use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
 use crate::types::enums::enum_item;
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("TextChatService", "CanUsersDirectChatAsync") => can_users_direct_chat,
         ("TextChatService", "GetChatGroupsAsync") => get_chat_groups,

@@ -181,7 +181,7 @@ fn reset_harmony_memory_target(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<
     Outcome::ret(lua, ())
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Stats", "GetHarmonyQualityLevel") => get_harmony_quality_level,
         ("Stats", "GetMemoryCategoryNames") => get_memory_category_names,

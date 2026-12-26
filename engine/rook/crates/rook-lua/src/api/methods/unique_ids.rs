@@ -84,7 +84,7 @@ fn get_or_create_remote(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
     Outcome::ret(lua, text)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("UniqueIdLookupService", "GetOrCreateUniqueIdRemoteCommand") => get_or_create_remote,
         _ => return None,

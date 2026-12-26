@@ -14,11 +14,11 @@ pub(crate) struct Haptics {
 
 impl Haptics {
     /// The waveform keys, sorted by time.
-    pub fn keys(&self, effect: InstanceId) -> &[FloatKey] {
+    pub(crate) fn keys(&self, effect: InstanceId) -> &[FloatKey] {
         self.keys.get(&effect).map_or(&[], Vec::as_slice)
     }
 
-    pub fn set_keys(&mut self, effect: InstanceId, keys: Vec<FloatKey>) {
+    pub(crate) fn set_keys(&mut self, effect: InstanceId, keys: Vec<FloatKey>) {
         if keys.is_empty() {
             self.keys.remove(&effect);
         } else {
@@ -26,7 +26,7 @@ impl Haptics {
         }
     }
 
-    pub fn forget(&mut self, effect: InstanceId) {
+    pub(crate) fn forget(&mut self, effect: InstanceId) {
         self.keys.remove(&effect);
     }
 }

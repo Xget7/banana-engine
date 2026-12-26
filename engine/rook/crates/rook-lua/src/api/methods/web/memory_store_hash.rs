@@ -178,7 +178,7 @@ fn list_items_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
     Outcome::ret(lua, listing)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("MemoryStoreHashMap", "GetAsync") => get_async,
         ("MemoryStoreHashMap", "ListItemsAsync") => list_items_async,

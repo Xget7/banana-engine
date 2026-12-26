@@ -14,7 +14,7 @@ fn zero_force(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, vector3_to_lua(Vector3(glam::Vec3::ZERO)))
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("BodyPosition" | "BodyVelocity", "GetLastForce" | "lastForce") => zero_force,
         _ => return None,

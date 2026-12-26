@@ -26,10 +26,10 @@ pub(crate) const PHYSICAL_PROPERTIES: u8 = 2;
 /// A value scripts have no datatype for.
 const OTHER: u8 = 3;
 
-pub type LFaces = Opaque<FACES>;
-pub type LAxes = Opaque<AXES>;
-pub type LPhysicalProperties = Opaque<PHYSICAL_PROPERTIES>;
-pub type LOther = Opaque<OTHER>;
+pub(crate) type LFaces = Opaque<FACES>;
+pub(crate) type LAxes = Opaque<AXES>;
+pub(crate) type LPhysicalProperties = Opaque<PHYSICAL_PROPERTIES>;
+pub(crate) type LOther = Opaque<OTHER>;
 
 impl<const KIND: u8> Opaque<KIND> {
     const NAME: &'static str = match KIND {

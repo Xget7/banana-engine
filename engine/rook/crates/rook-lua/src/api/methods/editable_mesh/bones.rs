@@ -242,7 +242,7 @@ fn set_facs_corrective_pose(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
     Outcome::ret(lua, ())
 }
 
-pub fn native(name: &str) -> Option<RawMethod> {
+pub(super) fn native(name: &str) -> Option<RawMethod> {
     Some(match name {
         "AddBone" => add_bone,
         "GetBoneByName" => get_bone_by_name,

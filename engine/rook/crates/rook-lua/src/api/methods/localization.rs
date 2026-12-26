@@ -23,7 +23,7 @@ mod format;
 /// The locale Rook runs in: Roblox's `en-us`.
 pub(crate) const LOCALE: &str = "en-us";
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("LocalizationTable", "GetTranslator") => get_translator,
         ("LocalizationTable", "SetEntries") => set_entries,
@@ -55,7 +55,7 @@ pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Entry {
+pub(crate) struct Entry {
     key: String,
     source: String,
     context: String,

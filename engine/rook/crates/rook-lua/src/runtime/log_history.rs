@@ -40,14 +40,14 @@ fn append(rows: &mut VecDeque<Row>, row: Row) {
 }
 
 impl LogHistory {
-    pub fn push(&mut self, entry: LogEntry, fields: Option<Table>) {
+    pub(crate) fn push(&mut self, entry: LogEntry, fields: Option<Table>) {
         if self.delivering {
             return;
         }
         append(&mut self.pending, Row { entry, fields });
     }
 
-    pub fn announce(&mut self, kind: MessageType, text: String, context: EventContext) {
+    pub(crate) fn announce(&mut self, kind: MessageType, text: String, context: EventContext) {
         if self.delivering {
             return;
         }
@@ -70,11 +70,11 @@ impl LogHistory {
         }
     }
 
-    pub fn shown(&self) -> impl Iterator<Item = &Row> {
+    pub(crate) fn shown(&self) -> impl Iterator<Item = &Row> {
         self.shown.iter()
     }
 
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.shown.clear();
         self.pending.clear();
     }

@@ -48,6 +48,7 @@ impl AreaState {
     }
 }
 
+#[derive(Debug)]
 pub struct Key<T>(PhantomData<fn() -> T>);
 
 impl<T> Key<T> {
@@ -74,11 +75,13 @@ impl<T: AreaData> IndexMut<Key<T>> for AreaState {
     }
 }
 
+#[derive(Debug)]
 pub struct Moving {
     pub weld: Option<InstanceId>,
     pub after: Box<dyn Any>,
 }
 
+#[derive(Debug)]
 pub struct Area {
     pub init: fn(),
     pub state: fn(&Dom) -> Box<dyn AreaData>,

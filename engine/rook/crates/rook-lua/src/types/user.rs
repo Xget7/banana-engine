@@ -30,11 +30,11 @@ impl LUser {
         }
     }
 
-    pub fn id(&self) -> i64 {
+    pub(crate) fn id(&self) -> i64 {
         self.id
     }
 
-    pub fn of_player(w: &World, player: InstanceId) -> Option<Self> {
+    pub(crate) fn of_player(w: &World, player: InstanceId) -> Option<Self> {
         w.dom
             .is_a(player, "Player")
             .then(|| Self::in_experience(w, id_property(w, player, "UserId")))

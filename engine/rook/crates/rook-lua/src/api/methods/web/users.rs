@@ -15,7 +15,7 @@ use crate::api::methods::dom_queries::players_of;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Players", "GetUserIdFromNameAsync") => user_id_from_name,
         ("Players", "GetNameFromUserIdAsync") => name_from_user_id,

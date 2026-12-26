@@ -85,7 +85,7 @@ fn get_constraints(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> 
     ret_instances(lua, &found)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Attachment", "GetConstraints") => get_constraints,
         ("Attachment", "GetAxis") => get_axis,

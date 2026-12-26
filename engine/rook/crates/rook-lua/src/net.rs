@@ -100,7 +100,7 @@ fn own_size(value: &NetValue) -> usize {
     }
 }
 
-pub fn pack(lua: &Lua, values: &[LuaValue]) -> ApiResult<Vec<NetValue>> {
+pub(crate) fn pack(lua: &Lua, values: &[LuaValue]) -> ApiResult<Vec<NetValue>> {
     let limit = with_world(lua, |w| w.message_limit);
     let mut left = limit;
     let mut above = Vec::new();

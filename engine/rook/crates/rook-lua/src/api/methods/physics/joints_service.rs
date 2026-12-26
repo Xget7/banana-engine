@@ -20,7 +20,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::world::World;
 
 #[derive(Debug, Default)]
-pub struct State {
+pub(crate) struct State {
     target: Option<InstanceId>,
     instance: Option<InstanceId>,
     visible: bool,
@@ -29,7 +29,7 @@ pub struct State {
 }
 
 impl State {
-    pub fn forget(&mut self, id: InstanceId) {
+    pub(crate) fn forget(&mut self, id: InstanceId) {
         if self.target == Some(id) {
             self.target = None;
             self.visible = false;
@@ -171,7 +171,7 @@ fn clear_after_move(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("JointsService", "ClearJoinAfterMoveJoints") => clear_after_move,
         ("JointsService", "CreateJoinAfterMoveJoints") => create_after_move,

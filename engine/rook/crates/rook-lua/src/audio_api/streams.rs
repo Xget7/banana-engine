@@ -99,7 +99,7 @@ pub(crate) fn channels(layout: &str) -> &'static [Channel] {
     }
 }
 
-pub fn split(frame: Frame, channel: Channel, layout: &[Channel]) -> f32 {
+pub(crate) fn split(frame: Frame, channel: Channel, layout: &[Channel]) -> f32 {
     match channel {
         Channel::Left => frame[0],
         Channel::Right => frame[1],
@@ -108,7 +108,7 @@ pub fn split(frame: Frame, channel: Channel, layout: &[Channel]) -> f32 {
     }
 }
 
-pub fn join(samples: impl IntoIterator<Item = (Channel, f32)>) -> Frame {
+pub(crate) fn join(samples: impl IntoIterator<Item = (Channel, f32)>) -> Frame {
     let mut frame = [0.0; 2];
     for (channel, sample) in samples {
         match channel.side() {

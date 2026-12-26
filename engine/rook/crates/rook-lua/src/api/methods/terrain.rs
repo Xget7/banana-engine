@@ -29,11 +29,11 @@ mod regions;
 mod slots;
 mod voxels;
 
-pub use colors::{get_material_color, set_material_color};
+pub(crate) use colors::{get_material_color, set_material_color};
 pub(super) use fills::{
     fill_ball, fill_block, fill_cylinder, fill_region, fill_wedge, replace_material,
 };
-pub use legacy::{
+pub(crate) use legacy::{
     autowedge_cell, autowedge_cells, cell_center_to_world, cell_corner_to_world, get_cell,
     get_water_cell, set_cell, set_cells_region, set_water_cell, world_to_cell,
     world_to_cell_prefer_empty, world_to_cell_prefer_solid,
@@ -170,7 +170,7 @@ fn beta_voxels(_: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Err(ScriptError("Beta is not enabled".into()))
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Terrain", "FillBlock") => fill_block,
         ("Terrain", "FillBall") => fill_ball,

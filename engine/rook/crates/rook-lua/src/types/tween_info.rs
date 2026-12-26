@@ -133,7 +133,7 @@ fn tween_info_new(lua: &Lua, args: MultiValue) -> mlua::Result<LTweenInfo> {
     })
 }
 
-pub fn install(lua: &Lua) -> mlua::Result<()> {
+pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     let ti = lua.create_table()?;
     ti.set("new", lua.create_function(tween_info_new)?)?;
     lua.globals().set("TweenInfo", ti)

@@ -69,7 +69,7 @@ pub(crate) struct Ctx {
     pub(crate) kept_children: Table,
 }
 
-pub fn ctx(lua: &Lua) -> Rc<Ctx> {
+pub(crate) fn ctx(lua: &Lua) -> Rc<Ctx> {
     lua.app_data_ref::<Rc<Ctx>>()
         .expect("rook context installed")
         .clone()
@@ -83,7 +83,7 @@ pub fn with_world<R>(lua: &Lua, f: impl FnOnce(&mut World) -> R) -> R {
 }
 
 impl Ctx {
-    pub fn install(lua: &Lua, world: Rc<RefCell<World>>) -> mlua::Result<Rc<Self>> {
+    pub(crate) fn install(lua: &Lua, world: Rc<RefCell<World>>) -> mlua::Result<Rc<Self>> {
         let take = lua.create_function(|lua, ()| Ok(ctx(lua).pending.take()))?;
         let co: Table = lua.globals().get("coroutine")?;
         let wrap: Function = lua

@@ -31,7 +31,7 @@ use crate::types::{LCFrame, LRay, LRegion3};
 /// FindPartsInRegion3's default `maxParts` (observed: 20 of 40 parts).
 const REGION_MAX_PARTS: f64 = 20.0;
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("WorldRoot", "FindPartOnRay" | "findPartOnRay") => find_part_on_ray,
         ("WorldRoot", "FindPartOnRayWithIgnoreList") => find_part_on_ray_ignore,

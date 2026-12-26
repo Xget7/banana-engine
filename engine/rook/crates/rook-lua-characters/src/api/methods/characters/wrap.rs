@@ -5,9 +5,7 @@ mod target;
 pub(crate) use field::Solved;
 
 use mlua::{Lua, Table, Value as LuaValue};
-use rook_dom::{
-    Dom, EditableMesh, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent, content_object_id,
-};
+use rook_dom::{Dom, EditableMesh, InstanceId, OpaqueContent, content_object_id};
 use rook_types::{CFrame, Content};
 
 use super::RawMethod;

@@ -27,7 +27,7 @@ pub(super) fn bindable_fire(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
 }
 
 /// `std.copy_bindable(...)`: what `Invoke`'s arguments and results become.
-pub fn install(lua: &Lua, std: &mlua::Table) -> mlua::Result<()> {
+pub(crate) fn install(lua: &Lua, std: &mlua::Table) -> mlua::Result<()> {
     std.set(
         "copy_bindable",
         crate::runtime::ctx::api_fn(lua, |lua, args| {
@@ -109,7 +109,7 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
     })
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("BindableEvent", "Fire") => bindable_fire,
         _ => return None,

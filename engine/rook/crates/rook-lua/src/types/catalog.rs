@@ -185,7 +185,7 @@ impl UserData for LCatalogSearchParams {
     }
 }
 
-pub fn install(lua: &Lua) -> mlua::Result<()> {
+pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     let new = lua.create_table()?;
     new.set(
         "new",

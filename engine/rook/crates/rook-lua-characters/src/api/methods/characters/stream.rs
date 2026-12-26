@@ -8,7 +8,7 @@ use crate::runtime::ctx::args::{Args, number_of};
 use crate::runtime::ctx::convert::from_lua_vector;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::scheduler::Queue;
-use crate::runtime::world::{Job, WaitKind, World};
+use crate::runtime::world::{Job, WaitKind};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Request {

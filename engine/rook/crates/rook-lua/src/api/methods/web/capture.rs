@@ -65,7 +65,7 @@ impl Captures {
     }
 }
 
-pub fn request(lua: &Lua, func: Function, screen_gui: bool) -> ApiResult<()> {
+pub(crate) fn request(lua: &Lua, func: Function, screen_gui: bool) -> ApiResult<()> {
     let refuse_later = lua.create_function(|lua, ()| {
         for request in with_world(lua, |w| std::mem::take(&mut w.captures.held)) {
             deliver(lua, request.id, None);
@@ -128,7 +128,7 @@ fn screenshot(lua: &Lua) -> ApiResult<LuaValue> {
     Ok(LuaValue::UserData(capture))
 }
 
-pub fn deliver(lua: &Lua, request: u64, frame: Option<&CaptureFrame>) {
+pub(crate) fn deliver(lua: &Lua, request: u64, frame: Option<&CaptureFrame>) {
     let Some(func) = with_world(lua, |w| w.captures.waiting.remove(&request)) else {
         return;
     };

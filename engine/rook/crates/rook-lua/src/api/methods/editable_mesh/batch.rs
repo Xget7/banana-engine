@@ -292,7 +292,7 @@ fn batch_set_values(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
     Outcome::ret(lua, ())
 }
 
-pub fn native(name: &str) -> Option<RawMethod> {
+pub(super) fn native(name: &str) -> Option<RawMethod> {
     Some(match name {
         "BatchAdd" => batch_add,
         "BatchGetFaceAttributes" => batch_get_face_attributes,

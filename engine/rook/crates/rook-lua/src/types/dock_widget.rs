@@ -120,7 +120,7 @@ fn new(lua: &Lua, args: MultiValue) -> mlua::Result<LDockWidgetInfo> {
     Ok(info)
 }
 
-pub fn install(lua: &Lua) -> mlua::Result<()> {
+pub(super) fn install(lua: &Lua) -> mlua::Result<()> {
     let table = lua.create_table()?;
     table.set("new", lua.create_function(new)?)?;
     lua.globals().set(NAME, table)

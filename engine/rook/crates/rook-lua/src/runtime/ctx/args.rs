@@ -73,7 +73,7 @@ enum Check {
 pub(crate) struct Prepared(Box<[(Check, bool)]>);
 
 impl Prepared {
-    pub fn of(owner: &str, name: &str) -> Option<Self> {
+    pub(crate) fn of(owner: &str, name: &str) -> Option<Self> {
         let function = declared_function(owner, name)?;
         if function.tags.contains(&Tag::CustomLuaState)
             || MEMBERS_CASTING_THEMSELVES.contains(&(owner, name))
@@ -107,6 +107,7 @@ impl Prepared {
     }
 }
 
+#[derive(Debug)]
 pub struct Args {
     vals: Vec<LuaValue>,
     owner: Option<&'static str>,
@@ -235,7 +236,7 @@ pub fn number_of(v: &LuaValue) -> Option<f64> {
 pub(crate) struct Num(pub f64);
 
 impl Num {
-    pub fn f32(self) -> f32 {
+    pub(crate) fn f32(self) -> f32 {
         self.0 as f32
     }
 }

@@ -35,7 +35,7 @@ fn save_place(lua: &Lua, _: rook_dom::InstanceId, a: &Args) -> ApiResult<Outcome
     Outcome::ret(lua, false)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("DataModel", "GetMessage") => get_message,
         ("DataModel", "GetRemoteBuildMode") => get_remote_build_mode,

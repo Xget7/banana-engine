@@ -34,7 +34,7 @@ fn pair(dom: &Dom, id: InstanceId, name: &str) -> Option<&'static Pair> {
         .find(|pair| (pair.primary == name || pair.secondary == name) && dom.is_a(id, pair.class))
 }
 
-pub fn pairs(dom: &Dom, id: InstanceId, name: &str) -> bool {
+pub(super) fn pairs(dom: &Dom, id: InstanceId, name: &str) -> bool {
     pair(dom, id, name).is_some()
 }
 
@@ -49,7 +49,7 @@ pub(super) fn seen_secondary(dom: &Dom, id: InstanceId) -> Option<Value> {
     Some(Value::Vector3(Vector3(seen)))
 }
 
-pub fn set(w: &mut World, id: InstanceId, name: &str, to: Vec3) -> Result<(), DomError> {
+pub(super) fn set(w: &mut World, id: InstanceId, name: &str, to: Vec3) -> Result<(), DomError> {
     let Some(pair) = pair(&w.dom, id, name) else {
         return Ok(());
     };

@@ -36,11 +36,11 @@ impl Coverage {
                 .any(|&root| root == id || dom.is_ancestor_of(root, id))
     }
 
-    pub fn track(&mut self, id: InstanceId, function: Function) {
+    pub(crate) fn track(&mut self, id: InstanceId, function: Function) {
         self.functions.insert(id, function);
     }
 
-    pub fn forget(&mut self, id: InstanceId) {
+    pub(crate) fn forget(&mut self, id: InstanceId) {
         self.roots.retain(|&root| root != id);
         self.functions.remove(&id);
     }

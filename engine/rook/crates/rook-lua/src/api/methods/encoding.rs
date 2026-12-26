@@ -12,7 +12,7 @@ use super::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("EncodingService", "Base64Encode") => base64_encode,
         ("EncodingService", "Base64Decode") => base64_decode,

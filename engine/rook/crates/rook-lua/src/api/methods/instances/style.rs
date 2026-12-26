@@ -9,7 +9,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKind;
 use rook_dom::InstanceId;
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Instance", "GetStyled") => get_styled,
         ("Instance", "GetStyledPropertyChangedSignal") => styled_property_changed_signal,

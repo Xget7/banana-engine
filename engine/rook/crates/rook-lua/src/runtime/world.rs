@@ -369,7 +369,7 @@ pub struct World {
     pub(crate) loggers: FxHashSet<InstanceId>,
     pub(crate) listings: FxHashMap<InstanceId, crate::api::methods::web::pages::Listing>,
     /// Script-visible history survives the host draining its output queue.
-    pub history: LogHistory,
+    pub(crate) history: LogHistory,
     /// Calls to Roblox members Rook has no implementation of, by `Class.Member`.
     pub unimplemented: BTreeMap<String, u64>,
     /// Calls to inert members (accepted and ignored), by `Class.Member`.
@@ -467,7 +467,7 @@ pub struct World {
     pub(crate) navigation: rook_navigation::Navigation,
     pub(crate) navigation_waiting: FxHashMap<rook_navigation::Ticket, Job>,
     /// CollectionService collections created in this DataModel.
-    pub collections: crate::api::methods::instances::collections::Collections,
+    pub(crate) collections: crate::api::methods::instances::collections::Collections,
     /// RunService fixed-step bindings and client prediction modes.
     pub(crate) run_service: crate::api::methods::run_service::RunServiceState,
     /// Actor message bindings, keyed by Actor instance.

@@ -153,7 +153,7 @@ pub(crate) fn random_new(lua: &Lua, seed: LuaValue) -> mlua::Result<LRandom> {
     }
 }
 
-pub fn install(lua: &Lua) -> mlua::Result<()> {
+pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     let random = lua.create_table()?;
     random.set("new", lua.create_function(random_new)?)?;
     lua.globals().set("Random", random)
