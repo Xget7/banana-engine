@@ -14,6 +14,7 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 const SPARE_MESHES: usize = 64;
 const SPARE_FACES: usize = 200_000;
 const INSTANCES_PER_SPARE: usize = 64;
+const STEP_FACES: usize = 1_000;
 
 #[derive(Debug, Default)]
 pub(crate) struct Generation {
@@ -22,6 +23,7 @@ pub(crate) struct Generation {
     fresh_faces: usize,
     live: usize,
     live_faces: usize,
+    retired: Vec<GeneratedMesh>,
 }
 
 impl Generation {
@@ -30,6 +32,17 @@ impl Generation {
             .max(self.live)
             .max(instances / INSTANCES_PER_SPARE);
         self.fresh >= meshes || self.fresh_faces >= SPARE_FACES.max(self.live_faces)
+    }
+
+    fn free_some(&mut self, faces: usize) {
+        let (mut meshes, mut freed) = (0, 0);
+        while let Some(mesh) = self.retired.pop() {
+            meshes += 1;
+            freed += mesh.0.face_count();
+            if freed >= faces && (meshes >= 2 || freed > STEP_FACES) {
+                break;
+            }
+        }
     }
 }
 
@@ -56,10 +69,11 @@ fn named(value: &Value) -> Option<u64> {
 impl Dom {
     pub fn store_generated_mesh(&mut self, mesh: EditableMesh) -> u64 {
         if self.generation.due(self.instances.len()) {
-            self.sweep_generated_meshes();
+            self.retire_generated_meshes();
         }
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let faces = mesh.face_count();
+        self.generation.free_some(faces);
         self.generation.faces.insert(id, faces);
         self.generation.fresh += 1;
         self.generation.fresh_faces += faces;
@@ -85,10 +99,15 @@ impl Dom {
     }
 
     pub fn generated_mesh_count(&self) -> usize {
-        self.generated_meshes.len()
+        self.generated_meshes.len() + self.generation.retired.len()
     }
 
     pub fn sweep_generated_meshes(&mut self) {
+        self.retire_generated_meshes();
+        self.generation.retired = Vec::new();
+    }
+
+    fn retire_generated_meshes(&mut self) {
         let used: FxHashSet<u64> = match self.mesh_content_key() {
             Some(key) => (self.instances.values())
                 .filter_map(|instance| named(instance.properties.get(key)?))
@@ -100,7 +119,7 @@ impl Dom {
         generation.faces.retain(|id, _| {
             let keep = used.contains(id);
             if !keep {
-                meshes.remove(id);
+                generation.retired.extend(meshes.remove(id));
             }
             keep
         });
