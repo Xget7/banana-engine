@@ -133,9 +133,20 @@ gone at the next frame, a `WeldConstraint` is disabled and a
 `BallSocketConstraint` stays. So a dead R15 character that equips a Tool
 fires `Equipped` and loses the grip at once, and a dead R6 one, without
 its `Right Shoulder`, fires nothing (measured 0.751.0.7511598, sets
-`be029-deadjoint` and `be029-deadequip`). Server NPCs made with
-`CreateHumanoidModelFromDescription` kept their joints on death in
-`be029-deadequip`; Rook breaks them, unresolved.
+`be029-deadjoint` and `be029-deadequip`).
+
+An NPC's joints go on the server only while the server simulates its root.
+While a player owns it, by `SetNetworkOwner` or automatically, the server
+keeps them and that player's client releases its own copy. An `Instance.new`
+rig, one from `CreateHumanoidModelFromDescription` and a clone of a player's
+character, R6 and R15, and `Health = 0`, `TakeDamage` and `BreakJoints` all
+follow the owner (measured 0.751.0.7511598, two sessions, set
+`be029-npcdeath`). What other players' clients see is unmeasured. Rook hands
+no loose assembly to a nearby player yet ([ownership](../physics/ownership.md)),
+so only an explicit owner keeps the joints there.
+
+In the same set, `Health = 0` written before the model was parented, or in the
+same frame as parenting, never killed the NPC; Rook kills it.
 
 ## RespawnLocation
 

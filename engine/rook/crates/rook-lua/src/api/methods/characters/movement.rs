@@ -1109,6 +1109,21 @@ fn release_joints(dom: &mut Dom, model: InstanceId, part: InstanceId) -> Result<
     Ok(())
 }
 
+pub(crate) fn release_owned(lua: &Lua, h: InstanceId) -> ApiResult<()> {
+    let owned = with_world(lua, |w| {
+        w.is_client
+            && w.dom.parent(h).is_some_and(|model| {
+                own_character(&w.dom) != Some(model)
+                    && root_part(&w.dom, model)
+                        .is_some_and(|root| w.owned_here.parts.contains(&root))
+            })
+    });
+    if owned {
+        break_rig(lua, h)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn die(lua: &Lua, h: InstanceId) {
     let first = with_world(lua, |w| !w.dom.is_destroyed(h) && w.movement.died.insert(h));
     if !first {
@@ -1134,7 +1149,29 @@ pub(crate) fn die(lua: &Lua, h: InstanceId) {
     }
 }
 
+fn owned_npc(w: &mut World, h: InstanceId) -> bool {
+    if w.is_client {
+        return false;
+    }
+    let Some(model) = w.dom.parent(h) else {
+        return false;
+    };
+    let players = w.dom.find_service("Players");
+    let worn = players.is_some_and(|players| {
+        w.dom
+            .children(players)
+            .iter()
+            .any(|&p| w.dom.ref_property(p, "Character") == Some(model))
+    });
+    !worn
+        && root_part(&w.dom, model)
+            .is_some_and(|root| super::ownership::network_owner(w, root).is_some())
+}
+
 fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {
+    if with_world(lua, |w| owned_npc(w, h)) {
+        return Ok(());
+    }
     mutate(lua, |w| {
         let dom = &mut w.dom;
         let Some(model) = dom.parent(h) else {

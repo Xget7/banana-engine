@@ -25,6 +25,14 @@ impl Runtime {
         }
     }
 
+    pub fn release_owned_npc(&self, h: InstanceId) {
+        use crate::api::methods::characters::movement;
+        if let Err(e) = self.guarded(|| movement::release_owned(&self.lua, h)) {
+            self.world_mut()
+                .push_log(MessageType::Error, format!("BreakJointsOnDeath: {e}"));
+        }
+    }
+
     pub fn process_deaths(&self) {
         use crate::api::methods::characters::movement;
         if let Err(e) = self.guarded(|| movement::lose_heads(&self.lua)) {

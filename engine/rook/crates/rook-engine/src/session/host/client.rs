@@ -436,6 +436,7 @@ impl ClientHost {
                     rt.mark_died(humanoid);
                 }
                 for humanoid in deaths {
+                    rt.release_owned_npc(humanoid);
                     rt.fire_event(humanoid, "Died", ());
                     rt.drain_deferred();
                 }

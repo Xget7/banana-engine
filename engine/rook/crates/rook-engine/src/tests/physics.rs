@@ -264,3 +264,57 @@ fn a_transform_written_after_a_step_reaches_the_part_in_the_next_one() {
         ]
     );
 }
+
+#[test]
+fn a_dying_npc_keeps_its_joints_on_the_server_while_a_player_owns_it() {
+    let server = Server::new(&Options::default()).unwrap();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Owner", 10).unwrap();
+    session.run_for(0.5);
+    session
+        .server()
+        .run_extra_script(
+            r#"
+            local player = game:GetService("Players"):GetPlayers()[1]
+            for name, owner in {Theirs = player, Ours = false} do
+                local model = Instance.new("Model")
+                model.Name = name
+                local function part(partName)
+                    local p = Instance.new("Part")
+                    p.Name, p.Position = partName, Vector3.new(name == "Ours" and 30 or -30, 20, 0)
+                    p.Parent = model
+                    return p
+                end
+                local root, torso = part("HumanoidRootPart"), part("Torso")
+                local joint = Instance.new("Motor6D")
+                joint.Name, joint.Part0, joint.Part1 = "RootJoint", root, torso
+                joint.Parent = root
+                Instance.new("Humanoid").Parent = model
+                model.Parent = workspace
+                root:SetNetworkOwner(owner or nil)
+            end
+            "#,
+        )
+        .unwrap();
+    session.run_for(0.5);
+    session
+        .server()
+        .run_extra_script(
+            r#"
+            workspace.Theirs.Humanoid.Health = 0
+            workspace.Ours.Humanoid.Health = 0
+            "#,
+        )
+        .unwrap();
+    session.run_for(0.5);
+    let count = r#"
+        for _, name in {"Theirs", "Ours"} do
+            print(name, workspace[name].HumanoidRootPart:FindFirstChild("RootJoint") ~= nil)
+        end
+    "#;
+    session.server().run_extra_script(count).unwrap();
+    assert_eq!(lines(session.server()), ["Theirs true", "Ours false"]);
+    let client = session.client(index).unwrap();
+    client.run_extra_script(count).unwrap();
+    assert_eq!(lines(client), ["Theirs false", "Ours false"]);
+}
