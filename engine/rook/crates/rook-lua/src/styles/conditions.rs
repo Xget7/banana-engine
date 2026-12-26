@@ -45,7 +45,7 @@ fn enum_of(value: &LuaValue, enum_name: &str) -> Option<u32> {
 
 /// Parse one named condition. Unknown names and values of another type
 /// fail with `None`; callers ignore them silently as creator-docs say.
-pub(crate) fn parse(name: &str, value: &LuaValue) -> Option<(&'static str, Condition)> {
+pub fn parse(name: &str, value: &LuaValue) -> Option<(&'static str, Condition)> {
     let condition = match name {
         "AspectRatioRange" => {
             let LuaValue::UserData(ud) = value else {

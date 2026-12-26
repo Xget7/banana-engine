@@ -87,7 +87,7 @@ impl Controllers {
             .collect()
     }
 
-    pub(crate) fn forget(&mut self, id: InstanceId) {
+    pub fn forget(&mut self, id: InstanceId) {
         self.binds.retain(|b| b.controller != id);
     }
 }
@@ -153,7 +153,7 @@ fn unbind_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Controller", "BindButton" | "bindButton") => bind_button,
         ("Controller", "GetButton" | "getButton") => get_button,

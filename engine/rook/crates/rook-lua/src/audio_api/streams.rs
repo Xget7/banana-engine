@@ -28,12 +28,12 @@ impl Streams {
         }
     }
 
-    pub(crate) fn space(&self, dom: &Dom, writer: InstanceId) -> usize {
+    pub fn space(&self, dom: &Dom, writer: InstanceId) -> usize {
         let kept = self.kept.get(&writer).map_or(0, VecDeque::len);
         window(dom, writer).saturating_sub(kept)
     }
 
-    pub(crate) fn write(&mut self, writer: InstanceId, frames: impl IntoIterator<Item = Frame>) {
+    pub fn write(&mut self, writer: InstanceId, frames: impl IntoIterator<Item = Frame>) {
         self.kept.entry(writer).or_default().extend(frames);
     }
 
@@ -44,14 +44,14 @@ impl Streams {
             .unwrap_or_default()
     }
 
-    pub(crate) fn read(&mut self, reader: InstanceId, frames: usize) -> Vec<Frame> {
+    pub fn read(&mut self, reader: InstanceId, frames: usize) -> Vec<Frame> {
         let Some(kept) = self.kept.get_mut(&reader) else {
             return Vec::new();
         };
         kept.drain(..frames.min(kept.len())).collect()
     }
 
-    pub(crate) fn forget(&mut self, id: InstanceId) {
+    pub fn forget(&mut self, id: InstanceId) {
         self.kept.remove(&id);
     }
 }
@@ -99,7 +99,7 @@ pub(crate) fn channels(layout: &str) -> &'static [Channel] {
     }
 }
 
-pub(crate) fn split(frame: Frame, channel: Channel, layout: &[Channel]) -> f32 {
+pub fn split(frame: Frame, channel: Channel, layout: &[Channel]) -> f32 {
     match channel {
         Channel::Left => frame[0],
         Channel::Right => frame[1],
@@ -108,7 +108,7 @@ pub(crate) fn split(frame: Frame, channel: Channel, layout: &[Channel]) -> f32 {
     }
 }
 
-pub(crate) fn join(samples: impl IntoIterator<Item = (Channel, f32)>) -> Frame {
+pub fn join(samples: impl IntoIterator<Item = (Channel, f32)>) -> Frame {
     let mut frame = [0.0; 2];
     for (channel, sample) in samples {
         match channel.side() {

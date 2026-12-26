@@ -52,7 +52,7 @@ impl ModelTurns {
         }
     }
 
-    pub(crate) fn forget(&mut self, model: InstanceId) {
+    pub fn forget(&mut self, model: InstanceId) {
         self.0.get_mut().remove(&model);
     }
 }
@@ -140,7 +140,7 @@ pub(super) fn get_pivot(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outc
 /// Deprecated; where the part is drawn, which is its `CFrame` (Observed:
 /// Studio 0.747 gives the same CFrame for still, falling and character
 /// parts, every frame). Rook draws parts where they are, without lag.
-pub(super) fn get_render_cframe(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+pub fn get_render_cframe(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     settle_joints(lua, this);
     Outcome::ret(lua, LCFrame(with_world(lua, |w| cframe(w, this))))
 }
@@ -611,7 +611,7 @@ fn deprecated_noop(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("BasePart", "GetRenderCFrame") => get_render_cframe,
         ("PVInstance", "GetPivot") => get_pivot,

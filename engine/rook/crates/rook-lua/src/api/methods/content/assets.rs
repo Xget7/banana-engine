@@ -75,7 +75,7 @@ impl AssetRequests {
     }
 
     /// Fetch an animation's asset for `crate::animation::loaded`.
-    pub(crate) fn queue_animation(&mut self, asset: i64) {
+    pub fn queue_animation(&mut self, asset: i64) {
         self.animation_outbox.push(asset);
     }
 
@@ -92,7 +92,7 @@ impl AssetRequests {
     }
 
     /// Fetch an asset a look wears, for `characters::dressing`.
-    pub(crate) fn queue_look(
+    pub fn queue_look(
         &mut self,
         asset: i64,
         dressing: u64,
@@ -109,7 +109,7 @@ impl AssetRequests {
     }
 }
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("InsertService", "LoadAsset" | "loadAsset") => load_asset,
         _ => return None,
@@ -220,7 +220,7 @@ fn name_model(lua: &Lua, model: InstanceId, name: String) {
 
 /// Deliver a finished asset: resume the LoadAsset or the requires waiting
 /// for it.
-pub(crate) fn deliver(lua: &Lua, request: u64, result: AssetModel) {
+pub fn deliver(lua: &Lua, request: u64, result: AssetModel) {
     let Some(waiter) = with_world(lua, |w| w.assets.waiting.remove(&request)) else {
         if let Ok(model) = result {
             with_world(lua, |w| _ = w.dom.destroy(model));
@@ -348,7 +348,7 @@ pub(crate) fn deliver(lua: &Lua, request: u64, result: AssetModel) {
     }
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let wait = api_fn(lua, wait_asset)?;
     let wait_sequence = api_fn(lua, wait_keyframe_sequence)?;
     let wait_clip = api_fn(lua, wait_animation_clip)?;

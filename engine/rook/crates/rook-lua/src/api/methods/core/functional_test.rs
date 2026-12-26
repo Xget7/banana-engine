@@ -9,7 +9,7 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::world::MessageType;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("FunctionalTest", "Pass" | "Passed") => passed,
         ("FunctionalTest", "Failed" | "Error") => failed,
@@ -25,7 +25,7 @@ pub(crate) struct FunctionalTests {
 }
 
 impl FunctionalTests {
-    pub(crate) fn note_changes(&mut self, dom: &Dom) {
+    pub fn note_changes(&mut self, dom: &Dom) {
         let root = Some(&dom.root());
         for change in dom.journal().since(self.cursor) {
             if let Change::Reparented {
@@ -43,7 +43,7 @@ impl FunctionalTests {
         self.cursor = dom.journal().end();
     }
 
-    pub(crate) fn forget(&mut self, id: InstanceId) {
+    pub fn forget(&mut self, id: InstanceId) {
         self.entered.remove(&id);
     }
 }

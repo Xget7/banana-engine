@@ -122,7 +122,7 @@ fn create_items(
     Ok(push_instance(lua, id)?)
 }
 
-pub(super) fn create(
+pub fn create(
     lua: &Lua,
     class: &str,
     entries: Vec<(String, Json)>,
@@ -179,7 +179,7 @@ pub(super) fn create_versions(
     create_items(lua, class, items, size)
 }
 
-pub(crate) fn create_values(
+pub fn create_values(
     lua: &Lua,
     class: &str,
     entries: Vec<Json>,
@@ -313,7 +313,7 @@ fn advance_page(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Pages", "GetCurrentPage") => current_page,
         ("Pages", "AdvanceToNextPageAsync") => advance_page,

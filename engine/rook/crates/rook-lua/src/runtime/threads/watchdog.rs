@@ -118,7 +118,7 @@ thread_local! {
     static COUNTDOWN: Cell<u32> = const { Cell::new(CHECK_EVERY) };
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     // SAFETY: the callbacks belong to the VM's global state, which the
     // function only writes one field of.
     unsafe {
@@ -131,7 +131,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
 /// Run `f` with a deadline `timeout` from now and a heap limit of
 /// `heap_limit` bytes (0: none); nested calls get their own and the outer
 /// one's comes back afterwards.
-pub(crate) fn guarded<R>(timeout: Duration, heap_limit: usize, f: impl FnOnce() -> R) -> R {
+pub fn guarded<R>(timeout: Duration, heap_limit: usize, f: impl FnOnce() -> R) -> R {
     let limits = LIMITS.replace(Limits {
         timeout: Some(timeout),
         heap: heap_limit,
@@ -145,7 +145,7 @@ pub(crate) fn guarded<R>(timeout: Duration, heap_limit: usize, f: impl FnOnce() 
     r
 }
 
-pub(crate) fn turn<R>(f: impl FnOnce() -> R) -> R {
+pub fn turn<R>(f: impl FnOnce() -> R) -> R {
     let Some(timeout) = LIMITS.get().timeout else {
         return f();
     };

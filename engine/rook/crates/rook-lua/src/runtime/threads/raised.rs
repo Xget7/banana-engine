@@ -43,11 +43,11 @@ unsafe extern "C-unwind" fn raise(state: *mut ffi::lua_State) -> c_int {
     }
 }
 
-pub(crate) fn forget(lua: &Lua) {
+pub fn forget(lua: &Lua) {
     drop(lua.remove_app_data::<Raised>());
 }
 
-pub(crate) fn take(lua: &Lua, message: &str) -> Option<Table> {
+pub fn take(lua: &Lua, message: &str) -> Option<Table> {
     let Raised(table) = lua.remove_app_data::<Raised>()?;
     (message == format!("table: {:?}", table.to_pointer())).then_some(table)
 }

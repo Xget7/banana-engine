@@ -65,11 +65,11 @@ impl DataModel {
         let camera = self.current_camera()?;
         let w = self.runtime.world();
         let (vw, vh) = self.input.viewport;
-        let lens = rook_lua::Lens {
+        let lens = rook_lua_characters::Lens {
             viewport: glam::Vec2::new(vw as f32, vh as f32),
-            ..rook_lua::Lens::of(&w.dom, camera)
+            ..rook_lua_characters::Lens::of(&w.dom, camera)
         };
-        let (_, dir) = rook_lua::viewport_ray(&lens, x, y);
+        let (_, dir) = rook_lua_characters::viewport_ray(&lens, x, y);
         Some((lens.cframe.position, dir, lens.cframe))
     }
 

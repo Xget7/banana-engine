@@ -81,7 +81,7 @@ pub(crate) struct WorldDrag {
 }
 
 impl WorldDrag {
-    pub(crate) fn forget(&mut self, id: InstanceId) -> Forgotten {
+    pub fn forget(&mut self, id: InstanceId) -> Forgotten {
         self.style_fns.remove(&id);
         self.permission_fns.remove(&id);
         self.constraints.remove(&id);
@@ -524,7 +524,7 @@ fn fire_player_event(lua: &Lua, detector: InstanceId, event: &'static str, playe
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn start(
+pub fn start(
     lua: &Lua,
     player: InstanceId,
     detector: InstanceId,
@@ -819,7 +819,7 @@ pub(crate) fn continue_drag(
     true
 }
 
-pub(crate) fn end(lua: &Lua, player: InstanceId, detector: Option<InstanceId>) -> bool {
+pub fn end(lua: &Lua, player: InstanceId, detector: Option<InstanceId>) -> bool {
     let active = with_world(lua, |w| {
         let detector =
             detector.or_else(|| w.world_drags.active.get(&player).map(|a| a.detector))?;
@@ -988,7 +988,7 @@ pub(crate) fn step_physical(lua: &Lua, dt: f64) {
     }
 }
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("DragDetector", "AddConstraintFunction") => add_constraint_function,
         ("DragDetector", "GetReferenceFrame") => get_reference_frame,

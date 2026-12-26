@@ -1,16 +1,16 @@
-pub(crate) mod globals;
-pub(crate) mod instance;
-pub(crate) mod methods;
-pub(crate) mod properties;
+pub mod globals;
+pub mod instance;
+pub mod methods;
+pub mod properties;
 pub(crate) mod sandbox;
-pub(crate) mod scripts;
-pub(crate) mod signal;
+pub mod scripts;
+pub mod signal;
 
-pub(crate) use methods::physics::models::pivot_of;
+pub use methods::physics::models::pivot_of;
 
 use mlua::Lua;
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     instance::install(lua)?;
     signal::install(lua)?;
     globals::install(lua)?;

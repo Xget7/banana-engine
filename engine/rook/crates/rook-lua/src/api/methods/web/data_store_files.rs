@@ -58,7 +58,7 @@ impl Folder {
         Ok((folder, kept))
     }
 
-    pub(super) fn file(self: &Rc<Self>, kind: StoreKind, name: &str) -> StoreFile {
+    pub fn file(self: &Rc<Self>, kind: StoreKind, name: &str) -> StoreFile {
         let hash = blake3::hash(name.as_bytes()).to_hex();
         let path = (self.dir).join(format!("{}-{}.{EXTENSION}", kind_name(kind), &hash[..32]));
         StoreFile {

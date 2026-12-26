@@ -663,7 +663,7 @@ fn each(v: Vec3, f: impl Fn(f64) -> f64) -> Vec3 {
     Vec3::new(f(v.x), f(v.y), f(v.z))
 }
 
-pub(crate) fn kept(
+pub fn kept(
     w: &World,
     id: InstanceId,
     name: &str,

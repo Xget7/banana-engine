@@ -12,10 +12,10 @@ use crate::runtime::ctx::args::{Num, borrow_clone, cast_error, number_of, type_n
 use crate::types::fmt_g;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LColor3(pub Color3);
+pub struct LColor3(pub Color3);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LBrickColor(pub BrickColor);
+pub struct LBrickColor(pub BrickColor);
 
 impl UserData for LColor3 {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
@@ -234,7 +234,7 @@ fn from_palette(_: &Lua, index: LuaValue) -> mlua::Result<LBrickColor> {
     Ok(LBrickColor(by_number(brick)))
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let c3 = lua.create_table()?;
     c3.set(
         "new",

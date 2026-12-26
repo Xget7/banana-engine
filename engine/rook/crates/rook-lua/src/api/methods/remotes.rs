@@ -13,7 +13,7 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 use crate::runtime::world::MessageType;
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("RemoteEvent" | "UnreliableRemoteEvent", "FireServer") => fire_server,
         ("RemoteEvent" | "UnreliableRemoteEvent", "FireClient") => fire_client,
@@ -188,7 +188,7 @@ fn invoke(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     Ok(Outcome::Yield)
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let std: mlua::Table = lua.named_registry_value("rook.std")?;
     super::instances::bindables::install(lua, &std)?;
     std.set("invoke", api_fn(lua, invoke)?)?;

@@ -31,11 +31,7 @@ fn vec_out(lua: &Lua, v: Vec3) -> ApiResult<Outcome> {
     Outcome::ret(lua, vector3_to_lua(rook_types::Vector3::new(v.x, v.y, v.z)))
 }
 
-pub(in crate::api::methods) fn world_to_cell(
-    lua: &Lua,
-    _: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn world_to_cell(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     vec_out(lua, cells::world_to_cell(glam_vec(a.vector3(0)?)).as_vec3())
 }
 
@@ -45,19 +41,11 @@ fn world_to_cell_prefer(lua: &Lua, this: InstanceId, a: &Args, solid: bool) -> A
     vec_out(lua, cell.as_vec3())
 }
 
-pub(in crate::api::methods) fn world_to_cell_prefer_solid(
-    lua: &Lua,
-    this: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn world_to_cell_prefer_solid(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     world_to_cell_prefer(lua, this, a, true)
 }
 
-pub(in crate::api::methods) fn world_to_cell_prefer_empty(
-    lua: &Lua,
-    this: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn world_to_cell_prefer_empty(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     world_to_cell_prefer(lua, this, a, false)
 }
 
@@ -69,29 +57,17 @@ fn cell_coords(a: &Args) -> ApiResult<Vec3> {
     ))
 }
 
-pub(in crate::api::methods) fn cell_center_to_world(
-    lua: &Lua,
-    _: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn cell_center_to_world(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     vec_out(lua, cells::cell_center(cell_coords(a)?))
 }
 
-pub(in crate::api::methods) fn cell_corner_to_world(
-    lua: &Lua,
-    _: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn cell_corner_to_world(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     vec_out(lua, cells::cell_corner(cell_coords(a)?))
 }
 
 /// The cell's legacy material, a block shape for how full it is, and
 /// `NegZ` whatever was set (observed).
-pub(in crate::api::methods) fn get_cell(
-    lua: &Lua,
-    this: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn get_cell(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let cell = cell_args(a, 0)?;
     let voxel = read(lua, this, |g| g.voxel(cell));
     Outcome::ret(
@@ -123,11 +99,7 @@ fn bounds_len(b: Bounds) -> usize {
     (s.x * s.y * s.z) as usize
 }
 
-pub(in crate::api::methods) fn set_cell(
-    lua: &Lua,
-    this: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn set_cell(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let cell = cell_args(a, 0)?;
     set_cells(
         lua,
@@ -142,11 +114,7 @@ pub(in crate::api::methods) fn set_cell(
     Outcome::ret(lua, ())
 }
 
-pub(in crate::api::methods) fn set_cells_region(
-    lua: &Lua,
-    this: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn set_cells_region(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     if let Some(bounds) = region16_bounds(region16_arg(a, 0)?) {
         set_cells(lua, this, bounds, a, 1)?;
     }
@@ -154,31 +122,19 @@ pub(in crate::api::methods) fn set_cells_region(
 }
 
 /// Smooth terrain has no wedges to fit (observed: returns false).
-pub(in crate::api::methods) fn autowedge_cell(
-    lua: &Lua,
-    _: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn autowedge_cell(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     cell_args(a, 0)?;
     Outcome::ret(lua, false)
 }
 
-pub(in crate::api::methods) fn autowedge_cells(
-    lua: &Lua,
-    _: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn autowedge_cells(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     region16_arg(a, 0)?;
     Outcome::ret(lua, ())
 }
 
 /// Fills the cell with water, over whatever was there (observed: over
 /// full Grass, the voxel reads back as full Water).
-pub(in crate::api::methods) fn set_water_cell(
-    lua: &Lua,
-    this: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn set_water_cell(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let cell = cell_args(a, 0)?;
     enum_name(lua, a, 3, "WaterForce")?;
     enum_name(lua, a, 4, "WaterDirection")?;
@@ -192,11 +148,7 @@ pub(in crate::api::methods) fn set_water_cell(
 }
 
 /// Whether the cell is water, then `None` and `NegX` (observed).
-pub(in crate::api::methods) fn get_water_cell(
-    lua: &Lua,
-    this: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn get_water_cell(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let cell = cell_args(a, 0)?;
     let water = read(lua, this, |g| {
         g.voxel(cell).material == TerrainMaterial::Water

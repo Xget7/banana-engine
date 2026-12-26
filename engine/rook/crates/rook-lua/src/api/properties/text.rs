@@ -9,11 +9,11 @@ use super::*;
 
 const TEXT_BOUNDS_DEFAULT_SIZE: f32 = 20.0;
 
-pub(crate) fn text_bounds_font(dom: &Dom, id: InstanceId) -> Font {
+pub fn text_bounds_font(dom: &Dom, id: InstanceId) -> Font {
     dom.font_property(id, "Font").unwrap_or_default()
 }
 
-pub(crate) fn text_bounds_size(dom: &Dom, id: InstanceId) -> f32 {
+pub fn text_bounds_size(dom: &Dom, id: InstanceId) -> f32 {
     dom.float_property(id, "Size")
         .unwrap_or(TEXT_BOUNDS_DEFAULT_SIZE)
 }
@@ -29,7 +29,7 @@ fn value(enum_name: &str, item: &str) -> Option<Value> {
     e.item_value(item).map(Value::Enum)
 }
 
-pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     if w.dom.is_a(id, "GetTextBoundsParams") {
         return match name {
             "Font" => Some(Value::Font(text_bounds_font(&w.dom, id))),
@@ -47,12 +47,7 @@ pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     }
 }
 
-pub(super) fn set(
-    w: &mut World,
-    id: InstanceId,
-    name: &str,
-    v: &Value,
-) -> Option<Result<(), DomError>> {
+pub fn set(w: &mut World, id: InstanceId, name: &str, v: &Value) -> Option<Result<(), DomError>> {
     match (name, v) {
         ("Font", Value::Enum(n)) => {
             let font = font_from_enum(item("Font", *n)?)?;

@@ -151,7 +151,7 @@ pub(super) fn decode_asset(kind: u32) -> usize {
                 .ok()
                 .and_then(|audio| audio.prepared()),
             MODEL => model::encode(&s.input),
-            ANIMATION => rook_lua::read_animation(&s.input),
+            ANIMATION => rook_lua_characters::read_animation(&s.input),
             MATERIAL => rook_content::materials::build_recipe(&s.input)
                 .ok()
                 .and_then(|image| rmp_serde::to_vec(&image).ok()),

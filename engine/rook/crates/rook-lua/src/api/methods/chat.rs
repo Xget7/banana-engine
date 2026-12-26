@@ -40,7 +40,7 @@ fn is_client(lua: &Lua) -> bool {
     with_world(lua, |w| w.is_client)
 }
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if let Some(f) = text_chat::native(owner, name) {
         return Some(f);
     }

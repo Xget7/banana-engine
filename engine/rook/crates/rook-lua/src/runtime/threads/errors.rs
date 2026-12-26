@@ -11,7 +11,7 @@ use super::*;
 /// Script 'Workspace.Script', Line 3
 /// Stack End
 /// ```
-pub(crate) fn report_error(lua: &Lua, thread: &Thread, e: &mlua::Error) {
+pub fn report_error(lua: &Lua, thread: &Thread, e: &mlua::Error) {
     let message = lua_error_message(e);
     let stack = mlua_traceback(e)
         .map(|tb| parse_traceback(&tb))

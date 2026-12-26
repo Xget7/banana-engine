@@ -30,7 +30,7 @@ const OPTION_KEYS: [&str; 4] = [
     "RenderFidelity",
     "FluidFidelity",
 ];
-pub(super) const LOOK: [&str; 13] = [
+pub const LOOK: [&str; 13] = [
     "Color",
     "Material",
     "MaterialVariant",
@@ -1468,7 +1468,7 @@ fn calculate_constraints_to_preserve(lua: &Lua, _: InstanceId, a: &Args) -> ApiR
     Outcome::ret(lua, out)
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("GeometryService", "GenerateFragmentSites") => generate_fragment_sites,
         ("GeometryService", "UnionAsync") => union_async,

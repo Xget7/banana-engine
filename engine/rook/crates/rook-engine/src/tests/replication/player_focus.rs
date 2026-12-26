@@ -1,4 +1,5 @@
 use crate::tests::*;
+use rook_lua_characters::prelude::*;
 
 fn set_streaming(server: &Server, enabled: bool) {
     let ws = service(server, "Workspace");

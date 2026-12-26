@@ -16,7 +16,7 @@ use crate::runtime::ctx::args::{Args, borrow_clone, cast_error, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::{LColor3, LVector2};
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if owner == "WrapTextureTransfer" {
         return match name {
             "PrepareProjectionMeshDataAsync" => Some(prepare_projection_mesh_data),

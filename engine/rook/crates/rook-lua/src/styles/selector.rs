@@ -9,9 +9,9 @@ use rook_dom::{Dom, InstanceId};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Compound {
-    pub(crate) class: Option<String>,
-    pub(crate) name: Option<String>,
-    pub(crate) tags: Vec<String>,
+    pub class: Option<String>,
+    pub name: Option<String>,
+    pub tags: Vec<String>,
     pub(crate) states: Vec<String>,
     pub(crate) queries: Vec<String>,
 }
@@ -25,8 +25,8 @@ pub(crate) enum Combinator {
 /// One chain: compounds left to right, each with how it joins the one
 /// before, and the pseudo-instance's class if it ends in one.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Chain {
-    pub(crate) parts: Vec<(Combinator, Compound)>,
+pub struct Chain {
+    pub parts: Vec<(Combinator, Compound)>,
     pub(crate) pseudo: Option<String>,
 }
 
@@ -39,7 +39,7 @@ impl Chain {
 }
 
 /// Parse a selector list; chains Rook can't follow are left out.
-pub(crate) fn parse(selector: &str) -> Vec<Chain> {
+pub fn parse(selector: &str) -> Vec<Chain> {
     selector
         .split(',')
         .filter_map(|c| chain(c.trim()))
@@ -136,7 +136,7 @@ pub(crate) fn matches_compound(
 }
 
 /// Whether `id`, inside `scope` (the linked tree's root), meets `chain`.
-pub(crate) fn matches(
+pub fn matches(
     dom: &Dom,
     scope: InstanceId,
     id: InstanceId,

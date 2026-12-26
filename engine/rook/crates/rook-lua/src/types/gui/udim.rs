@@ -11,19 +11,19 @@ use crate::runtime::ctx::args::{Num, borrow_clone, number_of};
 use crate::types::fmt_f32;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LUDim(pub UDim);
+pub struct LUDim(pub UDim);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LUDim2(pub UDim2);
+pub struct LUDim2(pub UDim2);
 
 /// A Path2D's point: where it is and its tangents (creator-docs
 /// Path2DControlPoint). Scripts make and read points.
 // TODO: draw Path2D.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct LPath2DControlPoint {
-    pub(crate) position: UDim2,
-    pub(crate) left: UDim2,
-    pub(crate) right: UDim2,
+    pub position: UDim2,
+    pub left: UDim2,
+    pub right: UDim2,
 }
 
 impl UserData for LPath2DControlPoint {
@@ -140,7 +140,7 @@ fn udim2_new(_: &Lua, args: MultiValue) -> mlua::Result<LUDim2> {
     )))
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let u = lua.create_table()?;
     u.set(
         "new",

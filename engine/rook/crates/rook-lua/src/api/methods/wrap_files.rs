@@ -12,7 +12,7 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::LContent;
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let wait: Function = lua
         .load(
             r#"
@@ -28,7 +28,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     lua.set_named_registry_value("rook.wait_for_mesh", wait)
 }
 
-pub(crate) fn wait_for_meshes(
+pub fn wait_for_meshes(
     lua: &Lua,
     this: InstanceId,
     method: &str,
@@ -76,7 +76,7 @@ pub(crate) fn wait_for_uris(
     Ok(Some(Outcome::Call(wait, values)))
 }
 
-pub(crate) fn file_mesh(
+pub fn file_mesh(
     lua: &Lua,
     holder: InstanceId,
     property: &str,
@@ -123,7 +123,7 @@ fn editable(mesh: &Mesh) -> Option<EditableMesh> {
     Some(out)
 }
 
-pub(crate) fn deliver(lua: &Lua, request: u64, mesh: Option<&Mesh>) -> bool {
+pub fn deliver(lua: &Lua, request: u64, mesh: Option<&Mesh>) -> bool {
     let converted = mesh.and_then(editable);
     let waiting = with_world(lua, |w| {
         let uri = w.content.mesh_request(request)?.to_owned();
@@ -142,11 +142,11 @@ pub(crate) fn deliver(lua: &Lua, request: u64, mesh: Option<&Mesh>) -> bool {
     true
 }
 
-pub(crate) fn opaque_id(uri: &str) -> Option<u64> {
+pub fn opaque_id(uri: &str) -> Option<u64> {
     uri.strip_prefix(OPAQUE_CONTENT_PREFIX)?.parse().ok()
 }
 
-pub(crate) fn mesh_from_content(lua: &Lua, content: &LContent) -> ApiResult<EditableMesh> {
+pub fn mesh_from_content(lua: &Lua, content: &LContent) -> ApiResult<EditableMesh> {
     if let Some(uri) = content.0.as_uri() {
         if let Some(id) = generated_content_id(uri) {
             return with_world(lua, |w| w.dom.generated_mesh(id).cloned())
@@ -190,7 +190,7 @@ pub(crate) fn mesh_from_content(lua: &Lua, content: &LContent) -> ApiResult<Edit
     Err(ScriptError("Mesh content must not be empty".into()))
 }
 
-pub(crate) fn stored_content(lua: &Lua, holder: InstanceId, property: &str) -> Option<Content> {
+pub fn stored_content(lua: &Lua, holder: InstanceId, property: &str) -> Option<Content> {
     with_world(lua, |w| {
         w.dom.read_by_name(holder, property, |value| match value {
             rook_types::Value::Content(content) => Some(content.clone()),

@@ -4,6 +4,7 @@
 //! docs/behavior/characters/camera.md.
 
 use glam::Vec3;
+use rook_lua_characters::prelude::*;
 use rook_types::CFrame;
 
 use crate::*;
@@ -109,7 +110,7 @@ impl DataModel {
         let played = self.camera_scripts && dom.local_player().is_some();
         (scriptable || played).then(|| {
             let drawn = dom.drawn_cframe(camera).unwrap_or(CFrame::IDENTITY);
-            let cframe = rook_lua::rolled(drawn, w.camera_roll(camera));
+            let cframe = rook_lua_characters::rolled(drawn, w.camera_roll(camera));
             // Drawn moved with its subject, Focus with it.
             let shift =
                 cframe_of(ids.cframe).map_or(Vec3::ZERO, |cf| cframe.position - cf.position);

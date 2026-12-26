@@ -34,13 +34,6 @@ impl Runtime {
         }
     }
 
-    pub fn step_cameras(&self) {
-        self.guarded(|| {
-            crate::api::methods::camera::moves::step(&self.lua);
-            crate::runtime::threads::drain_deferred(&self.lua);
-        });
-    }
-
     /// Run what scripts bound with `RunService:BindToRenderStep`, by
     /// priority (clients, each frame before RenderStepped).
     pub fn render_step(&self, dt: f64) {
@@ -107,20 +100,6 @@ impl Runtime {
                 .map(|&(from, to)| physics.raycast(dom, from, to - from, &filter).is_some())
                 .collect()
         });
-    }
-
-    /// Move players whose team left Teams or changed color, firing what
-    /// that fires (once a frame, before scripts resume).
-    pub fn keep_teams(&self) {
-        let start = {
-            let mut w = self.world_mut();
-            let start = w.dom.journal().end();
-            if let Err(e) = crate::api::methods::characters::spawning::keep_teams(&mut w.dom) {
-                tracing::warn!("keeping teams failed: {e}");
-            }
-            start
-        };
-        self.dispatch_since(start);
     }
 }
 

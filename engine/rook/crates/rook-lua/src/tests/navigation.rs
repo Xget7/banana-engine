@@ -7,7 +7,6 @@ mod terrain;
 mod transitions;
 
 use crate::Runtime;
-use crate::characters_area::prelude::*;
 use crate::runtime::scheduler::{Clock, Queue};
 use crate::runtime::world::MessageType;
 use rook_dom::Dom;
@@ -18,7 +17,6 @@ fn step(rt: &Runtime) {
     rt.restyle();
     rt.resume_due(Queue::Legacy);
     rt.step_run_service_animation(dt);
-    rt.step_animations(dt);
     rt.step_run_service_simulation(dt);
     let rs = rt.world().dom.find_service("RunService");
     if let Some(rs) = rs {

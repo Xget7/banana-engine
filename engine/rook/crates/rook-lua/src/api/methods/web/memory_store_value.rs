@@ -88,11 +88,11 @@ const MAX_VALUE_DEPTH: usize = 100;
 /// fixed-step run reaching exactly `expires_at` sees the item expire.
 const CLOCK_EPSILON: f64 = 1e-9;
 
-pub(super) fn reached(now: f64, at: f64) -> bool {
+pub fn reached(now: f64, at: f64) -> bool {
     now + CLOCK_EPSILON >= at
 }
 
-pub(super) fn invalid(reason: impl AsRef<str>) -> ScriptError {
+pub fn invalid(reason: impl AsRef<str>) -> ScriptError {
     ScriptError(format!("InvalidRequest: {}", reason.as_ref()))
 }
 
@@ -105,7 +105,7 @@ pub(super) enum SortKey {
 }
 
 impl SortKey {
-    pub(super) fn to_lua(&self, lua: &Lua) -> ApiResult<LuaValue> {
+    pub fn to_lua(&self, lua: &Lua) -> ApiResult<LuaValue> {
         Ok(match self {
             Self::Number(n) => LuaValue::Number(*n),
             Self::Text(s) => LuaValue::String(lua.create_string(s)?),
@@ -313,7 +313,7 @@ fn checked_key(key: String) -> ApiResult<String> {
     Ok(key)
 }
 
-pub(super) fn key_arg(a: &Args, i: usize) -> ApiResult<String> {
+pub fn key_arg(a: &Args, i: usize) -> ApiResult<String> {
     checked_key(a.string(i)?)
 }
 

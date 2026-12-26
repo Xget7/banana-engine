@@ -28,7 +28,7 @@ pub struct WebRequest {
 }
 
 impl WebRequest {
-    pub(crate) fn get(url: String) -> Self {
+    pub fn get(url: String) -> Self {
         Self {
             method: "GET".into(),
             url,
@@ -77,7 +77,7 @@ impl std::fmt::Debug for WebRequests {
 
 /// `path` on `domain`'s endpoint, or `None` when the domain answers
 /// locally.
-pub(crate) fn url(lua: &Lua, domain: &str, path: &str) -> Option<String> {
+pub fn url(lua: &Lua, domain: &str, path: &str) -> Option<String> {
     with_world(lua, |w| w.web.endpoints.url(domain, path))
 }
 
@@ -88,7 +88,7 @@ pub(crate) fn rewrite(lua: &Lua, url: &str) -> Option<String> {
 
 /// Send `request` and return what `decode` makes of the answer; the
 /// calling thread waits meanwhile, and a decode error is raised.
-pub(crate) fn call(lua: &Lua, request: WebRequest, decode: Decode) -> ApiResult<Outcome> {
+pub fn call(lua: &Lua, request: WebRequest, decode: Decode) -> ApiResult<Outcome> {
     let id = with_world(lua, |w| {
         let web = &mut w.web;
         web.next += 1;
@@ -105,7 +105,7 @@ pub(crate) fn call(lua: &Lua, request: WebRequest, decode: Decode) -> ApiResult<
 
 /// Send `request` for Rook itself: no script waits, and `decode` runs on
 /// the answer for what it does to the World.
-pub(crate) fn send(lua: &Lua, request: WebRequest, decode: Decode) {
+pub fn send(lua: &Lua, request: WebRequest, decode: Decode) {
     with_world(lua, |w| {
         let web = &mut w.web;
         web.next += 1;
@@ -115,7 +115,7 @@ pub(crate) fn send(lua: &Lua, request: WebRequest, decode: Decode) {
 }
 
 /// The JSON body of a 2xx answer, or the error a member raises for it.
-pub(crate) fn json(answer: WebAnswer) -> Result<serde_json::Value, String> {
+pub fn json(answer: WebAnswer) -> Result<serde_json::Value, String> {
     let response = answer.map_err(|e| format!("HttpError: ConnectFail ({e})"))?;
     if !(200..300).contains(&response.status) {
         return Err(format!("HTTP {}", response.status));
@@ -138,7 +138,7 @@ fn wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
 
 /// Resume the thread waiting on `request` with `(true, results)` or
 /// `(false, error)`; a request of Rook's own ([`send`]) is only decoded.
-pub(crate) fn deliver(lua: &Lua, request: u64, answer: WebAnswer) {
+pub fn deliver(lua: &Lua, request: u64, answer: WebAnswer) {
     let Some((thread, decode)) = with_world(lua, |w| w.web.waiting.remove(&request)) else {
         return;
     };
@@ -164,7 +164,7 @@ pub(crate) fn deliver(lua: &Lua, request: u64, answer: WebAnswer) {
     }
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let helper: Function = lua
         .load(
             r#"

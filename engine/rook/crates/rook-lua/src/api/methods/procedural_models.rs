@@ -97,7 +97,7 @@ impl ProceduralModels {
             .find_map(|(&model, run)| (run.token == token).then_some(model))
     }
 
-    pub(crate) fn forget(&mut self, id: InstanceId) {
+    pub fn forget(&mut self, id: InstanceId) {
         self.abandon(id);
         self.order.retain(|&x| x != id);
         self.primary.remove(&id);
@@ -140,7 +140,7 @@ impl ProceduralModels {
         }
     }
 
-    pub(crate) fn pending(&self) -> FxHashSet<InstanceId> {
+    pub fn pending(&self) -> FxHashSet<InstanceId> {
         self.dirty.clone()
     }
 
@@ -745,7 +745,7 @@ fn reap(lua: &Lua) {
 }
 
 /// Run pending scheduled generations once per frame.
-pub(crate) fn step(lua: &Lua) {
+pub fn step(lua: &Lua) {
     reap(lua);
     let mut ran = FxHashSet::default();
     for _ in 0..MAX_STEP_ROUNDS {
@@ -867,7 +867,7 @@ fn set_primary_part(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
     Outcome::ret(lua, ())
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ProceduralModel", "ForceGeneration") => force_generation,
         ("ProceduralModel", "WaitForGenerationAsync") => wait_for_generation,

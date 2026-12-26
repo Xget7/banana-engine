@@ -22,7 +22,7 @@ use crate::runtime::threads::fire;
 use crate::runtime::world::{Job, WaitKind};
 use crate::types::enums::item_name;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("HttpService", "JSONEncode") => super::json::encode,
         ("HttpService", "JSONDecode") => super::json::decode,
@@ -97,7 +97,7 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
     })
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let std: Table = lua.named_registry_value("rook.std")?;
     std.set("web_request", api_fn(lua, request_internal)?)
 }

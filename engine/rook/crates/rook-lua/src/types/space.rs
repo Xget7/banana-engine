@@ -2,7 +2,7 @@
 //! CFrame, Ray, Rect and Region3, and the parameters and results of
 //! raycasts and overlap queries.
 
-pub(crate) mod cframe;
-pub(crate) mod geometry;
+pub mod cframe;
+pub mod geometry;
 pub(crate) mod query;
-pub(crate) mod vector;
+pub mod vector;

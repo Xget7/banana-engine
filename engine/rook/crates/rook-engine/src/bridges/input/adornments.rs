@@ -42,7 +42,7 @@ fn classes() -> [ClassId; 2] {
 
 struct View {
     ray: Ray,
-    lens: rook_lua::Lens,
+    lens: rook_lua_characters::Lens,
     cursor: Vec2,
 }
 
@@ -231,9 +231,9 @@ impl DataModel {
         let cursor = self.runtime.world().input.mouse;
         let (origin, dir, _) = self.window_ray(cursor)?;
         let (width, height) = self.input.viewport;
-        let lens = rook_lua::Lens {
+        let lens = rook_lua_characters::Lens {
             viewport: Vec2::new(width as f32, height as f32),
-            ..rook_lua::Lens::of(&self.runtime.world().dom, camera)
+            ..rook_lua_characters::Lens::of(&self.runtime.world().dom, camera)
         };
         Some(View {
             ray: Ray { origin, dir },

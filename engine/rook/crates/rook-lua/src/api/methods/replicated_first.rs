@@ -25,7 +25,7 @@ fn is_default_loading_gui_removed(lua: &Lua, _: InstanceId, _: &Args) -> ApiResu
     Outcome::ret(lua, removed)
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ReplicatedFirst", "RemoveDefaultLoadingScreen") => remove_default_loading_screen,
         ("ReplicatedFirst", "IsDefaultLoadingGuiRemoved") => is_default_loading_gui_removed,

@@ -17,7 +17,7 @@ use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
 use crate::runtime::world::World;
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("GuiService", "CloseInspectMenu") => close_inspect_menu,
         ("GuiService", "GetEmotesMenuOpen") => get_emotes_menu_open,
@@ -56,7 +56,7 @@ pub(crate) enum SelectionGroup {
 
 /// The native UI state of one client DataModel.
 #[derive(Debug)]
-pub(crate) struct State {
+pub struct State {
     pub(crate) emotes_menu_open: bool,
     pub(crate) gameplay_paused_notification_enabled: bool,
     pub(crate) inspect_menu_enabled: bool,
@@ -81,7 +81,7 @@ impl Default for State {
 impl State {
     /// Instances UI state still references, which must stay alive until
     /// the state drops them.
-    pub(crate) fn held(&self) -> Vec<InstanceId> {
+    pub fn held(&self) -> Vec<InstanceId> {
         let mut ids = Vec::new();
         if let Some(InspectTarget::Description(id)) = self.inspect_menu {
             ids.push(id);
@@ -96,7 +96,7 @@ impl State {
     }
 
     /// Drop what was kept about a freed instance.
-    pub(crate) fn forget(&mut self, id: InstanceId) {
+    pub fn forget(&mut self, id: InstanceId) {
         self.selection_groups.retain(|_, group| match group {
             SelectionGroup::Parent(parent) => *parent != id,
             SelectionGroup::Tuple(items) => {

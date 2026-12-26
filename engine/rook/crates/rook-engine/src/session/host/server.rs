@@ -4,6 +4,7 @@
 use super::admission::Admitted;
 use super::waiting::{Call, Held, Kind, Lanes, Unheard};
 use super::*;
+use rook_lua_characters::prelude::*;
 use rustc_hash::FxHashSet;
 
 #[derive(Debug)]
@@ -74,7 +75,7 @@ pub struct ServerHost {
     pub(super) dead: FxHashMap<InstanceId, (InstanceId, Option<f64>)>,
     /// Looks put on whose changes have gone out in
     /// [`ServerHost::updates`]: the clients hear of them next.
-    dressed: Vec<rook_lua::Dressed>,
+    dressed: Vec<rook_lua_characters::Dressed>,
     /// Stepped only when told ([`ServerHost::set_lockstep`]).
     pub(super) lockstep: bool,
     /// Session key counter: each joined client gets a fresh connection key.

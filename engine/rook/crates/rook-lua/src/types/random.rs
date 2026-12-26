@@ -16,7 +16,7 @@ pub(crate) struct LRandom {
 }
 
 impl LRandom {
-    pub(crate) fn new(seed: u64) -> Self {
+    pub fn new(seed: u64) -> Self {
         let mut r = Self { state: 0 };
         r.next_u32();
         r.state = r.state.wrapping_add(seed);
@@ -32,7 +32,7 @@ impl LRandom {
     }
 
     /// Uniform in [0, 1).
-    pub(crate) fn next_f64(&mut self) -> f64 {
+    pub fn next_f64(&mut self) -> f64 {
         let low = f64::from(self.next_u32());
         let high = f64::from(self.next_u32());
         (high + low / WORD) / WORD
@@ -153,7 +153,7 @@ pub(crate) fn random_new(lua: &Lua, seed: LuaValue) -> mlua::Result<LRandom> {
     }
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let random = lua.create_table()?;
     random.set("new", lua.create_function(random_new)?)?;
     lua.globals().set("Random", random)

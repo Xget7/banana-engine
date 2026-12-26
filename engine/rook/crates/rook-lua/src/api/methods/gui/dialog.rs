@@ -22,14 +22,14 @@ pub(crate) struct Dialogs {
 }
 
 impl Dialogs {
-    pub(crate) fn get(&self, dialog: InstanceId) -> &[InstanceId] {
+    pub fn get(&self, dialog: InstanceId) -> &[InstanceId] {
         self.players.get(&dialog).map_or(&[], Vec::as_slice)
     }
 
     /// Mark `player` as using (or done with) `dialog`. In SinglePlayer mode
     /// a second player is ignored while the first is engaged. Returns
     /// whether `InUse` changed.
-    pub(crate) fn set(
+    pub fn set(
         &mut self,
         dialog: InstanceId,
         player: InstanceId,
@@ -62,7 +62,7 @@ impl Dialogs {
 
     /// Drop what is kept about `id`: a Dialog's users, or a player in any
     /// dialog (returning the dialogs whose `InUse` became false).
-    pub(crate) fn forget(&mut self, id: InstanceId) -> Vec<InstanceId> {
+    pub fn forget(&mut self, id: InstanceId) -> Vec<InstanceId> {
         self.players.remove(&id);
         let mut emptied = Vec::new();
         self.players.retain(|&dialog, list| {
@@ -79,7 +79,7 @@ impl Dialogs {
     }
 }
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Dialog", "GetCurrentPlayers") => get_current_players,
         ("Dialog", "SetPlayerIsUsing") => set_player_is_using,

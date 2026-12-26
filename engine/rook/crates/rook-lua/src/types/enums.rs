@@ -14,18 +14,18 @@ pub(crate) struct LEnums;
 pub(crate) struct LEnum(pub EnumId);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct LEnumItem {
+pub struct LEnumItem {
     pub(crate) enum_id: EnumId,
-    pub(crate) value: u32,
+    pub value: u32,
 }
 
 impl LEnumItem {
     /// The name of the enum it belongs to (`Material`).
-    pub(crate) fn enum_name(&self) -> &'static str {
+    pub fn enum_name(&self) -> &'static str {
         database().enum_info(self.enum_id).name
     }
 
-    pub(crate) fn name(&self) -> &'static str {
+    pub fn name(&self) -> &'static str {
         database()
             .enum_info(self.enum_id)
             .items
@@ -51,7 +51,7 @@ use rook_reflection::enum_item_value as find_item;
 
 /// The item `value` of the enum called `enum_name`; nil if there's no such
 /// enum.
-pub(crate) fn enum_item(lua: &Lua, enum_name: &str, value: u32) -> mlua::Result<LuaValue> {
+pub fn enum_item(lua: &Lua, enum_name: &str, value: u32) -> mlua::Result<LuaValue> {
     match database().enum_by_name(enum_name) {
         Some(e) => push_item(lua, e.id, value),
         None => Ok(LuaValue::Nil),
@@ -68,7 +68,7 @@ fn has_value(enum_id: EnumId, value: u32) -> bool {
 
 /// Accept an EnumItem of the right enum, its number, or its name, as
 /// Roblox does when assigning enum properties.
-pub(crate) fn coerce(_lua: &Lua, v: &LuaValue, enum_id: EnumId) -> Result<u32, String> {
+pub fn coerce(_lua: &Lua, v: &LuaValue, enum_id: EnumId) -> Result<u32, String> {
     let enum_name = database().enum_info(enum_id).name;
     match v {
         LuaValue::UserData(u) => match u.borrow::<LEnumItem>() {
@@ -104,19 +104,19 @@ pub(crate) fn coerce(_lua: &Lua, v: &LuaValue, enum_id: EnumId) -> Result<u32, S
 }
 
 /// The value of `v` if it names an item of the enum called `enum_name`.
-pub(crate) fn item_value(lua: &Lua, v: &LuaValue, enum_name: &str) -> Option<u32> {
+pub fn item_value(lua: &Lua, v: &LuaValue, enum_name: &str) -> Option<u32> {
     let e = database().enum_by_name(enum_name)?;
     coerce(lua, v, e.id).ok()
 }
 
 /// Like [`item_value`], the item's name.
-pub(crate) fn item_name(lua: &Lua, v: &LuaValue, enum_name: &str) -> Option<&'static str> {
+pub fn item_name(lua: &Lua, v: &LuaValue, enum_name: &str) -> Option<&'static str> {
     let e = database().enum_by_name(enum_name)?;
     e.item_name(coerce(lua, v, e.id).ok()?)
 }
 
 /// The item `Enum.<enum_name>.<item>`, or nil if there's none.
-pub(crate) fn named_item(lua: &Lua, enum_name: &str, item: &str) -> mlua::Result<LuaValue> {
+pub fn named_item(lua: &Lua, enum_name: &str, item: &str) -> mlua::Result<LuaValue> {
     let Some(e) = database().enum_by_name(enum_name) else {
         return Ok(LuaValue::Nil);
     };
@@ -248,7 +248,7 @@ fn lua_enum(lua: &Lua, id: EnumId) -> mlua::Result<AnyUserData> {
     Ok(u)
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     lua.globals().set("Enum", LEnums)?;
     Ok(())
 }

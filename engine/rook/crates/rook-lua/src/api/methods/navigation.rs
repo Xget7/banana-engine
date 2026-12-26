@@ -16,7 +16,7 @@ use crate::types::LPathWaypoint;
 
 /// Once per task step, after physics and Heartbeat. Release the world
 /// borrow before a script can move a part, destroy a path or recompute it.
-pub(crate) fn step(lua: &Lua) {
+pub fn step(lua: &Lua) {
     let events = with_world(lua, |w| {
         let now = w.scheduler.now();
         let World {
@@ -63,7 +63,7 @@ fn deliver(lua: &Lua, events: Vec<Transition>) {
     drain_deferred(lua);
 }
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("PathfindingService", "CreatePath") => create_path,
         ("PathfindingService", "FindPathAsync") => find_path_async,

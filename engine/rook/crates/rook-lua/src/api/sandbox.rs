@@ -16,7 +16,7 @@ enum Identity {
     Sandboxed(u64),
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     for key in [ENVIRONMENTS, THREADS] {
         let table = lua.create_table()?;
         let mt = lua.create_table()?;
@@ -54,7 +54,7 @@ pub(crate) fn ordinary(lua: &Lua, env: &Table) -> mlua::Result<()> {
     record(lua, env, Identity::Ordinary)
 }
 
-pub(crate) fn script(lua: &Lua, env: &Table, id: InstanceId) -> mlua::Result<()> {
+pub fn script(lua: &Lua, env: &Table, id: InstanceId) -> mlua::Result<()> {
     let grant = with_world(lua, |w| {
         let grant = w.dom.sandbox_grant(id);
         w.any_sandboxed |= grant.is_some();
@@ -171,7 +171,7 @@ pub(crate) fn environment_refusal(lua: &Lua, name: &str) -> Option<String> {
     })
 }
 
-pub(crate) fn guarded(
+pub fn guarded(
     lua: &Lua,
     name: &'static str,
     capability: &'static str,

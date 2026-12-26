@@ -9,7 +9,7 @@ use crate::runtime::ctx::args::number_of;
 use crate::runtime::ctx::errors::script_line;
 use crate::types::{err, located, wrong_argument};
 
-pub(super) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     vector_buffers(lua)?;
     graphemes(lua)?;
     super::string_format::install(lua)?;

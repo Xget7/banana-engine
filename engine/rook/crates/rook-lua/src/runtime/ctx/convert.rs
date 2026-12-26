@@ -12,7 +12,7 @@ use crate::types::{
     LRegion3int16, LUDim, LUDim2, LVector2, LVector2int16, LVector3int16, enums,
 };
 
-pub(crate) fn from_lua_vector(v: mlua::Vector) -> rook_types::Vector3 {
+pub fn from_lua_vector(v: mlua::Vector) -> rook_types::Vector3 {
     rook_types::Vector3::new(v.x(), v.y(), v.z())
 }
 
@@ -20,13 +20,13 @@ pub(crate) fn lua_vector(v: rook_types::Vector3) -> mlua::Vector {
     mlua::Vector::new(v.x(), v.y(), v.z())
 }
 
-pub(crate) fn vector3_to_lua(v: rook_types::Vector3) -> LuaValue {
+pub fn vector3_to_lua(v: rook_types::Vector3) -> LuaValue {
     LuaValue::Vector(lua_vector(v))
 }
 
 /// Convert a stored value for scripts. `enum_id` is the property's enum,
 /// for values stored as a bare `Value::Enum`.
-pub(crate) fn to_lua(lua: &Lua, value: &Value, enum_id: Option<EnumId>) -> mlua::Result<LuaValue> {
+pub fn to_lua(lua: &Lua, value: &Value, enum_id: Option<EnumId>) -> mlua::Result<LuaValue> {
     use mlua::IntoLua;
     if let Some(n) = value.as_number() {
         return Ok(LuaValue::Number(n));
@@ -99,7 +99,7 @@ fn enum_value(lua: &Lua, v: &LuaValue, e: EnumId) -> Result<u32, String> {
 
 /// Convert a script value for a property of type `ty`. The error is the
 /// part after "Unable to assign property X. ".
-pub(crate) fn from_lua(lua: &Lua, v: &LuaValue, ty: PropertyType) -> Result<Value, String> {
+pub fn from_lua(lua: &Lua, v: &LuaValue, ty: PropertyType) -> Result<Value, String> {
     let ud = |v: &LuaValue| match v {
         LuaValue::UserData(ud) => Some(ud.clone()),
         _ => None,
@@ -209,7 +209,7 @@ fn lua_string(v: &LuaValue) -> Option<String> {
 }
 
 /// The stored value a datatype userdata represents.
-pub(crate) fn datatype_value(u: &mlua::AnyUserData) -> Option<Value> {
+pub fn datatype_value(u: &mlua::AnyUserData) -> Option<Value> {
     macro_rules! try_types {
         ($($t:ident => $variant:expr),* $(,)?) => {
             $(if let Some(x) = borrow_clone::<$t>(u) {
@@ -289,6 +289,6 @@ pub(crate) fn variant_name(vt: VariantType) -> &'static str {
     }
 }
 
-pub(crate) fn whole(n: impl Into<i64>) -> i64 {
+pub fn whole(n: impl Into<i64>) -> i64 {
     n.into()
 }

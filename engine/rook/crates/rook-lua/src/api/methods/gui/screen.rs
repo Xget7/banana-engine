@@ -10,7 +10,7 @@ use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
 use crate::types::LVector2;
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("GuiService", "GetGuiInset") => get_gui_inset,
         ("GuiService", "GetInsetArea") => get_inset_area,
@@ -48,7 +48,7 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
 /// The top bar's height on this side: a client's has one, a server's
 /// doesn't (measured: a server's `ScreenPointToRay` and
 /// `ViewportPointToRay` agree; conformance case `physics/queries`).
-pub(crate) fn gui_inset(lua: &Lua) -> f32 {
+pub fn gui_inset(lua: &Lua) -> f32 {
     if with_world(lua, |w| w.is_client) {
         rook_gui::GUI_INSET
     } else {

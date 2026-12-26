@@ -11,7 +11,7 @@ use crate::types::enums::item_value;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct LTweenInfo {
-    pub(crate) time: f64,
+    pub time: f64,
     pub(crate) easing_style: u32,
     pub(crate) easing_direction: u32,
     pub(crate) repeat_count: i64,
@@ -133,7 +133,7 @@ fn tween_info_new(lua: &Lua, args: MultiValue) -> mlua::Result<LTweenInfo> {
     })
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let ti = lua.create_table()?;
     ti.set("new", lua.create_function(tween_info_new)?)?;
     lua.globals().set("TweenInfo", ti)

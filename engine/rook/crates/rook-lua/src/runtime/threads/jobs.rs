@@ -6,7 +6,7 @@ use super::*;
 /// Where a job's code lives (`script: Workspace.Script:12`), naming its
 /// profiler zone. Only evaluated in profiling builds.
 #[allow(dead_code)]
-pub(crate) fn job_label(lua: &Lua, job: &Job) -> String {
+pub fn job_label(lua: &Lua, job: &Job) -> String {
     let function_label = |f: &Function| {
         let info = f.info();
         format!(
@@ -56,7 +56,7 @@ fn thread_label(lua: &Lua, thread: &Thread) -> String {
 }
 
 /// Run one scheduled job.
-pub(crate) fn run_job(lua: &Lua, job: Job) {
+pub fn run_job(lua: &Lua, job: Job) {
     match job {
         Job::Resume {
             thread,
@@ -126,7 +126,7 @@ pub(crate) fn run_job(lua: &Lua, job: Job) {
 
 /// Drain the deferred queue, including jobs deferred while draining. A job
 /// that ran out of time leaves the rest for the next drain.
-pub(crate) fn drain_deferred(lua: &Lua) {
+pub fn drain_deferred(lua: &Lua) {
     let outer = with_world(lua, |w| w.scheduler.depth());
     for _ in 0..100_000 {
         let Some(job) = with_world(lua, |w| w.scheduler.pop_deferred()) else {

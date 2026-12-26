@@ -40,7 +40,7 @@ fn action_name(value: u32) -> &'static str {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct LPathWaypoint {
+pub struct LPathWaypoint {
     pub position: Vector3,
     pub action: u32,
     pub label: String,
@@ -122,7 +122,7 @@ fn path_waypoint_new(lua: &Lua, args: MultiValue) -> mlua::Result<LPathWaypoint>
     })
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let table = lua.create_table()?;
     table.set("new", lua.create_function(path_waypoint_new)?)?;
     lua.globals().set("PathWaypoint", table)

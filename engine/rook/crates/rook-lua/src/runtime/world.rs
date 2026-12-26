@@ -1,7 +1,6 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BTreeMap;
 
-use crate::api::methods::characters::wrap::Solved;
 use crate::runtime::log_history::LogHistory;
 use crate::runtime::scheduler::{Clock, Queue, Scheduler};
 use crate::runtime::signal::{ConnectionId, Signals};
@@ -280,10 +279,10 @@ pub enum Listener {
 pub(crate) struct ModuleState {
     /// `require` results, by ModuleScript.
     pub(crate) results: FxHashMap<InstanceId, mlua::RegistryKey>,
-    pub(crate) failed: FxHashMap<InstanceId, &'static str>,
+    pub failed: FxHashMap<InstanceId, &'static str>,
     /// Modules currently loading, with the thread running each body: a
     /// require from that thread is a cycle, one from another thread waits.
-    pub(crate) loading: FxHashMap<InstanceId, mlua::Thread>,
+    pub loading: FxHashMap<InstanceId, mlua::Thread>,
     /// Threads waiting for a module another thread is loading.
     pub(crate) waiting: FxHashMap<InstanceId, Vec<mlua::Thread>>,
     pub(crate) quiet: FxHashSet<InstanceId>,
@@ -301,8 +300,8 @@ const LOG_LIMIT: usize = 64 << 20;
 
 #[derive(Debug)]
 pub(crate) struct SensorSample {
-    pub(crate) frame: u64,
-    pub(crate) pose: Option<rook_types::CFrame>,
+    pub frame: u64,
+    pub pose: Option<rook_types::CFrame>,
     pub(crate) search: [Option<rook_types::Value>; 2],
 }
 
@@ -310,7 +309,7 @@ pub(crate) struct SensorSample {
 #[derive(Debug)]
 pub struct World {
     pub dom: Dom,
-    pub(crate) area: crate::runtime::area::AreaState,
+    pub area: crate::runtime::area::AreaState,
     pub signals: Signals<Handler>,
     pub scheduler: Scheduler<Job>,
     pub(crate) written_game_time: Option<(f64, f64)>,
@@ -331,7 +330,7 @@ pub struct World {
     pub unreliable_limit: usize,
     /// `Player:Kick` calls waiting for the session host.
     pub kick_requests: Vec<KickRequest>,
-    pub(crate) gripless_tools: rustc_hash::FxHashSet<InstanceId>,
+    pub gripless_tools: rustc_hash::FxHashSet<InstanceId>,
     /// ContentProvider requests waiting for the engine to resolve them.
     pub content: crate::api::methods::content::preload::ContentRequests,
     pub assets: crate::api::methods::content::assets::AssetRequests,
@@ -370,7 +369,7 @@ pub struct World {
     pub(crate) loggers: FxHashSet<InstanceId>,
     pub(crate) listings: FxHashMap<InstanceId, crate::api::methods::web::pages::Listing>,
     /// Script-visible history survives the host draining its output queue.
-    pub(crate) history: LogHistory,
+    pub history: LogHistory,
     /// Calls to Roblox members Rook has no implementation of, by `Class.Member`.
     pub unimplemented: BTreeMap<String, u64>,
     /// Calls to inert members (accepted and ignored), by `Class.Member`.
@@ -416,7 +415,7 @@ pub struct World {
     pub(crate) core_gui_disabled: FxHashSet<&'static str>,
     /// Movement modes registered with each PlayerScripts, by kind
     /// (`player_scripts::KINDS`), as enum values.
-    pub(crate) movement_modes: FxHashMap<(InstanceId, usize), Vec<u32>>,
+    pub movement_modes: FxHashMap<(InstanceId, usize), Vec<u32>>,
     pub(crate) styles: crate::styles::Styles,
     /// Set while StyleSheets style a frame: their property writes are
     /// dispatched once when the restyle finishes, not as each writes.
@@ -424,7 +423,7 @@ pub struct World {
     pub(crate) dispatched: Option<Vec<std::ops::Range<u64>>>,
     /// Running scripts and the environment each runs in, so they don't
     /// start twice and stopping one can find its threads.
-    pub(crate) started: FxHashMap<InstanceId, Table>,
+    pub started: FxHashMap<InstanceId, Table>,
     pub(crate) ran: FxHashSet<InstanceId>,
     /// Whether scripts start as they get where they run: from the moment
     /// the DataModel starts its own.
@@ -450,8 +449,8 @@ pub struct World {
     pub wire_lines: FxHashMap<InstanceId, Vec<[glam::Vec3; 2]>>,
     /// Players that have had a character, whose next spawns reset their
     /// PlayerGui.
-    pub(crate) spawned: FxHashSet<InstanceId>,
-    pub(crate) reloaded: FxHashSet<InstanceId>,
+    pub spawned: FxHashSet<InstanceId>,
+    pub reloaded: FxHashSet<InstanceId>,
     /// Players whose look is still on its way, whose first spawn waits.
     pub avatars_pending: FxHashSet<InstanceId>,
     /// Players whose clients simulate their characters (a server's).
@@ -459,16 +458,16 @@ pub struct World {
     /// What this client's server made it the owner of (a client's).
     pub owned_here: crate::OwnedHere,
     /// Picks spawns and spots on them.
-    pub(crate) spawn_random: crate::types::random::LRandom,
+    pub spawn_random: crate::types::random::LRandom,
     /// PlayerGuis' `SetTopbarTransparency`, for those a script set.
     pub(crate) topbar_transparency: FxHashMap<InstanceId, f32>,
     /// Scriptable cameras' `SetRoll`, in radians, for those a script rolled.
-    pub(crate) camera_rolls: FxHashMap<InstanceId, f32>,
+    pub camera_rolls: FxHashMap<InstanceId, f32>,
     /// Path state for the paths PathfindingService has made.
     pub(crate) navigation: rook_navigation::Navigation,
     pub(crate) navigation_waiting: FxHashMap<rook_navigation::Ticket, Job>,
     /// CollectionService collections created in this DataModel.
-    pub(crate) collections: crate::api::methods::instances::collections::Collections,
+    pub collections: crate::api::methods::instances::collections::Collections,
     /// RunService fixed-step bindings and client prediction modes.
     pub(crate) run_service: crate::api::methods::run_service::RunServiceState,
     /// Actor message bindings, keyed by Actor instance.
@@ -517,7 +516,7 @@ pub struct World {
 
 /// SpawnLocation, which the DOM indexes so a respawn needn't walk
 /// Workspace.
-pub(crate) fn spawn_class() -> rook_reflection::ClassId {
+pub fn spawn_class() -> rook_reflection::ClassId {
     static CLASS: std::sync::LazyLock<rook_reflection::ClassId> = std::sync::LazyLock::new(|| {
         (rook_reflection::database().class_by_name("SpawnLocation"))
             .expect("SpawnLocation")
@@ -532,7 +531,6 @@ impl World {
         dom.track_class(crate::audio_api::wire_class());
         let custom_events = crate::api::methods::instances::custom_events::tracked(&mut dom);
         let procedural_models = crate::api::methods::procedural_models::tracked(&mut dom);
-        crate::runtime::area::register(&crate::characters_area::AREA);
         let area = crate::runtime::area::AreaState::new(&dom);
         let wiring = crate::audio_api::wiring_now(&dom);
         Self {
@@ -647,7 +645,7 @@ impl World {
         }
     }
 
-    pub(crate) fn destroy_after(&mut self, id: InstanceId, seconds: f64) {
+    pub fn destroy_after(&mut self, id: InstanceId, seconds: f64) {
         self.timed_destroys.insert(id);
         self.scheduler
             .schedule(Queue::Task, seconds, Job::Destroy(id));
@@ -738,7 +736,7 @@ impl World {
 
     /// The instances the runtime holds outside the tree, as a script's
     /// handle does: what it still uses later (see `collect.rs`).
-    pub(crate) fn held(&self) -> FxHashSet<InstanceId> {
+    pub fn held(&self) -> FxHashSet<InstanceId> {
         let listened = match self.listener {
             Listener::ObjectPosition(id) | Listener::ObjectCFrame(id) => Some(id),
             Listener::Camera | Listener::CFrame(_) => None,
@@ -776,7 +774,7 @@ impl World {
     }
 
     /// Drop what the runtime keeps about `id`, which is being freed.
-    pub(crate) fn forget(&mut self, id: InstanceId) {
+    pub fn forget(&mut self, id: InstanceId) {
         self.forget_keeping_scripts(id);
         self.started.remove(&id);
         self.ran.remove(&id);
@@ -785,7 +783,7 @@ impl World {
 
     /// Drop runtime state about a leaving player or character while its
     /// scripts remain registered, so destroying it stops them normally.
-    pub(crate) fn forget_keeping_scripts(&mut self, id: InstanceId) {
+    pub fn forget_keeping_scripts(&mut self, id: InstanceId) {
         self.wire_lines.remove(&id);
         self.listings.remove(&id);
         self.filter_results.remove(&id);
@@ -882,7 +880,7 @@ impl World {
         self.functional_tests.note_changes(&self.dom);
     }
 
-    pub(crate) fn count_unimplemented(&mut self, what: String) {
+    pub fn count_unimplemented(&mut self, what: String) {
         *self.unimplemented.entry(what).or_default() += 1;
     }
 

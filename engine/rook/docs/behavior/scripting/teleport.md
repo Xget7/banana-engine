@@ -116,7 +116,7 @@ or a job id it cannot produce.
 
 ## Verification
 
-Six regression tests in `rook-lua/src/tests/scripting/teleport.rs` were added
+Six regression tests in `rook-lua-characters/src/tests/scripting/teleport.rs` were added
 to the five TeleportOptions tests: a settings round trip with the nil
 default, overwrite and clear; copy isolation for input, getter and nested
 buffer; refused values that keep the earlier setting; two independent

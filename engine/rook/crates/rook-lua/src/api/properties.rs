@@ -10,44 +10,33 @@ use rook_types::{CFrame, Color3, Region3int16, Value, Vector3, Vector3int16};
 use crate::api::methods::physics::models::pivot_of;
 use crate::types::color::closest_brick_color;
 
-pub(crate) mod animation;
-pub(crate) mod attachment;
+pub mod attachment;
 mod axes;
-pub(crate) mod bounds;
-mod clock;
-pub(crate) mod float_curve;
-pub(crate) mod grip;
-pub(crate) mod marker_curve;
-mod mouse;
-mod part;
-pub(crate) mod rotation_curve;
+pub mod bounds;
+pub mod clock;
+pub mod mouse;
+pub mod part;
 pub(crate) mod selection;
-mod sound;
-mod text;
-pub(crate) mod value_curve;
-mod views;
+pub mod sound;
+pub mod text;
+pub mod views;
 
 use crate::runtime::world::World;
-pub(crate) use clock::set_clock;
-pub(crate) use mouse::copy_icon;
-pub(crate) use part::{cframe, part_cframe, part_ids, set_cframe};
+pub use clock::set_clock;
+pub use mouse::copy_icon;
+pub use part::{cframe, part_cframe, part_ids, set_cframe};
 use part::{orientation, radians, rotation, saved_fidelity, set_placement, to_three_decimals};
 use sound::set_sound;
-pub(crate) use text::{text_bounds_font, text_bounds_size};
-pub(crate) use views::referent_class;
+pub use text::{text_bounds_font, text_bounds_size};
+pub use views::referent_class;
 use views::{BRICK_COLOR_OF, SAME_AS, is_text_object, view};
-pub(crate) use views::{
+pub use views::{
     changed_name, content_target, content_value, content_view, stored_property, view_name,
 };
 
 const TERRAIN_LIMIT: i16 = 32000;
 
-pub(crate) fn set_named(
-    w: &mut World,
-    id: InstanceId,
-    name: &str,
-    value: Value,
-) -> Result<(), DomError> {
+pub fn set_named(w: &mut World, id: InstanceId, name: &str, value: Value) -> Result<(), DomError> {
     w.dom.set_property_by_name(id, name, value)
 }
 
@@ -137,7 +126,7 @@ fn humanoid_bound(
     clippy::disallowed_methods,
     reason = "a property view returns another property's Value as it is"
 )]
-pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     let dom = &w.dom;
     if let Some(origin) = name.strip_suffix("World")
         && matches!(origin, "CageOrigin" | "ImportOrigin" | "ReferenceOrigin")
@@ -405,7 +394,7 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     }
 }
 
-pub(crate) fn set(
+pub fn set(
     w: &mut World,
     id: InstanceId,
     name: &str,

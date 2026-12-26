@@ -54,7 +54,7 @@ fn is_a_core(w: &World, this: InstanceId, class: &str, _: bool) -> Found {
     Found::Bool(w.dom.is_a(this, class))
 }
 
-pub(super) fn is_a(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+pub fn is_a(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let class = a.string(0)?;
     ret_found(lua, with_world(lua, |w| is_a_core(w, this, &class, false)))
 }
@@ -114,7 +114,7 @@ fn find_first_child_core(w: &World, this: InstanceId, name: &str, recursive: boo
     Found::Instance(w.dom.find_first_child(this, name, recursive))
 }
 
-pub(super) fn find_first_child(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+pub fn find_first_child(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
     let recursive = a.truthy(1);
     let found = with_world(lua, |w| {
@@ -142,11 +142,7 @@ fn find_child_by(
     ret_instance(lua, found)
 }
 
-pub(super) fn find_first_child_of_class(
-    lua: &Lua,
-    this: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn find_first_child_of_class(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let class = a.string(0)?;
     let found = with_world(lua, |w| {
         w.dom
@@ -260,7 +256,7 @@ pub(super) fn is_descendant_of(lua: &Lua, this: InstanceId, a: &Args) -> ApiResu
     Outcome::ret(lua, result)
 }
 
-pub(super) fn is_ancestor_of(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+pub fn is_ancestor_of(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let result = match a.object(0)? {
         Some(other) => with_world(lua, |w| w.dom.is_ancestor_of(this, other)),
         None => false,
@@ -268,14 +264,14 @@ pub(super) fn is_ancestor_of(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult
     Outcome::ret(lua, result)
 }
 
-pub(super) fn destroy(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+pub fn destroy(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     removal::destroy(lua, this)?;
     Outcome::ret(lua, ())
 }
 
 /// Deprecated `Remove`: Parent to nil, then the same for each descendant
 /// (creator-docs Instance:Remove). Unlike Destroy nothing is locked.
-pub(super) fn remove(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+pub fn remove(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     fn rec(lua: &Lua, id: InstanceId) -> Result<(), DomError> {
         removal::set_parent(lua, id, None)?;
         for child in with_world(lua, |w| w.dom.children(id).to_vec()) {
@@ -297,7 +293,7 @@ pub(super) fn clear_all_children(lua: &Lua, this: InstanceId, _: &Args) -> ApiRe
     Outcome::ret(lua, ())
 }
 
-pub(super) fn clone(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+pub fn clone(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let copy = mutate(lua, |w| {
         let copy = w.dom.clone_instance(this);
         if let Some(copy) = copy {
@@ -313,7 +309,7 @@ pub(super) fn get_full_name(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<
     Outcome::ret(lua, with_world(lua, |w| w.dom.full_name(this)))
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Object", "IsA") => is_a,
         ("Object", "GetPropertyChangedSignal") => property_changed_signal,

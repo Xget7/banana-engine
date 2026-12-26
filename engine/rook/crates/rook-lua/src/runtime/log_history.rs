@@ -6,8 +6,8 @@ const LIMIT: usize = 512;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Row {
-    pub(crate) entry: LogEntry,
-    pub(crate) fields: Option<Table>,
+    pub entry: LogEntry,
+    pub fields: Option<Table>,
 }
 
 #[derive(Debug, Clone)]
@@ -19,8 +19,8 @@ pub(crate) enum EventContext {
 
 #[derive(Debug)]
 pub(crate) struct Message {
-    pub(crate) kind: MessageType,
-    pub(crate) text: String,
+    pub kind: MessageType,
+    pub text: String,
     pub(crate) context: EventContext,
 }
 
@@ -40,14 +40,14 @@ fn append(rows: &mut VecDeque<Row>, row: Row) {
 }
 
 impl LogHistory {
-    pub(crate) fn push(&mut self, entry: LogEntry, fields: Option<Table>) {
+    pub fn push(&mut self, entry: LogEntry, fields: Option<Table>) {
         if self.delivering {
             return;
         }
         append(&mut self.pending, Row { entry, fields });
     }
 
-    pub(crate) fn announce(&mut self, kind: MessageType, text: String, context: EventContext) {
+    pub fn announce(&mut self, kind: MessageType, text: String, context: EventContext) {
         if self.delivering {
             return;
         }
@@ -70,11 +70,11 @@ impl LogHistory {
         }
     }
 
-    pub(crate) fn shown(&self) -> impl Iterator<Item = &Row> {
+    pub fn shown(&self) -> impl Iterator<Item = &Row> {
         self.shown.iter()
     }
 
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.shown.clear();
         self.pending.clear();
     }

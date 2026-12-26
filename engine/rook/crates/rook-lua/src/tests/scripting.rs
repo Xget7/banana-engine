@@ -45,7 +45,6 @@ mod shared_tables;
 mod stats;
 mod studio_access;
 mod studio_only;
-mod teleport;
 mod test_service;
 mod texture_transfer;
 mod tweens;

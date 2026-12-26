@@ -38,7 +38,7 @@ use lookup::*;
 pub(crate) use access::{
     describe_property, on_other_side, read_property, reset_target, write_property,
 };
-pub(crate) use key::key_of;
+pub use key::key_of;
 pub(crate) use lookup::{
     Identity, Member, MemberTable, check_property_capability, check_read_security, find_member,
     get_member, readable_property, set_runtime_property, settle_joints, settle_joints_within,
@@ -48,7 +48,7 @@ pub(crate) use lookup::{
 /// A script's handle to an instance. There is one userdata per instance,
 /// so `==`, `rawequal` and table keys behave as on Roblox.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct LuaInstance(pub InstanceId);
+pub struct LuaInstance(pub InstanceId);
 
 impl UserData for LuaInstance {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
@@ -81,7 +81,7 @@ fn add_member_access<T, F: UserDataFields<T>>(f: &mut F, type_name: &'static str
     });
 }
 
-pub(crate) fn instance_id(ud: &AnyUserData) -> Option<InstanceId> {
+pub fn instance_id(ud: &AnyUserData) -> Option<InstanceId> {
     if let Ok(instance) = ud.borrow::<LuaInstance>() {
         return Some(instance.0);
     }
@@ -99,7 +99,7 @@ fn is_instance(class: ClassId) -> bool {
 }
 
 /// The userdata for `id`, created on first use.
-pub(crate) fn push_instance(lua: &Lua, id: InstanceId) -> mlua::Result<AnyUserData> {
+pub fn push_instance(lua: &Lua, id: InstanceId) -> mlua::Result<AnyUserData> {
     let c = ctx(lua);
     let key = key_of(id);
     if let LuaValue::UserData(u) = c.instances.raw_get::<LuaValue>(key)? {
@@ -133,7 +133,7 @@ pub(crate) fn push_instance(lua: &Lua, id: InstanceId) -> mlua::Result<AnyUserDa
 /// Return an array of the userdata for `ids`. The array is filled in
 /// Luau, where finding a userdata scripts already have is one table read
 /// instead of a round trip through Rust per instance.
-pub(crate) fn ret_instance_array(lua: &Lua, ids: &[InstanceId]) -> ApiResult<Outcome> {
+pub fn ret_instance_array(lua: &Lua, ids: &[InstanceId]) -> ApiResult<Outcome> {
     let keys = lua.create_sequence_from(ids.iter().map(|&id| key_of(id)))?;
     let fill: Function = lua.named_registry_value("rook.instance.fill_array")?;
     Ok(Outcome::Call(
@@ -142,7 +142,7 @@ pub(crate) fn ret_instance_array(lua: &Lua, ids: &[InstanceId]) -> ApiResult<Out
     ))
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     // `inst.Key` and `inst.Key = v` run more than any other engine code, so
     // they skip the general shim: the shim finds the instance's light
     // userdata key in Luau, the key arrives as a borrowed string, and an

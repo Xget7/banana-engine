@@ -321,7 +321,7 @@ Inference: the limit box is the union of the body parts without `HumanoidRootPar
 Studio has not measured any accessory or clothing rule, repeated application, override timing or failure, or the error wording.
 A tool equipped after the rules are applied is not covered by the single collider.
 
-Regression tests are in `crates/rook-lua/src/tests/characters/avatar_rules.rs`, `crates/rook-engine/src/tests/characters/avatar_rules.rs` and `crates/rook-formats/tests/avatar_rules.rs`.
+Regression tests are in `crates/rook-lua-characters/src/tests/characters/avatar_rules.rs`, `crates/rook-engine/src/tests/characters/avatar_rules.rs` and `crates/rook-formats/tests/avatar_rules.rs`.
 
 ## StarterPlayer scriptability
 

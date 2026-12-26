@@ -8,7 +8,7 @@ use crate::api::methods::{RawMethod, mutate, ret_instance};
 use crate::runtime::ctx::args::{Args, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if owner != "InsertService" {
         return None;
     }

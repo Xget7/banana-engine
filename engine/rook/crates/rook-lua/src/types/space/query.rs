@@ -58,15 +58,15 @@ const INCLUDE: u32 = 1;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Params {
     pub(crate) filter_type: u32,
-    pub(crate) instances: Vec<InstanceId>,
-    pub(crate) ignore_water: bool,
-    pub(crate) margin: f32,
+    pub instances: Vec<InstanceId>,
+    pub ignore_water: bool,
+    pub margin: f32,
     pub(crate) size_gradient: f32,
     pub(crate) collision_group: String,
-    pub(crate) respect_can_collide: bool,
+    pub respect_can_collide: bool,
     pub(crate) brute_force: bool,
     pub(crate) max_parts: i32,
-    pub(crate) tolerance: f32,
+    pub tolerance: f32,
     /// `ExcludeInstances` (nil until set).
     pub(crate) exclude: Option<Vec<InstanceId>>,
     /// `IncludeInstances` (nil until set: everything).
@@ -93,7 +93,7 @@ impl Default for Params {
 }
 
 impl Params {
-    pub(crate) fn filter(&self) -> Filter {
+    pub fn filter(&self) -> Filter {
         Filter {
             instances: self.instances.iter().copied().collect(),
             include: self.filter_type == INCLUDE,
@@ -108,7 +108,7 @@ impl Params {
     }
 
     /// `MaxParts` as a limit; 0 or less means none.
-    pub(crate) fn max(&self) -> usize {
+    pub fn max(&self) -> usize {
         self.max_parts.max(0) as usize
     }
 }
@@ -436,7 +436,7 @@ impl UserData for LRaycastResult {
     }
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let g = lua.globals();
     // Observed: `new` ignores any arguments.
     let raycast = lua.create_table()?;

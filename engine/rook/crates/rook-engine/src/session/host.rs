@@ -23,7 +23,8 @@ pub use waiting::NetworkLimits;
 use rustc_hash::FxHashMap;
 
 use rook_dom::InstanceId;
-use rook_lua::{EffectCall, NetValue, RemoteKind, RemoteMessage, ToolActivation, ToolMove};
+use rook_lua::{EffectCall, NetValue, RemoteKind, RemoteMessage};
+use rook_lua_characters::{ToolActivation, ToolMove};
 use rook_net::{Sink, Snapshot, Source, Update};
 use rook_physics::humanoid::State;
 use rook_types::Value;
@@ -101,7 +102,7 @@ pub enum ToClient {
     Owned(rook_lua::OwnedHere),
     /// A character's look has all been put on, with the server's instance
     /// ids: sent after the updates that carry what it wears.
-    Dressed(rook_lua::Dressed),
+    Dressed(rook_lua_characters::Dressed),
     MaterialSlots(Vec<rook_lua::MaterialSlotChange>),
 }
 
@@ -133,7 +134,7 @@ pub enum ToServer {
     ActivateTool(ToolActivation),
     /// A ProximityPrompt's hold or trigger event fired here: it fires on
     /// the server too, with the server's Player.
-    Prompt(rook_lua::PromptAction),
+    Prompt(rook_lua_characters::PromptAction),
     /// The player's character got up from a seat here (a jump, `Sit`
     /// turned off): the server removes the seat's weld, as Roblox's
     /// server does when the client says so.

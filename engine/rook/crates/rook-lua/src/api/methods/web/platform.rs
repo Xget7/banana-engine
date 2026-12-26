@@ -303,7 +303,7 @@ const METHODS: &[Group] = &[
     ),
 ];
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("AdService", "CreateAdRewardFromDevProductId") => create_ad_reward,
         ("AdService", "GetAdAvailabilityNowAsync") => ad_availability,
@@ -581,7 +581,7 @@ fn show_rewarded_ad(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, named_item(lua, "ShowAdResult", "AdNotReady")?)
 }
 
-pub(super) fn named_item(lua: &Lua, enum_name: &str, item: &str) -> ApiResult<LuaValue> {
+pub fn named_item(lua: &Lua, enum_name: &str, item: &str) -> ApiResult<LuaValue> {
     let value = rook_reflection::database()
         .enum_by_name(enum_name)
         .and_then(|e| e.items.iter().find(|(name, _)| *name == item))

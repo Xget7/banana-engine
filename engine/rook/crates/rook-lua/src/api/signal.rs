@@ -8,9 +8,9 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 use crate::runtime::world::{Handler, Job};
 
 #[derive(Debug, Clone)]
-pub(crate) struct LSignal {
-    pub(crate) instance: InstanceId,
-    pub(crate) kind: SignalKind,
+pub struct LSignal {
+    pub instance: InstanceId,
+    pub kind: SignalKind,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -228,7 +228,7 @@ fn disconnect(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let methods = lua.create_table()?;
     for (name, once) in [("Connect", false), ("connect", false), ("Once", true)] {
         methods.set(

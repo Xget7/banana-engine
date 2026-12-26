@@ -15,7 +15,7 @@ use crate::api::methods::worn_slots::Slot;
 use crate::runtime::ctx::ApiResult;
 use crate::runtime::world::World;
 
-pub(crate) trait AreaData: Any + std::fmt::Debug {
+pub trait AreaData: Any + std::fmt::Debug {
     fn held(&self, dom: &Dom) -> Vec<InstanceId>;
     fn forget(&mut self, id: InstanceId);
 }
@@ -35,23 +35,23 @@ impl AreaData for NoData {
 pub(crate) struct AreaState(Box<dyn AreaData>);
 
 impl AreaState {
-    pub(crate) fn new(dom: &Dom) -> Self {
+    pub fn new(dom: &Dom) -> Self {
         Self((current().state)(dom))
     }
 
-    pub(crate) fn held(&self, dom: &Dom) -> Vec<InstanceId> {
+    pub fn held(&self, dom: &Dom) -> Vec<InstanceId> {
         self.0.held(dom)
     }
 
-    pub(crate) fn forget(&mut self, id: InstanceId) {
+    pub fn forget(&mut self, id: InstanceId) {
         self.0.forget(id);
     }
 }
 
-pub(crate) struct Key<T>(PhantomData<fn() -> T>);
+pub struct Key<T>(PhantomData<fn() -> T>);
 
 impl<T> Key<T> {
-    pub(crate) const fn new() -> Self {
+    pub const fn new() -> Self {
         Self(PhantomData)
     }
 }
@@ -74,57 +74,57 @@ impl<T: AreaData> IndexMut<Key<T>> for AreaState {
     }
 }
 
-pub(crate) struct Moving {
-    pub(crate) weld: Option<InstanceId>,
-    pub(crate) after: Box<dyn Any>,
+pub struct Moving {
+    pub weld: Option<InstanceId>,
+    pub after: Box<dyn Any>,
 }
 
-pub(crate) struct Area {
-    pub(crate) init: fn(),
-    pub(crate) state: fn(&Dom) -> Box<dyn AreaData>,
-    pub(crate) member: fn(&str, &str) -> Option<RawMethod>,
-    pub(crate) only_checks_arguments: fn(&str, &str) -> bool,
-    pub(crate) property_get: fn(&World, InstanceId, &str) -> Option<Value>,
-    pub(crate) property_derived: fn(&World, InstanceId, &str) -> Option<Value>,
-    pub(crate) property_set:
+pub struct Area {
+    pub init: fn(),
+    pub state: fn(&Dom) -> Box<dyn AreaData>,
+    pub member: fn(&str, &str) -> Option<RawMethod>,
+    pub only_checks_arguments: fn(&str, &str) -> bool,
+    pub property_get: fn(&World, InstanceId, &str) -> Option<Value>,
+    pub property_derived: fn(&World, InstanceId, &str) -> Option<Value>,
+    pub property_set:
         fn(&mut World, InstanceId, &str, &Value) -> Option<Option<Result<(), DomError>>>,
-    pub(crate) property_set_late:
+    pub property_set_late:
         fn(&mut World, InstanceId, &str, &Value) -> Option<Option<Result<(), DomError>>>,
-    pub(crate) body_colors_written: fn(&mut Dom, InstanceId) -> Result<(), DomError>,
-    pub(crate) read_refusal: fn(&World, InstanceId, Option<PropertyId>) -> Option<&'static str>,
-    pub(crate) keeps_read: fn(&Dom, InstanceId) -> bool,
-    pub(crate) before_scale_write: fn(&Lua, InstanceId, &str, &mut Value) -> Option<Box<dyn Any>>,
-    pub(crate) jump_request: fn(&Lua, InstanceId, &str, &Value) -> Option<InstanceId>,
-    pub(crate) after_scale_write: fn(&Lua, &dyn Any) -> ApiResult<()>,
-    pub(crate) grip_written: fn(&mut World, InstanceId) -> Result<(), DomError>,
-    pub(crate) moving: fn(&Lua, InstanceId, Option<InstanceId>) -> Moving,
-    pub(crate) moved_dom: fn(&mut Dom, InstanceId) -> Result<(), DomError>,
-    pub(crate) moved: fn(&Lua, InstanceId, Box<dyn Any>) -> Result<(), DomError>,
-    pub(crate) destroying: fn(&Lua, InstanceId) -> Option<InstanceId>,
-    pub(crate) hears_hold: fn(&Dom, InstanceId, InstanceId) -> bool,
-    pub(crate) holds_pins: fn(&Dom, InstanceId, PropertyId) -> bool,
-    pub(crate) resets_pins: fn(&Dom, InstanceId, PropertyId) -> bool,
-    pub(crate) retire_mice: fn(&mut World, InstanceId),
-    pub(crate) equipped_mouse: fn(&Lua, InstanceId) -> Option<InstanceId>,
-    pub(crate) destroyed: fn(&mut World, InstanceId),
-    pub(crate) freed: fn(&Lua, InstanceId) -> mlua::Result<()>,
-    pub(crate) stream_timeout: fn(&mut World, InstanceId, u64),
-    pub(crate) loaded: fn(&mut World, &[InstanceId]),
-    pub(crate) created: fn(&mut World, InstanceId),
-    pub(crate) cloned: fn(&mut World, InstanceId),
-    pub(crate) look_arrived: fn(&Lua, u64, Slot, i64, AssetModel),
-    pub(crate) animation_loaded: fn(&mut World, i64, Option<&[u8]>),
-    pub(crate) tool_holder: fn(&Dom, InstanceId) -> Option<InstanceId>,
-    pub(crate) animation_memory: fn(&World) -> Vec<AnimationClipReport>,
+    pub body_colors_written: fn(&mut Dom, InstanceId) -> Result<(), DomError>,
+    pub read_refusal: fn(&World, InstanceId, Option<PropertyId>) -> Option<&'static str>,
+    pub keeps_read: fn(&Dom, InstanceId) -> bool,
+    pub before_scale_write: fn(&Lua, InstanceId, &str, &mut Value) -> Option<Box<dyn Any>>,
+    pub jump_request: fn(&Lua, InstanceId, &str, &Value) -> Option<InstanceId>,
+    pub after_scale_write: fn(&Lua, &dyn Any) -> ApiResult<()>,
+    pub grip_written: fn(&mut World, InstanceId) -> Result<(), DomError>,
+    pub moving: fn(&Lua, InstanceId, Option<InstanceId>) -> Moving,
+    pub moved_dom: fn(&mut Dom, InstanceId) -> Result<(), DomError>,
+    pub moved: fn(&Lua, InstanceId, Box<dyn Any>) -> Result<(), DomError>,
+    pub destroying: fn(&Lua, InstanceId) -> Option<InstanceId>,
+    pub hears_hold: fn(&Dom, InstanceId, InstanceId) -> bool,
+    pub holds_pins: fn(&Dom, InstanceId, PropertyId) -> bool,
+    pub resets_pins: fn(&Dom, InstanceId, PropertyId) -> bool,
+    pub retire_mice: fn(&mut World, InstanceId),
+    pub equipped_mouse: fn(&Lua, InstanceId) -> Option<InstanceId>,
+    pub destroyed: fn(&mut World, InstanceId),
+    pub freed: fn(&Lua, InstanceId) -> mlua::Result<()>,
+    pub stream_timeout: fn(&mut World, InstanceId, u64),
+    pub loaded: fn(&mut World, &[InstanceId]),
+    pub created: fn(&mut World, InstanceId),
+    pub cloned: fn(&mut World, InstanceId),
+    pub look_arrived: fn(&Lua, u64, Slot, i64, AssetModel),
+    pub animation_loaded: fn(&mut World, i64, Option<&[u8]>),
+    pub tool_holder: fn(&Dom, InstanceId) -> Option<InstanceId>,
+    pub animation_memory: fn(&World) -> Vec<AnimationClipReport>,
 }
 
 static AREA: OnceLock<&'static Area> = OnceLock::new();
 
-pub(crate) fn register(area: &'static Area) {
+pub fn register(area: &'static Area) {
     let _ = AREA.set(area);
 }
 
-pub(crate) fn current() -> &'static Area {
+pub fn current() -> &'static Area {
     AREA.get().copied().unwrap_or(&NONE)
 }
 

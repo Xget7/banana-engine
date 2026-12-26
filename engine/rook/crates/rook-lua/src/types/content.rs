@@ -8,7 +8,7 @@ use mlua::{
     Value as LuaValue,
 };
 use rbx_types::ContentType;
-pub(crate) use rook_dom::content_object_id as object_id;
+pub use rook_dom::content_object_id as object_id;
 use rook_dom::{
     InstanceId, OPAQUE_CONTENT_PREFIX, content_object_id, generated_content_id, object_ref,
 };
@@ -21,11 +21,11 @@ use crate::types::err;
 use crate::types::members::{Wording, not_a_member};
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct LContent(pub Content);
+pub struct LContent(pub Content);
 
 impl LContent {
     /// An empty URI is no content, as Studio shows it.
-    pub(crate) fn new(c: Content) -> Self {
+    pub fn new(c: Content) -> Self {
         match c.as_uri() {
             Some("") => Self(Content::none()),
             Some(uri) if generated_content_id(uri).is_some() => Self(Content::none()),
@@ -53,7 +53,7 @@ impl LContent {
 
     /// The Rook instance an object content refers to; file referents name
     /// no Rook instance.
-    pub(crate) fn instance(&self) -> Option<InstanceId> {
+    pub fn instance(&self) -> Option<InstanceId> {
         if self.opaque() {
             return None;
         }
@@ -175,7 +175,7 @@ fn asset_id(n: f64) -> i64 {
     }
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
     t.set(
         "fromUri",

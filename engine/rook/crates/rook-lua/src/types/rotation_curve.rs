@@ -19,16 +19,16 @@ use crate::types::float_curve::{INTERPOLATION_ENUM, interpolation_value};
 
 /// One key of a RotationCurve, copied by value.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct RotationKey {
-    pub(crate) time: f64,
-    pub(crate) value: CFrame,
-    pub(crate) interpolation: u32,
-    pub(crate) left_tangent: Option<f64>,
-    pub(crate) right_tangent: Option<f64>,
+pub struct RotationKey {
+    pub time: f64,
+    pub value: CFrame,
+    pub interpolation: u32,
+    pub left_tangent: Option<f64>,
+    pub right_tangent: Option<f64>,
 }
 
 impl RotationKey {
-    pub(crate) fn new(time: f64, value: CFrame, interpolation: u32) -> Self {
+    pub fn new(time: f64, value: CFrame, interpolation: u32) -> Self {
         Self {
             time,
             value,
@@ -52,7 +52,7 @@ fn frame_of(v: &LuaValue) -> Option<CFrame> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LRotationCurveKey(pub(crate) RotationKey);
+pub struct LRotationCurveKey(pub RotationKey);
 
 impl UserData for LRotationCurveKey {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
@@ -139,7 +139,7 @@ fn rotation_curve_key_new(lua: &Lua, args: MultiValue) -> mlua::Result<LRotation
     )))
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
     t.set("new", lua.create_function(rotation_curve_key_new)?)?;
     lua.globals().set("RotationCurveKey", t)

@@ -130,7 +130,7 @@ fn initialize_for_studio(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
     Outcome::ret(lua, (true, LuaValue::Nil))
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("MatchmakingService", "GetServerAttribute") => get_server_attribute,
         ("MatchmakingService", "SetServerAttribute") => set_server_attribute,

@@ -9,7 +9,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::LVector2;
 use crate::types::enums::{enum_item, item_name};
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("TextService", "GetFamilyInfoAsync") => family_info,
         ("TextService", "GetTextBoundsAsync") => text_bounds,
@@ -154,7 +154,7 @@ fn queue(lua: &Lua, url: String, waiter: Waiting) {
 }
 
 // Raise asynchronous load failures inside the waiting script's pcall.
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let wait: Function = lua
         .load(
             r#"
@@ -202,7 +202,7 @@ fn start(lua: &Lua, request: Request) -> ApiResult<Outcome> {
     }
 }
 
-pub(crate) fn deliver(lua: &Lua, url: &str) {
+pub fn deliver(lua: &Lua, url: &str) {
     let waiting = with_world(lua, |w| w.content.fonts.remove(url)).unwrap_or_default();
     for waiter in waiting {
         if waiter.thread.status() != mlua::prelude::LuaThreadStatus::Resumable {

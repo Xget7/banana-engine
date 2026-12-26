@@ -189,7 +189,7 @@ fn subscribe_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, userdata)
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("MessagingService", "PublishAsync") => publish_async,
         ("MessagingService", "SubscribeAsync") => subscribe_async,

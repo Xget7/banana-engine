@@ -23,11 +23,7 @@ fn velocity_at_position(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
     Outcome::ret(lua, vector3_to_lua(rook_types::Vector3(v)))
 }
 
-pub(in crate::api::methods) fn impulse(
-    lua: &Lua,
-    this: InstanceId,
-    value: Impulse,
-) -> ApiResult<Outcome> {
+pub fn impulse(lua: &Lua, this: InstanceId, value: Impulse) -> ApiResult<Outcome> {
     with_world(lua, |w| {
         let authority = crate::api::methods::ownership::authority(w);
         w.physics.set_authority(&w.dom, authority);
@@ -158,7 +154,7 @@ pub(super) fn set_desired_angle(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
     Outcome::ret(lua, ())
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("BasePart", "ApplyImpulse") => linear,
         ("BasePart", "ApplyAngularImpulse") => angular,

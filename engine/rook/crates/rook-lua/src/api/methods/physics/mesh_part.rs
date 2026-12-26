@@ -30,7 +30,7 @@ const HALF_SHEET: f32 = 2e-6;
 const FLAT_HULL_DEPTH: f32 = 2.5;
 
 pub(crate) struct Fidelities {
-    pub(crate) collision: u32,
+    pub collision: u32,
     pub(crate) render: u32,
     pub(crate) fluid: Option<u32>,
 }
@@ -210,7 +210,7 @@ fn collision_hulls(mesh: &EditableMesh, fidelity: u32, weighed: bool) -> Vec<Hul
     mesh_hulls(&triangles, detail)
 }
 
-pub(crate) fn create(
+pub fn create(
     w: &mut World,
     content: Content,
     fidelities: &Fidelities,
@@ -365,7 +365,7 @@ fn get_surface_slots_async(lua: &Lua, this: InstanceId, _a: &Args) -> ApiResult<
     Outcome::ret(lua, lua.create_table()?)
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     match (owner, name) {
         ("MeshPart", "ApplyMesh") => Some(apply_mesh),
         ("MeshPart", "GetSurfaceSlotsAsync") => Some(get_surface_slots_async),

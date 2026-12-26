@@ -26,10 +26,10 @@ pub(crate) const PHYSICAL_PROPERTIES: u8 = 2;
 /// A value scripts have no datatype for.
 const OTHER: u8 = 3;
 
-pub(crate) type LFaces = Opaque<FACES>;
-pub(crate) type LAxes = Opaque<AXES>;
-pub(crate) type LPhysicalProperties = Opaque<PHYSICAL_PROPERTIES>;
-pub(crate) type LOther = Opaque<OTHER>;
+pub type LFaces = Opaque<FACES>;
+pub type LAxes = Opaque<AXES>;
+pub type LPhysicalProperties = Opaque<PHYSICAL_PROPERTIES>;
+pub type LOther = Opaque<OTHER>;
 
 impl<const KIND: u8> Opaque<KIND> {
     const NAME: &'static str = match KIND {
@@ -41,7 +41,7 @@ impl<const KIND: u8> Opaque<KIND> {
 }
 
 /// `v` as the userdata for its kind.
-pub(crate) fn opaque(lua: &Lua, v: Value) -> mlua::Result<LuaValue> {
+pub fn opaque(lua: &Lua, v: Value) -> mlua::Result<LuaValue> {
     match v {
         Value::Faces(_) => Opaque::<FACES>(v).into_lua(lua),
         Value::Axes(_) => Opaque::<AXES>(v).into_lua(lua),
@@ -248,7 +248,7 @@ fn physical_properties_new(lua: &Lua, args: MultiValue) -> mlua::Result<LPhysica
     )))
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let g = lua.globals();
     let faces = lua.create_table()?;
     faces.set("new", lua.create_function(faces_new)?)?;

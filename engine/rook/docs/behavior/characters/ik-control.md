@@ -82,7 +82,7 @@ A part held by an anchor or by no joint keeps its own CFrame.
 
 ## Tests
 
-`crates/rook-lua/src/tests/characters/ik_control.rs` builds a
+`crates/rook-lua-characters/src/tests/characters/ik_control.rs` builds a
 three-part arm with two Motor6Ds and checks the chain count, length, node
 world and local frames with and without joint offsets, out-of-range indices,
 a joint and an Attachment as endpoints, an unconnected chain, a destroyed

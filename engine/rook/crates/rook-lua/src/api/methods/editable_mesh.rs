@@ -14,7 +14,7 @@ mod batch;
 mod bones;
 mod geometry;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if owner != "EditableMesh" {
         return None;
     }

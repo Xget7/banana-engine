@@ -13,12 +13,12 @@ use crate::types::float_curve::{INTERPOLATION_ENUM, interpolation_value};
 pub(crate) type CurveValue = Option<Value>;
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ValueKey {
-    pub(crate) time: f64,
-    pub(crate) value: CurveValue,
-    pub(crate) interpolation: u32,
-    pub(crate) left_tangent: Option<f64>,
-    pub(crate) right_tangent: Option<f64>,
+pub struct ValueKey {
+    pub time: f64,
+    pub value: CurveValue,
+    pub interpolation: u32,
+    pub left_tangent: Option<f64>,
+    pub right_tangent: Option<f64>,
 }
 
 impl ValueKey {
@@ -27,7 +27,7 @@ impl ValueKey {
     }
 }
 
-pub(crate) fn type_name(value: &CurveValue) -> &'static str {
+pub fn type_name(value: &CurveValue) -> &'static str {
     match value {
         None => "nil",
         Some(value) => match value {
@@ -69,7 +69,7 @@ pub(crate) fn type_name(value: &CurveValue) -> &'static str {
     }
 }
 
-pub(crate) fn curve_value(v: &LuaValue) -> mlua::Result<CurveValue> {
+pub fn curve_value(v: &LuaValue) -> mlua::Result<CurveValue> {
     use crate::runtime::ctx::convert::{datatype_value, from_lua_vector};
     Ok(match v {
         LuaValue::Nil => None,
@@ -118,7 +118,7 @@ pub(crate) fn curve_value(v: &LuaValue) -> mlua::Result<CurveValue> {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct LValueCurveKey(pub(crate) ValueKey);
+pub struct LValueCurveKey(pub ValueKey);
 
 impl UserData for LValueCurveKey {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
@@ -201,7 +201,7 @@ fn value_curve_key_new(lua: &Lua, args: MultiValue) -> mlua::Result<LValueCurveK
     }))
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
     t.set("new", lua.create_function(value_curve_key_new)?)?;
     lua.globals().set("ValueCurveKey", t)

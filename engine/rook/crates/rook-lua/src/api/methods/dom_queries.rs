@@ -37,7 +37,7 @@ pub fn humanoid_of_root(dom: &rook_dom::Dom, part: InstanceId) -> Option<Instanc
     (root_part(dom, model) == Some(part)).then_some(humanoid)
 }
 
-pub(crate) fn players_of(w: &World, this: InstanceId) -> Vec<InstanceId> {
+pub fn players_of(w: &World, this: InstanceId) -> Vec<InstanceId> {
     w.dom
         .children(this)
         .iter()

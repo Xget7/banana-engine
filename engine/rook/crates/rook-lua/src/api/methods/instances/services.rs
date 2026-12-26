@@ -16,7 +16,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 /// The DataModel's services, or those of `settings()` and
 /// `UserSettings()` (made under them on first use, as the DataModel's
 /// are).
-pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+pub fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
     let (at_root, is_client) = with_world(lua, |w| (this == w.dom.root(), w.is_client));
     if at_root {
@@ -133,7 +133,7 @@ fn not_a_service(name: &str) -> ScriptError {
     ScriptError(format!("'{name}' is not a valid Service name"))
 }
 
-pub(super) fn find_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+pub fn find_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
     let (at_root, is_client) = with_world(lua, |w| (this == w.dom.root(), w.is_client));
     if at_root {
@@ -263,7 +263,7 @@ fn is_client(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     clippy::match_same_arms,
     reason = "a row per member: members that behave alike stay listed apart"
 )]
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ServiceProvider", "GetService" | "service") => get_service,
         ("ServiceProvider", "FindService") => find_service,

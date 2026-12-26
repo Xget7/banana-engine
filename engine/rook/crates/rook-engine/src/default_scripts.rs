@@ -10,7 +10,7 @@ use std::sync::{Arc, OnceLock};
 
 use rbx_dom_weak::WeakDom;
 use rook_dom::{Dom, InstanceId};
-use rook_lua::{DefaultScript, DefaultScripts, RigType};
+use rook_lua_characters::{DefaultScript, DefaultScripts, RigType};
 use rook_types::Value;
 
 const R15_SCRIPT: &str = "rbxasset://avatar/scripts/humanoidAnimateR15.lua";

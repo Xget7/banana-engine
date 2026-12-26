@@ -82,7 +82,7 @@ const MID_RANGE: (f32, f32) = (200.0, 20_000.0);
     clippy::disallowed_methods,
     reason = "stores the value in the variant the property already holds"
 )]
-pub(crate) fn clamp(
+pub fn clamp(
     w: &mut World,
     id: InstanceId,
     name: &str,

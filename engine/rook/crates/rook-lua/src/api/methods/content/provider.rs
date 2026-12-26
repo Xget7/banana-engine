@@ -9,7 +9,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::signal::SignalKind;
 use crate::types::enums::named_item;
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ContentProvider", "GetAssetFetchStatus") => get_asset_fetch_status,
         ("ContentProvider", "GetAssetFetchStatusChangedSignal") => {

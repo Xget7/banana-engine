@@ -26,11 +26,7 @@ fn material_colors(dom: &rook_dom::Dom, id: InstanceId) -> Option<rook_types::Ma
     dom.material_colors_property(id, "MaterialColors")
 }
 
-pub(in crate::api::methods) fn get_material_color(
-    lua: &Lua,
-    this: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn get_material_color(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (t, _) = color_key(lua, a)?;
     let colors = with_world(lua, |w| material_colors(&w.dom, this));
     let c = t
@@ -39,11 +35,7 @@ pub(in crate::api::methods) fn get_material_color(
     Outcome::ret(lua, LColor3(rook_types::Color3::from(c)))
 }
 
-pub(in crate::api::methods) fn set_material_color(
-    lua: &Lua,
-    this: InstanceId,
-    a: &Args,
-) -> ApiResult<Outcome> {
+pub fn set_material_color(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let material = a.get(0);
     if material.is_nil() {
         return Err(a.missing(0));

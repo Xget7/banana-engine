@@ -73,7 +73,7 @@ enum Check {
 pub(crate) struct Prepared(Box<[(Check, bool)]>);
 
 impl Prepared {
-    pub(crate) fn of(owner: &str, name: &str) -> Option<Self> {
+    pub fn of(owner: &str, name: &str) -> Option<Self> {
         let function = declared_function(owner, name)?;
         if function.tags.contains(&Tag::CustomLuaState)
             || MEMBERS_CASTING_THEMSELVES.contains(&(owner, name))
@@ -107,7 +107,7 @@ impl Prepared {
     }
 }
 
-pub(crate) struct Args {
+pub struct Args {
     vals: Vec<LuaValue>,
     owner: Option<&'static str>,
     /// Name used in messages, for example `new` or `FindFirstChild`.
@@ -118,7 +118,7 @@ pub(crate) struct Args {
 }
 
 /// The type name scripts would see from `typeof`.
-pub(crate) fn type_name(v: &LuaValue) -> String {
+pub fn type_name(v: &LuaValue) -> String {
     match v {
         LuaValue::Nil => "nil".into(),
         LuaValue::Boolean(_) => "boolean".into(),
@@ -143,7 +143,7 @@ pub(crate) fn type_name(v: &LuaValue) -> String {
 /// but no first item `Dictionary` and any other `Array`, an EnumItem its
 /// enum, anything else its type name. Measured for every kind in
 /// `docs/behavior/scripting/argument-casts.md`.
-pub(crate) fn cast_name(v: &LuaValue) -> String {
+pub fn cast_name(v: &LuaValue) -> String {
     if is_bare_userdata(v) {
         return "null".into();
     }
@@ -162,7 +162,7 @@ pub(crate) fn cast_name(v: &LuaValue) -> String {
     }
 }
 
-pub(crate) fn is_bare_userdata(v: &LuaValue) -> bool {
+pub fn is_bare_userdata(v: &LuaValue) -> bool {
     !matches!(v, LuaValue::Nil) && type_name(v) == "userdata"
 }
 
@@ -181,7 +181,7 @@ fn is_dictionary(t: &mlua::Table) -> bool {
 }
 
 /// `v` didn't cast to `target`: `Unable to cast string to int64`.
-pub(crate) fn cast_error(v: &LuaValue, target: &str) -> ScriptError {
+pub fn cast_error(v: &LuaValue, target: &str) -> ScriptError {
     ScriptError(unable_to_cast(&cast_name(v), reflected_name(target)))
 }
 
@@ -209,7 +209,7 @@ pub(crate) fn string_text(v: &LuaValue) -> String {
     }
 }
 
-pub(crate) fn number_of(v: &LuaValue) -> Option<f64> {
+pub fn number_of(v: &LuaValue) -> Option<f64> {
     match v {
         LuaValue::Integer(i) => Some(*i as f64),
         LuaValue::Number(n) => Some(*n),
@@ -235,7 +235,7 @@ pub(crate) fn number_of(v: &LuaValue) -> Option<f64> {
 pub(crate) struct Num(pub f64);
 
 impl Num {
-    pub(crate) fn f32(self) -> f32 {
+    pub fn f32(self) -> f32 {
         self.0 as f32
     }
 }
@@ -247,11 +247,11 @@ impl mlua::FromLua for Num {
 }
 
 impl Args {
-    pub(crate) fn values(&self) -> &[LuaValue] {
+    pub fn values(&self) -> &[LuaValue] {
         &self.vals
     }
 
-    pub(crate) fn new(args: MultiValue, name: &'static str) -> Self {
+    pub fn new(args: MultiValue, name: &'static str) -> Self {
         Self {
             vals: args.into_vec(),
             owner: None,
@@ -263,7 +263,7 @@ impl Args {
     /// The arguments from `from` on, still numbered as in the whole call
     /// (`CollectionService:AddTag(nil)` is `Argument 2 missing or nil`,
     /// measured).
-    pub(crate) fn shifted(&self, from: usize) -> Self {
+    pub fn shifted(&self, from: usize) -> Self {
         Self {
             vals: self.rest(from),
             owner: self.owner,
@@ -273,7 +273,7 @@ impl Args {
     }
 
     /// For methods: take `self` as an instance.
-    pub(crate) fn method(
+    pub fn method(
         args: MultiValue,
         owner: &'static str,
         name: &'static str,
@@ -327,24 +327,24 @@ impl Args {
         Ok(())
     }
 
-    pub(crate) fn get(&self, i: usize) -> &LuaValue {
+    pub fn get(&self, i: usize) -> &LuaValue {
         self.vals.get(i).unwrap_or(&LuaValue::Nil)
     }
 
     /// How many arguments were passed, explicit nils included.
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.vals.len()
     }
 
-    pub(crate) fn rest(&self, from: usize) -> Vec<LuaValue> {
+    pub fn rest(&self, from: usize) -> Vec<LuaValue> {
         self.vals.get(from..).map(<[_]>::to_vec).unwrap_or_default()
     }
 
-    pub(crate) fn missing(&self, i: usize) -> ScriptError {
+    pub fn missing(&self, i: usize) -> ScriptError {
         ScriptError(format!("Argument {} missing or nil", self.offset + i + 1))
     }
 
-    pub(crate) fn member(&self) -> (&'static str, &'static str) {
+    pub fn member(&self) -> (&'static str, &'static str) {
         (self.owner.unwrap_or_default(), self.name)
     }
 
@@ -376,7 +376,7 @@ impl Args {
         Ok(())
     }
 
-    pub(crate) fn check_declared(&self, lua: &Lua) -> ApiResult<()> {
+    pub fn check_declared(&self, lua: &Lua) -> ApiResult<()> {
         let Some(function) = self.function_declared() else {
             return Ok(());
         };
@@ -431,7 +431,7 @@ impl Args {
         )))
     }
 
-    pub(crate) fn user_id(&self, i: usize) -> ApiResult<i64> {
+    pub fn user_id(&self, i: usize) -> ApiResult<i64> {
         match self.get(i) {
             LuaValue::UserData(ud) if ud.is::<LUser>() => Ok(ud.borrow::<LUser>()?.id()),
             _ => Ok(self.number(i)? as i64),
@@ -473,7 +473,7 @@ impl Args {
         }
     }
 
-    pub(crate) fn wrong(&self, i: usize, expected: &str) -> ScriptError {
+    pub fn wrong(&self, i: usize, expected: &str) -> ScriptError {
         self.uncast(i).unwrap_or_else(|| {
             ScriptError(format!(
                 "invalid argument #{} to '{}' ({expected} expected, got {})",
@@ -487,18 +487,18 @@ impl Args {
     /// Roblox's reflection's message for argument `i`, which isn't a `to`:
     /// `Argument 1 missing or nil` for nil, else `Unable to cast string to
     /// int`.
-    pub(crate) fn cast_error(&self, i: usize, to: &str) -> ScriptError {
+    pub fn cast_error(&self, i: usize, to: &str) -> ScriptError {
         match self.get(i) {
             LuaValue::Nil => self.missing(i),
             v => cast_error(v, to),
         }
     }
 
-    pub(crate) fn number(&self, i: usize) -> ApiResult<f64> {
+    pub fn number(&self, i: usize) -> ApiResult<f64> {
         self.opt_number(i)?.ok_or_else(|| self.missing(i))
     }
 
-    pub(crate) fn opt_number(&self, i: usize) -> ApiResult<Option<f64>> {
+    pub fn opt_number(&self, i: usize) -> ApiResult<Option<f64>> {
         match self.get(i) {
             LuaValue::Nil => Ok(None),
             LuaValue::Boolean(b)
@@ -512,7 +512,7 @@ impl Args {
         }
     }
 
-    pub(crate) fn number_or(&self, i: usize, default: f64) -> ApiResult<f64> {
+    pub fn number_or(&self, i: usize, default: f64) -> ApiResult<f64> {
         Ok(self.opt_number(i)?.unwrap_or(default))
     }
 
@@ -521,16 +521,16 @@ impl Args {
     /// `Players:GetUserThumbnailAsync`: a number that is no item is
     /// `Unable to cast double to ThumbnailSize`, another enum's item
     /// `Unable to cast Material to ThumbnailType`.
-    pub(crate) fn enum_value(&self, lua: &Lua, i: usize, enum_name: &str) -> ApiResult<u32> {
+    pub fn enum_value(&self, lua: &Lua, i: usize, enum_name: &str) -> ApiResult<u32> {
         crate::types::enums::item_value(lua, self.get(i), enum_name)
             .ok_or_else(|| self.cast_error(i, enum_name))
     }
 
-    pub(crate) fn string(&self, i: usize) -> ApiResult<String> {
+    pub fn string(&self, i: usize) -> ApiResult<String> {
         self.opt_string(i)?.ok_or_else(|| self.missing(i))
     }
 
-    pub(crate) fn opt_string(&self, i: usize) -> ApiResult<Option<String>> {
+    pub fn opt_string(&self, i: usize) -> ApiResult<Option<String>> {
         match self.get(i) {
             LuaValue::Nil => Ok(None),
             LuaValue::String(s) => Ok(Some(s.to_string_lossy())),
@@ -550,7 +550,7 @@ impl Args {
 
     /// A `buffer` parameter: anything else is missing (measured on
     /// `EncodingService:Base64Encode`).
-    pub(crate) fn buffer(&self, i: usize) -> ApiResult<Vec<u8>> {
+    pub fn buffer(&self, i: usize) -> ApiResult<Vec<u8>> {
         match self.get(i) {
             LuaValue::Buffer(b) => Ok(b.to_vec()),
             _ => Err(self.missing(i)),
@@ -558,7 +558,7 @@ impl Args {
     }
 
     /// Lua truthiness, as Roblox uses for optional boolean arguments.
-    pub(crate) fn truthy(&self, i: usize) -> bool {
+    pub fn truthy(&self, i: usize) -> bool {
         !matches!(self.get(i), LuaValue::Nil | LuaValue::Boolean(false))
     }
 
@@ -579,7 +579,7 @@ impl Args {
         }
     }
 
-    pub(crate) fn required_bool(&self, i: usize) -> ApiResult<bool> {
+    pub fn required_bool(&self, i: usize) -> ApiResult<bool> {
         match self.get(i) {
             LuaValue::Nil => Err(self.missing(i)),
             _ => self.bool_or(i, false),
@@ -591,7 +591,7 @@ impl Args {
     /// Instance doesn't cast. Measured: `Debris:AddItem(nil)` and
     /// `workspace:IsDescendantOf(nil)` run, `Debris:AddItem()` is
     /// `Argument 1 missing or nil`. What null means is each method's own.
-    pub(crate) fn object(&self, i: usize) -> ApiResult<Option<InstanceId>> {
+    pub fn object(&self, i: usize) -> ApiResult<Option<InstanceId>> {
         if i >= self.len() {
             return Err(self.missing(i));
         }
@@ -601,12 +601,7 @@ impl Args {
     /// An `Object` parameter the method then checks is a `class`: null and
     /// other classes are both `None`, as Roblox gives them the same
     /// message (`Parameter 1 must be BasePart in SetPartCollisionGroup.`).
-    pub(crate) fn object_of(
-        &self,
-        lua: &Lua,
-        i: usize,
-        class: &str,
-    ) -> ApiResult<Option<InstanceId>> {
+    pub fn object_of(&self, lua: &Lua, i: usize, class: &str) -> ApiResult<Option<InstanceId>> {
         Ok(self
             .object(i)?
             .filter(|&id| crate::runtime::ctx::with_world(lua, |w| w.dom.is_a(id, class))))
@@ -615,12 +610,12 @@ impl Args {
     /// An instance the method requires, for methods whose own check turns
     /// null away as missing (`Humanoid:ApplyDescription(nil)` is
     /// `Argument 1 missing or nil`, measured).
-    pub(crate) fn instance(&self, i: usize) -> ApiResult<InstanceId> {
+    pub fn instance(&self, i: usize) -> ApiResult<InstanceId> {
         self.opt_instance(i)?.ok_or_else(|| self.missing(i))
     }
 
     /// An optional instance: missing and `nil` are both `None`.
-    pub(crate) fn opt_instance(&self, i: usize) -> ApiResult<Option<InstanceId>> {
+    pub fn opt_instance(&self, i: usize) -> ApiResult<Option<InstanceId>> {
         match self.get(i) {
             LuaValue::Nil => Ok(None),
             LuaValue::Thread(_) if self.owner.is_some() => Ok(None),
@@ -631,7 +626,7 @@ impl Args {
     }
 
     /// An array of instances (`Instances` in the API dump).
-    pub(crate) fn instances(&self, i: usize) -> ApiResult<Vec<InstanceId>> {
+    pub fn instances(&self, i: usize) -> ApiResult<Vec<InstanceId>> {
         let LuaValue::Table(t) = self.get(i) else {
             return Err(self.wrong(i, "table"));
         };
@@ -643,7 +638,7 @@ impl Args {
             .collect()
     }
 
-    pub(crate) fn function(&self, i: usize) -> ApiResult<Function> {
+    pub fn function(&self, i: usize) -> ApiResult<Function> {
         self.nullable_function(i)?.ok_or_else(|| self.missing(i))
     }
 
@@ -657,7 +652,7 @@ impl Args {
         }
     }
 
-    pub(crate) fn userdata<T: UserData + Clone + 'static>(
+    pub fn userdata<T: UserData + Clone + 'static>(
         &self,
         i: usize,
         expected: &str,
@@ -666,7 +661,7 @@ impl Args {
             .ok_or_else(|| self.missing(i))
     }
 
-    pub(crate) fn opt_userdata<T: UserData + Clone + 'static>(
+    pub fn opt_userdata<T: UserData + Clone + 'static>(
         &self,
         i: usize,
         expected: &str,
@@ -680,7 +675,7 @@ impl Args {
         }
     }
 
-    pub(crate) fn vector3(&self, i: usize) -> ApiResult<rook_types::Vector3> {
+    pub fn vector3(&self, i: usize) -> ApiResult<rook_types::Vector3> {
         match self.get(i) {
             LuaValue::Vector(v) => Ok(crate::runtime::ctx::convert::from_lua_vector(*v)),
             LuaValue::Nil => Err(self.missing(i)),
@@ -701,12 +696,12 @@ fn cast_to_object() -> ScriptError {
     ScriptError("Unable to cast value to Object".into())
 }
 
-pub(crate) fn borrow_clone<T: UserData + Clone + 'static>(ud: &AnyUserData) -> Option<T> {
+pub fn borrow_clone<T: UserData + Clone + 'static>(ud: &AnyUserData) -> Option<T> {
     ud.borrow::<T>().ok().map(|v| v.clone())
 }
 
 /// Format a number the way Luau's `tostring` does.
-pub(crate) fn format_number(n: f64) -> String {
+pub fn format_number(n: f64) -> String {
     if n.is_nan() {
         return "nan".into();
     }
@@ -723,7 +718,7 @@ pub(crate) fn format_number(n: f64) -> String {
 
 /// Convert anything to a string the way Luau's `tostring` would, for
 /// values that don't need metamethods.
-pub(crate) fn display_value(lua: &Lua, v: &LuaValue) -> String {
+pub fn display_value(lua: &Lua, v: &LuaValue) -> String {
     let tostring: mlua::Result<Function> = lua.globals().get("tostring");
     match tostring.and_then(|f| f.call::<mlua::LuaString>(v.clone())) {
         Ok(s) => s.to_string_lossy(),

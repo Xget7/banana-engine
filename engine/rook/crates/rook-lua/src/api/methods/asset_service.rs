@@ -22,7 +22,7 @@ use crate::runtime::world::MessageType;
 use crate::types::content::object_id;
 use crate::types::{LContent, LVector2};
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if owner != "AssetService" {
         return None;
     }

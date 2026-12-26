@@ -14,7 +14,7 @@ fn debug_applied(_: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     ))
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     match (owner, name) {
         ("Constraint", "GetDebugAppliedForce" | "GetDebugAppliedTorque") => Some(debug_applied),
         _ => None,

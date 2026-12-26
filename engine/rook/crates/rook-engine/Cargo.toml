@@ -17,6 +17,7 @@ rook-dom.workspace = true
 rook-formats.workspace = true
 rbx_dom_weak.workspace = true
 rook-lua.workspace = true
+rook-lua-characters.workspace = true
 rook-gui.workspace = true
 rook-net.workspace = true
 rook-physics.workspace = true

@@ -17,7 +17,7 @@ pub(crate) mod data_stores;
 pub(crate) mod filtering;
 pub(crate) mod http;
 mod http_options;
-pub(crate) mod json;
+pub mod json;
 mod matchmaking;
 mod memory_store_hash;
 mod memory_store_queue;
@@ -27,9 +27,9 @@ mod memory_stores;
 #[cfg(test)]
 mod memory_stores_tests;
 mod messaging;
-pub(crate) mod pages;
+pub mod pages;
 mod platform;
-pub(crate) mod requests;
+pub mod requests;
 mod storage_connection;
 #[cfg(test)]
 mod storage_tests;
@@ -37,7 +37,7 @@ mod storage_value;
 mod users;
 mod versioned;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             data_stores::native,

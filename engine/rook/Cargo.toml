@@ -18,6 +18,7 @@ rook-reflection = { path = "crates/rook-reflection" }
 rook-formats = { path = "crates/rook-formats" }
 rook-dom = { path = "crates/rook-dom" }
 rook-lua = { path = "crates/rook-lua" }
+rook-lua-characters = { path = "crates/rook-lua-characters" }
 rook-engine = { path = "crates/rook-engine" }
 rook-render = { path = "crates/rook-render" }
 rook-scene = { path = "crates/rook-scene" }

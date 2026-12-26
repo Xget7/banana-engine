@@ -4,7 +4,7 @@ use std::ffi::c_int;
 
 use mlua::{Function, Lua, Table, ffi};
 
-pub(super) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let library: Table = lua.globals().get("string")?;
     let native: Function = library.get("format")?;
     let wrapped: Function = unsafe {

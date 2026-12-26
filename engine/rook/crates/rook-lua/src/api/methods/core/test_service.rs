@@ -1243,7 +1243,7 @@ fn first_failure_message(lua: &Lua, result: InstanceId) -> String {
     failure.map_or_else(String::new, |id| str_prop(lua, id, "Message"))
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if let Some(method) = assertions::native(owner, name) {
         return Some(method);
     }

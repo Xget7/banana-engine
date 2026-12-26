@@ -9,7 +9,7 @@ use crate::runtime::signal::{SignalKind, Step};
 use rook_reflection::PropertyId;
 
 /// Fire a signal with already-converted arguments.
-pub(crate) fn fire(lua: &Lua, key: &SignalKey, args: &[LuaValue]) {
+pub fn fire(lua: &Lua, key: &SignalKey, args: &[LuaValue]) {
     if let SignalKind::Event(event) = &key.kind {
         crate::api::methods::instances::collections::note_event(lua, key.instance, event, args);
     }
@@ -17,7 +17,7 @@ pub(crate) fn fire(lua: &Lua, key: &SignalKey, args: &[LuaValue]) {
 }
 
 /// Fire a signal, asking `args` for each handler's arguments.
-pub(crate) fn fire_with(lua: &Lua, key: &SignalKey, args: impl Fn() -> Vec<LuaValue>) {
+pub fn fire_with(lua: &Lua, key: &SignalKey, args: impl Fn() -> Vec<LuaValue>) {
     let (handlers, behavior) =
         with_world(lua, |w| (w.signals.take_handlers(key), w.signal_behavior));
     for (connection, handler) in handlers {
@@ -66,12 +66,12 @@ pub(crate) fn fire_with(lua: &Lua, key: &SignalKey, args: impl Fn() -> Vec<LuaVa
 /// A focused TextBox that moves, or whose ancestor does, loses focus here:
 /// before the move's signals when it leaves the DataModel, after them when
 /// it stays (measured; docs/behavior/gui/input.md#textbox).
-pub(crate) fn dispatch(lua: &Lua, start: u64) {
+pub fn dispatch(lua: &Lua, start: u64) {
     let end = with_world(lua, |w| w.dom.journal().end());
     dispatch_range(lua, start..end);
 }
 
-pub(crate) fn dispatch_range(lua: &Lua, Range { start, end }: Range<u64>) {
+pub fn dispatch_range(lua: &Lua, Range { start, end }: Range<u64>) {
     if with_world(lua, |w| w.suppress_signals) {
         with_world(lua, |w| {
             let touched = (w.dom.journal().since(start).iter())
@@ -95,7 +95,7 @@ pub(crate) fn dispatch_range(lua: &Lua, Range { start, end }: Range<u64>) {
     fire_entries(lua, std::slice::from_ref(&(start..end)));
 }
 
-pub(crate) fn dispatch_unrecorded(lua: &Lua, start: u64) {
+pub fn dispatch_unrecorded(lua: &Lua, start: u64) {
     let (mut seen, end) = with_world(lua, |w| {
         (
             w.dispatched.take().unwrap_or_default(),
@@ -262,13 +262,13 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
     }
 }
 
-pub(crate) fn fire_firing(lua: &Lua, firing: &Firing) {
+pub fn fire_firing(lua: &Lua, firing: &Firing) {
     if let Some(args) = firing_args(lua, firing) {
         fire(lua, &firing.key, &args);
     }
 }
 
-pub(crate) fn fire_change(lua: &Lua, id: InstanceId, property: PropertyId) {
+pub fn fire_change(lua: &Lua, id: InstanceId, property: PropertyId) {
     let change = Change::Property { id, property };
     let steps = with_world(lua, |w| {
         crate::runtime::signal::expand(

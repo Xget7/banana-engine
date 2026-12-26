@@ -3,13 +3,13 @@
 //! connections, the `ctx` that hands script calls the World, compiled
 //! `bytecode`, and what `collect`ion and `removal` free.
 
-pub(crate) mod area;
-pub(crate) mod bytecode;
-pub(crate) mod collect;
-pub(crate) mod ctx;
+pub mod area;
+pub mod bytecode;
+pub mod collect;
+pub mod ctx;
 pub(crate) mod log_history;
-pub(crate) mod removal;
+pub mod removal;
 pub mod scheduler;
-pub(crate) mod signal;
-pub(crate) mod threads;
-pub(crate) mod world;
+pub mod signal;
+pub mod threads;
+pub mod world;

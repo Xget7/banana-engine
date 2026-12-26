@@ -406,7 +406,7 @@ fn is_destroyed(lua: &Lua, this: InstanceId) -> bool {
     with_world(lua, |w| w.dom.is_destroyed(this))
 }
 
-pub(super) fn native(name: &str) -> Option<RawMethod> {
+pub fn native(name: &str) -> Option<RawMethod> {
     Some(match name {
         "AddColor" => add_color,
         "AddFace" => add_face,

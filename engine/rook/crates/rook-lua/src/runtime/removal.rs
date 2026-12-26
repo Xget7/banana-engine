@@ -21,11 +21,7 @@ fn step<R>(lua: &Lua, f: impl FnOnce(&mut rook_dom::Dom) -> R) -> R {
 /// Set `id`'s Parent: `DescendantRemoving` before the move, the rest after.
 /// A Tool lets go of its grip before and takes one after
 /// (`methods::tools`).
-pub(crate) fn set_parent(
-    lua: &Lua,
-    id: InstanceId,
-    parent: Option<InstanceId>,
-) -> Result<(), DomError> {
+pub fn set_parent(lua: &Lua, id: InstanceId, parent: Option<InstanceId>) -> Result<(), DomError> {
     if !with_world(lua, |w| w.dom.check_parent(id, parent))? {
         return Ok(());
     }
@@ -45,7 +41,7 @@ pub(crate) fn set_parent(
 /// `Instance:Destroy()`: the Parent locks and `Destroying` fires, the
 /// instance leaves its parent, then the children it had at the start are
 /// destroyed, even one a handler moved elsewhere meanwhile.
-pub(crate) fn destroy(lua: &Lua, id: InstanceId) -> Result<(), DomError> {
+pub fn destroy(lua: &Lua, id: InstanceId) -> Result<(), DomError> {
     if let Some(weld) = (crate::runtime::area::current().destroying)(lua, id) {
         destroy(lua, weld)?;
     }

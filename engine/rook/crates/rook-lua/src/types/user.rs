@@ -30,11 +30,11 @@ impl LUser {
         }
     }
 
-    pub(crate) fn id(&self) -> i64 {
+    pub fn id(&self) -> i64 {
         self.id
     }
 
-    pub(crate) fn of_player(w: &World, player: InstanceId) -> Option<Self> {
+    pub fn of_player(w: &World, player: InstanceId) -> Option<Self> {
         w.dom
             .is_a(player, "Player")
             .then(|| Self::in_experience(w, id_property(w, player, "UserId")))
@@ -115,7 +115,7 @@ fn from_id(lua: &Lua, args: &Args) -> ApiResult<LUser> {
     Ok(with_world(lua, |w| LUser::in_experience(w, id as i64)))
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let user = lua.create_table()?;
     user.set(
         "fromId",

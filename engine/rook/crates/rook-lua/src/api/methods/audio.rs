@@ -3,11 +3,11 @@
 use crate::api::methods::{RawMethod, first};
 
 pub(crate) mod audio_api;
-pub(crate) mod sound;
+pub mod sound;
 mod streams;
 mod video;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             sound::native,

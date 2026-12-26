@@ -5,7 +5,7 @@ use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome};
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     ((owner, name) == ("PluginGui", "BindToClose")).then_some(bind_to_close)
 }
 

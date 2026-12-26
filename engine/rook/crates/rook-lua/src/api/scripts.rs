@@ -99,7 +99,7 @@ fn core_envs(lua: &Lua) -> mlua::Result<Table> {
 /// functions) belongs to a script that came compiled. Only asked when a
 /// member needs more than the game identity, so stack walks stay off the
 /// common paths.
-pub(crate) fn caller_is_core(lua: &Lua) -> bool {
+pub fn caller_is_core(lua: &Lua) -> bool {
     let Ok(core) = core_envs(lua) else {
         return false;
     };
@@ -122,7 +122,7 @@ pub(crate) fn caller_is_core(lua: &Lua) -> bool {
 
 /// Start a Script on a new thread. Compile errors go to the output.
 /// Returns false if the script was already started or failed to compile.
-pub(crate) fn run_script(lua: &Lua, id: InstanceId) -> bool {
+pub fn run_script(lua: &Lua, id: InstanceId) -> bool {
     if with_world(lua, |w| w.started.contains_key(&id)) {
         return false;
     }
@@ -344,7 +344,7 @@ pub(crate) fn is_stopped_env(lua: &Lua, env: Table) -> bool {
 
 /// Run a chunk of source as if it were a Script at `id` (used by tests and
 /// the conformance runner).
-pub(crate) fn run_source(
+pub fn run_source(
     lua: &Lua,
     chunk_name: &str,
     source: &str,
@@ -374,12 +374,7 @@ pub(crate) fn fresh_environment(lua: &Lua) -> mlua::Result<Table> {
 
 /// Run `source` in the environment kept under `name` across calls, so
 /// globals one call sets the next one sees.
-pub(crate) fn run_source_in(
-    lua: &Lua,
-    name: &str,
-    chunk_name: &str,
-    source: &str,
-) -> mlua::Result<()> {
+pub fn run_source_in(lua: &Lua, name: &str, chunk_name: &str, source: &str) -> mlua::Result<()> {
     let key = format!("rook.env.{name}");
     let env = match lua.named_registry_value::<Option<Table>>(&key)? {
         Some(env) => env,
@@ -577,7 +572,7 @@ pub(crate) fn abandon_load(lua: &Lua, module: InstanceId, loader: &Thread) {
 const LOAD_FAILED: &str = "Requested module experienced an error while loading";
 const NOT_ONE_VALUE: &str = "Module code did not return exactly one value";
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     sandbox::install(lua)?;
     // Stopped scripts' environments, and the script environment each thread
     // `task.*` made belongs to (see `threads::thread_for`). Weak, so entries go with

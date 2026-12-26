@@ -1,5 +1,4 @@
 use super::*;
-use crate::characters_area::prelude::*;
 
 /// Run `source` as a script, step `frames` 60 Hz frames, and return the
 /// output lines (errors prefixed with `ERR `, warnings with `WARN `).
@@ -41,17 +40,11 @@ pub(crate) fn run_with_player(is_client: bool, source: &str, frames: u32) -> Vec
 }
 
 pub(crate) fn finish(rt: &Runtime, frames: u32) -> Vec<String> {
-    crate::testing::finish(rt, frames, |rt, dt| {
-        rt.step_animations(dt);
-        rt.step_controls(dt);
-    })
+    crate::testing::finish(rt, frames, |_, _| {})
 }
 
 fn step(rt: &Runtime) {
-    crate::testing::step(rt, |rt, dt| {
-        rt.step_animations(dt);
-        rt.step_controls(dt);
-    });
+    crate::testing::step(rt, |_, _| {});
 }
 
 #[track_caller]
@@ -88,12 +81,10 @@ fn expect_with_player(source: &str, frames: u32, lines: &[&str]) {
     assert_eq!(finish(&rt, frames), lines, "\nsource:\n{source}");
 }
 
-mod animation;
 mod audio_api;
 mod audio_streams;
+mod avatar_editor;
 mod base_part;
-mod camera;
-mod characters;
 mod chat;
 mod controller;
 mod dragger;

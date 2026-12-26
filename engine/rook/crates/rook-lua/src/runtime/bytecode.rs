@@ -22,7 +22,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 /// load though the VM runs them. Luau's loader checks the version and names
 /// it when the VM can't run it.
 #[allow(unsafe_code)]
-pub(crate) fn load(lua: &Lua, code: &[u8], name: &str, env: Table) -> mlua::Result<Function> {
+pub fn load(lua: &Lua, code: &[u8], name: &str, env: Table) -> mlua::Result<Function> {
     let name = CString::new(name).map_err(mlua::Error::external)?;
     let mut status = 0;
     // SAFETY: `env`, the one argument, is at stack index 1. `luau_load`
@@ -46,7 +46,7 @@ pub(crate) fn load(lua: &Lua, code: &[u8], name: &str, env: Table) -> mlua::Resu
 /// How game code is compiled: optimization level 2, the default in live
 /// games (level 1 is Studio testing's; creator-docs Luau comments). A
 /// script's `--!optimize` comment still sets its own.
-pub(crate) fn compiler() -> Compiler {
+pub fn compiler() -> Compiler {
     Compiler::new().set_optimization_level(2)
 }
 
@@ -57,7 +57,7 @@ static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Mutex::default);
 /// `source` compiled, from the cache or compiled now and kept; `None` if
 /// it doesn't compile (loading the text then reports the error under the
 /// script's name).
-pub(crate) fn of(source: &str) -> Option<Arc<[u8]>> {
+pub fn of(source: &str) -> Option<Arc<[u8]>> {
     let key = blake3::hash(source.as_bytes());
     compiled(key, source, 0)
 }
@@ -103,7 +103,7 @@ pub(crate) fn precompile(source: &str) {
 /// Keep `code` as `source`'s bytecode (tests: proves a script runs what
 /// the cache holds).
 #[cfg(test)]
-pub(crate) fn keep(source: &str, code: Vec<u8>) {
+pub fn keep(source: &str, code: Vec<u8>) {
     let key = blake3::hash(source.as_bytes());
     CACHE
         .lock()

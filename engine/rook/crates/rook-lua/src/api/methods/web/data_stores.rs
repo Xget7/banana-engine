@@ -64,10 +64,10 @@ struct ViewKey {
 
 #[derive(Debug, Clone)]
 pub(super) struct Version {
-    pub(super) id: String,
+    pub id: String,
     pub(super) created_at_ms: i64,
-    pub(super) value: Json,
-    pub(super) user_ids: Vec<i64>,
+    pub value: Json,
+    pub user_ids: Vec<i64>,
     pub(super) metadata: Json,
     pub(super) is_deleted: bool,
 }
@@ -87,16 +87,16 @@ impl KeyHistory {
 
 #[derive(Debug)]
 pub(super) struct DataStoreStore {
-    pub(super) kind: StoreKind,
-    pub(super) name: String,
+    pub kind: StoreKind,
+    pub name: String,
     pub(super) created_at_ms: Option<i64>,
     pub(super) updated_at_ms: i64,
-    pub(super) keys: FxHashMap<String, KeyHistory>,
-    pub(super) file: Option<data_store_files::StoreFile>,
+    pub keys: FxHashMap<String, KeyHistory>,
+    pub file: Option<data_store_files::StoreFile>,
 }
 
 impl DataStoreStore {
-    pub(super) fn new(kind: StoreKind, name: String) -> Self {
+    pub fn new(kind: StoreKind, name: String) -> Self {
         Self {
             kind,
             name,
@@ -257,7 +257,7 @@ fn state(lua: &Lua) -> ApiResult<StateHandle> {
     Ok(handle)
 }
 
-pub(crate) fn keep(lua: &Lua, dir: &Path) -> std::io::Result<()> {
+pub fn keep(lua: &Lua, dir: &Path) -> std::io::Result<()> {
     let (folder, kept) = data_store_files::Folder::open(dir)?;
     for path in &kept.cut_short {
         tracing::warn!(
@@ -1847,7 +1847,7 @@ pub(crate) fn datastore_helpers(lua: &Lua) -> mlua::Result<Table> {
     Ok(ds)
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("DataStoreService", "GetDataStore") => get_data_store,
         ("DataStoreService", "GetGlobalDataStore") => get_global_data_store,

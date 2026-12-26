@@ -18,57 +18,50 @@ use crate::runtime::threads::dispatch;
 use crate::runtime::world::{MessageType, World};
 
 pub(crate) mod actors;
-pub(crate) mod animation;
 mod asset_service;
 pub(crate) mod audio;
-pub(crate) mod camera;
-pub(crate) mod characters;
 mod chat;
-pub(crate) mod content;
+pub mod content;
 mod context_actions;
 pub(crate) mod controller;
-pub(crate) mod core;
+pub mod core;
 pub(crate) mod custom_logs;
 mod data_model;
-pub(crate) mod dom_queries;
-mod editable_image;
+pub mod dom_queries;
+pub mod editable_image;
 mod editable_mesh;
-mod effects;
+pub mod effects;
 mod encoding;
-pub(crate) mod gui;
-mod input;
+pub mod gui;
+pub mod input;
 pub(crate) mod input_actions;
-pub(crate) mod instances;
+pub mod instances;
 mod lighting;
 pub(crate) mod localization;
 mod materials;
 pub(crate) mod navigation;
 mod network;
-mod offline;
-pub(crate) mod ownership;
-pub(crate) mod physics;
-pub(crate) mod player_scripts;
+pub mod offline;
+pub mod ownership;
+pub mod physics;
 pub(crate) mod procedural_models;
-pub(crate) mod prompts;
 pub(crate) mod reflection;
 pub(crate) mod remotes;
 mod replicated_first;
 pub(crate) mod run_service;
-pub(crate) mod script_context;
+pub mod script_context;
 mod serialization;
 mod shared_tables;
-pub(crate) mod teleport;
 pub(crate) mod terrain;
-pub(crate) mod tools;
 mod tweens;
 mod unique_ids;
-mod user_settings;
-pub(crate) mod web;
+pub mod user_settings;
+pub mod web;
 pub(crate) mod world_drag;
-pub(crate) mod worn_slots;
-pub(crate) mod wrap_files;
+pub mod worn_slots;
+pub mod wrap_files;
 
-pub(crate) type RawMethod = fn(&Lua, InstanceId, &Args) -> ApiResult<Outcome>;
+pub type RawMethod = fn(&Lua, InstanceId, &Args) -> ApiResult<Outcome>;
 
 /// Members that are accepted and ignored for now (see module docs). Each
 /// one is documented in `docs/guide/stubs.md` with what will take it over;
@@ -79,7 +72,7 @@ const INERT: &[(&str, &str)] = &[
     ("AnimationPlayer", "Stop"),
 ];
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if INERT.contains(&(owner, name)) {
         return Some(inert);
     }
@@ -152,29 +145,26 @@ pub(crate) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
 
 /// The first of a topic's tables that has the member: each member is in
 /// one table, so the order only decides how soon it's found.
-fn first<T>(tables: &[fn(&str, &str) -> Option<T>], owner: &str, name: &str) -> Option<T> {
+pub fn first<T>(tables: &[fn(&str, &str) -> Option<T>], owner: &str, name: &str) -> Option<T> {
     tables.iter().find_map(|table| table(owner, name))
 }
 
 /// Run a DOM mutation and fire the signals it caused.
-pub(crate) fn mutate<R>(
-    lua: &Lua,
-    f: impl FnOnce(&mut World) -> Result<R, DomError>,
-) -> ApiResult<R> {
+pub fn mutate<R>(lua: &Lua, f: impl FnOnce(&mut World) -> Result<R, DomError>) -> ApiResult<R> {
     let start = with_world(lua, |w| w.dom.journal().end());
     let result = with_world(lua, f);
     dispatch(lua, start);
     result.map_err(ScriptError::from)
 }
 
-pub(crate) fn ret_instance(lua: &Lua, id: Option<InstanceId>) -> ApiResult<Outcome> {
+pub fn ret_instance(lua: &Lua, id: Option<InstanceId>) -> ApiResult<Outcome> {
     match id {
         Some(id) => Outcome::ret(lua, push_instance(lua, id)?),
         None => Outcome::ret(lua, LuaValue::Nil),
     }
 }
 
-pub(crate) fn ret_instances(lua: &Lua, ids: &[InstanceId]) -> ApiResult<Outcome> {
+pub fn ret_instances(lua: &Lua, ids: &[InstanceId]) -> ApiResult<Outcome> {
     super::instance::ret_instance_array(lua, ids)
 }
 
@@ -182,7 +172,7 @@ fn inert(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-fn nil(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+pub fn nil(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, LuaValue::Nil)
 }
 
@@ -238,7 +228,7 @@ pub(crate) fn live_instance(lua: &Lua, id: InstanceId, class: &str) -> bool {
     })
 }
 
-pub(crate) fn warn(lua: &Lua, message: String) {
+pub fn warn(lua: &Lua, message: String) {
     with_world(lua, |w| w.push_log(MessageType::Warning, message));
 }
 

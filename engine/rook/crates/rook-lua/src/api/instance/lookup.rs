@@ -46,7 +46,7 @@ pub(crate) enum Identity {
     Core,
 }
 
-pub(super) fn allowed(sec: Security, identity: Identity) -> bool {
+pub fn allowed(sec: Security, identity: Identity) -> bool {
     match identity {
         Identity::Game => sec == Security::None,
         Identity::Core => !matches!(
@@ -72,11 +72,11 @@ pub(super) fn needs_core(member: Option<Member>, write: bool) -> bool {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PropInfo {
     /// The canonical property (aliases resolved).
-    pub(super) name: &'static str,
-    pub(super) id: PropertyId,
+    pub name: &'static str,
+    pub id: PropertyId,
     pub(super) enum_id: Option<EnumId>,
     pub(super) scriptability: Scriptability,
-    pub(super) flags: PropertyFlags,
+    pub flags: PropertyFlags,
     pub(super) security: [Security; 2],
     pub(super) required_capability: Option<&'static str>,
     pub(super) write_capability: Option<&'static str>,

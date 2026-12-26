@@ -1,7 +1,6 @@
 use rook_dom::InstanceId;
-use rook_lua::{
-    NetValue, PromptAction, PromptActionKind, RemoteKind, RemoteMessage, ToolActivation,
-};
+use rook_lua::{NetValue, RemoteKind, RemoteMessage};
+use rook_lua_characters::{PromptAction, PromptActionKind, ToolActivation};
 use rook_physics::humanoid::State;
 use rook_types::{CFrame, Ray, Vector3};
 

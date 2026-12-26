@@ -14,7 +14,7 @@ use crate::runtime::threads::fire;
 
 const ONBOARDINGS: &[&str] = &["DynamicThumbstick"];
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("UserGameSettings", "InFullScreen") => in_full_screen,
         ("UserGameSettings", "InStudioMode") => in_studio_mode,

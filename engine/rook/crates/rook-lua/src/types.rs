@@ -5,40 +5,40 @@
 
 pub(crate) mod capabilities;
 pub(crate) mod catalog;
-pub(crate) mod color;
-pub(crate) mod content;
+pub mod color;
+pub mod content;
 pub(crate) mod datetime;
 mod dock_widget;
-pub(crate) mod enums;
-pub(crate) mod float_curve;
-pub(crate) mod format;
-pub(crate) mod gui;
+pub mod enums;
+pub mod float_curve;
+pub mod format;
+pub mod gui;
 pub(crate) mod instance_handle;
-pub(crate) mod members;
-pub(crate) mod opaque;
-pub(crate) mod path;
+pub mod members;
+pub mod opaque;
+pub mod path;
 pub(crate) mod random;
-pub(crate) mod rotation_curve;
-pub(crate) mod sequences;
+pub mod rotation_curve;
+pub mod sequences;
 mod shared_table;
-pub(crate) mod space;
+pub mod space;
 pub(crate) mod tween_info;
-pub(crate) mod user;
-pub(crate) mod value_curve;
+pub mod user;
+pub mod value_curve;
 
 pub(crate) use capabilities::LCapabilities;
-pub(crate) use color::{LBrickColor, LColor3};
-pub(crate) use content::LContent;
-pub(crate) use format::{fmt_f32, fmt_g};
-pub(crate) use gui::font::LFont;
-pub(crate) use gui::udim::{LUDim, LUDim2};
-pub(crate) use opaque::{LAxes, LFaces, LOther, LPhysicalProperties};
-pub(crate) use path::LPathWaypoint;
-pub(crate) use sequences::{LColorSequence, LNumberRange, LNumberSequence};
+pub use color::{LBrickColor, LColor3};
+pub use content::LContent;
+pub use format::{fmt_f32, fmt_g};
+pub use gui::font::LFont;
+pub use gui::udim::{LUDim, LUDim2};
+pub use opaque::{LAxes, LFaces, LOther, LPhysicalProperties};
+pub use path::LPathWaypoint;
+pub use sequences::{LColorSequence, LNumberRange, LNumberSequence};
 pub(crate) use shared_table::LSharedTable;
-pub(crate) use space::cframe::LCFrame;
-pub(crate) use space::geometry::{LRay, LRect, LRegion3, LRegion3int16};
-pub(crate) use space::vector::{LVector2, LVector2int16, LVector3int16};
+pub use space::cframe::LCFrame;
+pub use space::geometry::{LRay, LRect, LRegion3, LRegion3int16};
+pub use space::vector::{LVector2, LVector2int16, LVector3int16};
 
 use mlua::{Lua, Value as LuaValue};
 
@@ -85,7 +85,7 @@ pub(crate) fn wrong_first(lua: &Lua, expected: &str, got: &LuaValue) -> mlua::Er
     ))
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     space::vector::install(lua)?;
     space::cframe::install(lua)?;
     color::install(lua)?;

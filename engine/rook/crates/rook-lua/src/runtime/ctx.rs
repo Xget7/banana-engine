@@ -2,12 +2,12 @@
 //! Rust function behind a small Luau shim, returning a value and a [`Code`]
 //! the shim acts on (docs/design/architecture/scripting.md#luau-bridge-rook-lua).
 
-pub(crate) mod args;
-pub(crate) mod convert;
-pub(crate) mod errors;
+pub mod args;
+pub mod convert;
+pub mod errors;
 
-pub(crate) use errors::ScriptError;
-pub(crate) use errors::lua_error_message;
+pub use errors::ScriptError;
+pub use errors::lua_error_message;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -26,17 +26,17 @@ pub(crate) type FastRead = (PropertyId, Option<EnumId>);
 
 #[derive(Debug)]
 pub(crate) struct Ctx {
-    pub(crate) world: Rc<RefCell<World>>,
+    pub world: Rc<RefCell<World>>,
     /// Results or call arguments the shim fetches after seeing a code.
     pending: RefCell<MultiValue>,
     /// Wraps a raw function in the shim.
-    pub(crate) wrap: Function,
+    pub wrap: Function,
     /// Instance userdata by ID (weak values): one userdata per instance.
-    pub(crate) instances: Table,
+    pub instances: Table,
     /// The reverse (weak keys): each instance userdata's light userdata key.
     pub(crate) instance_keys: Table,
     /// Method functions by `(owning class, name)`, so `a.Destroy == b.Destroy`.
-    pub(crate) methods: RefCell<FxHashMap<(&'static str, &'static str), Function>>,
+    pub methods: RefCell<FxHashMap<(&'static str, &'static str), Function>>,
     /// Member tables by class, whether the class is known, and who looks.
     pub(crate) member_tables:
         RefCell<FxHashMap<(ClassId, bool, crate::api::instance::Identity), MemberTable>>,
@@ -63,27 +63,27 @@ pub(crate) struct Ctx {
     pub(crate) fast_reads: RefCell<FxHashMap<(ClassId, u32), FastRead>>,
     /// Each instance userdata's `Name` as the `inst.Key` shim last read it
     /// (weak keys), dropped as the instance is renamed.
-    pub(crate) names: Table,
+    pub names: Table,
     /// Each instance userdata's children array as `GetChildren` last filled
     /// it (weak keys), dropped as a child is added or removed.
     pub(crate) kept_children: Table,
 }
 
-pub(crate) fn ctx(lua: &Lua) -> Rc<Ctx> {
+pub fn ctx(lua: &Lua) -> Rc<Ctx> {
     lua.app_data_ref::<Rc<Ctx>>()
         .expect("rook context installed")
         .clone()
 }
 
 /// Run `f` with the world borrowed mutably. Never call into Lua inside `f`.
-pub(crate) fn with_world<R>(lua: &Lua, f: impl FnOnce(&mut World) -> R) -> R {
+pub fn with_world<R>(lua: &Lua, f: impl FnOnce(&mut World) -> R) -> R {
     let ctx = ctx(lua);
     let mut world = ctx.world.borrow_mut();
     f(&mut world)
 }
 
 impl Ctx {
-    pub(crate) fn install(lua: &Lua, world: Rc<RefCell<World>>) -> mlua::Result<Rc<Self>> {
+    pub fn install(lua: &Lua, world: Rc<RefCell<World>>) -> mlua::Result<Rc<Self>> {
         let take = lua.create_function(|lua, ()| Ok(ctx(lua).pending.take()))?;
         let co: Table = lua.globals().get("coroutine")?;
         let wrap: Function = lua
@@ -155,7 +155,7 @@ pub(crate) fn weak_table(lua: &Lua, mode: &str) -> mlua::Result<Table> {
     Ok(t)
 }
 
-pub(crate) type ApiResult<T = MultiValue> = Result<T, ScriptError>;
+pub type ApiResult<T = MultiValue> = Result<T, ScriptError>;
 
 /// What the shim does with a raw engine function's value, when it isn't
 /// the single result.
@@ -170,7 +170,7 @@ enum Code {
 }
 
 #[derive(Debug)]
-pub(crate) enum Outcome {
+pub enum Outcome {
     Return(MultiValue),
     /// The current thread was registered to be resumed later; yield it.
     Yield,
@@ -179,7 +179,7 @@ pub(crate) enum Outcome {
 }
 
 impl Outcome {
-    pub(crate) fn ret(lua: &Lua, v: impl IntoLuaMulti) -> ApiResult<Self> {
+    pub fn ret(lua: &Lua, v: impl IntoLuaMulti) -> ApiResult<Self> {
         Ok(Self::Return(v.into_lua_multi(lua)?))
     }
 }

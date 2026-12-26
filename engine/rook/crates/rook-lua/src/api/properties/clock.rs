@@ -8,7 +8,7 @@ use rook_types::{Clock, Value};
 
 use crate::runtime::world::World;
 
-pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     Some(match name {
         "ClockTime" => Value::Float32(w.dom.clock(id).hours() as f32),
         // Normalized however the string was saved (Confirmed: what a
@@ -18,7 +18,7 @@ pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     })
 }
 
-pub(super) fn set(
+pub fn set(
     w: &mut World,
     id: InstanceId,
     name: &str,
@@ -35,7 +35,7 @@ pub(super) fn set(
 
 /// Set the time. Under a second's change stores the same string, so
 /// nothing reports a change (Confirmed).
-pub(crate) fn set_clock(w: &mut World, id: InstanceId, clock: Clock) -> Result<(), DomError> {
+pub fn set_clock(w: &mut World, id: InstanceId, clock: Clock) -> Result<(), DomError> {
     super::set_named(w, id, "TimeOfDay", Value::String(clock.to_string()))
 }
 

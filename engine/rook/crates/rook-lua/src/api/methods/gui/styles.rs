@@ -12,7 +12,7 @@ use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
 use crate::styles::Styles;
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("StyleRule", "SetProperties") => set_properties,
         ("StyleRule", "SetProperty") => set_property,

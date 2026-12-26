@@ -7,12 +7,7 @@ use super::*;
 /// before the Mouse's (Studio 0.747). Only a change copies: setting the
 /// icon the Mouse already has leaves `MouseIcon` as it is, and setting
 /// `MouseIcon` never touches the Mouse.
-pub(crate) fn copy_icon(
-    w: &mut World,
-    id: InstanceId,
-    name: &str,
-    value: &Value,
-) -> Result<(), DomError> {
+pub fn copy_icon(w: &mut World, id: InstanceId, name: &str, value: &Value) -> Result<(), DomError> {
     if !matches!(name, "Icon" | "IconContent") || !w.dom.is_a(id, "Mouse") {
         return Ok(());
     }

@@ -5,11 +5,9 @@
 //! userdata, datatypes, `game`, `wait`/`task`, signals and `require`.
 //! See `docs/design/architecture/scripting.md#luau-bridge-rook-lua`.
 
-mod animation;
-mod api;
+pub mod api;
 pub mod audio_api;
-mod calls;
-mod characters_area;
+pub mod calls;
 pub mod gamepads;
 mod haptics;
 mod net;
@@ -17,26 +15,15 @@ pub mod runtime;
 mod session_crypto;
 mod styles;
 pub mod testing;
-mod types;
+pub mod types;
 pub mod user_settings;
 pub mod virtual_input;
 
-pub use animation::read_animation;
-pub use api::methods::camera::rays::{Lens, rolled, viewport_ray};
-pub use api::methods::characters::movement::disabled_states as humanoid_disabled_states;
-pub use api::methods::characters::movement::drives as humanoid_drives;
-pub use api::methods::characters::movement::face_camera;
-pub use api::methods::characters::{
-    Avatar, BuildDefaultScript, BuildRig, DefaultScript, DefaultScripts, Dressed, RigSource,
-    RigType, Scales,
-};
 pub use api::methods::content::assets::AssetModel;
 pub use api::methods::dom_queries::{character_root, humanoid_of_root, humanoid_root, root_part};
 pub use api::methods::ownership::{OwnedHere, assembly_owner, authority, network_owner, owned_by};
 pub use api::methods::physics::models::pivot_of;
-pub use api::methods::prompts::{Action as PromptAction, ActionKind as PromptActionKind};
 pub use api::methods::terrain::MaterialSlotChange;
-pub use api::methods::tools::{Activation as ToolActivation, ToolMove};
 pub use api::methods::web::capture::{CaptureFrame, CaptureRequest};
 pub use api::methods::web::requests::{WebAnswer, WebRequest};
 pub use calls::hosting::Closing;
@@ -89,7 +76,7 @@ impl Runtime {
     fn with_world(world: World) -> mlua::Result<Self> {
         let lua = Lua::new();
         rook_content::set_script_compiler(bytecode::precompile);
-        rook_content::set_animation_reader(read_animation);
+        (runtime::area::current().init)();
         let world = Rc::new(RefCell::new(world));
         ctx::Ctx::install(&lua, world.clone())?;
 
@@ -147,7 +134,7 @@ impl Runtime {
         api::globals::set_loadstring(&self.lua, enabled)
     }
 
-    fn guarded<R>(&self, f: impl FnOnce() -> R) -> R {
+    pub fn guarded<R>(&self, f: impl FnOnce() -> R) -> R {
         watchdog::guarded(self.timeout.get(), self.heap_limit.get(), f)
     }
 

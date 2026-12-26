@@ -11,7 +11,7 @@ is Roblox's own `ProximityPrompt` CoreScript, from the user's install
 comparison the prompts land on the same pixels in Rook and Studio, at
 the same sizes.
 
-Code: `rook-lua/src/api/methods/prompts.rs` (showing, keys, the server's
+Code: `rook-lua-characters/src/api/methods/prompts.rs` (showing, keys, the server's
 events), `prompts/choose.rs` (which show), `prompts/hold.rs` (holding);
 the engine calls it each frame after the camera settles, before GUI is
 laid out.

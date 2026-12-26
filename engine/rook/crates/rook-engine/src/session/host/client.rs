@@ -3,6 +3,7 @@
 
 use super::waiting::{Call, Held, Unheard};
 use super::*;
+use rook_lua_characters::prelude::*;
 
 /// A client end: its DataModel and how its instances map to the server's.
 #[derive(Debug)]
@@ -118,10 +119,12 @@ impl ClientHost {
         // from the start; nobody hears of them.
         for &character in &joined.dressed {
             if let Some(character) = sink.client_id(character) {
-                client.runtime().look_replicated(rook_lua::Dressed {
-                    character,
-                    player: None,
-                });
+                client
+                    .runtime()
+                    .look_replicated(rook_lua_characters::Dressed {
+                        character,
+                        player: None,
+                    });
             }
         }
         replicate_slots(&client, &sink, &joined.material_slots);
@@ -554,7 +557,7 @@ impl ClientHost {
             &ToClient::Dressed(dressed) => {
                 // A character that went since isn't dressed here.
                 if let Some(character) = self.sink.client_id(dressed.character) {
-                    rt.look_replicated(rook_lua::Dressed {
+                    rt.look_replicated(rook_lua_characters::Dressed {
                         character,
                         player: dressed.player.and_then(|p| self.sink.client_id(p)),
                     });
@@ -840,7 +843,7 @@ impl ClientHost {
         }
         for action in self.client.runtime().take_prompt_actions() {
             if let Some(prompt) = self.sink.server_id(action.prompt) {
-                out.push(ToServer::Prompt(rook_lua::PromptAction {
+                out.push(ToServer::Prompt(rook_lua_characters::PromptAction {
                     prompt,
                     ..action
                 }));

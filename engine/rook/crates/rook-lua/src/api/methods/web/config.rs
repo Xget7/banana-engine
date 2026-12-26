@@ -295,7 +295,7 @@ fn refresh(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ConfigService", "GetConfigAsync") => get_config_async,
         ("ConfigService", "GetConfigForPlayerAsync") => get_config_for_player_async,

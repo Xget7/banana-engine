@@ -1,5 +1,6 @@
 //! `cargo xtask conformance run`: every case with an expectation in Rook, compared.
 
+use rook_lua_characters::prelude::*;
 use std::sync::Arc;
 
 use anyhow::Context;

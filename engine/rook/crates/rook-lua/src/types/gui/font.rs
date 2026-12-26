@@ -11,7 +11,7 @@ use crate::types::enums::{enum_item, item_name, item_value};
 use crate::types::err;
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct LFont(pub Font);
+pub struct LFont(pub Font);
 
 fn style_value(style: FontStyle) -> u32 {
     u32::from(style == FontStyle::Italic)
@@ -71,7 +71,7 @@ fn weight_and_style(lua: &Lua, weight: &LuaValue, style: &LuaValue) -> (FontWeig
     (weight, style)
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
     t.set(
         "new",

@@ -37,7 +37,7 @@ None of the three `WrapDeformer` methods nor the two `WrapTarget`
 methods had an implementation.
 Each call raised `... is not implemented in Rook yet`.
 The class properties read their database defaults and the tests in
-`crates/rook-lua/src/tests/characters/wrap.rs` record which members are
+`crates/rook-lua-characters/src/tests/characters/wrap.rs` record which members are
 unavailable.
 
 ## Mesh sources

@@ -35,7 +35,7 @@ pub(crate) enum FetchStatus {
 }
 
 impl FetchStatus {
-    pub(crate) fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::None => "None",
             Self::Loading => "Loading",
@@ -109,7 +109,7 @@ impl ContentRequests {
         self.lost_meshes.contains(uri)
     }
 
-    pub(crate) fn wait_for_meshes(&mut self, thread: Thread, missing: Vec<(String, ContentRef)>) {
+    pub fn wait_for_meshes(&mut self, thread: Thread, missing: Vec<(String, ContentRef)>) {
         let mut uris = Vec::new();
         for (uri, r) in missing {
             if !self.meshes.values().any(|asked| *asked == uri) {
@@ -143,7 +143,7 @@ impl ContentRequests {
         ready.into_iter().map(|(thread, _)| thread).collect()
     }
 
-    pub(crate) fn status(&self, text: &str) -> FetchStatus {
+    pub fn status(&self, text: &str) -> FetchStatus {
         if text.is_empty() {
             return FetchStatus::Failure;
         }
@@ -231,7 +231,7 @@ pub(crate) fn status_changed(lua: &Lua, text: &str, status: FetchStatus) {
     fire(lua, &key, &[item]);
 }
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ContentProvider", "PreloadAsync") => preload_async,
         _ => return None,
@@ -382,7 +382,7 @@ fn preload_async(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 /// Deliver finished requests: run each one's callback, and resume a
 /// PreloadAsync when its last entry is done.
-pub(crate) fn deliver(lua: &Lua, results: &[(u64, bool)]) {
+pub fn deliver(lua: &Lua, results: &[(u64, bool)]) {
     let status = |ok: bool| {
         let name = if ok { "Success" } else { "Failure" };
         crate::types::enums::named_item(lua, "AssetFetchStatus", name).unwrap_or(LuaValue::Nil)

@@ -10,16 +10,16 @@ pub(crate) mod layout_nodes;
 pub(crate) mod layouts;
 pub(crate) mod path2d;
 mod plugin_gui;
-pub(crate) mod screen;
+pub mod screen;
 pub(crate) mod scrolling;
-pub(crate) mod service;
+pub mod service;
 mod styles;
-pub(crate) mod text;
+pub mod text;
 pub(crate) mod text_chat;
 pub(crate) mod textbox;
 pub(crate) mod video_frame;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             adornment_text::native,

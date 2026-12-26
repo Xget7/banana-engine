@@ -190,7 +190,7 @@ impl CallbackKind {
     }
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let methods = lua.create_table()?;
     methods.set("Destroy", api_fn(lua, collection_destroy)?)?;
     methods.set("ForEach", api_fn(lua, collection_for_each)?)?;
@@ -667,7 +667,7 @@ pub(super) fn get_collection(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Ou
     ret_instances(lua, &found)
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("CollectionService", "CreateCollection") => create_collection,
         ("CollectionService", "GetCollections") => get_collections,

@@ -8,7 +8,7 @@ use crate::runtime::ctx::{ApiResult, Outcome};
 use mlua::Value as LuaValue;
 use rook_dom::InstanceId;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Instance", "QueryDescendants") => query_descendants,
         _ => return None,

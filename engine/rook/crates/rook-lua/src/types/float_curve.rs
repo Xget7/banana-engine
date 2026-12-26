@@ -17,7 +17,7 @@ use crate::types::err;
 /// `Enum.KeyInterpolationMode`'s item values, from the Creator Hub enum page
 /// (Constant 0, Linear 1, Cubic 2). Looked up by name so a database change
 /// cannot silently renumber them.
-pub(crate) fn interpolation_value(name: &str) -> u32 {
+pub fn interpolation_value(name: &str) -> u32 {
     rook_reflection::database()
         .enum_by_name("KeyInterpolationMode")
         .and_then(|e| e.item_value(name))
@@ -28,14 +28,14 @@ pub(crate) const INTERPOLATION_ENUM: &str = "KeyInterpolationMode";
 
 /// One key of a FloatCurve, copied by value.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct FloatKey {
-    pub(crate) time: f64,
-    pub(crate) value: f64,
-    pub(crate) interpolation: u32,
-    pub(crate) left_tangent: Option<f64>,
-    pub(crate) right_tangent: Option<f64>,
-    pub(crate) sampling_left_tangent: Option<f64>,
-    pub(crate) sampling_right_tangent: Option<f64>,
+pub struct FloatKey {
+    pub time: f64,
+    pub value: f64,
+    pub interpolation: u32,
+    pub left_tangent: Option<f64>,
+    pub right_tangent: Option<f64>,
+    pub sampling_left_tangent: Option<f64>,
+    pub sampling_right_tangent: Option<f64>,
 }
 
 impl PartialEq for FloatKey {
@@ -49,7 +49,7 @@ impl PartialEq for FloatKey {
 }
 
 impl FloatKey {
-    pub(crate) fn new(time: f64, value: f64, interpolation: u32) -> Self {
+    pub fn new(time: f64, value: f64, interpolation: u32) -> Self {
         Self {
             time: f64::from(time as f32),
             value,
@@ -67,7 +67,7 @@ impl FloatKey {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LFloatCurveKey(pub(crate) FloatKey);
+pub struct LFloatCurveKey(pub FloatKey);
 
 impl UserData for LFloatCurveKey {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
@@ -148,7 +148,7 @@ fn float_curve_key_new(lua: &Lua, args: MultiValue) -> mlua::Result<LFloatCurveK
     )))
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
     t.set("new", lua.create_function(float_curve_key_new)?)?;
     lua.globals().set("FloatCurveKey", t)

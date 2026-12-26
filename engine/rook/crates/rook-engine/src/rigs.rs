@@ -8,7 +8,7 @@
 use std::sync::{Arc, OnceLock};
 
 use rbx_dom_weak::WeakDom;
-use rook_lua::{RigSource, RigType};
+use rook_lua_characters::{RigSource, RigType};
 
 const R15: &str = "rbxasset://avatar/characterR15DynamicHeadV2.rbxm";
 

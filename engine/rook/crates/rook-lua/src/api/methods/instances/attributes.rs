@@ -272,7 +272,7 @@ pub(super) fn get_all_tags(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outc
     Outcome::ret(lua, lua.create_sequence_from(tags)?)
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Instance", "GetAttributeChangedSignal") => attribute_changed_signal,
         ("Instance", "GetAttribute") => get_attribute,

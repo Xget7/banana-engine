@@ -114,7 +114,7 @@ pub(crate) fn settle_queries(w: &mut World) {
 pub(crate) struct Styles {
     cursor: u64,
     /// Each rule's properties (`SetProperties`), a Lua table.
-    pub(crate) properties: FxHashMap<InstanceId, RegistryKey>,
+    pub properties: FxHashMap<InstanceId, RegistryKey>,
     /// Parsed selectors, by rule, with the text they came from.
     parsed: FxHashMap<InstanceId, (String, Rc<Vec<Chain>>)>,
     /// StyleLinks seen, checked when used.
@@ -137,7 +137,7 @@ pub(crate) struct Styles {
     /// Each rule's transitions (`SetPropertyTransition`), a Lua table.
     pub(crate) transitions: FxHashMap<InstanceId, RegistryKey>,
     /// Interpolations in progress, by styled instance and property.
-    pub(crate) running: FxHashMap<(InstanceId, PropertyId), transition::Running>,
+    pub running: FxHashMap<(InstanceId, PropertyId), transition::Running>,
     given: FxHashMap<InstanceId, Vec<(PropertyId, Value)>>,
     watched: FxHashMap<(InstanceId, PropertyId), Option<Value>>,
     reached: FxHashSet<InstanceId>,
@@ -292,7 +292,7 @@ impl Styles {
     }
 
     /// Drop what styling keeps about `id`, which is being freed.
-    pub(crate) fn forget(&mut self, id: InstanceId) {
+    pub fn forget(&mut self, id: InstanceId) {
         self.properties.remove(&id);
         self.parsed.remove(&id);
         self.links.remove(&id);
@@ -322,7 +322,7 @@ impl Styles {
     /// Note what the journal says must be styled again: called before each
     /// restyle, and before the journal is trimmed at the end of a frame
     /// (scripts change most things after the restyle).
-    pub(crate) fn note_changes(&mut self, dom: &Dom) {
+    pub fn note_changes(&mut self, dom: &Dom) {
         let is_style = |id: InstanceId| style_classes().iter().any(|&c| dom.is_a_class(id, c));
         let changes = dom.journal().since(self.cursor);
         rook_types::count!(JournalReadStyles, changes.len());

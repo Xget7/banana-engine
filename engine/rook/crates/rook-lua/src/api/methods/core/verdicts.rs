@@ -9,12 +9,12 @@ use crate::runtime::threads::fire;
 use crate::runtime::world::MessageType;
 
 pub(super) struct Origin {
-    pub(super) source: Option<String>,
-    pub(super) script: Option<InstanceId>,
-    pub(super) line: i32,
+    pub source: Option<String>,
+    pub script: Option<InstanceId>,
+    pub line: i32,
 }
 
-pub(super) fn report(lua: &Lua, origin: &Origin, kind: MessageType, text: &str) {
+pub fn report(lua: &Lua, origin: &Origin, kind: MessageType, text: &str) {
     with_world(lua, |world| {
         world.push_log_from(kind, text.to_owned(), origin.source.clone());
         world

@@ -20,8 +20,8 @@ const CAPABILITY: &str = "PluginOrOpenCloud";
 
 #[derive(Debug, Default)]
 pub(crate) struct Coverage {
-    pub(crate) enabled: bool,
-    pub(crate) roots: Vec<InstanceId>,
+    pub enabled: bool,
+    pub roots: Vec<InstanceId>,
     pub(crate) functions: FxHashMap<InstanceId, Function>,
 }
 
@@ -36,11 +36,11 @@ impl Coverage {
                 .any(|&root| root == id || dom.is_ancestor_of(root, id))
     }
 
-    pub(crate) fn track(&mut self, id: InstanceId, function: Function) {
+    pub fn track(&mut self, id: InstanceId, function: Function) {
         self.functions.insert(id, function);
     }
 
-    pub(crate) fn forget(&mut self, id: InstanceId) {
+    pub fn forget(&mut self, id: InstanceId) {
         self.roots.retain(|&root| root != id);
         self.functions.remove(&id);
     }
@@ -73,7 +73,7 @@ pub(crate) fn may_use_capability(lua: &Lua) -> bool {
     false
 }
 
-pub(crate) fn require_capability(lua: &Lua, method: &str) -> ApiResult<()> {
+pub fn require_capability(lua: &Lua, method: &str) -> ApiResult<()> {
     if may_use_capability(lua) {
         Ok(())
     } else {
@@ -208,7 +208,7 @@ fn get_coverage_stats(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> 
     Outcome::ret(lua, stats)
 }
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ScriptContext", "EnableCoverage") => enable_coverage,
         ("ScriptContext", "GetCoverageStats") => get_coverage_stats,

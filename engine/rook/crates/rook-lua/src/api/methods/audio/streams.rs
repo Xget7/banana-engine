@@ -23,7 +23,7 @@ fn enabled(lua: &Lua, class: &str) -> ApiResult<()> {
     }
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("AudioStreamReader", "Peek") => peek,
         ("AudioStreamReader", "Read") => read,

@@ -217,7 +217,7 @@ pub(crate) fn normal_id_vector(v: u32) -> Vector {
 // Vector2
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LVector2(pub Vector2);
+pub struct LVector2(pub Vector2);
 
 fn mul2(a: &LuaValue, b: &LuaValue, div: bool) -> mlua::Result<LVector2> {
     let as_v = |v: &LuaValue| match v {
@@ -328,10 +328,10 @@ impl UserData for LVector2 {
 // int16 vectors
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LVector3int16(pub rbx_types::Vector3int16);
+pub struct LVector3int16(pub rbx_types::Vector3int16);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LVector2int16(pub rbx_types::Vector2int16);
+pub struct LVector2int16(pub rbx_types::Vector2int16);
 
 fn wrap16(x: f64) -> i16 {
     // Values wrap like a C cast through int.
@@ -424,7 +424,7 @@ impl UserData for LVector2int16 {
     }
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     install_vector3(lua)?;
 
     let v2 = lua.create_table()?;

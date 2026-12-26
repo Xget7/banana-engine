@@ -47,7 +47,7 @@ fn mesh_scale(w: &World, part: InstanceId) -> glam::Vec3 {
     }
 }
 
-pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     if name == "TransformedWorldCFrame" && w.dom.is_a(id, "Bone") {
         return Some(Value::CFrame(transformed_world(w, id)));
     }
@@ -119,7 +119,7 @@ pub(super) fn set_point_axis(
     Some(set_named(w, id, "AttachmentPoint", Value::CFrame(point)))
 }
 
-pub(crate) fn set(
+pub fn set(
     w: &mut World,
     id: InstanceId,
     name: &str,
@@ -210,7 +210,7 @@ pub(super) fn unit(v: glam::Vec3) -> Option<glam::Vec3> {
 
 /// `v` projected onto the plane perpendicular to unit `normal` and
 /// normalized, if it has a component there.
-pub(super) fn project(v: glam::Vec3, normal: glam::Vec3) -> Option<glam::Vec3> {
+pub fn project(v: glam::Vec3, normal: glam::Vec3) -> Option<glam::Vec3> {
     unit(v - normal * v.dot(normal))
 }
 

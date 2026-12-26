@@ -9,16 +9,16 @@ use crate::runtime::ctx::args::{borrow_clone, number_of};
 use crate::types::{LCFrame, LVector2, LVector3int16, fmt_f32};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LRay(pub Ray);
+pub struct LRay(pub Ray);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LRect(pub Rect);
+pub struct LRect(pub Rect);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LRegion3(pub Region3);
+pub struct LRegion3(pub Region3);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LRegion3int16(pub Region3int16);
+pub struct LRegion3int16(pub Region3int16);
 
 fn r3(v: rbx_types::Vector3) -> Vector3 {
     v.into()
@@ -177,7 +177,7 @@ fn rect_new(_: &Lua, args: MultiValue) -> mlua::Result<LRect> {
     Ok(LRect(Rect::new(min.into(), max.into())))
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let g = lua.globals();
     let ray = lua.create_table()?;
     ray.set(

@@ -215,7 +215,7 @@ const METHODS: [(&str, &str, Side); 16] = [
     ("TextGenerator", "GenerateTextAsync", Side::Either),
 ];
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if (owner, name) == ("AvatarCreationService", "PrepareAvatarForPreviewAsync") {
         return Some(prepare_avatar);
     }
@@ -252,7 +252,7 @@ pub(super) fn require_side(lua: &Lua, side: Side, member: &str) -> ApiResult<()>
     ))
 }
 
-pub(super) fn unavailable(member: &str) -> ScriptError {
+pub fn unavailable(member: &str) -> ScriptError {
     ScriptError(format!(
         "{member} requires Roblox web services and is not available offline"
     ))

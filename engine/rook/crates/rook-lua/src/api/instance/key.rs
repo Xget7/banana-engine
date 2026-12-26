@@ -14,16 +14,16 @@ use rook_dom::InstanceId;
 use rook_types::InstanceRef;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Key(InstanceId);
+pub struct Key(InstanceId);
 
 impl Key {
     /// The key as a Luau value, for results that carry other types too.
-    pub(crate) fn value(self) -> LuaValue {
+    pub fn value(self) -> LuaValue {
         encode(self.0.to_ref().0)
     }
 }
 
-pub(crate) fn key_of(id: InstanceId) -> Key {
+pub fn key_of(id: InstanceId) -> Key {
     Key(id)
 }
 

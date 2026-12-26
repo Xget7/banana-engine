@@ -54,7 +54,7 @@ pub(super) fn decoded(lua: &Lua, a: &Args) -> ApiResult<LuaValue> {
 }
 
 /// JSON text as Lua values, read as `JSONDecode` reads it.
-pub(crate) fn read(lua: &Lua, text: &[u8]) -> ApiResult<LuaValue> {
+pub fn read(lua: &Lua, text: &[u8]) -> ApiResult<LuaValue> {
     let mut parser = Parser { lua, text, at: 0 };
     parser.space();
     let value = parser.value(0)?;

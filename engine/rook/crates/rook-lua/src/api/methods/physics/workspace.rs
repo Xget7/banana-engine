@@ -93,7 +93,7 @@ fn unjoin_from_outsiders(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
     Outcome::ret(lua, ())
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Workspace", "GetNumAwakeParts") => awake_parts,
         ("Workspace", "GetPhysicsThrottling") => physics_throttling,

@@ -39,7 +39,7 @@ pub struct CaptureRequest {
 
 #[derive(Debug, Default)]
 pub(crate) struct Captures {
-    pub(crate) enabled: bool,
+    pub enabled: bool,
     pub(crate) outbox: Vec<CaptureRequest>,
     held: Vec<CaptureRequest>,
     waiting: FxHashMap<u64, Function>,
@@ -65,7 +65,7 @@ impl Captures {
     }
 }
 
-pub(crate) fn request(lua: &Lua, func: Function, screen_gui: bool) -> ApiResult<()> {
+pub fn request(lua: &Lua, func: Function, screen_gui: bool) -> ApiResult<()> {
     let refuse_later = lua.create_function(|lua, ()| {
         for request in with_world(lua, |w| std::mem::take(&mut w.captures.held)) {
             deliver(lua, request.id, None);
@@ -128,7 +128,7 @@ fn screenshot(lua: &Lua) -> ApiResult<LuaValue> {
     Ok(LuaValue::UserData(capture))
 }
 
-pub(crate) fn deliver(lua: &Lua, request: u64, frame: Option<&CaptureFrame>) {
+pub fn deliver(lua: &Lua, request: u64, frame: Option<&CaptureFrame>) {
     let Some(func) = with_world(lua, |w| w.captures.waiting.remove(&request)) else {
         return;
     };

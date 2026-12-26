@@ -35,7 +35,7 @@ fn normalized(args: MultiValue, form: fn(&str) -> String) -> ApiResult<String> {
     Ok(form(&text))
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let g = lua.globals();
 
     let utf8: Table = g.get("utf8")?;

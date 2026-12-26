@@ -3,7 +3,7 @@
 use crate::api::methods::{RawMethod, first, mutate};
 
 mod core_gui;
-pub(crate) mod flags;
+pub mod flags;
 pub(crate) mod functional_test;
 mod mem_storage;
 pub(crate) mod stats;
@@ -11,7 +11,7 @@ mod studio_test;
 mod test_service;
 mod verdicts;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             flags::native,

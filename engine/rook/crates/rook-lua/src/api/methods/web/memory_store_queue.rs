@@ -143,9 +143,9 @@ impl QueueStore {
 
 #[derive(Debug)]
 pub(super) struct ReadWaiter {
-    pub(super) thread: Thread,
+    pub thread: Thread,
     pub(super) store: Rc<RefCell<QueueStore>>,
-    pub(super) count: usize,
+    pub count: usize,
     pub(super) all_or_nothing: bool,
     pub(super) invisibility_timeout: f64,
     pub(super) deadline: Option<f64>,
@@ -340,7 +340,7 @@ fn remove_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("MemoryStoreQueue", "AddAsync") => add_async,
         ("MemoryStoreQueue", "GetSizeAsync") => get_size_async,

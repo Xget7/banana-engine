@@ -21,7 +21,7 @@ pub(super) enum Malformed {
 }
 
 impl Malformed {
-    pub(super) fn message(self) -> String {
+    pub fn message(self) -> String {
         match self {
             Self::Braces(message) => message.into(),
             Self::Parameter(message) => message,
@@ -96,7 +96,7 @@ fn check_parameter(parameter: &str, position: usize) -> Result<(), String> {
     }
 }
 
-pub(super) fn parse(text: &str) -> Vec<Token> {
+pub fn parse(text: &str) -> Vec<Token> {
     let mut tokens = Vec::new();
     let mut literal = String::new();
     let mut rest = text;
@@ -309,7 +309,7 @@ pub(super) fn render(
     Ok(out)
 }
 
-pub(super) fn format(
+pub fn format(
     lua: &Lua,
     tokens: &[Token],
     args: &LuaValue,

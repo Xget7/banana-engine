@@ -3,6 +3,7 @@
 //! bridges set up.
 
 use crate::*;
+use rook_lua_characters::prelude::*;
 
 impl DataModel {
     pub fn load_place(bytes: &[u8], options: &Options) -> Result<Self, EngineError> {
@@ -93,8 +94,8 @@ impl DataModel {
             step: 1.0 / options.hz,
         };
         let runtime = match role {
-            Role::Server => Runtime::new(dom, clock),
-            Role::Client => Runtime::new_client(dom, clock),
+            Role::Server => rook_lua_characters::new(dom, clock),
+            Role::Client => rook_lua_characters::new_client(dom, clock),
         }
         .map_err(|e| EngineError::Lua(e.to_string()))?;
         runtime.set_script_timeout(options.script_timeout);
@@ -111,9 +112,11 @@ impl DataModel {
                     error,
                 })?;
             }
-            runtime.world_mut().default_scripts = Some(default_scripts::source(content.clone()));
+            runtime
+                .world_mut()
+                .set_default_scripts(default_scripts::source(content.clone()));
         }
-        runtime.world_mut().rigs = Some(rigs::source(content.clone()));
+        runtime.world_mut().set_rigs(rigs::source(content.clone()));
         runtime.world_mut().gui.set_content(content);
         runtime.set_endpoints(
             options

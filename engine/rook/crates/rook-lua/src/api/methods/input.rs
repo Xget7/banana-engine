@@ -18,7 +18,7 @@ use super::RawMethod;
 use crate::api::instance::push_instance;
 use crate::runtime::ctx::{ApiResult, Outcome};
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     use devices::*;
     use gamepad_service::*;
     use gamepads::*;

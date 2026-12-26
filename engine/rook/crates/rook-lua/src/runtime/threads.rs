@@ -5,7 +5,7 @@
 mod errors;
 mod firing;
 mod jobs;
-pub(crate) mod raised;
+pub mod raised;
 pub(crate) mod watchdog;
 
 use crate::runtime::signal::{FireArgs, Firing, SignalKey};
@@ -17,17 +17,17 @@ use crate::api::instance::push_instance;
 use crate::runtime::ctx::{ApiResult, lua_error_message, with_world};
 use crate::runtime::world::{Handler, Job, MessageType, SignalBehavior, WaitKind};
 
-pub(crate) use errors::report_error;
-pub(crate) use firing::{
+pub use errors::report_error;
+pub use firing::{
     dispatch, dispatch_range, dispatch_unrecorded, fire, fire_change, fire_firing, fire_with,
 };
 #[allow(unused_imports, reason = "only profiling builds name their zones")]
-pub(crate) use jobs::job_label;
-pub(crate) use jobs::{drain_deferred, run_job};
+pub use jobs::job_label;
+pub use jobs::{drain_deferred, run_job};
 
 /// Call `func` on a new thread right away. Errors go to the output.
 /// Functions of a stopped script don't run.
-pub(crate) fn spawn(lua: &Lua, func: Function, args: impl IntoLuaMulti) -> mlua::Result<Thread> {
+pub fn spawn(lua: &Lua, func: Function, args: impl IntoLuaMulti) -> mlua::Result<Thread> {
     let stopped = stopped_function(lua, &func);
     let thread = lua.create_thread(func)?;
     if !stopped {
@@ -38,7 +38,7 @@ pub(crate) fn spawn(lua: &Lua, func: Function, args: impl IntoLuaMulti) -> mlua:
 
 /// Resume a suspended thread. Threads that already finished or are
 /// running are skipped, and so are a stopped script's.
-pub(crate) fn resume(lua: &Lua, thread: &Thread, args: impl IntoLuaMulti) {
+pub fn resume(lua: &Lua, thread: &Thread, args: impl IntoLuaMulti) {
     if thread.status() != ThreadStatus::Resumable || stopped_thread(lua, thread) {
         return;
     }
@@ -164,7 +164,7 @@ fn epochs(lua: &Lua) -> mlua::Result<Table> {
 /// Start a new wait generation for `thread`, returning it for the timer's
 /// job. `None` when the generation can't be recorded, which keeps the
 /// timer working without the check.
-pub(crate) fn next_epoch(lua: &Lua, thread: &Thread) -> Option<u64> {
+pub fn next_epoch(lua: &Lua, thread: &Thread) -> Option<u64> {
     let epoch = with_world(lua, |w| {
         w.resume_epoch += 1;
         w.resume_epoch

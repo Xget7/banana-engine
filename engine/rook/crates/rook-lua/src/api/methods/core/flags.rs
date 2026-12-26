@@ -13,7 +13,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
     clippy::match_same_arms,
     reason = "a row per member: members that behave alike stay listed apart"
 )]
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ScriptContext", "AddCoreScriptLocal") => add_core_script_local,
         ("DataModel", "DefineFastFlag" | "GetFastFlag") => fast_flag,

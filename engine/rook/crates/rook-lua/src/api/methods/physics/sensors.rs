@@ -137,7 +137,7 @@ fn recompute(lua: &Lua, id: InstanceId) -> ApiResult<bool> {
     Ok(true)
 }
 
-pub(crate) fn update(lua: &Lua, id: InstanceId) {
+pub fn update(lua: &Lua, id: InstanceId) {
     let live = with_world(lua, |w| {
         !w.dom.is_destroyed(id) && w.dom.enum_item_property(id, "UpdateType") != Some("Manual")
     });
@@ -146,7 +146,7 @@ pub(crate) fn update(lua: &Lua, id: InstanceId) {
     }
 }
 
-pub(crate) fn first(lua: &Lua, id: InstanceId) {
+pub fn first(lua: &Lua, id: InstanceId) {
     let unsensed = with_world(lua, |w| {
         w.is_client && w.dom.class_name(id) == "ControllerPartSensor"
     });
@@ -250,7 +250,7 @@ fn evaluate_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     )
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("SensorBase", "Sense") => sense,
         ("FluidForceSensor", "EvaluateAsync") => evaluate_async,

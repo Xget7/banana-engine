@@ -8,7 +8,7 @@ use rook_dom::Observed;
 /// Drop an instance's kept `Name` inside every rename, and its kept
 /// children inside every change to them, so no script reads either stale.
 /// The DOM tells its observer of both with the journal on or off.
-pub(super) fn install(lua: &Lua) {
+pub fn install(lua: &Lua) {
     let weak = lua.weak();
     with_world(lua, |w| {
         w.dom.set_observer(move |change| {

@@ -23,17 +23,17 @@ use crate::types::tween_info::LTweenInfo;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct TransitionSpec {
-    pub(crate) time: f64,
+    pub time: f64,
     pub(crate) delay: f64,
-    pub(crate) style: u32,
-    pub(crate) direction: u32,
+    pub style: u32,
+    pub direction: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Running {
-    pub(crate) from: Value,
-    pub(crate) to: Value,
-    pub(crate) start: f64,
+pub struct Running {
+    pub from: Value,
+    pub to: Value,
+    pub start: f64,
     pub(crate) spec: TransitionSpec,
 }
 
@@ -128,7 +128,7 @@ fn ease_in(style: Option<&str>, t: f64) -> f64 {
     }
 }
 
-pub(crate) fn ease(style: u32, direction: u32, alpha: f64) -> f64 {
+pub fn ease(style: u32, direction: u32, alpha: f64) -> f64 {
     let t = alpha.clamp(0.0, 1.0);
     let style_name = enum_item_name("EasingStyle", style);
     let f = |t: f64| ease_in(style_name, t);
@@ -169,7 +169,7 @@ pub(crate) fn animatable(from: &Value, to: &Value) -> bool {
     )
 }
 
-pub(crate) fn lerp(from: &Value, to: &Value, alpha: f32) -> Option<Value> {
+pub fn lerp(from: &Value, to: &Value, alpha: f32) -> Option<Value> {
     Some(match (from, to) {
         (Value::Float32(a), Value::Float32(b)) => Value::Float32(lerp_f32(*a, *b, alpha)),
         (Value::Float64(a), Value::Float64(b)) => Value::Float64(*a + (*b - *a) * f64::from(alpha)),
@@ -206,7 +206,7 @@ pub(crate) fn lerp(from: &Value, to: &Value, alpha: f32) -> Option<Value> {
 
 impl Running {
     /// The interpolated value at `now` and whether the one pass finished.
-    pub(crate) fn sample(&self, now: f64) -> (Value, bool) {
+    pub fn sample(&self, now: f64) -> (Value, bool) {
         let elapsed = (now - self.start).max(0.0);
         if elapsed < self.spec.delay.max(0.0) {
             return (self.from.clone(), false);
@@ -231,7 +231,7 @@ pub(crate) type Transitions = FxHashMap<String, Option<TransitionSpec>>;
 
 /// The transition for styled `property`: its explicit entry if present,
 /// else the `"*"` default.
-pub(crate) fn pick(transitions: &Transitions, property: &str) -> Option<TransitionSpec> {
+pub fn pick(transitions: &Transitions, property: &str) -> Option<TransitionSpec> {
     if let Some(entry) = transitions.get(property) {
         return *entry;
     }

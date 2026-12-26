@@ -17,7 +17,7 @@ use crate::runtime::threads::fire;
 use crate::runtime::world::{MessageType, World};
 use crate::types::LVector2;
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("InputAction", "GetState") => get_state,
         ("InputAction", "Fire") => fire_action,
@@ -172,7 +172,7 @@ pub(crate) fn note_change(w: &World, change: &Change) -> Option<Pending> {
     }
 }
 
-pub(crate) fn apply(lua: &Lua, pending: Pending) {
+pub fn apply(lua: &Lua, pending: Pending) {
     let result = match pending {
         Pending::Retyped(action) => retyped(lua, action),
         Pending::Reset(actions) => actions

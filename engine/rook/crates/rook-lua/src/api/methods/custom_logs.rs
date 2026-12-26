@@ -32,7 +32,7 @@ pub(crate) struct CustomLogs {
 }
 
 impl CustomLogs {
-    pub(crate) fn forget(&mut self, id: InstanceId) {
+    pub fn forget(&mut self, id: InstanceId) {
         self.files.remove(&id);
     }
 
@@ -173,7 +173,7 @@ fn close(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("CustomLog", "Open") => open,
         ("CustomLog", "GetLogPath") => get_log_path,

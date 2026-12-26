@@ -2,18 +2,18 @@
 
 use crate::api::methods::{RawMethod, first};
 
-pub(crate) mod attributes;
+pub mod attributes;
 pub(crate) mod bindables;
-pub(crate) mod collections;
+pub mod collections;
 pub(crate) mod custom_events;
 pub(crate) mod internal_services;
 mod query;
-pub(crate) mod scene_analysis;
+pub mod scene_analysis;
 mod services;
 mod style;
-pub(crate) mod tree;
+pub mod tree;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             tree::native,

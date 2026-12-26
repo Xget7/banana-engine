@@ -209,7 +209,7 @@ fn checked(lua: &Lua, part: InstanceId) -> ApiResult<()> {
 /// `BasePart:GetNetworkOwner()`: the player whose client simulates the
 /// part, or nil for the server (measured: a character's parts answer its
 /// player).
-pub(super) fn get_network_owner(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+pub fn get_network_owner(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     checked(lua, this)?;
     let owner = with_world(lua, |w| network_owner(w, this));
     ret_instance(lua, owner)
@@ -217,11 +217,7 @@ pub(super) fn get_network_owner(lua: &Lua, this: InstanceId, _: &Args) -> ApiRes
 
 /// `BasePart:GetNetworkOwnershipAuto()`: whether the engine picks the
 /// owner, true until a script sets one (measured).
-pub(super) fn get_network_ownership_auto(
-    lua: &Lua,
-    this: InstanceId,
-    _: &Args,
-) -> ApiResult<Outcome> {
+pub fn get_network_ownership_auto(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     checked(lua, this)?;
     let auto = with_world(lua, |w| w.physics.network_setting(&w.dom, this).is_none());
     Outcome::ret(lua, auto)
@@ -230,7 +226,7 @@ pub(super) fn get_network_ownership_auto(
 /// `BasePart:SetNetworkOwner(player)`: that player's client simulates the
 /// part's whole assembly. Nil, a missing argument or any other Instance
 /// gives it to the server (measured).
-pub(super) fn set_network_owner(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+pub fn set_network_owner(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let player = a.opt_instance(0)?;
     checked(lua, this)?;
     with_world(lua, |w| {
@@ -241,11 +237,7 @@ pub(super) fn set_network_owner(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
 }
 
 /// `BasePart:SetNetworkOwnershipAuto()`: the engine picks the owner again.
-pub(super) fn set_network_ownership_auto(
-    lua: &Lua,
-    this: InstanceId,
-    _: &Args,
-) -> ApiResult<Outcome> {
+pub fn set_network_ownership_auto(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     checked(lua, this)?;
     with_world(lua, |w| w.physics.set_network_owner(&w.dom, this, None));
     Outcome::ret(lua, ())
@@ -253,11 +245,7 @@ pub(super) fn set_network_ownership_auto(
 
 /// `BasePart:CanSetNetworkOwnership()`: true, or false and the message
 /// the other methods would raise (measured).
-pub(super) fn can_set_network_ownership(
-    lua: &Lua,
-    this: InstanceId,
-    _: &Args,
-) -> ApiResult<Outcome> {
+pub fn can_set_network_ownership(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     match with_world(lua, |w| check(w, this)) {
         Ok(()) => Outcome::ret(lua, true),
         Err(message) => Outcome::ret(lua, (false, message)),

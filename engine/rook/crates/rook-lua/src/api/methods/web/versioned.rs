@@ -8,7 +8,7 @@ pub(super) trait Expires {
 
 #[derive(Debug)]
 pub(super) struct Versioned<T> {
-    pub(super) items: FxHashMap<String, T>,
+    pub items: FxHashMap<String, T>,
     versions: FxHashMap<String, u64>,
     next_version: u64,
 }

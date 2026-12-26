@@ -6,7 +6,7 @@ use crate::api::methods::{RawMethod, nil};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if owner != "StudioTestService" {
         return None;
     }

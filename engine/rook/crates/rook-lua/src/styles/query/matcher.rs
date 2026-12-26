@@ -7,7 +7,7 @@ use rook_types::Value;
 use rustc_hash::FxHashSet;
 
 pub(super) struct Matcher<'a> {
-    pub(super) lua: &'a Lua,
+    pub lua: &'a Lua,
 }
 
 impl Matcher<'_> {

@@ -3,6 +3,7 @@
 
 use crate::session::host::PlayerExitReason;
 use crate::tests::*;
+use rook_lua_characters::prelude::*;
 
 fn player_names(dm: &DataModel) -> Vec<String> {
     let w = dm.runtime().world();

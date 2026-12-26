@@ -134,7 +134,7 @@ fn subtract_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     boolean(lua, this, a, BooleanKind::Subtract)
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("BasePart", "UnionAsync") => union_async,
         ("BasePart", "IntersectAsync") => intersect_async,

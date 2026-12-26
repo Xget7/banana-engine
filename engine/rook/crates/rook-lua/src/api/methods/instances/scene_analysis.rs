@@ -268,11 +268,11 @@ fn get_script_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     resume_next(lua, branch(lua, "ScriptMemory", total, children)?)
 }
 
-pub(crate) struct AnimationClipReport {
-    pub(crate) name: String,
-    pub(crate) size: u64,
-    pub(crate) owners: Vec<(String, &'static str)>,
-    pub(crate) in_model: bool,
+pub struct AnimationClipReport {
+    pub name: String,
+    pub size: u64,
+    pub owners: Vec<(String, &'static str)>,
+    pub in_model: bool,
 }
 
 fn owner_entry(lua: &Lua, name: &str, class: &str) -> ApiResult<Table> {
@@ -641,7 +641,7 @@ fn get_triangle_composition(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Out
     Outcome::ret(lua, root)
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("SceneAnalysisService", "GetAnimationMemoryAsync") => get_animation_memory,
         ("SceneAnalysisService", "GetAudioMemoryAsync") => get_audio_memory,

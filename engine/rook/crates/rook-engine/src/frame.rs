@@ -1,4 +1,5 @@
 use super::*;
+use rook_lua_characters::prelude::*;
 
 /// How many instances and properties of the models scripts load go in each
 /// frame: about 4 ms at the ~185 ns each measured on a 5,000-instance
@@ -118,7 +119,7 @@ impl DataModel {
             let disabled: rustc_hash::FxHashMap<_, _> = w
                 .physics
                 .controlled()
-                .map(|id| (id, rook_lua::humanoid_disabled_states(w, id)))
+                .map(|id| (id, rook_lua_characters::humanoid_disabled_states(w, id)))
                 .collect();
             let mut reports = w.physics.advance_humanoids(&w.dom, |id| disabled[&id]);
             w.physics
@@ -146,7 +147,7 @@ impl DataModel {
         self.runtime.step_cameras();
         // The camera is final: a character that faces it turns now, so
         // it's drawn facing this camera, not the last frame's.
-        rook_lua::face_camera(&mut self.runtime.world_mut());
+        rook_lua_characters::face_camera(&mut self.runtime.world_mut());
         // Scripts set MouseBehavior in the render step; the mouse the
         // frame's Mouse.Hit looks through is held from now.
         self.hold_mouse();
@@ -407,7 +408,7 @@ impl DataModel {
             w.physics.set_authority(&w.dom, authority);
             w.physics.sync_for_step(&mut w.dom);
             let readied = w.physics.ready_managers(&mut w.dom);
-            let drives = rook_lua::humanoid_drives(w);
+            let drives = rook_lua_characters::humanoid_drives(w);
             w.physics.drive_humanoids(drives);
             w.physics.step(dt);
             let fallen = w.physics.write_back(&mut w.dom);

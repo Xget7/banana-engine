@@ -36,12 +36,12 @@ impl Filtered {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Translated {
-    pub(crate) source: InstanceId,
+    pub source: InstanceId,
     filtered: Filtered,
     locales: Vec<String>,
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("TextService", "FilterStringAsync") => filter_string,
         ("TextService", "FilterAndTranslateStringAsync") => filter_and_translate,

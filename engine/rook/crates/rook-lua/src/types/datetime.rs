@@ -13,7 +13,7 @@ pub(crate) struct LDateTime {
 }
 
 impl LDateTime {
-    pub(crate) fn now() -> Self {
+    pub fn now() -> Self {
         Self {
             millis: Utc::now().timestamp_millis(),
         }
@@ -247,7 +247,7 @@ fn from_parts<T: TimeZone>(zone: &T, p: Parts) -> mlua::Result<LDateTime> {
     })
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
     t.set("now", lua.create_function(|_, ()| Ok(LDateTime::now()))?)?;
     t.set(

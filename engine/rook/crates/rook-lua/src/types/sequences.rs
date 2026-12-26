@@ -12,16 +12,16 @@ use crate::runtime::ctx::args::{borrow_clone, number_of};
 use crate::types::{LColor3, fmt_f32};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LNumberRange(pub NumberRange);
+pub struct LNumberRange(pub NumberRange);
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct LNumberSequence(pub NumberSequence);
+pub struct LNumberSequence(pub NumberSequence);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct LNumberSequenceKeypoint(pub NumberSequenceKeypoint);
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct LColorSequence(pub ColorSequence);
+pub struct LColorSequence(pub ColorSequence);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct LColorSequenceKeypoint(pub ColorSequenceKeypoint);
@@ -247,7 +247,7 @@ fn color_sequence_new(_: &Lua, args: MultiValue) -> mlua::Result<LColorSequence>
     Ok(LColorSequence(ColorSequence { keypoints }))
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let g = lua.globals();
 
     let nr = lua.create_table()?;

@@ -7,7 +7,7 @@ use crate::api::methods::{mutate, ret_instance};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome};
 
-pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ChatWindowConfiguration", "DeriveNewMessageProperties") => derive_new_message_properties,
         _ => return None,

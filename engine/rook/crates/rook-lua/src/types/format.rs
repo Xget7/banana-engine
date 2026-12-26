@@ -2,7 +2,7 @@
 
 /// Format like C's `%.9g`, which is how Roblox prints datatype components
 /// (32-bit floats shown with 9 significant digits).
-pub(crate) fn fmt_g(x: f64, precision: usize) -> String {
+pub fn fmt_g(x: f64, precision: usize) -> String {
     if x.is_nan() {
         return "nan".into();
     }
@@ -40,7 +40,7 @@ fn strip_zeros(s: &str) -> &str {
     }
 }
 
-pub(crate) fn fmt_f32(x: f32) -> String {
+pub fn fmt_f32(x: f32) -> String {
     let text = fmt_g(f64::from(x), 9);
     if x.is_finite() {
         text

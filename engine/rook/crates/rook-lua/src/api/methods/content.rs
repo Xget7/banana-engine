@@ -2,12 +2,12 @@
 
 use crate::api::methods::{RawMethod, first};
 
-pub(crate) mod assets;
+pub mod assets;
 pub(crate) mod insert_service;
 pub(crate) mod preload;
 mod provider;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             preload::native,

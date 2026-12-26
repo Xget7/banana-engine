@@ -11,7 +11,7 @@ use crate::runtime::ctx::args::{number_of, type_name};
 use crate::types::fmt_f32;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LCFrame(pub CFrame);
+pub struct LCFrame(pub CFrame);
 
 use crate::runtime::ctx::convert::{from_lua_vector as v3, lua_vector as lv3};
 
@@ -398,7 +398,7 @@ impl UserData for LCFrame {
     }
 }
 
-pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
     t.set("new", lua.create_function(new)?)?;
     t.set("identity", LCFrame(CFrame::IDENTITY))?;
