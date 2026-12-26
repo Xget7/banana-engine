@@ -808,3 +808,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients give the same replication and seat traces as batch 38.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
   The first 240 steps of Clearview run at a median of 43.7 fps against 41.9 before, in four alternating pairs on a loaded machine.
+- Studio batch 43, 2026-12-26: simulation `bb1b8a0bd8eb093c` installed, built from the engine tree of a2708377; the commits after it change one test and the notes on rigs.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch43`.
+  `BuildRigFromAttachments` with `AvatarJointUpgrade` Enabled builds an R15 rig's animation constraints, ball sockets and no-collision constraints, and a `BallSocketConstraint` holds through one nested attachment; Default and Disabled still get `Motor6D`s (BE-568).
+  A `Dragger` keeps its last placement when the ray hits nothing and is level or rising (BE-175).
+  A client that calls `StudioTestService:AddPlayers` or `EndTest` gets Studio's texts (BE-260).
+  Over 420 saved Studio sets one counts fewer different rows and none counts more, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  In seven rig sets kept apart, the Enabled build goes from 123 different rows to 13, all in the last digits.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at a median of 40.7 fps against 39.8 before, in four alternating pairs on a loaded machine.
