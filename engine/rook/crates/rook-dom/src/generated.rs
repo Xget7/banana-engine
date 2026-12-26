@@ -15,9 +15,6 @@ const SPARE_MESHES: usize = 64;
 const SPARE_FACES: usize = 200_000;
 const INSTANCES_PER_SPARE: usize = 64;
 
-/// The meshes a DataModel generated itself, with their face counts. Those no
-/// instance has any more are swept when a new one is stored, once enough have
-/// been made since the last sweep that the scan costs little for each.
 #[derive(Debug, Default)]
 pub(crate) struct Generation {
     faces: FxHashMap<u64, usize>,
@@ -91,8 +88,6 @@ impl Dom {
         self.generated_meshes.len()
     }
 
-    /// Drop the meshes this DataModel generated that no instance has,
-    /// destroyed ones a script still holds included.
     pub fn sweep_generated_meshes(&mut self) {
         let used: FxHashSet<u64> = match self.mesh_content_key() {
             Some(key) => (self.instances.values())
