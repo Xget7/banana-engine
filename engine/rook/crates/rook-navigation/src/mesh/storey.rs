@@ -12,6 +12,8 @@ use super::{
 };
 
 const HALF_CELL: f64 = 0.5;
+const MAX_REACHED: usize = 4;
+const POLYGON_WEIGHT: usize = 16;
 
 pub(super) struct Storey {
     pub(super) level: Arc<Level>,
@@ -84,6 +86,11 @@ impl Storey {
                 .all(|(known, (_, other))| Arc::ptr_eq(known, other))
     }
 
+    pub(super) fn weight(&self) -> usize {
+        self.level.floor.window.cells() * (1 + self.others.len())
+            + self.polygons.len() * POLYGON_WEIGHT
+    }
+
     pub(super) fn component(&self, hit: &Hit) -> Arc<Grid<bool>> {
         let start = component(&self.polygons, &self.regions, hit);
         let mut known = self.reached.lock().unwrap_or_else(PoisonError::into_inner);
@@ -98,6 +105,9 @@ impl Storey {
         }
         let reached = Arc::new(reached);
         if shared.is_some() {
+            if known.len() >= MAX_REACHED {
+                known.remove(0);
+            }
             known.push(reached.clone());
         }
         reached

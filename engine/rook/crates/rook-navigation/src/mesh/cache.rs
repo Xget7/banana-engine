@@ -18,7 +18,7 @@ use crate::Agent;
 
 const MAX_TILES: usize = 1024;
 const MAX_HELD_CELLS: usize = 1 << 22;
-const MAX_STOREYS: usize = 16;
+const MAX_STOREY_WEIGHT: usize = 1 << 21;
 const MAX_SHEETS: usize = 64;
 const MAX_GROUNDS: usize = 32;
 const MAX_REBUILDS: usize = 2;
@@ -248,21 +248,25 @@ impl MeshCache {
         level: &Arc<Level>,
         others: &[(i32, Arc<Level>)],
     ) -> Option<Arc<Storey>> {
-        let known = self
-            .store()
-            .storeys
-            .iter()
-            .find(|storey| storey.of(level, others))
-            .cloned();
-        if let Some(storey) = known {
-            return Some(storey);
+        {
+            let mut store = self.store();
+            let known = (store.storeys.iter()).position(|storey| storey.of(level, others));
+            if let Some(at) = known {
+                let storey = store.storeys.remove(at);
+                store.storeys.push(storey.clone());
+                return Some(storey);
+            }
         }
         let storey = Arc::new(Storey::new(self, level.clone(), others)?);
-        let mut store = self.store();
-        if store.storeys.len() >= MAX_STOREYS {
-            store.storeys.remove(0);
+        if storey.weight() > MAX_STOREY_WEIGHT {
+            return Some(storey);
         }
+        let mut store = self.store();
         store.storeys.push(storey.clone());
+        let mut held: usize = store.storeys.iter().map(|storey| storey.weight()).sum();
+        while held > MAX_STOREY_WEIGHT {
+            held -= store.storeys.remove(0).weight();
+        }
         Some(storey)
     }
 
@@ -399,7 +403,48 @@ fn polygonise(areas: &Grid<Area>, tile: IVec2) -> Option<Tile> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::OnceLock;
+
     use super::*;
+
+    fn floored() -> Arc<Level> {
+        let window = Window {
+            lo: IVec2::ZERO,
+            hi: IVec2::splat(512),
+        };
+        let (mut areas, mut floor) = (Grid::new(window), Grid::new(window));
+        for cell in window.iter() {
+            areas.set(
+                cell,
+                Area {
+                    clearance: 8,
+                    zone: 0,
+                },
+            );
+            floor.set(cell, true);
+        }
+        Arc::new(Level {
+            top: 0,
+            areas,
+            floor,
+            walls: Grid::new(window),
+            mesh: OnceLock::new(),
+        })
+    }
+
+    #[test]
+    fn kept_storeys_stay_within_their_budget_and_drop_the_least_used() {
+        let cache = MeshCache::default();
+        let levels: Vec<Arc<Level>> = (0..8).map(|_| floored()).collect();
+        let storey = |at: usize| cache.storey(&levels[at], &[]).expect("a storey");
+        let kept: Vec<Arc<Storey>> = (0..7).map(&storey).collect();
+        assert!(Arc::ptr_eq(&kept[0], &storey(0)));
+        storey(7);
+        let held: usize = cache.store().storeys.iter().map(|s| s.weight()).sum();
+        assert!(held <= MAX_STOREY_WEIGHT, "{held}");
+        assert!(Arc::ptr_eq(&kept[0], &storey(0)), "used last, dropped");
+        assert!(!Arc::ptr_eq(&kept[1], &storey(1)), "least used, kept");
+    }
 
     #[test]
     fn a_pinned_ground_is_rebuilt_when_parts_change_but_not_forever() {
