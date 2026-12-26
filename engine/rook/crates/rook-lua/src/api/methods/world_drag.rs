@@ -49,6 +49,7 @@ struct DraggerDrag {
     resting_on: Option<InstanceId>,
     held: Vec<(InstanceId, bool)>,
     column: Option<FxHashSet<InstanceId>>,
+    last_hit: Option<(Vec3, Vec3)>,
 }
 
 impl DraggerDrag {
@@ -1346,6 +1347,10 @@ fn snapped(
         })
 }
 
+fn above(at: Vec3, (point, normal): (Vec3, Vec3)) -> bool {
+    normal.y.abs() <= 1e-3 || (at - point).dot(normal) * normal.y >= 0.0
+}
+
 fn dragger_hit(
     w: &mut World,
     ray: Ray,
@@ -1565,6 +1570,7 @@ fn dragger_mouse_down(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
                 base: Vec::new(),
                 active: false,
                 column: None,
+                last_hit: None,
                 surface: surface_frame(Mat3::IDENTITY, Vec3::Y),
                 resting_on: None,
                 held: Vec::new(),
@@ -1606,7 +1612,15 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         let hit = dragger_hit(w, ray, &dragged);
         let group = drag.parts.len() > 1;
         let kept = direction.y >= 0.0 && hit.is_none_or(|(_, _, n)| group && n.y > -1e-3);
-        let fell = hit.is_none() && direction.y < 0.0 && origin.y >= 0.0;
+        let fell = hit.is_none()
+            && direction.y < 0.0
+            && origin.y >= 0.0
+            && (group || drag.last_hit.is_none_or(|last| above(origin, last)));
+        if let Some((_, point, normal)) = hit {
+            drag.last_hit = Some((point, normal));
+        } else if fell {
+            drag.last_hit = None;
+        }
         let landing = hit
             .filter(|&(_, _, normal)| !kept && normal.y > -1e-3)
             .map(|(part, point, normal)| (Some(part), point, normal))

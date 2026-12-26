@@ -48,6 +48,9 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   Rook stops at 15,000 studs (Inference).
   A ray that hits nothing and is level or points up leaves the parts where the last move put them, for one part and for a group; before any move they stay where they are (measured, `be175-group-1226`, `verify-175-next`).
   A ray that hits nothing and points down from Y 0 or above takes the drag to X 0 and Z 0, whatever the grab point, and rests it on Y 0 (measured, `verify-175-next`, `next3`, `next4`, `be175-plane2`).
+  After a ray has hit, one part takes that drop only if the ray starts no lower than the plane of the last hit surface, continued under the start of the ray; a hit on a wall sets no such height (measured, `be175-plane`, `be175-plane2`).
+  A rising ray keeps that plane, and a drop clears it (measured, `be175-plane`, `be175-plane3`).
+  A group takes the drop from under it (measured on a level floor, `be175-plane`).
   The mouse part's faces toward +X and +Z land on the grid there (measured on one part); where a face is half a step off, the side chosen is Inference.
   A single part then rests on the highest part under its footprint, including one that can't collide, can't be queried or is invisible (measured, `next4`).
   Parts whose bottom is below the top of the dragged part where the drag started count; one that only touches it there does not (measured, `next6`).

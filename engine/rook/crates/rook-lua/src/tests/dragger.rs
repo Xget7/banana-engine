@@ -812,3 +812,81 @@ fn a_falling_miss_below_the_ground_keeps_the_last_placement() {
         &["-0.001 true 8", "-5 true 8", "0 false 0"],
     );
 }
+
+#[test]
+fn a_falling_miss_takes_a_single_part_to_the_origin_only_from_above_the_last_hit() {
+    expect(
+        r#"
+        local function block(size, frame)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.CFrame = true, size, frame
+            part.Parent = workspace
+            return part
+        end
+        local function onto(x, z)
+            return Ray.new(Vector3.new(x, 200, z), Vector3.new(0, -300, 0))
+        end
+        local function miss(height, x)
+            return Ray.new(Vector3.new(x or -1500, height, -1700), Vector3.new(0, -100, 0))
+        end
+        local floor = CFrame.new(200, 40, 200)
+        local slope = floor * CFrame.Angles(0, 0, math.rad(30))
+        local onWall = Ray.new(Vector3.new(-10, 65, 0), Vector3.new(39, -7.4, 0))
+        local onCeiling = Ray.new(Vector3.new(300, 60, 200), Vector3.new(0, 100, 0))
+        local function run(name, count, surface, steps)
+            local surfaces = {
+                floor = block(Vector3.new(20, 2, 20), floor),
+                slope = surface == slope and block(Vector3.new(20, 2, 20), slope),
+                wall = block(Vector3.new(2, 30, 30), CFrame.new(10.5, 60, 0)),
+                ceiling = block(Vector3.new(20, 2, 20), CFrame.new(300, 81, 200)),
+            }
+            if surface == slope then
+                surfaces.floor:Destroy()
+            end
+            local parts = {}
+            for i = 1, count do
+                parts[i] = block(Vector3.new(2, 1, 4), CFrame.new(-100 + i * 6, 120, -110))
+            end
+            local d = Instance.new("Dragger")
+            d:MouseDown(parts[1], Vector3.zero, parts)
+            local moved = {}
+            for _, step in steps do
+                local before = parts[1].Position
+                if step == "away" then
+                    parts[1].Position = Vector3.new(-50, 50, -50)
+                else
+                    d:MouseMove(step)
+                    table.insert(moved, parts[1].Position == before and "stays" or "moves")
+                end
+            end
+            print(name, table.concat(moved, " "))
+            d:Destroy()
+            for _, part in parts do
+                part:Destroy()
+            end
+            for _, object in surfaces do
+                if object then
+                    object:Destroy()
+                end
+            end
+        end
+        run("under the floor", 1, floor, { onto(200, 200), miss(40.99), miss(30), miss(41) })
+        run("a new hit", 1, floor, { miss(30), onto(200, 200), miss(30) })
+        run("after reaching the origin", 1, floor, { onto(200, 200), miss(300), "away", miss(30) })
+        run("behind a slope", 1, slope, { onto(200, 200), miss(300, 1500), miss(10) })
+        run("a wall", 1, floor, { onWall, miss(30, 1500) })
+        run("a ceiling", 1, floor, { onto(200, 200), onCeiling, miss(60) })
+        run("a group", 2, floor, { onto(200, 200), miss(30) })
+        "#,
+        1,
+        &[
+            "under the floor moves stays stays moves",
+            "a new hit moves moves stays",
+            "after reaching the origin moves moves moves",
+            "behind a slope moves stays moves",
+            "a wall moves moves",
+            "a ceiling moves moves stays",
+            "a group moves moves",
+        ],
+    );
+}
