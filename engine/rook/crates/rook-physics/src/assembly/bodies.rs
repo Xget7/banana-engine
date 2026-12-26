@@ -316,7 +316,15 @@ impl Physics {
             profiling::scope!("Assembly::place");
             rook_dom::ignore_stale(asm.place(dom, root_cf));
         }
-        if !asm.anchored {
+        if asm.anchored {
+            for m in &asm.members {
+                if !super::is_anchored(dom, m.part) {
+                    for p in [props.linear_velocity, props.angular_velocity] {
+                        dom.load_property(m.part, p, Value::Vector3(Vector3(glam::Vec3::ZERO)));
+                    }
+                }
+            }
+        } else {
             self.moving[usize::from(remote)] += 1;
         }
         self.bodies.insert(

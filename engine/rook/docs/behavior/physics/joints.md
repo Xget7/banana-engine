@@ -52,6 +52,7 @@ Otherwise a non-Massless part wins, then the
 higher `RootPriority`, then the larger, and of equal parts the one made
 last: parenting order doesn't count, and a clone counts as made when it
 was cloned (measured in Studio 0.749 on 2026-12-02).
+A part that joins an anchored assembly reads velocity 0 at once and falls from rest when freed (measured, set `joint-rejoin`, probe `rejoin`).
 
 Loose parts welded to several anchored parts join one of them: the higher
 `RootPriority`, then the larger by the same rule, then the one joined by

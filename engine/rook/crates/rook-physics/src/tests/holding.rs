@@ -394,6 +394,29 @@ fn a_non_kinematic_animation_constraint_drives_its_part_within_its_limits() {
 }
 
 #[test]
+fn a_part_that_joins_an_anchored_assembly_stops_and_falls_from_rest_when_freed() {
+    let mut dom = Dom::new();
+    let one = block(&mut dom, AT, true);
+    let two = cube(&mut dom, 3.0);
+    let ends = [
+        ("Part0", Value::Ref(Some(one.to_ref()))),
+        ("Part1", Value::Ref(Some(two.to_ref()))),
+    ];
+    let weld = child(&mut dom, "WeldConstraint", one, &ends);
+    set(&mut dom, weld, "Enabled", Value::Bool(false));
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 0.2);
+    assert!(velocity(&dom, two).y < -30.0);
+    set(&mut dom, weld, "Enabled", Value::Bool(true));
+    run(&mut physics, &mut dom, 0.1);
+    assert_eq!(velocity(&dom, two), Vec3::ZERO);
+    set(&mut dom, weld, "Enabled", Value::Bool(false));
+    run(&mut physics, &mut dom, 1.0 / 60.0);
+    let fall = velocity(&dom, two).y;
+    assert!((-5.0..0.0).contains(&fall), "{fall}");
+}
+
+#[test]
 fn a_rigid_constraint_holds_a_part_to_a_bone() {
     let mut dom = Dom::new();
     let one = block(&mut dom, AT, true);
