@@ -152,7 +152,8 @@ a 2 by 2 opening in a 6 by 6 frame and a 4 by 4 one in 8 by 8 leave a diamond th
 On the same samples, `PreciseConvexDecomposition` and a `UnionOperation` subtracted from plain parts at `Default` match a frame built of four `Part`s.
 These are rays along the depth and from the middle of the opening at those sizes: they give no rule for other shapes, and Studio reports a hit for a ray that runs along a slanted face, a tie that nothing should depend on.
 With such a mesh among its inputs, a call fails with `mesh geometry is too complex` past 4096 input triangles, 20000 result triangles or 4000000 clipped polygons; this refusal is Rook's own, and Studio's limits are not measured.
-The call is synchronous and no script timeout interrupts it: in a native development build, accepted inputs under 4000 result triangles took about 1 s, and the crossed combs of 24 and 28 teeth, the slowest accepted results of the budget fixture, took 0.6 to 3 s on a loaded machine; the browser build is not measured.
+The call is synchronous and no script timeout interrupts it: in a native development build, accepted inputs under 4000 result triangles took about 1 s, and the crossed combs of 24 and 28 teeth, the slowest accepted results of the budget fixture, took 0.6 to 3 s on a loaded machine.
+In the browser build in Chrome the same fixture stalls the game for 0.46 s at most in an accepted call, the crossed combs of 28 teeth, and for 0.21 s at most in a refused one, the same in three runs (2026-12-26).
 
 The slice refuses curved `Part` shapes (`Ball`, `Cylinder`), other `MeshPart`
 and `PartOperation` inputs, non-`BasePart` inputs, empty part arrays,
