@@ -297,7 +297,8 @@ Compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-bat
 - Each new `AnimationConstraint` but `Root` gets a `<Joint>BallSocket` under the outer part, on the two rig attachments, unless the part already has one.
   The shoulders use a turned `JointRotation` attachment inside each rig attachment.
   `BreakJoints` removes the `AnimationConstraint`s and leaves the sockets and no-collision constraints, which the next build keeps.
-  Rook's exception: a death removes them too, while Studio still held all 15 on a server NPC 0.4 s after its death (measured twice, `verify-568-death43`).
+  A death removes them on the server when the server owns the NPC, as in Studio.
+  Rook's exception: in Studio an NPC that a client owns still holds all 15 on the server 2 s after its death, and Rook, which leaves that NPC to the server, removes them (measured twice, `verify-568-death43/owner`).
 - A socket's `MaxFrictionTorque` is a number per joint times the outer part's mass at the build.
 
   | Joint | Torque per mass | `UpperAngle` | Twist |
