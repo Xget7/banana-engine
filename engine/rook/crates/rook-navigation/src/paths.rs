@@ -861,6 +861,8 @@ impl Navigation {
             };
             if job.work.is_some() {
                 self.queue.push_front(job);
+            } else if started.elapsed() > BUDGET / 4 {
+                break;
             }
         }
         events.sort_unstable_by_key(|event| (event.path, event.index));
