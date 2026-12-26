@@ -61,6 +61,15 @@ impl Runtime {
                     tracing::warn!("retiring a path failed: {error}");
                 }
             }
+            world.captures.made.retain(|&id| {
+                if has_handle(id) || !world.dom.referrers(id).is_empty() {
+                    return true;
+                }
+                if let Err(error) = world.dom.destroy(id) {
+                    tracing::warn!("retiring a capture failed: {error}");
+                }
+                false
+            });
             world.navigation.note_changes(&world.dom);
             world.note_audio_graph();
             world.note_functional_tests();

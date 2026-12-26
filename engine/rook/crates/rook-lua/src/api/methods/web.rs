@@ -8,6 +8,7 @@ use crate::runtime::ctx::{ApiResult, ScriptError, with_world};
 mod avatar_editor;
 #[cfg(test)]
 mod avatar_editor_tests;
+pub(crate) mod capture;
 mod config;
 #[cfg(test)]
 mod config_tests;

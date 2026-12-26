@@ -60,12 +60,31 @@ Studio's server answered `HTTP 403 (Forbidden)` to `GetPlayerPlaceInstanceAsync`
 | `CaptureService:ReadCapturesFromGalleryAsync` | `NeedPermission`, and nil after it on a client | Creator Hub, Studio |
 | `CaptureService:StartUploadCaptureAsync`, `UploadCaptureAsync` | On a client, `NeedPermission` and nil | Creator Hub: the player has granted no permission |
 | `CaptureService:StartVideoCaptureAsync` | On a client, `VideoCaptureStartedResult.NoDeviceSupport` | Inference |
-| `CaptureService:TakeScreenshotCaptureAsync` | On a client, the callback gets `ScreenshotCaptureResult.NoDeviceSupport` and nil. Studio answers `Success` with a `ScreenshotCapture` | Rook has no screen capture |
+| `CaptureService:TakeScreenshotCaptureAsync` | On a client, see [screenshots](#screenshots) | Studio, Rook |
 | `OpenCloudService:GetApiV1` | Raises `API is not enabled` | Creator Hub |
 | `SocialService:GetPlayersByPartyId` | On the server, the connected players whose `PartyId` is the given text, and nobody for an empty text | Creator Hub, Studio |
 
 `CaptureScreenshot`, `PromptCaptureGalleryPermissionAsync`, `PromptSaveCapturesToGallery` and `PromptShareCapture` raise `<Class>:<method> needs Roblox's screen capture, which Rook does not have` on a client.
 On a server `StopVideoCapture` returns.
+
+## Screenshots
+
+A host with a renderer opts in with `Runtime::set_screen_capture`, takes the requests with `take_capture_requests` and answers each with `deliver_capture`.
+Only the native window opts in, for the local player's client.
+The web build, headless runs and servers do not.
+
+With a frame read back from the renderer, the callback gets `ScreenshotCaptureResult.Success` and a `ScreenshotCapture`, as Studio 0.751 does (set `services-side`).
+It gets `NoDeviceSupport` and nil with no host, after a failed readback, for a frame whose pixels do not fill its size or that is larger than 7680 by 4320 pixels or 8192 on a side, and for any `captureParams` but `UICaptureMode` alone, as `None` or `All`: Studio's answer to those is unmeasured.
+
+The capture's `CaptureTime` is the `DateTime` of delivery.
+Studio refuses a write with `Unable to assign property CaptureTime. Property is read only` and a read of `FilePathString` for lack of the `RobloxScript` capability.
+Creator Hub (snapshot 2026-12-18) lists `CaptureTime` as `ReadWrite`; Rook follows Studio.
+
+The frame has the window's size and never the cursor.
+`UICaptureMode.All` includes the screen GUI (`PlayerGui` and `CoreGui`); the default and `None` leave it out, and world GUI stays in every mode.
+Studio succeeds for all three (set `be152-time-1226`); what its frames hold is unmeasured.
+No script member reads the pixels, so Rook drops them once checked: nothing writes them to disk, a gallery or the network.
+A capture nothing refers to is destroyed.
 
 ## Handlers a script can bind
 
@@ -140,8 +159,8 @@ Its `SourceText` is the text as `FilterStringAsync` would filter it: unchanged o
 Only a server can call it.
 With no endpoint, `SourceLanguage` is `en-us` and there is no translation, as in Studio with an unpublished place.
 With an endpoint, `GetTranslationForLocale(locale)` and `GetTranslations()` give that same text for each requested locale (Inference).
-`Capture.CaptureTime` is missing: the 0.744 dump has it as a read-only `DateTime`, a type the pinned property table drops.
-A script cannot make a `Capture`, `ScreenshotCapture` or `VideoCapture` (measured, set `capture-trust`), so only a real capture gives one to read it from.
+`Capture.CaptureTime` is a read-only `DateTime` in the 0.744 dump, a type the pinned property table drops, so `rook-reflection`'s supplement adds it.
+A script cannot make a `Capture`, `ScreenshotCapture` or `VideoCapture` (measured, set `capture-trust`), so only a [screenshot](#screenshots) gives one to read it from.
 `IntegrityService` is newer than the dump too: `GetService` answers it under the name `Instance` (measured).
 Its one member Rook has is the `EvaluatePlayerDeviceTrust` callback (measured, set `capture-trust`): a server script can assign it any value and cannot read it, a client assignment fails with `EvaluatePlayerDeviceTrust can only be assigned on the server`, and nothing in Rook calls it.
 

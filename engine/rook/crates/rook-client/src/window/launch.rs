@@ -100,6 +100,7 @@ impl Launch {
 
     /// The game is ready: make the [`App`] and give it the window.
     fn start(&mut self, mut game: Game) {
+        game.allow_screen_capture();
         let (scene, camera) = prepare(&mut game, &self.options.start, &self.setup.content);
         game.free_run();
         let options = &self.options;
@@ -111,6 +112,7 @@ impl Launch {
             clock: 0.0,
             camera: FlyCamera::new(camera),
             gfx: None,
+            captures: Default::default(),
             keys: FxHashSet::default(),
             flying,
             looking: false,

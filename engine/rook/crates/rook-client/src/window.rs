@@ -29,6 +29,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::KeyCode;
 use winit::window::{Window, WindowId};
 
+use crate::capture::Captures;
 use crate::game::{Game, Loading, Setup};
 use crate::render_thread::RenderThread;
 use crate::start::Start;
@@ -84,6 +85,7 @@ pub(crate) struct App {
     pub(crate) clock: f64,
     pub(crate) camera: FlyCamera,
     pub(crate) gfx: Option<Gfx>,
+    pub(crate) captures: Captures,
     pub(crate) keys: FxHashSet<KeyCode>,
     /// Flying the window's own camera: nothing in the game drives the
     /// current camera ([`rook_engine::DataModel::scripted_camera`]).
@@ -292,6 +294,7 @@ impl App {
             repl.poll(game.has_client(), |side, line| game.repl(side, line));
         }
 
+        self.captures.deliver(self.game.view().runtime());
         // The client steps once a drawn frame; the server keeps its own
         // pace on its thread.
         self.clock += f64::from(dt);
@@ -357,8 +360,15 @@ impl App {
         let cursor_drawn =
             (self.scene).show_cursor(self.game.view(), surface.renderer_mut(), &look, at);
         let (window, camera, clock) = (gfx.window.clone(), drawn.camera, self.clock);
-        gfx.frames
-            .send(move |surface| surface.draw(&camera, clock, || window.pre_present_notify()));
+        let (width, height) = self.view_size;
+        let capture = self.captures.job(self.game.view().runtime(), width, height);
+        gfx.frames.send(move |surface| {
+            let display = surface.draw(&camera, clock, || window.pre_present_notify());
+            if let Some(capture) = capture {
+                capture(surface.renderer_mut(), &camera);
+            }
+            display
+        });
         self.show_system_cursor(&look, cursor_drawn);
     }
 

@@ -421,6 +421,13 @@ impl Game {
         matches!(self.mode, Mode::Play { .. })
     }
 
+    #[cfg(feature = "window")]
+    pub(crate) fn allow_screen_capture(&self) {
+        if self.has_client() {
+            self.view().runtime().set_screen_capture(true);
+        }
+    }
+
     /// Print new output from this thread's DataModel (the server thread
     /// prints its own).
     pub(crate) fn print_logs(&self) {

@@ -3,6 +3,7 @@
 //! (docs/design/architecture.md#crate-layout).
 
 mod bench;
+mod capture;
 mod game;
 mod record;
 mod render_thread;

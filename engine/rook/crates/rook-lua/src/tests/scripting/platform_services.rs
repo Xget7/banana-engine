@@ -1,4 +1,5 @@
 use super::backends::run_as;
+use crate::CaptureFrame;
 use crate::runtime::scheduler::Clock;
 use crate::tests::*;
 use rook_types::Value;
@@ -1402,4 +1403,62 @@ fn only_a_server_assigns_the_device_trust_callback() {
             "client {client}"
         );
     }
+}
+
+#[test]
+fn a_screenshot_succeeds_only_with_a_frame_from_the_host() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt.set_screen_capture(true);
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local service = game:GetService("CaptureService")
+        for _, params in { {}, { UICaptureMode = "All" }, { UICaptureMode = Enum.UICaptureMode.All, Other = 1 } } do
+            service:TakeScreenshotCaptureAsync(function(result) print(result) end, params)
+        end
+        for _, name in { "taken", "short", "failed" } do
+            service:TakeScreenshotCaptureAsync(function(result, capture)
+                print(name, result, typeof(capture))
+                if capture then
+                    print(capture.ClassName, capture:IsA("Capture"), typeof(capture.CaptureTime))
+                    print(pcall(function() capture.CaptureTime = DateTime.fromUnixTimestamp(0) end))
+                    print(pcall(function() return capture.FilePathString end))
+                end
+            end)
+        end
+        "#,
+        None,
+    )
+    .unwrap();
+    let requests = rt.take_capture_requests();
+    let frame = |bytes| CaptureFrame {
+        width: 2,
+        height: 1,
+        pixels: vec![255; bytes],
+    };
+    assert_eq!(requests.len(), 3);
+    assert!(requests.iter().all(|r| !r.screen_gui));
+    rt.deliver_capture(requests[0].id, Some(&frame(8)));
+    rt.deliver_capture(requests[1].id, Some(&frame(7)));
+    rt.deliver_capture(requests[2].id, None);
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "Enum.ScreenshotCaptureResult.NoDeviceSupport",
+            "Enum.ScreenshotCaptureResult.NoDeviceSupport",
+            "Enum.ScreenshotCaptureResult.NoDeviceSupport",
+            "taken Enum.ScreenshotCaptureResult.Success Object",
+            "ScreenshotCapture true DateTime",
+            "false Unable to assign property CaptureTime. Property is read only",
+            "false The current thread cannot read 'FilePathString' (lacking capability RobloxScript)",
+            "short Enum.ScreenshotCaptureResult.NoDeviceSupport nil",
+            "failed Enum.ScreenshotCaptureResult.NoDeviceSupport nil",
+        ]
+    );
+    rt.lua().gc_collect().unwrap();
+    rt.lua().gc_collect().unwrap();
+    let end = rt.world().dom.journal().end();
+    rt.trim_journal(end);
+    assert!(rt.world().captures.made.is_empty());
 }

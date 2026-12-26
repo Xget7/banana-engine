@@ -36,6 +36,7 @@ pub use api::methods::physics::models::pivot_of;
 pub use api::methods::prompts::{Action as PromptAction, ActionKind as PromptActionKind};
 pub use api::methods::terrain::MaterialSlotChange;
 pub use api::methods::tools::{Activation as ToolActivation, ToolMove};
+pub use api::methods::web::capture::{CaptureFrame, CaptureRequest};
 pub use api::methods::web::requests::{WebAnswer, WebRequest};
 pub use calls::hosting::Closing;
 pub use calls::input::input_object;

@@ -6,6 +6,7 @@ use mlua::{
 };
 use rook_dom::InstanceId;
 
+use super::capture;
 use super::http::random_uuid;
 use super::storage_connection::SignalConnection;
 use crate::api::methods::characters::players_of;
@@ -14,8 +15,7 @@ use crate::api::methods::{RawMethod, ret_instances};
 use crate::api::scripts::caller_is_core;
 use crate::runtime::ctx::args::{Args, cast_error, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
-use crate::runtime::world::Job;
-use crate::types::enums::enum_item;
+use crate::types::enums::{LEnumItem, enum_item};
 use crate::types::members::{Wording, add_unknown, not_a_member};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -581,7 +581,7 @@ fn show_rewarded_ad(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, named_item(lua, "ShowAdResult", "AdNotReady")?)
 }
 
-fn named_item(lua: &Lua, enum_name: &str, item: &str) -> ApiResult<LuaValue> {
+pub(super) fn named_item(lua: &Lua, enum_name: &str, item: &str) -> ApiResult<LuaValue> {
     let value = rook_reflection::database()
         .enum_by_name(enum_name)
         .and_then(|e| e.items.iter().find(|(name, _)| *name == item))
@@ -649,15 +649,41 @@ fn take_screenshot(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     if !on_client(lua) {
         return Outcome::ret(lua, ());
     }
-    let result = named_item(lua, "ScreenshotCaptureResult", "NoDeviceSupport")?;
-    with_world(lua, |w| {
-        w.scheduler.defer(Job::Call {
-            func,
-            args: vec![result, LuaValue::Nil],
-            legacy_since: None,
-        });
+    let mode = screen_gui(a.get(1))?;
+    let unanswered = with_world(lua, |w| match mode {
+        Some(screen_gui) if w.captures.enabled => {
+            w.captures.request(func, screen_gui);
+            None
+        }
+        _ => Some(func),
     });
+    if let Some(func) = unanswered {
+        capture::answer(lua, func, LuaValue::Nil)?;
+    }
     Outcome::ret(lua, ())
+}
+
+fn screen_gui(params: &LuaValue) -> mlua::Result<Option<bool>> {
+    let params = match params {
+        LuaValue::Nil => return Ok(Some(false)),
+        LuaValue::Table(params) => params,
+        _ => return Ok(None),
+    };
+    let mut mode = None;
+    for pair in params.pairs::<LuaValue, LuaValue>() {
+        let (key, value) = pair?;
+        let named = matches!(&key, LuaValue::String(key) if key.to_str()? == "UICaptureMode");
+        let item = match &value {
+            LuaValue::UserData(value) => value.borrow::<LEnumItem>().ok().map(|item| *item),
+            _ => None,
+        };
+        mode = match item.filter(|i| named && i.enum_name() == "UICaptureMode") {
+            Some(item) if item.name() == "None" => Some(false),
+            Some(item) if item.name() == "All" => Some(true),
+            _ => return Ok(None),
+        };
+    }
+    Ok(mode)
 }
 
 #[derive(Debug)]

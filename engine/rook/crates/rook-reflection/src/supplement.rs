@@ -146,7 +146,13 @@ const fn untyped(class: &'static str, name: &'static str, value_type: &'static s
     }
 }
 
-pub const UNTYPED_PROPERTIES: [Untyped; 11] = [
+pub const UNTYPED_PROPERTIES: [Untyped; 12] = [
+    Untyped {
+        class: "Capture",
+        name: "CaptureTime",
+        value_type: "DateTime",
+        read_only: true,
+    },
     untyped("Path2D", "SelectedControlPointData", "Path2DControlPoint"),
     untyped("Studio", "CommandBarFont", "QFont"),
     untyped("Studio", "DefaultInstancesDir", "QDir"),

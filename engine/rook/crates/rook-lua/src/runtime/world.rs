@@ -342,6 +342,7 @@ pub struct World {
     pub assets: crate::api::methods::content::assets::AssetRequests,
     /// Web requests waiting for the engine to send them.
     pub web: crate::api::methods::web::requests::WebRequests,
+    pub(crate) captures: crate::api::methods::web::capture::Captures,
     /// What each TextFilterResult holds.
     pub(crate) filter_results: FxHashMap<InstanceId, crate::api::methods::web::filtering::Filtered>,
     pub(crate) translated_results:
@@ -599,6 +600,7 @@ impl World {
             content: Default::default(),
             assets: Default::default(),
             web: Default::default(),
+            captures: Default::default(),
             filter_results: FxHashMap::default(),
             translated_results: FxHashMap::default(),
             physics: rook_physics::Physics::new(),
