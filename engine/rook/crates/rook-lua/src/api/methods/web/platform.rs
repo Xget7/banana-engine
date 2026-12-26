@@ -649,41 +649,21 @@ fn take_screenshot(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     if !on_client(lua) {
         return Outcome::ret(lua, ());
     }
-    let mode = screen_gui(a.get(1))?;
-    let unanswered = with_world(lua, |w| match mode {
-        Some(screen_gui) if w.captures.enabled => {
-            w.captures.request(func, screen_gui);
-            None
-        }
-        _ => Some(func),
-    });
-    if let Some(func) = unanswered {
-        capture::answer(lua, func, LuaValue::Nil)?;
-    }
+    let screen_gui = screen_gui(a.get(1))?;
+    capture::request(lua, func, screen_gui)?;
     Outcome::ret(lua, ())
 }
 
-fn screen_gui(params: &LuaValue) -> mlua::Result<Option<bool>> {
-    let params = match params {
-        LuaValue::Nil => return Ok(Some(false)),
-        LuaValue::Table(params) => params,
-        _ => return Ok(None),
+fn screen_gui(params: &LuaValue) -> mlua::Result<bool> {
+    let LuaValue::Table(params) = params else {
+        return Ok(false);
     };
-    let mut mode = None;
-    for pair in params.pairs::<LuaValue, LuaValue>() {
-        let (key, value) = pair?;
-        let named = matches!(&key, LuaValue::String(key) if key.to_str()? == "UICaptureMode");
-        let item = match &value {
-            LuaValue::UserData(value) => value.borrow::<LEnumItem>().ok().map(|item| *item),
-            _ => None,
-        };
-        mode = match item.filter(|i| named && i.enum_name() == "UICaptureMode") {
-            Some(item) if item.name() == "None" => Some(false),
-            Some(item) if item.name() == "All" => Some(true),
-            _ => return Ok(None),
-        };
-    }
-    Ok(mode)
+    let LuaValue::UserData(mode) = params.raw_get::<LuaValue>("UICaptureMode")? else {
+        return Ok(false);
+    };
+    Ok(mode
+        .borrow::<LEnumItem>()
+        .is_ok_and(|mode| mode.enum_name() == "UICaptureMode" && mode.name() == "All"))
 }
 
 #[derive(Debug)]

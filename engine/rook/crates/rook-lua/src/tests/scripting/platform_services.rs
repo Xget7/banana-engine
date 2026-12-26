@@ -867,8 +867,9 @@ fn a_rewarded_ad_needs_an_ad_reward() {
 
 #[test]
 fn capturing_reports_an_unsupported_device() {
-    let out = run_as(
-        true,
+    let rt = client_runtime();
+    rt.run_source(
+        "Workspace.Script",
         r#"
         local service = game:GetService("CaptureService")
         service:TakeScreenshotCaptureAsync(function(result, capture) print("callback", result, capture) end)
@@ -877,9 +878,11 @@ fn capturing_reports_an_unsupported_device() {
         print(service:StopVideoCapture())
         print(service:ReadCapturesFromGalleryAsync())
         "#,
-    );
+        None,
+    )
+    .unwrap();
     assert_eq!(
-        out,
+        finish(&rt, 1),
         [
             "after",
             "Enum.VideoCaptureStartedResult.NoDeviceSupport",
@@ -1414,9 +1417,6 @@ fn a_screenshot_succeeds_only_with_a_frame_from_the_host() {
         "Workspace.Script",
         r#"
         local service = game:GetService("CaptureService")
-        for _, params in { {}, { UICaptureMode = "All" }, { UICaptureMode = Enum.UICaptureMode.All, Other = 1 } } do
-            service:TakeScreenshotCaptureAsync(function(result) print(result) end, params)
-        end
         for _, name in { "taken", "short", "failed" } do
             service:TakeScreenshotCaptureAsync(function(result, capture)
                 print(name, result, typeof(capture))
@@ -1445,9 +1445,6 @@ fn a_screenshot_succeeds_only_with_a_frame_from_the_host() {
     assert_eq!(
         finish(&rt, 0),
         [
-            "Enum.ScreenshotCaptureResult.NoDeviceSupport",
-            "Enum.ScreenshotCaptureResult.NoDeviceSupport",
-            "Enum.ScreenshotCaptureResult.NoDeviceSupport",
             "taken Enum.ScreenshotCaptureResult.Success Object",
             "ScreenshotCapture true DateTime",
             "false Unable to assign property CaptureTime. Property is read only",
@@ -1461,4 +1458,62 @@ fn a_screenshot_succeeds_only_with_a_frame_from_the_host() {
     let end = rt.world().dom.journal().end();
     rt.trim_journal(end);
     assert!(rt.world().captures.made.is_empty());
+}
+
+fn client_runtime() -> Runtime {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt
+}
+
+#[test]
+fn a_screenshot_takes_screen_gui_only_for_the_all_capture_mode() {
+    let rt = client_runtime();
+    rt.set_screen_capture(true);
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local service = game:GetService("CaptureService")
+        for _, params in {
+            {},
+            { UnusedField = true },
+            { UICaptureMode = "All" },
+            { UICaptureMode = Enum.Material.Grass },
+            { UICaptureMode = Enum.UICaptureMode.None },
+            { UICaptureMode = Enum.UICaptureMode.All },
+        } do
+            service:TakeScreenshotCaptureAsync(print, params)
+        end
+        service:TakeScreenshotCaptureAsync(print)
+        "#,
+        None,
+    )
+    .unwrap();
+    let screen_gui: Vec<_> = rt
+        .take_capture_requests()
+        .iter()
+        .map(|r| r.screen_gui)
+        .collect();
+    assert_eq!(screen_gui, [false, false, false, false, false, true, false]);
+}
+
+#[test]
+fn a_screenshot_asked_before_the_first_frame_waits_for_a_host() {
+    let asked = |hosted| {
+        let rt = client_runtime();
+        rt.run_source(
+            "Workspace.Script",
+            "game:GetService('CaptureService'):TakeScreenshotCaptureAsync(print)",
+            None,
+        )
+        .unwrap();
+        if hosted {
+            rt.set_screen_capture(true);
+        }
+        let log = finish(&rt, 1);
+        (rt.take_capture_requests().len(), log)
+    };
+    assert_eq!(asked(true), (1, Vec::new()));
+    let refused = "Enum.ScreenshotCaptureResult.NoDeviceSupport nil".to_owned();
+    assert_eq!(asked(false), (0, vec![refused]));
 }

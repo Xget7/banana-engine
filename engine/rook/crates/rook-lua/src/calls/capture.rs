@@ -2,7 +2,7 @@ use crate::{CaptureFrame, CaptureRequest, Runtime};
 
 impl Runtime {
     pub fn set_screen_capture(&self, on: bool) {
-        self.world_mut().captures.enabled = on;
+        self.world_mut().captures.enable(on);
     }
 
     pub fn take_capture_requests(&self) -> Vec<CaptureRequest> {

@@ -318,6 +318,17 @@ impl Renderer {
     ) -> Result<Self, RenderError> {
         Ok(HeadlessDevice::open(descriptor)?.renderer(Antialiasing::Off))
     }
+
+    #[cfg(test)]
+    pub(crate) fn headless_bgra() -> Result<Self, RenderError> {
+        let device = HeadlessDevice::open(Self::device_descriptor)?;
+        Ok(Renderer::new(
+            &device.adapter,
+            device.device,
+            device.queue,
+            wgpu::TextureFormat::Bgra8UnormSrgb,
+        ))
+    }
 }
 
 #[derive(Clone)]

@@ -71,6 +71,12 @@ impl Renderer {
             let start = (y * row) as usize;
             out.extend_from_slice(&data[start..start + (width * 4) as usize]);
         }
+        if self.color_format.remove_srgb_suffix() == wgpu::TextureFormat::Bgra8Unorm {
+            out.as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .for_each(|pixel| pixel.swap(0, 2));
+        }
         Ok(out)
     }
 }

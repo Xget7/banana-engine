@@ -572,3 +572,24 @@ fn a_bound_world_gui_takes_a_lamp_added_later() {
     assert!(whole.iter().step_by(4).any(|&red| red > 40));
     assert!(worst <= Some(2), "{worst:?}");
 }
+
+#[test]
+fn a_frame_from_a_bgra_window_reads_back_as_rgba() {
+    let Ok(mut r) = Renderer::headless_bgra() else {
+        return;
+    };
+    let cyan = GuiQuad {
+        center: Vec2::splat(8.0),
+        size: Vec2::splat(16.0),
+        rotation: 0.0,
+        color: [0.0, 1.0, 1.0, 1.0],
+        clip: GuiQuad::NO_CLIP,
+        paint: rook_types::Paint::Solid,
+        shape: None,
+        gradient: None,
+    };
+    r.set_gui(Some(&Arc::from([Arc::<[GuiQuad]>::from([cyan])])), None);
+    let camera = Camera::look_at(Vec3::new(0.0, 5.0, 10.0), Vec3::ZERO);
+    let pixels = r.render_to_image(16, 16, &camera).unwrap();
+    assert_eq!(pixels[(8 * 16 + 8) * 4..][..4], [0, 255, 255, 255]);
+}

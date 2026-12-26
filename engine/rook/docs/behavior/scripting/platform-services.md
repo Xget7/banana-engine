@@ -74,14 +74,19 @@ Only the native window opts in, for the local player's client.
 The web build, headless runs and servers do not.
 
 With a frame read back from the renderer, the callback gets `ScreenshotCaptureResult.Success` and a `ScreenshotCapture`, as Studio 0.751 does (set `services-side`).
-It gets `NoDeviceSupport` and nil with no host, after a failed readback, for a frame whose pixels do not fill its size or that is larger than 7680 by 4320 pixels or 8192 on a side, and for any `captureParams` but `UICaptureMode` alone, as `None` or `All`: Studio's answer to those is unmeasured.
+It gets `NoDeviceSupport` and nil with no host, after a failed readback, and for a frame whose pixels do not fill its size or that is larger than 7680 by 4320 pixels or 8192 on a side.
+
+Scripts run before the window opts in, so a call before the client's first frame waits for it: opting in passes the request on, and a host that has not by then refuses it on that frame.
+
+Studio succeeds with no `captureParams`, `{}`, an unknown field, `UICaptureMode = "All"`, `UICaptureMode = Enum.Material.Grass` and `UICaptureMode = Enum.UICaptureMode.All` (set `be152-params-1226`), so Rook takes every table.
+Inference: only the enum item `UICaptureMode.All` includes screen GUI; anything else, the text `"All"` too, is not coerced and leaves it out.
 
 The capture's `CaptureTime` is the `DateTime` of delivery.
 Studio refuses a write with `Unable to assign property CaptureTime. Property is read only` and a read of `FilePathString` for lack of the `RobloxScript` capability.
 Creator Hub (snapshot 2026-12-18) lists `CaptureTime` as `ReadWrite`; Rook follows Studio.
 
 The frame has the window's size and never the cursor.
-`UICaptureMode.All` includes the screen GUI (`PlayerGui` and `CoreGui`); the default and `None` leave it out, and world GUI stays in every mode.
+`UICaptureMode.All` includes the screen GUI (`PlayerGui` and `CoreGui`); every other value leaves it out, and world GUI stays in every mode.
 Studio succeeds for all three (set `be152-time-1226`); what its frames hold is unmeasured.
 No script member reads the pixels, so Rook drops them once checked: nothing writes them to disk, a gallery or the network.
 A capture nothing refers to is destroyed.

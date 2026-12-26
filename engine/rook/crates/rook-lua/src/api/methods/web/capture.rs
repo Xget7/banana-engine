@@ -5,6 +5,7 @@ use rustc_hash::FxHashMap;
 use super::platform::named_item;
 use crate::api::instance::{push_instance, set_runtime_property};
 use crate::runtime::ctx::{ApiResult, with_world};
+use crate::runtime::scheduler::Queue;
 use crate::runtime::world::Job;
 use crate::types::datetime::LDateTime;
 
@@ -40,23 +41,62 @@ pub struct CaptureRequest {
 pub(crate) struct Captures {
     pub(crate) enabled: bool,
     pub(crate) outbox: Vec<CaptureRequest>,
+    held: Vec<CaptureRequest>,
     waiting: FxHashMap<u64, Function>,
     pub(crate) made: Vec<InstanceId>,
     next: u64,
 }
 
 impl Captures {
-    pub(crate) fn request(&mut self, func: Function, screen_gui: bool) {
+    fn add(&mut self, func: Function, screen_gui: bool) -> CaptureRequest {
         self.next += 1;
-        self.outbox.push(CaptureRequest {
+        self.waiting.insert(self.next, func);
+        CaptureRequest {
             id: self.next,
             screen_gui,
-        });
-        self.waiting.insert(self.next, func);
+        }
+    }
+
+    pub(crate) fn enable(&mut self, on: bool) {
+        self.enabled = on;
+        if on {
+            self.outbox.append(&mut self.held);
+        }
     }
 }
 
-pub(crate) fn answer(lua: &Lua, func: Function, capture: LuaValue) -> ApiResult<()> {
+pub(crate) fn request(lua: &Lua, func: Function, screen_gui: bool) -> ApiResult<()> {
+    let refuse_later = lua.create_function(|lua, ()| {
+        for request in with_world(lua, |w| std::mem::take(&mut w.captures.held)) {
+            deliver(lua, request.id, None);
+        }
+        Ok(())
+    })?;
+    let refused = with_world(lua, |w| {
+        if w.captures.enabled {
+            let request = w.captures.add(func, screen_gui);
+            w.captures.outbox.push(request);
+        } else if w.scheduler.frame() == 0 {
+            let request = w.captures.add(func, screen_gui);
+            w.captures.held.push(request);
+            let job = Job::Call {
+                func: refuse_later,
+                args: Vec::new(),
+                legacy_since: None,
+            };
+            w.scheduler.schedule(Queue::Task, 0.0, job);
+        } else {
+            return Some(func);
+        }
+        None
+    });
+    match refused {
+        Some(func) => answer(lua, func, LuaValue::Nil),
+        None => Ok(()),
+    }
+}
+
+fn answer(lua: &Lua, func: Function, capture: LuaValue) -> ApiResult<()> {
     let item = if capture.is_nil() {
         "NoDeviceSupport"
     } else {
