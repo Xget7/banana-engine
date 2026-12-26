@@ -1,7 +1,3 @@
-//! A Position chain of three joints held in a straight line with its target
-//! on that line, which Studio folds along the line instead of bending
-//! (docs/behavior/characters/ik-control.md).
-
 use glam::{Quat, Vec3};
 use rook_dom::{Dom, InstanceId};
 use rook_types::CFrame;
@@ -20,8 +16,6 @@ fn side(value: f32, otherwise: f32) -> f32 {
     }
 }
 
-/// One pass toward the joint root and back, and the way the last segment
-/// then points.
 fn pass([a, b, c]: [f32; 3], [x, y, z]: [f32; 3], target: f32) -> ([f32; 3], f32) {
     let direction = side(y - x, side(z - y, 0.0));
     let goal = target - c * direction;
@@ -32,8 +26,6 @@ fn pass([a, b, c]: [f32; 3], [x, y, z]: [f32; 3], target: f32) -> ([f32; 3], f32
     ([x, y, y + c * last], last)
 }
 
-/// The second pivot, the third pivot and the end effector as the joints hold
-/// them, or None when that is no fold of a chain of these lengths.
 fn held(lengths: [f32; 3], at: [f32; 3]) -> Option<[f32; 3]> {
     let [a, b, c] = lengths;
     let [x, y, z] = at;
@@ -44,8 +36,6 @@ fn held(lengths: [f32; 3], at: [f32; 3]) -> Option<[f32; 3]> {
     .then_some(at)
 }
 
-/// The limb folded one step further toward `target`, or None when this is
-/// not a straight chain the rule covers.
 pub(super) fn solve(
     dom: &Dom,
     control: InstanceId,
@@ -117,8 +107,6 @@ pub(super) fn solve(
     Some(posed)
 }
 
-/// Turn everything past `joint` half way round, about the joint frame's Z
-/// axis where that crosses the line.
 fn flip(dom: &Dom, limb: &mut Limb, joint: usize, line: Vec3) {
     let (id, near) = (limb.joints[joint], limb.parts[joint]);
     let frame = (limb.held[joint + 1] * joint_frames(dom, id, near).1).rotation;
