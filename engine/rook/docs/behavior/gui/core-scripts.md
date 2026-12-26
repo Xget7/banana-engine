@@ -610,6 +610,8 @@ script is refused; Roblox's menu calls it as it opens and closes. `MenuIsOpen`
 is true while any named menu is open, and `MenuOpened` and `MenuClosed` fire
 when that changes (inference: no probe can call it, so how Studio counts names
 is unmeasured). The inspect menu counts as one of the names.
+On a server the call returns nothing and changes nothing (inference: not
+measured).
 
 `InspectPlayerFromUserId(userId)` stores the numeric id and fires
 `InspectPlayerFromUserIdWithCtxRequest(userId, "")` on a client.
