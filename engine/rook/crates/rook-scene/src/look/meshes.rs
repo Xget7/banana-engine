@@ -18,13 +18,19 @@ impl SceneCache {
         let initial = dom
             .vector3_property(id, "InitialSize")
             .unwrap_or(Vec3::ZERO);
-        #[cfg(feature = "spatial-loading-lab")]
-        if self.defer_mesh(dom, id, &url, size, initial) {
-            out.transparency = 1.0;
-            return (out, Decals::None);
-        }
+        let drawn = if url.starts_with(rook_dom::OPAQUE_CONTENT_PREFIX) {
+            self.use_opaque_mesh(dom, id, &url)
+                .map_or(FileDraw::Nothing, FileDraw::Mesh)
+        } else {
+            #[cfg(feature = "spatial-loading-lab")]
+            if self.defer_mesh(dom, id, &url, size, initial) {
+                out.transparency = 1.0;
+                return (out, Decals::None);
+            }
+            self.file(id, id, &url)
+        };
         let scale = mesh_part_scale(size, initial);
-        match self.file(id, id, &url) {
+        match drawn {
             FileDraw::Mesh(hash) => {
                 out.shape = DrawShape::File(hash);
                 out.size = scale;

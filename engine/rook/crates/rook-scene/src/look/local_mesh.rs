@@ -1,11 +1,13 @@
 use super::*;
 use rook_content::decode::mesh::Mesh;
+use rook_dom::OpaqueContent;
 
 #[derive(Debug, Default)]
 pub(crate) struct LocalMeshes {
     parts: FxHashMap<InstanceId, MeshHash>,
     refs: FxHashMap<MeshHash, usize>,
     meshes: FxHashMap<MeshHash, Arc<Mesh>>,
+    opaque: FxHashMap<u64, MeshHash>,
     owned: FxHashSet<MeshHash>,
     dropped: Vec<MeshHash>,
 }
@@ -24,6 +26,7 @@ impl LocalMeshes {
         }
         self.refs.remove(&hash);
         self.meshes.remove(&hash);
+        self.opaque.retain(|_, &mut built| built != hash);
         if self.owned.remove(&hash) && scene.meshes.remove(&hash).is_some() {
             self.dropped.retain(|&dropped| dropped != hash);
             self.dropped.push(hash);
@@ -67,7 +70,58 @@ fn drawable(mesh: &Mesh) -> bool {
         && mesh.uvs.iter().flatten().all(|v| v.is_finite())
 }
 
+fn opaque_mesh(dom: &Dom, id: u64) -> Option<Mesh> {
+    let Some(OpaqueContent::Mesh(source)) = dom.opaque_content(id) else {
+        return None;
+    };
+    let mut mesh = Mesh::default();
+    for triangle in source.triangles() {
+        for i in 0..3 {
+            mesh.indices.push(mesh.positions.len() as u32);
+            mesh.positions.push(triangle.positions[i].to_array());
+            mesh.normals.push(triangle.normals[i].to_array());
+            mesh.uvs.push(triangle.uvs[i].to_array());
+        }
+    }
+    drawable(&mesh).then_some(mesh)
+}
+
+fn geometry_hash(mesh: &Mesh) -> MeshHash {
+    let mut hasher = blake3::Hasher::new();
+    let values = mesh.positions.iter().chain(&mesh.normals).flatten();
+    for value in values.chain(mesh.uvs.iter().flatten()) {
+        hasher.update(&value.to_le_bytes());
+    }
+    MeshHash(*hasher.finalize().as_bytes())
+}
+
 impl SceneCache {
+    pub(super) fn use_opaque_mesh(
+        &mut self,
+        dom: &Dom,
+        part: InstanceId,
+        url: &str,
+    ) -> Option<MeshHash> {
+        let id: u64 = url
+            .strip_prefix(rook_dom::OPAQUE_CONTENT_PREFIX)?
+            .parse()
+            .ok()?;
+        let built = self.local_meshes.opaque.get(&id).copied();
+        let cached =
+            built.and_then(|hash| Some((hash, self.local_meshes.meshes.get(&hash)?.clone())));
+        let (hash, mesh) = match cached {
+            Some(cached) => cached,
+            None => {
+                let mesh = opaque_mesh(dom, id)?;
+                (geometry_hash(&mesh), Arc::new(mesh))
+            }
+        };
+        self.local_meshes.assign(&mut self.scene, part, hash, mesh);
+        self.local_meshes.opaque.insert(id, hash);
+        self.shown.remove(&part);
+        Some(hash)
+    }
+
     pub(super) fn use_local_mesh(&mut self, dom: &Dom, part: InstanceId) -> Option<MeshHash> {
         for name in ["MeshData", "MeshData2"] {
             let Some(bytes) = dom.binary_property(part, name) else {

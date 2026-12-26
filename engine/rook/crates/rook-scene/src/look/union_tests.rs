@@ -450,3 +450,84 @@ fn local_union_mesh_hash_is_content_hash() {
     };
     assert_eq!(hash, MeshHash(*blake3::hash(&bytes).as_bytes()));
 }
+
+const MAKE_GENERATED: &str = r#"
+local gs = game:GetService("GeometryService")
+local function red()
+    local part = Instance.new("Part")
+    part.Anchored = true
+    part.Size = Vector3.new(4, 4, 4)
+    part.Color = Color3.new(1, 0, 0)
+    part.Material = Enum.Material.Neon
+    return part
+end
+local control = red()
+control.Name = "Control"
+control.Position = Vector3.new(-20, 0, 0)
+control.Parent = workspace
+local piece = gs:FragmentAsync(red(), {Vector3.new(-1, 0, 0), Vector3.new(1, 0, 0)})[1].Instance
+piece.Name = "Fragment"
+piece.Anchored = true
+piece.Parent = workspace
+local swept = gs:SweepPartAsync(red(), {CFrame.new(0, 0, 0), CFrame.new(4, 0, 0)})
+swept.Name = "Sweep"
+swept.Anchored = true
+swept.CFrame = CFrame.new(20, 0, 0)
+swept.Parent = workspace
+"#;
+
+fn red_at(renderer: &mut Renderer, x: f32) -> bool {
+    let camera = Camera {
+        fov_y: 20.0,
+        ..Camera::look_at(Vec3::new(x, 0.0, 20.0), Vec3::new(x, 0.0, 0.0))
+    };
+    let pixels = renderer.render_to_image(64, 64, &camera).unwrap();
+    let center = pixel(&pixels, 64, 32, 32);
+    center[0] > 100 && center[0] > center[1] + 40 && center[0] > center[2] + 40
+}
+
+fn drawn_mesh(cache: &SceneCache, id: InstanceId) -> MeshHash {
+    let part = cache.scene.parts[cache.index[&id]];
+    let DrawShape::File(hash) = part.shape else {
+        panic!(
+            "a generated mesh should draw as a mesh, got {:?}",
+            part.shape
+        );
+    };
+    assert!(cache.scene.meshes.contains_key(&hash));
+    hash
+}
+
+#[test]
+fn fragment_and_sweep_results_are_drawn_replaced_and_unloaded() {
+    let mut dm = scripted(MAKE_GENERATED);
+    let fragment = named(&dm, "Fragment");
+    let sweep = named(&dm, "Sweep");
+    let content = empty_content();
+    let mut cache = SceneCache::for_data_model(&mut dm, &content, Vec3::ZERO);
+    let mut renderer = Renderer::headless().ok();
+    if let Some(renderer) = &mut renderer {
+        cache.show_all(renderer);
+        renderer.finish_uploads();
+        assert!(red_at(renderer, -20.0), "control part");
+        assert!(red_at(renderer, -1.0), "fragment");
+        assert!(!red_at(renderer, 1.5), "the other half of the fragment");
+        assert!(red_at(renderer, 23.0), "sweep");
+    }
+    let fragment_mesh = drawn_mesh(&cache, fragment);
+    let sweep_mesh = drawn_mesh(&cache, sweep);
+    assert_ne!(fragment_mesh, sweep_mesh);
+
+    dm.run_extra_script("workspace.Sweep:ApplyMesh(workspace.Fragment)")
+        .unwrap();
+    let update = cache.update(&mut dm, Vec3::ZERO);
+    assert_eq!(drawn_mesh(&cache, sweep), fragment_mesh);
+    assert_eq!(update.dropped, [sweep_mesh]);
+
+    dm.run_extra_script("workspace.Fragment:Destroy()").unwrap();
+    assert!(cache.update(&mut dm, Vec3::ZERO).dropped.is_empty());
+    dm.run_extra_script("workspace.Sweep:Destroy()").unwrap();
+    let update = cache.update(&mut dm, Vec3::ZERO);
+    assert_eq!(update.dropped, [fragment_mesh]);
+    assert!(!cache.scene.meshes.contains_key(&fragment_mesh));
+}
