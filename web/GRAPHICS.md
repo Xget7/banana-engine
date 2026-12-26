@@ -1039,3 +1039,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
   Two native clients, which share one process, give the same replication and seat traces as before.
   `check.mjs --tier correct` passes 24 of 24, and the test place runs at about 60 fps in five alternating pairs, with one run of the previous version at 56.
+- Studio batch 68, 2026-12-26: simulation `93f033518922ac43` installed, built from the engine tree of ca5818bb.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch68`.
+  A destroyed EditableImage keeps 4 bytes of the client's memory budget after it is collected, as in Studio (BE-114).
+  The 104 rows of its 25 saved sets now all match, where 12 differed before; whether Studio returns those bytes after 120 s is not measured.
+  A copy the server destroys after it returned to a client's sight keeps the children the client's own scripts gave it (BE-572).
+  Its saved captures go from 172 to 162 different rows of 541: `visible-destroy` from 7 to 0 of 8 and `hidden-descendant` from 5 to 2 of 92, while `return-bounded` stays at 160 of 368.
+  Refused speech calls leave their objects unchanged, and speech without a connection stays a recorded limit (BE-142).
+  Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
+  Two native clients, which share one process, give the same replication and seat traces as before.
+  `check.mjs --tier correct` passes 24 of 24, and the test place runs at 56 to 60 fps in five alternating pairs, the previous version at 58 to 60.
