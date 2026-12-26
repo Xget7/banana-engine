@@ -790,3 +790,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients give the same replication and seat traces as batch 38.
   `check.mjs --tier correct` passes 23 of 23, and the porch runs at 60 fps; Glasswake gave 47 to 50 once on both builds, and 58 to 60 when repeated.
   The first 240 steps of Clearview run at a median of 44.1 fps against 43.0 before, in four alternating pairs on a quiet machine; a first round on a loaded one gave 37.1 against 38.7.
+- Studio batch 41, 2026-12-26: simulation `4c0ccbbc62ecd107` installed, built from the engine tree of 84d38ece.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch41`.
+  A mesh the server makes with GeometryService reaches each client as its own copy and is drawn; the engine tests cover it, not a page photograph.
+  The server keeps every such mesh after its parts are destroyed, and `MeshSize` of a `FragmentAsync` result still differs from Studio (BE-187).
+  Terrain, the death of characters and NPCs, and writes to `CanCollide` follow the new Studio captures more closely (BE-004, BE-029, BE-106).
+  `xtask roundtrip` fails when a property was not read, and names it (BE-011).
+  Over 420 saved Studio sets eight count fewer different rows and none counts more, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 23 of 23, and the porch runs at 60 fps; Glasswake gave 41 once on this build, and 54 to 60 on both builds when repeated.
+  The first 240 steps of Clearview run at a median of 41.6 fps against 40.8 before, in four alternating pairs on a loaded machine, with one stalled run on the previous build.
