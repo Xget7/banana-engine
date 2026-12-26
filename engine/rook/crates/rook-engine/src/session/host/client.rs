@@ -409,6 +409,20 @@ impl ClientHost {
                 }
                 self.heard = Some(time);
                 rt.dispatch_replicated(start);
+                let joined: Vec<InstanceId> = other_characters(rt)
+                    .into_iter()
+                    .map(|(player, _)| player)
+                    .filter(|&p| others.iter().all(|&(known, ..)| known != p))
+                    .collect();
+                let players = rt.world().dom.find_service("Players");
+                for player in joined {
+                    if let Some(players) = players
+                        && let Ok(ud) = rt.push_instance(player)
+                    {
+                        rt.fire_event(players, "PlayerAdded", ud);
+                        rt.drain_deferred();
+                    }
+                }
                 for (player, old, removed) in others {
                     let now = {
                         let w = rt.world();

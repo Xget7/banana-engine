@@ -115,7 +115,8 @@ server-only description loads documented in
 A manual `LoadCharacter` while a dead character waits to respawn cancels
 the pending respawn: a dead entry is dropped once the player's current
 Humanoid is another one.
-On a client, another player's `Character` change fires that player's
+On a client, a player who joins fires `Players.PlayerAdded` (measured in
+Studio 0.751, set `multi-client/replication`), and another player's `Character` change fires that player's
 `CharacterRemoving` and `CharacterAdded`.
 When a player leaves, the character leaves Workspace before
 `Players.PlayerRemoving`: the server's handler sees it unparented, and another

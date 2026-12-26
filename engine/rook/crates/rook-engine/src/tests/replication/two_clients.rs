@@ -1716,6 +1716,7 @@ fn watched_by_b(server_script: &str) -> (Session, usize, usize) {
             c.AncestryChanged:Connect(function() print("parent", c.Parent) end)
         end)
         a.CharacterRemoving:Connect(function() print("removing") end)
+        Players.PlayerAdded:Connect(function(p) print("joined", p.Name) end)
         Players.PlayerRemoving:Connect(function(p) print("gone", p.Name, p.Character ~= nil) end)
         "#,
     );
@@ -1769,4 +1770,14 @@ fn a_leaving_players_character_goes_before_player_removing() {
         lines(session.client(b).unwrap()),
         ["parent nil", "removing", "gone A false"]
     );
+}
+
+#[test]
+fn another_client_hears_a_player_join() {
+    let (mut session, _, b) = watched_by_b("");
+    session.run_for(0.2);
+    lines(session.client(b).unwrap());
+    session.join("C", 3).unwrap();
+    session.run_for(0.2);
+    assert_eq!(lines(session.client(b).unwrap()), ["joined C"]);
 }
