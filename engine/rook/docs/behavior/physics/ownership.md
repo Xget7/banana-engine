@@ -135,7 +135,11 @@ Roblox documents that the engine picks one owner for a whole mechanism, and that
   A pose sent just before the client heard of the anchoring would
   otherwise land after the server's moves and undo them: a lift that
   anchors its riders and carries them down kept them, on the server,
-  where they boarded.
+  where they boarded. Nor is one taken while no part of the mechanism
+  replicates to its sender (under a Camera, say), so a pose still on the
+  way can't move what its sender has lost (Inference: Studio's handling of
+  such a pose isn't measured). The sender stays the owner and the server
+  doesn't simulate the part, as in Studio (probe `be574-hidden-owner`).
 - The Humanoid controller runs where the character is simulated: on its
   client ([movement](../characters/movement.md)).
 

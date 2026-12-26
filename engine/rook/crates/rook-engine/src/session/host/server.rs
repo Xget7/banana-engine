@@ -750,6 +750,13 @@ impl ServerHost {
         if rook_lua::assembly_owner(&mut w, &asm, part) != Some(player) {
             return;
         }
+        let source = &self.clients[index].source;
+        if !source.visible(&w.dom, part)
+            && !(rook_physics::assembly::mechanism(&w.dom, part).into_iter())
+                .any(|p| source.visible(&w.dom, p))
+        {
+            return;
+        }
         let start = w.dom.journal().end();
         let moved =
             rook_physics::assembly::take_pose(&mut w.dom, &asm, part, cframe, [linear, angular]);
