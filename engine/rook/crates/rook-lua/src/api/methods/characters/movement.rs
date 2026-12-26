@@ -14,7 +14,7 @@ use crate::MessageType;
 use crate::api::methods::mutate;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::convert::vector3_to_lua;
-use crate::runtime::ctx::{ApiResult, Outcome, with_world};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
 use crate::runtime::world::World;
@@ -531,7 +531,6 @@ pub(crate) fn stepped(lua: &Lua, reports: &[Report]) -> ApiResult<()> {
                 set(&mut w.dom, id, "Sit", Value::Bool(false))?;
             }
             for &(_, new) in &r.changes {
-                collide_for_state(w, id, new)?;
                 if new == State::Dead
                     && w.dom
                         .number_property(id, "Health_XML")
@@ -542,6 +541,10 @@ pub(crate) fn stepped(lua: &Lua, reports: &[Report]) -> ApiResult<()> {
             }
             Ok(walk_finished(w, id))
         })?;
+        with_world(lua, |w| {
+            (r.changes.iter()).try_for_each(|&(_, new)| collide_for_state(w, id, new))
+        })
+        .map_err(ScriptError::from)?;
         if let Some(reached) = finished {
             fire(
                 lua,
@@ -865,7 +868,7 @@ fn report_state(lua: &Lua, h: InstanceId, state: State) -> ApiResult<()> {
     if old == state {
         return Ok(());
     }
-    mutate(lua, |w| collide_for_state(w, h, state))?;
+    with_world(lua, |w| collide_for_state(w, h, state)).map_err(ScriptError::from)?;
     Ok(fire_state_events(
         lua,
         &Report {

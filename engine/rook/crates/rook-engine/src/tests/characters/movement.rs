@@ -1532,13 +1532,18 @@ fn a_humanoids_state_decides_which_of_its_limbs_collide() {
                     local name, before = case[1], case[2]
                     for _, p in parts do p.CanCollide = before end
                     local seen
+                    local fired, links = 0, {}
+                    for _, p in parts do
+                        table.insert(links, p:GetPropertyChangedSignal("CanCollide"):Connect(function() fired += 1 end))
+                    end
                     local link = h.StateChanged:Connect(function(_, new)
                         if new.Name == name then seen = pattern() end
                     end)
                     h:ChangeState(Enum.HumanoidStateType[name])
                     frames(3)
                     link:Disconnect()
-                    print(rig, name, seen)
+                    for _, each in links do each:Disconnect() end
+                    print(rig, name, seen, fired)
                     if name ~= "Dead" then
                         h:ChangeState(Enum.HumanoidStateType.GettingUp)
                         frames(60)
@@ -1558,14 +1563,14 @@ fn a_humanoids_state_decides_which_of_its_limbs_collide() {
     let mut got = lines(&s);
     got.sort();
     let mut expected = vec![
-        "R15 Dead 0110110",
-        "R15 Jumping 1001001",
-        "R15 Seated 1111001",
-        "R15 Swimming 0110110",
-        "R6 Dead 010110",
-        "R6 Jumping 101001",
-        "R6 Seated 111001",
-        "R6 Swimming 010110",
+        "R15 Dead 0110110 0",
+        "R15 Jumping 1001001 0",
+        "R15 Seated 1111001 0",
+        "R15 Swimming 0110110 0",
+        "R6 Dead 010110 0",
+        "R6 Jumping 101001 0",
+        "R6 Seated 111001 0",
+        "R6 Swimming 010110 0",
     ];
     expected.sort_unstable();
     assert_eq!(got, expected);

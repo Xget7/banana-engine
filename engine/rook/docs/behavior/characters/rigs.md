@@ -346,6 +346,7 @@ On entering Workspace and on each change of state, a humanoid without an avatar 
 | `Jumping` | off | off |
 | `FallingDown`, `Ragdoll`, `Physics`, `Swimming`, `Flying`, `Dead` | on | on |
 
+These writes fire no `Changed` or `GetPropertyChangedSignal` on the server or the client, while a script's own write fires on both (measured, sets `collide-floor` and `collide-write`).
 A script's write stays until the next change of state.
 On R15 the server also turns accessory handles off (a client leaves them to the server or to the avatar rules, `studio-queue-5/avatar`, `collider_accessories`); R6 handles are unmeasured.
 The head, the root part and other parts keep their flags.
