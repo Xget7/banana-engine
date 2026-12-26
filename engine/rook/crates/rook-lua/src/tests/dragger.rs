@@ -202,6 +202,53 @@ fn a_miss_keeps_the_last_placement_or_drops_a_falling_group_at_the_origin() {
 }
 
 #[test]
+fn a_group_snaps_across_x_and_z_from_the_hit_toward_where_it_was() {
+    expect(
+        r#"
+        local function block(size, position)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.Position = true, size, position
+            part.Parent = workspace
+            return part
+        end
+        for _, case in {
+            { Vector3.new(120, 60, 150), Vector3.new(-20, 25, 20), 1 },
+            { Vector3.new(120, 60, 150), Vector3.new(30, 25, 20), 1 },
+            { Vector3.new(120, 60, 150), Vector3.new(-20, 25, -20), 1.2 },
+            { Vector3.new(-120, 60, -150), Vector3.new(9.49, 25, 2.49), 1 },
+        } do
+            local base = case[1]
+            local wall = block(Vector3.new(2, 30, 30), base + Vector3.new(10.5, 0, 0))
+            local a = block(Vector3.new(case[3], 1, case[3]), base + case[2])
+            local b = block(Vector3.new(1, 3, 1), base + case[2] + Vector3.new(12, 0, 0))
+            local d = Instance.new("Dragger")
+            d:MouseDown(a, Vector3.new(0.2, 0, 0.3), { a, b })
+            local from = Vector3.new(-10, 5, 0)
+            for _ = 1, 2 do
+                d:MouseMove(Ray.new(base + from, (Vector3.new(9.5, 1.3, 2.5) - from) * 2))
+                print(string.format("%.2f %.2f", a.Position.X - base.X, a.Position.Z - base.Z))
+            end
+            d:MouseUp()
+            wall:Destroy()
+            a:Destroy()
+            b:Destroy()
+        end
+        "#,
+        1,
+        &[
+            "10.50 2.50",
+            "9.50 3.50",
+            "9.50 2.50",
+            "10.50 3.50",
+            "10.40 3.40",
+            "10.40 3.40",
+            "8.50 1.50",
+            "9.50 2.50",
+        ],
+    );
+}
+
+#[test]
 fn dragger_axis_rotate_turns_parts_and_refuses_overlap() {
     expect(
         r#"

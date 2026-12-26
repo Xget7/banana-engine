@@ -1364,6 +1364,36 @@ fn dragger_hit(
         .map(|hit| (hit.part, hit.position, hit.normal))
 }
 
+fn round_half_toward(value: f32, direction: f32) -> f32 {
+    let below = value.floor();
+    if (value - below - 0.5).abs() < 1e-3 {
+        below + if direction < -1e-3 { 0.0 } else { 1.0 }
+    } else {
+        value.round()
+    }
+}
+
+fn group_snapped_across(
+    w: &World,
+    (part, c): (InstanceId, CFrame),
+    target: Vec3,
+    hit: Vec3,
+    grid: f32,
+) -> Vec3 {
+    let Some(size) = w.dom.vector3_property(part, "Size") else {
+        return target;
+    };
+    let now = w.dom.cframe_property(part, "CFrame").unwrap_or(c).position;
+    let axis = |target_axis: Vec3| {
+        let reach = (c.rotation.transpose() * target_axis).abs().dot(size * 0.5);
+        let point = hit.dot(target_axis) / grid;
+        let point = (point + 1e-4_f32.copysign(point)).round() * grid;
+        let face = round_half_toward((point + reach) / grid, point - now.dot(target_axis));
+        face * grid - reach
+    };
+    Vec3::new(axis(Vec3::X), target.y, axis(Vec3::Z))
+}
+
 fn rest_height(w: &World, parts: &[(InstanceId, CFrame)], grab: Vec3, normal: Vec3) -> f32 {
     parts
         .iter()
@@ -1607,6 +1637,10 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
                 surface,
                 grid,
             );
+            if !single && normal.abs().max_element() > 0.999 {
+                let part = (drag.mouse_part, base_mouse);
+                target = group_snapped_across(w, part, target, hit, grid);
+            }
         }
         let delta = target - base_mouse.position;
         let lift = if single { normal * 0.1 } else { Vec3::Y * grid };
