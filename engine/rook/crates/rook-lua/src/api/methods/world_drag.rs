@@ -1395,16 +1395,13 @@ fn group_snapped_across(
 }
 
 fn height_over_parts_below(
-    w: &World,
+    w: &mut World,
     (part, c): (InstanceId, CFrame),
     target: Vec3,
     rotation: Mat3,
     dragged: &FxHashSet<InstanceId>,
 ) -> f32 {
-    let (Some(workspace), Some(size)) = (
-        w.dom.find_service("Workspace"),
-        w.dom.vector3_property(part, "Size"),
-    ) else {
+    let Some(size) = w.dom.vector3_property(part, "Size") else {
         return target.y;
     };
     let half = Mat3::from_cols(
@@ -1413,15 +1410,13 @@ fn height_over_parts_below(
         rotation.z_axis.abs(),
     ) * (size * 0.5);
     let start_top = c.position.y + half.y;
-    w.dom
-        .descendants(workspace)
+    let min = Vec3::new(target.x - half.x, f32::MIN, target.z - half.z);
+    let max = Vec3::new(target.x + half.x, start_top, target.z + half.z);
+    w.physics.sync(&mut w.dom);
+    w.physics
+        .parts_by_box(&w.dom, min, max)
         .into_iter()
-        .filter(|&other| {
-            !dragged.contains(&other)
-                && live_instance(&w.dom, other)
-                && w.dom.is_a(other, "BasePart")
-                && !w.dom.is_a(other, "Terrain")
-        })
+        .filter(|other| !dragged.contains(other))
         .filter_map(|other| part_bounds(&w.dom, other))
         .filter(|&(min, max)| {
             min.y < start_top - 1e-3

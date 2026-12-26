@@ -327,6 +327,17 @@ fn a_single_part_dropped_at_the_origin_rests_on_what_is_under_it() {
                 under:Destroy()
             end
         end
+        local under = block(slab, Vector3.new(500, 29, 0))
+        local part = block(two, Vector3.new(-100, 70, -110))
+        local d = Instance.new("Dragger")
+        d:MouseDown(part, Vector3.zero, { part })
+        for _, case in { { "moved under during the drag", 0 }, { "moved away during the drag", 500 } } do
+            under.Position = Vector3.new(case[2], 29, 0)
+            d:MouseMove(Ray.new(Vector3.new(-150, 30, -170), Vector3.new(0, -100, 0)))
+            local at = part.Position
+            print(case[1], string.format("%.2f %.2f %.2f", at.X, at.Y, at.Z))
+        end
+        d:MouseUp()
         "#,
         1,
         &[
@@ -339,6 +350,8 @@ fn a_single_part_dropped_at_the_origin_rests_on_what_is_under_it() {
             "touching the start 0.00 0.50 0.00",
             "fraction 0.35 0.50 -0.35",
             "ray under the ground -100.00 70.00 -110.00",
+            "moved under during the drag 0.00 30.50 0.00",
+            "moved away during the drag 0.00 0.50 0.00",
         ],
     );
 }
