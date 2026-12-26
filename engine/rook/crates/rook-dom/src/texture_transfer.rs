@@ -352,6 +352,15 @@ fn build_projection(inputs: &TransferInputs) -> Result<EditableMesh, TextureTran
         prepared
             .set_face_uvs(face, &uv_ids)
             .map_err(|_| TextureTransferError::NoProjectedGeometry)?;
+        let mut normal_ids = [0i64; 3];
+        for (index, normal) in triangle.normals.iter().enumerate() {
+            normal_ids[index] = prepared
+                .add_normal(Some(*normal))
+                .map_err(|_| TextureTransferError::NoProjectedGeometry)?;
+        }
+        prepared
+            .set_face_normals(face, &normal_ids)
+            .map_err(|_| TextureTransferError::NoProjectedGeometry)?;
     }
     if prepared.face_ids().next().is_none() {
         return Err(TextureTransferError::NoProjectedGeometry);

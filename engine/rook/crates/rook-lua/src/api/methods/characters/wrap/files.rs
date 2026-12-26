@@ -99,6 +99,10 @@ fn editable(mesh: &Mesh) -> Option<EditableMesh> {
     for uv in &mesh.uvs {
         uvs.push(out.add_uv(glam::Vec2::from_array(*uv)).ok()?);
     }
+    let mut normals = Vec::with_capacity(mesh.normals.len());
+    for normal in &mesh.normals {
+        normals.push(out.add_normal(Some(glam::Vec3::from_array(*normal))).ok()?);
+    }
     for triangle in mesh.indices.get(full)?.as_chunks::<3>().0 {
         let [a, b, c] = triangle.map(|i| i as usize);
         let face = out
@@ -106,6 +110,9 @@ fn editable(mesh: &Mesh) -> Option<EditableMesh> {
             .ok()?;
         if let (Some(&a), Some(&b), Some(&c)) = (uvs.get(a), uvs.get(b), uvs.get(c)) {
             out.set_face_uvs(face, &[a, b, c]).ok()?;
+        }
+        if let (Some(&a), Some(&b), Some(&c)) = (normals.get(a), normals.get(b), normals.get(c)) {
+            out.set_face_normals(face, &[a, b, c]).ok()?;
         }
     }
     out.remove_unused().ok()?;

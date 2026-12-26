@@ -93,8 +93,17 @@ color IDs; only positions change.
 
 `WrapDeformer:GetDeformedCFrameAsync(originalCFrame)` returns a
 `CFrame` with the same rotation and a displaced position.
-The position is the closest point on the parent mesh surface to the
-input position, displaced by the same field.
+The position moves by a spline of the cage displacements, evaluated at the
+input position itself: with `x_i` the target cage positions and `d_i` their
+displacements, weights `w` solve `sum_j (15 - |x_i - x_j|) w_j = d_i`, and the
+point moves by `sum_i (15 - |p - x_i|) w_i`.
+A cage position moves by its own displacement, and a whole cage lifted by
+`0.25` stud moves a far point by less (measured, Studio 0.751, set
+`wrap-local-place`: all 14 readings on the torso cage within print rounding;
+they fix the constant between `14.95` and `15.16`).
+Only that one cage is measured.
+Above 1,000 cage positions, or where the system has no solution, Rook moves
+the closest point of the parent mesh surface by the field below.
 
 The deformation is an approximation.
 

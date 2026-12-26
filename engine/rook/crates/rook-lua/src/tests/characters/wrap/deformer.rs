@@ -59,13 +59,13 @@ fn deformer_deforms_mesh_and_cframe() {
         print("class", out.ClassName, out.FixedSize)
         for i, v in ipairs(out:GetVertices()) do print("v", i, out:GetPosition(v)) end
         local cf = deformer:GetDeformedCFrameAsync(CFrame.new(0.25, 0.25, 0))
-        print("cf", cf.Position, cf.LookVector == CFrame.new().LookVector)
+        print("cf", string.format("%.3f %.3f %.3f", cf.X, cf.Y, cf.Z), cf.LookVector == CFrame.new().LookVector)
         deformer:SetCageMeshContent(content, CFrame.new())
         print("origin2", deformer.CageOrigin)
         local again = deformer:CreateEditableMeshAsync()
         for i, v in ipairs(again:GetVertices()) do print("w", i, again:GetPosition(v)) end
         local cf2 = deformer:GetDeformedCFrameAsync(CFrame.new(0.25, 0.25, 0))
-        print("cf2", cf2.Position, cf2.LookVector == CFrame.new().LookVector)
+        print("cf2", string.format("%.3f %.3f %.3f", cf2.X, cf2.Y, cf2.Z), cf2.LookVector == CFrame.new().LookVector)
         "#,
     );
     assert_eq!(
@@ -78,13 +78,13 @@ fn deformer_deforms_mesh_and_cframe() {
             "v 2 0.5, -0.5, 0",
             "v 3 0.5, 0.5, 0",
             "v 4 -0.5, 0.5, 0",
-            "cf 0.25, 0.25, 2 true",
+            "cf 0.250 0.250 2.015 true",
             "origin2 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1",
             "w 1 -0.5, -0.5, 0",
             "w 2 0.5, -0.5, 0",
             "w 3 0.5, 0.5, 0",
             "w 4 -0.5, 0.5, 0",
-            "cf2 0.25, 0.25, 1 true",
+            "cf2 0.250 0.250 1.007 true",
         ]
     );
 }
@@ -101,14 +101,14 @@ fn deformer_works_on_a_client() {
         local first = out:GetVertices()[1]
         print("client", out:GetPosition(first), out.FixedSize)
         local cf = deformer:GetDeformedCFrameAsync(CFrame.new(0.5, 0.5, 0))
-        print("cf", cf.Position)
+        print("cf", string.format("%.3f %.3f %.3f", cf.X, cf.Y, cf.Z))
         "#,
         None,
     )
     .unwrap();
     assert_eq!(
         finish(&rt, 0),
-        ["client -0.5, -0.5, 0 true", "cf 0.5, 0.5, 1"]
+        ["client -0.5, -0.5, 0 true", "cf 0.500 0.500 1.010"]
     );
 }
 

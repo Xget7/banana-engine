@@ -9,6 +9,7 @@ impl EditableMesh {
     pub fn triangles(&self) -> Vec<MeshTriangle> {
         let mut out = Vec::new();
         let uv = |id: &i64| self.uvs.get(id).copied().unwrap_or(Vec2::ZERO);
+        let normals = self.normal_values();
         for face in self.faces.values() {
             let corner = |i: usize| {
                 let position = self
@@ -16,7 +17,8 @@ impl EditableMesh {
                     .get(&face.vertices[i])
                     .copied()
                     .unwrap_or(Vec3::ZERO);
-                (position, uv(&face.uvs[i]))
+                let normal = normals.get(&face.normals[i]).copied().unwrap_or_default();
+                (position, uv(&face.uvs[i]), normal)
             };
             let split: &[[usize; 3]] = if face.vertices.len() == 4 {
                 &[[0, 1, 2], [0, 2, 3]]
@@ -24,12 +26,13 @@ impl EditableMesh {
                 &[[0, 1, 2]]
             };
             for [i0, i1, i2] in split {
-                let (p0, uv0) = corner(*i0);
-                let (p1, uv1) = corner(*i1);
-                let (p2, uv2) = corner(*i2);
+                let (p0, uv0, n0) = corner(*i0);
+                let (p1, uv1, n1) = corner(*i1);
+                let (p2, uv2, n2) = corner(*i2);
                 out.push(MeshTriangle {
                     positions: [p0, p1, p2],
                     uvs: [uv0, uv1, uv2],
+                    normals: [n0, n1, n2],
                 });
             }
         }

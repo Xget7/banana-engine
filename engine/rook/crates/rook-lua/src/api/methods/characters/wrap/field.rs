@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 
-use glam::{Vec2, Vec3};
+use glam::{DVec3, Vec2, Vec3};
 use rook_dom::EditableMesh;
 use rook_types::CFrame;
 
 pub(super) const UV_TOLERANCE: f32 = 1e-4;
 const SAME_PLACE: f32 = 1e-4;
 const SPREAD: f32 = 0.5;
+const REACH: f64 = 15.0;
+const MOST_SOLVED: usize = 1000;
 
 pub(super) fn barycentric(point: Vec2, a: Vec2, b: Vec2, c: Vec2) -> Option<[f32; 3]> {
     if !point.is_finite() || !a.is_finite() || !b.is_finite() || !c.is_finite() {
@@ -166,6 +168,54 @@ impl Field {
         }
         sum / total
     }
+
+    pub(super) fn spline(&self, point: Vec3) -> Option<Vec3> {
+        let count = self.points.len();
+        if count == 0 || count > MOST_SOLVED {
+            return None;
+        }
+        let kernel = |a: Vec3, b: Vec3| REACH - a.as_dvec3().distance(b.as_dvec3());
+        let mut rows: Vec<Vec<f64>> = self
+            .points
+            .iter()
+            .map(|&(at, displacement)| {
+                self.points
+                    .iter()
+                    .map(|&(other, _)| kernel(at, other))
+                    .chain(displacement.as_dvec3().to_array())
+                    .collect()
+            })
+            .collect();
+        for column in 0..count {
+            let pivot = (column..count)
+                .max_by(|&a, &b| rows[a][column].abs().total_cmp(&rows[b][column].abs()))?;
+            rows.swap(column, pivot);
+            let (done, below) = rows.split_at_mut(column + 1);
+            let lead = &done[column];
+            if !lead[column].is_finite() || lead[column].abs() <= 1e-9 {
+                return None;
+            }
+            for row in below {
+                let factor = row[column] / lead[column];
+                for (value, above) in row[column..].iter_mut().zip(&lead[column..]) {
+                    *value -= factor * above;
+                }
+            }
+        }
+        let mut weights = vec![DVec3::ZERO; count];
+        for column in (0..count).rev() {
+            let row = &rows[column];
+            let known: DVec3 = (column + 1..count).map(|i| weights[i] * row[i]).sum();
+            weights[column] = (DVec3::from_slice(&row[count..]) - known) / row[column];
+        }
+        let sum: DVec3 = self
+            .points
+            .iter()
+            .zip(&weights)
+            .map(|(&(at, _), &weight)| weight * kernel(point, at))
+            .sum();
+        sum.is_finite().then(|| sum.as_vec3())
+    }
 }
 
 pub(super) fn deform_mesh(mesh: &EditableMesh, field: &Field) -> EditableMesh {
@@ -191,16 +241,45 @@ pub(super) fn deform_cframe(
     field: &Field,
     original: CFrame,
 ) -> Result<CFrame, String> {
+    let displacement = match field.spline(original.position) {
+        Some(displacement) => displacement,
+        None => surface_displacement(mesh, field, original.position)?,
+    };
+    Ok(CFrame {
+        position: original.position + displacement,
+        rotation: original.rotation,
+    })
+}
+
+fn surface_displacement(mesh: &EditableMesh, field: &Field, point: Vec3) -> Result<Vec3, String> {
     let (_, _, weights, vertices) = mesh
-        .find_closest_point_on_surface(original.position)
+        .find_closest_point_on_surface(point)
         .map_err(|e| e.to_string())?;
     let mut displacement = Vec3::ZERO;
     for i in 0..3 {
         let position = mesh.get_position(vertices[i]).map_err(|e| e.to_string())?;
         displacement += field.displacement(position) * weights[i];
     }
-    Ok(CFrame {
-        position: original.position + displacement,
-        rotation: original.rotation,
-    })
+    Ok(displacement)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_point_moves_by_the_spline_over_the_cage_positions() {
+        let lift = Vec3::Y;
+        let field = Field {
+            points: vec![(Vec3::ZERO, lift), (Vec3::new(2.0, 0.0, 0.0), lift)],
+        };
+        for (point, moved) in [
+            (Vec3::ZERO, 1.0),
+            (Vec3::new(1.0, 0.0, 0.0), 1.0),
+            (Vec3::new(1.0, 10.0, 0.0), 0.353_58),
+        ] {
+            let got = field.spline(point).unwrap();
+            assert!((got.y - moved).abs() < 1e-4, "{point}: {got}");
+        }
+    }
 }

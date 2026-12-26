@@ -78,6 +78,7 @@ pub const MAX_BONE_NAME: usize = 100;
 pub struct MeshTriangle {
     pub positions: [Vec3; 3],
     pub uvs: [Vec2; 3],
+    pub normals: [Vec3; 3],
 }
 
 /// A vertex's skinning assignment: bone IDs and their matching weights.
@@ -122,6 +123,15 @@ pub struct EditableMesh {
     /// FACS corrective poses by their canonical (sorted) action units.
     facs_correctives: BTreeMap<Vec<u32>, BTreeMap<i64, CFrame>>,
     next: NextIds,
+}
+
+fn unit_or_zero(sum: Vec3) -> Vec3 {
+    let length = sum.length();
+    if length.is_finite() && length > 0.0 {
+        sum / length
+    } else {
+        Vec3::ZERO
+    }
 }
 
 impl Default for EditableMesh {
@@ -265,30 +275,45 @@ impl EditableMesh {
             if !face.normals.contains(&id) {
                 continue;
             }
-            // Re-derive the area-weighted normal rather than its unit
-            // face normal so larger faces weigh more in the average.
-            let pos = |i: usize| -> Vec3 {
-                face.vertices
-                    .get(i)
-                    .and_then(|id| self.vertices.get(id))
-                    .copied()
-                    .unwrap_or(Vec3::ZERO)
-            };
-            let cross = |a: usize, b: usize, c: usize| -> Vec3 {
-                let (p0, p1, p2) = (pos(a), pos(b), pos(c));
-                (p1 - p0).cross(p2 - p0)
-            };
-            sum += if face.vertices.len() == 4 {
-                cross(0, 1, 2) + cross(0, 2, 3)
-            } else {
-                cross(0, 1, 2)
-            };
+            sum += self.area_normal(face);
         }
-        let length = sum.length();
-        if length.is_finite() && length > 0.0 {
-            sum / length
+        unit_or_zero(sum)
+    }
+
+    fn normal_values(&self) -> BTreeMap<i64, Vec3> {
+        let mut sums = BTreeMap::<i64, Vec3>::new();
+        for face in self.faces.values() {
+            let area = self.area_normal(face);
+            for (corner, &id) in face.normals.iter().enumerate() {
+                if !face.normals[..corner].contains(&id) {
+                    *sums.entry(id).or_default() += area;
+                }
+            }
+        }
+        sums.into_iter()
+            .map(|(id, sum)| match self.normals.get(&id) {
+                Some(Some(set)) => (id, *set),
+                _ => (id, unit_or_zero(sum)),
+            })
+            .collect()
+    }
+
+    fn area_normal(&self, face: &Face) -> Vec3 {
+        let pos = |i: usize| -> Vec3 {
+            face.vertices
+                .get(i)
+                .and_then(|id| self.vertices.get(id))
+                .copied()
+                .unwrap_or(Vec3::ZERO)
+        };
+        let cross = |a: usize, b: usize, c: usize| -> Vec3 {
+            let (p0, p1, p2) = (pos(a), pos(b), pos(c));
+            (p1 - p0).cross(p2 - p0)
+        };
+        if face.vertices.len() == 4 {
+            cross(0, 1, 2) + cross(0, 2, 3)
         } else {
-            Vec3::ZERO
+            cross(0, 1, 2)
         }
     }
 

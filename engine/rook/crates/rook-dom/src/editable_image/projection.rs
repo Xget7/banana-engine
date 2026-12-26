@@ -161,14 +161,14 @@ fn interpolate_vec2(values: [Vec2; 3], weights: [f32; 3]) -> Vec2 {
     values[0] * weights[0] + values[1] * weights[1] + values[2] * weights[2]
 }
 
-/// A finite, non-degenerate mesh triangle with its geometric normal.
 struct Triangle {
     positions: [Vec3; 3],
     uvs: [Vec2; 3],
+    normals: [Vec3; 3],
     normal: Vec3,
 }
 
-fn front_facing_triangles(mesh: &EditableMesh, direction: Vec3) -> Vec<Triangle> {
+fn solid_triangles(mesh: &EditableMesh) -> Vec<Triangle> {
     let mut out = Vec::new();
     for triangle in mesh.triangles() {
         let positions = triangle.positions;
@@ -181,20 +181,23 @@ fn front_facing_triangles(mesh: &EditableMesh, direction: Vec3) -> Vec<Triangle>
         if !length.is_finite() || length <= 1e-12 {
             continue;
         }
-        let normal = normal / length;
-        if normal.dot(direction) >= -1e-6 {
-            continue;
-        }
         out.push(Triangle {
             positions,
             uvs,
-            normal,
+            normals: triangle.normals,
+            normal: normal / length,
         });
     }
     out
 }
 
-/// A front-facing triangle projected into projector `(h, v, depth)` space,
+fn front_facing_triangles(mesh: &EditableMesh, direction: Vec3) -> Vec<Triangle> {
+    let mut out = solid_triangles(mesh);
+    out.retain(|triangle| triangle.normal.dot(direction) < -1e-6);
+    out
+}
+
+/// A triangle projected into projector `(h, v, depth)` space,
 /// with its bounds on the image plane.
 struct ProjectedTriangle {
     triangle: Triangle,
@@ -260,10 +263,6 @@ fn texel(image: &EditableImage, x: f32, y: f32) -> [u8; 4] {
 }
 
 impl EditableImage {
-    /// `DrawImageProjected`: project `decal` through `projector` onto the
-    /// mesh's front-facing triangles and composite into this image at each
-    /// triangle's UV coordinates. Surfaces behind others are painted too, as
-    /// Studio does. `BlendIntensity` is checked and has no effect there.
     pub fn draw_image_projected(
         &mut self,
         mesh: &EditableMesh,
@@ -278,19 +277,13 @@ impl EditableImage {
             ));
         }
         let cleared = self.clear_flat_triangles(mesh, &projector, brush);
-        let triangles = projected_triangles(
-            front_facing_triangles(mesh, projector.direction),
-            &projector,
-        );
+        let triangles = projected_triangles(solid_triangles(mesh), &projector);
         let epsilon = projector.tolerance();
         let half = projector.half_extents();
         let width = self.width;
         let height = self.height;
         let width_f = width as f32;
         let height_f = height as f32;
-        // A quad splits into two triangles that meet on a diagonal; each
-        // destination texel is composited once per call so shared edges do
-        // not double-blend semi-transparent decals.
         let mut covered = vec![false; width as usize * height as usize];
         let mut changed = cleared;
 
@@ -326,8 +319,9 @@ impl EditableImage {
                 continue;
             }
 
-            let cos_theta = (-triangle.normal.dot(projector.direction)).clamp(-1.0, 1.0);
-            let fade = fade_factor(cos_theta, brush.fade_angle_degrees);
+            let facing = triangle
+                .normals
+                .map(|normal| -normal.dot(projector.direction));
 
             for y in y0..=y1 {
                 for x in x0..=x1 {
@@ -336,6 +330,10 @@ impl EditableImage {
                         continue;
                     };
                     if !inside(weights, 1e-4) {
+                        continue;
+                    }
+                    let cos_theta = interpolate3(facing, weights);
+                    if cos_theta.is_nan() || cos_theta <= 1e-6 {
                         continue;
                     }
                     let h = interpolate3(
@@ -372,7 +370,8 @@ impl EditableImage {
                         continue;
                     }
                     let pixel_index = y as usize * width as usize + x as usize;
-                    if covered[pixel_index] {
+                    let on_edge = weights.iter().any(|&weight| weight <= 1e-4);
+                    if on_edge && covered[pixel_index] {
                         continue;
                     }
                     let normalized_x = (h / projector.size.x + 0.5).clamp(0.0, 1.0);
@@ -382,7 +381,7 @@ impl EditableImage {
                         x,
                         y,
                         texel(decal, normalized_x, normalized_y),
-                        fade,
+                        fade_factor(cos_theta.min(1.0), brush.fade_angle_degrees),
                         brush.color_combine,
                         brush.alpha_mode,
                     );

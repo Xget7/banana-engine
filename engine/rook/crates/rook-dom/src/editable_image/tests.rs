@@ -860,6 +860,59 @@ fn projected_sample_inverts_projection_and_handles_transforms() {
 }
 
 #[test]
+fn projected_draw_fades_by_vertex_normals_and_paints_later_faces_over() {
+    let red = solid(1, 1, [255, 0, 0, 255]);
+    let mut brush = draw_brush();
+    brush.color_combine = 2;
+    brush.fade_angle_degrees = 80.0;
+    let half = 80.0_f32.to_radians().cos() / 2.0;
+    for (z, alpha) in [(1.0_f32, 255), (half, 127), (0.0, 0), (-1.0, 0)] {
+        let mut mesh = identity_quad();
+        for face in mesh.face_ids().collect::<Vec<_>>() {
+            for id in mesh.get_face_normals(face).unwrap() {
+                let normal = Vec3::new((1.0 - z * z).sqrt(), 0.0, z);
+                mesh.set_normal(id, normal).unwrap();
+            }
+        }
+        let mut canvas = EditableImage::blank(4, 4).unwrap();
+        canvas
+            .draw_image_projected(&mesh, identity_projector(), brush, &red)
+            .unwrap();
+        assert_eq!(canvas.pixel(0, 0)[3], alpha, "normal z {z}");
+    }
+
+    let whole = [
+        Vec2::new(0.0, 1.0),
+        Vec2::new(1.0, 1.0),
+        Vec2::new(1.0, 0.0),
+        Vec2::new(0.0, 0.0),
+    ];
+    let mut mesh = EditableMesh::new(false);
+    for (left, right) in [(0.0, 0.5), (0.5, 1.0)] {
+        let corners = [
+            Vec3::new(left, 0.0, 0.0),
+            Vec3::new(right, 0.0, 0.0),
+            Vec3::new(right, 1.0, 0.0),
+            Vec3::new(left, 1.0, 0.0),
+        ];
+        add_quad(&mut mesh, corners, whole);
+    }
+    let mut decal = EditableImage::blank(2, 1).unwrap();
+    decal
+        .write_pixels(
+            Vec2::ZERO,
+            Vec2::new(2.0, 1.0),
+            &[255, 0, 0, 255, 0, 0, 255, 255],
+        )
+        .unwrap();
+    let mut canvas = EditableImage::blank(4, 4).unwrap();
+    canvas
+        .draw_image_projected(&mesh, identity_projector(), brush, &decal)
+        .unwrap();
+    assert_eq!(canvas.pixel(0, 0), [0, 0, 255, 255]);
+}
+
+#[test]
 fn projected_facing_and_nearest_sample_surface() {
     let red = solid(1, 1, [255, 0, 0, 255]);
     let left_uvs = [

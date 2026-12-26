@@ -125,18 +125,22 @@ Both methods read the nearest texel: normalized coordinate `t` reads texel
 and `SampleImageProjected` clamps a UV outside `0..1` to the border.
 Quads split along their `v0-v2` diagonal like `EditableMesh:Triangulate`
 when the mesh exposes its triangles.
-Each triangle's geometric winding normal decides whether it faces the
-projector (`normal dot Direction < 0`); back-facing, edge-on, collinear,
-zero-area and non-finite triangles are
-skipped without changing the image.
+Collinear, zero-area and non-finite triangles are skipped without changing
+the image.
 The exception is `DrawImageProjected` with a zero-area triangle, in space or
 in UV, inside the projector: it composites a transparent source over the pixels
 the UVs touch, and Darken to Difference leave them (measured, `assets_rules`;
 the other blend modes and back-facing cases are unmeasured).
-Per-corner mesh normals are not interpolated: facing and fade use the
-triangle's geometric normal.
+`DrawImageProjected` faces and fades each pixel by the mesh's corner normals,
+interpolated and not normalized: the pixel is painted where
+`-normal dot Direction` is above zero, faded by that value over the cosine of
+`FadeAngle`, at most 1 (measured, Studio 0.751, set `wrap-pixels`, the
+`projected` rows: triangles edge-on to the projector are painted with partial
+alpha).
+`SampleImageProjected` uses the triangle's winding normal: only
+`normal dot Direction < 0` is read (its use of corner normals is unmeasured).
 
-- `DrawImageProjected` rasterizes each front-facing triangle into this
+- `DrawImageProjected` rasterizes each triangle into this
   image using its UVs, interpolates the projector-plane coordinates and
   depth, checks the projection box, samples the nearest texel of
   `BrushConfig.Decal` and composites it.
@@ -146,9 +150,10 @@ triangle's geometric normal.
   A projection config missing a key raises `EditableImage::DrawImageProjected Param ProjectionParams, is missing <field>` for both methods (measured, same probe; which key is named when several are missing is inferred).
   `BlendIntensity` must be finite in `0..=1` (Inference) and has no effect:
   0, 0.25 and 1 painted the same bytes in every combine mode (measured, `rendering_blend`, `intensity` rows).
-  Each destination texel is composited at most once per call so a quad's
-  shared diagonal does not double-blend translucent decals; overlapping
-  distinct surfaces sharing the same UV texel keep the first face's pixel.
+  Triangles composite in face order, so of two surfaces sharing a UV texel the
+  later one lies on top (measured, `wrap-pixels`); a texel on an edge that is
+  already painted is left alone, so a quad's shared diagonal does not
+  double-blend translucent decals.
 - `SampleImageProjected` casts one orthographic ray per pixel of this
   image across the projector rectangle, finds the nearest front-facing
   triangle inside the depth range, interpolates its UV and samples
@@ -208,8 +213,8 @@ A URI that does not load, opaque content, a missing mesh or cage and a cage
 without UVs are explicit errors.
 The prepared projection mesh keeps the target triangles whose corners
 reach the cage surface, gives each corner the barycentric UV of its
-closest cage point, remaps UVs linearly between the bounds and scales
-positions to the MeshPart `Size`.
+closest cage point, remaps UVs linearly between the bounds, scales
+positions to the MeshPart `Size` and keeps the corner normals.
 When a reference cage is set, cage corners without a shared reference UV
 are pruned first, and no shared UVs is an error.
 Target triangles with no cage coverage are dropped, and a result with no
