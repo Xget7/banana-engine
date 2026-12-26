@@ -929,3 +929,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `check.mjs --tier correct` passes 24 of 24.
   The first 240 steps of Clearview run at a median of 46.4 fps against 45.5 before in four alternating pairs.
   In twelve rounds of the porch the new build stays above 58.9 fps, while the previous build and a copy of it each have runs at 54 fps on a loaded Mac.
+- Studio batch 57, 2026-12-26: simulation `dd7195aedefe588c` installed, built from the engine tree of e06499a1.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch57`.
+  `UnionAsync`, `SubtractAsync` and `IntersectAsync` take a generated `MeshPart` by its faces, within a limit of 20,000 triangles and 4,000,000 clipped polygons a call (BE-187).
+  In Chrome the longest accepted call at that limit holds the page for 0.46 s and the longest refused one for 0.21 s, over three runs.
+  A search over changed terrain builds the ground raster once: twenty paths asked at once are ready 4 to 5 frames after a wall moves, against 22 to 29 before (BE-002).
+  Over 422 saved Studio sets none counts more different rows, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  `be187-materials` goes from 11 to 2 different rows of 56.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 24 of 24.
+  The first 240 steps of Clearview run at a median of 45.4 fps against 45.1 before in four alternating pairs.
