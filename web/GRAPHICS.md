@@ -794,7 +794,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch41`.
   A mesh the server makes with GeometryService reaches each client as its own copy and is drawn; the engine tests cover it, not a page photograph.
   The server keeps every such mesh after its parts are destroyed, and `MeshSize` of a `FragmentAsync` result still differs from Studio (BE-187).
-  Terrain, the death of characters and NPCs, and writes to `CanCollide` follow the new Studio captures more closely (BE-004, BE-029, BE-106).
+  The time a terrain edit takes effect, the death of characters and NPCs, and the signals of a new character's head follow the new Studio captures more closely (BE-004, BE-029, BE-106).
   `xtask roundtrip` fails when a property was not read, and names it (BE-011).
   Over 420 saved Studio sets eight count fewer different rows and none counts more, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
   Two native clients give the same replication and seat traces as batch 38.
