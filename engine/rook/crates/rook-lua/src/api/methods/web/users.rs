@@ -319,6 +319,13 @@ fn user_has_badge(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         ));
     }
     let path = format!("/v1/users/{user}/badges/awarded-dates?badgeIds={badge}");
+    let outsider = user > 0 && !session_users(lua).iter().any(|(i, ..)| *i == user);
+    if outsider && web::url(lua, "badges", &path).is_none() {
+        return Err(ScriptError(
+            "UserHasBadgeAsync: offline badge lookup unavailable for a user outside the session"
+                .into(),
+        ));
+    }
     ask(lua, "badges", &path, false, |d| !d.is_empty())
 }
 

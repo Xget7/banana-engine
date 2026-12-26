@@ -124,7 +124,10 @@ Measured in Studio 0.751.0.7511598, unpublished place, set `be010-ownership`, tw
 
 `UserHasBadgeAsync` and `UserHasBadge` on a client answer only about the local player, and any other id raises `UserHasBadgeAsync: can only query local player`.
 On a server, user 0 raises `UserHasBadgeAsync: User is invalid or does not exist.` and user -1 returns `false`.
-Studio raises the same text for user 9007199254740991, which needs Roblox to know the users, so Rook returns `false` for an id it cannot check.
+Studio raises the same text for user 9007199254740991, an invented id.
+Without a `badges` endpoint, Rook cannot verify a positive id that is no player of the session, including one who left, and both methods raise `UserHasBadgeAsync: offline badge lookup unavailable for a user outside the session`.
+This differs from Studio on purpose: Rook claims neither that the user is invalid nor that they lack the badge.
+A script that calls either method without `pcall` for a user who has left stops at that line.
 `PlayerOwnsAsset` and `PlayerOwnsAssetAsync` with asset 0 raise `MarketplaceService:PlayerOwnsAsset() second argument is not a valid assetId (supplied assetId was less than 0)`.
 What either answers for a real asset is unmeasured, and Rook returns `false`.
 

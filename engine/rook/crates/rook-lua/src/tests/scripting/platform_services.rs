@@ -423,6 +423,13 @@ const REFUSALS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "server",
+        "BadgeService",
+        "UserHasBadgeAsync",
+        "3, 3",
+        "false UserHasBadgeAsync: offline badge lookup unavailable for a user outside the session",
+    ),
+    (
+        "server",
         "MarketplaceService",
         "PlayerOwnsAssetAsync",
         "Instance.new('Folder'), 0",
@@ -891,6 +898,21 @@ fn capturing_reports_an_unsupported_device() {
             "callback Enum.ScreenshotCaptureResult.NoDeviceSupport nil",
         ]
     );
+}
+
+#[test]
+fn a_badge_endpoint_is_asked_about_a_user_outside_the_session() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.set_endpoints(std::sync::Arc::new(
+        rook_platform::endpoints::Endpoints::new(Some("http://127.0.0.1:9"), []),
+    ));
+    rt.run_source(
+        "Workspace.Script",
+        "game:GetService('BadgeService'):UserHasBadgeAsync(3, 3)",
+        None,
+    )
+    .unwrap();
+    assert_eq!(rt.take_web_requests().len(), 1);
 }
 
 #[test]
