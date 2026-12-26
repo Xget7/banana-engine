@@ -530,6 +530,32 @@ fn only_a_scripts_move_counts_as_a_placement_on_the_server() {
 }
 
 #[test]
+fn a_read_that_places_a_part_sends_it_as_a_sync_would() {
+    let mut dom = Dom::new();
+    let root = block(&mut dom, Vec3::new(0.0, 20.0, 0.0), false);
+    let limb = block(&mut dom, Vec3::new(3.0, 20.0, 0.0), false);
+    let loose = block(&mut dom, Vec3::new(20.0, 20.0, 0.0), false);
+    set(&mut dom, root, "Size", v3(8.0, 8.0, 8.0));
+    let joint = super::joints::weld(&mut dom, root, limb);
+    let mut server = Physics::new();
+    server.sync(&mut dom);
+    let c0 = |x| Value::CFrame(CFrame::from_position(Vec3::new(x, 0.0, 0.0)));
+
+    let from = dom.journal().end();
+    set(&mut dom, joint, "C0", c0(5.0));
+    server.settle_joints(&mut dom, limb);
+    assert!((position(&dom, limb).x - 5.0).abs() < 0.01);
+    assert_eq!(placements(&dom, from), 0, "a joint that turned");
+
+    let from = dom.journal().end();
+    let joint = super::joints::weld(&mut dom, root, loose);
+    set(&mut dom, joint, "C0", c0(-5.0));
+    server.settle_joints(&mut dom, loose);
+    assert!((position(&dom, loose).x + 5.0).abs() < 0.01);
+    assert_eq!(placements(&dom, from), 1, "a part just joined");
+}
+
+#[test]
 fn a_placed_server_assembly_drops_what_it_had_still_to_play() {
     for (name, speed, jump, placed, joint, released) in [
         ("teleport through mine", 0.0, -96.0, true, false, false),

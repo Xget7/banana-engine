@@ -561,3 +561,72 @@ fn a_part_a_server_script_moves_shows_only_where_the_server_put_it() {
     }
     assert_eq!(shown, 120.0);
 }
+
+#[test]
+fn a_joint_a_server_script_turns_leaves_a_clients_copy_playing_behind() {
+    for read in [false, true] {
+        let server = Server::new(&Options::default()).unwrap();
+        add_script(
+            &server,
+            "ServerScriptService",
+            "Rig",
+            &format!(
+                r#"workspace.Gravity = 0
+                local root = Instance.new("Part")
+                root.Name = "Root"
+                root.CanCollide = false
+                root.Position = Vector3.new(0, 50, 0)
+                local limb = root:Clone()
+                root.Size = Vector3.one * 8
+                limb.Name = "Limb"
+                local joint = Instance.new("Motor6D")
+                joint.Part0, joint.Part1 = root, limb
+                joint.C0 = CFrame.new(0, 3, 0)
+                joint.Parent = root
+                root.Parent = workspace
+                limb.Parent = workspace
+                root:SetNetworkOwner(nil)
+                task.wait(0.5)
+                root.AssemblyLinearVelocity = Vector3.new(40, 0, 0)
+                local t = 0
+                while t < 2 do
+                    t += game:GetService("RunService").Heartbeat:Wait()
+                    joint.C0 = CFrame.new(0, 3 + math.sin(t * 6), 0)
+                    if {read} then local _ = limb.Position end
+                end
+                root.CFrame += Vector3.new(100, 0, 0)"#
+            ),
+        );
+        let mut server = server;
+        server.start();
+        let mut session = Session::new(server, Options::default());
+        session.join("A", 1).unwrap();
+        let x = |dm: &DataModel| {
+            let w = dm.runtime().world();
+            let ws = w.dom.find_service("Workspace").unwrap();
+            let root = w.dom.find_first_child(ws, "Root", false)?;
+            Some(w.dom.cframe_property(root, "CFrame")?.position.x)
+        };
+        let mut shown = Vec::new();
+        for _ in 0..240 {
+            session.step();
+            if let (Some(server), Some(client)) =
+                (x(session.server()), x(session.client(0).unwrap()))
+            {
+                shown.push((server, client));
+            }
+        }
+        let steady: Vec<_> = shown
+            .iter()
+            .filter(|(server, _)| (20.0..70.0).contains(server))
+            .map(|(server, client)| server - client)
+            .collect();
+        assert!(steady.len() > 30, "read {read}: {shown:?}");
+        assert!(
+            steady.iter().all(|behind| (behind - 5.84).abs() < 1.0),
+            "read {read}: behind the server by {steady:?}"
+        );
+        let jumps = shown.windows(2).filter(|w| w[1].1 - w[0].1 > 50.0).count();
+        assert_eq!(jumps, 1, "read {read}: the teleport, {shown:?}");
+    }
+}

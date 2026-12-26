@@ -24,7 +24,7 @@ pub(crate) struct Unsettled {
     /// A part of each assembly changed since the last sync.
     seeds: BTreeSet<InstanceId>,
     /// Where the parts of those assemblies belong, if not where they are.
-    targets: FxHashMap<InstanceId, CFrame>,
+    targets: FxHashMap<InstanceId, (CFrame, InstanceId)>,
 }
 
 impl Unsettled {
@@ -82,10 +82,16 @@ impl Physics {
     }
 
     fn bring(&mut self, dom: &mut Dom, part: InstanceId) {
-        if let Some(at) = self.unsettled.targets.remove(&part)
-            && let Err(e) = dom.set_property_by_name(part, "CFrame", Value::CFrame(at))
-        {
+        let Some((at, root)) = self.unsettled.targets.remove(&part) else {
+            return;
+        };
+        let held = self.body_of(part).is_some() && self.body_of(part) == self.body_of(root);
+        let start = dom.journal().end();
+        if let Err(e) = dom.set_property_by_name(part, "CFrame", Value::CFrame(at)) {
             tracing::warn!(target: "physics", "settling joints: {e}");
+        }
+        if held {
+            dom.journal_mut().mark_motion(start);
         }
     }
 
@@ -171,7 +177,7 @@ impl Physics {
                 placed.insert(m.part);
                 let at = (root * m.offset).orthonormalize();
                 if dom.cframe_property(m.part, "CFrame") != Some(at) {
-                    unsettled.targets.insert(m.part, at);
+                    unsettled.targets.insert(m.part, (at, asm.root()));
                 }
             }
         }

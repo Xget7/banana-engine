@@ -608,7 +608,9 @@ impl Physics {
             }
         }
         let root = cframe_of(self.world.bodies[h].position());
+        let start = dom.journal().end();
         rook_dom::ignore_stale(body.asm.place(dom, root));
+        dom.journal_mut().mark_motion(start);
         self.world.wake_up(h, true);
         self.body_moved(h);
     }
