@@ -919,3 +919,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `check.mjs --tier correct` passes 24 of 24.
   The first 240 steps of Clearview run at a median of 44.9 fps against 45.9 before in four alternating pairs.
   Glasswake and the porch each had runs at 55 to 57 fps on a loaded Mac, Glasswake on both builds; eight more alternating pairs of the porch run at about 60 fps on both.
+- Studio batch 56, 2026-12-26: simulation `44688e82393df535` installed, built from the engine tree of bfc82ca8.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch56`.
+  A dead NPC that returns from `ServerStorage` fires `Died` again on both sides, and a client that joins late hears of the deaths before it (BE-029).
+  A bent `IKControl` `Position` chain of three joints is solved in ten passes a step, with its second joint turning along their way (BE-107).
+  Over 422 saved Studio sets none counts more different rows, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  `be029-npcdeath` goes from 49 to 37 different rows of 136, `ik-bend` from 24 to 19 of 40 and `ik-weight` from 87 to 83 of 180.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 24 of 24.
+  The first 240 steps of Clearview run at a median of 46.4 fps against 45.5 before in four alternating pairs.
+  In twelve rounds of the porch the new build stays above 58.9 fps, while the previous build and a copy of it each have runs at 54 fps on a loaded Mac.
