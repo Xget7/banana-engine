@@ -940,3 +940,54 @@ fn a_single_part_does_not_turn_after_a_falling_miss_took_it_to_the_origin() {
         ],
     );
 }
+
+#[test]
+fn a_surface_facing_down_takes_one_part_only_after_the_drag_has_moved_it() {
+    expect(
+        r#"
+        local function block(size, position)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.Position = true, size, position
+            part.Parent = workspace
+            return part
+        end
+        block(Vector3.new(20, 2, 20), Vector3.new(200, 40, 200))
+        block(Vector3.new(20, 2, 20), Vector3.new(300, 81, 200))
+        local onto = Ray.new(Vector3.new(200, 200, 200), Vector3.new(0, -300, 0))
+        local past = Ray.new(Vector3.new(-150, 300, -170), Vector3.new(0, -100, 0))
+        local under = Ray.new(Vector3.new(300, 60, 200), Vector3.new(0, 100, 0))
+        for _, case in {
+            { "first", 1, {} },
+            { "after a hit", 1, { onto } },
+            { "after a miss", 1, { past } },
+            { "group after a hit", 2, { onto } },
+        } do
+            local parts = {}
+            for i = 1, case[2] do
+                parts[i] = block(Vector3.new(2, 1, 4), Vector3.new(-106 + i * 6, 120, -110))
+            end
+            local d = Instance.new("Dragger")
+            d:MouseDown(parts[1], Vector3.zero, parts)
+            for _, ray in case[3] do
+                d:MouseMove(ray)
+            end
+            d:MouseMove(under)
+            local at = parts[1].Position
+            d:AxisRotate(Enum.Axis.Z)
+            local right = parts[1].CFrame.RightVector
+            print(case[1], at.X, at.Y, at.Z, math.round(right.X) + 0, math.round(right.Z) + 0)
+            d:Destroy()
+            for _, part in parts do
+                part:Destroy()
+            end
+        end
+        "#,
+        1,
+        &[
+            "first -100 120 -110 1 0",
+            "after a hit 300 79.5 200 0 1",
+            "after a miss 300 79.5 200 0 1",
+            "group after a hit -100 120 -110 0 0",
+        ],
+    );
+}

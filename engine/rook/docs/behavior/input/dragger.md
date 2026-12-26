@@ -75,7 +75,9 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   Groups keep their rotation (Inference).
 - With `DraggerService.LinearSnapEnabled` the mouse part is snapped across the surface so that its faces fall on the `LinearSnapIncrement` grid of the surface part, never along the normal (measured).
   Without a `DraggerService` in the place the increment is 1 stud and snapping is on (Inference).
-- A surface facing down takes no drop: the parts stay where the drag started and `AxisRotate` does nothing (measured on a flat ceiling, Inference for tilted ones).
+- A surface facing down takes no drop as the first move of a drag: the parts stay where they are and `AxisRotate` does nothing (measured on a flat ceiling, `interface-input`, `be175-control`, `be175-support`).
+  Once a hit or a drop to the origin has moved one part, a ceiling takes it from below and `AxisRotate` turns it there (measured, `be175-control`, `be175-support`; tilted ones are Inference).
+  A group goes back to where the drag started (Inference).
 - A group moves rigidly by the same displacement.
   On a face square to the world axes its mouse part is snapped across X and Z on the world grid, whatever the grab point: the hit point is rounded first, halves away from 0, then the part's face toward +X or +Z, halves toward the rounded hit from where the part is (measured, `next4`, `next5`, `next7`).
   A half with no direction goes up (measured only at positive coordinates).

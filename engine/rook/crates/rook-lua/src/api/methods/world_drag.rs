@@ -1625,8 +1625,9 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             drag.last_hit = None;
             drag.dropped_at_origin = !group;
         }
+        let underside = drag.active && !group;
         let landing = hit
-            .filter(|&(_, _, normal)| !kept && normal.y > -1e-3)
+            .filter(|&(_, _, normal)| !kept && (normal.y > -1e-3 || underside))
             .map(|(part, point, normal)| (Some(part), point, normal))
             .or_else(|| fell.then_some((None, Vec3::ZERO, Vec3::Y)));
         let Some((surface_part, hit, normal)) = landing else {
