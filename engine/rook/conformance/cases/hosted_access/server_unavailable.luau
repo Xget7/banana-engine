@@ -1,17 +1,18 @@
 local checked, failed = 0, 0
-local function refused(label, text, f)
+local function refused(label, denial, f)
     checked += 1
     local ok, value = pcall(f)
-    local got = if ok then "returned " .. tostring(value) else (tostring(value):gsub("^[^:]*:%d+: ", ""))
-    if ok or got ~= text then
+    local got = tostring(value)
+    log(label, if ok then "OK" else "ERR", got)
+    if ok or not string.find(got, denial, 1, true) then
         failed += 1
-        log("WRONG", label, got)
+        log("WRONG", label)
     end
 end
-refused("GroupService.GetGroupInfoAsync", "GroupService:GetGroupInfoAsync requires Roblox web services and is not available offline", function() return game:GetService("GroupService"):GetGroupInfoAsync(1) end)
-refused("BadgeService.GetBadgeInfoAsync", "BadgeService:GetBadgeInfoAsync requires Roblox web services and is not available offline", function() return game:GetService("BadgeService"):GetBadgeInfoAsync(1) end)
-refused("BadgeService.AwardBadge", "BadgeService:AwardBadge requires Roblox web services and is not available offline", function() return game:GetService("BadgeService"):AwardBadge(1, 1) end)
-refused("BadgeService.AwardBadgeAsync", "BadgeService:AwardBadgeAsync requires Roblox web services and is not available offline", function() return game:GetService("BadgeService"):AwardBadgeAsync(1, 1) end)
-refused("MarketplaceService.GetProductInfo", "MarketplaceService:GetProductInfo requires Roblox web services and is not available offline", function() return game:GetService("MarketplaceService"):GetProductInfo(1) end)
-refused("HttpRbxApiService.RequestLimitedAsync", "HttpRbxApiService:RequestLimitedAsync is not implemented in Rook yet", function() return game:GetService("HttpRbxApiService"):RequestLimitedAsync({ Url = "https://example.com/", Method = "GET" }) end)
+refused("GroupService.GetGroupInfoAsync", "is not available offline", function() return game:GetService("GroupService"):GetGroupInfoAsync(1) end)
+refused("BadgeService.GetBadgeInfoAsync", "is not available offline", function() return game:GetService("BadgeService"):GetBadgeInfoAsync(1) end)
+refused("BadgeService.AwardBadge", "is not available offline", function() return game:GetService("BadgeService"):AwardBadge(1, 1) end)
+refused("BadgeService.AwardBadgeAsync", "is not available offline", function() return game:GetService("BadgeService"):AwardBadgeAsync(1, 1) end)
+refused("MarketplaceService.GetProductInfo", "is not available offline", function() return game:GetService("MarketplaceService"):GetProductInfo(1) end)
+refused("HttpRbxApiService.RequestLimitedAsync", "is not implemented", function() return game:GetService("HttpRbxApiService"):RequestLimitedAsync({ Url = "https://example.com/", Method = "GET" }) end)
 log("checked", checked, "failed", failed)

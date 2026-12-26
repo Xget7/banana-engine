@@ -30,17 +30,18 @@ Cases with a Studio expectation in `conformance/expected/hosted_access/`:
 | `server_privileged_members.luau` | Members behind a capability, and `HttpService:GetSecret`, from a game server. | Studio 0.751 |
 | `client_http_and_privileged.luau` | The local HTTP helpers, `GetSecret` and the privileged primitives on a local script. | Studio 0.751 |
 
-Cases that state Rook's own refusals. No Studio session has recorded them, so their texts say nothing about Studio:
+Cases that hold Rook's own refusals. No Studio session has recorded them, so their outcomes say nothing about Studio.
+Each asserts the kind of denial (not available offline, not implemented, requests not enabled, game server only), not the whole message:
 
 | Case | Covers |
 | --- | --- |
 | `server_unavailable.luau` | Hosted members Rook does not implement: each raises on a game server. |
 | `client_unavailable.luau` | The same on a local script, where `AwardBadge` and `AwardBadgeAsync` return `false` instead. |
-| `server_http_refused.luau` | `HttpService:GetAsync`, `PostAsync` and `RequestAsync` refused on a server; the local helpers still work. |
+| `server_http_refused.luau` | `HttpService:GetAsync`, `PostAsync` and `RequestAsync` refused on a server. |
 | `client_http_refused.luau` | The same three calls refused on a local script. |
 
 `conformance run` compares only cases with an expectation, so it cannot fail on these four.
-`check.sh` runs them and fails on any other answer:
+`check.sh` runs them, prints what each call answered, and fails on any other outcome, on a case that ran fewer or more calls than it lists, and on a case with neither an expectation nor an entry in its list:
 
 ```sh
 conformance/cases/hosted_access/check.sh <path to a built xtask> [ROBLOX_PACKAGES]
