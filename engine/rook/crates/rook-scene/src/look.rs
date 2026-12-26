@@ -18,6 +18,8 @@ mod truss;
 mod union;
 #[cfg(test)]
 mod union_tests;
+#[cfg(test)]
+mod generated_tests;
 
 use super::*;
 use meshes::is_fallback_head;
