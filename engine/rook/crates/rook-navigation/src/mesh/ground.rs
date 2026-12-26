@@ -7,7 +7,7 @@ use super::cache::MeshCache;
 use super::corridor::{self, Corner};
 use super::outline::NEIGHBORS;
 use super::polygons::Hit;
-use super::raster::{Area, Block, Grid, Rates, Window};
+use super::raster::{self, Area, Block, Grid, Rates, Solid, Window};
 use super::storey::{Body, Storey};
 use super::{
     DEFAULT_RADIUS, Level, MAX_WAYPOINTS, OPEN, Outcome, Scene, around, cell_of, corner_cells, flat,
@@ -146,6 +146,19 @@ pub(super) struct GroundKey {
 }
 
 impl GroundKey {
+    #[cfg(test)]
+    pub(super) fn of_parts(window: Window, parts: i32) -> Self {
+        let part = Block::flat(window, parts);
+        Self {
+            window,
+            height: 5.0_f32.to_bits(),
+            layer: 0,
+            chunks: Vec::new(),
+            blocks: std::iter::repeat_n((part, true), parts.max(0) as usize).collect(),
+            costs: Vec::new(),
+        }
+    }
+
     pub(super) fn covers(&self, other: &Self) -> bool {
         (self.window, self.height, self.layer) == (other.window, other.height, other.layer)
             && self.chunks == other.chunks
@@ -386,13 +399,28 @@ impl Ground {
     }
 }
 
-fn stands_on_terrain(sheets: &[Arc<Sheet>], end: Vec3) -> bool {
-    let cell = IVec2::new(end.x.floor() as i32, end.z.floor() as i32);
-    sheets.iter().any(|sheet| {
-        sheet.faces(cell).iter().any(|face| {
-            face.up && face.height >= end.y - BELOW_END && face.height <= end.y + ABOVE_END
+fn terrain_under(sheets: &[Arc<Sheet>], cell: IVec2, point: Vec3) -> Option<f32> {
+    sheets
+        .iter()
+        .flat_map(|sheet| sheet.faces(cell))
+        .filter(|face| {
+            face.up && face.height >= point.y - BELOW_END && face.height <= point.y + ABOVE_END
         })
-    })
+        .map(|face| face.height)
+        .reduce(f32::max)
+}
+
+fn stands_on_part(snapshot: &NavSnapshot, cell: IVec2, point: Vec3, ground: f32) -> bool {
+    let low = point - Vec3::new(1.0, BELOW_END, 1.0);
+    let high = point + Vec3::new(1.0, ABOVE_END, 1.0);
+    (snapshot.parts_in_bounds(low, high, 0).into_iter())
+        .filter_map(raster::solid)
+        .map(Solid::block)
+        .any(|block| {
+            block.covers(cell)
+                && block.surface > ground + SKIN
+                && block.surface <= point.y + ABOVE_END
+        })
 }
 
 pub(crate) fn find_route(
@@ -402,11 +430,12 @@ pub(crate) fn find_route(
     finish: Vec3,
     agent: &Agent,
     cache: &MeshCache,
+    supported: bool,
 ) -> Option<Outcome> {
     if terrain.is_empty() {
         return None;
     }
-    match on_ground(cache, terrain, start, finish) {
+    match on_ground(cache, snapshot, terrain, &[start, finish], supported) {
         Some(true) => {}
         Some(false) => return None,
         None => return Some(Outcome::Unsupported),
@@ -469,16 +498,47 @@ fn reaching(terrain: &[TerrainChunk], min: Vec2, max: Vec2) -> Vec<&TerrainChunk
 
 pub(crate) fn on_ground(
     cache: &MeshCache,
+    snapshot: &NavSnapshot,
     terrain: &[TerrainChunk],
-    start: Vec3,
-    finish: Vec3,
+    points: &[Vec3],
+    supported: bool,
 ) -> Option<bool> {
     let mut found = false;
-    for end in [start, finish] {
-        let sheets = cache.sheets(&reaching(terrain, end.xz(), end.xz()))?;
-        found |= stands_on_terrain(&sheets, end);
+    for &point in points {
+        let sheets = cache.sheets(&reaching(terrain, point.xz(), point.xz()))?;
+        let cell = IVec2::new(point.x.floor() as i32, point.z.floor() as i32);
+        found |= terrain_under(&sheets, cell, point)
+            .is_some_and(|ground| !supported || !stands_on_part(snapshot, cell, point, ground));
     }
     Some(found)
+}
+
+pub(crate) fn cut_by_terrain(
+    cache: &MeshCache,
+    terrain: &[TerrainChunk],
+    points: &[Vec3],
+    height: f32,
+) -> Option<bool> {
+    let Some(&first) = points.first() else {
+        return Some(false);
+    };
+    let (low, high) = points.iter().fold((first, first), |(low, high), &point| {
+        (low.min(point), high.max(point))
+    });
+    let sheets = cache.sheets(&reaching(terrain, low.xz(), high.xz()))?;
+    let inside = |point: Vec3| {
+        let cell = IVec2::new(point.x.floor() as i32, point.z.floor() as i32);
+        sheets
+            .iter()
+            .flat_map(|sheet| sheet.faces(cell))
+            .filter(|face| face.height > point.y + STEP_UP)
+            .min_by(|a, b| a.height.total_cmp(&b.height))
+            .is_some_and(|face| face.up || face.height < point.y + height)
+    };
+    Some(points.windows(2).any(|pair| {
+        let samples = (pair[0].distance(pair[1]) / SAMPLE).ceil().max(1.0) as usize;
+        (0..=samples).any(|n| inside(pair[0].lerp(pair[1], n as f32 / samples as f32)))
+    }))
 }
 
 pub(crate) fn blocked(

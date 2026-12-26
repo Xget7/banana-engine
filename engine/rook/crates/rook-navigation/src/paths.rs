@@ -52,6 +52,7 @@ struct Job {
     path: InstanceId,
     search: Option<(Ticket, Vec3, Vec3)>,
     terrain: Vec<TerrainChunk>,
+    seen: u64,
     pins: Pins,
     work: Option<Work>,
     again: bool,
@@ -417,7 +418,7 @@ impl Navigation {
     // Also called at trim so changes after the last task step survive it.
     pub fn note_changes(&mut self, dom: &Dom) {
         let end = dom.journal().end();
-        let watching = self.paths.values().any(|path| path.grounded);
+        let watching = !self.queue.is_empty() || self.paths.values().any(|path| path.grounded);
         for change in dom.journal().since(self.checked) {
             if watching && alters_ground(dom, change) {
                 self.altered += 1;
@@ -656,6 +657,7 @@ impl Navigation {
             path: id,
             search: Some((ticket, start, finish)),
             terrain,
+            seen: self.altered,
             pins: Pins::default(),
             work: None,
             again: false,
@@ -685,7 +687,12 @@ impl Navigation {
         else {
             return Ok(None);
         };
-        let Job { terrain, pins, .. } = job;
+        let Job {
+            terrain,
+            pins,
+            seen,
+            ..
+        } = job;
         let terrain: &[TerrainChunk] = terrain;
         let region;
         let succeeded;
@@ -720,7 +727,10 @@ impl Navigation {
                 mesh,
                 terrain,
             );
-            (route, mesh::on_ground(mesh, terrain, start, finish))
+            let ends = [start, finish];
+            let points = route.as_ref().map_or(&ends[..], |route| &route.points);
+            let grounded = mesh::on_ground(mesh, snapshot, terrain, points, true);
+            (route, grounded)
         });
         let (route, grounded) = match found {
             Ok(found) => found,
@@ -753,7 +763,7 @@ impl Navigation {
                 }
             }
             state.grounded = grounded == Some(true);
-            state.seen = *altered;
+            state.seen = *seen;
             state.blocked = vec![false; state.points.len()];
             state.at_waypoint = vec![Standing::default(); state.points.len()];
             region = Bounds::around(&state.points, start, finish);
@@ -796,7 +806,16 @@ impl Navigation {
                 state.tracked |= state.blocked.contains(&true);
             }
         }
+        if paths
+            .get_mut(&id)
+            .is_some_and(|state| state.grounded && state.seen != *altered)
+        {
+            checks.push(id);
+        }
         for other in checks {
+            if let Some(state) = self.paths.get_mut(&other) {
+                state.seen = self.altered;
+            }
             self.check(other, dom, physics);
         }
         Ok(None)
@@ -819,6 +838,7 @@ impl Navigation {
             path,
             search: None,
             terrain,
+            seen: self.altered,
             pins: Pins::default(),
             work: None,
             again: false,

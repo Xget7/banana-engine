@@ -158,3 +158,61 @@ fn terrain_dug_while_a_path_is_being_checked_still_blocks_it() {
         600,
     );
 }
+
+#[test]
+fn terrain_dug_while_a_path_is_first_searched_still_blocks_it() {
+    scene(
+        PRELUDE,
+        r#"
+        fill(-128, 128, -8, 0, -128, 128, Enum.Material.Grass)
+        local path = service:CreatePath({ AgentCanJump = false })
+        local blocked = 0
+        path.Blocked:Connect(function() blocked += 1 end)
+        task.wait(1)
+        local answered = false
+        task.spawn(function()
+            path:ComputeAsync(Vector3.new(-24, 3, 0), Vector3.new(24, 3, 0))
+            answered = true
+        end)
+        task.wait()
+        assert(not answered, "answered early")
+        fill(-4, 4, -8, 0, -128, 128, Enum.Material.Air)
+        task.wait(3)
+        assert(path.Status == Enum.PathStatus.Success and blocked > 0, "not blocked")
+        "#,
+        600,
+    );
+}
+
+#[test]
+fn a_part_floor_over_terrain_keeps_its_jumps_unless_terrain_cuts_it() {
+    scene(
+        PRELUDE,
+        r#"
+        local function part(x0, x1, y0, y1, z0, z1)
+            local made = Instance.new("Part")
+            made.Anchored = true
+            made.Size = Vector3.new(x1 - x0, y1 - y0, z1 - z0)
+            made.Position = Vector3.new((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+            made.Parent = workspace
+            return made
+        end
+        fill(-32, 32, -8, 0, -24, 24, Enum.Material.Grass)
+        part(-24, 0, 3, 4, -8, 8)
+        local upper = part(0, 24, 3, 8, -8, 8)
+        local function status(jump, height)
+            local path = service:CreatePath({ AgentCanJump = jump })
+            path:ComputeAsync(Vector3.new(-16, 7, 0), Vector3.new(16, height + 3, 0))
+            return path.Status, path
+        end
+        assert(status(true, 8) == Enum.PathStatus.Success, "jump")
+        upper.Size = Vector3.new(24, 1, 16)
+        upper.Position = Vector3.new(12, 3.5, 0)
+        assert(status(false, 4) == Enum.PathStatus.Success, "flat")
+        fill(6, 10, 0, 12, -24, 24, Enum.Material.Rock)
+        local cut = status(false, 4)
+        assert(cut == Enum.PathStatus.NoPath, "through rock " .. tostring(cut))
+        "#,
+        600,
+    );
+}

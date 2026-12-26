@@ -209,6 +209,19 @@ fn separation(corners: [Vec2; 4], point: Vec2) -> f32 {
 }
 
 impl Block {
+    #[cfg(test)]
+    pub(super) fn flat(window: Window, top: i32) -> Self {
+        Self {
+            lo: window.lo,
+            hi: window.hi,
+            bottom: 0,
+            top,
+            surface: top as f32,
+            material: "Plastic",
+            outline: Outline::Aligned,
+        }
+    }
+
     pub(super) fn covers(&self, cell: IVec2) -> bool {
         if cell.cmplt(self.lo).any() || cell.cmpge(self.hi).any() {
             return false;

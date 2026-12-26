@@ -21,6 +21,7 @@ const MAX_HELD_CELLS: usize = 1 << 22;
 const MAX_STOREYS: usize = 16;
 const MAX_SHEETS: usize = 64;
 const MAX_GROUNDS: usize = 32;
+const MAX_REBUILDS: usize = 2;
 const ELSEWHERE: u32 = regions::BORDER_REGION - 1;
 
 #[derive(PartialEq)]
@@ -49,6 +50,7 @@ impl std::fmt::Debug for MeshCache {
 pub(crate) struct Pins {
     sheets: Vec<(TerrainChunk, Arc<Sheet>)>,
     grounds: Vec<(GroundKey, Arc<Ground>)>,
+    rebuilt: usize,
 }
 
 pub(crate) enum Work {
@@ -175,14 +177,19 @@ impl MeshCache {
         agent: &Agent,
     ) -> Option<Arc<Ground>> {
         let mut store = self.store();
-        let pinned = store
-            .pins
-            .grounds
-            .iter()
-            .find(|(known, _)| known.covers(&key));
-        let kept = pinned.or_else(|| store.grounds.iter().find(|(known, _)| *known == key));
-        if let Some((_, ground)) = kept {
+        let pins = &store.pins;
+        let mut known = pins.grounds.iter().chain(&store.grounds);
+        if let Some((_, ground)) = known.find(|(known, _)| *known == key) {
             return Some(ground.clone());
+        }
+        let mut pinned = pins.grounds.iter().rev();
+        if let Some((_, ground)) = pinned.find(|(known, _)| known.covers(&key)) {
+            if pins.rebuilt >= MAX_REBUILDS {
+                return Some(ground.clone());
+            }
+            if store.wanted.is_none() {
+                store.pins.rebuilt += 1;
+            }
         }
         store
             .wanted
@@ -388,4 +395,28 @@ fn polygonise(areas: &Grid<Area>, tile: IVec2) -> Option<Tile> {
         patches,
         polygons: pieces,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pinned_ground_is_rebuilt_when_parts_change_but_not_forever() {
+        let cache = MeshCache::default();
+        let agent = Agent::default();
+        let window = Window {
+            lo: IVec2::ZERO,
+            hi: IVec2::splat(4),
+        };
+        let key = |parts: i32| GroundKey::of_parts(window, parts);
+        let mut pins = Pins::default();
+        for (parts, rebuilt) in [(0, true), (0, false), (1, true), (2, true), (3, false)] {
+            let asked = cache.attempt(&mut pins, || cache.ground(key(parts), Vec::new(), &agent));
+            assert_eq!(asked.is_err(), rebuilt, "{parts}");
+            if let Err(mut work) = asked {
+                while !cache.advance(&mut work, &mut pins) {}
+            }
+        }
+    }
 }

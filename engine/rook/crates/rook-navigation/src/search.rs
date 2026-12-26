@@ -72,25 +72,42 @@ pub(super) fn find_path_snapshot(
         if from.distance(to) > MAX_DISTANCE {
             return None;
         }
-        match mesh::find_ground_route(snapshot, terrain, from, to, agent, cache) {
-            Some(mesh::Outcome::Found(route)) => return Some(route),
-            Some(mesh::Outcome::Blocked | mesh::Outcome::Unsupported) => return None,
-            None => {}
-        }
-        let by_grid = || grid_route(snapshot, &walled, from, to, agent, tallest, cache);
-        if snapshot.is_plain() && !agent.costs.is_empty() && !agent.costs.contains_key(JUMP) {
-            return by_grid().or_else(|| {
-                match mesh::find_route(snapshot, from, to, agent, tallest, cache) {
-                    mesh::Outcome::Found(route) => Some(route),
-                    mesh::Outcome::Blocked | mesh::Outcome::Unsupported => None,
-                }
-            });
-        }
-        match mesh::find_route(snapshot, from, to, agent, tallest, cache) {
+        let over_terrain = |supported| {
+            mesh::find_ground_route(snapshot, terrain, from, to, agent, cache, supported)
+        };
+        let found = |outcome| match outcome {
             mesh::Outcome::Found(route) => Some(route),
-            mesh::Outcome::Blocked => None,
-            mesh::Outcome::Unsupported => by_grid(),
+            mesh::Outcome::Blocked | mesh::Outcome::Unsupported => None,
+        };
+        if let Some(outcome) = over_terrain(true) {
+            return found(outcome);
         }
+        let by_parts = || {
+            let by_grid = || grid_route(snapshot, &walled, from, to, agent, tallest, cache);
+            if snapshot.is_plain() && !agent.costs.is_empty() && !agent.costs.contains_key(JUMP) {
+                return by_grid().or_else(|| {
+                    match mesh::find_route(snapshot, from, to, agent, tallest, cache) {
+                        mesh::Outcome::Found(route) => Some(route),
+                        mesh::Outcome::Blocked | mesh::Outcome::Unsupported => None,
+                    }
+                });
+            }
+            match mesh::find_route(snapshot, from, to, agent, tallest, cache) {
+                mesh::Outcome::Found(route) => Some(route),
+                mesh::Outcome::Blocked => None,
+                mesh::Outcome::Unsupported => by_grid(),
+            }
+        };
+        let route = by_parts();
+        if mesh::on_ground(cache, snapshot, terrain, &[from, to], false) != Some(true) {
+            return route;
+        }
+        let clear = |route: &Route| {
+            mesh::cut_by_terrain(cache, terrain, &route.points, agent.height) == Some(false)
+        };
+        route
+            .filter(clear)
+            .or_else(|| over_terrain(false).and_then(found))
     };
     let mut route = if snapshot.links().is_empty() {
         walk(start, finish)
