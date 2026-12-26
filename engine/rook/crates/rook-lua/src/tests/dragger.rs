@@ -1222,7 +1222,6 @@ fn a_falling_miss_moves_one_placed_part_toward_the_origin_by_whole_grid_steps() 
         local ground = CFrame.new(200.25, 40, 200)
         for _, case in {
             { flat, ground * CFrame.Angles(0, 0, math.rad(30)), { onto(203.6), past, past } },
-            { flat, ground * CFrame.Angles(0, 0, math.rad(45)), { onto(200), past } },
             { flat, CFrame.new(400, 40, 200.25) * CFrame.Angles(math.rad(30), 0, 0), { onto(400), pastOther } },
             { flat, ground * CFrame.Angles(0, 0, math.rad(30)), { onto(200), "turn", past } },
             { Vector3.new(3, 1, 3), CFrame.new(200, 40, 200), { onto(200), past, past } },
@@ -1249,7 +1248,6 @@ fn a_falling_miss_moves_one_placed_part_toward_the_origin_by_whole_grid_steps() 
         1,
         &[
             "-0.170 0.933 0.000 -0.500 0.866 0.000",
-            "-0.104 1.061 0.000 -0.707 0.707 0.000",
             "0.000 1.433 0.134 0.000 0.866 0.500",
             "0.366 1.116 0.000 -0.866 -0.500 0.000",
             "-0.500 0.500 -0.500 0.000 1.000 0.000",

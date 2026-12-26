@@ -1696,9 +1696,8 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         let standing = (fell && single && snap_to_grid && drag.placed)
             .then(|| w.dom.cframe_property(drag.mouse_part, "CFrame"))
             .flatten();
-        let turned = |c: CFrame| {
-            standing.map_or_else(|| aligned(c.rotation, normal), |pose| pose.rotation)
-        };
+        let turned =
+            |c: CFrame| standing.map_or_else(|| aligned(c.rotation, normal), |pose| pose.rotation);
         let posed: Vec<(InstanceId, CFrame)> = drag
             .base
             .iter()

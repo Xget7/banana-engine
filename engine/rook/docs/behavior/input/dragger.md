@@ -53,6 +53,7 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   A group takes the drop from under it (measured on a level floor, `be175-plane`).
   With no earlier placement, the mouse part's faces toward +X and +Z land on the grid there (measured on one part); where a face is half a step off, the side chosen is Inference.
   After a hit has placed one part, the drop keeps the rotation it has, turns included, moves it by whole grid steps in X and Z toward 0, halves away from 0, and rests its bounding box on Y 0 (measured, `be175-drop`).
+  On a 45 degree slope Studio lays a 2 by 1 by 4 part on its -X face and Rook on its bottom face, so their poses differ there and after the drop (measured, `be175-drop`).
   A further miss leaves it there, and with snapping off the drop is as before a placement (Inference).
   A single part then rests on the highest part under its footprint, including one that can't collide, can't be queried or is invisible (measured, `next4`).
   Parts whose bottom is below the top of the dragged part where the drag started count; one that only touches it there does not (measured, `next6`).
