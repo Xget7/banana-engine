@@ -37,6 +37,10 @@ use rook_dom::{DomError, InstanceId};
 use rook_types::Value;
 
 use crate::api::instance::push_instance;
+use crate::api::methods::dom_queries::players_of;
+pub(crate) use crate::api::methods::dom_queries::{
+    character_root, humanoid_of_root, humanoid_root, root_part,
+};
 use crate::api::methods::{RawMethod, mutate, ret_instance, ret_instances};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
@@ -57,46 +61,10 @@ pub(crate) use dressing::replicated as look_replicated;
 pub(crate) use focus::Focuses;
 pub use rigs::{BuildRig, RigSource, RigType};
 pub(crate) use stream::StreamRequests;
-pub(crate) use worn::Slot;
-
-/// The names a character's root part goes by, in the order they're looked
-/// for.
-const ROOT_NAMES: [&str; 3] = ["HumanoidRootPart", "Torso", "UpperTorso"];
-
-/// A character's root part, the one answer to "where is this character"
-/// (movement, `Humanoid.RootPart`, ClickDetector reach, the client's pose
-/// sync, lassos): its model's HumanoidRootPart, else a legacy body's
-/// Torso, else an R15 body's UpperTorso (Observed for `RootPart`; a lasso
-/// measured starting at the HumanoidRootPart, not the Torso beside it).
-pub fn root_part(dom: &rook_dom::Dom, model: InstanceId) -> Option<InstanceId> {
-    ROOT_NAMES
-        .into_iter()
-        .filter_map(|name| dom.find_first_child(model, name, false))
-        .find(|&p| dom.is_a(p, "BasePart"))
-}
-
-pub fn character_root(dom: &rook_dom::Dom, player: InstanceId) -> Option<InstanceId> {
-    root_part(dom, dom.ref_property(player, "Character")?)
-}
 
 fn is_own_character(w: &World, model: InstanceId) -> bool {
     w.is_client
         && (w.dom.local_player()).and_then(|p| w.dom.ref_property(p, "Character")) == Some(model)
-}
-
-pub fn humanoid_root(dom: &rook_dom::Dom, humanoid: InstanceId) -> Option<InstanceId> {
-    root_part(dom, dom.parent(humanoid)?)
-}
-
-/// The Humanoid whose root part `part` is. Cheap for any other part: it
-/// looks no further than the part's name.
-pub fn humanoid_of_root(dom: &rook_dom::Dom, part: InstanceId) -> Option<InstanceId> {
-    if !ROOT_NAMES.contains(&dom.name(part)) {
-        return None;
-    }
-    let model = dom.parent(part)?;
-    let humanoid = dom.find_first_child_of_class(model, "Humanoid")?;
-    (root_part(dom, model) == Some(part)).then_some(humanoid)
 }
 
 pub(crate) fn only_checks_arguments(owner: &str, name: &str) -> bool {
@@ -280,15 +248,6 @@ fn set_layered_clothing(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
             .set_property_by_name(this, "LoadCharacterLayeredClothing", Value::Enum(value))
     })?;
     Outcome::ret(lua, ())
-}
-
-pub(super) fn players_of(w: &World, this: InstanceId) -> Vec<InstanceId> {
-    w.dom
-        .children(this)
-        .iter()
-        .copied()
-        .filter(|c| w.dom.is_a(*c, "Player"))
-        .collect()
 }
 
 pub(super) fn get_players(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {

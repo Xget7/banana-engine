@@ -9,7 +9,7 @@ use rook_dom::InstanceId;
 use super::capture;
 use super::http::random_uuid;
 use super::storage_connection::SignalConnection;
-use crate::api::methods::characters::players_of;
+use crate::api::methods::dom_queries::players_of;
 use crate::api::methods::offline::{Side, require_side, unavailable};
 use crate::api::methods::{RawMethod, ret_instances};
 use crate::api::scripts::caller_is_core;

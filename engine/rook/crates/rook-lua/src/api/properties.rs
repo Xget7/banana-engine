@@ -355,7 +355,7 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         }
         "RootPart" | "Torso" if dom.class_name(id) == "Humanoid" => Some(Value::Ref(
             dom.parent(id)
-                .and_then(|model| super::methods::characters::root_part(dom, model))
+                .and_then(|model| super::methods::dom_queries::root_part(dom, model))
                 .map(InstanceId::to_ref),
         )),
         "Part0" | "Part1" if dom.class_name(id) == "AnimationConstraint" => {
@@ -475,7 +475,9 @@ pub(crate) fn set(
     }
     if w.dom.is_a(id, "HumanoidDescription")
         && let Value::String(list) = value
-        && worn::ACCESSORY_SLOTS.iter().any(|&(slot, ..)| slot == name)
+        && super::methods::worn_slots::ACCESSORY_SLOTS
+            .iter()
+            .any(|&(slot, ..)| slot == name)
     {
         let ids: Vec<String> = list
             .split(',')

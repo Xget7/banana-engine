@@ -44,7 +44,7 @@ enum Waiter {
     /// An asset a character's look wears (`characters::dressing`).
     Look {
         dressing: u64,
-        slot: crate::api::methods::characters::Slot,
+        slot: crate::api::methods::worn_slots::Slot,
         asset: i64,
     },
     /// An animation asset `KeyframeSequenceProvider:GetKeyframeSequenceAsync`
@@ -96,7 +96,7 @@ impl AssetRequests {
         &mut self,
         asset: i64,
         dressing: u64,
-        slot: crate::api::methods::characters::Slot,
+        slot: crate::api::methods::worn_slots::Slot,
     ) {
         self.queue(
             asset,

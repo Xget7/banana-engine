@@ -11,7 +11,7 @@ use serde_json::{Value as Json, json};
 
 use super::RawMethod;
 use super::requests::{self as web, WebAnswer, WebRequest};
-use crate::api::methods::characters::players_of;
+use crate::api::methods::dom_queries::players_of;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 

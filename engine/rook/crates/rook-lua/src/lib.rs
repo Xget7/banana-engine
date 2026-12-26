@@ -29,9 +29,10 @@ pub use api::methods::characters::ownership::{
 };
 pub use api::methods::characters::{
     Avatar, BuildDefaultScript, BuildRig, DefaultScript, DefaultScripts, Dressed, RigSource,
-    RigType, Scales, character_root, humanoid_of_root, humanoid_root, root_part,
+    RigType, Scales,
 };
 pub use api::methods::content::assets::AssetModel;
+pub use api::methods::dom_queries::{character_root, humanoid_of_root, humanoid_root, root_part};
 pub use api::methods::physics::models::pivot_of;
 pub use api::methods::prompts::{Action as PromptAction, ActionKind as PromptActionKind};
 pub use api::methods::terrain::MaterialSlotChange;

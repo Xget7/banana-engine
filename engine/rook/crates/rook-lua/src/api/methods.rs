@@ -30,6 +30,7 @@ pub(crate) mod controller;
 pub(crate) mod core;
 pub(crate) mod custom_logs;
 mod data_model;
+pub(crate) mod dom_queries;
 mod editable_image;
 mod editable_mesh;
 mod effects;
@@ -63,6 +64,7 @@ mod unique_ids;
 mod user_settings;
 pub(crate) mod web;
 pub(crate) mod world_drag;
+pub(crate) mod worn_slots;
 
 pub(crate) type RawMethod = fn(&Lua, InstanceId, &Args) -> ApiResult<Outcome>;
 
