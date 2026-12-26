@@ -996,3 +996,14 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
   Two native clients give the same replication and seat traces as before.
   `check.mjs --tier correct` passes 24 of 24, and the test place runs at 58 to 60 fps against 59 to 60 before in five alternating pairs.
+- Studio batch 64, 2026-12-26: simulation `73a430a9637d2b45` installed, built from the engine tree of 42954cdb, whose code is that of 6b068be5.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch64`.
+  Luau's collector runs a little each step while more than 1,024 destroyed instances pile up behind script handles, so a client frees the copies of hidden models even in a game that makes little garbage (BE-572).
+  In a native joined world that hides 80 models of 1500 parts, peak memory falls from 236 to 91 MB in one run each, with the same processor time.
+  In Chrome, a world that hides 220 such models ends with a 389 MB heap against 663 in batch 62, one run each.
+  Clearview takes the same processor time as before within noise over four pairs.
+  A handle a script drops later still waits for Luau's own pace.
+  After one of two clients leaves, some copies stay unfreed; those clients shared one native process and were not separate programs.
+  Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as before.
+  `check.mjs --tier correct` passes 24 of 24, and the test place runs at 60 fps before and after in five alternating pairs.
