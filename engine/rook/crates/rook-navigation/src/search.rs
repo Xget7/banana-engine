@@ -7,7 +7,7 @@ mod transition;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
-use glam::Vec3;
+use glam::{Vec2, Vec3, Vec3Swizzles};
 #[cfg(test)]
 use rook_dom::Dom;
 #[cfg(test)]
@@ -34,6 +34,8 @@ const VERTICAL_LIMIT: f32 = 65_536.0;
 const SPACING_SLACK: f32 = 1e-4;
 const MAX_SIDE: usize = 512;
 const SEARCH_RADIUS: f32 = 64.0;
+const TAUT_GAIN: f32 = 1e-3;
+const TRIANGLE_SLACK: f32 = 1e-2;
 const COORD_EPSILON: f32 = 1e-4;
 
 pub(super) fn find_path_snapshot(
@@ -411,9 +413,9 @@ fn flat_route(
     }
     points.push(finish_floor);
     if world.weighted() {
-        let (pulled, saved) = pull_plain_runs(world, &points);
+        let (mut pulled, saved) = pull_plain_runs(world, &points);
+        cost -= saved + turn_at_refused_corners(world, &mut pulled);
         points = pulled;
-        cost -= saved;
     }
     if !points.windows(2).all(|pair| world.clear(pair[0], pair[1])) {
         return None;
@@ -441,6 +443,39 @@ fn pull_plain_runs(world: &Geometry, points: &[Vec3]) -> (Vec<Vec3>, f32) {
         from = to;
     }
     (kept, saved)
+}
+
+fn turn_at_refused_corners(world: &Geometry, points: &mut [Vec3]) -> f32 {
+    let mut saved = 0.0;
+    for i in 1..points.len().saturating_sub(1) {
+        let (from, turn, to) = (points[i - 1], points[i], points[i + 1]);
+        if !world.plain(from, turn) || !world.plain(turn, to) {
+            continue;
+        }
+        let through = |at: Vec3| from.distance(at) + at.distance(to);
+        let better = world
+            .refused_corners()
+            .iter()
+            .map(|corner| Vec3::new(corner.x, turn.y, corner.y))
+            .filter(|&at| through(at) < through(turn) - TAUT_GAIN)
+            .filter(|&at| within(at.xz(), from.xz(), turn.xz(), to.xz()))
+            .filter(|&at| world.clear(from, at) && world.clear(at, to))
+            .filter(|&at| world.plain(from, at) && world.plain(at, to))
+            .min_by(|&a, &b| through(a).total_cmp(&through(b)));
+        if let Some(at) = better {
+            saved += through(turn) - through(at);
+            points[i] = at;
+        }
+    }
+    saved
+}
+
+fn within(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> bool {
+    let turning = (b - a).perp_dot(c - a).signum();
+    [(a, b), (b, c), (c, a)].into_iter().all(|(from, to)| {
+        let edge = to - from;
+        turning * edge.perp_dot(p - from) >= -TRIANGLE_SLACK * edge.length()
+    })
 }
 
 pub(super) fn path_length(points: &[Vec3]) -> f32 {

@@ -52,6 +52,8 @@ Rook goes -z in all of them, and no tie is changed to match.
 With no `AgentRadius`, Studio kept the same waypoints around a Wood patch 16 by 24, 1 and 8 tall, as with `AgentRadius` 1, in 10 of 10 paths, and different ones from `AgentRadius` 2.
 Rook keeps 1 around a part refused for its material when no radius is given.
 Other walls of its grid search, and parts refused by a modifier's label, keep 2, and those were not measured.
+A walk around such a part turns at the corners of the area Rook keeps clear around it where that shortens the walk on the side already chosen.
+That shape is Rook's own: Studio's corners lie a little further out, and it can take the other side.
 
 ## The cost at which a patch of material is left
 

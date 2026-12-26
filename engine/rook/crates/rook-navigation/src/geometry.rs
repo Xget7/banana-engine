@@ -86,6 +86,12 @@ struct Wall {
 }
 
 impl Wall {
+    fn corners(&self, grow: f32) -> [Vec2; 4] {
+        let (lo, hi) = (self.area.lo - grow, self.area.hi + grow);
+        [lo, Vec2::new(hi.x, lo.y), Vec2::new(lo.x, hi.y), hi]
+            .map(|q| self.axis * q.x + self.axis.perp() * q.y)
+    }
+
     fn covers(&self, p: Vec2) -> bool {
         let q = project(self.axis, p);
         self.area.lo.cmplt(q).all() && q.cmplt(self.area.hi).all()
@@ -137,6 +143,7 @@ const CLEAR_OF_PATCH: f32 = 0.1;
 const EDGE_TIE: f64 = 1e-3;
 const CELL_SLACK: f32 = 1e-3;
 const PULL_MARGIN: f32 = 0.5;
+const CORNER_SLACK: f32 = 1e-3;
 
 #[derive(Clone, Copy, Debug)]
 struct Surface {
@@ -991,11 +998,14 @@ impl NavSnapshot {
         Some((view, moved, left))
     }
 
-    fn patch_radius(&self, id: InstanceId, agent: &Agent) -> f32 {
-        let refused = !agent.costs.is_empty()
+    fn refused_material(&self, id: InstanceId, agent: &Agent) -> bool {
+        !agent.costs.is_empty()
             && !self.part_rate(id, agent).is_finite()
-            && !agent.rate(self.part_material(id)).is_finite();
-        if refused && !agent.radius_explicit {
+            && !agent.rate(self.part_material(id)).is_finite()
+    }
+
+    fn patch_radius(&self, id: InstanceId, agent: &Agent) -> f32 {
+        if self.refused_material(id, agent) && !agent.radius_explicit {
             DEFAULT_RADIUS
         } else {
             agent.radius
@@ -1193,6 +1203,7 @@ pub(super) struct Geometry {
     materials: Vec<(Surface, f32)>,
     regions: Vec<(Modifier, f32)>,
     supports: Vec<(Surface, &'static str)>,
+    refused_corners: Vec<Vec2>,
 }
 
 fn horizontal_surface(dom: &Dom, part: InstanceId, top: f32) -> Option<Surface> {
@@ -1405,6 +1416,9 @@ impl Geometry {
                 },
                 _ => Wall::world(grown),
             };
+            if world.refused_material(part.id, agent) {
+                geometry.refused_corners.extend(wall.corners(CORNER_SLACK));
+            }
             geometry.walls.push(wall);
         }
         geometry.grounded_floors = geometry.floors.clone();
@@ -1664,6 +1678,10 @@ impl Geometry {
 
     pub(super) fn weighted(&self) -> bool {
         !self.materials.is_empty() || !self.regions.is_empty()
+    }
+
+    pub(super) fn refused_corners(&self) -> &[Vec2] {
+        &self.refused_corners
     }
 
     pub(super) fn plain(&self, a: Vec3, b: Vec3) -> bool {

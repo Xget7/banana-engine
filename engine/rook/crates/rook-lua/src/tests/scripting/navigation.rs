@@ -3366,3 +3366,26 @@ fn an_unspecified_radius_keeps_one_stud_off_a_refused_material() {
     "#,
     );
 }
+
+#[test]
+fn a_walk_around_a_refused_material_turns_at_its_far_corner() {
+    scene(
+        r#"
+        floor()
+        local patch = box(-8, 40.5, 0, 16, 1, 24)
+        patch.Material = Enum.Material.Wood
+        local inside = Vector3.new(-8, 40.25, 0)
+        for _, radius in { 0, 1, 2, 4 } do
+            local r = if radius == 0 then 1 else radius
+            for _, ends in { { inside, goal, 3 }, { goal, inside, 2 } } do
+                local p = service:CreatePath({ AgentRadius = if radius == 0 then nil else radius, AgentCanJump = false, WaypointSpacing = math.huge, Costs = { Wood = math.huge } })
+                p:ComputeAsync(ends[1], ends[2])
+                local points = p:GetWaypoints()
+                assert(p.Status == Enum.PathStatus.Success and #points == 4, #points)
+                local at = points[ends[3]].Position
+                assert(math.abs(at.X - r) < 0.05 and math.abs(math.abs(at.Z) - 12 - r) < 0.05, radius .. " " .. tostring(at))
+            end
+        end
+    "#,
+    );
+}
