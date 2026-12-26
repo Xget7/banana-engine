@@ -584,15 +584,8 @@ fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiRe
     } else {
         kind
     };
-    let (main_cframe, solids) = collect_solids_for(
-        lua,
-        main,
-        &others,
-        method,
-        "GeometryService",
-        false,
-        !others.is_empty(),
-    )?;
+    let (main_cframe, solids) =
+        collect_solids_for(lua, main, &others, method, "GeometryService", false, true)?;
     let as_mesh_part = with_world(lua, |w| {
         std::iter::once(&main)
             .chain(&others)

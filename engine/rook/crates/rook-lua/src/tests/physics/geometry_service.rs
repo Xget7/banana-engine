@@ -167,6 +167,9 @@ fn boolean_operations_take_an_empty_mesh_part_as_its_box() {
             run(name, part, empty)
         end
         run("SubtractAsync", empty, part)
+        for _, name in {"UnionAsync", "IntersectAsync", "SubtractAsync"} do
+            run(name, empty)
+        end
         empty.CFrame = CFrame.new(10, 0, 0)
         run("IntersectAsync", part, empty)
         local mesh = game:GetService("AssetService"):CreateEditableMesh()
@@ -175,6 +178,7 @@ fn boolean_operations_take_an_empty_mesh_part_as_its_box() {
         mesh:AddTriangle(a, b, c)
         local loaded = game:GetService("AssetService"):CreateMeshPartAsync(Content.fromObject(mesh))
         run("UnionAsync", part, loaded)
+        run("UnionAsync", loaded)
         mesh:Destroy()
         run("UnionAsync", part, loaded)
         empty:Destroy()
@@ -186,7 +190,11 @@ fn boolean_operations_take_an_empty_mesh_part_as_its_box() {
             "MeshPart 4, 2, 2 true true Metal true",
             "MeshPart 4, 4, 4 true true Metal true",
             "MeshPart 6, 2, 2 true true Plastic true",
+            "MeshPart 6, 2, 2 true true Plastic true",
+            "MeshPart 6, 2, 2 true true Plastic true",
+            "MeshPart 6, 2, 2 true true Plastic true",
             "0",
+            "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
             "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
             "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
             "Parameter 2 is not an available BasePart in UnionAsync.",

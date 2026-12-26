@@ -137,8 +137,9 @@ No single rule explains all three.
 `MeshPart` results report `Box` as `Hull`.
 Collision blobs use `CSGPHS` version 7 with that fidelity byte.
 
-A `MeshPart` with no mesh counts as a block of its `Size` in `UnionAsync`, `IntersectAsync` and `SubtractAsync` with at least one other part.
-Every result is then a `MeshPart` with the first part's frame and material, and `Color` white (measured in Studio 0.751 Play, probe set `be187-empty-meshpart`).
+A `MeshPart` with no mesh counts as a block of its `Size` in `UnionAsync`, `IntersectAsync` and `SubtractAsync`.
+With no other part, each of the three returns that block (measured, probe set `be187-empty-meshpart/attributes`).
+Every result is then a `MeshPart` named `MeshPart`, with the first part's frame, material, `CanCollide` and `Anchored`, `Color` white and the asked `CollisionFidelity` (measured in Studio 0.751 Play, probe set `be187-empty-meshpart`).
 In Studio a union's collision can stand up to 0.73 studs above its surface where the empty part sticks out, and `CreateEditableMeshAsync` cannot read a result's `MeshContent`.
 Rook keeps the collision of the same union of blocks and can read the result.
 
