@@ -13,6 +13,7 @@ pub(super) struct Lag {
     down: u64,
     up: u64,
     spike: Option<(u64, u64)>,
+    early: bool,
 }
 
 impl Lag {
@@ -21,12 +22,20 @@ impl Lag {
             down,
             up,
             spike: None,
+            early: false,
         }
     }
 
     pub(super) fn spikes(self, every: u64, extra: u64) -> Self {
         Self {
             spike: Some((every, extra)),
+            ..self
+        }
+    }
+
+    pub(super) fn replies_before_updates(self) -> Self {
+        Self {
+            early: true,
             ..self
         }
     }
@@ -170,8 +179,9 @@ impl Delayed {
         self.arrive(slot);
         for (index, link) in self.links.iter_mut().enumerate() {
             let frames = link.lag.up + link.lag.extra(self.frame);
+            let sent = now + u64::from(link.lag.early && slot == REPLIES);
             for message in link.client.iter_mut().flat_map(ClientHost::outgoing) {
-                link.up.send(now, frames, message);
+                link.up.send(sent, frames, message);
             }
             while let Some(message) = link.up.arrived(now) {
                 self.server.deliver(index, message);

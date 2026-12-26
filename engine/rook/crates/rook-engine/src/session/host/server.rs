@@ -40,6 +40,18 @@ fn cframe_property() -> rook_reflection::PropertyId {
     *CFRAME
 }
 
+fn linear_velocity_property() -> rook_reflection::PropertyId {
+    static VELOCITY: std::sync::LazyLock<rook_reflection::PropertyId> =
+        std::sync::LazyLock::new(|| {
+            let db = rook_reflection::database();
+            let part = db.class_by_name("BasePart").expect("BasePart class").id;
+            (db.find_property(part, "AssemblyLinearVelocity"))
+                .expect("AssemblyLinearVelocity")
+                .id
+        });
+    *VELOCITY
+}
+
 /// The server end: its DataModel and what each client should see.
 #[derive(Debug)]
 pub struct ServerHost {
@@ -68,6 +80,7 @@ pub struct ServerHost {
     /// Session key counter: each joined client gets a fresh connection key.
     next_session: u64,
     noted: u64,
+    written: Vec<InstanceId>,
     left: FxHashMap<InstanceId, (rook_net::Audience, f64)>,
     unheard: Unheard,
     pub(super) shutdown: Option<shutdown::Shutdown>,
@@ -101,6 +114,7 @@ impl ServerHost {
             lockstep: true,
             next_session: 0,
             noted,
+            written: Vec::new(),
             left: FxHashMap::default(),
             unheard,
             shutdown: None,
@@ -510,6 +524,7 @@ impl ServerHost {
         };
         out.extend(updates);
         self.tell_deaths(&mut out);
+        self.written.clear();
         self.settle_left();
         self.server.trim_journal();
         // What the looks put on wear is in these updates, so the clients
@@ -547,8 +562,13 @@ impl ServerHost {
         let journal = w.dom.journal();
         let has_clients = self.clients.iter().any(|c| c.player.is_some());
         let mut moved = Vec::new();
-        for change in journal.since(self.noted) {
+        for (position, change) in (self.noted..).zip(journal.since(self.noted)) {
             match change {
+                rook_dom::Change::Property { id, property }
+                    if *property == linear_velocity_property() && !journal.is_motion(position) =>
+                {
+                    self.written.push(*id);
+                }
                 rook_dom::Change::Property { id, property } if *property == cframe_property() => {
                     moved.push(*id);
                 }
@@ -796,6 +816,10 @@ impl ServerHost {
         {
             return;
         }
+        let linear = (asm.members.iter().map(|m| m.part))
+            .find(|p| self.written.contains(p))
+            .and_then(|p| w.dom.vector3_property(p, "AssemblyLinearVelocity"))
+            .unwrap_or(linear);
         let start = w.dom.journal().end();
         let moved =
             rook_physics::assembly::take_pose(&mut w.dom, &asm, part, cframe, [linear, angular]);

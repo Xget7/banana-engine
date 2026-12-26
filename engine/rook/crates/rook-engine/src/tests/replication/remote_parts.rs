@@ -699,6 +699,8 @@ fn a_velocity_a_server_script_writes_reaches_the_parts_owner() {
         Lag::default(),
         Lag::frames(6, 6),
         Lag::frames(9, 6).spikes(5, 9),
+        Lag::default().replies_before_updates(),
+        Lag::frames(6, 6).replies_before_updates(),
     ];
     for (name, cframe) in [
         ("alone", ""),
