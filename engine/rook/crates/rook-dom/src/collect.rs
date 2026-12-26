@@ -11,6 +11,12 @@ use rustc_hash::FxHashSet;
 use std::cell::LazyCell;
 
 impl Dom {
+    pub fn abandon(&mut self, id: InstanceId) {
+        if self.instances.get(id).is_some_and(|i| !i.destroyed) {
+            self.destroyed.push(id);
+        }
+    }
+
     /// Free the instances announced at the last trim that nothing holds
     /// yet, returning them. Those held again stay destroyed, checked again
     /// at the next trim.
@@ -18,6 +24,11 @@ impl Dom {
         let collecting = std::mem::take(&mut self.collecting);
         let (free, kept) = self.split_unheld(collecting, &held);
         self.destroyed.extend(kept);
+        for &id in &free {
+            let inst = &mut self.instances[id];
+            inst.parent = None;
+            inst.children = Default::default();
+        }
         for &id in &free {
             self.free(id);
         }
@@ -32,7 +43,9 @@ impl Dom {
             // Readers couldn't hear of it; the next trim checks again.
             return;
         }
-        let destroyed = std::mem::take(&mut self.destroyed);
+        let mut destroyed = std::mem::take(&mut self.destroyed);
+        let mut seen = FxHashSet::default();
+        destroyed.retain(|&id| self.instances.contains_key(id) && seen.insert(id));
         let (unheld, kept) = self.split_unheld(destroyed, &held);
         self.destroyed = kept;
         for &id in &unheld {
@@ -92,10 +105,11 @@ impl Dom {
     /// children (a destroyed instance leaves its parent, and a child would
     /// hold it).
     fn free(&mut self, id: InstanceId) {
-        if self.is_a(id, "EditableImage") {
+        let image = self.is_a(id, "EditableImage");
+        let inst = self.instances.remove(id).expect("collected instance");
+        if image && inst.destroyed {
             self.destroyed_editable_images -= 1;
         }
-        let inst = self.instances.remove(id).expect("collected instance");
         debug_assert!(inst.parent.is_none() && inst.children.as_slice().is_empty());
         for (property, value) in inst.properties.iter() {
             self.unlink(id, property, value);

@@ -181,3 +181,170 @@ fn a_destroyed_source_a_client_script_holds_keeps_its_mesh_until_the_last_refere
     assert_eq!(held(session.client(0).unwrap(), [source]), [false]);
     assert_eq!(counts(&session), [server, client - 1]);
 }
+
+fn client_lua(session: &mut Session, script: &str) {
+    session.client(0).unwrap().take_log();
+    run(session.client_mut(0).unwrap(), script);
+    let log = session.client(0).unwrap().take_log();
+    let failed: Vec<_> = (log.iter())
+        .filter(|e| e.kind == rook_lua::MessageType::Error)
+        .map(|e| &e.message)
+        .collect();
+    assert!(failed.is_empty(), "{script}: {failed:?}");
+}
+
+fn sizes(session: &Session) -> [usize; 2] {
+    let client = session.client(0).unwrap().runtime();
+    [
+        client.world().dom.len(),
+        client.world().dom.generated_mesh_count(),
+    ]
+}
+
+fn hidden_piece(session: &mut Session, take: &str) {
+    run(
+        session.server_mut(),
+        "local model = Instance.new('Model'); model.Name = 'Model'
+        piece('Piece', 4).Parent = model; model.Parent = workspace",
+    );
+    settle(session);
+    client_lua(
+        session,
+        &format!("local model = workspace:WaitForChild('Model'); {take}"),
+    );
+    run(
+        session.server_mut(),
+        "_G.model = workspace.Model; _G.model.Parent = game:GetService('ServerStorage')",
+    );
+    settle(session);
+}
+
+fn destroy_hidden(session: &mut Session) {
+    run(session.server_mut(), "_G.model:Destroy(); _G.model = nil");
+    settle(session);
+    settle(session);
+}
+
+#[test]
+fn a_hidden_copy_whose_original_is_destroyed_is_freed_once_nothing_holds_it() {
+    let mut dm = DataModel::new(&Options::default()).unwrap();
+    dm.start();
+    dm.run_extra_script("game:GetService('Players').CharacterAutoLoads = false")
+        .unwrap();
+    let mut session = Session::new(dm, Options::default());
+    session.join("First", 1).unwrap();
+    hidden_piece(&mut session, "");
+    destroy_hidden(&mut session);
+    let empty = sizes(&session);
+
+    for _ in 0..20 {
+        hidden_piece(&mut session, "");
+        destroy_hidden(&mut session);
+    }
+    assert_eq!(sizes(&session), empty, "unheld");
+
+    let cases = [
+        (
+            "held",
+            "_G.kept = model; model.Destroying:Connect(function() _G.told = true end)",
+            "local m = _G.kept; assert(not _G.told and m.Parent == nil and m.Piece.Parent == m)
+            m.Parent = workspace; m.Parent = nil",
+        ),
+        (
+            "held descendant",
+            "_G.kept = model.Piece",
+            "assert(_G.kept.Parent.Name == 'Model')",
+        ),
+        (
+            "clone",
+            "_G.kept = model",
+            "local copy = _G.kept:Clone(); _G.kept = nil; assert(copy.Piece); copy:Destroy()",
+        ),
+        (
+            "local descendants",
+            "_G.kept = model; Instance.new('Part').Parent = model.Piece",
+            "assert(_G.kept.Piece.Part)
+            local late = Instance.new('Part'); Instance.new('Part').Parent = late
+            late.Parent = _G.kept.Piece; Instance.new('Part').Parent = late",
+        ),
+        (
+            "destroyed by the client afterwards",
+            "_G.kept = model",
+            "_G.kept:Destroy()",
+        ),
+    ];
+    for (case, take, use_it) in cases {
+        hidden_piece(&mut session, take);
+        destroy_hidden(&mut session);
+        assert_ne!(sizes(&session), empty, "{case}");
+        client_lua(&mut session, use_it);
+        client_lua(&mut session, "_G.kept = nil");
+        settle(&mut session);
+        settle(&mut session);
+        assert_eq!(sizes(&session), empty, "{case}");
+    }
+
+    hidden_piece(&mut session, "_G.kept = model");
+    destroy_hidden(&mut session);
+    client_lua(&mut session, "_G.kept.Parent = workspace; _G.kept = nil");
+    settle(&mut session);
+    client_lua(
+        &mut session,
+        "assert(workspace.Model.Piece); workspace.Model.Parent = nil",
+    );
+    settle(&mut session);
+    settle(&mut session);
+    assert_eq!(sizes(&session), empty, "reparented");
+
+    hidden_piece(&mut session, "_G.kept = model");
+    run(session.server_mut(), "_G.model.Parent = workspace");
+    settle(&mut session);
+    client_lua(
+        &mut session,
+        "assert(workspace.Model == _G.kept); _G.kept = nil",
+    );
+    run(
+        session.server_mut(),
+        "_G.model.Parent = game:GetService('ServerStorage')",
+    );
+    settle(&mut session);
+    destroy_hidden(&mut session);
+    assert_eq!(sizes(&session), empty, "returned");
+
+    hidden_piece(&mut session, "");
+    run(
+        session.server_mut(),
+        "_G.piece = _G.model.Piece; _G.piece.Parent = game:GetService('ServerStorage')",
+    );
+    destroy_hidden(&mut session);
+    run(session.server_mut(), "_G.piece.Parent = workspace");
+    settle(&mut session);
+    client_lua(&mut session, "assert(workspace:FindFirstChild('Piece'))");
+    run(session.server_mut(), "_G.piece:Destroy(); _G.piece = nil");
+    settle(&mut session);
+    settle(&mut session);
+    assert_eq!(sizes(&session), empty, "a child moved out first");
+
+    let runtime = session.client(0).unwrap().runtime();
+    let (before, bytes) = {
+        let mut world = runtime.world_mut();
+        let before = (world.dom.len(), world.dom.editable_image_bytes());
+        let class = world
+            .dom
+            .database()
+            .class_by_name("EditableImage")
+            .unwrap()
+            .id;
+        let [orphan, destroyed] = [(), ()].map(|()| world.dom.create(class));
+        world.dom.abandon(orphan);
+        world.dom.destroy(destroyed).unwrap();
+        (before.0, before.1)
+    };
+    settle(&mut session);
+    let world = session.client(0).unwrap().runtime().world();
+    assert_eq!(
+        (world.dom.len(), world.dom.editable_image_bytes()),
+        (before, bytes),
+        "an abandoned EditableImage"
+    );
+}

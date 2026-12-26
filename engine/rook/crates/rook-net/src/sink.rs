@@ -24,6 +24,8 @@ pub struct Sink {
     releasing: FxHashSet<u64>,
     holding: FxHashSet<InstanceId>,
     stale: bool,
+    orphans: FxHashSet<InstanceId>,
+    joined: Vec<InstanceId>,
     placed: Vec<InstanceId>,
     cursor: u64,
 }
@@ -127,6 +129,8 @@ impl Sink {
     pub fn forget(&mut self, freed: InstanceId) {
         self.offered.remove(&freed);
         self.stale |= self.holding.remove(&freed);
+        self.orphans.remove(&freed);
+        self.joined.retain(|&id| id != freed);
         if let Some(server) = self.hidden_copies.remove(&freed) {
             self.hidden.remove(&server);
             self.refs.drop_target(server);
@@ -184,10 +188,22 @@ impl Sink {
         Some(c)
     }
 
-    fn forget_hidden(&mut self, server: InstanceId) {
+    fn forget_hidden(&mut self, client: &mut Dom, server: InstanceId) {
         self.refs.drop_target(server);
-        if let Some(c) = self.hidden.remove(&server) {
-            self.hidden_copies.remove(&c);
+        let Some(c) = self.hidden.remove(&server) else {
+            return;
+        };
+        self.hidden_copies.remove(&c);
+        self.orphan(client, c);
+    }
+
+    fn orphan(&mut self, client: &mut Dom, root: InstanceId) {
+        let local: Vec<InstanceId> = (client.descendants(root).into_iter())
+            .filter(|&d| client.get(d).is_some_and(|i| !i.is_replicated()))
+            .collect();
+        for id in std::iter::once(root).chain(local) {
+            client.abandon(id);
+            self.orphans.insert(id);
         }
     }
 
@@ -239,6 +255,14 @@ impl Sink {
     pub fn observe_local(&mut self, client: &Dom) {
         let end = client.journal().end();
         for change in client.journal().since(self.cursor) {
+            if let Change::Reparented { id, .. } = change
+                && client
+                    .parent(*id)
+                    .is_some_and(|p| self.orphans.contains(&p))
+                && client.get(*id).is_some_and(|i| !i.is_replicated())
+            {
+                self.joined.push(*id);
+            }
             let Change::Property { id, property } = change else {
                 continue;
             };
@@ -263,6 +287,9 @@ impl Sink {
     pub fn apply(&mut self, updates: &[Update], client: &mut Dom) {
         profiling::scope!("Sink::apply");
         self.observe_local(client);
+        for id in std::mem::take(&mut self.joined) {
+            self.orphan(client, id);
+        }
         self.placed.clear();
         let mut awaiting_parent = std::mem::take(&mut self.awaiting_parent);
         let mut placing = Placing {
@@ -345,7 +372,7 @@ impl Sink {
                             warn_failed(client.destroy(c), client, c, "destroying");
                         }
                     } else {
-                        self.forget_hidden(*id);
+                        self.forget_hidden(client, *id);
                     }
                 }
                 Update::Name { id, name } => {
