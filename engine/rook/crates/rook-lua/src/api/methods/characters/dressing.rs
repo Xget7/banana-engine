@@ -6,7 +6,7 @@
 
 use mlua::{Lua, Thread, Value as LuaValue};
 use rook_content::FailureKind;
-use rook_dom::{DomError, InstanceId};
+use rook_dom::{Dom, DomError, InstanceId};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::accessory_rules::AccessoryRules;
@@ -249,6 +249,12 @@ fn settle(
     }
 }
 
+fn is_a_players_character(dom: &Dom, character: InstanceId) -> bool {
+    dom.find_service("Players").is_some_and(|players| {
+        (dom.children(players).iter()).any(|&p| dom.ref_property(p, "Character") == Some(character))
+    })
+}
+
 /// Put on everything that came, log one line for each asset that didn't,
 /// then tell whoever waits.
 fn finish(lua: &Lua, mut d: Dressing) {
@@ -256,7 +262,8 @@ fn finish(lua: &Lua, mut d: Dressing) {
     let start = with_world(lua, |w| w.dom.journal().end());
     let alive = with_world(lua, |w| {
         let dom = &w.dom;
-        !dom.is_destroyed(d.character) && dom.parent(d.character).is_some()
+        !dom.is_destroyed(d.character)
+            && (dom.parent(d.character).is_some() || is_a_players_character(dom, d.character))
     });
     let name = with_world(lua, |w| w.dom.name(d.character).to_owned());
     if alive {

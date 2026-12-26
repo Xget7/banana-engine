@@ -1067,7 +1067,11 @@ pub(super) fn wear(
     });
     if let Some(assets) = assets {
         let rules = rules.map(|r| r.accessories);
-        dressing::start_with(lua, character, Some(player), assets, None, None, rules);
+        let heard = with_world(lua, |w| {
+            w.dom.bool_property(player, "CanLoadCharacterAppearance") != Some(false)
+        });
+        let player = heard.then_some(player);
+        dressing::start_with(lua, character, player, assets, None, None, rules);
     }
 }
 

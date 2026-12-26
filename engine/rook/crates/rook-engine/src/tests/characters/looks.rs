@@ -1636,3 +1636,26 @@ fn an_r15_body_dressed_in_its_spawn_frame_keeps_its_joints_on_clients() {
     }
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_spawn_hears_its_appearance_before_its_character_is_parented() {
+    let setup = r#"
+        local Players = game:GetService("Players")
+        Players.CharacterAutoLoads = false
+        Players.PlayerAdded:Connect(function(p)
+            p.CharacterAppearanceLoaded:Connect(function(c)
+                print("loaded", c.Parent == nil)
+            end)
+            p:LoadCharacter()
+            p.CanLoadCharacterAppearance = false
+            print("without appearance")
+            p:LoadCharacter()
+            print(p.Character.Parent == workspace)
+        end)
+    "#;
+    let session = session_with(setup, &["A"], 0.5, &Options::default());
+    assert_eq!(
+        lines(session.server()),
+        ["loaded true", "without appearance", "true"]
+    );
+}

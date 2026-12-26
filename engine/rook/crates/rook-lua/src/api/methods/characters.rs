@@ -601,8 +601,7 @@ fn spawn_character_with(
             w.dom
                 .set_property_by_name(head, "CanCollide", Value::Bool(false))?;
         }
-        let workspace = w.dom.find_service("Workspace").ok_or(DomError::Stale)?;
-        w.dom.set_parent(character, Some(workspace))
+        Ok(())
     })?;
     let done = match look_ref {
         Some((_, avatar)) => appearance::wear_description(lua, player, character, avatar, thread),
@@ -611,6 +610,10 @@ fn spawn_character_with(
             true
         }
     };
+    mutate(lua, |w| {
+        let workspace = w.dom.find_service("Workspace").ok_or(DomError::Stale)?;
+        w.dom.set_parent(character, Some(workspace))
+    })?;
     if let Some(old) = old {
         with_world(lua, |w| w.looks.retired.insert(player, old));
     }
