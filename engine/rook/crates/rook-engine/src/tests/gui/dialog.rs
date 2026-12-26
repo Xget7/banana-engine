@@ -129,14 +129,35 @@ fn roblox_dialog_server_script_runs_on_the_server_and_its_remote_reaches_a_clien
     let mut server = Server::new(&options).unwrap();
     server.start();
     let mut session = Session::new(server, Options::default());
-    let client = session.join("Player", 1).unwrap();
+    let early = session.join("Player", 1).unwrap();
     session.run_for(0.5);
-    let world = session.client(client).unwrap().runtime().world();
-    let storage = world.dom.find_service("RobloxReplicatedStorage").unwrap();
-    assert!(
-        world
-            .dom
-            .find_first_child(storage, "SetDialogInUse", false)
-            .is_some()
+    let late = session.join("Late", 2).unwrap();
+    session.run_for(0.5);
+    let scripts = |dm: &DataModel| {
+        let dom = &dm.runtime().world().dom;
+        dom.descendants(dom.root())
+            .into_iter()
+            .filter(|&id| dom.name(id) == "ServerCoreScripts/ServerDialog")
+            .map(|id| {
+                let parent = dom.parent(id).map(|p| dom.class_name(p).to_owned());
+                (dom.class_name(id).to_owned(), parent)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        scripts(session.server()),
+        [("CoreScript".to_owned(), Some("CoreGui".to_owned()))]
     );
+    for client in [early, late] {
+        let client = session.client(client).unwrap();
+        assert_eq!(scripts(client), []);
+        let world = client.runtime().world();
+        let storage = world.dom.find_service("RobloxReplicatedStorage").unwrap();
+        assert!(
+            world
+                .dom
+                .find_first_child(storage, "SetDialogInUse", false)
+                .is_some()
+        );
+    }
 }
