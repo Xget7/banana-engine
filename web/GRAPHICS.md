@@ -976,3 +976,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `check.mjs --tier correct` passes 24 of 24.
   The first 240 steps of Clearview run at a median of 44.2 fps against 45.2 before in ten alternating pairs on a loaded Mac.
   Natively, two simulated seconds of Clearview with its loading take 18.4 s of processor time in both versions, over four pairs run side by side.
+- Studio batch 62, 2026-12-26: simulation `7b9c2cbefea9e082` installed, built from the engine tree of e4c5579e.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch62`.
+  A dragged part keeps its overlaps, supports and history closer to Studio (BE-175): 16 saved dragger captures and the refused-drop one count 361 different rows before and 77 after, none of them newly different.
+  An arriving character shows the states Studio shows except for one anchored `FallingDown` row pair that is still missing for late joiners (BE-029).
+  A client frees its copies of objects the server hides once no script holds them (BE-572).
+  In a native joined world that hides 80 models of 1500 parts, processor time falls from 32.4 to 11.7 s.
+  Peak memory there does not fall, 226 MB before and 232 after, because a client script saw each model and Luau had not yet collected its references.
+  Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as before.
+  `check.mjs --tier correct` passes 24 of 24, and the test place runs at 59 to 60 fps before and after in five alternating pairs.
