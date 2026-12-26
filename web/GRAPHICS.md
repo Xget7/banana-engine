@@ -986,3 +986,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
   Two native clients give the same replication and seat traces as before.
   `check.mjs --tier correct` passes 24 of 24, and the test place runs at 59 to 60 fps before and after in five alternating pairs.
+- Studio batch 63, 2026-12-26: simulation `9ff0e185c0745426` installed, built from the engine tree of 487a70bf, whose code is that of e6e63a4a.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch63`.
+  Dragging over tilted faces, after a miss and with two equally near faces follows Studio more closely (BE-175): in the saved captures with differences the drop goes from 34 different rows to 0, the slope from 12 to 0 and the tilt from 32 to 10, and no row is newly different.
+  Half-step positions still differ.
+  A path with no `AgentRadius` keeps 1 stud off a part refused for its material and turns at its corners (BE-002).
+  Its two probes, `be002-rotated` and `be002-radius`, still differ from Studio in all 76 rows.
+  With the same explicit radius a search costs as much as before over 25, 100 and 400 refused patches.
+  Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as before.
+  `check.mjs --tier correct` passes 24 of 24, and the test place runs at 58 to 60 fps against 59 to 60 before in five alternating pairs.
