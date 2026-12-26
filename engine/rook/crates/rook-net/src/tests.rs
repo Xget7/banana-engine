@@ -1314,3 +1314,103 @@ fn a_part_destroyed_out_of_sight_is_not_destroyed_when_its_parent_returns() {
         assert!(client.is_destroyed(cshown), "a visible destroy");
     }
 }
+
+#[test]
+fn a_returning_object_value_refers_to_the_copy_the_client_already_has() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    let make = |server: &mut Dom, class: &str, name: &str, parent| {
+        let made = server.create_by_name(class).unwrap();
+        server.set_name(made, name.into()).unwrap();
+        server.set_parent(made, Some(parent)).unwrap();
+        made
+    };
+    let refer = |dom: &mut Dom, holding, to: Option<InstanceId>| {
+        dom.set_property_by_name(holding, "Value", Value::Ref(to.map(InstanceId::to_ref)))
+            .unwrap();
+    };
+    let holder = make(&mut server, "Folder", "Holder", ws);
+    let gone = make(&mut server, "Folder", "Gone", holder);
+    let stays = make(&mut server, "Folder", "Stays", ws);
+    let other = make(&mut server, "Folder", "Other", ws);
+    let elsewhere = make(&mut server, "Folder", "Elsewhere", ws);
+    let early = make(&mut server, "Folder", "Early", ws);
+    let secret = make(&mut server, "Folder", "Secret", ss);
+    let rows = [
+        "Unchanged",
+        "Cleared",
+        "ToVisible",
+        "ToNeverSeen",
+        "ToOtherHidden",
+        "StaysHidden",
+        "DestroyedVisible",
+        "ClientCleared",
+        "ClientChanged",
+    ];
+    let values = rows.map(|name| {
+        let holding = make(&mut server, "ObjectValue", name, holder);
+        let first = match name {
+            "StaysHidden" => stays,
+            "DestroyedVisible" => early,
+            _ => gone,
+        };
+        refer(&mut server, holding, Some(first));
+        holding
+    });
+    r.initial(&server, &mut client);
+    let copies = values.map(|id| r.client_id(id).unwrap());
+    let [cgone, cstays, cother, celsewhere, cearly] =
+        [gone, stays, other, elsewhere, early].map(|id| r.client_id(id).unwrap());
+
+    server.destroy(early).unwrap();
+    r.sync(&server, &mut client);
+    for id in [holder, stays, elsewhere] {
+        server.set_parent(id, Some(ss)).unwrap();
+    }
+    r.sync(&server, &mut client);
+    refer(&mut client, copies[7], None);
+    refer(&mut client, copies[8], Some(cother));
+    server.destroy(gone).unwrap();
+    refer(&mut server, values[1], None);
+    refer(&mut server, values[2], Some(other));
+    refer(&mut server, values[3], Some(secret));
+    refer(&mut server, values[4], Some(elsewhere));
+    r.sync(&server, &mut client);
+    server.set_parent(holder, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+
+    let expected = [
+        Some(cgone),
+        None,
+        Some(cother),
+        Some(cgone),
+        Some(celsewhere),
+        Some(cstays),
+        Some(cearly),
+        Some(cgone),
+        Some(cgone),
+    ];
+    for ((name, copy), wanted) in rows.into_iter().zip(copies).zip(expected) {
+        assert_eq!(client.ref_property(copy, "Value"), wanted, "{name}");
+    }
+
+    let mut late = Replicator::new();
+    let mut newcomer = Dom::new();
+    late.initial(&server, &mut newcomer);
+    for (name, value) in rows.into_iter().zip(values) {
+        if ["Unchanged", "ToNeverSeen", "StaysHidden"].contains(&name) {
+            let copy = late.client_id(value).unwrap();
+            assert_eq!(newcomer.ref_property(copy, "Value"), None, "{name}");
+        }
+    }
+
+    server.set_parent(secret, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(
+        client.ref_property(copies[3], "Value"),
+        r.client_id(secret),
+        "a target that arrives"
+    );
+    assert!(r.client_id(secret).is_some());
+}

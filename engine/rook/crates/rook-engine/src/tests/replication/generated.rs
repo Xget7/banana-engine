@@ -348,3 +348,60 @@ fn a_hidden_copy_whose_original_is_destroyed_is_freed_once_nothing_holds_it() {
         "an abandoned EditableImage"
     );
 }
+
+#[test]
+fn a_returning_reference_does_not_keep_a_copy_nothing_holds() {
+    let mut dm = DataModel::new(&Options::default()).unwrap();
+    dm.start();
+    dm.run_extra_script("game:GetService('Players').CharacterAutoLoads = false")
+        .unwrap();
+    let mut session = Session::new(dm, Options::default());
+    session.join("First", 1).unwrap();
+    client_lua(&mut session, "");
+    run(session.server_mut(), "piece('First', 2):Destroy()");
+    settle(&mut session);
+    let empty = sizes(&session);
+    for (case, clear, freed) in [
+        ("kept by the reference", "", 0),
+        ("cleared by the client", "_G.model.Link.Value = nil", 1),
+    ] {
+        run(
+            session.server_mut(),
+            "local model = Instance.new('Model'); model.Name = 'Model'
+            _G.piece = piece('Piece', 4)
+            local link = Instance.new('ObjectValue'); link.Name = 'Link'
+            link.Value = _G.piece; link.Parent = model; model.Parent = workspace
+            _G.model = model",
+        );
+        settle(&mut session);
+        client_lua(
+            &mut session,
+            "_G.model = workspace:WaitForChild('Model'); _G.model:WaitForChild('Link')",
+        );
+        run(
+            session.server_mut(),
+            "local storage = game:GetService('ServerStorage')
+            _G.model.Parent = storage; _G.piece.Parent = storage",
+        );
+        settle(&mut session);
+        client_lua(&mut session, clear);
+        settle(&mut session);
+        let [before, _] = sizes(&session);
+        run(session.server_mut(), "_G.piece:Destroy(); _G.piece = nil");
+        settle(&mut session);
+        settle(&mut session);
+        let [hidden, _] = sizes(&session);
+        assert_eq!(before - hidden, freed, "{case}: while hidden");
+        run(session.server_mut(), "_G.model.Parent = workspace");
+        settle(&mut session);
+        client_lua(
+            &mut session,
+            &format!("assert((_G.model.Link.Value ~= nil) == {})", freed == 0),
+        );
+        run(session.server_mut(), "_G.model:Destroy(); _G.model = nil");
+        client_lua(&mut session, "_G.model = nil");
+        settle(&mut session);
+        settle(&mut session);
+        assert_eq!(sizes(&session), empty, "{case}: afterwards");
+    }
+}

@@ -10,6 +10,9 @@ pub struct Sink {
     to_server: FxHashMap<InstanceId, InstanceId>,
     hidden: FxHashMap<InstanceId, InstanceId>,
     hidden_copies: FxHashMap<InstanceId, InstanceId>,
+    departed: FxHashMap<InstanceId, InstanceId>,
+    departed_copies: FxHashMap<InstanceId, InstanceId>,
+    awaited: FxHashSet<(InstanceId, PropertyId)>,
     /// Server targets of reference properties, by the client property
     /// holding them. A script may set a reference before parenting its
     /// target (`Player.Character` is set before the character enters
@@ -75,6 +78,7 @@ impl Sink {
     ) {
         let key = (cid, property);
         self.refs.remove(key);
+        self.awaited.remove(&key);
         self.note_holder(client, cid, property);
         let value = match value {
             Value::Ref(Some(target)) => {
@@ -108,7 +112,9 @@ impl Sink {
                 // Only a reference the server left nil follows the target
                 // back; a client's local value stays until the server writes
                 // that property again.
-                if client.property(cid, property) != Some(Value::Ref(None)) {
+                if !self.awaited.remove(&(cid, property))
+                    && client.property(cid, property) != Some(Value::Ref(None))
+                {
                     continue;
                 }
                 let value = Value::Ref(Some(target.to_ref()));
@@ -131,6 +137,10 @@ impl Sink {
         self.stale |= self.holding.remove(&freed);
         self.orphans.remove(&freed);
         self.joined.retain(|&id| id != freed);
+        self.awaited.retain(|key| key.0 != freed);
+        if let Some(server) = self.departed_copies.remove(&freed) {
+            self.departed.remove(&server);
+        }
         if let Some(server) = self.hidden_copies.remove(&freed) {
             self.hidden.remove(&server);
             self.refs.drop_target(server);
@@ -194,6 +204,8 @@ impl Sink {
             return;
         };
         self.hidden_copies.remove(&c);
+        self.departed.insert(server, c);
+        self.departed_copies.insert(c, server);
         self.orphan(client, c);
     }
 
@@ -269,6 +281,7 @@ impl Sink {
             let key = (*id, *property);
             self.note_holder(client, *id, *property);
             self.refs.remove(key);
+            self.awaited.remove(&key);
             if let Some(Value::Ref(Some(target))) = client.property(*id, *property)
                 && let Some(&server) = self.to_server.get(&InstanceId::from_ref(target))
             {
@@ -501,7 +514,15 @@ impl Sink {
             warn_failed(result, client, cid, "resetting a property");
         }
         for (property, value) in &node.properties {
-            self.store(client, cid, *property, value, true);
+            match value {
+                Value::Ref(Some(target))
+                    if client.is_a(cid, "ObjectValue")
+                        && self.client_id(InstanceId::from_ref(*target)).is_none() =>
+                {
+                    self.refer_as_seen(client, cid, *property, InstanceId::from_ref(*target));
+                }
+                _ => self.store(client, cid, *property, value, true),
+            }
         }
         let local: Vec<String> = (client.get(cid).into_iter())
             .flat_map(|i| i.attributes.iter())
@@ -551,6 +572,25 @@ impl Sink {
                 let c = self.build(child, client, placing);
                 warn_failed(client.set_parent(c, Some(cid)), client, c, "parenting");
             }
+        }
+    }
+
+    fn refer_as_seen(
+        &mut self,
+        client: &mut Dom,
+        cid: InstanceId,
+        property: PropertyId,
+        server: InstanceId,
+    ) {
+        self.refs.insert((cid, property), server);
+        self.awaited.insert((cid, property));
+        let seen = (self.hidden.get(&server))
+            .or_else(|| self.departed.get(&server))
+            .copied()
+            .filter(|&c| !client.is_destroyed(c));
+        if let Some(c) = seen {
+            let result = client.set_property(cid, property, Value::Ref(Some(c.to_ref())));
+            warn_failed(result, client, cid, "setting a reference");
         }
     }
 
