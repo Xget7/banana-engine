@@ -1,11 +1,11 @@
 mod accessories;
 mod accessory_list;
 mod accessory_rules;
-mod animate;
 mod appearance;
 mod avatar_rules;
 mod body;
 mod clothing_rules;
+mod default_scripts;
 mod description_parts;
 mod dressing;
 mod emotes;
@@ -44,10 +44,10 @@ use crate::runtime::world::World;
 use crate::types::enums::enum_item;
 
 pub(crate) use accessories::{head_weld, weld_loose as weld_loose_accessories};
-pub use animate::{AnimateSource, BuildAnimate};
 pub(crate) use appearance::request as request_avatar;
 pub use appearance::{Avatar, Scales};
 pub(crate) use appearance::{after_scale_write, before_scale_write, paint_body_colors};
+pub use default_scripts::{BuildDefaultScript, DefaultScript, DefaultScripts};
 pub use dressing::Dressed;
 pub(crate) use dressing::Looks;
 pub(crate) use dressing::arrived as look_arrived;
@@ -567,7 +567,7 @@ fn spawn_character_with(
         {
             copy_children(dom, scripts, character)?;
         }
-        animate::install(w, character)?;
+        default_scripts::install(w, character)?;
         if let Some(humanoid) = w.dom.find_first_child_of_class(character, "Humanoid")
             && w.dom
                 .find_first_child_of_class(humanoid, "Animator")

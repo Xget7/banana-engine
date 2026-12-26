@@ -111,7 +111,7 @@ impl DataModel {
                     error,
                 })?;
             }
-            runtime.world_mut().animate = Some(animate::source(content.clone()));
+            runtime.world_mut().default_scripts = Some(default_scripts::source(content.clone()));
         }
         runtime.world_mut().rigs = Some(rigs::source(content.clone()));
         runtime.world_mut().gui.set_content(content);

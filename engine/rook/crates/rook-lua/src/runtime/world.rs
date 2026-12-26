@@ -469,10 +469,10 @@ pub struct World {
     /// Builds R15 bodies from Roblox's rig file; the engine sets it on
     /// servers. Without it, characters are R6, which Rook builds itself.
     pub rigs: Option<crate::api::methods::characters::RigSource>,
-    /// Builds characters' `Animate` scripts from Roblox's client
+    /// Builds characters' `Animate` and `Health` scripts from Roblox's client
     /// packages; the engine sets it on servers. Without it, characters
     /// get none.
-    pub animate: Option<crate::api::methods::characters::AnimateSource>,
+    pub default_scripts: Option<crate::api::methods::characters::DefaultScripts>,
     /// Players' looks from the avatar API; the rest have the default look.
     pub(crate) avatars: FxHashMap<InstanceId, crate::api::methods::characters::Avatar>,
     /// Players whose look is still on its way, whose first spawn waits.
@@ -658,7 +658,7 @@ impl World {
             spawned: FxHashSet::default(),
             reloaded: FxHashSet::default(),
             rigs: None,
-            animate: None,
+            default_scripts: None,
             avatars: FxHashMap::default(),
             avatars_pending: FxHashSet::default(),
             looks: Default::default(),

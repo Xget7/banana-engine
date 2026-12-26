@@ -36,6 +36,14 @@ fn install(name: &str, animate: &str) -> std::path::PathBuf {
         rig,
     )
     .unwrap();
+    let health = r#"<roblox version="4"><Item class="Script" referent="S"><Properties><string name="Name">Health</string>
+        <ProtectedString name="Source">local humanoid = script.Parent:WaitForChild("Humanoid")
+        while true do task.wait(0.1) humanoid.Health += 10 end</ProtectedString></Properties></Item></roblox>"#;
+    std::fs::write(
+        dir.join("content/avatar/scripts/humanoidHealthRegenScript.rbxmx"),
+        health,
+    )
+    .unwrap();
     std::fs::write(
         dir.join("content/avatar/scripts/humanoidAnimateR15.lua"),
         animate,
@@ -51,10 +59,10 @@ fn install(name: &str, animate: &str) -> std::path::PathBuf {
     dir
 }
 
-fn animate_of(dm: &DataModel, model: InstanceId) -> Vec<InstanceId> {
+fn named(dm: &DataModel, model: InstanceId, name: &str) -> Vec<InstanceId> {
     let dom = &dm.runtime.world().dom;
     (dom.children(model).iter().copied())
-        .filter(|&c| dom.name(c) == "Animate")
+        .filter(|&c| dom.name(c) == name)
         .collect()
 }
 
@@ -66,7 +74,7 @@ fn r15_characters_get_the_packages_animate_script() {
     let dir = install("animate", source);
     let mut session = session_with("", &["A"], 0.5, &install_options(&dir));
     let (model, _) = character(session.server(), "A");
-    let scripts = animate_of(session.server(), model);
+    let scripts = named(session.server(), model, "Animate");
     assert_eq!(scripts.len(), 1);
     {
         let w = session.server().runtime.world();
@@ -82,36 +90,54 @@ fn r15_characters_get_the_packages_animate_script() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A place's own `Animate` in StarterCharacterScripts takes the default's
-/// place.
 #[test]
-fn a_starter_character_scripts_animate_replaces_the_default() {
-    let dir = install("animate-own", r#"print("default")"#);
-    let options = install_options(&dir);
-    let mut server = Server::new(&options).unwrap();
-    let starter = service(&server, "StarterPlayer");
-    let scripts = add_under(
-        &server,
-        starter,
-        "StarterCharacterScripts",
-        "StarterCharacterScripts",
-        "",
-    );
-    add_under(&server, scripts, "LocalScript", "Animate", "print('own')");
-    server.start();
-    let mut session = Session::new(server, options);
-    session.join("A", 1).unwrap();
-    session.run_for(0.5);
-    let (model, _) = character(session.server(), "A");
-    let found = animate_of(session.server(), model);
-    assert_eq!(found.len(), 1);
-    let w = session.server().runtime.world();
-    assert_eq!(
-        w.dom.string_property(found[0], "Source").as_deref(),
-        Some("print('own')")
-    );
-    drop(w);
+fn a_wounded_player_regenerates() {
+    let dir = install("regenerate", "");
+    let setup = r#"
+        game.Players.PlayerAdded:Connect(function(player)
+            player.CharacterAdded:Connect(function(character)
+                local humanoid = character:WaitForChild("Humanoid")
+                humanoid.Health = 50
+                task.wait(0.5)
+                print("regenerated", humanoid.Health > 50)
+            end)
+        end)
+    "#;
+    let session = session_with(setup, &["A"], 1.5, &install_options(&dir));
+    assert_eq!(lines(session.server()), ["regenerated true"]);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A place's own child of a default script's name takes the default's
+/// place, whatever its class.
+#[test]
+fn a_starter_character_child_replaces_the_default_script() {
+    for (class, name) in [("LocalScript", "Animate"), ("Folder", "Health")] {
+        let dir = install(&format!("own-{name}"), r#"print("default")"#);
+        let options = install_options(&dir);
+        let mut server = Server::new(&options).unwrap();
+        let starter = service(&server, "StarterPlayer");
+        let scripts = add_under(
+            &server,
+            starter,
+            "StarterCharacterScripts",
+            "StarterCharacterScripts",
+            "",
+        );
+        let own = add_under(&server, scripts, class, name, "");
+        server.start();
+        let mut session = Session::new(server, options);
+        session.join("A", 1).unwrap();
+        session.run_for(0.5);
+        let (model, _) = character(session.server(), "A");
+        let found = named(session.server(), model, name);
+        assert_eq!(found.len(), 1, "{class} {name}");
+        let w = session.server().runtime.world();
+        assert_eq!(w.dom.class_name(found[0]), class);
+        assert_ne!(found[0], own);
+        drop(w);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// An Animate that plays a looping clip, registered by a script or from an

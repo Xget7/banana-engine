@@ -148,6 +148,14 @@ so only an explicit owner keeps the joints there.
 In the same set, `Health = 0` written before the model was parented, or in the
 same frame as parenting, never killed the NPC; Rook kills it.
 
+## Health regeneration
+
+A player's character gets a server `Script` named `Health`, read from the client packages (`avatar/scripts/humanoidHealthRegenScript.rbxmx`); an NPC gets none.
+It adds 1% of `MaxHealth` each second, the first a second after the damage, up to `MaxHealth`.
+A child of that name from StarterCharacterScripts takes its place, whatever its class, even an empty one.
+It keeps running while the Humanoid is dead: each second `Health` reads 1 and is set back to 0 (measured, set `health-regen`).
+Without the packages Rook gives no script and characters don't regenerate.
+
 ## RespawnLocation
 
 Measured in Studio 0.751 with the probe set `noop-spawn`. A player spawns at its

@@ -28,8 +28,8 @@ pub use api::methods::characters::ownership::{
     OwnedHere, assembly_owner, authority, network_owner, owned_by,
 };
 pub use api::methods::characters::{
-    AnimateSource, Avatar, BuildAnimate, BuildRig, Dressed, RigSource, RigType, Scales,
-    character_root, humanoid_of_root, humanoid_root, root_part,
+    Avatar, BuildDefaultScript, BuildRig, DefaultScript, DefaultScripts, Dressed, RigSource,
+    RigType, Scales, character_root, humanoid_of_root, humanoid_root, root_part,
 };
 pub use api::methods::content::assets::AssetModel;
 pub use api::methods::physics::models::pivot_of;
