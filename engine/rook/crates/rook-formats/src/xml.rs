@@ -104,8 +104,14 @@ fn opens_text_element(xml: &[u8]) -> bool {
     xml.starts_with(b"<string ") || xml.starts_with(b"<ProtectedString ")
 }
 
+fn is_blank_text(xml: &[u8]) -> bool {
+    xml.iter()
+        .find(|byte| !matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+        .is_none_or(|&byte| byte == b'<')
+}
+
 fn byte_reference(xml: &[u8], at: usize) -> Option<(u8, usize)> {
-    if !xml[at..].starts_with(b"&#") || matches!(xml.get(at + 2), Some(b'x' | b'X')) {
+    if !xml[at..].starts_with(b"&#") {
         return None;
     }
     let (value, end) = numeric_reference(xml, at)?;
@@ -164,7 +170,12 @@ pub(crate) fn protect_control_characters(xml: &[u8]) -> (Option<Vec<u8>>, Option
 }
 
 fn protect_controls(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
-    if !xml.iter().copied().any(is_escaped_byte) && !xml.windows(2).any(|window| window == b"&#") {
+    if !xml.iter().copied().any(is_escaped_byte)
+        && !xml.windows(2).any(|window| window == b"&#")
+        && !xml
+            .windows(4)
+            .any(|window| window.starts_with(CDATA_END) && window[3].is_ascii_whitespace())
+    {
         return (None, None);
     }
     let mut out = Vec::with_capacity(xml.len());
@@ -178,9 +189,15 @@ fn protect_controls(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
     let mut in_text_element = false;
     let mut in_tag = false;
     let mut quote = None;
+    let mut blank = false;
     let mut i = 0;
     while i < xml.len() {
-        if is_escaped_byte(xml[i]) && (xml[i] != b'\r' || (in_text_element && !in_tag)) {
+        let in_text = in_text_element && !in_tag;
+        if in_text && !in_cdata && blank && xml[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        if is_escaped_byte(xml[i]) && (xml[i] != b'\r' || in_text) {
             protect(&mut out, u32::from(xml[i]));
             i += 1;
             continue;
@@ -190,6 +207,7 @@ fn protect_controls(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
                 out.extend_from_slice(b"]]>");
                 i += 3;
                 in_cdata = false;
+                blank = is_blank_text(&xml[i..]);
             } else {
                 out.push(xml[i]);
                 i += 1;
@@ -208,6 +226,7 @@ fn protect_controls(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
                 (None, b'>') => {
                     in_tag = false;
                     in_text_element &= xml[i - 1] != b'/';
+                    blank = is_blank_text(&xml[i + 1..]);
                 }
                 (Some(open), byte) if byte == open => quote = None,
                 _ => {}
@@ -216,6 +235,7 @@ fn protect_controls(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
             let end = find(&xml[i..], b"-->").map_or(xml.len(), |at| i + at + 3);
             out.extend_from_slice(&xml[i..end]);
             i = end;
+            blank = is_blank_text(&xml[i..]);
             continue;
         } else if xml[i] == b'<' {
             in_tag = true;
@@ -233,11 +253,10 @@ fn protect_controls(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
         out.push(xml[i]);
         i += 1;
     }
-    if block.is_some() {
-        (Some(out), block)
-    } else {
-        (None, None)
-    }
+    (
+        (block.is_some() || out.len() != xml.len()).then_some(out),
+        block,
+    )
 }
 
 fn stand_in(first: char, value: u32) -> char {

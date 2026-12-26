@@ -1038,6 +1038,7 @@ fn xml_text_from_a_file_keeps_its_carriage_returns() {
     for (written, read) in [
         ("<![CDATA[a\r\nb\rc\n]]>", "a\r\nb\rc\n"),
         ("<![CDATA[\r\n]]>", "\r\n"),
+        ("<![CDATA[a]]>\n", "a"),
         (
             "<![CDATA[a]]>&#13;<![CDATA[\nb ]]]]><![CDATA[>]]>&#16;<![CDATA[]]>",
             "a\r\nb ]]>\u{10}",
@@ -1067,9 +1068,17 @@ fn xml_text_reads_byte_references_and_line_ends_as_studio_writes_them() {
         ("é😀 &#9786; &#x263A; &#233; a&#195;b", "é😀 ☺ ☺ é aÃb"),
         (
             "&#xC3;&#xA9; &amp;#195;&amp;#169; &#192;&#175;",
-            "Ã© &#195;&#169; À¯",
+            "é &#195;&#169; À¯",
         ),
+        ("&#256; &#128512;", "Ā 😀"),
         ("<![CDATA[&#195;&#169;]]>", "&#195;&#169;"),
+        ("\r\n", ""),
+        (" \r\n\t", ""),
+        ("\r\n<![CDATA[a]]>\r\n", "a"),
+        ("<![CDATA[\r\n]]>", "\r\n"),
+        ("<![CDATA[a]]>\n", "a"),
+        ("a>\r\n", "a>\r\n"),
+        ("\r\r\na\r\r\n", "\r\r\na\r\r\n"),
     ] {
         let file = format!(
             "<roblox version=\"4\">\r\n<Item class=\"Script\" referent=\"1\">\r\n<Properties>\r\n<string name=\"Name\">{written}</string>\r\n<ProtectedString name=\"Source\">{written}</ProtectedString>\r\n</Properties>\r\n</Item>\r\n</roblox>"

@@ -21,9 +21,13 @@ These fixes were found by the synthetic round trips on 2026-12-18.
 
 - **XML text** (`xml.rs`): Studio 0.751.0.7511598 reads only the first CDATA section of a property, so a split text opens cut there; escaped text (`&#13;`, `&#xD;`, `]]&gt;`, `&#16;`) and leading or trailing blank lines are read whole (observed, sets `rt-text-xml` and `rt-control-xml`).
   Saving keeps a single CDATA section, and writes a text escaped, with no CDATA, when it holds a carriage return, another control character or `]]>`.
-  Studio keeps a carriage return written literally, inside CDATA or in escaped text, so loading keeps it in `string` and `ProtectedString` values (observed, Studio 0.751.0.7511598).
-  Studio writes each byte of a non-ASCII character as its own decimal reference (`&#195;&#169;` for `é`), so loading joins consecutive decimal references from 128 to 255 that form UTF-8 (observed).
-  A reference in that range that forms none, a hexadecimal one and a higher one stay code points; Studio's reading of these is unobserved.
+  Studio keeps a carriage return written literally inside CDATA or in text that holds anything but blanks, so loading keeps it in `string` and `ProtectedString` values.
+  Text made only of blanks and line ends is dropped, also before and after a CDATA section (observed, Studio 0.751.0.7511598).
+  Studio writes each byte of a non-ASCII character as its own decimal reference (`&#195;&#169;` for `é`) and reads hexadecimal ones the same way, so loading joins consecutive references from 128 to 255 that form UTF-8 (observed).
+  Loading differs from Studio where Studio loses text or holds bytes that are not UTF-8, which a Rook string cannot hold (observed for each):
+  - A higher reference stays its code point. Studio keeps its low byte, so `&#9786;` reads as `:`, and the text ends at `&#256;` or `&#128512;`.
+  - A byte reference that forms no UTF-8 stays the code point of that number: a lone `&#233;`, `&#128;` or `&#195;`, overlong `&#192;&#175;`, surrogate `&#237;&#160;&#128;` and a character split by literal text. Studio keeps the raw bytes.
+  - `&#239;&#191;&#190;` stays three code points, because the XML reader refuses U+FFFE. Studio reads its three bytes.
   Files saved with split sections load whole.
 
 - **Unknown classes** (`normalize.rs`): an unknown class has no reflection descriptors, so both decoders returned its `AttributesSerialize` and `Tags` strings as `BinaryString`, and `rbx_binary` refused to encode a `Variant::Attributes` property on it.
