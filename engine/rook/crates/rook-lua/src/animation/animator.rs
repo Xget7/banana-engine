@@ -23,7 +23,7 @@ pub(crate) fn step(dom: &mut Dom, a: &mut Animations, dt: f64) -> Vec<(InstanceI
 }
 
 pub(crate) fn solve_controls(dom: &mut Dom, a: &mut Animations, dt: f64) {
-    for animator in ik::animators(dom) {
+    for animator in ik::animators(dom, a) {
         solve_animator(dom, a, animator, dt);
     }
 }

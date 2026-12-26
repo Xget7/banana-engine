@@ -1,3 +1,7 @@
+//! A Position chain of three joints held in a straight line with its target
+//! on that line, which Studio folds along the line instead of bending
+//! (docs/behavior/characters/ik-control.md).
+
 use glam::{Quat, Vec3};
 use rook_dom::{Dom, InstanceId};
 use rook_types::CFrame;
@@ -5,6 +9,14 @@ use rook_types::CFrame;
 use super::{Limb, POSITION, Poses, joint_frames};
 
 const ON_LINE: f32 = 1e-4;
+
+/// The segment lengths a chain had when its control first folded it, which
+/// Studio goes on using until the control is bound anew.
+#[derive(Debug)]
+pub(super) struct Bound {
+    joints: Vec<InstanceId>,
+    lengths: [f32; 3],
+}
 
 fn side(value: f32, otherwise: f32) -> f32 {
     if value > ON_LINE {
@@ -16,8 +28,10 @@ fn side(value: f32, otherwise: f32) -> f32 {
     }
 }
 
+/// One pass toward the joint root and back, and the way the last segment
+/// then points.
 fn pass([a, b, c]: [f32; 3], [x, y, z]: [f32; 3], target: f32) -> ([f32; 3], f32) {
-    let direction = side(y - x, side(z - y, 0.0));
+    let direction = side(z - y, 0.0);
     let goal = target - c * direction;
     let back = side(goal - x, direction);
     let x = a * side(goal + b * side(x - goal, 0.0), 0.0);
@@ -26,16 +40,8 @@ fn pass([a, b, c]: [f32; 3], [x, y, z]: [f32; 3], target: f32) -> ([f32; 3], f32
     ([x, y, y + c * last], last)
 }
 
-fn held(lengths: [f32; 3], at: [f32; 3]) -> Option<[f32; 3]> {
-    let [a, b, c] = lengths;
-    let [x, y, z] = at;
-    let fits = |span: f32, length: f32| (span.abs() - length).abs() <= ON_LINE;
-    ((x.abs() <= ON_LINE || fits(x, a))
-        && ((y - x).abs() <= ON_LINE || fits(y - x, b))
-        && fits(z - y, c))
-    .then_some(at)
-}
-
+/// The limb folded one step further toward `target`, or None when this is
+/// not a straight chain the rule covers.
 pub(super) fn solve(
     dom: &Dom,
     control: InstanceId,
@@ -43,6 +49,7 @@ pub(super) fn solve(
     poses: &Poses,
     target: Vec3,
     weight: f32,
+    bound: &mut Option<Bound>,
 ) -> Option<Limb> {
     let offset = dom
         .cframe_property(control, "EndEffectorOffset")
@@ -57,7 +64,7 @@ pub(super) fn solve(
     });
     if dom.enum_property(control, "Type") != Some(POSITION)
         || limb.joints.len() != 3
-        || weight < 1.0
+        || (weight > 0.0 && weight < 1.0)
         || offset != CFrame::IDENTITY
         || pole.is_some()
         || !untouched
@@ -93,8 +100,19 @@ pub(super) fn solve(
     {
         return None;
     }
-    let from = held(lengths, last_left.map(|arm| arm.dot(axis))).unwrap_or([a, ab, abc]);
-    let ([x, y, _], last) = pass(lengths, from, to_target.dot(axis));
+    if weight <= 0.0 {
+        return Some(now);
+    }
+    let kept = bound
+        .take()
+        .filter(|kept| kept.joints == limb.joints)
+        .unwrap_or_else(|| Bound {
+            joints: limb.joints.clone(),
+            lengths,
+        });
+    let from = last_left.map(|arm| arm.dot(axis));
+    let ([x, y, _], last) = pass(kept.lengths, from, to_target.dot(axis));
+    *bound = Some(kept);
     let first = side(x, 1.0);
     if first < 0.0 {
         flip(dom, &mut posed, 0, axis);
@@ -107,6 +125,8 @@ pub(super) fn solve(
     Some(posed)
 }
 
+/// Turn everything past `joint` half way round, about the joint frame's Z
+/// axis where that crosses the line.
 fn flip(dom: &Dom, limb: &mut Limb, joint: usize, line: Vec3) {
     let (id, near) = (limb.joints[joint], limb.parts[joint]);
     let frame = (limb.held[joint + 1] * joint_frames(dom, id, near).1).rotation;

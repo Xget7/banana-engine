@@ -107,6 +107,7 @@ fn smoothed_final_target(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Out
 pub(crate) struct Control {
     chain: Option<Chain>,
     target: Option<Target>,
+    bound: Option<straight::Bound>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -137,15 +138,23 @@ impl From<CFrame> for Node {
     }
 }
 
-pub(crate) fn animators(dom: &mut Dom) -> Vec<InstanceId> {
+pub(crate) fn animators(dom: &mut Dom, a: &mut Animations) -> Vec<InstanceId> {
     let Some(class) = rook_reflection::database().class_by_name("IKControl") else {
         return Vec::new();
     };
     dom.track_class(class.id);
     (dom.each_of(class.id))
         .filter(|&control| !dom.is_destroyed(control))
-        .filter_map(|control| animator_of(dom, control))
-        .filter(|&animator| dom.ancestors(animator).any(|a| dom.is_a(a, "WorldRoot")))
+        .filter_map(|control| {
+            let animator = animator_of(dom, control)
+                .filter(|&animator| dom.ancestors(animator).any(|at| dom.is_a(at, "WorldRoot")));
+            if animator.is_none()
+                && let Some(kept) = a.ik.get_mut(&control)
+            {
+                kept.bound = None;
+            }
+            animator
+        })
         .collect()
 }
 
@@ -166,7 +175,9 @@ fn animator_of(dom: &Dom, control: InstanceId) -> Option<InstanceId> {
 
 pub(crate) fn resolve_chain(w: &mut World, control: InstanceId) {
     let chain = live_chain(&w.dom, control);
-    w.animation.ik.entry(control).or_default().chain = chain;
+    let kept = w.animation.ik.entry(control).or_default();
+    kept.chain = chain;
+    kept.bound = None;
 }
 
 fn ends(dom: &Dom, control: InstanceId) -> Option<(InstanceId, InstanceId)> {
@@ -598,6 +609,7 @@ pub(crate) fn solve(
         let limb = Limb::of(dom, control, &transforms);
         let goal = goal(dom, control, limb.as_ref(), weight);
         aim(dom, a, control, goal, dt);
+        let mut bound = a.ik.entry(control).or_default().bound.take();
         let (true, Some(limb), Some(goal)) = (enabled, limb, goal) else {
             continue;
         };
@@ -605,7 +617,8 @@ pub(crate) fn solve(
             animated: &animated,
             current: &transforms,
         };
-        let solved = solve_control(dom, control, &limb, &poses, goal, weight);
+        let solved = solve_control(dom, control, &limb, &poses, goal, weight, &mut bound);
+        a.ik.entry(control).or_default().bound = bound;
         transforms.extend(solved.iter().copied());
         writes.extend(solved);
     }
@@ -775,6 +788,7 @@ fn solve_control(
     poses: &Poses,
     goal: Goal,
     weight: f32,
+    bound: &mut Option<straight::Bound>,
 ) -> Vec<(InstanceId, CFrame)> {
     let count = limb.joints.len();
     let kind = dom.enum_property(control, "Type").unwrap_or(TRANSFORM);
@@ -786,7 +800,7 @@ fn solve_control(
         return Vec::new();
     }
     let effector = (limb.base.inverse() * goal.effector).position;
-    let solved = match straight::solve(dom, control, limb, poses, effector, weight) {
+    let solved = match straight::solve(dom, control, limb, poses, effector, weight, bound) {
         Some(folded) => folded,
         None => {
             let Some(bent) = bend(dom, control, limb, poses, goal.raw, weight) else {

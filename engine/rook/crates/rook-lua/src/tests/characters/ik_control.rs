@@ -639,16 +639,11 @@ fn a_solve_turns_a_joint_where_its_translation_puts_it() {
     );
 }
 
-#[test]
-fn a_straight_three_joint_position_chain_folds_and_keeps_its_fold_as_studio_does() {
-    expect(
-        &format!(
-            r#"
-        {RIG}
+const STRAIGHT: &str = r#"
         local function chain(x, lengths)
             local model = Instance.new("Model")
             model.Parent = workspace
-            local parts, joints = {{ part(model, "Base", x, 0, 0) }}, {{}}
+            local parts, joints = { part(model, "Base", x, 0, 0) }, {}
             for i = 1, 3 do
                 parts[i + 1] = part(model, "Limb" .. i, x, 0, 0)
                 parts[i + 1].Anchored = false
@@ -671,7 +666,7 @@ fn a_straight_three_joint_position_chain_folds_and_keeps_its_fold_as_studio_does
             ik.ChainRoot, ik.EndEffector, ik.Target = parts[1], tip, target
             local function frames(distance, count)
                 target.Position = Vector3.new(0, 0.5 + distance, 0)
-                local out = {{}}
+                local out = {}
                 for i = 1, count do
                     task.wait()
                     local at = parts[1].CFrame
@@ -687,6 +682,14 @@ fn a_straight_three_joint_position_chain_folds_and_keeps_its_fold_as_studio_does
             end
             return ik, humanoid, frames, joints
         end
+"#;
+
+#[test]
+fn a_straight_three_joint_position_chain_folds_and_keeps_its_fold_as_studio_does() {
+    expect(
+        &format!(
+            r#"
+        {RIG}{STRAIGHT}
         for i, case in {{ {{ {{ 5, 2, 3 }}, 3 }}, {{ {{ 2, 4, 6 }}, 8 }}, {{ {{ 3, 5, 2 }}, 3 }} }} do
             local ik, humanoid, frames, joints = chain(i * 30, case[1])
             ik.Parent = humanoid
@@ -729,6 +732,52 @@ fn a_straight_three_joint_position_chain_folds_and_keeps_its_fold_as_studio_does
             "4/0 4/0",
             "4/0 4/0",
             "4/0 4/0",
+        ],
+    );
+}
+
+#[test]
+fn a_straight_chain_keeps_the_lengths_it_was_bound_with_until_bound_anew() {
+    expect(
+        &format!(
+            r#"
+        {RIG}{STRAIGHT}
+        for i, property in {{ "Enabled", "Parent", "ChainRoot", "EndEffector", "Target" }} do
+            local ik, humanoid, frames, joints = chain(i * 30, {{ 2, 4, 6 }})
+            ik.Parent = humanoid
+            frames(10, 2)
+            joints[2].C0 = CFrame.new(0, 0, 0)
+            local held = frames(6, 3)
+            ik.Weight = 0
+            held = held .. " " .. frames(6, 2)
+            ik.Weight = 1
+            held = held .. " " .. frames(6, 2)
+            local value = ik[property]
+            if property == "Enabled" then
+                ik.Enabled = false
+            else
+                ik[property] = nil
+            end
+            task.wait()
+            ik[property] = value
+            print(held, frames(6, 2))
+            ik:Destroy()
+        end
+        local ik, humanoid, frames, joints = chain(200, {{ 2, 4, 6 }})
+        ik.Parent = humanoid
+        frames(8, 2)
+        joints[2].C1 = CFrame.new(0, -0.5, 0)
+        print(frames(9, 2), frames(7.5, 2))
+        "#
+        ),
+        120,
+        &[
+            "8/1 8/1 8/1 8/1 8/1 8/1 8/1 9/0 9/0",
+            "8/1 8/1 8/1 8/1 8/1 8/1 8/1 9/0 9/0",
+            "8/1 8/1 8/1 8/1 8/1 8/1 8/1 9/0 9/0",
+            "8/1 8/1 8/1 8/1 8/1 8/1 8/1 9/0 9/0",
+            "8/1 8/1 8/1 8/1 8/1 8/1 8/1 9/0 9/0",
+            "8/2 8/2 8/2 8/2",
         ],
     );
 }
