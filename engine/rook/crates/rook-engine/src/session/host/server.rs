@@ -80,7 +80,7 @@ pub struct ServerHost {
     /// Session key counter: each joined client gets a fresh connection key.
     next_session: u64,
     noted: u64,
-    written: Vec<InstanceId>,
+    written: FxHashSet<InstanceId>,
     left: FxHashMap<InstanceId, (rook_net::Audience, f64)>,
     unheard: Unheard,
     pub(super) shutdown: Option<shutdown::Shutdown>,
@@ -114,7 +114,7 @@ impl ServerHost {
             lockstep: true,
             next_session: 0,
             noted,
-            written: Vec::new(),
+            written: FxHashSet::default(),
             left: FxHashMap::default(),
             unheard,
             shutdown: None,
@@ -567,7 +567,7 @@ impl ServerHost {
                 rook_dom::Change::Property { id, property }
                     if *property == linear_velocity_property() && !journal.is_motion(position) =>
                 {
-                    self.written.push(*id);
+                    self.written.insert(*id);
                 }
                 rook_dom::Change::Property { id, property } if *property == cframe_property() => {
                     moved.push(*id);
