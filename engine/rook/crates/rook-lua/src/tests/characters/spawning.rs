@@ -124,7 +124,7 @@ fn a_dead_players_body_keeps_no_joint_made_later() {
             .find_first_child_of_class(character, "Humanoid")
             .unwrap()
     };
-    assert!(rt.mark_died(humanoid));
+    rt.death_replicated(humanoid);
     rt.run_source(
         "Workspace.Join",
         r#"

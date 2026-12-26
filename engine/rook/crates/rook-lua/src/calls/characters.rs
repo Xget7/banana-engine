@@ -13,10 +13,6 @@ impl Runtime {
         self.world().movement.died.contains(&h)
     }
 
-    pub fn mark_died(&self, h: InstanceId) -> bool {
-        self.world_mut().movement.died.insert(h)
-    }
-
     pub fn dead_humanoids(&self) -> Vec<InstanceId> {
         let w = self.world();
         let mut dead: Vec<_> = (w.movement.died.iter().copied())
@@ -49,14 +45,6 @@ impl Runtime {
         if let Err(e) = self.guarded(|| movement::replace_characters(&self.lua)) {
             self.world_mut()
                 .push_log(MessageType::Error, format!("HumanoidState: {e}"));
-        }
-    }
-
-    pub fn release_owned_npc(&self, h: InstanceId) {
-        use crate::api::methods::characters::movement;
-        if let Err(e) = self.guarded(|| movement::release_owned(&self.lua, h)) {
-            self.world_mut()
-                .push_log(MessageType::Error, format!("BreakJointsOnDeath: {e}"));
         }
     }
 
