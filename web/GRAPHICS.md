@@ -737,3 +737,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 386 saved Studio sets eight count fewer different rows and none counts more, leaving out the audio set that varies between runs and four `rt-` sets whose Studio capture was replaced between the two runs; the engine prints the same in those four.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps; the porch gave 48 once and 60 in three repeats.
   The first 240 steps of Clearview run at a median of 41.6 fps in three runs against 42.5 before, inside the spread between runs.
+- Studio batch 35, 2026-12-26: simulation `a0bed9dbdae4b984` installed, built from the engine tree of 7e519449.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch35`.
+  XML saves each text in one piece, so Studio opens a script with carriage returns or `]]>` whole, and files saved with split text load whole.
+  A client fires `Players.PlayerAdded` for a player who joins, a server Humanoid with Jumping disabled still leaves the floor, and Physics fires `Ragdoll`.
+  Releases away from a button and the pages of a UIPageLayout follow Studio.
+  Over 409 saved Studio sets eight count fewer different rows and none counts more, leaving out the audio set that varies between runs; three sets that need several clients or a person were not played.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps; this page hosts one client, so a joining player is covered by the engine test only.
+  The first 240 steps of Clearview run at a median of 43.4 fps against 44.0 before, in five alternating pairs.
