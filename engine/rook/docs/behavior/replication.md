@@ -87,6 +87,10 @@ assembly a frame's updates don't move held still.
 Past the server's
 newest frame it goes on at its velocity for at most 0.146 s (Inference:
 the delay covers late updates).
+A server update says when a script placed an unanchored part: any write of its CFrame but the server's physics, a pose relayed from its owner's machine and a server-processed drag.
+The client puts a placed assembly there at once and drops what it had still to play, so a teleport sweeps through nothing, and a part a script moves in steps is seen in those steps.
+Studio does so for server script writes, server `TweenService` and server teleports, and glides a teleport its owner makes (measured 2026-12-26, two sessions each with two players).
+An owner's teleport still sweeps physically on the other clients here; what Studio's glide pushes is not measured, nor is what stands on a part a server script moves.
 The playback clock closes on its target
 over about a second, so updates arriving unevenly (a server falling behind
 and catching up) don't jerk it, and jumps when more than half a second

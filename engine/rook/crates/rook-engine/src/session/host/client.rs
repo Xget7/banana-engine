@@ -398,6 +398,7 @@ impl ClientHost {
                     });
                     let w = &mut *w;
                     if connected {
+                        w.physics.receive_placements(self.sink.take_placed());
                         w.physics.receive_updates(&mut w.dom, time);
                     }
                     let after = character(&w.dom);

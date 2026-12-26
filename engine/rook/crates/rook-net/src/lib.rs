@@ -76,6 +76,7 @@ pub enum Update {
         property: PropertyId,
         value: Value,
     },
+    Placed(InstanceId),
     Attribute {
         id: InstanceId,
         name: String,

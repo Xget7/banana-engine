@@ -461,3 +461,103 @@ fn local_clone_of_a_replicated_part_falls_with_local_summaries_across_clients() 
     assert!(source(session.server()).distance(expected_source) < 0.2);
     assert!(lines(session.server()).is_empty());
 }
+
+#[test]
+fn a_server_teleport_moves_a_clients_copy_without_sweeping_what_is_between() {
+    let server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Cross",
+        r#"local floor = Instance.new("Part")
+        floor.Anchored = true
+        floor.Size = Vector3.new(512, 2, 64)
+        floor.Position = Vector3.new(0, 99, 0)
+        floor.Parent = workspace
+        local Players = game:GetService("Players")
+        while not (Players:FindFirstChild("A") and Players:FindFirstChild("B")
+            and Players.A.Character and Players.B.Character) do
+            task.wait()
+        end
+        local function place(name, x)
+            Players[name].Character:PivotTo(CFrame.new(x, 103, 0))
+        end
+        task.wait(1)
+        place("A", -32) place("B", 32)
+        task.wait(2)
+        place("A", 16) place("B", -64)"#,
+    );
+    let mut server = server;
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.join("B", 2).unwrap();
+    let x = |dm: &DataModel, name: &str| {
+        let w = dm.runtime().world();
+        let players = w.dom.find_service("Players")?;
+        let player = w.dom.find_first_child(players, name, false)?;
+        let root = rook_lua::character_root(&w.dom, player)?;
+        Some(w.dom.cframe_property(root, "CFrame")?.position.x)
+    };
+    let mut seen = Vec::new();
+    for _ in 0..360 {
+        session.step();
+        if let Some(other) = x(session.client(0).unwrap(), "B")
+            && (!seen.is_empty() || (other - 32.0).abs() < 0.5)
+        {
+            seen.push(other);
+        }
+    }
+    let between: Vec<_> = seen.iter().filter(|x| (-60.0..28.0).contains(*x)).collect();
+    assert!(!seen.is_empty(), "A never saw B at its first place");
+    assert!(between.is_empty(), "A saw B at {between:?}");
+    for (place, dm) in [
+        ("server", session.server()),
+        ("client", session.client(0).unwrap()),
+    ] {
+        let mine = x(dm, "A").unwrap();
+        assert!((mine - 16.0).abs() < 0.5, "{place}: A shoved to {mine}");
+    }
+}
+
+#[test]
+fn a_part_a_server_script_moves_shows_only_where_the_server_put_it() {
+    let server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Mover",
+        r#"workspace.Gravity = 0
+        local p = Instance.new("Part")
+        p.Name = "Mover"
+        p.Size = Vector3.one
+        p.Position = Vector3.new(0, 50, 0)
+        p.CanCollide = false
+        p.Parent = workspace
+        task.wait(1)
+        for i = 1, 30 do
+            p.CFrame = CFrame.new(4 * i, 50, 0)
+            p.AssemblyLinearVelocity = Vector3.zero
+            task.wait()
+            task.wait()
+        end"#,
+    );
+    let mut server = server;
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    let mut shown = 0.0;
+    for i in 0..180 {
+        session.step();
+        let w = session.client(0).unwrap().runtime().world();
+        let ws = w.dom.find_service("Workspace").unwrap();
+        let Some(p) = w.dom.find_first_child(ws, "Mover", false) else {
+            continue;
+        };
+        shown = w.dom.cframe_property(p, "CFrame").unwrap().position.x;
+        let step = shown / 4.0;
+        assert!((step - step.round()).abs() < 1e-3, "frame {i}: {shown}");
+    }
+    assert_eq!(shown, 120.0);
+}

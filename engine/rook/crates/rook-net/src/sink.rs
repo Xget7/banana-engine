@@ -22,6 +22,7 @@ pub struct Sink {
     returning: FxHashSet<InstanceId>,
     awaiting_parent: FxHashSet<InstanceId>,
     releasing: FxHashSet<u64>,
+    placed: Vec<InstanceId>,
     cursor: u64,
 }
 
@@ -235,11 +236,16 @@ impl Sink {
         self.cursor = end;
     }
 
+    pub fn take_placed(&mut self) -> Vec<InstanceId> {
+        std::mem::take(&mut self.placed)
+    }
+
     /// Apply updates from the server. The caller fires client signals for
     /// the client journal entries this produces.
     pub fn apply(&mut self, updates: &[Update], client: &mut Dom) {
         profiling::scope!("Sink::apply");
         self.observe_local(client);
+        self.placed.clear();
         let mut awaiting_parent = std::mem::take(&mut self.awaiting_parent);
         let mut placing = Placing {
             returning: std::mem::take(&mut self.returning),
@@ -339,6 +345,7 @@ impl Sink {
                         self.store(client, c, *property, value, true);
                     }
                 }
+                Update::Placed(id) => self.placed.extend(self.to_client.get(id)),
                 Update::Attribute { id, name, value } => {
                     if let Some(c) = self.client_id(*id) {
                         let value = value.as_ref().map(remote_value);

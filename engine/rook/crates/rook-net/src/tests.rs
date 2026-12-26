@@ -1174,3 +1174,38 @@ fn a_generated_mesh_is_sent_once_and_released_with_its_last_part() {
     add(&mut server);
     assert_eq!(count(&source.updates(&server)), (1, 0));
 }
+
+#[test]
+fn a_pose_is_sent_as_placed_unless_every_write_of_it_was_motion() {
+    let (mut server, _, _) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let loose = part(&mut server, "Loose", ws);
+    let fixed = part(&mut server, "Fixed", ws);
+    server
+        .set_property_by_name(fixed, "Anchored", Value::Bool(true))
+        .unwrap();
+    let mut source = Source::new(None);
+    source.snapshot(&server);
+    let mut y = 0.0;
+    for (id, writes, expected) in [
+        (loose, vec![false], true),
+        (loose, vec![true], false),
+        (loose, vec![true, false], true),
+        (loose, vec![false, true], true),
+        (fixed, vec![false], false),
+    ] {
+        for &motion in &writes {
+            y += 1.0;
+            let start = server.journal().end();
+            let at = rook_types::CFrame::from_position([0.0, y, 0.0].into());
+            server
+                .set_property_by_name(id, "CFrame", Value::CFrame(at))
+                .unwrap();
+            if motion {
+                server.journal_mut().mark_motion(start);
+            }
+        }
+        let placed = source.updates(&server).contains(&Update::Placed(id));
+        assert_eq!(placed, expected, "{writes:?}");
+    }
+}

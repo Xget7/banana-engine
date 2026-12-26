@@ -192,6 +192,12 @@ impl Source {
                         && !self.echoed(*id, *property, &value)
                     {
                         outdated.push((*id, *property));
+                        let pose = Pose::get();
+                        let moving = *property == pose.cframe
+                            && server.property(*id, pose.anchored) == Some(Value::Bool(false));
+                        if moving && !server.journal().is_motion(self.cursor + position as u64) {
+                            out.push(Update::Placed(*id));
+                        }
                         out.push(Update::Property {
                             id: *id,
                             property: *property,
@@ -200,10 +206,7 @@ impl Source {
                         // A moving part's velocities go with its pose, as
                         // Roblox sends them with its physics (observed: a
                         // client reads them); physics doesn't journal them.
-                        let pose = Pose::get();
-                        if *property == pose.cframe
-                            && server.property(*id, pose.anchored) == Some(Value::Bool(false))
-                        {
+                        if moving {
                             for v in pose.velocities {
                                 if let Some(value) = server.property(*id, v) {
                                     out.push(Update::Property {

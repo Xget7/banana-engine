@@ -78,6 +78,7 @@ pub struct Journal {
     base: u64,
     entries: Vec<Change>,
     enabled: bool,
+    motion: Vec<std::ops::Range<u64>>,
 }
 
 impl Default for Journal {
@@ -86,6 +87,7 @@ impl Default for Journal {
             base: 0,
             entries: Vec::new(),
             enabled: true,
+            motion: Vec::new(),
         }
     }
 }
@@ -132,11 +134,30 @@ impl Journal {
         self.entries.get(usize::try_from(i).ok()?)
     }
 
+    pub fn mark_motion(&mut self, start: u64) {
+        let end = self.end();
+        let mut start = start;
+        if start >= end {
+            return;
+        }
+        while let Some(last) = self.motion.pop_if(|r| r.end >= start) {
+            start = start.min(last.start);
+        }
+        self.motion.push(start..end);
+    }
+
+    pub fn is_motion(&self, position: u64) -> bool {
+        let i = self.motion.partition_point(|r| r.end <= position);
+        self.motion.get(i).is_some_and(|r| r.contains(&position))
+    }
+
     pub fn trim(&mut self, cursor: u64) {
         let n = usize::try_from(cursor.saturating_sub(self.base))
             .unwrap_or(usize::MAX)
             .min(self.entries.len());
         self.entries.drain(..n);
         self.base += n as u64;
+        let read = self.motion.partition_point(|r| r.end <= self.base);
+        self.motion.drain(..read);
     }
 }

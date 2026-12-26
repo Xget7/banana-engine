@@ -66,6 +66,7 @@ pub(crate) struct Playback {
     /// The assemblies those updates moved, with the part each update
     /// wrote.
     received: Vec<(RigidBodyHandle, InstanceId)>,
+    placements: Vec<InstanceId>,
     /// The far ones put somewhere new after the last frame, in handle
     /// order: the only ones to write.
     moved: Vec<RigidBodyHandle>,
@@ -152,6 +153,15 @@ pub(crate) struct Written {
 }
 
 impl Written {
+    fn named(dom: &Dom, part: InstanceId) -> Option<Self> {
+        let vector = |name| dom.vector3_property(part, name).unwrap_or_default();
+        Some(Self {
+            at: dom.cframe_property(part, "CFrame")?,
+            linear: vector("AssemblyLinearVelocity"),
+            angular: vector("AssemblyAngularVelocity"),
+        })
+    }
+
     pub(crate) fn read(dom: &Dom, props: &Props, part: InstanceId) -> Option<Self> {
         let Some(Value::CFrame(at)) = dom.property(part, props.cframe) else {
             return None;
@@ -243,6 +253,10 @@ fn sample(track: &VecDeque<Snapshot>, t: f64) -> CFrame {
 }
 
 impl Physics {
+    pub fn receive_placements(&mut self, parts: Vec<InstanceId>) {
+        self.playback.placements = parts;
+    }
+
     /// Apply what arrived from the server in one of its frames, at server
     /// time `time`: the server's assemblies keep their new poses to play
     /// back rather than jump there, and the DOM keeps showing where they
@@ -252,6 +266,10 @@ impl Physics {
         // the part that moved, and playback places the rest.
         self.playback.previous = self.playback.newest;
         self.playback.newest = self.playback.newest.max(time);
+        let placements: Vec<(InstanceId, Written)> =
+            (std::mem::take(&mut self.playback.placements).into_iter())
+                .filter_map(|part| Some((part, Written::named(dom, part)?)))
+                .collect();
         self.playback.receiving = Some(time);
         self.sync(dom);
         self.playback.receiving = None;
@@ -280,6 +298,11 @@ impl Physics {
         received.sort_unstable_by_key(|(h, part)| (h.into_raw_parts(), *part));
         received.dedup();
         if let Some(props) = self.props.take() {
+            for (part, at) in placements {
+                if let Some(h) = self.put_placed(dom, &props, part, at) {
+                    received.retain(|&(body, _)| body != h);
+                }
+            }
             rook_types::count!(PhysicsBodiesTouched, received.len());
             for &(h, part) in &received {
                 self.restore_part(dom, &props, h, part);
@@ -289,6 +312,27 @@ impl Physics {
         received.clear();
         self.playback.received = received;
         self.cursor = dom.journal().end();
+    }
+
+    fn put_placed(
+        &mut self,
+        dom: &mut Dom,
+        props: &Props,
+        part: InstanceId,
+        at: Written,
+    ) -> Option<RigidBodyHandle> {
+        let h = self.body_of(part)?;
+        let body = self.bodies.get(&h).filter(|b| b.remote)?;
+        rook_dom::ignore_stale(dom.set_property(part, props.cframe, Value::CFrame(at.at)));
+        for m in &body.asm.members {
+            let linear = Value::Vector3(Vector3(at.linear));
+            let angular = Value::Vector3(Vector3(at.angular));
+            dom.load_property(m.part, props.linear_velocity, linear);
+            dom.load_property(m.part, props.angular_velocity, angular);
+        }
+        self.playback.forget(h);
+        self.teleport(dom, props, h, part);
+        Some(h)
     }
 
     pub(crate) fn carry_track(&self, h: RigidBodyHandle, carried: &mut Carried) {

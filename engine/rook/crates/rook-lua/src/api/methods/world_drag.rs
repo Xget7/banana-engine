@@ -1450,9 +1450,11 @@ fn shifted(parts: &[(InstanceId, CFrame)], by: Vec3) -> Vec<(InstanceId, CFrame)
 }
 
 fn place(w: &mut World, frames: &[(InstanceId, CFrame)]) {
+    let start = w.dom.journal().end();
     for &(part, c) in frames {
         let _ = w.dom.set_property_by_name(part, "CFrame", Value::CFrame(c));
     }
+    w.dom.journal_mut().mark_motion(start);
 }
 
 fn ray_point_distance(origin: Vec3, direction: Vec3, point: Vec3) -> f32 {

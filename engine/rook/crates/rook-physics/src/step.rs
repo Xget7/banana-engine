@@ -560,6 +560,7 @@ impl Physics {
         // per part. A member a motor turns while the root holds still is
         // journaled itself.
         let root_moved = dom.property(body.asm.root(), props.cframe) != Some(Value::CFrame(root));
+        let start = dom.journal().end();
         for (i, m) in body.asm.members.iter().enumerate() {
             let cf = Value::CFrame(root * m.offset);
             if i == 0 || !root_moved {
@@ -574,6 +575,7 @@ impl Physics {
             dom.load_property(m.part, props.linear_velocity, linvel.clone());
             dom.load_property(m.part, props.angular_velocity, angvel.clone());
         }
+        dom.journal_mut().mark_motion(start);
     }
 
     fn write_constraint_readings(&mut self, dom: &mut Dom, props: &Props) {

@@ -171,11 +171,13 @@ pub fn take_pose(
     [linear, angular]: [glam::Vec3; 2],
 ) -> Result<(), DomError> {
     let cf = cf.written().rigid();
+    let start = dom.journal().end();
     if asm.members.len() > 1 {
         asm.place_around(dom, part, cf)?;
     } else {
         write_cframe(dom, part, cf)?;
     }
+    dom.journal_mut().mark_motion(start);
     let members = || asm.members.iter().map(|m| m.part);
     write_velocity(dom, members(), "AssemblyLinearVelocity", linear)?;
     write_velocity(dom, members(), "AssemblyAngularVelocity", angular)

@@ -464,6 +464,157 @@ fn a_played_assembly_rebuilt_every_frame_plays_on() {
     }
 }
 
+fn placements(dom: &Dom, from: u64) -> usize {
+    let cframe = dom.journal().since(from).iter().enumerate();
+    cframe
+        .filter(|(i, change)| {
+            matches!(change, rook_dom::Change::Property { id, property }
+                if Some(*property) == dom.property_id(*id, "CFrame"))
+                && !dom.journal().is_motion(from + *i as u64)
+        })
+        .count()
+}
+
+#[test]
+fn only_a_scripts_move_counts_as_a_placement_on_the_server() {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let model = child(&mut dom, "Model", ws, &[]);
+    let root = block(&mut dom, Vec3::new(0.0, 20.0, 0.0), false);
+    let limb = block(&mut dom, Vec3::new(3.0, 20.0, 0.0), false);
+    let free = block(&mut dom, Vec3::new(20.0, 20.0, 0.0), false);
+    dom.set_parent(root, Some(model)).unwrap();
+    dom.set_parent(limb, Some(model)).unwrap();
+    weld(&mut dom, root, limb);
+    let mut server = Physics::with_authority(Authority::Except(vec![model]));
+    server.sync(&mut dom);
+    let from = dom.journal().end();
+    run(&mut server, &mut dom, 0.25);
+    assert!(position(&dom, free).y < 20.0, "falling");
+    assert_eq!(placements(&dom, from), 0, "physics");
+
+    let asm = crate::assembly::Assembly::of(&dom, limb).unwrap();
+    for i in 1..30 {
+        let from = dom.journal().end();
+        let turn = CFrame::angles(0.3 * i as f32, 0.7 * i as f32, 1.1);
+        let at = CFrame::from_position(Vec3::new(0.37 * i as f32, 21.0, 0.0)) * turn;
+        crate::assembly::take_pose(&mut dom, &asm, limb, at, [Vec3::ZERO; 2]).unwrap();
+        run(&mut server, &mut dom, 1.0 / 60.0);
+        assert_eq!(placements(&dom, from), 0, "owner pose {i}");
+    }
+
+    let from = dom.journal().end();
+    let at = CFrame::from_position(Vec3::new(50.0, 20.0, 0.0));
+    set(&mut dom, free, "CFrame", Value::CFrame(at));
+    server.sync(&mut dom);
+    assert_eq!(placements(&dom, from), 1, "a script");
+}
+
+#[test]
+fn a_placed_server_assembly_drops_what_it_had_still_to_play() {
+    for (name, speed, jump, placed, joint, released) in [
+        ("teleport through mine", 0.0, -96.0, true, false, false),
+        ("teleport while moving", 40.0, -96.0, true, false, false),
+        ("the same pose unplaced", 0.0, -96.0, false, false, false),
+        ("placed where it is shown", 40.0, 0.0, true, false, false),
+        ("as a joint changes", 0.0, -96.0, true, true, false),
+        ("just handed to the server", 0.0, -96.0, true, false, true),
+    ] {
+        let mut dom = Dom::new();
+        let ws = dom.get_service("Workspace").unwrap();
+        set(&mut dom, ws, "Gravity", Value::Float32(0.0));
+        let (model, mine) = owned_block(&mut dom, Vec3::new(16.0, 20.0, 0.0));
+        let (theirs, other) = owned_block(&mut dom, Vec3::new(32.0, 20.0, 0.0));
+        let rider = block(&mut dom, Vec3::new(32.0, 24.0, 40.0), false);
+        let start = if released {
+            vec![model, theirs]
+        } else {
+            vec![model]
+        };
+        let mut physics = Physics::with_authority(Authority::Only(start));
+        physics.sync(&mut dom);
+        if released {
+            run(&mut physics, &mut dom, 0.1);
+            physics.set_authority(&dom, Authority::Only(vec![model]));
+            physics.sync(&mut dom);
+        }
+        let mut target = 32.0;
+        let mut between = 0;
+        for i in 1..=120 {
+            let server = f64::from(i) / 60.0;
+            if i % 2 == 0 && i <= 60 {
+                target = 32.0 + speed * server as f32;
+                if i == 60 {
+                    target = if jump == 0.0 {
+                        position(&dom, other).x
+                    } else {
+                        target + jump
+                    };
+                    if placed {
+                        physics.receive_placements(vec![other]);
+                    }
+                    if joint {
+                        weld(&mut dom, other, rider);
+                    }
+                }
+                let at = CFrame::from_position(Vec3::new(target, 20.0, 0.0));
+                set(&mut dom, other, "CFrame", Value::CFrame(at));
+                set(
+                    &mut dom,
+                    other,
+                    "AssemblyLinearVelocity",
+                    v3(speed, 0.0, 0.0),
+                );
+                physics.receive_updates(&mut dom, server);
+            }
+            physics.sync(&mut dom);
+            physics.step(1.0 / 60.0);
+            physics.write_back(&mut dom);
+            let x = position(&dom, other).x;
+            if i >= 60 {
+                if placed {
+                    assert!(
+                        (x - target).abs() < 0.01,
+                        "{name}, frame {i}: {x} for {target}"
+                    );
+                } else if (-60.0..28.0).contains(&x) {
+                    between += 1;
+                }
+            }
+        }
+        if placed {
+            assert!(
+                (position(&dom, mine).x - 16.0).abs() < 0.01,
+                "{name}: shoved to {}",
+                position(&dom, mine)
+            );
+        } else {
+            assert!(between > 2, "{name}: {between}");
+        }
+    }
+}
+
+#[test]
+fn a_placement_of_the_clients_own_part_is_left_to_the_script_move() {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    set(&mut dom, ws, "Gravity", Value::Float32(0.0));
+    let (model, p) = owned_block(&mut dom, Vec3::new(0.0, 20.0, 0.0));
+    set(&mut dom, p, "AssemblyLinearVelocity", v3(6.0, 0.0, 0.0));
+    let mut physics = Physics::with_authority(Authority::Only(vec![model]));
+    run(&mut physics, &mut dom, 0.5);
+    let at = CFrame::from_position(Vec3::new(40.0, 20.0, 0.0));
+    set(&mut dom, p, "CFrame", Value::CFrame(at));
+    physics.receive_placements(vec![p]);
+    physics.receive_updates(&mut dom, 1.0);
+    run(&mut physics, &mut dom, 0.5);
+    assert!(
+        (position(&dom, p).x - 43.0).abs() < 0.1,
+        "{}",
+        position(&dom, p)
+    );
+}
+
 #[test]
 fn an_assembly_handed_to_the_server_moves_on_from_where_it_is() {
     let mut dom = Dom::new();
