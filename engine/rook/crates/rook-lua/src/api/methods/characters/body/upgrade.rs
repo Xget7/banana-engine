@@ -68,10 +68,13 @@ pub(super) fn of(dom: &Dom, humanoid: InstanceId) -> Option<Upgrade> {
 }
 
 pub(super) fn animation_joints(dom: &Dom, model: InstanceId) -> FxHashSet<InstanceId> {
-    dom.descendants(model)
-        .into_iter()
-        .filter(|&d| dom.class_name(d) == "AnimationConstraint")
-        .collect()
+    in_order(dom, model).into_iter().collect()
+}
+
+fn in_order(dom: &Dom, model: InstanceId) -> Vec<InstanceId> {
+    let mut joints = dom.descendants(model);
+    joints.retain(|&d| dom.class_name(d) == "AnimationConstraint");
+    joints
 }
 
 pub(super) fn sockets(
@@ -79,7 +82,7 @@ pub(super) fn sockets(
     model: InstanceId,
     before: &FxHashSet<InstanceId>,
 ) -> Result<(), DomError> {
-    for joint in animation_joints(&w.dom, model) {
+    for joint in in_order(&w.dom, model) {
         if before.contains(&joint) {
             continue;
         }
