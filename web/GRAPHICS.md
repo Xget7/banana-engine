@@ -818,3 +818,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients give the same replication and seat traces as batch 38.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
   The first 240 steps of Clearview run at a median of 40.7 fps against 39.8 before, in four alternating pairs on a loaded machine.
+- Studio batch 44, 2026-12-26: simulation `f3f5bb10da487fb7` installed, built from the engine tree of 2f2a9a8f.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch44`.
+  A `Dragger` drops a group at the origin as Studio does (BE-175).
+  `TakeDamage` can bring `Health` below zero on a `Humanoid` that has not lived through a step yet (BE-029).
+  Text in a `.rbxlx` that Studio wrote as one reference per byte opens with its accents, and blank text saved by the engine survives reopening; `&#10;`, repeated `&#32;` and some high code points are still lost (BE-011).
+  Opening a synthetic 33 MB `.rbxlx` with 60,000 parts takes 5 to 7 s before and after, and peaks at 160 MB against 133 MB.
+  Over 420 saved Studio sets one counts fewer different rows and none counts more, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at a median of 42.5 fps against 43.7 before, in four alternating pairs on a loaded machine.
