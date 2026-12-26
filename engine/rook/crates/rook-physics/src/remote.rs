@@ -252,6 +252,29 @@ fn sample(track: &VecDeque<Snapshot>, t: f64) -> CFrame {
     }
 }
 
+fn sent_velocity(
+    track: &VecDeque<Snapshot>,
+    t: f64,
+    center: glam::Vec3,
+) -> (glam::Vec3, glam::Vec3) {
+    let at = |s: &Snapshot| {
+        let linear = s.linear + s.angular.cross(s.pose.rotation * center);
+        (linear, s.angular)
+    };
+    let Some(i) = track.iter().position(|s| s.time > t) else {
+        let last = track.back().expect("tracks aren't empty");
+        if t - last.time > EXTRAPOLATE {
+            return (glam::Vec3::ZERO, glam::Vec3::ZERO);
+        }
+        return at(last);
+    };
+    let b = &track[i];
+    let a = &track[i.saturating_sub(1)];
+    let span = (b.time - a.time).max(f64::EPSILON);
+    let s = ((t - a.time) / span).clamp(0.0, 1.0) as f32;
+    (at(a).0.lerp(at(b).0, s), a.angular.lerp(b.angular, s))
+}
+
 impl Physics {
     pub fn receive_placements(&mut self, parts: Vec<InstanceId>) {
         self.playback.placements = parts;
@@ -501,7 +524,7 @@ impl Physics {
         let Some(offset) = body.asm.offset_of(part) else {
             return;
         };
-        let (linear, angular) = self.velocity_of(h);
+        let (linear, angular) = self.exposed_velocity(h);
         let cf = Value::CFrame(cframe_of(rb.position()) * offset);
         rook_dom::ignore_stale(dom.set_property(part, props.cframe, cf));
         dom.load_property(part, props.linear_velocity, Value::Vector3(Vector3(linear)));
@@ -510,6 +533,20 @@ impl Physics {
             props.angular_velocity,
             Value::Vector3(Vector3(angular)),
         );
+    }
+
+    pub(crate) fn exposed_velocity(&self, h: RigidBodyHandle) -> (glam::Vec3, glam::Vec3) {
+        let played = (self.playback.tracks.get(&h))
+            .zip(self.playback.clock)
+            .zip(self.world.bodies.get(h));
+        let Some(((track, clock), rb)) = played else {
+            return self.velocity_of(h);
+        };
+        sent_velocity(
+            &track.snapshots,
+            clock + track.lead,
+            rb.local_center_of_mass(),
+        )
     }
 
     /// How fast body `h` moves: a far played one's kept velocity, else

@@ -635,6 +635,68 @@ fn a_placement_of_the_clients_own_part_is_left_to_the_script_move() {
 }
 
 #[test]
+fn a_played_assembly_reads_the_velocity_the_server_sent_and_moves_at_its_own() {
+    for (moving, sent) in [(0.0, 0.0), (40.0, 0.0), (24.0, 24.0), (300.0, 300.0)] {
+        let mut dom = Dom::new();
+        let ws = dom.get_service("Workspace").unwrap();
+        set(&mut dom, ws, "Gravity", Value::Float32(0.0));
+        let (model, _) = owned_block(&mut dom, Vec3::new(0.0, 20.0, 0.0));
+        let other = block(&mut dom, Vec3::new(0.0, 20.0, 8.0), false);
+        let mut physics = Physics::with_authority(Authority::Only(vec![model]));
+        physics.sync(&mut dom);
+        let (mut last, mut travelled) = (0.0, 0.0);
+        for i in 1..=90 {
+            let server = f64::from(i) / 60.0;
+            if moving != 0.0 {
+                let at = Vec3::new(moving * server as f32, 20.0, 8.0);
+                set(
+                    &mut dom,
+                    other,
+                    "CFrame",
+                    Value::CFrame(CFrame::from_position(at)),
+                );
+                set(
+                    &mut dom,
+                    other,
+                    "AssemblyLinearVelocity",
+                    v3(sent, 0.0, 0.0),
+                );
+                physics.receive_updates(&mut dom, server);
+            }
+            physics.sync(&mut dom);
+            physics.step(1.0 / 60.0);
+            physics.write_back(&mut dom);
+            let x = position(&dom, other).x;
+            let stepped = (x - last) * 60.0;
+            last = x;
+            if i <= 40 {
+                continue;
+            }
+            travelled += stepped / 60.0;
+            let read = dom
+                .vector3_property(other, "AssemblyLinearVelocity")
+                .unwrap();
+            assert!(
+                (read.x - sent).abs() < 0.01,
+                "{moving} sent {sent}: read {read}"
+            );
+            let body = physics.body_of(other).unwrap();
+            let felt = physics.velocity_of(body).0.x;
+            let ripple = if sent == moving { 0.02 } else { 0.5 };
+            assert!(
+                (felt - moving).abs() < ripple * moving + 0.01,
+                "{moving} sent {sent}: moves at {felt}, stepped {stepped}"
+            );
+        }
+        let expected = moving * 50.0 / 60.0;
+        assert!(
+            (travelled - expected).abs() < 0.05 * expected + 0.01,
+            "{moving} sent {sent}: travelled {travelled}"
+        );
+    }
+}
+
+#[test]
 fn an_assembly_handed_to_the_server_moves_on_from_where_it_is() {
     let mut dom = Dom::new();
     let ws = dom.get_service("Workspace").unwrap();

@@ -550,7 +550,7 @@ impl Physics {
             return;
         };
         let root = cframe_of(rb.position());
-        let (linear, angular) = self.velocity_of(h);
+        let (linear, angular) = self.exposed_velocity(h);
         let linvel = Value::Vector3(Vector3(linear));
         let angvel = Value::Vector3(Vector3(angular));
         // When the root moves, its entry in the journal stands for the
