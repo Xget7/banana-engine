@@ -8,7 +8,7 @@ server, or the server does (creator-docs "Network ownership"). A player's
 client owns its character, and server scripts can hand any other assembly
 to a player with `BasePart:SetNetworkOwner`, as games' draggers do so that
 a force the client puts on the part moves it. `rook_lua`'s
-`characters::ownership`, `rook_physics::ownership` and
+`methods::ownership`, `rook_physics::ownership` and
 `rook_physics::Authority`, and the session host's `Owned` and `Pose`
 messages.
 
