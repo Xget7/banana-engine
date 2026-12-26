@@ -192,6 +192,32 @@ fn clone_skips_non_archivable_and_remaps_refs() {
 }
 
 #[test]
+fn attribute_refs_follow_a_clone_and_hold_their_target() {
+    let mut dom = Dom::new();
+    let model = dom.create_by_name("Model").unwrap();
+    let inside = part(&mut dom, "Inside");
+    let outside = part(&mut dom, "Outside");
+    dom.set_parent(inside, Some(model)).unwrap();
+    for (name, target) in [("Inside", inside), ("Self", model), ("Outside", outside)] {
+        dom.set_reference_attribute(model, name, Value::Ref(Some(target.to_ref())))
+            .unwrap();
+    }
+
+    let copy = dom.clone_instance(model).unwrap();
+    let target = |dom: &Dom, name| dom.attribute_target(dom.attribute(copy, name).unwrap());
+    assert_eq!(target(&dom, "Inside"), Some(dom.children(copy)[0]));
+    assert_eq!(target(&dom, "Self"), Some(copy));
+    assert_eq!(target(&dom, "Outside"), Some(outside));
+
+    dom.destroy(outside).unwrap();
+    assert_eq!(collect(&mut dom), []);
+    dom.set_attribute(copy, "Outside", None).unwrap();
+    assert_eq!(collect(&mut dom), []);
+    dom.set_attribute(model, "Outside", None).unwrap();
+    assert_eq!(collect(&mut dom), [outside]);
+}
+
+#[test]
 fn journal_records_moves_with_context() {
     let mut dom = Dom::new();
     let ws = dom.get_service("Workspace").unwrap();

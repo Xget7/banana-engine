@@ -14,10 +14,13 @@ use crate::{CFrame, Color3, UDim, UDim2, Vector2, Vector3};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InstanceRef(pub u64);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RemoteRef(pub InstanceRef);
+
 /// A dynamic property value.
 ///
-/// There is exactly one variant per `rbx_types::Variant` variant, so
-/// converting to `Value` and back never changes the data. Math types use
+/// Every `rbx_types::Variant` variant has one here, so converting one to
+/// `Value` and back never changes the data. Math types use
 /// Rook's own representations; the rest reuse `rbx_types` structs.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -67,6 +70,7 @@ pub enum Value {
     Vector3(Vector3),
     Vector3int16(rbx_types::Vector3int16),
     Attributes(rbx_types::Attributes),
+    RemoteRef(RemoteRef),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -180,6 +184,7 @@ impl Value {
             Self::Vector3(v) => Variant::Vector3((*v).into()),
             Self::Vector3int16(v) => Variant::Vector3int16(*v),
             Self::Attributes(v) => Variant::Attributes(v.clone()),
+            Self::RemoteRef(_) => Variant::Ref(rbx_types::Ref::none()),
         }
     }
 

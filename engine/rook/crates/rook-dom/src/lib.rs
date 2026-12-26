@@ -43,7 +43,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::RefCell;
 
 use rook_reflection::{ClassId, Database, PropertyId, PropertyType};
-use rook_types::{InstanceRef, Value};
+use rook_types::{InstanceRef, RemoteRef, Value};
 use slotmap::{Key, KeyData, SlotMap};
 
 slotmap::new_key_type! {
@@ -105,6 +105,7 @@ pub struct Dom {
     /// Default values converted from the reflection database, cached per class.
     defaults: RefCell<FxHashMap<(ClassId, PropertyId), Value>>,
     referrers: FxHashMap<InstanceId, Vec<(InstanceId, PropertyId)>>,
+    attribute_refs: attributes::AttributeRefs,
     name_prop: PropertyId,
     parent_prop: PropertyId,
     sandboxed_prop: PropertyId,
@@ -168,6 +169,7 @@ impl Dom {
             journal: Journal::default(),
             defaults: RefCell::default(),
             referrers: FxHashMap::default(),
+            attribute_refs: attributes::AttributeRefs::default(),
             name_prop: prop("Name"),
             parent_prop: prop("Parent"),
             sandboxed_prop: prop("Sandboxed"),

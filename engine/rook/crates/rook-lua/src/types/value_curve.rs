@@ -52,7 +52,7 @@ pub(crate) fn type_name(value: &CurveValue) -> &'static str {
             Value::Region3int16(_) => "Region3int16",
             Value::Vector3int16(_) => "Vector3int16",
             Value::Vector2int16(_) => "Vector2int16",
-            Value::Ref(_) => "Instance",
+            Value::Ref(_) | Value::RemoteRef(_) => "Instance",
             Value::Content(_) => "Content",
             Value::ContentId(_) => "ContentId",
             Value::PhysicalProperties(_) => "PhysicalProperties",

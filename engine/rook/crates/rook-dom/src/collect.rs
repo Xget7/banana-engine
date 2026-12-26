@@ -8,6 +8,7 @@
 use super::*;
 use crate::properties::ref_target;
 use rustc_hash::FxHashSet;
+use std::cell::LazyCell;
 
 impl Dom {
     /// Free the instances announced at the last trim that nothing holds
@@ -49,10 +50,15 @@ impl Dom {
     ) -> (Vec<InstanceId>, Vec<InstanceId>) {
         let candidate: FxHashSet<InstanceId> = candidates.iter().copied().collect();
         let mut kept = FxHashSet::default();
+        let by_attribute = LazyCell::new(|| self.holders_by_attribute());
         let mut pending: Vec<InstanceId> = candidates
             .iter()
             .copied()
-            .filter(|&id| held(id) || self.holders(id).any(|h| !candidate.contains(&h)))
+            .filter(|&id| {
+                held(id)
+                    || self.holders(id).any(|h| !candidate.contains(&h))
+                    || (by_attribute.get(&id).into_iter().flatten()).any(|h| !candidate.contains(h))
+            })
             .collect();
         while let Some(id) = pending.pop() {
             if kept.insert(id) {
@@ -69,10 +75,11 @@ impl Dom {
             .into_iter()
             .chain(inst.children.as_slice().iter().copied())
             .chain(inst.properties.iter().filter_map(|(_, v)| ref_target(v)))
+            .chain(self.attribute_targets(id))
     }
 
-    /// What holds `id`: its parent and children, and the instances whose
-    /// reference properties point at it.
+    /// What holds `id` besides attributes: its parent and children, and
+    /// the instances whose reference properties point at it.
     fn holders(&self, id: InstanceId) -> impl Iterator<Item = InstanceId> + '_ {
         let inst = &self.instances[id];
         inst.parent
@@ -91,6 +98,7 @@ impl Dom {
             self.unlink(id, property, value);
         }
         self.referrers.remove(&id);
+        self.forget_attribute_refs(id);
         self.drawn.remove(&id);
         self.voxels.remove(&id);
         self.editable_meshes.remove(&id);

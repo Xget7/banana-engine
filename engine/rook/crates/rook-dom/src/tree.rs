@@ -382,6 +382,7 @@ impl Dom {
                     .push((copy, property));
             }
         }
+        self.clone_attribute_refs(&map);
         if let Some(held) = held {
             self.keep_sandboxed(new, held);
         }

@@ -41,7 +41,7 @@ pub use value::cframe::{CFrame, RotationOrder, box_reach, unit_turn};
 pub use value::color::{Color3, linear_to_srgb, srgb_to_linear};
 pub use value::udim::{UDim, UDim2};
 pub use value::vector::{Vector2, Vector3};
-pub use value::{InstanceRef, Value};
+pub use value::{InstanceRef, RemoteRef, Value};
 
 pub use rbx_types::{
     Attributes, Axes, BinaryString, BrickColor, Color3uint8, ColorSequence, ColorSequenceKeypoint,

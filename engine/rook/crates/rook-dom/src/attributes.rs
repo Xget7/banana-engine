@@ -1,11 +1,124 @@
 use super::*;
 
+#[derive(Debug, Default)]
+pub(crate) struct AttributeRefs {
+    holders: FxHashSet<InstanceId>,
+    local: FxHashMap<RemoteRef, InstanceId>,
+    remote: FxHashMap<InstanceId, RemoteRef>,
+}
+
+fn is_reference(value: &Value) -> bool {
+    matches!(value, Value::Ref(Some(_)) | Value::RemoteRef(_))
+}
+
 impl Dom {
     pub fn attribute(&self, id: InstanceId, name: &str) -> Option<&Value> {
         self.slot(id)?.attributes.get(name)
     }
 
     pub fn set_attribute(
+        &mut self,
+        id: InstanceId,
+        name: &str,
+        value: Option<Value>,
+    ) -> Result<(), DomError> {
+        debug_assert!(!value.as_ref().is_some_and(is_reference));
+        self.write_attribute(id, name, value)
+    }
+
+    pub fn set_reference_attribute(
+        &mut self,
+        id: InstanceId,
+        name: &str,
+        value: Value,
+    ) -> Result<(), DomError> {
+        self.write_attribute(id, name, Some(value))?;
+        self.attribute_refs.holders.insert(id);
+        Ok(())
+    }
+
+    pub fn load_attribute(&mut self, id: InstanceId, name: &str, value: Value) {
+        let refers = is_reference(&value);
+        let Ok(inst) = self.inst_mut(id) else {
+            return;
+        };
+        inst.attributes.insert(name.to_owned(), value);
+        if refers {
+            self.attribute_refs.holders.insert(id);
+        }
+    }
+
+    pub fn attribute_target(&self, value: &Value) -> Option<InstanceId> {
+        match value {
+            Value::Ref(Some(r)) => {
+                let id = InstanceId::from_ref(*r);
+                self.slot(id).map(|_| id)
+            }
+            Value::RemoteRef(remote) => self.attribute_refs.local.get(remote).copied(),
+            _ => None,
+        }
+    }
+
+    pub fn map_remote(&mut self, remote: RemoteRef, local: InstanceId) {
+        if let Some(old) = self.attribute_refs.local.insert(remote, local) {
+            self.attribute_refs.remote.remove(&old);
+        }
+        self.attribute_refs.remote.insert(local, remote);
+    }
+
+    pub fn attribute_holders(&self, id: InstanceId) -> impl Iterator<Item = InstanceId> + '_ {
+        (self.attribute_refs.holders.iter().copied())
+            .filter(move |&holder| self.attribute_targets(holder).any(|target| target == id))
+    }
+
+    pub(crate) fn attribute_targets(
+        &self,
+        holder: InstanceId,
+    ) -> impl Iterator<Item = InstanceId> + '_ {
+        (self.instances.get(holder).into_iter())
+            .flat_map(|inst| inst.attributes.values())
+            .filter_map(|value| self.attribute_target(value))
+    }
+
+    pub(crate) fn holders_by_attribute(&self) -> FxHashMap<InstanceId, Vec<InstanceId>> {
+        let mut out: FxHashMap<InstanceId, Vec<InstanceId>> = FxHashMap::default();
+        for &holder in &self.attribute_refs.holders {
+            for target in self.attribute_targets(holder) {
+                out.entry(target).or_default().push(holder);
+            }
+        }
+        out
+    }
+
+    pub(crate) fn clone_attribute_refs(&mut self, map: &FxHashMap<InstanceId, InstanceId>) {
+        if self.attribute_refs.holders.is_empty() {
+            return;
+        }
+        for (source, &copy) in map {
+            if !self.attribute_refs.holders.contains(source) {
+                continue;
+            }
+            let mapped: Vec<Option<InstanceId>> = (self.instances[copy].attributes.values())
+                .map(|v| self.attribute_target(v).and_then(|t| map.get(&t)).copied())
+                .collect();
+            for (value, mapped) in (self.instances[copy].attributes.values_mut()).zip(mapped) {
+                if let Some(mapped) = mapped {
+                    *value = Value::Ref(Some(mapped.to_ref()));
+                }
+            }
+            self.attribute_refs.holders.insert(copy);
+        }
+    }
+
+    pub(crate) fn forget_attribute_refs(&mut self, id: InstanceId) {
+        self.attribute_refs.holders.remove(&id);
+        if let Some(remote) = self.attribute_refs.remote.remove(&id) {
+            self.attribute_refs.local.remove(&remote);
+        }
+    }
+
+    #[inline(always)]
+    fn write_attribute(
         &mut self,
         id: InstanceId,
         name: &str,
