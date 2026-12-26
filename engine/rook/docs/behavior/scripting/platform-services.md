@@ -73,6 +73,9 @@ A host with a renderer opts in with `Runtime::set_screen_capture`, takes the req
 Only the native window opts in, for the local player's client.
 The web build, headless runs and servers do not.
 
+The render thread waits for the GPU to return the pixels, which can delay the next frame.
+If one batch requests screenshots both with and without the screen GUI, the renderer draws the scene twice for that batch.
+
 With a frame read back from the renderer, the callback gets `ScreenshotCaptureResult.Success` and a `ScreenshotCapture`, as Studio 0.751 does (set `services-side`).
 It gets `NoDeviceSupport` and nil with no host, after a failed readback, and for a frame whose pixels do not fill its size or that is larger than 7680 by 4320 pixels or 8192 on a side.
 
