@@ -1,4 +1,3 @@
-use super::BooleanKind;
 use glam::{DVec3, Vec3};
 use rook_content::decode::mesh::Mesh;
 use rook_physics::{MeshHulls, mesh_hulls};
@@ -14,8 +13,55 @@ const MESH_KEY: [u8; 31] = [
 ];
 const CELL_VOLUME_EPS: f64 = 1e-8;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BooleanKind {
+    Union,
+    Intersect,
+    Subtract,
+}
+
+impl BooleanKind {
+    pub fn method(self) -> &'static str {
+        match self {
+            Self::Union => "UnionAsync",
+            Self::Intersect => "IntersectAsync",
+            Self::Subtract => "SubtractAsync",
+        }
+    }
+
+    pub fn verb(self) -> &'static str {
+        match self {
+            Self::Union => "union",
+            Self::Intersect => "intersect",
+            Self::Subtract => "subtract",
+        }
+    }
+
+    pub fn class(self) -> &'static str {
+        match self {
+            Self::Intersect => "IntersectOperation",
+            Self::Union | Self::Subtract => "UnionOperation",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Union | Self::Subtract => "Union",
+            Self::Intersect => "Intersection",
+        }
+    }
+
+    pub fn run(self, solids: &[InputSolid], split_apart: bool) -> Result<Vec<SolidPiece>, String> {
+        match self {
+            Self::Union => union(solids, split_apart),
+            Self::Intersect => intersect(solids, split_apart),
+            Self::Subtract => subtract(solids, split_apart),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct InputSolid {
+pub struct InputSolid {
     pub shape: PartShape,
     pub frame: CFrame,
     pub size: Vec3,
@@ -28,7 +74,7 @@ const HULLS_START: usize = 51;
 const BOUNDS_SLACK: f64 = 1e-3;
 
 #[derive(Debug)]
-pub(crate) struct SolidPiece {
+pub struct SolidPiece {
     pub min: DVec3,
     pub max: DVec3,
     pub mesh: Vec<u8>,
@@ -37,7 +83,7 @@ pub(crate) struct SolidPiece {
 }
 
 impl SolidPiece {
-    pub(crate) fn enclose(&mut self) {
+    pub fn enclose(&mut self) {
         let Ok(mesh) = Mesh::decode(&self.mesh) else {
             return;
         };
@@ -53,11 +99,11 @@ impl SolidPiece {
         }
     }
 
-    pub(crate) fn is_centred(&self) -> bool {
+    pub fn is_centred(&self) -> bool {
         (self.min + self.max).abs_diff_eq(DVec3::ZERO, BOUNDS_SLACK)
     }
 
-    pub(crate) fn set_fidelity(&mut self, fidelity: u32) {
+    pub fn set_fidelity(&mut self, fidelity: u32) {
         const BOX: u32 = 2;
         const HULL: u32 = 1;
         const PRECISE: u32 = 3;
@@ -72,7 +118,8 @@ impl SolidPiece {
     }
 }
 
-pub(super) struct Surface {
+#[derive(Debug)]
+pub struct Surface {
     triangles: Vec<[DVec3; 3]>,
 }
 
@@ -88,7 +135,7 @@ impl Surface {
         Ok(Self { triangles })
     }
 
-    pub(super) fn primitive(
+    pub fn primitive(
         shape: PartShape,
         frame: CFrame,
         size: Vec3,
@@ -104,7 +151,7 @@ impl Surface {
         Self::from_polygons(&polygons, label)
     }
 
-    pub(super) fn mesh(bytes: &[u8], frame: CFrame, label: &str) -> Result<Self, String> {
+    pub fn mesh(bytes: &[u8], frame: CFrame, label: &str) -> Result<Self, String> {
         let mesh = Mesh::decode(bytes).map_err(|error| {
             format!(
                 "GeometryService:CalculateConstraintsToPreserve could not decode local mesh geometry for {label}: {error}"
@@ -137,7 +184,7 @@ impl Surface {
         Ok(Self { triangles })
     }
 
-    pub(super) fn distance(&self, point: DVec3) -> f64 {
+    pub fn distance(&self, point: DVec3) -> f64 {
         let mut best = f64::INFINITY;
         for [a, b, c] in &self.triangles {
             let distance = closest_point_on_triangle(point, *a, *b, *c).distance_squared(point);
@@ -152,7 +199,7 @@ impl Surface {
         }
     }
 
-    pub(super) fn touches(&self, other: &Self) -> bool {
+    pub fn touches(&self, other: &Self) -> bool {
         if self.triangles.is_empty() || other.triangles.is_empty() {
             return false;
         }
@@ -373,7 +420,7 @@ fn point_inside_triangles(triangles: &[[DVec3; 3]], point: DVec3) -> bool {
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct Polygon {
+struct Polygon {
     vertices: Vec<DVec3>,
     normal: DVec3,
     w: f64,
@@ -1583,11 +1630,7 @@ fn convex_hull(points: &[DVec3], color: [u8; 4], method: &str) -> Result<Vec<Pol
     Ok(polygons)
 }
 
-pub(super) fn sweep(
-    solid: &InputSolid,
-    frames: &[CFrame],
-    method: &str,
-) -> Result<SolidPiece, String> {
+pub fn sweep(solid: &InputSolid, frames: &[CFrame], method: &str) -> Result<SolidPiece, String> {
     if frames.is_empty() {
         return Err(format!(
             "GeometryService:{method} requires at least one CFrame"
@@ -1634,21 +1677,15 @@ pub(super) fn sweep(
     piece(&combined, &hulls, method)
 }
 
-pub(super) fn union(solids: &[InputSolid], split_apart: bool) -> Result<Vec<SolidPiece>, String> {
+fn union(solids: &[InputSolid], split_apart: bool) -> Result<Vec<SolidPiece>, String> {
     boolean(BooleanKind::Union, solids, split_apart)
 }
 
-pub(super) fn intersect(
-    solids: &[InputSolid],
-    split_apart: bool,
-) -> Result<Vec<SolidPiece>, String> {
+fn intersect(solids: &[InputSolid], split_apart: bool) -> Result<Vec<SolidPiece>, String> {
     boolean(BooleanKind::Intersect, solids, split_apart)
 }
 
-pub(super) fn subtract(
-    solids: &[InputSolid],
-    split_apart: bool,
-) -> Result<Vec<SolidPiece>, String> {
+fn subtract(solids: &[InputSolid], split_apart: bool) -> Result<Vec<SolidPiece>, String> {
     boolean(BooleanKind::Subtract, solids, split_apart)
 }
 
@@ -1763,7 +1800,7 @@ fn shares_face(cell: &[Polygon], site: DVec3, other: DVec3) -> bool {
         .any(|p| p.normal.distance(normal) <= 1e-4 && (p.w - w).abs() <= 1e-4)
 }
 
-pub(super) fn fragment(
+pub fn fragment(
     solid: &InputSolid,
     sites: &[(usize, DVec3)],
     split_apart: bool,

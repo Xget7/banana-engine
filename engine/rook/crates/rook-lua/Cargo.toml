@@ -18,6 +18,7 @@ rook-dom.workspace = true
 rook-formats.workspace = true
 rook-physics.workspace = true
 rook-navigation.workspace = true
+rook-csg.workspace = true
 rook-gui.workspace = true
 rook-terrain.workspace = true
 rook-content.workspace = true

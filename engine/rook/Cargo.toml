@@ -24,6 +24,7 @@ rook-scene = { path = "crates/rook-scene" }
 rook-client = { path = "crates/rook-client" }
 rook-net = { path = "crates/rook-net" }
 rook-physics = { path = "crates/rook-physics" }
+rook-csg = { path = "crates/rook-csg" }
 rook-navigation = { path = "crates/rook-navigation" }
 rook-content = { path = "crates/rook-content" }
 rook-audio = { path = "crates/rook-audio", default-features = false }
@@ -234,6 +235,8 @@ opt-level = 1
 [profile.dev.package.rook-client]
 opt-level = 1
 [profile.dev.package.rook-content]
+opt-level = 1
+[profile.dev.package.rook-csg]
 opt-level = 1
 [profile.dev.package.rook-dom]
 opt-level = 1

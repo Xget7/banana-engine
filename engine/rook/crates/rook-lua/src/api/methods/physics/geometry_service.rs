@@ -1,14 +1,11 @@
 //! GeometryService's offline fragment-site generation and polygon boolean
 //! slice (BE-187, BE-228).
 
-mod csg;
-
-use csg::Surface;
-pub(super) use csg::{InputSolid, SolidPiece};
-
 use glam::{DVec3, Vec3};
 use mlua::{Lua, Value as LuaValue, Vector};
 use rook_content::decode::mesh::Mesh;
+pub(super) use rook_csg::BooleanKind;
+use rook_csg::{InputSolid, SolidPiece, Surface};
 use rook_dom::{Dom, EditableMesh, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent};
 use rook_types::{CFrame, Content, PartShape, Value};
 
@@ -309,57 +306,6 @@ fn option_enum(
         .enum_by_name(enum_name)
         .ok_or_else(|| ScriptError(format!("Unknown enum {enum_name}")))?;
     coerce(lua, &value, e.id).map_err(ScriptError)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum BooleanKind {
-    Union,
-    Intersect,
-    Subtract,
-}
-
-impl BooleanKind {
-    pub(super) fn method(self) -> &'static str {
-        match self {
-            Self::Union => "UnionAsync",
-            Self::Intersect => "IntersectAsync",
-            Self::Subtract => "SubtractAsync",
-        }
-    }
-
-    pub(super) fn verb(self) -> &'static str {
-        match self {
-            Self::Union => "union",
-            Self::Intersect => "intersect",
-            Self::Subtract => "subtract",
-        }
-    }
-
-    pub(super) fn class(self) -> &'static str {
-        match self {
-            Self::Intersect => "IntersectOperation",
-            Self::Union | Self::Subtract => "UnionOperation",
-        }
-    }
-
-    pub(super) fn name(self) -> &'static str {
-        match self {
-            Self::Union | Self::Subtract => "Union",
-            Self::Intersect => "Intersection",
-        }
-    }
-
-    pub(super) fn run(
-        self,
-        solids: &[InputSolid],
-        split_apart: bool,
-    ) -> Result<Vec<SolidPiece>, String> {
-        match self {
-            Self::Union => csg::union(solids, split_apart),
-            Self::Intersect => csg::intersect(solids, split_apart),
-            Self::Subtract => csg::subtract(solids, split_apart),
-        }
-    }
 }
 
 fn read_boolean_options(lua: &Lua, a: &Args, index: usize) -> ApiResult<UnionOptions> {
@@ -767,7 +713,7 @@ fn sweep_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         .ok_or_else(|| ScriptError("GeometryService:SweepPartAsync requires a BasePart".into()))?;
     let inverse = part_cframe.inverse();
     let relative: Vec<CFrame> = cframes.iter().map(|&frame| inverse * frame).collect();
-    let mut piece = csg::sweep(&solid, &relative, "SweepPartAsync").map_err(ScriptError)?;
+    let mut piece = rook_csg::sweep(&solid, &relative, "SweepPartAsync").map_err(ScriptError)?;
     let options = SweepOptions {
         collision: mesh_fidelity(options.collision),
         ..options
@@ -885,7 +831,7 @@ fn fragment_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         let local = inverse.point_to_world_space(rook_types::Vector3(site.as_vec3()));
         *site = local.0.as_dvec3();
     }
-    let mut pieces = csg::fragment(solid, &sites, options.split_apart).map_err(ScriptError)?;
+    let mut pieces = rook_csg::fragment(solid, &sites, options.split_apart).map_err(ScriptError)?;
     let collision = mesh_fidelity(options.collision);
     for (_, piece) in &mut pieces {
         apply_fidelity(piece, collision);

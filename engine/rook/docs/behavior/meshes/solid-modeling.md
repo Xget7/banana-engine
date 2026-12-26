@@ -81,7 +81,7 @@ Rook implements `GeometryService:UnionAsync`,
 offline for primitive polyhedral `Part` geometry: `Block`, `Wedge` and
 `CornerWedge`, including arbitrary CFrames and any number of parts.
 It uses a polygon BSP boolean in
-`rook-lua/src/api/methods/physics/geometry_service/csg.rs`, not a box or
+`rook-csg/src/lib.rs`, not a box or
 input copy:
 the returned part carries real CSG boundary polygons encoded as
 `CSGMDL2` in `MeshData`, exact result-surface mass in `PhysicalConfigData`,
@@ -153,7 +153,7 @@ the cutter face planes processed for an intersection or subtraction.
 Studio refuses every call with `GeometryService:SplitApartAsync: This API is not yet released!`, and so does Rook (`studio-queue-2/geometry`).
 A missing argument still reports as missing.
 
-Automated coverage: unit tests in `csg.rs` and `geometry_service.rs`, plus
+Automated coverage: unit tests in `rook-csg` and `geometry_service.rs`, plus
 `rook-lua` tests `physics::geometry_service::union_async_and_substitute_geometry_match_studio_fixture`,
 `union_async_builds_real_nonconvex_geometry` (decoded mesh bounds, volume
 120 for two overlapping 4-stud cubes, ray misses through the bounding box's

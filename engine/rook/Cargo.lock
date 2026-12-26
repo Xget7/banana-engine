@@ -3855,6 +3855,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rook-csg"
+version = "0.8.0"
+dependencies = [
+ "glam 0.33.12",
+ "rook-content",
+ "rook-physics",
+ "rook-types",
+]
+
+[[package]]
 name = "rook-dom"
 version = "0.8.0"
 dependencies = [
@@ -3957,6 +3967,7 @@ dependencies = [
  "rmp-serde",
  "rook-audio",
  "rook-content",
+ "rook-csg",
  "rook-dom",
  "rook-formats",
  "rook-gui",
