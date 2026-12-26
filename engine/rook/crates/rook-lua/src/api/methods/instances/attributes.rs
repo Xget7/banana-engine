@@ -1,8 +1,9 @@
 use mlua::{Lua, Value as LuaValue};
-use rook_dom::InstanceId;
+use rook_dom::{Dom, InstanceId};
 use rook_reflection::database;
 use rook_types::Value;
 
+use crate::api::instance::instance_id;
 use crate::api::methods::{RawMethod, mutate, ret_instances};
 use crate::api::scripts::caller_is_core;
 use crate::api::signal::LSignal;
@@ -11,6 +12,7 @@ use crate::runtime::ctx::convert::to_lua;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKind;
 use crate::runtime::world::World;
+use crate::types::instance_handle;
 
 pub(crate) fn name_argument(a: &Args, i: usize) -> ApiResult<String> {
     if crate::runtime::ctx::args::type_name(a.get(i)) == "userdata" {
@@ -23,8 +25,17 @@ pub(super) fn get_attribute(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
     let name = a.string(0)?;
     let value = with_world(lua, |w| w.dom.attribute(this, &name).cloned());
     match value {
-        Some(v) => Outcome::ret(lua, to_lua(lua, &v, None)?),
+        Some(v) => Outcome::ret(lua, script_value(lua, v)?),
         None => Outcome::ret(lua, LuaValue::Nil),
+    }
+}
+
+fn script_value(lua: &Lua, value: Value) -> mlua::Result<LuaValue> {
+    match value {
+        Value::Ref(_) | Value::RemoteRef(_) => {
+            Ok(LuaValue::UserData(instance_handle::handle(lua, value)?))
+        }
+        _ => to_lua(lua, &value, None),
     }
 }
 
@@ -36,6 +47,22 @@ fn valid_attribute_name(name: &str) -> bool {
         && name.len() <= 100
         && !name.starts_with("RBX")
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn reference_value(v: &LuaValue) -> Option<Value> {
+    let LuaValue::UserData(u) = v else {
+        return None;
+    };
+    instance_handle::value_of(u).or_else(|| instance_id(u).map(|id| Value::Ref(Some(id.to_ref()))))
+}
+
+fn same_target(dom: &Dom, id: InstanceId, name: &str, value: &Value) -> bool {
+    let new = dom.attribute_target(value);
+    new.is_some()
+        && dom
+            .attribute(id, name)
+            .and_then(|v| dom.attribute_target(v))
+            == new
 }
 
 pub(crate) fn attribute_value(v: &LuaValue) -> ApiResult<Option<Value>> {
@@ -103,8 +130,18 @@ pub(super) fn set_attribute(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
             "Attribute name \"{name}\" is not valid"
         )));
     }
-    let value = attribute_value(a.get(1))?;
-    mutate(lua, |w| w.dom.set_attribute(this, &name, value))?;
+    match reference_value(a.get(1)) {
+        Some(target) => mutate(lua, |w| {
+            if same_target(&w.dom, this, &name, &target) {
+                return Ok(());
+            }
+            w.dom.set_reference_attribute(this, &name, target)
+        })?,
+        None => {
+            let value = attribute_value(a.get(1))?;
+            mutate(lua, |w| w.dom.set_attribute(this, &name, value))?;
+        }
+    }
     Outcome::ret(lua, ())
 }
 
@@ -122,7 +159,7 @@ pub(super) fn get_attributes(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult
     });
     let t = lua.create_table()?;
     for (k, v) in attrs {
-        t.raw_set(k, to_lua(lua, &v, None)?)?;
+        t.raw_set(k, script_value(lua, v)?)?;
     }
     Outcome::ret(lua, t)
 }

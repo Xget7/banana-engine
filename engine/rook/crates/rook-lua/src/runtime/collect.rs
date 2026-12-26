@@ -39,6 +39,7 @@ impl Runtime {
                 if !has_handle(id)
                     && world.dom.parent(id).is_none()
                     && world.dom.referrers(id).is_empty()
+                    && world.dom.attribute_holders(id).next().is_none()
                     && world.dom.children(id).is_empty()
                     && let Err(error) = world.dom.destroy(id)
                 {
@@ -53,6 +54,7 @@ impl Runtime {
                     && !world.dom.is_destroyed(id)
                     && world.dom.parent(id).is_none()
                     && world.dom.referrers(id).is_empty()
+                    && world.dom.attribute_holders(id).next().is_none()
                     && world.dom.children(id).is_empty()
                     && let Err(error) = world.dom.destroy(id)
                 {

@@ -1037,3 +1037,23 @@ fn serialization_value_enum_name_shares_variable_limit() {
         "{error}"
     );
 }
+
+#[test]
+fn serializing_an_instance_attribute_is_refused_by_name() {
+    let out = command_bar_script(
+        &command_bar(),
+        r#"
+            local model = Instance.new("Model")
+            local part = Instance.new("Part", model)
+            part:SetAttribute("Owner", model)
+            local service = game:GetService("SerializationService")
+            print(select(2, pcall(service.SerializeInstancesAsync, service, { model })))
+        "#,
+    );
+    assert!(
+        out[0].ends_with(
+            "cannot save attribute Owner on Model.Part: the file encoding of an instance reference is unknown"
+        ),
+        "{out:?}"
+    );
+}

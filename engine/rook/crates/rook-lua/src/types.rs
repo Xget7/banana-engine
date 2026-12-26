@@ -13,7 +13,7 @@ pub(crate) mod enums;
 pub(crate) mod float_curve;
 pub(crate) mod format;
 pub(crate) mod gui;
-mod instance_handle;
+pub(crate) mod instance_handle;
 pub(crate) mod members;
 pub(crate) mod opaque;
 pub(crate) mod path;
