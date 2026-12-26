@@ -863,3 +863,14 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `check.mjs --tier correct` passes 23 of 23.
   Glasswake and the porch run at 60 fps, with one lower run of the previous build on a loaded machine.
   The first 240 steps of Clearview run at 44.2 and 52.5 fps against a median of 44.9 before, over two valid runs and four.
+- Studio batch 50, 2026-12-26: simulation `06886cbdd5167c0e` installed, built from the engine tree of 47ba89e4.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch50`, `play.js`, `worker.js` and `runtime-files.mjs` among them.
+  The page sends the player's fingers and gamepads to the game: in Chrome a finger on Roblox's thumbstick and a stand-in for a pad walk the character, and the pad's A button jumps (BE-039, BE-116).
+  No phone and no real pad was tried.
+  Without a `badges` endpoint, `UserHasBadgeAsync` raises an error for a positive id outside the session (BE-010).
+  A loaded file's reference to a generated mesh is emptied instead of taking another mesh of this session (BE-572).
+  Over 421 saved Studio sets none counts more different rows, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 24 of 24.
+  Glasswake and the porch run at 60 fps on both builds.
+  The first 240 steps of Clearview run at a median of 45.5 fps against 46.6 before, in four alternating pairs.
