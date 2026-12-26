@@ -3,6 +3,7 @@
 //! (docs/design/architecture.md#crate-layout).
 
 mod bench;
+#[cfg(any(test, feature = "window"))]
 mod capture;
 mod game;
 mod record;
