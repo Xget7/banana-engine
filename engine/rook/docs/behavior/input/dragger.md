@@ -92,6 +92,8 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   A dragged terrain support, a tilted one and one that can't collide are Inference.
 - Otherwise parts that would overlap others are lifted until they clear: a single part by 0.1 along the surface normal, a group by a grid step in Y (measured).
   Parts in a `WorldModel` are not collided with (measured).
+  A part with `CanCollide` off counts, whether or not it can be queried, for one part and for a group (measured on level boxes, `be175-nocollide`).
+  A turn still passes through it (Inference).
   If 64 steps don't clear them, the parts stay where they were (Inference).
   `DraggerService.CollisionsEnabled = false` skips the check.
 

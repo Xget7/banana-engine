@@ -1267,6 +1267,7 @@ fn dragger_collides(
     w: &mut World,
     frames: &[(InstanceId, CFrame)],
     dragged: &FxHashSet<InstanceId>,
+    solid_only: bool,
 ) -> bool {
     let Some(workspace) = w.dom.find_service("Workspace") else {
         return false;
@@ -1284,7 +1285,7 @@ fn dragger_collides(
             || !w.dom.is_a(part, "BasePart")
             || w.dom.is_a(part, "Terrain")
             || !rook_physics::in_workspace_world(&w.dom, workspace, part)
-            || w.dom.bool_property(part, "CanCollide") == Some(false)
+            || solid_only && w.dom.bool_property(part, "CanCollide") == Some(false)
         {
             continue;
         }
@@ -1742,7 +1743,7 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         let lift = if single { normal * 0.1 } else { Vec3::Y * grid };
         let collides = dragger_collisions(w);
         let aimed = shifted(&posed, delta);
-        let clear = if !collides || !dragger_collides(w, &aimed, &dragged) {
+        let clear = if !collides || !dragger_collides(w, &aimed, &dragged, false) {
             Some(aimed)
         } else if single
             && !fell
@@ -1752,11 +1753,11 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             drag.resting_on = support;
             support
                 .and_then(|part| rested_on(w, part, &aimed))
-                .filter(|frames| !dragger_collides(w, frames, &dragged))
+                .filter(|frames| !dragger_collides(w, frames, &dragged, false))
         } else {
             (1..=DRAG_LIFTS)
                 .map(|step| shifted(&posed, delta + lift * step as f32))
-                .find(|frames| !dragger_collides(w, frames, &dragged))
+                .find(|frames| !dragger_collides(w, frames, &dragged, false))
         };
         if let Some(frames) = clear {
             place(w, &frames);
@@ -1826,7 +1827,7 @@ fn dragger_axis_rotate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
             .collect();
         let ignored: FxHashSet<InstanceId> =
             dragged.iter().copied().chain(drag.resting_on).collect();
-        if !(dragger_collisions(w) && dragger_collides(w, &frames, &ignored)) {
+        if !(dragger_collisions(w) && dragger_collides(w, &frames, &ignored, true)) {
             place(w, &frames);
             drag.base = frames;
         }

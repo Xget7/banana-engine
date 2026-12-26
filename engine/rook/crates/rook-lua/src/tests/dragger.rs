@@ -1060,3 +1060,45 @@ fn a_blocked_part_rests_on_its_latest_support_while_that_is_still_under_it_or_st
         ],
     );
 }
+
+#[test]
+fn a_part_that_cannot_collide_still_blocks_a_dragged_part_and_lifts_a_group() {
+    expect(
+        r#"
+        local function block(size, position)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.Position = true, size, position
+            part.Parent = workspace
+            return part
+        end
+        block(Vector3.new(60, 2, 60), Vector3.new(200, 40, 200))
+        for _, query in { true, false } do
+            for _, count in { 1, 2 } do
+                local wall = block(Vector3.new(4, 6, 4), Vector3.new(200, 44, 200))
+                wall.CanCollide, wall.CanQuery = false, query
+                local parts = {}
+                for i = 1, count do
+                    parts[i] = block(Vector3.new(2, 2, 2), Vector3.new(188, 42, 182 + i * 6))
+                end
+                local d = Instance.new("Dragger")
+                d:MouseDown(parts[1], Vector3.zero, parts)
+                d:MouseMove(Ray.new(Vector3.new(197.6, 200, 200), Vector3.new(0, -300, 0)))
+                local at = parts[1].Position
+                print(query, count, at.X, at.Y, at.Z)
+                d:Destroy()
+                wall:Destroy()
+                for _, part in parts do
+                    part:Destroy()
+                end
+            end
+        end
+        "#,
+        1,
+        &[
+            "true 1 188 42 188",
+            "true 2 198 48 200",
+            "false 1 188 42 188",
+            "false 2 198 48 200",
+        ],
+    );
+}
