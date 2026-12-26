@@ -389,8 +389,13 @@ pub(super) fn take_damage(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
             .dom
             .property_id(this, "Health_XML")
             .ok_or(DomError::Stale)?;
-        w.dom
-            .set_property(this, pid, Value::Float32((health - amount).max(0.0) as f32))
+        let left = health - amount;
+        let left = if w.movement.has_lived(this) {
+            left.max(0.0)
+        } else {
+            left
+        };
+        w.dom.set_property(this, pid, Value::Float32(left as f32))
     })?;
     Outcome::ret(lua, ())
 }

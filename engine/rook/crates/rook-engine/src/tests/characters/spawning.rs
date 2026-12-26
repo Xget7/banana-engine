@@ -585,6 +585,8 @@ fn health_that_was_zero_before_the_first_step_kills_only_after_a_heal_or_a_loss(
             {"neck",zero,nil,function(h) h.Parent:BreakJoints() end},
             {"state",zero,nil,function(h) h:ChangeState(Enum.HumanoidStateType.Dead) end},
             {"stepped",nil,function(h) task.wait(0.1) h.Health=0 end},
+            {"early damage",function(h) h:TakeDamage(1000) end},
+            {"lethal",nil,function(h) task.wait(0.1) h:TakeDamage(1000) end},
         }
         for i,case in cases do
             local label,before,after,later=table.unpack(case,1,4)
@@ -612,12 +614,14 @@ fn health_that_was_zero_before_the_first_step_kills_only_after_a_heal_or_a_loss(
         lines(session.server()),
         [
             "zero again Running false Running false 0",
-            "damage Running false Running false 0",
+            "damage Running false Running false -10",
             "same frame Running false Running false 0",
             "neck Running false Running true 0",
             "state Running false Running true 0",
+            "early damage Running false Running false -900",
             "healed Running false Running true 0",
             "stepped Running true Dead true 0",
+            "lethal Running true Dead true 0",
         ]
     );
 }

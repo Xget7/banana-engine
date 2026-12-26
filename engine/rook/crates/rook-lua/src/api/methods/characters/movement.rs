@@ -71,6 +71,10 @@ impl Movement {
         self.walks.values().filter_map(|w| w.part)
     }
 
+    pub(super) fn has_lived(&self, humanoid: InstanceId) -> bool {
+        self.stillborn.get(&humanoid) == Some(&false)
+    }
+
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.died.remove(&id);
         self.headed.remove(&id);
