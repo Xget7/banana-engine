@@ -264,6 +264,17 @@ fn humanoid_events_come_in_studios_order() {
 }
 
 #[test]
+fn standing_up_from_seated_reads_the_floor_again() {
+    let local = r#"h.StateChanged:Connect(function(old)
+            if old == Enum.HumanoidStateType.Seated then print("floor " .. h.FloorMaterial.Name) end
+        end)
+        h:ChangeState(Enum.HumanoidStateType.Seated)
+        task.wait(0.5)"#;
+    let out = drive("", "CFrame.new(0, 3, 0)", local, 1.5);
+    assert!(out.iter().any(|l| l == "floor Plastic"), "{out:?}");
+}
+
+#[test]
 fn the_physics_state_tells_of_it_through_ragdoll() {
     let local = r#"local seen = {}
         h.Ragdoll:Connect(function(on) table.insert(seen, tostring(on)) end)

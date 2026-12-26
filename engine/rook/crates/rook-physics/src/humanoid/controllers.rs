@@ -247,8 +247,11 @@ impl Physics {
                 .number_property(id, "Health_XML")
                 .is_some_and(|health| health <= 0.0)
                 && !(c.drive.client && c.drive.anchored);
-            if self.rooted(c.drive.root).is_some() {
+            if let Some(r) = self.rooted(c.drive.root) {
                 c.command();
+                if c.floor.is_none() && c.changes.iter().any(|&(old, _)| old == State::Seated) {
+                    self.sense(c, &r);
+                }
             } else {
                 c.transition_held();
             }

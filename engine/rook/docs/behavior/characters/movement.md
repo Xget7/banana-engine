@@ -132,7 +132,10 @@ R6 steps were measured on a body from
   frames when it's back within reach of the floor, then Running.
 - Walking off a ledge it stays Running, with FloorMaterial Air, for 0.1 s,
   then goes to Freefall; the same 0.1 s at gravity 50, so it's time, not
-  a fall distance.
+  a fall distance. A `Jump` in that time still jumps, also after a script
+  moved the root up (measured 2026-12-25, probe set `be036-grace`).
+- Standing up from Seated, FloorMaterial is the floor's again by the time
+  `StateChanged` tells of it (measured, set `fall/states`).
 - FloorMaterial kept the floor's material for the first frames of a jump,
   until about 2.5 studs up.
 - With Jumping disabled by `SetStateEnabled`, `Jump = true` does nothing
