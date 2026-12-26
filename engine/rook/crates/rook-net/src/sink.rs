@@ -22,6 +22,8 @@ pub struct Sink {
     returning: FxHashSet<InstanceId>,
     awaiting_parent: FxHashSet<InstanceId>,
     releasing: FxHashSet<u64>,
+    holding: FxHashSet<InstanceId>,
+    stale: bool,
     placed: Vec<InstanceId>,
     cursor: u64,
 }
@@ -71,6 +73,7 @@ impl Sink {
     ) {
         let key = (cid, property);
         self.refs.remove(key);
+        self.note_holder(client, cid, property);
         let value = match value {
             Value::Ref(Some(target)) => {
                 let target = InstanceId::from_ref(*target);
@@ -123,6 +126,7 @@ impl Sink {
     /// at it are dropped.
     pub fn forget(&mut self, freed: InstanceId) {
         self.offered.remove(&freed);
+        self.stale |= self.holding.remove(&freed);
         if let Some(server) = self.hidden_copies.remove(&freed) {
             self.hidden.remove(&server);
             self.refs.drop_target(server);
@@ -219,6 +223,19 @@ impl Sink {
         self.cursor = client.journal().end();
     }
 
+    fn note_holder(&mut self, client: &Dom, holder: InstanceId, property: PropertyId) {
+        self.stale |= self.holding.contains(&holder) && client.mesh_content_key() == Some(property);
+    }
+
+    fn release(&mut self, client: &mut Dom) {
+        self.stale = false;
+        self.holding = if self.releasing.is_empty() {
+            FxHashSet::default()
+        } else {
+            client.release_generated_meshes(&mut self.releasing)
+        };
+    }
+
     pub fn observe_local(&mut self, client: &Dom) {
         let end = client.journal().end();
         for change in client.journal().since(self.cursor) {
@@ -226,6 +243,7 @@ impl Sink {
                 continue;
             };
             let key = (*id, *property);
+            self.note_holder(client, *id, *property);
             self.refs.remove(key);
             if let Some(Value::Ref(Some(target))) = client.property(*id, *property)
                 && let Some(&server) = self.to_server.get(&InstanceId::from_ref(target))
@@ -251,7 +269,6 @@ impl Sink {
             returning: std::mem::take(&mut self.returning),
             ..Placing::default()
         };
-        let mut released = false;
         for update in updates {
             match update {
                 Update::Generated { id, mesh } => {
@@ -259,7 +276,7 @@ impl Sink {
                     client.keep_generated_mesh(*id, mesh.clone());
                 }
                 Update::ReleaseGenerated(id) => {
-                    released = true;
+                    self.stale = true;
                     self.releasing.insert(*id);
                 }
                 Update::Place { parent, tree } => {
@@ -372,8 +389,8 @@ impl Sink {
             }
         }
         self.resolve_arrived(client, true);
-        if released {
-            client.release_generated_meshes(&mut self.releasing);
+        if self.stale {
+            self.release(client);
         }
         let mapped = &self.to_server;
         placing.returning.retain(|c| mapped.contains_key(c));

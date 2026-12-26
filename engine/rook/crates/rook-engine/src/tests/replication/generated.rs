@@ -47,6 +47,23 @@ fn mesh(dm: &DataModel, name: &str) -> u64 {
     rook_dom::generated_content_id(&uri).unwrap()
 }
 
+fn counts(session: &Session) -> [usize; 2] {
+    let server = session
+        .server()
+        .runtime()
+        .world()
+        .dom
+        .generated_mesh_count();
+    let client = session
+        .client(0)
+        .unwrap()
+        .runtime()
+        .world()
+        .dom
+        .generated_mesh_count();
+    [server, client]
+}
+
 fn held<const N: usize>(dm: &DataModel, meshes: [u64; N]) -> [bool; N] {
     let world = dm.runtime().world();
     meshes.map(|id| world.dom.generated_mesh(id).is_some())
@@ -118,4 +135,49 @@ fn a_generated_mesh_lasts_as_long_as_an_instance_has_it() {
         held(session.client(0).unwrap(), [source, dead, taker]),
         [false; 3]
     );
+}
+
+#[test]
+fn a_destroyed_source_a_client_script_holds_keeps_its_mesh_until_the_last_reference_goes() {
+    let mut dm = DataModel::new(&Options::default()).unwrap();
+    dm.start();
+    let mut session = Session::new(dm, Options::default());
+    session.join("First", 1).unwrap();
+
+    run(session.server_mut(), "piece('Source', 6)");
+    settle(&mut session);
+    let source = mesh(session.server(), "Source");
+    run(
+        session.client_mut(0).unwrap(),
+        "_G.kept = workspace:WaitForChild('Source'); _G.taker = piece('Taker', 3)",
+    );
+    let own = mesh(session.client(0).unwrap(), "Taker");
+    run(session.server_mut(), "workspace.Source:Destroy()");
+    sweep(&mut session);
+    assert_eq!(held(session.server(), [source]), [false]);
+    assert_eq!(held(session.client(0).unwrap(), [source]), [true]);
+
+    run(
+        session.client_mut(0).unwrap(),
+        "_G.taker:ApplyMesh(_G.kept)",
+    );
+    sweep(&mut session);
+    assert_eq!(mesh(session.client(0).unwrap(), "Taker"), source);
+    assert_eq!(
+        held(session.client(0).unwrap(), [source, own]),
+        [true, false]
+    );
+
+    run(session.client_mut(0).unwrap(), "_G.kept = nil");
+    settle(&mut session);
+    assert_eq!(held(session.client(0).unwrap(), [source]), [true]);
+    let [server, client] = counts(&session);
+
+    run(
+        session.client_mut(0).unwrap(),
+        "_G.taker:Destroy(); _G.taker = nil",
+    );
+    settle(&mut session);
+    assert_eq!(held(session.client(0).unwrap(), [source]), [false]);
+    assert_eq!(counts(&session), [server, client - 1]);
 }

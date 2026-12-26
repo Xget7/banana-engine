@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::{Dom, EditableMesh};
+use crate::{Dom, EditableMesh, InstanceId};
 use rook_reflection::PropertyId;
 use rook_types::Value;
 
@@ -129,26 +129,29 @@ impl Dom {
         generation.fresh_faces = 0;
     }
 
-    fn mesh_content_key(&self) -> Option<PropertyId> {
+    pub fn mesh_content_key(&self) -> Option<PropertyId> {
         let class = self.db.class_by_name("MeshPart")?;
         let property = self.db.find_property(class.id, "MeshContent")?;
         Some(property.id)
     }
 
-    pub fn release_generated_meshes(&mut self, ids: &mut FxHashSet<u64>) {
+    pub fn release_generated_meshes(&mut self, ids: &mut FxHashSet<u64>) -> FxHashSet<InstanceId> {
+        let mut used = FxHashSet::default();
+        let mut holders = FxHashSet::default();
         let Some(key) = self.mesh_content_key() else {
-            return;
+            return holders;
         };
-        let used: FxHashSet<u64> = self
-            .instances
-            .values()
-            .filter(|instance| !instance.destroyed)
-            .filter_map(|instance| named(instance.properties.get(key)?))
-            .filter(|id| ids.contains(id))
-            .collect();
+        for (holder, instance) in &self.instances {
+            let id = instance.properties.get(key).and_then(named);
+            if let Some(id) = id.filter(|id| ids.contains(id)) {
+                used.insert(id);
+                holders.insert(holder);
+            }
+        }
         for id in ids.iter().filter(|id| !used.contains(id)) {
             self.generated_meshes.remove(id);
         }
         *ids = used;
+        holders
     }
 }
