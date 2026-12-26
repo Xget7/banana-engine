@@ -317,6 +317,10 @@ impl EditableMesh {
         }
     }
 
+    pub fn face_count(&self) -> usize {
+        self.faces.len()
+    }
+
     pub fn face_ids(&self) -> impl Iterator<Item = i64> + '_ {
         self.faces.keys().copied()
     }

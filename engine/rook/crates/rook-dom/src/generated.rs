@@ -59,7 +59,7 @@ impl Dom {
             self.sweep_generated_meshes();
         }
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let faces = mesh.face_ids().count();
+        let faces = mesh.face_count();
         self.generation.faces.insert(id, faces);
         self.generation.fresh += 1;
         self.generation.fresh_faces += faces;

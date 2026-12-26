@@ -44,6 +44,7 @@ fn ids_are_stable_unique_and_never_reused_by_removal() {
     let v4 = mesh.add_vertex(Vec3::Z).unwrap();
     assert!(v4 > v3);
     mesh.remove_face(face).unwrap();
+    assert_eq!(mesh.face_count(), 0);
     assert!(mesh.get_face_vertices(face).is_err());
     assert!(mesh.get_vertices().contains(&v4));
     let removed = mesh.remove_unused().unwrap();
@@ -386,6 +387,7 @@ fn triangulate_replaces_a_quad_with_two_new_faces() {
     mesh.triangulate().unwrap();
     let faces = mesh.get_faces();
     assert_eq!(faces.len(), 3);
+    assert_eq!(mesh.face_count(), 3);
     assert!(faces.contains(&triangle));
     assert!(!faces.contains(&quad));
     assert_eq!(
