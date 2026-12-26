@@ -4,7 +4,7 @@ use rook_reflection::PropertyId;
 use super::connections::team_of;
 use super::{SignalKey, SignalKind, Signals};
 use crate::api::methods::animation::node_definition::{holds_pins, resets_pins};
-use crate::api::methods::instances::collections::Collections;
+use crate::api::methods::instances::collections::{Collections, LEGACY_CLASSES};
 
 /// Arguments of a firing, before conversion to Lua values.
 #[derive(Debug, Clone, PartialEq)]
@@ -227,6 +227,32 @@ fn holds_geometry(dom: &Dom, property: PropertyId) -> bool {
         )
 }
 
+fn legacy_items<H: Clone>(
+    dom: &Dom,
+    steps: &mut Steps<H>,
+    old_ancestors: &[InstanceId],
+    new_ancestors: &[InstanceId],
+    subtree: &[InstanceId],
+) {
+    let root = dom.root();
+    let event = match (old_ancestors.contains(&root), new_ancestors.contains(&root)) {
+        (false, true) => "ItemAdded",
+        (true, false) => "ItemRemoved",
+        _ => return,
+    };
+    let Some(service) = dom.find_service("CollectionService") else {
+        return;
+    };
+    if !steps.heard(&SignalKey::event(service, event)) {
+        return;
+    }
+    for &id in subtree {
+        if LEGACY_CLASSES.contains(&dom.class_name(id)) {
+            steps.fire(service, SignalKind::Event(event), FireArgs::Instance(id));
+        }
+    }
+}
+
 /// What one journal entry causes, in order: the firings of signals with
 /// connections, and the start of each script in `starts`.
 ///
@@ -381,6 +407,7 @@ pub(crate) fn expand<H: Clone>(
             if let Some(p) = new_parent {
                 steps.fire(*p, SignalKind::Event("ChildAdded"), FireArgs::Instance(*id));
             }
+            legacy_items(dom, &mut steps, old_ancestors, new_ancestors, subtree);
             for &d in subtree_post_order {
                 steps.fire(
                     d,

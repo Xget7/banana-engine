@@ -942,3 +942,26 @@ fn a_game_script_gets_no_tagged_instance_of_core_gui() {
     rt.run_source("Workspace.Script", game, None).unwrap();
     assert_eq!(finish(&rt, 0), ["core 1", "game 0 Core"]);
 }
+
+#[test]
+fn item_added_and_removed_follow_legacy_classes_into_and_out_of_the_game() {
+    expect(
+        r#"
+        local cs = game:GetService("CollectionService")
+        cs.ItemAdded:Connect(function(item) print("added", item.Name) end)
+        cs.ItemRemoved:Connect(function(item) print("removed", item.Name) end)
+        local part = Instance.new("Part")
+        local dialog = Instance.new("Dialog")
+        dialog.Name = "Talk"
+        dialog.Parent = part
+        Instance.new("Folder").Parent = part
+        print("detached")
+        part.Parent = workspace
+        part.Parent = game:GetService("ReplicatedStorage")
+        part.Parent = nil
+        task.wait()
+        "#,
+        2,
+        &["detached", "added Talk", "removed Talk"],
+    );
+}

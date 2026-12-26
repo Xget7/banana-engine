@@ -26,7 +26,7 @@ use crate::styles::query::{Query, parse_query};
 use crate::types::err;
 use crate::types::members::{Wording, not_a_member};
 
-const LEGACY_CLASSES: [&str; 5] = [
+pub(crate) const LEGACY_CLASSES: [&str; 5] = [
     "Configuration",
     "CustomEvent",
     "CustomEventReceiver",

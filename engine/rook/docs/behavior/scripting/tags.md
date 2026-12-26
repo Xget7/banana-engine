@@ -31,6 +31,14 @@ Two reads of one signal compare equal, for these and for `ChildAdded`,
 Two Studio 0.751.0.7511598 Play sessions measured `CollectionService:CreateCollection` handles (harness `out/relay-coverage/world-batches`, probes `collection_lifecycle` in `paired` and `collection` in the `detail` set).
 
 - `typeof` reads `CollectionHandle`.
+- The legacy `ItemAdded` and `ItemRemoved` fire as a `Configuration`,
+  `CustomEvent`, `CustomEventReceiver`, `Dialog` or `VehicleSeat` enters or
+  leaves the game, the classes `GetCollection` returns (Inference; Roblox's
+  dialog script relies on `ItemAdded`).
+- What a game script sees of these under CoreGui is inference: Rook's
+  `GetCollection`, `ItemAdded` and `ItemRemoved` include what CoreGui holds.
+  Only `GetTagged` was measured to leave it out
+  ([core scripts](../gui/core-scripts.md)).
 - `GetCollections` answers at once after a tag or tree change.
 - `GetCount` and `ForEach` lose a member at once, and gain one when the deferred queue settles (Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/signals`, probes `collection_callbacks` and `collection_events`; the rows below too).
 - Callbacks run when the queue settles, members in tree order: `OnRemoved` first, then `OnAdded`, then property changes and events with their arguments.
