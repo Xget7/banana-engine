@@ -900,3 +900,14 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `check.mjs --tier correct` passes 24 of 24.
   Glasswake and the porch run at 60 fps on both builds.
   The first 240 steps of Clearview run at a median of 44.9 fps against 46.0 before, in four alternating pairs.
+- Studio batch 54, 2026-12-26: simulation `279e7965f13c1900` installed, built from the engine tree of 92425bad.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch54`.
+  A path search takes a terrain mesh another search finished instead of building it again (BE-002).
+  In Chrome, with 20 agents asking at once on terrain, the slowest answer takes 67 to 69 frames cold against 93 to 97 before, 1 against 24 to 26 when asked again, and 31 to 34 against 76 to 78 after an edit, in three alternating runs with the same paths.
+  A dragged part is not lifted over parts in a `WorldModel`, and the first falling miss of a drag settles which parts it can rest on (BE-175).
+  Tests hold that older saves with split XML text keep loading (BE-011).
+  Over 421 saved Studio sets none counts more different rows, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 24 of 24.
+  Glasswake and the porch run at about 60 fps on both builds, but for one porch run of the new build at 58.2.
+  The first 240 steps of Clearview run at a median of 44.8 fps against 46.2 before in four alternating pairs, and a build of the path change alone at 45.4 against 45.5.
