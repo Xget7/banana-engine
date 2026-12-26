@@ -1414,3 +1414,73 @@ fn a_returning_object_value_refers_to_the_copy_the_client_already_has() {
     );
     assert!(r.client_id(secret).is_some());
 }
+
+#[test]
+fn a_late_target_replaces_only_what_the_return_left() {
+    type Write = fn(&mut Dom, InstanceId, InstanceId);
+    let cases: [(&str, Write, Option<&str>); 4] = [
+        ("untouched", |_, _, _| {}, Some("Secret")),
+        (
+            "another part",
+            |client, link, part| {
+                let value = Value::Ref(Some(part.to_ref()));
+                client.set_property_by_name(link, "Value", value).unwrap();
+            },
+            Some("Other"),
+        ),
+        (
+            "nil",
+            |client, link, _| {
+                let value = Value::Ref(None);
+                client.set_property_by_name(link, "Value", value).unwrap();
+            },
+            None,
+        ),
+        (
+            "a write the journal missed",
+            |client, link, part| {
+                let property = client.property_id(link, "Value").unwrap();
+                client.load_property(link, property, Value::Ref(Some(part.to_ref())));
+            },
+            Some("Other"),
+        ),
+    ];
+    for (case, write, expected) in cases {
+        let (mut server, mut client, mut r) = setup();
+        let ws = server.find_service("Workspace").unwrap();
+        let ss = server.find_service("ServerStorage").unwrap();
+        let [holder, gone, other, secret] = [
+            ("Folder", "Holder", ws),
+            ("Part", "Gone", ws),
+            ("Part", "Other", ws),
+            ("Part", "Secret", ss),
+        ]
+        .map(|(class, name, parent)| {
+            let made = server.create_by_name(class).unwrap();
+            server.set_name(made, name.into()).unwrap();
+            server.set_parent(made, Some(parent)).unwrap();
+            made
+        });
+        let link = server.create_by_name("ObjectValue").unwrap();
+        server.set_parent(link, Some(holder)).unwrap();
+        let refer = |server: &mut Dom, to: InstanceId| {
+            let value = Value::Ref(Some(to.to_ref()));
+            server.set_property_by_name(link, "Value", value).unwrap();
+        };
+        refer(&mut server, gone);
+        r.initial(&server, &mut client);
+        let [copy, part] = [link, other].map(|id| r.client_id(id).unwrap());
+
+        server.set_parent(holder, Some(ss)).unwrap();
+        r.sync(&server, &mut client);
+        refer(&mut server, secret);
+        server.set_parent(holder, Some(ws)).unwrap();
+        r.sync(&server, &mut client);
+        write(&mut client, copy, part);
+        server.set_parent(secret, Some(ws)).unwrap();
+        r.sync(&server, &mut client);
+
+        let held = client.ref_property(copy, "Value");
+        assert_eq!(held.map(|id| client.name(id)), expected, "{case}");
+    }
+}

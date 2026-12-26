@@ -12,7 +12,7 @@ pub struct Sink {
     hidden_copies: FxHashMap<InstanceId, InstanceId>,
     departed: FxHashMap<InstanceId, InstanceId>,
     departed_copies: FxHashMap<InstanceId, InstanceId>,
-    awaited: FxHashSet<(InstanceId, PropertyId)>,
+    awaited: FxHashMap<(InstanceId, PropertyId), Option<InstanceId>>,
     /// Server targets of reference properties, by the client property
     /// holding them. A script may set a reference before parenting its
     /// target (`Player.Character` is set before the character enters
@@ -112,8 +112,8 @@ impl Sink {
                 // Only a reference the server left nil follows the target
                 // back; a client's local value stays until the server writes
                 // that property again.
-                if !self.awaited.remove(&(cid, property))
-                    && client.property(cid, property) != Some(Value::Ref(None))
+                let left = self.awaited.remove(&(cid, property)).flatten();
+                if client.property(cid, property) != Some(Value::Ref(left.map(InstanceId::to_ref)))
                 {
                     continue;
                 }
@@ -137,8 +137,10 @@ impl Sink {
         self.stale |= self.holding.remove(&freed);
         self.orphans.remove(&freed);
         self.joined.retain(|&id| id != freed);
-        self.awaited.retain(|key| key.0 != freed);
-        if let Some(server) = self.departed_copies.remove(&freed) {
+        self.awaited.retain(|key, _| key.0 != freed);
+        if let Some(server) = self.departed_copies.remove(&freed)
+            && self.departed.get(&server) == Some(&freed)
+        {
             self.departed.remove(&server);
         }
         if let Some(server) = self.hidden_copies.remove(&freed) {
@@ -583,7 +585,6 @@ impl Sink {
         server: InstanceId,
     ) {
         self.refs.insert((cid, property), server);
-        self.awaited.insert((cid, property));
         let seen = (self.hidden.get(&server))
             .or_else(|| self.departed.get(&server))
             .copied()
@@ -592,6 +593,11 @@ impl Sink {
             let result = client.set_property(cid, property, Value::Ref(Some(c.to_ref())));
             warn_failed(result, client, cid, "setting a reference");
         }
+        let left = match client.property(cid, property) {
+            Some(Value::Ref(Some(left))) => Some(InstanceId::from_ref(left)),
+            _ => None,
+        };
+        self.awaited.insert((cid, property), left);
     }
 
     fn copy_data(&mut self, node: &Node, client: &mut Dom, cid: InstanceId, journaled: bool) {
