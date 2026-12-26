@@ -11,6 +11,7 @@ use rook_types::{CFrame, PartShape};
 use rustc_hash::FxHashSet;
 
 use super::links::Link;
+use super::mesh::DEFAULT_RADIUS;
 use super::modifiers::{self, Modifier};
 use super::search::Route;
 use super::{Action, Agent};
@@ -907,15 +908,21 @@ impl NavSnapshot {
         if agent.costs.is_empty() {
             return None;
         }
-        let surfaces: Vec<(Surface, bool)> = self
+        let surfaces: Vec<(Surface, bool, f32)> = self
             .parts
             .iter()
-            .filter_map(|part| Some((part.surface?, self.part_rate(part.id, agent).is_finite())))
+            .filter_map(|part| {
+                Some((
+                    part.surface?,
+                    self.part_rate(part.id, agent).is_finite(),
+                    self.patch_radius(part.id, agent),
+                ))
+            })
             .collect();
         let under = |at: Vec2, height: f32| {
             surfaces
                 .iter()
-                .filter(|(surface, _)| {
+                .filter(|(surface, ..)| {
                     (height - surface.top.ceil()).abs() < SUPPORT_REACH && surface.contains(at)
                 })
                 .max_by(|a, b| a.0.top.total_cmp(&b.0.top))
@@ -926,16 +933,16 @@ impl NavSnapshot {
         let [start, finish] = ends.map(|end| {
             let index = side;
             side += 1;
-            let Some(&(ground, false)) = under(end.xz(), end.y) else {
+            let Some(&(ground, false, radius)) = under(end.xz(), end.y) else {
                 return Some(end);
             };
             refused = Some(ground.top);
             let floor = surfaces
                 .iter()
-                .filter(|(below, allowed)| {
+                .filter(|(below, allowed, _)| {
                     *allowed && below.top < ground.top - FLAT_EPSILON && below.contains(end.xz())
                 })
-                .map(|(below, _)| below.top)
+                .map(|(below, ..)| below.top)
                 .max_by(f32::total_cmp);
             if let Some(floor) = floor {
                 let level = if ground.top - floor <= KEPT_STEP {
@@ -945,8 +952,8 @@ impl NavSnapshot {
                 };
                 let mut nearest: Option<(f64, Vec2, Vec2)> = None;
                 for (depth, edge, out) in ground.edges(end.xz()) {
-                    let beyond = edge + out * (agent.radius + CLEAR_OF_PATCH);
-                    if under(beyond, end.y).is_some_and(|&(_, allowed)| allowed)
+                    let beyond = edge + out * (radius + CLEAR_OF_PATCH);
+                    if under(beyond, end.y).is_some_and(|&(_, allowed, _)| allowed)
                         && nearest.is_none_or(|(best, ..)| depth < best - EDGE_TIE)
                     {
                         nearest = Some((depth, edge, beyond));
@@ -958,11 +965,11 @@ impl NavSnapshot {
             }
             surfaces
                 .iter()
-                .filter(|(surface, allowed)| {
+                .filter(|(surface, allowed, _)| {
                     *allowed && (surface.top.ceil() - ground.top.ceil()).abs() <= 1.0
                 })
-                .map(|(surface, _)| surface.nearest(end.xz()))
-                .filter(|&at| under(at, end.y).is_some_and(|&(_, allowed)| allowed))
+                .map(|(surface, ..)| surface.nearest(end.xz()))
+                .filter(|&at| under(at, end.y).is_some_and(|&(_, allowed, _)| allowed))
                 .min_by(|a, b| {
                     a.distance_squared(end.xz())
                         .total_cmp(&b.distance_squared(end.xz()))
@@ -976,12 +983,23 @@ impl NavSnapshot {
             self.part_rate(part.id, agent).is_finite()
                 || part.surface.is_none_or(|refused| {
                     refused.top > ground + FLAT_EPSILON
-                        || !surfaces.iter().any(|(above, allowed)| {
+                        || !surfaces.iter().any(|(above, allowed, _)| {
                             *allowed && above.top > refused.top + FLAT_EPSILON
                         })
                 })
         });
         Some((view, moved, left))
+    }
+
+    fn patch_radius(&self, id: InstanceId, agent: &Agent) -> f32 {
+        let refused = !agent.costs.is_empty()
+            && !self.part_rate(id, agent).is_finite()
+            && !agent.rate(self.part_material(id)).is_finite();
+        if refused && !agent.radius_explicit {
+            DEFAULT_RADIUS
+        } else {
+            agent.radius
+        }
     }
 
     pub(super) fn standing(&self, point: Vec3, agent: &Agent) -> Option<Route> {
@@ -1375,16 +1393,17 @@ impl Geometry {
             } else if hi.y <= ground + STEP || lo.y >= ground + agent.height {
                 continue;
             }
-            let world = Rect {
-                lo: lo.xz() - agent.radius,
-                hi: hi.xz() + agent.radius,
+            let radius = world.patch_radius(part.id, agent);
+            let grown = Rect {
+                lo: lo.xz() - radius,
+                hi: hi.xz() + radius,
             };
             let wall = match part.footprint {
                 Some(footprint) if !footprint.axis_aligned() => Wall {
                     axis: footprint.axis(),
-                    area: footprint.expanded_rect(agent.radius),
+                    area: footprint.expanded_rect(radius),
                 },
-                _ => Wall::world(world),
+                _ => Wall::world(grown),
             };
             geometry.walls.push(wall);
         }

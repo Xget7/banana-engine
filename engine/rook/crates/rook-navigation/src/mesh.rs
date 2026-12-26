@@ -32,7 +32,7 @@ use storey::{Body, Storey};
 pub(super) const TILE: i32 = 64;
 const TILE_BORDER: i32 = 3;
 const REACH: f32 = 64.0;
-const DEFAULT_RADIUS: f32 = 1.0;
+pub(super) const DEFAULT_RADIUS: f32 = 1.0;
 const CORNER_MARGIN: f64 = 0.5;
 const STEP: i32 = 1;
 const OPEN: u8 = u8::MAX;

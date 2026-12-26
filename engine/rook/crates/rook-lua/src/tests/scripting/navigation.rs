@@ -3335,3 +3335,34 @@ fn a_walk_around_costly_material_is_pulled_straight_outside_it() {
     "#,
     );
 }
+
+#[test]
+fn an_unspecified_radius_keeps_one_stud_off_a_refused_material() {
+    scene(
+        r#"
+        floor()
+        local patch = box(-8, 40.5, 0, 16, 1, 24)
+        patch.Material = Enum.Material.Wood
+        local inside, beside = Vector3.new(-8, 40.25, 0), Vector3.new(-2, 40.25, 0)
+        local function walk(radius, from, to)
+            local p = service:CreatePath({ AgentRadius = radius, AgentCanJump = false, WaypointSpacing = math.huge, Costs = { Wood = math.huge } })
+            p:ComputeAsync(from, to)
+            assert(p.Status == Enum.PathStatus.Success, p.Status.Name)
+            local out = {}
+            for _, point in p:GetWaypoints() do
+                table.insert(out, tostring(point.Position))
+            end
+            return table.concat(out, "; ")
+        end
+        for _, height in { 1, 8 } do
+            patch.Size = Vector3.new(16, height, 24)
+            patch.Position = Vector3.new(-8, 40 + height / 2, 0)
+            for _, ends in { { inside, goal }, { goal, inside }, { inside, beside } } do
+                local unspecified, one, two = walk(nil, table.unpack(ends)), walk(1, table.unpack(ends)), walk(2, table.unpack(ends))
+                assert(unspecified == one, unspecified .. " | " .. one)
+                assert(one ~= two, one)
+            end
+        end
+    "#,
+    );
+}

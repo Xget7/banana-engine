@@ -47,6 +47,12 @@ At cost 4 Studio gives 4 waypoints to the client and 2 to the server, and Rook g
 Studio goes +z at costs 4 and 100, and at infinite cost goes -z for the client and +z for the server.
 Rook goes -z in all of them, and no tie is changed to match.
 
+## The radius around a refused material
+
+With no `AgentRadius`, Studio kept the same waypoints around a Wood patch 16 by 24, 1 and 8 tall, as with `AgentRadius` 1, in 10 of 10 paths, and different ones from `AgentRadius` 2.
+Rook keeps 1 around a part refused for its material when no radius is given.
+Other walls of its grid search, and parts refused by a modifier's label, keep 2, and those were not measured.
+
 ## The cost at which a patch of material is left
 
 A patch of grass 0.1 thick lies across a walk of 40 studs, and Studio was asked for paths at Grass costs 2, 3, 4, 6 and up.
