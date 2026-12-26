@@ -292,6 +292,83 @@ fn rocket_turns_as_fast_as_studio() {
 }
 
 #[test]
+fn rocket_turn_follows_the_place_stepping_method() {
+    for (stepping, turn_p, turn_d, frames, expected) in [
+        (None, 3000.0, 500.0, 3, -4.533),
+        (Some(0), 3000.0, 500.0, 3, -4.533),
+        (Some(2), 3000.0, 500.0, 3, -4.533),
+        (Some(1), 3000.0, 500.0, 3, -4.492),
+        (Some(1), 12000.0, 500.0, 3, -17.146),
+        (Some(1), 3000.0, 2000.0, 3, -1.496),
+        (Some(1), 3000.0, 2000.0, 24, -1.279),
+        (Some(1), 3000.0, 100.0, 3, -6.975),
+    ] {
+        let mut dom = Dom::new();
+        let ws = dom.get_service("Workspace").unwrap();
+        set(&mut dom, ws, "Gravity", Value::Float32(0.0));
+        if let Some(stepping) = stepping {
+            set(&mut dom, ws, "PhysicsSteppingMethod", Value::Enum(stepping));
+        }
+        let target = part(&mut dom, Vec3::new(0.0, 1000.0, 4000.0), Vec3::ONE, true);
+        let p = part(
+            &mut dom,
+            Vec3::new(0.0, 1000.0, 0.0),
+            Vec3::splat(4.0),
+            false,
+        );
+        let facing = CFrame::from_position(Vec3::new(0.0, 1000.0, 0.0))
+            * CFrame::angles(0.0, -std::f32::consts::FRAC_PI_2, 0.0);
+        set(&mut dom, p, "CFrame", Value::CFrame(facing));
+        let rocket = child(
+            &mut dom,
+            "RocketPropulsion",
+            p,
+            &[
+                ("Target", Value::Ref(Some(target.to_ref()))),
+                ("MaxThrust", Value::Float32(0.0)),
+                ("TurnP", Value::Float32(turn_p)),
+                ("TurnD", Value::Float32(turn_d)),
+            ],
+        );
+        let mut physics = Physics::new();
+        physics.command(Command::FireRocket(rocket));
+        run(&mut physics, &mut dom, f64::from(frames) / 60.0);
+        let w = spin(&dom, p).y;
+        assert!(
+            (w - expected).abs() < (expected.abs() * 0.007f32).max(0.005),
+            "{stepping:?} {turn_p} {turn_d} {frames}: {w}"
+        );
+    }
+    for (turn_p, turn_d) in [(1e9, 500.0), (3000.0, 1e9), (13000.0, 500.0)] {
+        let [default, fixed] = [0, 1].map(|stepping| {
+            let mut dom = Dom::new();
+            let ws = dom.get_service("Workspace").unwrap();
+            set(&mut dom, ws, "PhysicsSteppingMethod", Value::Enum(stepping));
+            let target = part(&mut dom, Vec3::new(0.0, 1000.0, 4000.0), Vec3::ONE, true);
+            let p = cube(&mut dom, 0.0);
+            let rocket = child(
+                &mut dom,
+                "RocketPropulsion",
+                p,
+                &[
+                    ("Target", Value::Ref(Some(target.to_ref()))),
+                    ("TurnP", Value::Float32(turn_p)),
+                    ("TurnD", Value::Float32(turn_d)),
+                ],
+            );
+            let mut physics = Physics::new();
+            physics.command(Command::FireRocket(rocket));
+            run(&mut physics, &mut dom, 1.0);
+            spin(&dom, p)
+        });
+        assert!(
+            fixed.is_finite() && fixed == default,
+            "{turn_p} {turn_d}: {fixed} {default}"
+        );
+    }
+}
+
+#[test]
 fn light_rocket_keeps_its_nose_level() {
     let mut dom = Dom::new();
     let target = part(&mut dom, Vec3::new(400.0, 1000.0, 0.0), Vec3::ONE, true);

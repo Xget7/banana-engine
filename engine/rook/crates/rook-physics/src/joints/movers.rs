@@ -145,6 +145,7 @@ pub(crate) enum Kind {
         turn_d: f32,
         max_accel: Vec3,
         cartoon: f32,
+        fixed_step: bool,
     },
     /// Pulls the mover's frame and `other` together along the line between
     /// them.
@@ -455,6 +456,10 @@ impl Mover {
                     .float_property(id, "CartoonFactor")
                     .unwrap_or(0.0)
                     .clamp(0.0, 1.0),
+                fixed_step: dom
+                    .find_service("Workspace")
+                    .and_then(|ws| dom.enum_property(ws, "PhysicsSteppingMethod"))
+                    == Some(FIXED_STEPPING),
             },
             _ => return None,
         };
@@ -686,6 +691,12 @@ fn gyro_accel(err: Vec3, w: Vec3, p: f32, d: f32, h: f32) -> Vec3 {
 const RIGID_SPEED: f32 = 400.0;
 
 const FLIPPING_HZ: f32 = 120.0;
+
+const FIXED_STEPPING: u32 = 1;
+
+const FIXED_ROCKET_TURN: f32 = 0.8425;
+const MEASURED_TURN_P: f32 = 12000.0;
+const MEASURED_TURN_D: f32 = 2000.0;
 
 pub(crate) type Held = FxHashMap<InstanceId, Option<Vec3>>;
 
@@ -925,6 +936,7 @@ fn pushes<'a>(
                 turn_d,
                 max_accel,
                 cartoon,
+                fixed_step,
             } => {
                 let r = world_frame.rotation;
                 let look = -r.z_axis;
@@ -954,7 +966,13 @@ fn pushes<'a>(
                 };
                 // Inference: MaxTorque's default (no Z) leaves the rocket's
                 // roll free, so it limits the rocket's own axes.
-                let alpha = gyro_accel(look.cross(aim), s.w, *turn_p / 4.0, *turn_d / 4.0, h);
+                let err = look.cross(aim);
+                let measured = turn_p.abs() <= MEASURED_TURN_P && *turn_d <= MEASURED_TURN_D;
+                let alpha = if *fixed_step && measured {
+                    fixed_rocket_turn(err, s.w, *turn_p, *turn_d)
+                } else {
+                    gyro_accel(err, s.w, *turn_p / 4.0, *turn_d / 4.0, h)
+                };
                 let local = clamp_axes(r.transpose() * alpha, *max_accel);
                 pushes.entry(body).or_default().torque += s.torque_for(r * local);
             }
@@ -1247,6 +1265,11 @@ fn pushes<'a>(
         }
     }
     pushes
+}
+
+fn fixed_rocket_turn(err: Vec3, w: Vec3, p: f32, d: f32) -> Vec3 {
+    let gain = FIXED_ROCKET_TURN / 16.0;
+    err * (p * gain) - w * (d * gain)
 }
 
 fn rocket_drive(weight: Vec3, dir: Vec3, max_thrust: f32) -> Option<Vec3> {

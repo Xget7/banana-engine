@@ -94,6 +94,25 @@ in a SpringConstraint promotes it, a character's bucket while walking on
 the ground, and which of the four 240 Hz ticks in a frame a 60 Hz assembly
 steps on.
 
+## Fixed stepping and the integration rule
+
+Checked against Studio 0.751 on 2026-12-26, with a copy of the place set to
+`Fixed` (the `fixed-*` sets).
+
+- The setting takes effect in a saved place: a falling part drops 0.0204
+  studs per frame less than its end speed / 60, the 240 Hz value, where under
+  `Default` it drops its end speed / 60 from the second frame on.
+- A step, of any length, adds the acceleration worked out at its start to the
+  velocity, then moves the part by the new velocity over the whole step
+  (RocketPropulsion rows at 60 and 240 Hz). Rook's Rapier step moves in 4
+  substeps, so under a constant acceleration it trails by `3/8·a·h²` a step.
+- RocketPropulsion's step length under `Default` is the bucket above: see
+  [movers](movers.md).
+- `Fixed` does not by itself explain the other physics rows: replayed with one
+  runner, the counts that differ in `physics`, `physics-rest`,
+  `physics-clock`, `physics-movers` and `rest-scenes` change by 4 rows at
+  most. Those of `movers-first` fall from 74 to 47.
+
 ## When a new assembly, mover or controller first acts
 
 Checked against Studio 0.751 on 2026-12-25 (set `movers-first`), by counting
@@ -143,7 +162,8 @@ were simulated whole, so its cap lies between 0.118 and 0.121 s.
 ## Rook today
 
 Every assembly steps at 240 Hz (`rook-physics/src/lib.rs`, `STEP_HZ`), as
-`Fixed` does. A frame's time is capped at 0.1 s (24 steps; the player's
+`Fixed` does, but it moves each step in Rapier's 4 substeps. It reads
+`PhysicsSteppingMethod` only for a RocketPropulsion's turn (see [movers](movers.md)). A frame's time is capped at 0.1 s (24 steps; the player's
 `App::update` and the bench), near the client's measured 0.12 s, so a long
 frame costs the next one at most 24 steps. Adaptive is deferred: see [physics design](../../design/architecture/physics.md)
 (*Adaptive timestepping*).
