@@ -13,6 +13,7 @@ pub(crate) mod prompts;
 pub(crate) mod remotes;
 pub(crate) mod run_service;
 pub(crate) mod scripts;
+pub(crate) mod terrain;
 pub(crate) mod tools;
 pub(crate) mod tweens;
 pub(crate) mod world_drag;
