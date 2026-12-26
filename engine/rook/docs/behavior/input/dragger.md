@@ -46,7 +46,10 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   After a `MouseUp` the text is `Call to LuaDragger::mouseMove after mouseUp` (measured).
 - The ray is cast against Workspace parts outside the drag, whatever its length (measured).
   Rook stops at 15,000 studs (Inference).
-  A ray that hits nothing puts the parts back where the drag started (measured).
+  A ray that hits nothing and is level or points up leaves the parts where the last move put them, for one part and for a group; before any move they stay where they are (measured, `be175-group-1226`, `verify-175-next`).
+  A ray that hits nothing and points down puts the parts back where the drag started.
+  Studio agrees in `dragger_move` `off-floor`, but in `verify-175-next` it put them at the world origin at their rest height, and the rule that picks between the two is unknown.
+  A slightly rising miss moved one part 10 studs along the floor in `verify-175-next`, which Rook does not do.
 - Break-free: the distance from the grabbed point to the ray, measured at
   closest approach, must exceed half the grid increment.
   Below that the
@@ -113,6 +116,7 @@ Collision avoidance and surface placement use each part's oriented box,
 not the exact part shapes.
 Terrain is met at its solid voxel surface, not at its `Size` box, and water does not block.
 A captured group drag against a wall ended far from the ray in Studio and no rule explains it, so groups on walls are unsettled.
+In `verify-175-next` every two-part drag onto a wall ended on top of it, at a distance from the wall that changed with the part chosen as mouse part, while Rook rests the group against the face.
 Group Y avoidance lifts instead of simulating a physical drop.
 The Dragger creates no surface welds when a part comes to rest, so
 `DraggerService.JointsEnabled` has nothing to switch.

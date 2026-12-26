@@ -152,6 +152,56 @@ fn dragger_moves_groups_and_avoids_collisions() {
 }
 
 #[test]
+fn a_miss_keeps_the_last_placement_unless_the_ray_falls() {
+    expect(
+        r#"
+        local floor = Instance.new("Part")
+        floor.Size = Vector3.new(60, 2, 60)
+        floor.Anchored = true
+        floor.CFrame = CFrame.new(0, -1, 0)
+        floor.Parent = workspace
+        local up = Ray.new(Vector3.new(0, 50, 0), Vector3.new(0, 100, 0))
+        local level = Ray.new(Vector3.new(0, 50, 0), Vector3.new(100, 0, 0))
+        local over = Ray.new(Vector3.new(8, 50, 0), Vector3.new(0, -100, 0))
+        local past = Ray.new(Vector3.new(60, 50, 0), Vector3.new(0, -100, 0))
+        for _, count in { 1, 2 } do
+            for _, case in { { "rising first", { up } }, { "rising", { over, up } }, { "level", { over, level } }, { "falling", { over, past } } } do
+                local parts = {}
+                for i = 1, count do
+                    parts[i] = Instance.new("Part")
+                    parts[i].Size = Vector3.new(2, 2, 2)
+                    parts[i].Anchored = true
+                    parts[i].CFrame = CFrame.new(0, 10, i * 4)
+                    parts[i].Parent = workspace
+                end
+                local d = Instance.new("Dragger")
+                d:MouseDown(parts[1], Vector3.zero, parts)
+                for _, ray in case[2] do
+                    d:MouseMove(ray)
+                end
+                print(count, case[1], parts[1].Position.X, parts[1].Position.Y, parts[count].Position.Y)
+                d:MouseUp()
+                for _, part in parts do
+                    part:Destroy()
+                end
+            end
+        end
+        "#,
+        1,
+        &[
+            "1 rising first 0 10 10",
+            "1 rising 8 1 1",
+            "1 level 8 1 1",
+            "1 falling 0 10 10",
+            "2 rising first 0 10 10",
+            "2 rising 8 1 1",
+            "2 level 8 1 1",
+            "2 falling 0 10 10",
+        ],
+    );
+}
+
+#[test]
 fn dragger_axis_rotate_turns_parts_and_refuses_overlap() {
     expect(
         r#"

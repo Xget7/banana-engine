@@ -1525,9 +1525,13 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             w.world_drags.draggers.insert(this, drag);
             return Ok(());
         }
-        let hit = dragger_hit(w, ray, &dragged).filter(|&(_, _, normal)| normal.y > -1e-3);
-        let Some((surface_part, hit, normal)) = hit else {
-            place(w, &drag.base);
+        let hit = dragger_hit(w, ray, &dragged);
+        let kept = hit.is_none() && direction.y >= 0.0;
+        let Some((surface_part, hit, normal)) = hit.filter(|&(_, _, normal)| normal.y > -1e-3)
+        else {
+            if !kept {
+                place(w, &drag.base);
+            }
             w.world_drags.draggers.insert(this, drag);
             return Ok(());
         };
