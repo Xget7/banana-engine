@@ -432,3 +432,40 @@ fn set_drawn_returns_what_moves() {
         Vec::new()
     );
 }
+
+#[test]
+fn dead_generated_meshes_stay_bounded_and_live_ones_are_kept() {
+    let mesh_of = |faces: usize| {
+        let mut mesh = EditableMesh::new(false);
+        let corners = [glam::Vec3::X, glam::Vec3::Y, glam::Vec3::Z];
+        let [a, b, c] = corners.map(|corner| mesh.add_vertex(corner).unwrap());
+        for _ in 0..faces {
+            mesh.add_triangle(a, b, c).unwrap();
+        }
+        mesh
+    };
+    let add = |dom: &mut Dom, mesh: &EditableMesh| {
+        let id = dom.store_generated_mesh(mesh.clone());
+        let uri = format!("{GENERATED_CONTENT_PREFIX}{id}");
+        let part = dom.create_by_name("MeshPart").unwrap();
+        let content = Value::Content(rook_types::Content::from_uri(uri));
+        dom.set_property_by_name(part, "MeshContent", content)
+            .unwrap();
+        (id, part)
+    };
+    for (faces, churn, bound) in [(1, 1000, 100), (5_000, 100, 40)] {
+        let mesh = mesh_of(faces);
+        let mut dom = Dom::new();
+        let live = if faces == 1 { 100 } else { 0 };
+        let kept: Vec<_> = (0..live).map(|_| add(&mut dom, &mesh)).collect();
+        for _ in 0..churn {
+            let (_, part) = add(&mut dom, &mesh);
+            dom.destroy(part).unwrap();
+            collect(&mut dom);
+            assert!(dom.generated_mesh_count() <= kept.len() + bound);
+        }
+        for (id, _) in kept {
+            assert!(dom.generated_mesh(id).is_some());
+        }
+    }
+}

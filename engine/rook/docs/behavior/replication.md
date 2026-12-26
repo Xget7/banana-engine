@@ -145,7 +145,9 @@ client generated itself included.
 
 Rook sends each such mesh to a client once, however many parts draw it, and
 the client drops it after the last of them is destroyed or given another mesh.
-The server keeps it until its DataModel ends.
+The DataModel that made it sweeps the meshes no instance has any more when it
+makes new ones, so a dead one can outlast its last instance for a while. A
+destroyed part a script still references keeps its mesh.
 
 ## Terrain
 

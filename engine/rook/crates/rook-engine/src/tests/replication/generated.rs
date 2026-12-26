@@ -28,7 +28,14 @@ fn settle(session: &mut Session) {
     }
 }
 
-fn run(dm: &mut DataModel, script: &str) {
+fn sweep(session: &mut Session) {
+    settle(session);
+    for dm in [session.server(), session.client(0).unwrap()] {
+        dm.runtime().world_mut().dom.sweep_generated_meshes();
+    }
+}
+
+fn run(dm: &DataModel, script: &str) {
     dm.run_extra_script(&format!("{MAKE}{script}")).unwrap();
 }
 
@@ -60,7 +67,7 @@ fn a_generated_mesh_lasts_as_long_as_an_instance_has_it() {
         let own = mesh(session.client(0).unwrap(), "Own");
         run(session.server_mut(), "workspace.Brief:Destroy()");
         run(session.client_mut(0).unwrap(), "workspace.Own:Destroy()");
-        settle(&mut session);
+        sweep(&mut session);
         assert_eq!(held(session.server(), [brief]), [false]);
         assert_eq!(held(session.client(0).unwrap(), [brief, own]), [false; 2]);
     }
@@ -85,7 +92,7 @@ fn a_generated_mesh_lasts_as_long_as_an_instance_has_it() {
         _G.held:Destroy()
         "#,
     );
-    settle(&mut session);
+    sweep(&mut session);
     let all = [loose, source, dead, taker];
     assert_eq!(held(session.server(), all), [true; 4]);
     assert_eq!(held(session.client(0).unwrap(), [source]), [true]);
@@ -94,7 +101,7 @@ fn a_generated_mesh_lasts_as_long_as_an_instance_has_it() {
         session.server_mut(),
         "workspace.Taker:ApplyMesh(_G.held); _G.held = nil",
     );
-    settle(&mut session);
+    sweep(&mut session);
     assert_eq!(held(session.server(), all), [true, true, true, false]);
     assert_eq!(
         held(session.client(0).unwrap(), [dead, taker]),
@@ -105,7 +112,10 @@ fn a_generated_mesh_lasts_as_long_as_an_instance_has_it() {
         session.server_mut(),
         "_G.loose:Destroy(); _G.loose = nil; workspace.Copy:Destroy(); workspace.Taker:Destroy()",
     );
-    settle(&mut session);
+    sweep(&mut session);
     assert_eq!(held(session.server(), all), [false; 4]);
-    assert_eq!(held(session.client(0).unwrap(), all), [false; 4]);
+    assert_eq!(
+        held(session.client(0).unwrap(), [source, dead, taker]),
+        [false; 3]
+    );
 }

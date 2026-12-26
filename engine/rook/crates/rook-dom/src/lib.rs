@@ -147,6 +147,7 @@ pub struct Dom {
     opaque_contents: FxHashMap<u64, OpaqueContent>,
     next_opaque_content: u64,
     generated_meshes: FxHashMap<u64, GeneratedMesh>,
+    generation: generated::Generation,
     asset_meshes: FxHashMap<String, EditableMesh>,
     /// Debug builds remember freed ids, so reading one fails: a slot that
     /// is gone reads like a removed one, and the holder that read it kept
@@ -201,6 +202,7 @@ impl Dom {
             opaque_contents: FxHashMap::default(),
             next_opaque_content: 0,
             generated_meshes: FxHashMap::default(),
+            generation: generated::Generation::default(),
             #[cfg(debug_assertions)]
             freed: rustc_hash::FxHashSet::default(),
         }
