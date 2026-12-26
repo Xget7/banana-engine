@@ -203,6 +203,62 @@ fn boolean_operations_take_an_empty_mesh_part_as_its_box() {
 }
 
 #[test]
+fn boolean_operations_keep_the_faces_of_a_convex_generated_mesh() {
+    expect(
+        r#"
+        local gs = game:GetService("GeometryService")
+        local function block(position, size)
+            local part = Instance.new("Part")
+            part.Size, part.Position = size or Vector3.new(4, 4, 4), position or Vector3.zero
+            return part
+        end
+        local function sweep(part)
+            return gs:SweepPartAsync(part, {CFrame.new(), CFrame.new(2, 0, 0)})
+        end
+        local function run(name, main, others)
+            local ok, made = pcall(gs[name], gs, main, others, {SplitApart = false})
+            print(if not ok then made elseif made[1] then `{made[1].ClassName} {made[1].Size}` else 0)
+        end
+        local box = sweep(block())
+        for _, name in {"UnionAsync", "IntersectAsync", "SubtractAsync"} do
+            box.CFrame = CFrame.identity
+            run(name, box, {block(Vector3.new(1, 0, 0))})
+            box.CFrame = CFrame.new(1, 0, 0)
+            run(name, block(), {box})
+        end
+        local wedge = Instance.new("WedgePart")
+        wedge.Size = Vector3.new(4, 4, 4)
+        local ramp = sweep(wedge)
+        local small = Vector3.new(0.5, 0.5, 0.5)
+        run("IntersectAsync", block(Vector3.new(1, 1.2, -1.2), small), {ramp})
+        run("IntersectAsync", block(Vector3.new(1, -1.2, 1.2), small), {ramp})
+        local cross = gs:UnionAsync(block(), {block(Vector3.zero, Vector3.new(6, 2, 2)), Instance.new("MeshPart")}, {SplitApart = false})[1]
+        run("UnionAsync", block(), {cross})
+        run("UnionAsync", box, {})
+        ramp.Size *= 2
+        run("UnionAsync", block(), {ramp})
+        local ok, message = pcall(sweep, box)
+        print(message)
+        "#,
+        0,
+        &[
+            "MeshPart 6, 4, 4",
+            "MeshPart 7, 4, 4",
+            "MeshPart 4, 4, 4",
+            "MeshPart 3, 4, 4",
+            "MeshPart 6, 4, 4",
+            "MeshPart 1, 4, 4",
+            "0",
+            "MeshPart 0.5, 0.5, 0.5",
+            "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
+            "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
+            "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
+            "GeometryService:SweepPartAsync does not support MeshPart geometry offline yet",
+        ],
+    );
+}
+
+#[test]
 fn union_async_builds_real_nonconvex_geometry() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(

@@ -403,6 +403,21 @@ fn is_empty_mesh_part(dom: &Dom, id: InstanceId) -> bool {
         })
 }
 
+fn convex_generated_faces(dom: &Dom, id: InstanceId) -> Option<Vec<[Vec3; 3]>> {
+    let mesh = dom.generated_mesh(generated_mesh(dom, id)?)?;
+    let size = dom.vector3_property(id, "Size")?;
+    if !size.abs_diff_eq(dom.vector3_property(id, "InitialSize")?, 1e-4) {
+        return None;
+    }
+    let faces: Vec<[Vec3; 3]> = mesh.triangles().iter().map(|t| t.positions).collect();
+    let slack = size.max_element() * 1e-4;
+    let convex = faces.iter().all(|[a, b, c]| {
+        let normal = (*b - *a).cross(*c - *a).normalize_or_zero();
+        faces.iter().flatten().all(|p| normal.dot(*p - *a) <= slack)
+    });
+    (convex && !faces.is_empty()).then_some(faces)
+}
+
 fn collect_solids_for(
     lua: &Lua,
     main: InstanceId,
@@ -410,7 +425,7 @@ fn collect_solids_for(
     method: &str,
     context: &str,
     base_part: bool,
-    empty_meshes: bool,
+    mesh_parts: bool,
 ) -> ApiResult<(CFrame, Vec<InputSolid>)> {
     let mut ids = Vec::with_capacity(others.len() + 1);
     ids.push(main);
@@ -439,9 +454,12 @@ fn collect_solids_for(
                 return Err(ScriptError(message));
             }
             let class = dom.class_name(id);
+            let faces = (mesh_parts && ids.len() > 1)
+                .then(|| convex_generated_faces(dom, id))
+                .flatten();
             let shape = if class == "Part" || class == "WedgePart" || class == "CornerWedgePart" {
                 PartShape::of(class, dom.enum_property(id, "Shape"))
-            } else if empty_meshes && is_empty_mesh_part(dom, id) {
+            } else if faces.is_some() || mesh_parts && is_empty_mesh_part(dom, id) {
                 PartShape::Block
             } else if dom.is_a(id, "PartOperation") {
                 return Err(ScriptError(format!(
@@ -482,6 +500,7 @@ fn collect_solids_for(
                 frame: inverse * frame,
                 size,
                 color,
+                faces,
             });
         }
         Ok((main_cframe, solids))

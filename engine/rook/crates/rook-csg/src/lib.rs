@@ -60,12 +60,13 @@ impl BooleanKind {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct InputSolid {
     pub shape: PartShape,
     pub frame: CFrame,
     pub size: Vec3,
     pub color: [u8; 4],
+    pub faces: Option<Vec<[Vec3; 3]>>,
 }
 
 const FIDELITY_BYTE: usize = 10;
@@ -146,6 +147,7 @@ impl Surface {
             frame,
             size,
             color: [255, 255, 255, 255],
+            faces: None,
         };
         let polygons = solid_polygons_named(&solid, "CalculateConstraintsToPreserve")?;
         Self::from_polygons(&polygons, label)
@@ -1002,6 +1004,22 @@ fn solid_polygons(solid: &InputSolid, op: BooleanKind) -> Result<Vec<Polygon>, S
 }
 
 fn solid_polygons_named(solid: &InputSolid, method: &str) -> Result<Vec<Polygon>, String> {
+    if let Some(faces) = &solid.faces {
+        return Ok(faces
+            .iter()
+            .filter_map(|face| {
+                let [a, b, c] = face.map(Vec3::as_dvec3);
+                let normal = (b - a).cross(c - a).normalize_or_zero();
+                let world = face.map(|p| {
+                    (solid.frame)
+                        .point_to_world_space(RVector3::new(p.x, p.y, p.z))
+                        .0
+                        .as_dvec3()
+                });
+                Polygon::new(&world, face_id(normal), solid.color)
+            })
+            .collect());
+    }
     let faces = solid.shape.faces().ok_or_else(|| {
         format!(
             "GeometryService:{method} does not support curved {:?} geometry offline yet",
@@ -1876,6 +1894,7 @@ mod tests {
             frame: CFrame::from_position(position),
             size,
             color: [200, 100, 50, 255],
+            faces: None,
         }
     }
 
@@ -1942,6 +1961,7 @@ mod tests {
             frame: CFrame::from_position(Vec3::ZERO),
             size: Vec3::splat(2.0),
             color: [255, 255, 255, 255],
+            faces: None,
         };
         let pieces = union(&[block, wedge], false).unwrap();
         assert_eq!(pieces.len(), 1);
@@ -1975,6 +1995,7 @@ mod tests {
             frame: CFrame::from_position(Vec3::ZERO),
             size: Vec3::splat(2.0),
             color: [255, 255, 255, 255],
+            faces: None,
         };
         assert!(union(&[ball], false).is_err());
     }
@@ -1985,6 +2006,7 @@ mod tests {
             frame: CFrame::from_position(position),
             size,
             color: [255, 255, 255, 255],
+            faces: None,
         }
     }
 
@@ -2064,7 +2086,7 @@ mod tests {
     fn intersect_and_subtract_build_faithful_collision_hulls() {
         let main = solid(Vec3::ZERO, Vec3::splat(4.0));
         let offset = solid(Vec3::new(2.0, 0.0, 0.0), Vec3::splat(4.0));
-        let pieces = intersect(&[main, offset], false).unwrap();
+        let pieces = intersect(&[main.clone(), offset], false).unwrap();
         assert_eq!(pieces.len(), 1);
         let (hulls, mass) = collision(&pieces[0]);
         assert!((mass.volume - 32.0).abs() < 1e-3, "{mass:?}");
@@ -2077,7 +2099,7 @@ mod tests {
         }
 
         let corner = solid(Vec3::new(1.0, 1.0, 1.0), Vec3::splat(2.0));
-        let pieces = subtract(&[main, corner], false).unwrap();
+        let pieces = subtract(&[main.clone(), corner], false).unwrap();
         assert_eq!(pieces.len(), 1);
         let (hulls, mass) = collision(&pieces[0]);
         assert!((mass.volume - 56.0).abs() < 1e-3, "{mass:?}");
@@ -2097,7 +2119,7 @@ mod tests {
             assert!(!contains_corner, "{lo} {hi}");
         }
 
-        let pieces = subtract(&[main, solid(Vec3::ZERO, Vec3::splat(2.0))], false).unwrap();
+        let pieces = subtract(&[main.clone(), solid(Vec3::ZERO, Vec3::splat(2.0))], false).unwrap();
         let (hulls, mass) = collision(&pieces[0]);
         assert!((mass.volume - 56.0).abs() < 1e-3, "{mass:?}");
         let hull_sum: f64 = hulls.iter().map(hull_volume).sum();
@@ -2105,15 +2127,27 @@ mod tests {
         assert_eq!(hulls.len(), 6);
 
         let far = solid(Vec3::new(10.0, 0.0, 0.0), Vec3::splat(2.0));
-        assert!(intersect(&[main, far], true).unwrap().is_empty());
-        let pieces = subtract(&[main, far], false).unwrap();
+        assert!(
+            intersect(&[main.clone(), far.clone()], true)
+                .unwrap()
+                .is_empty()
+        );
+        let pieces = subtract(&[main.clone(), far], false).unwrap();
         assert_eq!(pieces.len(), 1);
         let (_, mass) = collision(&pieces[0]);
         assert!((mass.volume - 64.0).abs() < 1e-3, "{mass:?}");
-        assert!(subtract(&[main, main], true).unwrap().is_empty());
+        assert!(
+            subtract(&[main.clone(), main.clone()], true)
+                .unwrap()
+                .is_empty()
+        );
 
         let touching = solid(Vec3::new(4.0, 0.0, 0.0), Vec3::splat(4.0));
-        assert!(intersect(&[main, touching], true).unwrap().is_empty());
+        assert!(
+            intersect(&[main.clone(), touching.clone()], true)
+                .unwrap()
+                .is_empty()
+        );
         let pieces = subtract(&[main, touching], true).unwrap();
         assert_eq!(pieces.len(), 1);
         let (hulls, mass) = collision(&pieces[0]);
@@ -2127,7 +2161,7 @@ mod tests {
         let main = solid(Vec3::ZERO, Vec3::splat(4.0));
         let right = solid(Vec3::new(1.0, 0.0, 0.0), Vec3::splat(4.0));
         let up = solid(Vec3::new(0.0, 1.0, 0.0), Vec3::splat(4.0));
-        let pieces = intersect(&[main, right, up], true).unwrap();
+        let pieces = intersect(&[main.clone(), right, up], true).unwrap();
         assert_eq!(pieces.len(), 1);
         let (hulls, mass) = collision(&pieces[0]);
         assert!((mass.volume - 60.0).abs() < 1e-3, "{mass:?}");
@@ -2162,14 +2196,14 @@ mod tests {
         let corner = shaped(PartShape::CornerWedge, Vec3::ZERO, Vec3::splat(2.0));
 
         for (shape, expected) in [(wedge, 4.0_f64), (corner, 8.0_f64 / 3.0)] {
-            let pieces = intersect(&[block, shape], false).unwrap();
+            let pieces = intersect(&[block.clone(), shape.clone()], false).unwrap();
             assert_eq!(pieces.len(), 1);
             let (hulls, mass) = collision(&pieces[0]);
             assert!((f64::from(mass.volume) - expected).abs() < 1e-3, "{mass:?}");
             let hull_sum: f64 = hulls.iter().map(hull_volume).sum();
             assert!((hull_sum - expected).abs() < 1e-2, "{hull_sum}");
 
-            let pieces = subtract(&[block, shape], false).unwrap();
+            let pieces = subtract(&[block.clone(), shape], false).unwrap();
             assert_eq!(pieces.len(), 1);
             let (hulls, mass) = collision(&pieces[0]);
             assert!(
@@ -2185,7 +2219,7 @@ mod tests {
     fn subtract_can_split_two_remaining_bodies() {
         let main = solid(Vec3::ZERO, Vec3::splat(4.0));
         let slab = solid(Vec3::ZERO, Vec3::new(1.0, 6.0, 6.0));
-        let pieces = subtract(&[main, slab], true).unwrap();
+        let pieces = subtract(&[main.clone(), slab.clone()], true).unwrap();
         assert_eq!(pieces.len(), 2);
         let total: f64 = pieces
             .iter()
@@ -2267,10 +2301,10 @@ mod tests {
     fn encoded_results_declare_default_collision_fidelity() {
         let block = solid(Vec3::ZERO, Vec3::splat(2.0));
         let cut = solid(Vec3::ZERO, Vec3::splat(1.0));
-        for piece in intersect(&[block, cut], false).unwrap() {
+        for piece in intersect(&[block.clone(), cut.clone()], false).unwrap() {
             assert_eq!(physics::fidelity(&piece.collision), Ok(0));
         }
-        for piece in union(&[block, block], false).unwrap() {
+        for piece in union(&[block.clone(), block.clone()], false).unwrap() {
             assert_eq!(physics::fidelity(&piece.collision), Ok(0));
         }
         for piece in subtract(&[block, cut], false).unwrap() {
