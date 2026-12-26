@@ -800,3 +800,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients give the same replication and seat traces as batch 38.
   `check.mjs --tier correct` passes 23 of 23, and the porch runs at 60 fps; Glasswake gave 41 once on this build, and 54 to 60 on both builds when repeated.
   The first 240 steps of Clearview run at a median of 41.6 fps against 40.8 before, in four alternating pairs on a loaded machine, with one stalled run on the previous build.
+- Studio batch 42, 2026-12-26: simulation `e694375bb3c17445` installed, built from the engine tree of fc0ee995.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch42`.
+  A floor that a script edits after the physics step changes `FloorMaterial` in the same frame; a root's own `CFrame` write still changes it at the end of the frame, not inside the write (BE-036).
+  A `WrapDeformer` keeps its solved cage weights while its cages stay the same, so only the first `GetDeformedCFrameAsync` solves them (BE-301).
+  Over 420 saved Studio sets four count fewer different rows and none counts more, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at a median of 43.7 fps against 41.9 before, in four alternating pairs on a loaded machine.
