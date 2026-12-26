@@ -721,3 +721,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 381 saved Studio sets eight count fewer different rows and none counts more, leaving out the audio set that varies between runs.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
   The first 240 steps of Clearview run at a median of 45.1 fps in three runs against 43.7 before.
+- Studio batch 33, 2026-12-25: simulation `7f967a72a25ad255` installed, built from the engine tree of 0a0599b9.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch33`.
+  A client reports the state of its own Humanoid to the server, a non-kinematic `AnimationConstraint` keeps to its force and torque limits, and the physics bytes of a union survive binary and XML files.
+  Over 385 saved Studio sets nine lines count fewer different rows and one counts more, leaving out the audio set that varies between runs.
+  `limb-frames` BE-106 goes from 75 to 88 because the replaced character now falls as in Studio and also fires `CanCollide` signals that Studio does not; its lines equal to Studio go from 19 to 31 of 94.
+  60 free chains of 15 parts on non-kinematic `AnimationConstraint` joints cost 23 to 25 ms a frame against 2.4 on kinematic ones.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at a median of 44.0 fps in six runs against 44.4 before, inside the spread between runs.
