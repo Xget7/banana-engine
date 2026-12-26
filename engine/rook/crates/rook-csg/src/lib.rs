@@ -19,13 +19,29 @@ const MESH_OUTPUT_TRIANGLES: u32 = 20_000;
 const MESH_WORK: usize = 4_000_000;
 
 thread_local! {
-    static WORK_LEFT: Cell<usize> = const { Cell::new(usize::MAX) };
+    static WORK_LEFT: Cell<Option<usize>> = const { Cell::new(None) };
 }
 
 fn spend(polygons: usize) -> bool {
-    let left = WORK_LEFT.get().saturating_sub(polygons);
-    WORK_LEFT.set(left);
-    left > 0
+    WORK_LEFT.get().is_none_or(|left| {
+        let left = left.saturating_sub(polygons);
+        WORK_LEFT.set(Some(left));
+        left > 0
+    })
+}
+
+struct Budget(Option<usize>);
+
+impl Budget {
+    fn of(work: usize) -> Self {
+        Self(WORK_LEFT.replace(Some(work)))
+    }
+}
+
+impl Drop for Budget {
+    fn drop(&mut self) {
+        WORK_LEFT.set(self.0);
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1787,9 +1803,9 @@ fn boolean(
     if faces > MESH_INPUT_FACES {
         return Err(too_complex(op));
     }
-    WORK_LEFT.set(MESH_WORK);
+    let _budget = Budget::of(MESH_WORK);
     let result = combine(op, solids, split_apart);
-    if WORK_LEFT.replace(usize::MAX) == 0 {
+    if WORK_LEFT.get() == Some(0) {
         return Err(too_complex(op));
     }
     result
@@ -2107,8 +2123,23 @@ mod tests {
             let error = kind.run(&solids, true).err().unwrap_or_default();
             assert!(error.contains("too complex"), "{case}: {error}");
         }
-        assert!(spend(usize::MAX / 2));
-        WORK_LEFT.set(usize::MAX);
+        let unwound = std::panic::catch_unwind(|| {
+            let _budget = Budget::of(8);
+            panic!("unwinding out of a budget");
+        });
+        assert!(unwound.is_err());
+        assert_eq!(WORK_LEFT.get(), None);
+    }
+
+    #[test]
+    fn a_block_union_is_whole_however_much_work_came_before() {
+        spend(usize::MAX - 8);
+        let a = solid(Vec3::ZERO, Vec3::splat(4.0));
+        let b = solid(Vec3::splat(2.0), Vec3::splat(4.0));
+        let pieces = BooleanKind::Union.run(&[a, b], false).unwrap();
+        let (hulls, mass) = collision(&pieces[0]);
+        assert_eq!(hulls.len(), 2);
+        assert!((mass.volume - 120.0).abs() < 1e-3, "{mass:?}");
     }
 
     #[test]
