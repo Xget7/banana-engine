@@ -192,8 +192,8 @@ impl ClientHost {
             return;
         }
         self.receive_waiting();
-        self.client.step();
         self.greet_npcs();
+        self.client.step();
         self.virtual_clicks();
         self.drag_inputs();
         self.settle();
@@ -206,8 +206,8 @@ impl ClientHost {
             return;
         }
         self.receive_waiting();
-        self.client.step_by(dt);
         self.greet_npcs();
+        self.client.step_by(dt);
         self.virtual_clicks();
         self.drag_inputs();
         self.settle();
@@ -215,9 +215,7 @@ impl ClientHost {
     }
 
     fn greet_npcs(&mut self) {
-        if std::mem::take(&mut self.updated) {
-            self.client.runtime().npcs_arrived();
-        }
+        self.client.greet_npcs |= std::mem::take(&mut self.updated);
     }
 
     fn settle(&mut self) {

@@ -332,10 +332,12 @@ R6 steps were measured on a body from
   A client also fires `StateChanged(RunningNoPhysics, Running)` for each NPC
   that arrives with an unanchored root and no death, born at zero health or
   not, and again each time it comes back (measured, sets `arrival-state` and
-  `avatars/stream-return`). Rook does not yet send the server's other states,
-  such as an anchored NPC's FallingDown, and `GetState` on an arriving NPC
-  reads Running where Studio reads None until the event. A client's states
-  don't reach the server yet (M10).
+  `avatars/stream-return`). A late client hears it before its first
+  `Heartbeat`. `GetState` reads Running before the event with
+  `StreamingEnabled` off (set `arrival-state`); with it on it read None
+  (set `avatars/stream-return`), which Rook, having no streaming, does not
+  do. Rook does not yet send the server's other states, such as an anchored
+  NPC's FallingDown. A client's states don't reach the server yet (M10).
 - Setting `WalkToPoint` or `WalkToPart` starts a walk as `MoveTo` does,
   so a server's `MoveTo` on a player's character reaches its client
   (Inference), but `MoveToFinished` fires only where the walk is

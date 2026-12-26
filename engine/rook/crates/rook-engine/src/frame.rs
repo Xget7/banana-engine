@@ -77,6 +77,9 @@ impl DataModel {
         self.runtime.step_world_drags(dt);
         let stepped = self.simulate(dt);
         self.fire(rs, "PostSimulation", simulated);
+        if std::mem::take(&mut self.greet_npcs) {
+            self.runtime.npcs_arrived();
+        }
         self.runtime.step_heartbeat(dt);
         if self.role == Role::Server {
             self.runtime.step_tweens();

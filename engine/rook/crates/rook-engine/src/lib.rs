@@ -155,6 +155,7 @@ pub struct DataModel {
     /// Trim the journal at the end of each frame. A session turns this off
     /// for the server so the replicator can read the frame's changes first.
     auto_trim: bool,
+    greet_npcs: bool,
     run_service: InstanceId,
     /// What a server fills the legacy chat in from.
     core_scripts: Option<Arc<core_scripts::CorePatch>>,

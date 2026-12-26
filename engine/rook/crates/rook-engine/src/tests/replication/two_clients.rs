@@ -2007,11 +2007,16 @@ fn a_client_hears_running_from_each_npc_that_arrives_alive() {
         &server,
         "Watch",
         r#"
+        local beats = 0
+        game:GetService("RunService").Heartbeat:Connect(function() beats += 1 end)
         for _, name in { "living", "born", "slain", "fixed" } do
             task.spawn(function()
                 local h = workspace:WaitForChild(name):WaitForChild("Humanoid")
                 h.Died:Connect(function() print(name, "died") end)
-                h.StateChanged:Connect(function(old, new) print(name, old.Name, new.Name) end)
+                h.StateChanged:Connect(function(old, new)
+                    print(name, old.Name, new.Name)
+                    if name == "living" then print("beats", beats) end
+                end)
             end)
         end
         "#,
@@ -2023,7 +2028,12 @@ fn a_client_hears_running_from_each_npc_that_arrives_alive() {
     let late = session.join("B", 2).unwrap();
     session.run_for(1.5);
     for (client, greeted) in [(present, true), (late, false)] {
-        let seen = lines(session.client(client).unwrap());
+        let (beats, seen): (Vec<_>, Vec<_>) = lines(session.client(client).unwrap())
+            .into_iter()
+            .partition(|line| line.starts_with("beats"));
+        if !greeted {
+            assert_eq!(beats, ["beats 0"]);
+        }
         let (slain, mut living): (Vec<_>, Vec<_>) =
             seen.into_iter().partition(|line| line.starts_with("slain"));
         let mut expected = vec!["slain died", "slain Running Dead"];

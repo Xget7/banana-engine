@@ -137,6 +137,7 @@ impl DataModel {
             role,
             network: options.network,
             auto_trim: true,
+            greet_npcs: false,
             run_service,
             core_scripts: options.core_scripts.clone(),
             render_watch: None,
