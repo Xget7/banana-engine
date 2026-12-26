@@ -1824,6 +1824,11 @@ fn a_present_and_a_late_client_read_death_from_the_server_not_from_health() {
                 local h = workspace:WaitForChild(name):WaitForChild("Humanoid")
                 h.Died:Connect(function() print(name, "died") end)
                 h.StateChanged:Connect(function(_, new) print(name, new.Name) end)
+                local model = h.Parent
+                model.AncestryChanged:Connect(function()
+                    local where = if model.Parent == workspace then "back" else "left"
+                    print(name, where, h:GetState().Name)
+                end)
                 task.wait(0.8)
                 print(name, "reads", h:GetState().Name)
             end)
@@ -1849,5 +1854,21 @@ fn a_present_and_a_late_client_read_death_from_the_server_not_from_health() {
                 "slain reads Dead",
             ]
         );
+    }
+    for (source, expected) in [
+        (
+            r#"workspace.slain.Parent = game:GetService("ServerStorage")"#,
+            "slain left Dead",
+        ),
+        (
+            r#"game:GetService("ServerStorage").slain.Parent = workspace"#,
+            "slain back Dead",
+        ),
+    ] {
+        session.server().run_extra_script(source).unwrap();
+        session.run_for(0.3);
+        for client in [present, late] {
+            assert_eq!(lines(session.client(client).unwrap()), [expected]);
+        }
     }
 }

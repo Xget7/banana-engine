@@ -520,9 +520,13 @@ impl ServerHost {
 
     fn tell_deaths(&mut self, out: &mut Vec<(usize, ToClient)>) {
         let dead = self.server.runtime().dead_humanoids();
+        if dead.is_empty() && self.clients.iter().all(|link| link.told_dead.is_empty()) {
+            return;
+        }
         let w = self.server.runtime().world();
         for (i, link) in self.clients.iter_mut().enumerate() {
             if link.player.is_none() {
+                link.told_dead.clear();
                 continue;
             }
             let seen: FxHashSet<InstanceId> = (dead.iter().copied())
