@@ -97,14 +97,11 @@ its air replacing what is there only with `pasteEmptyCells`.
 `MaterialColors`; Water and Air are "Unsupported terrain material",
 other materials "Invalid terrain material".
 
-*When collision follows* (Confirmed): reads see an edit at once, but rays
-find a fill only 2 frames later, and still hit a carved hole's old
-surface for a frame.
+*When collision follows* (Confirmed): reads see an edit at once.
 On a Play server (Studio 0.751.0.7511598, set `be004-first-heartbeat`), a
 ray on the line after a `FillBlock` misses it and one at the next
-`Heartbeat` hits it, wherever in the frame the fill was made: at startup,
-in `Heartbeat`, `Stepped`, `PreSimulation` or `PostSimulation`, or after
-`task.wait()`.
+`Heartbeat` hits it, for fills made at startup, in `Heartbeat`, `Stepped`,
+`PreSimulation` or `PostSimulation`, and after `task.wait()`.
 A carve follows the same rule (set `be004-publish-1226`): one made in
 `Heartbeat` or after `task.wait()` is hit on the same line and missed at
 the next `Heartbeat`.
