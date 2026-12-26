@@ -1017,3 +1017,14 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
   Two native clients give the same replication and seat traces as before.
   `check.mjs --tier correct` passes 24 of 24, and the test place runs at about 60 fps in five alternating pairs, with one run of the previous version at 53.
+- Studio batch 66, 2026-12-26: simulation `1a09bb28af46f9ef` installed, built from the engine tree of ce2ff07a.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch66`.
+  An ObjectValue that returns to a client points again at the copy the client had of its target (BE-572).
+  In the author's paired captures the ObjectValue rows that differ from Studio go from 18 to 5 of 165.
+  Loading a character after its retired body was destroyed and collected no longer reads the freed instance (BE-106).
+  That crash was intermittent and came from a debug-only assertion; six repeats of the `short-parent` capture run without it, and their 6 rows still differ from Studio.
+  Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as before; both shared one native process.
+  Memory after 80 cycles of hidden models is 92 MB against 90 MB, within the noise of the measure.
+  `check.mjs --tier correct` passes 24 of 24.
+  The test place runs at about 60 fps in nine alternating pairs, except one run of this version at 43.8 that did not repeat in the six that followed.
