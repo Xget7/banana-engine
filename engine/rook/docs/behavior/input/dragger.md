@@ -70,6 +70,9 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   On a face square to the world axes its mouse part is snapped across X and Z on the world grid, whatever the grab point: the hit point is rounded first, halves away from 0, then the part's face toward +X or +Z, halves toward the rounded hit from where the part is (measured, `next4`, `next5`, `next7`).
   A half with no direction goes up (measured only at positive coordinates).
   The height of a group dropped on a wall is not modelled.
+  A level or rising ray that hits a wall does not move a group, square to the face or oblique, while a falling ray does, down to 0.05 studs over 20 (measured before any move, `angles175`, `walls175`).
+  After an earlier move the group stays where that move put it (Inference).
+  A single part, and a slope under a rising ray, are unmeasured.
   Studio's first move of a group does not see a surface that was created in the same step and never queried or stepped (measured, `studio-queue-14/closing`, `dragger_group_fresh`); Rook sees it, so `dragger_group`, `dragger_group_why`, `dragger_group_first` and the two-part drag of `dragger_wall` are declared differences.
   Its third move at heights 0 and 5 lifts the group to y 11 because the captured place already held two walls there (`studio-queue-17`, `dragger_group_third`); with them Rook answers the same.
 - Parts that would overlap others are lifted until they clear: a single part by 0.1 along the surface normal, a group by a grid step in Y (measured).

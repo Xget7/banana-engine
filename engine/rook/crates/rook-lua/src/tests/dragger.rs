@@ -249,6 +249,46 @@ fn a_group_snaps_across_x_and_z_from_the_hit_toward_where_it_was() {
 }
 
 #[test]
+fn a_level_or_rising_ray_on_a_wall_does_not_move_a_group() {
+    expect(
+        r#"
+        local function block(size, position)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.Position = true, size, position
+            part.Parent = workspace
+            return part
+        end
+        block(Vector3.new(2, 30, 30), Vector3.new(10.5, 60, 0))
+        local a = block(Vector3.new(1, 1, 1), Vector3.new(-20, 85, 20))
+        local b = block(Vector3.new(1, 3, 1), Vector3.new(-8, 85, 20))
+        local d = Instance.new("Dragger")
+        d:MouseDown(a, Vector3.zero, { a, b })
+        local hit = Vector3.new(9.5, 61.3, 2.5)
+        for _, case in {
+            { "level square", Vector3.new(-10, 61.3, 2.5) },
+            { "rising oblique", Vector3.new(-10, 57, 0) },
+            { "falling", Vector3.new(-10, 65, 0) },
+            { "level oblique", Vector3.new(-10, 61.3, -6) },
+            { "rising square", Vector3.new(-10, 57, 2.5) },
+        } do
+            local before = a.Position
+            d:MouseMove(Ray.new(case[2], (hit - case[2]) * 2))
+            print(case[1], a.Position == before)
+        end
+        d:MouseUp()
+        "#,
+        1,
+        &[
+            "level square true",
+            "rising oblique true",
+            "falling false",
+            "level oblique true",
+            "rising square true",
+        ],
+    );
+}
+
+#[test]
 fn dragger_axis_rotate_turns_parts_and_refuses_overlap() {
     expect(
         r#"
