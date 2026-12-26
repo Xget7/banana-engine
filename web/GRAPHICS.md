@@ -939,3 +939,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients give the same replication and seat traces as batch 38.
   `check.mjs --tier correct` passes 24 of 24.
   The first 240 steps of Clearview run at a median of 45.4 fps against 45.1 before in four alternating pairs.
+- Studio batch 58, 2026-12-26: simulation `3a1786f471e86a90` installed, built from the engine tree of af4d2921, whose code is that of 6b0ccacf.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch58`.
+  A `SerializationService` buffer carries the geometry of its generated meshes, and one past the geometry limit is refused instead of losing meshes (BE-572).
+  In Chrome, three parts read in a fresh page from the same bytes are drawn, and the previous build draws none of them; in one run of each, the picture is the same file as the one of the page that wrote them.
+  Making a generated mesh frees, a few at a time, those no instance has any more (BE-571).
+  A drag whose ray falls past everything keeps or drops its parts as Studio does in more cases: twelve probes go from 168 to 118 different rows with none newly different (BE-175).
+  Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 24 of 24.
+  The first 240 steps of Clearview run at a median of 45.7 fps against 44.0 before in four alternating pairs.
