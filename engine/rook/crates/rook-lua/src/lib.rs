@@ -16,6 +16,7 @@ mod net;
 pub mod runtime;
 mod session_crypto;
 mod styles;
+pub mod testing;
 mod types;
 pub mod user_settings;
 pub mod virtual_input;

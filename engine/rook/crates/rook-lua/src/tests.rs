@@ -1,6 +1,5 @@
 use super::*;
 use crate::characters_area::prelude::*;
-use crate::runtime::scheduler::Queue;
 
 /// Run `source` as a script, step `frames` 60 Hz frames, and return the
 /// output lines (errors prefixed with `ERR `, warnings with `WARN `).
@@ -42,35 +41,17 @@ pub(crate) fn run_with_player(is_client: bool, source: &str, frames: u32) -> Vec
 }
 
 pub(crate) fn finish(rt: &Runtime, frames: u32) -> Vec<String> {
-    // The scripts count as started from a Heartbeat handler, so that frame
-    // still delivers what they logged.
-    if frames > 0 {
-        rt.deliver_messages();
-    }
-    for _ in 0..frames {
-        step(rt);
-    }
-    rt.take_log()
-        .into_iter()
-        .map(|e| match e.kind {
-            MessageType::Error => format!("ERR {}", e.message),
-            MessageType::Warning => format!("WARN {}", e.message),
-            _ => e.message,
-        })
-        .collect()
+    crate::testing::finish(rt, frames, |rt, dt| {
+        rt.step_animations(dt);
+        rt.step_controls(dt);
+    })
 }
 
 fn step(rt: &Runtime) {
-    let dt = rt.world_mut().scheduler.begin_frame();
-    rt.render_step(dt);
-    rt.restyle();
-    rt.resume_due(Queue::Legacy);
-    rt.step_run_service_animation(dt);
-    rt.step_animations(dt);
-    rt.step_controls(dt);
-    rt.step_run_service_simulation(dt);
-    rt.step_heartbeat(dt);
-    rt.step_tweens();
+    crate::testing::step(rt, |rt, dt| {
+        rt.step_animations(dt);
+        rt.step_controls(dt);
+    });
 }
 
 #[track_caller]
