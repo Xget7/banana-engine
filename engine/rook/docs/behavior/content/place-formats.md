@@ -33,6 +33,9 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   XML has no representation for Content object references; saving one returns `SaveError::Xml` instead of reaching the encoder panic.
   Runtime DOM conversion maps Content object references between file referents and Rook instance handles in both directions, including unknown-class properties.
 
+- **Shared string properties** (`normalize.rs`): a tree built at runtime holds the bytes of a union's `PhysicalConfigData` as `BinaryString`, and `rbx_binary` refused the whole place.
+  Saving writes bytes held for any property the database types as `SharedString` as a shared string, in both formats.
+
 - **Terrain content maps** (`property_types.rs`): Studio 0.751.0.7511598 saves `Terrain.VoxelGridAssetContentMap` in XML as an `AssetContentMap` element, a type `rbx_xml` 3.0.1 skips.
   Loading XML now keeps its text as a `String` value, the runtime DOM carries it as an unknown property, and saving XML writes the `AssetContentMap` element again.
   Rook does not interpret the text.
@@ -91,7 +94,9 @@ The synthetic suite reports these differences instead of hiding them.
 - Terrain `SmoothGrid` bytes are exact across file load and save.
   Through the runtime DOM, a valid grid is decoded into voxels and re-encoded canonically, so a valid non-canonical encoding can change bytes without changing voxels.
 - Binary script bytecode stored as `Source` property type 0x1D is exposed by `compiled_scripts` and is not part of the decoded DOM tree, so saving does not write it back.
-- XML text containing NUL or other XML 1.0 forbidden control bytes survives Rook's own XML parser offline, but Studio may reject the file; the synthetic fixture omits those bytes and the Studio condition remains open.
+- **XML control characters** (`xml.rs`): XML 1.0 forbids the control characters other than tab, line feed and carriage return, and `rbx_xml` wrote them literally, so Rook could not load a place it had saved (an installed `ServerCoreScripts.rbxm` holds U+0010).
+  Saving writes each as a character reference, as carriage returns are, and loading keeps them.
+  Whether Studio opens such a file is unobserved.
 - Shared string values and their deduplication are preserved in both formats.
   XML writes a truncated 16-byte blake3 hash as the MD5 attribute and binary writes zero hash fields in `SSTR`; whether Studio preserves or recomputes those hashes is still unobserved.
 

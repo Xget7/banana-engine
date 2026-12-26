@@ -17,7 +17,9 @@
 //! attributes Studio reads.
 
 use rbx_dom_weak::{Instance, InstanceBuilder, Ustr, UstrMap, WeakDom};
-use rbx_types::{Attributes, BinaryString, ContentType, Ref, Tags, Variant, VariantType};
+use rbx_types::{
+    Attributes, BinaryString, ContentType, Ref, SharedString, Tags, Variant, VariantType,
+};
 
 use crate::binary_types::{has_observed_grid, is_observed_content_map, only_terrain};
 use crate::property_types::{
@@ -199,6 +201,20 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Prepared, Sav
                     } else {
                         prepared.omitted.push(omitted(instance, *name, value));
                     }
+                }
+                Variant::BinaryString(bytes)
+                    if class.is_some_and(|class| {
+                        db.find_canonical_property(class.id, name.as_str())
+                            .is_some_and(|property| {
+                                matches!(
+                                    property.ty,
+                                    rook_reflection::PropertyType::Value(VariantType::SharedString)
+                                )
+                            })
+                    }) =>
+                {
+                    let bytes = SharedString::new(AsRef::<[u8]>::as_ref(bytes).to_vec());
+                    changed.push((*name, Variant::SharedString(bytes)));
                 }
                 Variant::CFrame(value) if format == Format::Binary => {
                     if let Some(marked) = prepared.exact_rotations.mark(value) {

@@ -17,7 +17,7 @@ use rbx_types::{
     ColorSequenceKeypoint, Content, ContentId, CustomPhysicalProperties, Enum, EnumItem, Faces,
     Font, FontStyle, FontWeight, MaterialColors, Matrix3, NetAssetRef, NumberRange, NumberSequence,
     NumberSequenceKeypoint, PhysicalProperties, Ray, Rect, SecurityCapabilities, SharedString,
-    Tags, TerrainMaterials, UDim, UDim2, UniqueId, Vector2, Vector3, Vector3int16,
+    Tags, TerrainMaterials, UDim, UDim2, UniqueId, Variant, Vector2, Vector3, Vector3int16,
 };
 use rook_formats::{
     CompareOptions, Difference, Format, SaveError, compare, compare_with, copy_into_dom, from_dom,
@@ -869,6 +869,24 @@ fn content_object_references_map_through_the_runtime_dom() {
 }
 
 #[test]
+fn bytes_held_for_a_shared_string_property_save_in_both_formats() {
+    let union = InstanceBuilder::new("UnionOperation")
+        .with_property("PhysicalConfigData", BinaryString::from(vec![3u8, 0, 255]));
+    let dom = WeakDom::new(InstanceBuilder::new("DataModel").with_child(union));
+    for format in [Format::Binary, Format::Xml] {
+        let bytes = save(&dom, format).unwrap_or_else(|e| panic!("{format:?} save: {e}"));
+        let loaded = load(&bytes).unwrap_or_else(|e| panic!("{format:?} load: {e}"));
+        let union = loaded.dom.root().children()[0];
+        let union = loaded.dom.get_by_ref(union).unwrap();
+        assert_eq!(
+            union.properties.get(&"PhysicalConfigData".into()),
+            Some(&Variant::SharedString(SharedString::new(vec![3, 0, 255]))),
+            "{format:?}"
+        );
+    }
+}
+
+#[test]
 fn lossy_conversions_are_reported() {
     let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
     let ws = dom.insert(
@@ -968,4 +986,40 @@ fn write_studio_fixture() {
         .unwrap();
     }
     eprintln!("wrote {}", out.display());
+}
+
+#[test]
+fn control_characters_in_xml_text_load_again() {
+    for text in [
+        "a\u{0}b",
+        "\u{1}\u{8}\u{b}\u{c}\u{e}\u{10}\u{1f}",
+        "]]>\u{10}\r\n\t",
+    ] {
+        let dom = WeakDom::new(
+            InstanceBuilder::new("DataModel")
+                .with_child(
+                    InstanceBuilder::new("StringValue")
+                        .with_name(text)
+                        .with_property("Value", text),
+                )
+                .with_child(InstanceBuilder::new("Script").with_property("Source", text)),
+        );
+        let loaded = load(&save(&dom, Format::Xml).unwrap()).unwrap().dom;
+        let child = |class: &str| {
+            loaded
+                .descendants()
+                .find(|instance| instance.class == class)
+                .unwrap()
+        };
+        let value = child("StringValue");
+        assert_eq!(value.name, text);
+        assert_eq!(
+            value.properties.get(&"Value".into()),
+            Some(&Variant::String(text.into()))
+        );
+        assert_eq!(
+            child("Script").properties.get(&"Source".into()),
+            Some(&Variant::String(text.into()))
+        );
+    }
 }

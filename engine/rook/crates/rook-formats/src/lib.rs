@@ -192,8 +192,8 @@ fn decode(bytes: &[u8], format: Format) -> Result<(WeakDom, Vec<SkippedProperty>
         (None, Vec::new())
     };
     let bytes = retagged.as_deref().unwrap_or(bytes);
-    let (prepared, placeholder) = if format == Format::Xml {
-        xml::protect_carriage_returns(bytes)
+    let (prepared, block) = if format == Format::Xml {
+        xml::protect_control_characters(bytes)
     } else {
         (None, None)
     };
@@ -212,8 +212,8 @@ fn decode(bytes: &[u8], format: Format) -> Result<(WeakDom, Vec<SkippedProperty>
         }
     })
     .map_err(LoadError::Panicked)??;
-    if let Some(placeholder) = placeholder {
-        xml::restore_carriage_returns(&mut dom, placeholder);
+    if let Some(block) = block {
+        xml::restore_control_characters(&mut dom, block);
     }
     if format == Format::Binary {
         skipped = binary_types::read_skipped(bytes, &mut dom)?;
@@ -265,7 +265,7 @@ pub fn save_with_report(dom: &WeakDom, format: Format) -> Result<Saved, SaveErro
     .map_err(SaveError::Panicked)??;
     let bytes = match format {
         Format::Xml => {
-            xml::preserve_carriage_returns(property_types::write_content_maps(dom, saved))
+            xml::preserve_control_characters(property_types::write_content_maps(dom, saved))
         }
         Format::Binary => {
             let saved = prepared.exact_rotations.restore(saved)?;
