@@ -57,6 +57,12 @@ impl<T> Key<T> {
     }
 }
 
+impl<T> Default for Key<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<T: AreaData> Index<Key<T>> for AreaState {
     type Output = T;
 
@@ -81,6 +87,11 @@ pub struct Moving {
     pub after: Box<dyn Any>,
 }
 
+pub type PropertyWrite =
+    fn(&mut World, InstanceId, &str, &Value) -> Option<Option<Result<(), DomError>>>;
+pub type BeforeScaleWrite = fn(&Lua, InstanceId, &str, &mut Value) -> Option<Box<dyn Any>>;
+pub type Moved = fn(&Lua, InstanceId, Box<dyn Any>) -> Result<(), DomError>;
+
 #[derive(Debug)]
 pub struct Area {
     pub init: fn(),
@@ -89,20 +100,18 @@ pub struct Area {
     pub only_checks_arguments: fn(&str, &str) -> bool,
     pub property_get: fn(&World, InstanceId, &str) -> Option<Value>,
     pub property_derived: fn(&World, InstanceId, &str) -> Option<Value>,
-    pub property_set:
-        fn(&mut World, InstanceId, &str, &Value) -> Option<Option<Result<(), DomError>>>,
-    pub property_set_late:
-        fn(&mut World, InstanceId, &str, &Value) -> Option<Option<Result<(), DomError>>>,
+    pub property_set: PropertyWrite,
+    pub property_set_late: PropertyWrite,
     pub body_colors_written: fn(&mut Dom, InstanceId) -> Result<(), DomError>,
     pub read_refusal: fn(&World, InstanceId, Option<PropertyId>) -> Option<&'static str>,
     pub keeps_read: fn(&Dom, InstanceId) -> bool,
-    pub before_scale_write: fn(&Lua, InstanceId, &str, &mut Value) -> Option<Box<dyn Any>>,
+    pub before_scale_write: BeforeScaleWrite,
     pub jump_request: fn(&Lua, InstanceId, &str, &Value) -> Option<InstanceId>,
     pub after_scale_write: fn(&Lua, &dyn Any) -> ApiResult<()>,
     pub grip_written: fn(&mut World, InstanceId) -> Result<(), DomError>,
     pub moving: fn(&Lua, InstanceId, Option<InstanceId>) -> Moving,
     pub moved_dom: fn(&mut Dom, InstanceId) -> Result<(), DomError>,
-    pub moved: fn(&Lua, InstanceId, Box<dyn Any>) -> Result<(), DomError>,
+    pub moved: Moved,
     pub destroying: fn(&Lua, InstanceId) -> Option<InstanceId>,
     pub hears_hold: fn(&Dom, InstanceId, InstanceId) -> bool,
     pub holds_pins: fn(&Dom, InstanceId, PropertyId) -> bool,

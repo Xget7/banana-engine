@@ -1390,7 +1390,7 @@ fn set_optional_instance_field(
 }
 
 fn calculate_constraints_to_preserve(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    if a.len() == 0 {
+    if a.is_empty() {
         return Err(a.missing(0));
     }
     if a.get(0).is_nil() {

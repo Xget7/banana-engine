@@ -220,7 +220,7 @@ pub(super) fn collection_tag(
     method: fn(&Lua, InstanceId, &Args) -> ApiResult<Outcome>,
     null: NullTags,
 ) -> ApiResult<Outcome> {
-    let names_an_instance = a.len() > 0
+    let names_an_instance = !a.is_empty()
         && (matches!(a.get(0), LuaValue::Nil) || matches!(a.opt_instance(0), Ok(Some(_))));
     if !names_an_instance {
         return method(lua, service, a);
@@ -229,7 +229,7 @@ pub(super) fn collection_tag(
     let Some(instance) = a.opt_instance(0)? else {
         return match null {
             NullTags::Empty => Outcome::ret(lua, lua.create_table()?),
-            _ if rest.len() == 0 => Err(rest.missing(0)),
+            _ if rest.is_empty() => Err(rest.missing(0)),
             NullTags::False => Outcome::ret(lua, false),
             NullTags::Nothing => Outcome::ret(lua, ()),
         };

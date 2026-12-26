@@ -163,7 +163,7 @@ pub(super) fn task_delay(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
 
 pub(super) fn task_cancel(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let a = Args::new(args, "cancel");
-    if a.len() == 0 {
+    if a.is_empty() {
         return Err("missing argument #1 to 'cancel' (thread expected)".into());
     }
     let LuaValue::Thread(thread) = a.get(0).clone() else {

@@ -280,7 +280,9 @@ pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         // assembly's mass is infinite.
         // Read-only, and not where rays start. The default camera's
         // occlusion reads it.
-        "NearPlaneZ" if dom.class_name(id) == "Camera" => {
+        "NearPlaneZ" | "DiagonalFieldOfView" | "MaxAxisFieldOfView"
+            if dom.class_name(id) == "Camera" =>
+        {
             (crate::runtime::area::current().property_derived)(w, id, name)
         }
         // Creator Hub: clamped between 1 and 120 degrees. The rays clamp
@@ -290,9 +292,6 @@ pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
                 .unwrap_or(70.0)
                 .clamp(1.0, 120.0),
         )),
-        "DiagonalFieldOfView" | "MaxAxisFieldOfView" if dom.class_name(id) == "Camera" => {
-            (crate::runtime::area::current().property_derived)(w, id, name)
-        }
         // Creator Hub: only the current camera has a real viewport; every
         // other camera reads 1 by 1 until it becomes the current one.
         "ViewportSize" if dom.class_name(id) == "Camera" => {

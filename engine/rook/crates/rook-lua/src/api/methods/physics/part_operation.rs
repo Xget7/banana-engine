@@ -24,7 +24,7 @@ const COPIED: [&str; 10] = [
     reason = "SubstituteGeometry copies the source's raw geometry Values (content, mesh, child and collision blobs, initial size, size and triangle count) onto the receiver"
 )]
 fn substitute_geometry(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    if a.len() == 0 {
+    if a.is_empty() {
         return Err(a.missing(0));
     }
     let source = a.object_of(lua, 0, "PartOperation")?;

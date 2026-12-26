@@ -19,7 +19,7 @@ fn query_descendants(lua: &mlua::Lua, this: InstanceId, a: &Args) -> ApiResult<O
     let selector = match a.get(0) {
         LuaValue::String(_) | LuaValue::Integer(_) | LuaValue::Number(_) => a.string(0)?,
         v => {
-            let got = (a.len() > 0).then_some(v);
+            let got = (!a.is_empty()).then_some(v);
             return Err(luau_argument_error(lua, 2, "string", got));
         }
     };

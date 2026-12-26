@@ -337,6 +337,10 @@ impl Args {
         self.vals.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.vals.is_empty()
+    }
+
     pub fn rest(&self, from: usize) -> Vec<LuaValue> {
         self.vals.get(from..).map(<[_]>::to_vec).unwrap_or_default()
     }

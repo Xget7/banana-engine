@@ -29,7 +29,7 @@ pub(super) fn encode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 /// `JSONEncode`'s text, shared with the async variant.
 pub(super) fn encoded(lua: &Lua, a: &Args) -> ApiResult<String> {
-    if a.len() == 0 {
+    if a.is_empty() {
         return Err(a.missing(0));
     }
     let mut out = String::new();

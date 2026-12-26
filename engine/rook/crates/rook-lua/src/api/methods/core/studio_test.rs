@@ -38,7 +38,7 @@ fn add_players(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn end_test(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    if a.len() == 0 {
+    if a.is_empty() {
         return Err(a.missing(0));
     }
     no_session(
