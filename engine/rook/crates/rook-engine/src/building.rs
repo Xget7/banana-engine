@@ -89,12 +89,13 @@ impl DataModel {
             .and_then(|s| dom.bool_property(s, "LoadStringEnabled"))
             == Some(true);
 
-        let runtime = Runtime::new(
-            dom,
-            Clock::Fixed {
-                step: 1.0 / options.hz,
-            },
-        )
+        let clock = Clock::Fixed {
+            step: 1.0 / options.hz,
+        };
+        let runtime = match role {
+            Role::Server => Runtime::new(dom, clock),
+            Role::Client => Runtime::new_client(dom, clock),
+        }
         .map_err(|e| EngineError::Lua(e.to_string()))?;
         runtime.set_script_timeout(options.script_timeout);
         runtime.world_mut().logs_dir = crate::data_folder::DataDir::locate().map(|data| data.logs);

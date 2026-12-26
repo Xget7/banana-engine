@@ -233,7 +233,6 @@ impl DataModel {
             w.user_settings = Some(root);
             dm.user_settings = Some(kept);
         }
-        w.is_client = true;
         w.audio.built_in = Some(
             dm.content
                 .resolver

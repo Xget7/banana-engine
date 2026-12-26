@@ -75,10 +75,20 @@ pub struct Runtime {
 
 impl Runtime {
     pub fn new(dom: Dom, clock: Clock) -> mlua::Result<Self> {
+        Self::with_world(World::new(dom, clock))
+    }
+
+    pub fn new_client(dom: Dom, clock: Clock) -> mlua::Result<Self> {
+        let mut world = World::new(dom, clock);
+        world.is_client = true;
+        Self::with_world(world)
+    }
+
+    fn with_world(world: World) -> mlua::Result<Self> {
         let lua = Lua::new();
         rook_content::set_script_compiler(bytecode::precompile);
         rook_content::set_animation_reader(read_animation);
-        let world = Rc::new(RefCell::new(World::new(dom, clock)));
+        let world = Rc::new(RefCell::new(world));
         ctx::Ctx::install(&lua, world.clone())?;
 
         let debug: mlua::Table = lua.globals().get("debug")?;
