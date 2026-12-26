@@ -957,3 +957,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients give the same replication and seat traces as before.
   `check.mjs --tier correct` passes 24 of 24.
   The first 240 steps of Clearview run at a median of 44.4 fps against 42.9 before in four alternating pairs on a loaded Mac, which is within the noise.
+- Studio batch 60, 2026-12-26: simulation `bce57549ae266d19` installed, built from the engine tree of 7ec3f3b6, whose code is that of 84198e42.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch60`.
+  A bent three joint chain of an `IKControl` of type `Transform` is solved in ten passes a step at any weight above 0, as in Studio: `ik-weight` goes from 83 to 74 different rows of 180 (BE-107).
+  A path around costly material takes straight segments where they stay 0.5 studs clear of it; that margin is Rook's own (BE-002).
+  In a Chrome test of a zigzag between 80 walls, the path goes from 246 to 171 waypoints and its computation from about 15.5 to 18.6 ms; with 40 walls the time is the same.
+  Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as before.
+  `check.mjs --tier correct` passes 24 of 24.
+  The first 240 steps of Clearview run at a median of 45.3 fps against 45.5 before in four alternating pairs, which is within the noise.
