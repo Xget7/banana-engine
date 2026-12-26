@@ -781,3 +781,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients give the same replication and seat traces as batch 38.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
   The first 240 steps of Clearview run at a median of 42.3 fps against 43.3 before, in four alternating pairs that range from 39 to 45.
+- Studio batch 40, 2026-12-26: simulation `e8826a73e3f9c864` installed, built from the engine tree of 9ddda675; fb1dd3c1 after it only leaves the native screenshot module out of builds without a window.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch40`.
+  Opening a Studio file that holds an instance reference attribute keeps the other attributes of that instance; a binary file also reads and writes the reference, and an XML file loses only the reference, which the callers do not show yet (BE-409).
+  A destroyed `EditableImage` keeps one pixel of the client's memory until it is collected, and an `EditableMesh` takes 10,480,000 bytes, as measured in Studio (BE-114).
+  `CaptureService:TakeScreenshotCaptureAsync` takes the native window's frame; this page still answers `NoDeviceSupport` (BE-152).
+  Over 419 saved Studio sets two count fewer different rows and none counts more, leaving out the audio set that varies between runs.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 23 of 23, and the porch runs at 60 fps; Glasswake gave 47 to 50 once on both builds, and 58 to 60 when repeated.
+  The first 240 steps of Clearview run at a median of 44.1 fps against 43.0 before, in four alternating pairs on a quiet machine; a first round on a loaded one gave 37.1 against 38.7.
