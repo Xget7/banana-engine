@@ -169,12 +169,11 @@ impl Field {
         sum / total
     }
 
-    pub(super) fn spline(&self, point: Vec3) -> Option<Vec3> {
+    fn solve(&self) -> Option<Vec<DVec3>> {
         let count = self.points.len();
         if count == 0 || count > MOST_SOLVED {
             return None;
         }
-        let kernel = |a: Vec3, b: Vec3| REACH - a.as_dvec3().distance(b.as_dvec3());
         let mut rows: Vec<Vec<f64>> = self
             .points
             .iter()
@@ -208,13 +207,44 @@ impl Field {
             let known: DVec3 = (column + 1..count).map(|i| weights[i] * row[i]).sum();
             weights[column] = (DVec3::from_slice(&row[count..]) - known) / row[column];
         }
+        Some(weights)
+    }
+
+    fn spline(&self, weights: &[DVec3], point: Vec3) -> Option<Vec3> {
         let sum: DVec3 = self
             .points
             .iter()
-            .zip(&weights)
+            .zip(weights)
             .map(|(&(at, _), &weight)| weight * kernel(point, at))
             .sum();
         sum.is_finite().then(|| sum.as_vec3())
+    }
+}
+
+fn kernel(a: Vec3, b: Vec3) -> f64 {
+    REACH - a.as_dvec3().distance(b.as_dvec3())
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Solved {
+    points: Vec<(Vec3, Vec3)>,
+    weights: Option<Vec<DVec3>>,
+}
+
+impl Solved {
+    fn matches(&self, field: &Field) -> bool {
+        self.points.len() == field.points.len()
+            && self.points.iter().zip(&field.points).all(|(a, b)| {
+                a.0.to_array().map(f32::to_bits) == b.0.to_array().map(f32::to_bits)
+                    && a.1.to_array().map(f32::to_bits) == b.1.to_array().map(f32::to_bits)
+            })
+    }
+
+    pub(super) fn keep(&mut self, field: &Field) {
+        if !self.matches(field) {
+            self.weights = field.solve();
+            self.points.clone_from(&field.points);
+        }
     }
 }
 
@@ -239,9 +269,11 @@ pub(super) fn deform_mesh(mesh: &EditableMesh, field: &Field) -> EditableMesh {
 pub(super) fn deform_cframe(
     mesh: &EditableMesh,
     field: &Field,
+    solved: &Solved,
     original: CFrame,
 ) -> Result<CFrame, String> {
-    let displacement = match field.spline(original.position) {
+    let spline = solved.weights.as_deref();
+    let displacement = match spline.and_then(|weights| field.spline(weights, original.position)) {
         Some(displacement) => displacement,
         None => surface_displacement(mesh, field, original.position)?,
     };
@@ -278,7 +310,7 @@ mod tests {
             (Vec3::new(1.0, 0.0, 0.0), 1.0),
             (Vec3::new(1.0, 10.0, 0.0), 0.353_58),
         ] {
-            let got = field.spline(point).unwrap();
+            let got = field.spline(&field.solve().unwrap(), point).unwrap();
             assert!((got.y - moved).abs() < 1e-4, "{point}: {got}");
         }
     }

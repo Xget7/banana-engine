@@ -1,6 +1,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BTreeMap;
 
+use crate::api::methods::characters::wrap::Solved;
 use crate::runtime::log_history::LogHistory;
 use crate::runtime::scheduler::{Clock, Queue, Scheduler};
 use crate::runtime::signal::{ConnectionId, Signals};
@@ -313,6 +314,7 @@ pub struct World {
     pub scheduler: Scheduler<Job>,
     pub(crate) written_game_time: Option<(f64, f64)>,
     pub(crate) sensor_samples: FxHashMap<InstanceId, SensorSample>,
+    pub(crate) cage_solves: FxHashMap<InstanceId, Solved>,
     pub signal_behavior: SignalBehavior,
     /// Whether this DataModel is a client (RunService:IsClient).
     pub is_client: bool,
@@ -582,6 +584,7 @@ impl World {
             scheduler: Scheduler::new(clock),
             written_game_time: None,
             sensor_samples: FxHashMap::default(),
+            cage_solves: FxHashMap::default(),
             signal_behavior: SignalBehavior::Immediate,
             is_client: false,
             input: InputState::default(),
@@ -868,6 +871,7 @@ impl World {
         self.translators.remove(&id);
         self.movement_modes.retain(|(m, _), _| *m != id);
         self.sensor_samples.remove(&id);
+        self.cage_solves.remove(&id);
         self.sounds.remove(&id);
         self.audio.spectra.remove(&id);
         self.audio.waveforms.remove(&id);

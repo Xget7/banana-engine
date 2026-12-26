@@ -123,6 +123,11 @@ fn get_deformed_cframe(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
         return Ok(wait);
     }
     let Cages { source, field } = cages(lua, this, "GetDeformedCFrameAsync")?;
-    let deformed = deform_cframe(&source, &field, original).map_err(ScriptError)?;
+    let deformed = with_world(lua, |w| {
+        let solved = w.cage_solves.entry(this).or_default();
+        solved.keep(&field);
+        deform_cframe(&source, &field, solved, original)
+    })
+    .map_err(ScriptError)?;
     Outcome::ret(lua, LCFrame(deformed))
 }
