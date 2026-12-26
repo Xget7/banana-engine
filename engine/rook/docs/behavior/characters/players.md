@@ -74,6 +74,10 @@ What a published place stores is not verified.
   `backgroundAssetId` and `frameAssetId`; with no `users` endpoint it is
   an empty dictionary.
 
+The six `Player` friend calls and `Player:PromptAgeCheck` check their arguments and then raise `Player:<name> requires Roblox web services and is not available offline`.
+`GetFriendsOnline` raises `Unable to cast string to int` for text, and `IsBestFriendsWith` raises `Argument 1 missing or nil` or `Unable to cast string to User`.
+What these calls answer with a valid argument is not verified, because it would read a real account.
+
 ## Ban API
 
 `Players:BanAsync(config)`, `Players:UnbanAsync(config)` and

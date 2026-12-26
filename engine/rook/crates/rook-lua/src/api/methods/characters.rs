@@ -10,6 +10,7 @@ mod description_parts;
 mod dressing;
 mod emotes;
 mod focus;
+mod friends;
 pub(crate) mod ik;
 mod legacy_data;
 pub(crate) mod movement;
@@ -101,7 +102,6 @@ pub fn humanoid_of_root(dom: &rook_dom::Dom, part: InstanceId) -> Option<Instanc
 pub(crate) fn only_checks_arguments(owner: &str, name: &str) -> bool {
     let name = name.strip_suffix("Async").unwrap_or(name);
     match owner {
-        "Player" => matches!(name, "IsBestFriendsWith" | "GetFriendsOnline"),
         "AvatarEditorService" => matches!(
             name,
             "GetBatchItemDetails"
@@ -132,7 +132,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         return Some(players_api::outfits);
     }
     if owner == "Player"
-        && let Some(m) = legacy_data::native(name)
+        && let Some(m) = legacy_data::native(name).or_else(|| friends::native(name))
     {
         return Some(m);
     }

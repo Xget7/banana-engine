@@ -5,6 +5,7 @@ mod accessories;
 mod avatar_editor;
 mod avatar_rules;
 mod descriptions;
+mod friends;
 mod humanoid;
 mod ik_control;
 mod legacy_data;
