@@ -149,7 +149,8 @@ so only an explicit owner keeps the joints there.
 
 A Humanoid whose `Health` is already 0 or less at the first physics step it is
 in Workspace does not die from it: no `Died`, `GetState` reads `Running` and
-`Health` reads what was written. A later `Health = 0` or `TakeDamage` changes
+`Health` reads what was written. Its other states go on as usual (`Freefall` in
+the air). A later `Health = 0` or `TakeDamage` changes
 nothing either. It can die again once `Health` has been above 0, and
 `BreakJoints` or `ChangeState(Dead)` still kill it. A write after one physics
 step kills as usual. A player's character follows the same rule, and its
