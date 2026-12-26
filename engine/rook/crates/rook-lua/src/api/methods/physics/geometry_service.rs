@@ -7,7 +7,7 @@ use rook_content::decode::mesh::Mesh;
 pub(super) use rook_csg::BooleanKind;
 use rook_csg::{InputSolid, SolidPiece, Surface};
 use rook_dom::{Dom, EditableMesh, GENERATED_CONTENT_PREFIX, InstanceId, generated_content_id};
-use rook_types::{CFrame, Content, PartShape, Value};
+use rook_types::{CFrame, Color3, Content, PartShape, Value};
 
 use super::RawMethod;
 use crate::api::instance::push_instance;
@@ -386,6 +386,23 @@ fn generated_mesh(dom: &Dom, id: InstanceId) -> Option<u64> {
     Some(generated)
 }
 
+fn is_empty_mesh_part(dom: &Dom, id: InstanceId) -> bool {
+    dom.is_a(id, "MeshPart")
+        && local_mesh_data(dom, id).is_none()
+        && ["MeshContent", "MeshId", "MeshID"].iter().all(|name| {
+            dom.read_by_name(id, name, |value| match value {
+                Value::Content(content) => Some(
+                    matches!(content.value(), rbx_types::ContentType::None)
+                        || content.as_uri() == Some(""),
+                ),
+                Value::String(uri) => Some(uri.is_empty()),
+                Value::ContentId(uri) => Some(uri.as_str().is_empty()),
+                _ => Some(false),
+            })
+            .unwrap_or(true)
+        })
+}
+
 fn collect_solids_for(
     lua: &Lua,
     main: InstanceId,
@@ -393,6 +410,7 @@ fn collect_solids_for(
     method: &str,
     context: &str,
     base_part: bool,
+    empty_meshes: bool,
 ) -> ApiResult<(CFrame, Vec<InputSolid>)> {
     let mut ids = Vec::with_capacity(others.len() + 1);
     ids.push(main);
@@ -423,6 +441,8 @@ fn collect_solids_for(
             let class = dom.class_name(id);
             let shape = if class == "Part" || class == "WedgePart" || class == "CornerWedgePart" {
                 PartShape::of(class, dom.enum_property(id, "Shape"))
+            } else if empty_meshes && is_empty_mesh_part(dom, id) {
+                PartShape::Block
             } else if dom.is_a(id, "PartOperation") {
                 return Err(ScriptError(format!(
                     "{context}:{method} does not support {class} geometry offline yet"
@@ -474,7 +494,7 @@ fn collect_solids(
     others: &[InstanceId],
     method: &str,
 ) -> ApiResult<(CFrame, Vec<InputSolid>)> {
-    collect_solids_for(lua, main, others, method, "GeometryService", false)
+    collect_solids_for(lua, main, others, method, "GeometryService", false, false)
 }
 
 pub(super) fn collect_solids_for_parts(
@@ -483,7 +503,7 @@ pub(super) fn collect_solids_for_parts(
     others: &[InstanceId],
     method: &str,
 ) -> ApiResult<(CFrame, Vec<InputSolid>)> {
-    collect_solids_for(lua, main, others, method, "BasePart", true)
+    collect_solids_for(lua, main, others, method, "BasePart", true, false)
 }
 
 fn create_solid(
@@ -564,23 +584,54 @@ fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiRe
     } else {
         kind
     };
-    let (main_cframe, solids) = collect_solids(lua, main, &others, method)?;
+    let (main_cframe, solids) = collect_solids_for(
+        lua,
+        main,
+        &others,
+        method,
+        "GeometryService",
+        false,
+        !others.is_empty(),
+    )?;
+    let as_mesh_part = with_world(lua, |w| {
+        std::iter::once(&main)
+            .chain(&others)
+            .any(|&id| w.dom.is_a(id, "MeshPart"))
+    });
     let mut pieces = kind
         .run(&solids, options.split_apart)
         .map_err(ScriptError)?;
+    let mut made = Vec::with_capacity(pieces.len());
     for piece in &mut pieces {
         let collision = match options.collision {
             BOX_FIDELITY if !piece.is_centred() => HULL_FIDELITY,
             other => other,
         };
         apply_fidelity(piece, collision);
+        let editable = as_mesh_part
+            .then(|| editable_mesh_from_piece(piece, method))
+            .transpose()?;
+        made.push((collision, editable));
     }
     let ids = mutate(lua, |w| {
         let mut ids = Vec::with_capacity(pieces.len());
-        for piece in &pieces {
-            let (class, name) = (kind.class(), kind.name());
-            let id = create_solid(&mut w.dom, (class, name), main_cframe, piece, &options)?;
-            copy_look(&mut w.dom, main, id)?;
+        for (piece, (collision, editable)) in pieces.iter().zip(made) {
+            let id = if let Some(editable) = editable {
+                let options = SweepOptions {
+                    collision,
+                    render: options.render,
+                    fluid: options.fluid,
+                };
+                let id = create_mesh_part(&mut w.dom, main, main_cframe, piece, editable, options)?;
+                let white = Value::Color3(Color3::new(1.0, 1.0, 1.0));
+                w.dom.set_property_by_name(id, "Color", white)?;
+                id
+            } else {
+                let (class, name) = (kind.class(), kind.name());
+                let id = create_solid(&mut w.dom, (class, name), main_cframe, piece, &options)?;
+                copy_look(&mut w.dom, main, id)?;
+                id
+            };
             ids.push(id);
         }
         Ok(ids)

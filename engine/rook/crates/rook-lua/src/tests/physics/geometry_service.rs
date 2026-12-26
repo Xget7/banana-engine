@@ -147,6 +147,54 @@ fn union_async_and_substitute_geometry_match_studio_fixture() {
 }
 
 #[test]
+fn boolean_operations_take_an_empty_mesh_part_as_its_box() {
+    expect(
+        r#"
+        local gs = game:GetService("GeometryService")
+        local part = Instance.new("Part")
+        part.Size, part.Color = Vector3.new(4, 4, 4), Color3.new(1, 0, 0)
+        part.Material, part.CastShadow = Enum.Material.Metal, false
+        local empty = Instance.new("MeshPart")
+        empty.Size = Vector3.new(6, 2, 2)
+        local function run(name, main, other)
+            local ok, made = pcall(gs[name], gs, main, {other}, {SplitApart = false})
+            if not ok then return print(made) end
+            local r = made[1]
+            if not r then return print(0) end
+            print(r.ClassName, r.Size, r.CFrame == main.CFrame, r.Color == Color3.new(1, 1, 1), r.Material.Name, r.CastShadow)
+        end
+        for _, name in {"UnionAsync", "IntersectAsync", "SubtractAsync"} do
+            run(name, part, empty)
+        end
+        run("SubtractAsync", empty, part)
+        empty.CFrame = CFrame.new(10, 0, 0)
+        run("IntersectAsync", part, empty)
+        local mesh = game:GetService("AssetService"):CreateEditableMesh()
+        local a, b = mesh:AddVertex(Vector3.new(0, 0, 0)), mesh:AddVertex(Vector3.new(1, 0, 0))
+        local c = mesh:AddVertex(Vector3.new(0, 1, 0))
+        mesh:AddTriangle(a, b, c)
+        local loaded = game:GetService("AssetService"):CreateMeshPartAsync(Content.fromObject(mesh))
+        run("UnionAsync", part, loaded)
+        mesh:Destroy()
+        run("UnionAsync", part, loaded)
+        empty:Destroy()
+        run("UnionAsync", part, empty)
+        "#,
+        0,
+        &[
+            "MeshPart 6, 4, 4 true true Metal true",
+            "MeshPart 4, 2, 2 true true Metal true",
+            "MeshPart 4, 4, 4 true true Metal true",
+            "MeshPart 6, 2, 2 true true Plastic true",
+            "0",
+            "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
+            "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
+            "Parameter 2 is not an available BasePart in UnionAsync.",
+        ],
+    );
+}
+
+#[test]
 fn union_async_builds_real_nonconvex_geometry() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
@@ -238,7 +286,6 @@ fn union_async_rejects_unsupported_geometry_and_bad_input() {
         err(function() return gs:UnionAsync(part, "x") end)
         err(function() return gs:UnionAsync(part, {part}, "x") end)
         err(function() return gs:UnionAsync(part, {part}, {SplitApart = "x"}) end)
-        err(function() return gs:UnionAsync(part, {Instance.new("MeshPart")}) end)
         local ball = Instance.new("Part")
         ball.Shape = Enum.PartType.Ball
         err(function() return gs:UnionAsync(part, {ball}) end)
@@ -260,7 +307,6 @@ fn union_async_rejects_unsupported_geometry_and_bad_input() {
             "false Unable to cast string to Array",
             "false Unable to cast string to Dictionary",
             "false Unable to cast string to bool",
-            "false GeometryService:UnionAsync does not support MeshPart geometry offline yet",
             "false GeometryService:UnionAsync does not support curved Ball geometry offline yet",
             "false GeometryService:UnionAsync does not support curved Cylinder geometry offline yet",
             "false Key 'Unknown' is not a valid member of CSGOptions",
@@ -855,7 +901,6 @@ fn intersect_and_subtract_reject_unsupported_geometry_and_bad_input() {
             err(function() return gs[name](gs, part, {Instance.new("Folder")}) end)
             err(function() return gs[name](gs, part, {part}, "x") end)
             err(function() return gs[name](gs, part, {part}, {SplitApart = "x"}) end)
-            err(function() return gs[name](gs, part, {Instance.new("MeshPart")}) end)
             local ball = Instance.new("Part")
             ball.Shape = Enum.PartType.Ball
             err(function() return gs[name](gs, part, {ball}) end)
@@ -879,7 +924,6 @@ fn intersect_and_subtract_reject_unsupported_geometry_and_bad_input() {
             "false CSG: One of the primitives was of unknown type (error -4)",
             "false Unable to cast string to Dictionary",
             "false Unable to cast string to bool",
-            "false GeometryService:IntersectAsync does not support MeshPart geometry offline yet",
             "false GeometryService:IntersectAsync does not support curved Ball geometry offline yet",
             "false GeometryService:IntersectAsync does not support curved Cylinder geometry offline yet",
             "false Key 'Unknown' is not a valid member of CSGOptions",
@@ -892,7 +936,6 @@ fn intersect_and_subtract_reject_unsupported_geometry_and_bad_input() {
             "false CSG: One of the primitives was of unknown type (error -4)",
             "false Unable to cast string to Dictionary",
             "false Unable to cast string to bool",
-            "false GeometryService:SubtractAsync does not support MeshPart geometry offline yet",
             "false GeometryService:SubtractAsync does not support curved Ball geometry offline yet",
             "false GeometryService:SubtractAsync does not support curved Cylinder geometry offline yet",
             "false Key 'Unknown' is not a valid member of CSGOptions",
