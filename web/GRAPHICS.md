@@ -874,3 +874,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `check.mjs --tier correct` passes 24 of 24.
   Glasswake and the porch run at 60 fps on both builds.
   The first 240 steps of Clearview run at a median of 45.5 fps against 46.6 before, in four alternating pairs.
+- Studio batch 51, 2026-12-26: simulation `7a9b721d1cdd3d30` installed, built from the engine tree of d0a42cd6.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch51`.
+  A straight `IKControl` chain folds as Studio does while a track poses it straight, with the segment lengths it was bound with (BE-107).
+  A dragged group snaps across X and Z from the rounded hit, and a level or rising ray leaves it where it is (BE-175).
+  Over 421 saved Studio sets none counts more different rows, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 24 of 24.
+  Glasswake and the porch run at 60 fps on both builds, but for one Glasswake run of the new build at 52.4 that did not repeat.
+  The first 240 steps of Clearview run at a median of 39.9 fps against 38.7 before, in four alternating pairs on a busy Mac.
