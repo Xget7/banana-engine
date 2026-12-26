@@ -888,13 +888,15 @@ impl Navigation {
             }
             if let Some(work) = &mut job.work {
                 let clock = Instant::now();
-                let done = self.mesh.advance(work, &mut job.pins);
-                unit = clock.elapsed().max(Duration::from_nanos(1));
+                let (done, worked) = self.mesh.advance(work, &mut job.pins);
+                if worked {
+                    unit = clock.elapsed().max(Duration::from_nanos(1));
+                }
                 if done {
                     job.work = None;
                 }
                 self.queue.push_front(job);
-                if done && started.elapsed() > BUDGET / 4 {
+                if done && worked && started.elapsed() > BUDGET / 4 {
                     break;
                 }
                 continue;

@@ -3996,7 +3996,9 @@ dependencies = [
  "glam 0.33.12",
  "rook-dom",
  "rook-physics",
+ "rook-platform",
  "rook-reflection",
+ "rook-terrain",
  "rook-types",
  "rustc-hash 2.1.3",
 ]

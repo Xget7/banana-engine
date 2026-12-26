@@ -197,13 +197,35 @@ impl MeshCache {
         None
     }
 
-    pub(crate) fn advance(&self, work: &mut Work, pins: &mut Pins) -> bool {
+    fn take_held(
+        &self,
+        chunks: &mut Vec<TerrainChunk>,
+        reading: &mut Vec<Reading>,
+        next: usize,
+        pins: &mut Pins,
+    ) {
+        let store = self.store();
+        let mut at = next.div_ceil(TerrainChunk::SLABS);
+        while at < chunks.len() {
+            let mut kept = store.sheets.iter();
+            match kept.find(|(known, _)| *known == chunks[at]) {
+                Some((_, sheet)) => {
+                    pins.sheets.push((chunks.remove(at), sheet.clone()));
+                    reading.remove(at);
+                }
+                None => at += 1,
+            }
+        }
+    }
+
+    pub(crate) fn advance(&self, work: &mut Work, pins: &mut Pins) -> (bool, bool) {
         match work {
             Work::Sheets {
                 chunks,
                 reading,
                 next,
             } => {
+                self.take_held(chunks, reading, *next, pins);
                 let total = chunks.len() * TerrainChunk::SLABS;
                 let batch: Vec<usize> = (*next..total).take(terrain_workers()).collect();
                 *next += batch.len();
@@ -218,16 +240,22 @@ impl MeshCache {
                         let sheet = Arc::new(std::mem::take(&mut reading[chunk]).finish());
                         let mut store = self.store();
                         pins.sheets.push((chunks[chunk].clone(), sheet.clone()));
-                        store.sheets.push((chunks[chunk].clone(), sheet));
+                        if !store
+                            .sheets
+                            .iter()
+                            .any(|(known, _)| *known == chunks[chunk])
+                        {
+                            store.sheets.push((chunks[chunk].clone(), sheet));
+                        }
                         let spare = store.sheets.len().saturating_sub(MAX_SHEETS);
                         store.sheets.drain(..spare);
                     }
                 }
-                *next == total
+                (*next == total, !batch.is_empty())
             }
             Work::Ground(rastering) => {
                 if !rastering.advance() {
-                    return false;
+                    return (false, true);
                 }
                 if let Some((key, ground)) = rastering.finish() {
                     let ground = Arc::new(ground);
@@ -238,7 +266,7 @@ impl MeshCache {
                     }
                     store.grounds.push((key, ground));
                 }
-                true
+                (true, true)
             }
         }
     }
@@ -405,6 +433,12 @@ fn polygonise(areas: &Grid<Area>, tile: IVec2) -> Option<Tile> {
 mod tests {
     use std::sync::OnceLock;
 
+    use glam::{IVec3, Vec3};
+    use rook_dom::Dom;
+    use rook_physics::Physics;
+    use rook_terrain::{TerrainMaterial, Voxel};
+    use rook_types::{BinaryString, Value};
+
     use super::*;
 
     fn floored() -> Arc<Level> {
@@ -460,8 +494,48 @@ mod tests {
             let asked = cache.attempt(&mut pins, || cache.ground(key(parts), Vec::new(), &agent));
             assert_eq!(asked.is_err(), rebuilt, "{parts}");
             if let Err(mut work) = asked {
-                while !cache.advance(&mut work, &mut pins) {}
+                while !cache.advance(&mut work, &mut pins).0 {}
             }
         }
+    }
+
+    #[test]
+    fn a_mesh_asked_for_twice_is_built_once_and_again_after_an_edit() {
+        let mut dom = Dom::new();
+        let workspace = dom.get_service("Workspace").unwrap();
+        let terrain = dom.create_by_name("Terrain").unwrap();
+        dom.set_parent(terrain, Some(workspace)).unwrap();
+        let mut physics = Physics::new();
+        let cache = MeshCache::default();
+        let mut voxels = rook_terrain::Grid::new();
+        let mut chunks = |dom: &mut Dom, x| {
+            let grass = Voxel::new(TerrainMaterial::Grass, 255);
+            voxels.set(IVec3::new(x, 0, 0), grass);
+            let bytes = Value::BinaryString(BinaryString::from(voxels.encode()));
+            dom.set_property_by_name(terrain, "SmoothGrid", bytes)
+                .unwrap();
+            physics.terrain_chunks(dom, Vec3::splat(-64.0), Vec3::splat(64.0))
+        };
+        let ask = |chunks: &[TerrainChunk]| {
+            let mut pins = Pins::default();
+            let asked: Vec<_> = chunks.iter().collect();
+            let work = cache.attempt(&mut pins, || cache.sheets(&asked).map(drop));
+            (work.err(), pins)
+        };
+        let finish = |(work, mut pins): (Option<Work>, Pins)| {
+            let mut work = work.expect("meshes to build");
+            while !cache.advance(&mut work, &mut pins).0 {}
+            pins.sheets.len()
+        };
+
+        let before = chunks(&mut dom, 1);
+        let (first, second) = (ask(&before), ask(&before));
+        assert_eq!(finish(first), before.len());
+        assert_eq!(finish(second), before.len());
+        assert_eq!(cache.store().sheets.len(), before.len());
+
+        let after = chunks(&mut dom, 2);
+        assert_eq!(finish(ask(&after)), after.len());
+        assert!(cache.store().sheets.len() > before.len());
     }
 }

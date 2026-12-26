@@ -16,5 +16,9 @@ rook-reflection.workspace = true
 rook-dom.workspace = true
 rook-physics.workspace = true
 
+[dev-dependencies]
+rook-platform = { workspace = true, features = ["native"] }
+rook-terrain.workspace = true
+
 [lints]
 workspace = true
