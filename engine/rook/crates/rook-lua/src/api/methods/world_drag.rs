@@ -1352,6 +1352,30 @@ fn above(at: Vec3, (point, normal): (Vec3, Vec3)) -> bool {
     normal.y.abs() <= 1e-3 || (at - point).dot(normal) * normal.y >= 0.0
 }
 
+fn rested_on(
+    w: &World,
+    support: InstanceId,
+    frames: &[(InstanceId, CFrame)],
+) -> Option<Vec<(InstanceId, CFrame)>> {
+    let workspace = w.dom.find_service("Workspace")?;
+    let &[(part, c)] = frames else {
+        return None;
+    };
+    if !live_instance(&w.dom, support)
+        || !rook_physics::in_workspace_world(&w.dom, workspace, support)
+    {
+        return None;
+    }
+    let (min, max) = part_bounds(&w.dom, support)?;
+    let half = w.dom.vector3_property(part, "Size")? * 0.5;
+    let reach = c.rotation.x_axis.abs() * half.x
+        + c.rotation.y_axis.abs() * half.y
+        + c.rotation.z_axis.abs() * half.z;
+    let (low, high) = (c.position - reach, c.position + reach);
+    let under = low.x < max.x && high.x > min.x && low.z < max.z && high.z > min.z;
+    under.then(|| shifted(frames, Vec3::Y * (max.y - low.y)))
+}
+
 fn dragger_hit(
     w: &mut World,
     ray: Ray,
@@ -1680,6 +1704,7 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             || (Vec3::ZERO, surface_frame(Mat3::IDENTITY, normal)),
             |c| (c.position, surface_frame(c.rotation, normal)),
         );
+        let support = drag.resting_on;
         drag.surface = surface;
         drag.resting_on = surface_part;
         let held_at = if fell {
@@ -1716,9 +1741,23 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         let delta = target - base_mouse.position;
         let lift = if single { normal * 0.1 } else { Vec3::Y * grid };
         let collides = dragger_collisions(w);
-        let clear = (0..=DRAG_LIFTS)
-            .map(|step| shifted(&posed, delta + lift * step as f32))
-            .find(|frames| !collides || !dragger_collides(w, frames, &dragged));
+        let aimed = shifted(&posed, delta);
+        let clear = if !collides || !dragger_collides(w, &aimed, &dragged) {
+            Some(aimed)
+        } else if single
+            && !fell
+            && normal.y > 0.999
+            && support.is_none_or(|part| !w.dom.is_a(part, "Terrain"))
+        {
+            drag.resting_on = support;
+            support
+                .and_then(|part| rested_on(w, part, &aimed))
+                .filter(|frames| !dragger_collides(w, frames, &dragged))
+        } else {
+            (1..=DRAG_LIFTS)
+                .map(|step| shifted(&posed, delta + lift * step as f32))
+                .find(|frames| !dragger_collides(w, frames, &dragged))
+        };
         if let Some(frames) = clear {
             place(w, &frames);
         }

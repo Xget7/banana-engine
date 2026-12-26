@@ -991,3 +991,72 @@ fn a_surface_facing_down_takes_one_part_only_after_the_drag_has_moved_it() {
         ],
     );
 }
+
+#[test]
+fn a_blocked_part_rests_on_its_latest_support_while_that_is_still_under_it_or_stays() {
+    expect(
+        r#"
+        local function block(size, position)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.Position = true, size, position
+            part.Parent = workspace
+            return part
+        end
+        local function down(x)
+            return Ray.new(Vector3.new(x, 200, 200), Vector3.new(0, -300, 0))
+        end
+        for _, case in {
+            { "no support yet", {} },
+            { "open floor", { 190 } },
+            { "the wall", { 201.7 } },
+            { "a roof", { 200.2 } },
+            { "a lowered roof", { 200.2, Vector3.new(200, 49, 200) } },
+            { "a removed roof", { 200.2, "gone" } },
+            { "a roof then a ledge", { 200.2, 204.2 } },
+        } do
+            local made = {
+                block(Vector3.new(40, 2, 40), Vector3.new(200, 40, 200)),
+                block(Vector3.new(4, 6, 4), Vector3.new(200, 44, 200)),
+            }
+            local roof
+            if case[1]:find("roof") then
+                roof = block(Vector3.new(4, 1, 4), Vector3.new(200, 50, 200))
+                table.insert(made, roof)
+            end
+            if case[1]:find("ledge") then
+                table.insert(made, block(Vector3.new(4, 1, 4), Vector3.new(204, 46.5, 200)))
+            end
+            local part = block(Vector3.new(2, 2, 2), Vector3.new(188, 42, 188))
+            table.insert(made, part)
+            local d = Instance.new("Dragger")
+            d:MouseDown(part, Vector3.zero, { part })
+            for _, step in case[2] do
+                if type(step) == "number" then
+                    d:MouseMove(down(step))
+                elseif step == "gone" then
+                    roof.Parent = nil
+                else
+                    roof.Position = step
+                end
+            end
+            d:MouseMove(down(197.6))
+            d:MouseMove(down(197.7))
+            print(case[1], part.Position.X, part.Position.Y, part.Position.Z)
+            d:Destroy()
+            for _, object in made do
+                object:Destroy()
+            end
+        end
+        "#,
+        1,
+        &[
+            "no support yet 188 42 188",
+            "open floor 190 42 200",
+            "the wall 198 48 200",
+            "a roof 198 51.5 200",
+            "a lowered roof 198 50.5 200",
+            "a removed roof 200 51.5 200",
+            "a roof then a ledge 204 48 200",
+        ],
+    );
+}
