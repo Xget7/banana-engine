@@ -392,7 +392,6 @@ function api.activates(inputType, key)
   return keys ~= nil and table.find(keys, key) ~= nil
 end
 
--- What GetAllBoundActionInfo returns: each binding's info by name.
 local function held_orders(kind)
   local orders = {}
   for _, b in stacks[kind] do
@@ -407,6 +406,7 @@ local function held_orders(kind)
   return orders
 end
 
+-- What GetAllBoundActionInfo returns: each binding's info by name.
 function api.info(kind)
   local all = {}
   local orders = held_orders(kind)
