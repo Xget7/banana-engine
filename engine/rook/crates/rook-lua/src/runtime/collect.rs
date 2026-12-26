@@ -3,11 +3,46 @@
 //! the few things the runtime keeps for later, and what the runtime keeps
 //! about a freed instance goes with it.
 
-use mlua::Value as LuaValue;
+use std::cell::Cell;
+
+use mlua::{Lua, Value as LuaValue};
 
 use crate::Runtime;
 use crate::api::instance::key_of;
 use crate::runtime::ctx::ctx;
+
+const HELD_BEFORE_COLLECTING: usize = 1024;
+const TRIMS_PER_CYCLE: usize = 128;
+const STEP_BYTES: usize = 2048;
+const MOST_STEPS: usize = 128;
+
+#[derive(Debug, Default)]
+pub(crate) struct Pacing {
+    settled: Cell<usize>,
+    cycles_left: Cell<u8>,
+}
+
+impl Pacing {
+    fn due(&self, held: usize) -> bool {
+        self.settled.set(self.settled.get().min(held));
+        if self.cycles_left.get() == 0 && held >= self.settled.get() + HELD_BEFORE_COLLECTING {
+            self.settled.set(held);
+            self.cycles_left.set(2);
+        }
+        self.cycles_left.get() > 0
+    }
+
+    fn step(&self, lua: &Lua) -> mlua::Result<()> {
+        let steps = (lua.used_memory() / STEP_BYTES / TRIMS_PER_CYCLE).clamp(1, MOST_STEPS);
+        for _ in 0..steps {
+            if lua.gc_step()? {
+                self.cycles_left.set(self.cycles_left.get() - 1);
+                break;
+            }
+        }
+        Ok(())
+    }
+}
 
 impl Runtime {
     /// Drop the journal's entries before `cursor`, which every reader has
@@ -16,6 +51,12 @@ impl Runtime {
     /// Returns the freed instances.
     pub fn trim_journal(&self, cursor: u64) -> Vec<rook_dom::InstanceId> {
         let c = ctx(&self.lua);
+        let held = self.world().dom.held_destroyed();
+        if c.pacing.due(held)
+            && let Err(error) = c.pacing.step(&self.lua)
+        {
+            tracing::warn!("a collection step failed: {error}");
+        }
         // A userdata no script can reach leaves the (weak) table when
         // Luau collects it.
         let has_handle = |id| !matches!(c.instances.raw_get(key_of(id)), Ok(LuaValue::Nil));

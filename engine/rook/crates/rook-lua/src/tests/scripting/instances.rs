@@ -242,3 +242,31 @@ fn int_and_reference_properties_take_values_as_studio_does() {
         ],
     );
 }
+
+#[test]
+fn destroyed_instances_leave_a_game_that_makes_no_garbage() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+            local model = Instance.new("Model")
+            for _ = 1, 3000 do
+                Instance.new("Part").Parent = model
+            end
+            model.Name = "Kept"
+            shared.model = model
+            model:Destroy()
+        "#,
+        None,
+    )
+    .unwrap();
+    let mut freed = 0;
+    for _ in 0..600 {
+        let end = rt.world().dom.journal().end();
+        freed += rt.trim_journal(end).len();
+    }
+    assert_eq!(freed, 3000);
+    rt.run_source("Workspace.Script", "print(shared.model.Name)", None)
+        .unwrap();
+    assert_eq!(rt.take_log()[0].message, "Kept");
+}

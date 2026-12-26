@@ -19,6 +19,10 @@ impl Dom {
         }
     }
 
+    pub fn held_destroyed(&self) -> usize {
+        self.lingering.len()
+    }
+
     /// Free the instances announced at the last trim that nothing holds
     /// yet, returning them. Those held again stay destroyed, checked again
     /// at the next trim.

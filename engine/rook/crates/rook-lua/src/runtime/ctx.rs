@@ -52,6 +52,7 @@ pub(crate) struct Ctx {
     /// The instances that have runtime-only values, so reads of every
     /// other instance skip the table above.
     pub(crate) runtime_prop_ids: RefCell<FxHashSet<InstanceId>>,
+    pub(crate) pacing: crate::runtime::collect::Pacing,
     /// EnumItem userdata by `(enum, value)`.
     pub(crate) enum_items: Table,
     /// Small ids for member names that are plain stored properties on
@@ -134,6 +135,7 @@ impl Ctx {
             class_method_caches: RefCell::default(),
             runtime_props: RefCell::default(),
             runtime_prop_ids: RefCell::default(),
+            pacing: Default::default(),
             enum_items,
             member_ids: RefCell::default(),
             fast_reads: RefCell::default(),
