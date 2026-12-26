@@ -855,3 +855,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `check.mjs --tier correct` passes 23 of 23.
   Glasswake and the porch run at 60 fps, with lower runs on both builds on a loaded machine.
   The first 240 steps of Clearview run at a median of 41.9 fps against 38.5 before, in four alternating pairs on a loaded machine.
+- Studio batch 49, 2026-12-26: simulation `7c0d0e0dafc6e8dd` installed, built from the engine tree of 71b3484e.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch49`.
+  A swimming Humanoid that the server simulates loses a jump first written between `Stepped` and the physics step, as in Studio (BE-026).
+  Over 421 saved Studio sets none counts more different rows, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 23 of 23.
+  Glasswake and the porch run at 60 fps, with one lower run of the previous build on a loaded machine.
+  The first 240 steps of Clearview run at 44.2 and 52.5 fps against a median of 44.9 before, over two valid runs and four.
