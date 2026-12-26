@@ -84,6 +84,17 @@ impl BooleanKind {
         }
     }
 
+    pub fn run_precise(
+        self,
+        solids: &[InputSolid],
+        split_apart: bool,
+    ) -> Result<Vec<SolidPiece>, String> {
+        match self {
+            Self::Union => boolean(self, solids, split_apart, true),
+            Self::Intersect | Self::Subtract => self.run(solids, split_apart),
+        }
+    }
+
     pub fn run(self, solids: &[InputSolid], split_apart: bool) -> Result<Vec<SolidPiece>, String> {
         match self {
             Self::Union => union(solids, split_apart),
@@ -997,9 +1008,9 @@ fn solid_planes(polygons: &[Polygon]) -> Vec<Plane> {
     planes
 }
 
-fn convex_pieces(solid: &InputSolid, polygons: &[Polygon]) -> Vec<Vec<Polygon>> {
+fn convex_pieces(solid: &InputSolid, polygons: &[Polygon], precise: bool) -> Vec<Vec<Polygon>> {
     if solid.faces.is_none() {
-        if solid.shape == PartShape::Cylinder {
+        if solid.shape == PartShape::Cylinder && !precise {
             let ring: Vec<Vec3> = (0..CYLINDER_SIDES)
                 .map(|side| {
                     let turn = f32::from(side) / f32::from(CYLINDER_SIDES);
@@ -1825,15 +1836,15 @@ pub fn sweep(solid: &InputSolid, frames: &[CFrame], method: &str) -> Result<Soli
 }
 
 fn union(solids: &[InputSolid], split_apart: bool) -> Result<Vec<SolidPiece>, String> {
-    boolean(BooleanKind::Union, solids, split_apart)
+    boolean(BooleanKind::Union, solids, split_apart, false)
 }
 
 fn intersect(solids: &[InputSolid], split_apart: bool) -> Result<Vec<SolidPiece>, String> {
-    boolean(BooleanKind::Intersect, solids, split_apart)
+    boolean(BooleanKind::Intersect, solids, split_apart, false)
 }
 
 fn subtract(solids: &[InputSolid], split_apart: bool) -> Result<Vec<SolidPiece>, String> {
-    boolean(BooleanKind::Subtract, solids, split_apart)
+    boolean(BooleanKind::Subtract, solids, split_apart, false)
 }
 
 fn too_complex(op: BooleanKind) -> String {
@@ -1852,9 +1863,10 @@ fn boolean(
     op: BooleanKind,
     solids: &[InputSolid],
     split_apart: bool,
+    precise: bool,
 ) -> Result<Vec<SolidPiece>, String> {
     if !solids.iter().any(is_costly) {
-        return combine(op, solids, split_apart);
+        return combine(op, solids, split_apart, precise);
     }
     let faces: usize = (solids.iter())
         .map(|solid| match &solid.faces {
@@ -1867,7 +1879,7 @@ fn boolean(
         return Err(too_complex(op));
     }
     let _budget = Budget::of(MESH_WORK);
-    let result = combine(op, solids, split_apart);
+    let result = combine(op, solids, split_apart, precise);
     if WORK_LEFT.get() == Some(0) {
         return Err(too_complex(op));
     }
@@ -1878,6 +1890,7 @@ fn combine(
     op: BooleanKind,
     solids: &[InputSolid],
     split_apart: bool,
+    precise: bool,
 ) -> Result<Vec<SolidPiece>, String> {
     if solids.is_empty() {
         return Err(format!(
@@ -1890,7 +1903,7 @@ fn combine(
     let mut pieces_by_solid = Vec::with_capacity(solids.len());
     for solid in solids {
         let polygons = solid_polygons(solid, op)?;
-        pieces_by_solid.push(convex_pieces(solid, &polygons));
+        pieces_by_solid.push(convex_pieces(solid, &polygons, precise));
         polygons_by_solid.push(polygons);
     }
     let mut hulls: Vec<Hull> = (pieces_by_solid.iter().flatten())

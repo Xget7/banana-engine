@@ -301,6 +301,51 @@ fn union_async_takes_a_cylinder_alone_or_around_a_part() {
 }
 
 #[test]
+fn a_cylinder_union_collides_by_its_surface_only_at_precise_fidelity() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local gs = game:GetService("GeometryService")
+        for _, fidelity in { "Default", "PreciseConvexDecomposition" } do
+            local cylinder = Instance.new("Part")
+            cylinder.Shape = Enum.PartType.Cylinder
+            cylinder.Size = Vector3.new(2, 40, 40)
+            local plug = Instance.new("Part")
+            plug.Size = Vector3.new(0.2, 0.2, 0.2)
+            local union = gs:UnionAsync(cylinder, {plug}, {
+                CollisionFidelity = Enum.CollisionFidelity[fidelity],
+                SplitApart = false,
+            })[1]
+            union.Anchored = true
+            union.Parent = workspace
+            local params = RaycastParams.new()
+            params.FilterType = Enum.RaycastFilterType.Include
+            params.FilterDescendantsInstances = { union }
+            local function radius(degrees)
+                local turn = math.rad(degrees)
+                local out = Vector3.new(0, math.cos(turn), math.sin(turn))
+                local hit = workspace:Raycast(out * 40, -out * 40, params)
+                return string.format("%.3f", hit.Position.Magnitude)
+            end
+            print(fidelity, radius(7.5), radius(9.2175))
+            union:Destroy()
+        end
+        "#,
+        None,
+    )
+    .unwrap();
+    let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert_eq!(
+        out,
+        [
+            "Default 19.829 19.838",
+            "PreciseConvexDecomposition 19.751 19.742",
+        ]
+    );
+}
+
+#[test]
 fn union_async_builds_real_nonconvex_geometry() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(

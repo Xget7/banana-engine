@@ -23,6 +23,7 @@ const MAX_SITES: f64 = 1_000_000.0;
 const MAX_FRAGMENT_SITES: usize = 4096;
 const BOX_FIDELITY: u32 = 2;
 const HULL_FIDELITY: u32 = 1;
+const PRECISE_FIDELITY: u32 = 3;
 const OPTION_KEYS: [&str; 4] = [
     "SplitApart",
     "CollisionFidelity",
@@ -603,9 +604,12 @@ fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiRe
             .chain(&others)
             .any(|&id| w.dom.is_a(id, "MeshPart"))
     });
-    let mut pieces = kind
-        .run(&solids, options.split_apart)
-        .map_err(ScriptError)?;
+    let run = if options.collision == PRECISE_FIDELITY {
+        BooleanKind::run_precise
+    } else {
+        BooleanKind::run
+    };
+    let mut pieces = run(kind, &solids, options.split_apart).map_err(ScriptError)?;
     let mut made = Vec::with_capacity(pieces.len());
     for piece in &mut pieces {
         let collision = match options.collision {
