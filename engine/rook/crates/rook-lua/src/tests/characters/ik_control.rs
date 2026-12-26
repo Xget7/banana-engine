@@ -685,18 +685,33 @@ fn a_straight_three_joint_position_chain_folds_and_keeps_its_fold_as_studio_does
                 end
                 return table.concat(out, " ")
             end
-            return ik, humanoid, frames
+            return ik, humanoid, frames, joints
         end
         for i, case in {{ {{ {{ 5, 2, 3 }}, 3 }}, {{ {{ 2, 4, 6 }}, 8 }}, {{ {{ 3, 5, 2 }}, 3 }} }} do
-            local ik, humanoid, frames = chain(i * 30, case[1])
+            local ik, humanoid, frames, joints = chain(i * 30, case[1])
             ik.Parent = humanoid
             print(frames(case[2], 4))
-            if i == 3 then
-                print(frames(4, 2))
+            if i == 2 then
                 ik.Enabled = false
+                joints[2].C1 = CFrame.new(0, -1.5, 0)
+                joints[3].C0 = CFrame.new(0, 1.5, 0)
                 task.wait()
                 ik.Enabled = true
+                print(frames(8, 2))
+            end
+            if i == 3 then
                 print(frames(4, 2))
+                for _, property in {{ "Enabled", "Parent", "ChainRoot", "EndEffector", "Target" }} do
+                    local value = ik[property]
+                    if property == "Enabled" then
+                        ik.Enabled = false
+                    else
+                        ik[property] = nil
+                    end
+                    task.wait()
+                    ik[property] = value
+                    print(frames(4, 2))
+                end
             end
             ik:Destroy()
         end
@@ -706,9 +721,14 @@ fn a_straight_three_joint_position_chain_folds_and_keeps_its_fold_as_studio_does
         &[
             "0/0 10/0 0/0 10/0",
             "8/4 8/4 8/4 8/4",
+            "8/3 8/3",
             "-4/0 7/3 4/0 4/0",
             "4/0 4/0",
-            "-4/0 10/0",
+            "4/0 4/0",
+            "4/0 4/0",
+            "4/0 4/0",
+            "4/0 4/0",
+            "4/0 4/0",
         ],
     );
 }

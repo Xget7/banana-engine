@@ -6,18 +6,9 @@ use glam::{Quat, Vec3};
 use rook_dom::{Dom, InstanceId};
 use rook_types::CFrame;
 
-use super::{Limb, POSITION, Poses, joint_frames, unposed_translations};
+use super::{Limb, POSITION, Poses, joint_frames};
 
 const ON_LINE: f32 = 1e-4;
-
-/// Where the last step left the second pivot, the third pivot and the end
-/// effector along the line, from the first pivot.
-#[derive(Debug, Clone)]
-pub(super) struct Fold {
-    joints: Vec<InstanceId>,
-    lengths: [f32; 3],
-    at: [f32; 3],
-}
 
 fn side(value: f32, otherwise: f32) -> f32 {
     if value > ON_LINE {
@@ -41,6 +32,18 @@ fn pass([a, b, c]: [f32; 3], [x, y, z]: [f32; 3], target: f32) -> ([f32; 3], f32
     ([x, y, y + c * last], last)
 }
 
+/// The second pivot, the third pivot and the end effector as the joints hold
+/// them, or None when that is no fold of a chain of these lengths.
+fn held(lengths: [f32; 3], at: [f32; 3]) -> Option<[f32; 3]> {
+    let [a, b, c] = lengths;
+    let [x, y, z] = at;
+    let fits = |span: f32, length: f32| (span.abs() - length).abs() <= ON_LINE;
+    ((x.abs() <= ON_LINE || fits(x, a))
+        && ((y - x).abs() <= ON_LINE || fits(y - x, b))
+        && fits(z - y, c))
+    .then_some(at)
+}
+
 /// The limb folded one step further toward `target`, or None when this is
 /// not a straight chain the rule covers.
 pub(super) fn solve(
@@ -50,9 +53,7 @@ pub(super) fn solve(
     poses: &Poses,
     target: Vec3,
     weight: f32,
-    fold: &mut Option<Fold>,
 ) -> Option<Limb> {
-    let kept = fold.take();
     let offset = dom
         .cframe_property(control, "EndEffectorOffset")
         .unwrap_or(CFrame::IDENTITY);
@@ -87,30 +88,23 @@ pub(super) fn solve(
     let [a, ab, abc] = arms.map(|arm| arm.dot(axis));
     let lengths = [a, ab - a, abc - ab];
     let to_target = target - root;
-    let now = Limb::of(
-        dom,
-        control,
-        &unposed_translations(dom, &limb.joints, poses),
-    )?;
-    let held = [
+    let now = Limb::of(dom, control, poses.current)?;
+    let last_left = [
         now.turns_about(dom, 1) - root,
         now.turns_about(dom, 2) - root,
         now.effector.position - root,
     ];
     if !(lengths.iter().all(|&length| length > ON_LINE)
-        && arms.iter().chain(&held).all(|&arm| off(arm) <= ON_LINE)
+        && arms
+            .iter()
+            .chain(&last_left)
+            .all(|&arm| off(arm) <= ON_LINE)
         && off(to_target) <= ON_LINE)
     {
         return None;
     }
-    let from = kept
-        .filter(|kept| {
-            kept.joints == limb.joints
-                && (0..3).all(|i| (kept.lengths[i] - lengths[i]).abs() <= ON_LINE)
-        })
-        .map_or([a, ab, abc], |kept| kept.at);
-    let (at, last) = pass(lengths, from, to_target.dot(axis));
-    let [x, y, _] = at;
+    let from = held(lengths, last_left.map(|arm| arm.dot(axis))).unwrap_or([a, ab, abc]);
+    let ([x, y, _], last) = pass(lengths, from, to_target.dot(axis));
     let first = side(x, 1.0);
     if first < 0.0 {
         flip(dom, &mut posed, 0, axis);
@@ -120,11 +114,6 @@ pub(super) fn solve(
     }
     slide(&mut posed, 1, axis * (x - first * lengths[0]));
     slide(&mut posed, 2, axis * (y - x - last * lengths[1]));
-    *fold = Some(Fold {
-        joints: limb.joints.clone(),
-        lengths,
-        at,
-    });
     Some(posed)
 }
 

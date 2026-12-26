@@ -107,7 +107,6 @@ fn smoothed_final_target(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Out
 pub(crate) struct Control {
     chain: Option<Chain>,
     target: Option<Target>,
-    fold: Option<straight::Fold>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -167,9 +166,7 @@ fn animator_of(dom: &Dom, control: InstanceId) -> Option<InstanceId> {
 
 pub(crate) fn resolve_chain(w: &mut World, control: InstanceId) {
     let chain = live_chain(&w.dom, control);
-    let kept = w.animation.ik.entry(control).or_default();
-    kept.chain = chain;
-    kept.fold = None;
+    w.animation.ik.entry(control).or_default().chain = chain;
 }
 
 fn ends(dom: &Dom, control: InstanceId) -> Option<(InstanceId, InstanceId)> {
@@ -601,7 +598,6 @@ pub(crate) fn solve(
         let limb = Limb::of(dom, control, &transforms);
         let goal = goal(dom, control, limb.as_ref(), weight);
         aim(dom, a, control, goal, dt);
-        let mut fold = a.ik.entry(control).or_default().fold.take();
         let (true, Some(limb), Some(goal)) = (enabled, limb, goal) else {
             continue;
         };
@@ -609,8 +605,7 @@ pub(crate) fn solve(
             animated: &animated,
             current: &transforms,
         };
-        let solved = solve_control(dom, control, &limb, &poses, goal, weight, &mut fold);
-        a.ik.entry(control).or_default().fold = fold;
+        let solved = solve_control(dom, control, &limb, &poses, goal, weight);
         transforms.extend(solved.iter().copied());
         writes.extend(solved);
     }
@@ -780,7 +775,6 @@ fn solve_control(
     poses: &Poses,
     goal: Goal,
     weight: f32,
-    fold: &mut Option<straight::Fold>,
 ) -> Vec<(InstanceId, CFrame)> {
     let count = limb.joints.len();
     let kind = dom.enum_property(control, "Type").unwrap_or(TRANSFORM);
@@ -792,7 +786,7 @@ fn solve_control(
         return Vec::new();
     }
     let effector = (limb.base.inverse() * goal.effector).position;
-    let solved = match straight::solve(dom, control, limb, poses, effector, weight, fold) {
+    let solved = match straight::solve(dom, control, limb, poses, effector, weight) {
         Some(folded) => folded,
         None => {
             let Some(bent) = bend(dom, control, limb, poses, goal.raw, weight) else {
