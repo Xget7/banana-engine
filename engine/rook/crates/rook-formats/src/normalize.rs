@@ -23,7 +23,8 @@ use rbx_types::{
 
 use crate::binary_types::{has_observed_grid, is_observed_content_map, only_terrain};
 use crate::property_types::{
-    OBSERVED_CONTENT_MAP_TEXT, OmittedProperty, is_content_map, is_empty_content_map,
+    OBSERVED_CONTENT_MAP_TEXT, OmittedAttribute, OmittedProperty, is_content_map,
+    is_empty_content_map,
 };
 use crate::transforms::{ExactRotations, exact_attributes};
 use crate::{Format, SaveError};
@@ -34,6 +35,7 @@ type PropertyEdits = (Vec<Ustr>, Vec<(Ustr, Variant)>);
 pub(crate) struct Prepared {
     pub(crate) dom: Option<WeakDom>,
     pub(crate) omitted: Vec<OmittedProperty>,
+    pub(crate) omitted_attributes: Vec<OmittedAttribute>,
     pub(crate) observed_content_map: bool,
     pub(crate) exact_rotations: ExactRotations,
 }
@@ -240,8 +242,16 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Prepared, Sav
                             Format::Xml => SaveError::Xml(message),
                         }
                     };
+                    let kept = storable(attributes);
+                    if kept.is_some() {
+                        omit_attributes(dom, instance, attributes, &mut prepared);
+                    }
+                    let attributes = kept.as_ref().unwrap_or(attributes);
                     let exact = exact_attributes(attributes).map_err(failed)?;
                     if known_attributes && exact.is_none() {
+                        if let Some(kept) = &kept {
+                            changed.push((*name, Variant::Attributes(kept.clone())));
+                        }
                         continue;
                     }
                     let buffer = if let Some(buffer) = exact {
@@ -289,6 +299,65 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Prepared, Sav
     }
     prepared.dom = Some(copy);
     Ok(prepared)
+}
+
+fn can_store(value: &Variant) -> bool {
+    matches!(
+        value.ty(),
+        VariantType::BinaryString
+            | VariantType::Bool
+            | VariantType::BrickColor
+            | VariantType::CFrame
+            | VariantType::Color3
+            | VariantType::ColorSequence
+            | VariantType::EnumItem
+            | VariantType::Float32
+            | VariantType::Float64
+            | VariantType::Font
+            | VariantType::Int32
+            | VariantType::NumberRange
+            | VariantType::NumberSequence
+            | VariantType::Rect
+            | VariantType::String
+            | VariantType::UDim
+            | VariantType::UDim2
+            | VariantType::Vector2
+            | VariantType::Vector3
+    )
+}
+
+fn storable(attributes: &Attributes) -> Option<Attributes> {
+    if attributes.iter().all(|(_, value)| can_store(value)) {
+        return None;
+    }
+    let mut kept = Attributes::new();
+    for (name, value) in attributes.iter().filter(|(_, value)| can_store(value)) {
+        kept.insert(name.clone(), value.clone());
+    }
+    Some(kept)
+}
+
+fn omit_attributes(
+    dom: &WeakDom,
+    instance: &Instance,
+    attributes: &Attributes,
+    prepared: &mut Prepared,
+) {
+    let mut names: Vec<&str> =
+        std::iter::successors(Some(instance), |i| dom.get_by_ref(i.parent()))
+            .take_while(|i| i.referent() != dom.root_ref())
+            .map(|i| i.name.as_str())
+            .collect();
+    names.reverse();
+    let full_name = names.join(".");
+    for (name, value) in attributes.iter().filter(|(_, value)| !can_store(value)) {
+        prepared.omitted_attributes.push(OmittedAttribute {
+            referent: instance.referent(),
+            instance: full_name.clone(),
+            attribute: name.clone(),
+            value_type: value.ty(),
+        });
+    }
 }
 
 fn omitted(instance: &Instance, property: Ustr, value: &Variant) -> OmittedProperty {

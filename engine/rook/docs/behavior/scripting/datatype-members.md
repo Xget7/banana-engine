@@ -70,7 +70,12 @@ run and nothing is raised.
   printed or compared.
 - `InstanceHandle.new` takes an Instance or nil. `Get` and `Wait` answer the
   instance at once, or nil from an empty handle, and
-  `tostring` is the instance's name. In Studio an Instance set as an attribute
-  reads back as a handle; Rook has no Instance attributes.
+  `tostring` is the instance's name.
+- An Instance or InstanceHandle set as an attribute reads back as a handle,
+  and setting the same target again fires nothing (Confirmed: Studio set
+  `attr-refs`). A destroyed or nil-parented target stays readable. A clone
+  points references into the copied tree at the copies and keeps the others.
+  On a client, a target it can't see gives an empty handle that resolves,
+  with no `AttributeChanged`, when the target arrives.
 - `stats()` is the Stats service. `PluginManager()` and `DebuggerManager()`
   refuse a game script for lacking the Plugin capability.

@@ -74,8 +74,9 @@ The synthetic suite reports these differences instead of hiding them.
 - Out-of-tree `Ref` properties and external `Content` objects cannot be preserved in the saved tree and are reported as changed or nil references.
 - `save_with_report` returns the bytes and each content map it left out, with its referent, class, property and value.
   `save` returns an error naming the first omitted property if the report contains any omissions.
+  An attribute a file can't hold, such as an instance reference (the encoding Studio uses is not known), is left out on its own: the report names it and the instance's full name, and the other attributes are written.
   The table below describes `save_with_report`.
-  The report covers content maps only; `compare` finds the other losses listed here.
+  The report covers content maps and attributes; `compare` finds the other losses listed here.
 - The layout of a populated binary content map has not been observed.
   | Value in the tree | Saved as XML | Saved as binary |
   | --- | --- | --- |

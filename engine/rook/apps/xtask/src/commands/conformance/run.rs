@@ -247,6 +247,9 @@ fn place(options: &Options, file: Option<&[u8]>, settings: &[Setting]) -> anyhow
     // A place Studio saved holds an asset map in Terrain that no save here writes.
     let saved =
         rook_formats::save_with_report(&rook_formats::from_dom(&dom, &services), Format::Xml)?;
+    for omitted in &saved.omitted_attributes {
+        eprintln!("{omitted}");
+    }
     Ok(Server::load_place(&saved.bytes, options)?)
 }
 

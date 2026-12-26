@@ -94,6 +94,29 @@ pub struct OmittedProperty {
     pub value: Variant,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OmittedAttribute {
+    pub referent: Ref,
+    pub instance: String,
+    pub attribute: String,
+    pub value_type: rbx_types::VariantType,
+}
+
+impl std::fmt::Display for OmittedAttribute {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "cannot save attribute {} on {}: ",
+            self.attribute, self.instance
+        )?;
+        if self.value_type == rbx_types::VariantType::Ref {
+            f.write_str("the file encoding of an instance reference is unknown")
+        } else {
+            write!(f, "a file cannot store a {:?} attribute", self.value_type)
+        }
+    }
+}
+
 pub(crate) fn is_empty_content_map(text: &str) -> bool {
     let mut characters = text.chars().filter(|c| !c.is_whitespace());
     matches!(

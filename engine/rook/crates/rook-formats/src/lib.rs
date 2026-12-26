@@ -28,7 +28,7 @@ mod xml;
 pub use compare::{CompareOptions, Difference, compare, compare_with};
 pub use compiled::{CompiledScript, compiled_scripts};
 pub use convert::{Converted, Placing, Tree, copy_into_dom, from_dom, into_dom};
-pub use property_types::{OmittedProperty, SkippedProperty};
+pub use property_types::{OmittedAttribute, OmittedProperty, SkippedProperty};
 
 use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -92,6 +92,7 @@ pub enum SaveError {
 pub struct Saved {
     pub bytes: Vec<u8>,
     pub omitted: Vec<OmittedProperty>,
+    pub omitted_attributes: Vec<OmittedAttribute>,
 }
 
 #[derive(Debug)]
@@ -225,6 +226,13 @@ fn decode(bytes: &[u8], format: Format) -> Result<(WeakDom, Vec<SkippedProperty>
 /// Save the root's children of `dom` in the given format.
 pub fn save(dom: &WeakDom, format: Format) -> Result<Vec<u8>, SaveError> {
     let saved = save_with_report(dom, format)?;
+    if let Some(omitted) = saved.omitted_attributes.first() {
+        let reason = omitted.to_string();
+        return Err(match format {
+            Format::Binary => SaveError::Binary(reason),
+            Format::Xml => SaveError::Xml(reason),
+        });
+    }
     if let Some(omitted) = saved.omitted.first() {
         let reason = format!(
             "saving would omit {}.{} ({} omissions). Use save_with_report to inspect the conversion",
@@ -279,6 +287,7 @@ pub fn save_with_report(dom: &WeakDom, format: Format) -> Result<Saved, SaveErro
     Ok(Saved {
         bytes,
         omitted: prepared.omitted,
+        omitted_attributes: prepared.omitted_attributes,
     })
 }
 
@@ -345,5 +354,40 @@ mod tests {
         let mut truncated = save(&sample_dom(), Format::Binary).unwrap();
         truncated.truncate(40);
         assert!(load(&truncated).is_err());
+    }
+
+    #[test]
+    fn an_attribute_a_file_cannot_store_is_left_out_and_reported() {
+        let mut attributes = rbx_types::Attributes::new();
+        attributes.insert("Kept".into(), Variant::Float64(1.0));
+        attributes.insert("Owner".into(), Variant::Ref(rbx_types::Ref::none()));
+        let dom = WeakDom::new(
+            InstanceBuilder::new("DataModel").with_child(
+                InstanceBuilder::new("Folder").with_name("Box").with_child(
+                    InstanceBuilder::new("Folder")
+                        .with_name("Item")
+                        .with_property("Attributes", attributes),
+                ),
+            ),
+        );
+        for format in [Format::Binary, Format::Xml] {
+            let saved = save_with_report(&dom, format).unwrap();
+            let omitted: Vec<String> = (saved.omitted_attributes.iter())
+                .map(ToString::to_string)
+                .collect();
+            assert_eq!(
+                omitted,
+                ["cannot save attribute Owner on Box.Item: \
+                 the file encoding of an instance reference is unknown"]
+            );
+            let loaded = load(&saved.bytes).unwrap();
+            let item = (loaded.dom.descendants())
+                .find(|i| i.name == "Item")
+                .unwrap();
+            let Some(Variant::Attributes(kept)) = item.properties.get(&"Attributes".into()) else {
+                panic!("{:?}", item.properties);
+            };
+            assert_eq!(kept.iter().count(), 1);
+        }
     }
 }

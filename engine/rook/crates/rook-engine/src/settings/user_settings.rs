@@ -209,12 +209,22 @@ fn save(dom: &Dom, game: InstanceId, path: &Path) -> Result<(), String> {
                 )
             })
         });
-    let bytes = rook_formats::save(&weak, rook_formats::Format::Xml).map_err(|e| e.to_string())?;
+    let saved = rook_formats::save_with_report(&weak, rook_formats::Format::Xml)
+        .map_err(|e| e.to_string())?;
+    if let Some(omitted) = saved.omitted.first() {
+        return Err(format!(
+            "saving would omit {}.{}",
+            omitted.class, omitted.property
+        ));
+    }
+    for omitted in &saved.omitted_attributes {
+        tracing::warn!("{omitted}");
+    }
     let files = &rook_platform::get().files;
     if let Some(parent) = path.parent() {
         files.create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    files.write(path, &bytes).map_err(|e| e.to_string())
+    files.write(path, &saved.bytes).map_err(|e| e.to_string())
 }
 
 impl crate::DataModel {

@@ -15,7 +15,6 @@ mod value;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Dom, InstanceId};
 use rook_formats::Format;
-use rook_types::Value;
 
 use super::RawMethod;
 use crate::runtime::ctx::args::Args;
@@ -65,30 +64,12 @@ fn check_dom_tree(dom: &Dom, id: InstanceId) -> Result<(), ScriptError> {
     Ok(())
 }
 
-fn check_references(dom: &Dom, root: InstanceId) -> Result<(), ScriptError> {
-    for id in std::iter::once(root).chain(dom.descendants(root)) {
-        let Some(instance) = dom.get(id) else {
-            continue;
-        };
-        let reference = (instance.attributes.iter())
-            .find(|(_, value)| matches!(value, Value::Ref(_) | Value::RemoteRef(_)));
-        if let Some((name, _)) = reference {
-            return Err(ScriptError(format!(
-                "SerializationService: cannot save attribute {name} on {}: the file encoding of an instance reference is unknown",
-                dom.full_name(id)
-            )));
-        }
-    }
-    Ok(())
-}
-
 fn serialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     require_capability(lua, "SerializeInstancesAsync")?;
     let roots = a.instances(0)?;
     let data = with_world(lua, |w| -> Result<Vec<u8>, ScriptError> {
         for &id in &roots {
             check_dom_tree(&w.dom, id)?;
-            check_references(&w.dom, id)?;
         }
         let weak = rook_formats::from_dom(&w.dom, &roots);
         rook_formats::save(&weak, Format::Binary)
