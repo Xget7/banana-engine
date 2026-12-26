@@ -763,3 +763,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A mesh the server makes with GeometryService does not reach clients: they look its number up among their own (BE-187).
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
   The first 240 steps of Clearview run at a median of 43.8 fps against 44.0 before, in four alternating pairs.
+- Studio batch 38, 2026-12-26: simulation `6b39e2daa5c15707` installed, built from the engine tree of d20b2340.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch38`.
+  A `Dialog` within reach shows Roblox's bubble over its part, drawn by Roblox's own dialog script; a page photograph shows it and batch 37 drew nothing, while pressing it is covered by the engine tests only.
+  Roblox's menu script opens and closes the menu with `GuiService:SetMenuIsOpen`, and a part that joins an anchored assembly stops.
+  The solid modeling geometry moves out of rook-lua into `rook-csg` with no change of behavior.
+  Over 416 saved Studio sets one counts one row fewer and none counts more, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as batch 37.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at a median of 42.3 fps against 42.7 before, in four alternating pairs.
