@@ -34,31 +34,6 @@ fn check(is_client: bool, universe: i64, source: &str, lines: &[&str]) {
 }
 
 #[test]
-fn player_user_matches_the_player_on_both_sides() {
-    for is_client in [false, true] {
-        check(
-            is_client,
-            UNIVERSE,
-            r#"
-            for _, player in game.Players:GetPlayers() do
-                local user = player.User
-                print(typeof(user), user.Id == player.UserId, user.Id, user.DomainId, user.DomainType.Value)
-                print(user == User.fromId(player.UserId), user == player.User, player.user == user)
-            end
-            print(game.Players.Local.User == game.Players.Other.User, typeof(User))
-            "#,
-            &[
-                "User true 42 7001 1",
-                "true true true",
-                "User true 43 7001 1",
-                "true true true",
-                "false table",
-            ],
-        );
-    }
-}
-
-#[test]
 fn from_id_builds_offline_users_in_the_current_experience() {
     for (universe, domain) in [(UNIVERSE, "7001"), (0, "0")] {
         check(

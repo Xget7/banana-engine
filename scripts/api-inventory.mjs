@@ -16,7 +16,7 @@ const output = run('cargo', [
   'test',
   '--locked',
   '-p',
-  'rook-lua',
+  'rook-lua-characters',
   '--lib',
   'game_api_inventory',
   '--',

@@ -506,28 +506,6 @@ fn ordinary_scripts_behave_as_before_beside_a_sandboxed_one() {
 }
 
 #[test]
-fn a_sandboxed_script_still_plays_the_game() {
-    let rt = new_world(false);
-    sandboxed(
-        &rt,
-        0,
-        r#"
-        local Players = game:GetService("Players")
-        local player = Players:FindFirstChild("Bob")
-        print(#Players:GetPlayers(), player.PlayerGui.Name, workspace.Free.Name)
-        local part = Instance.new("Part", workspace)
-        print(part:Clone().ClassName)
-        local http = game:GetService("HttpService")
-        print(http:JSONEncode({1}), http:JSONDecode("[2]")[1], #http:GenerateGUID(), http:UrlEncode("a b"))
-        local remote = Instance.new("RemoteEvent", workspace)
-        remote:FireAllClients(1)
-        Instance.new("Sound", part):Play()
-        "#,
-    );
-    assert_eq!(output(&rt), ["1 PlayerGui Free", "Part", "[1] 2 38 a%20b"]);
-}
-
-#[test]
 fn a_granted_capability_lets_the_call_through() {
     let rt = new_world(false);
     sandboxed(

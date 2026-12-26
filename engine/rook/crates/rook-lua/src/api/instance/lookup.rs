@@ -2,7 +2,7 @@ use super::*;
 use crate::api::methods::instances::internal_services;
 
 /// Read and write security of a property, from the member list.
-pub(super) fn property_security(owner: &str, name: &str) -> [Security; 2] {
+pub fn property_security(owner: &str, name: &str) -> [Security; 2] {
     let security = members()
         .classes
         .get(owner)
@@ -36,7 +36,7 @@ fn opened(owner: &str, name: &str) -> bool {
 
 /// Who is running code, which decides the members it reaches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Identity {
+pub enum Identity {
     /// Game scripts: `None` security only.
     Game,
     /// Roblox's own CoreScripts and the modules they require (code that
@@ -70,15 +70,15 @@ pub(super) fn needs_core(member: Option<Member>, write: bool) -> bool {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct PropInfo {
+pub struct PropInfo {
     /// The canonical property (aliases resolved).
     pub name: &'static str,
     pub id: PropertyId,
     pub(super) enum_id: Option<EnumId>,
-    pub(super) scriptability: Scriptability,
+    pub scriptability: Scriptability,
     pub flags: PropertyFlags,
-    pub(super) security: [Security; 2],
-    pub(super) required_capability: Option<&'static str>,
+    pub security: [Security; 2],
+    pub required_capability: Option<&'static str>,
     pub(super) write_capability: Option<&'static str>,
 }
 
@@ -90,7 +90,7 @@ impl PropInfo {
 
 /// What a key names on a class.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Member {
+pub enum Member {
     Property(PropInfo),
     Method {
         owner: &'static str,
@@ -120,12 +120,12 @@ pub(crate) enum Member {
 /// Every member of a class by name, resolved the way Roblox looks keys up:
 /// properties, then methods and events from the class up through its
 /// superclasses, then callbacks.
-pub(crate) type MemberTable = FxHashMap<&'static str, Member>;
+pub type MemberTable = FxHashMap<&'static str, Member>;
 
 /// Build a class's member table as `identity` sees it. `known` is false
 /// for instances of classes the database doesn't have, which get no
 /// properties.
-pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> MemberTable {
+pub fn member_table(class: ClassId, known: bool, identity: Identity) -> MemberTable {
     let allowed = |sec| allowed(sec, identity);
     let db = database();
     let mut table = MemberTable::default();
@@ -322,7 +322,7 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
     table
 }
 
-pub(super) fn method_capability(owner: &str, name: &str) -> Option<&'static str> {
+pub fn method_capability(owner: &str, name: &str) -> Option<&'static str> {
     match (owner, name) {
         (
             "StarterPlayer",

@@ -3,10 +3,7 @@ use crate::api::methods::instances::internal_services;
 use crate::api::sandbox;
 use crate::runtime::ctx::args::Prepared;
 
-#[cfg(test)]
-mod inventory;
-
-fn native_name(owner: &str, name: &str, preferred: Option<&str>) -> String {
+pub fn native_name(owner: &str, name: &str, preferred: Option<&str>) -> String {
     // A deprecated lowercase spelling (`findFirstChild`, `makeJoints`)
     // behaves as the capitalized member.
     let capitalized = preferred

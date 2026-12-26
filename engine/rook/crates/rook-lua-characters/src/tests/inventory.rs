@@ -1,7 +1,12 @@
 //! Snapshot the compiled game-script lookup tables. A registered handler
 //! alone says nothing about whether its effects match a Studio playtest.
 
-use super::*;
+use mlua::Value as LuaValue;
+use rook_lua::api::instance::{
+    Identity, Member, allowed, member_table, method_capability, native_name, property_security,
+};
+use rook_lua::api::methods;
+use rook_reflection::{Scriptability, database, members};
 use std::collections::BTreeMap;
 
 fn route(kind: &str, member: Option<&Member>) -> &'static str {
@@ -68,6 +73,7 @@ fn route(kind: &str, member: Option<&Member>) -> &'static str {
 }
 
 fn inventory_classes() -> BTreeMap<&'static str, BTreeMap<String, &'static str>> {
+    crate::register();
     let db = database();
     let mut classes = BTreeMap::new();
     for class in db.classes() {
@@ -177,7 +183,7 @@ fn game_api_inventory_exposes_runtime_only_methods_once() {
 }
 
 fn inventory_globals() -> BTreeMap<String, Vec<String>> {
-    let rt = crate::Runtime::new(
+    let rt = crate::new(
         rook_dom::Dom::new(),
         crate::Clock::Fixed { step: 1.0 / 60.0 },
     )
@@ -371,7 +377,7 @@ fn game_api_members_resolve_on_their_declaring_class() {
 
 #[test]
 fn game_api_unknown_lookups_fail_on_every_creatable_class() {
-    let rt = crate::Runtime::new(
+    let rt = crate::new(
         rook_dom::Dom::new(),
         crate::Clock::Fixed { step: 1.0 / 60.0 },
     )

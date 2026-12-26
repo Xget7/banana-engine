@@ -1,4 +1,3 @@
-use crate::Runtime;
 use crate::characters_area::AT;
 use crate::runtime::scheduler::Clock;
 use crate::tests::*;

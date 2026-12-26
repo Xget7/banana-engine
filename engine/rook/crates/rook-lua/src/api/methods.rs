@@ -127,7 +127,7 @@ pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
 /// can't express. Each source evaluates to the method function; it gets
 /// the standard library functions it uses as chunk arguments, so scripts
 /// replacing globals can't break it.
-pub(crate) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
+pub fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
     first(
         &[
             instances::luau_source,
@@ -190,7 +190,7 @@ pub(crate) fn inert_members() -> &'static [(&'static str, &'static str)] {
 }
 
 /// Whether a member is inert, for reports.
-pub(crate) fn is_inert(owner: &str, name: &str) -> bool {
+pub fn is_inert(owner: &str, name: &str) -> bool {
     INERT.contains(&(owner, name))
 }
 

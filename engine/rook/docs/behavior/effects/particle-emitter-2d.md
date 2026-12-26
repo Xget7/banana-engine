@@ -129,7 +129,7 @@ and no binding was fabricated for it.
 
 - Grounded with `node scripts/roblox-docs/app.mjs ground ParticleEmitter2D:Clear ParticleEmitter2D:Emit ParticleEmitter2D.LightInfluence`
   from `engine-api/classes/ParticleEmitter2D.md` (sha256 `4e8e4c70…1a246b8`).
-- The member table came from the `game_api_inventory` test in `rook-lua`
+- The member table came from the `game_api_inventory` test in `rook-lua-characters`
   (reflection `0.744.0.7441077`, identity `game`).
 - Behavior is tested in `rook-lua/src/tests/effects.rs` (calls and argument
   errors), `rook-engine/src/tests/effects/calls.rs` (replication to a

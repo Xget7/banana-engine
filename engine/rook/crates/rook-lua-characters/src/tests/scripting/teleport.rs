@@ -4,7 +4,6 @@
 
 use rook_dom::Dom;
 
-use crate::Runtime;
 use crate::runtime::scheduler::Clock;
 use crate::tests::*;
 

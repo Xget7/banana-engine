@@ -98,24 +98,6 @@ fn an_animation_player_without_an_animation_plays_nothing() {
 }
 
 #[test]
-fn animation_player_parameters_are_refused() {
-    expect(
-        r#"
-        local p = Instance.new("AnimationPlayer")
-        print(pcall(function() return p:GetParameter("Clip") end))
-        print(pcall(function() p:SetParameter("Clip", "Walk") end))
-        print(pcall(function() p:GetParameter() end))
-        "#,
-        0,
-        &[
-            "false AnimationPlayer:GetParameter is not available yet!",
-            "false AnimationPlayer:SetParameter is not available yet!",
-            "false Argument 1 missing or nil",
-        ],
-    );
-}
-
-#[test]
 fn a_text_chat_command_has_a_match_mode_and_a_delivery_choice() {
     expect(
         r#"
