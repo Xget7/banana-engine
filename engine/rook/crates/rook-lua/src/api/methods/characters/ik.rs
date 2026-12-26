@@ -900,7 +900,7 @@ fn runs_passes(dom: &Dom, control: InstanceId, limb: &Limb, poses: &Poses, weigh
     unmoved && last.dot(second) > 0.0 && last.cross(second).length() <= 1e-4 * second.length()
 }
 
-fn passes(root: Vec3, middle: Vec3, end: Vec3, goal: Vec3) -> Option<(Vec3, Vec3)> {
+fn passes(root: Vec3, middle: Vec3, end: Vec3, goal: Vec3) -> Option<(Vec3, Quat)> {
     const PASSES: usize = 10;
     let (first, second) = ((middle - root).length(), (end - middle).length());
     let line = (goal - root).try_normalize()?;
@@ -908,13 +908,23 @@ fn passes(root: Vec3, middle: Vec3, end: Vec3, goal: Vec3) -> Option<(Vec3, Vec3
     if off(middle) <= 1e-4 && off(end) <= 1e-4 {
         return None;
     }
-    let (mut joint_at, mut end_at) = (middle, end);
+    let mut joint_at = middle;
+    let (mut along, mut second_turn) = (end - middle, Quat::IDENTITY);
+    let hinge = [middle - root, goal - root]
+        .into_iter()
+        .map(|arm| arm.cross(end - middle))
+        .find_map(Vec3::try_normalize)?;
+    let mut follow = |next: Vec3| {
+        second_turn = (swing(along, next, hinge) * second_turn).normalize();
+        along = next;
+    };
     for _ in 0..PASSES {
         let back = goal + (joint_at - goal).try_normalize()? * second;
+        follow(goal - back);
         joint_at = root + (back - root).try_normalize()? * first;
-        end_at = joint_at + (goal - joint_at).try_normalize()? * second;
+        follow((goal - joint_at).try_normalize()? * second);
     }
-    Some((joint_at, end_at))
+    Some((joint_at, second_turn))
 }
 
 fn reach(dom: &Dom, control: InstanceId, limb: &mut Limb, goal: Vec3, passing: bool) -> bool {
@@ -935,18 +945,18 @@ fn reach(dom: &Dom, control: InstanceId, limb: &mut Limb, goal: Vec3, passing: b
     let middle = at(limb, 1);
     let end = limb.wrist.position;
     let passed = passing.then(|| passes(root, middle, end, goal)).flatten();
-    let Some((joint_at, end_at)) = passed.or_else(|| two_bone(root, middle, end, goal, pole))
-    else {
+    if let Some((joint_at, second_turn)) = passed {
+        let first_turn = slight_arc(middle - root, joint_at - root);
+        limb.turn(dom, 0, first_turn);
+        limb.turn(dom, 1, second_turn * first_turn.inverse());
+        return true;
+    }
+    let Some((joint_at, end_at)) = two_bone(root, middle, end, goal, pole) else {
         return false;
     };
-    let toward = if passed.is_some() { slight_arc } else { arc };
-    limb.turn(dom, 0, toward(middle - root, joint_at - root));
+    limb.turn(dom, 0, arc(middle - root, joint_at - root));
     let middle = at(limb, 1);
-    limb.turn(
-        dom,
-        1,
-        toward(limb.wrist.position - middle, end_at - middle),
-    );
+    limb.turn(dom, 1, arc(limb.wrist.position - middle, end_at - middle));
     true
 }
 
@@ -1016,6 +1026,16 @@ fn slight_arc(from: Vec3, to: Vec3) -> Quat {
         || arc(from, to),
         |axis| Quat::from_axis_angle(axis, across.length().atan2(from.dot(to))),
     )
+}
+
+fn swing(from: Vec3, to: Vec3, hinge: Vec3) -> Quat {
+    let (ahead, behind) = (from.normalize_or_zero(), to.normalize_or_zero());
+    let reversed = ahead.dot(behind) < 0.0 && ahead.cross(behind).length() <= 1e-3;
+    let about = (hinge - ahead * hinge.dot(ahead)).try_normalize();
+    match about {
+        Some(about) if reversed => Quat::from_axis_angle(about, std::f32::consts::PI),
+        _ => slight_arc(from, to),
+    }
 }
 
 fn turned_about(cf: CFrame, pivot: Vec3, turn: Quat) -> CFrame {

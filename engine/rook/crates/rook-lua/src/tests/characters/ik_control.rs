@@ -895,3 +895,40 @@ fn a_bent_chain_takes_ten_passes_a_step_under_a_track_and_after_it() {
         ],
     );
 }
+
+#[test]
+fn a_bent_chain_twists_its_second_joint_along_the_way_of_the_passes() {
+    expect(
+        &format!(
+            r#"
+        {RIG}{STRAIGHT}
+        local ik, humanoid, frames, joints = chain(30, {{ 3, 5, 2 }})
+        local made = Instance.new("KeyframeSequence")
+        made.Loop = true
+        for _, time in {{ 0, 1 }} do
+            local key = Instance.new("Keyframe")
+            key.Time = time
+            local base, first, second = Instance.new("Pose"), Instance.new("Pose"), Instance.new("Pose")
+            base.Name, base.Weight = "Base", 0
+            first.Name, first.Weight = "Limb1", 0
+            second.Name, second.CFrame = "Limb2", CFrame.Angles(math.rad(30), 0, 0)
+            second.Parent, first.Parent, base.Parent = first, base, key
+            key.Parent = made
+        end
+        local animation = Instance.new("Animation")
+        animation.AnimationId = game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(made)
+        humanoid.Animator:LoadAnimation(animation):Play(0)
+        for _ = 1, 4 do task.wait() end
+        ik.Target.Position = Vector3.new(8, 8.5, 8)
+        ik.Parent = humanoid
+        task.wait()
+        task.wait()
+        local turned = joints[2].Transform
+        local right = turned.RightVector
+        print((string.gsub(string.format("%.2f %.2f %.2f", right.X, right.Y, right.Z), "%-0%.00", "0.00")))
+        "#
+        ),
+        40,
+        &["0.97 0.00 -0.26"],
+    );
+}
