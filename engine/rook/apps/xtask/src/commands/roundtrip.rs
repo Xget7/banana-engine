@@ -47,7 +47,7 @@ pub(crate) fn run(file: &Path, to: Option<Format>) -> anyhow::Result<()> {
         println!("  ... and {} more", diffs.len() - 50);
     }
     anyhow::bail!(
-        "{} differences, {} properties not read",
+        "differences: {}, properties not read: {}",
         diffs.len(),
         skipped.len()
     )
