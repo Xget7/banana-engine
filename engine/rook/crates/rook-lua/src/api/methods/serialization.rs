@@ -71,7 +71,8 @@ fn serialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome>
         for &id in &roots {
             check_dom_tree(&w.dom, id)?;
         }
-        let weak = rook_formats::from_dom(&w.dom, &roots);
+        let mut weak = rook_formats::from_dom(&w.dom, &roots);
+        rook_formats::embed_generated_meshes(&mut weak, &w.dom);
         rook_formats::save(&weak, Format::Binary)
             .map_err(|error| ScriptError(format!("SerializationService: {error}")))
     })?;
@@ -84,7 +85,7 @@ fn deserialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
     if bytes.is_empty() {
         return Err(ScriptError("SerializationService: buffer is empty".into()));
     }
-    let loaded = rook_formats::load_serialized(&bytes)
+    let mut loaded = rook_formats::load_serialized(&bytes)
         .map_err(|error| ScriptError(format!("SerializationService: {error}")))?;
     let db = rook_reflection::database();
     let mut stack = loaded.dom.root().children().to_vec();
@@ -113,7 +114,8 @@ fn deserialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
         w.dom.journal_mut().set_enabled(false);
         let result = (|| -> Result<Vec<InstanceId>, ScriptError> {
             let root = w.dom.root();
-            let converted = rook_formats::copy_into_dom(&loaded.dom, &mut w.dom, root);
+            let converted =
+                rook_formats::copy_serialized_into_dom(&mut loaded.dom, &mut w.dom, root);
             w.float_curves.load_dom(&w.dom, &converted.top);
             for &top in &converted.top {
                 w.dom.set_parent(top, None).map_err(ScriptError::from)?;

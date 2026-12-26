@@ -156,6 +156,10 @@ impl<T: Tree> Placing<T> {
         })
     }
 
+    pub(crate) fn placed(&self, source: Ref) -> Option<InstanceId> {
+        self.map.get(&source).copied()
+    }
+
     /// Place everything now.
     fn place_all(mut self, dom: &mut Dom) -> Converted {
         let mut unlimited = usize::MAX;

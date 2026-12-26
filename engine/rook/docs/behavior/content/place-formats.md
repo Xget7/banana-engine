@@ -35,7 +35,10 @@ These fixes were found by the synthetic round trips on 2026-12-18.
 
 - **Generated meshes** (`normalize.rs`): a `rbxrookgenerated://N` reference names a mesh held by the process that made it, and every process counts from 1, so a loaded file's reference took whichever mesh got that number.
   Loading XML or binary empties such a `Content` value, including one an old `MeshId` property becomes, and keeps every other value, including a string that holds the same text.
-  `SerializationService:DeserializeInstancesAsync` keeps them, so a buffer read back in the session that wrote it still shows its mesh; a buffer carried to another process can still take an unrelated one.
+  A `SerializationService` buffer carries the geometry itself (`generated.rs`): each `MeshPart` that draws a generated mesh names `rbxrookgenerated://buffer` and holds the vertices and triangles in a `RookGeneratedMesh` shared string, stored once for parts that share a mesh. A buffer with no generated mesh is written as before.
+  `DeserializeInstancesAsync` stores that geometry as a new mesh, so a buffer read after its parts are destroyed, or by another process, has the same shape and collision. It empties every other generated reference, so a number never takes an unrelated mesh.
+  A mesh stays empty, without an error, when its data is cut off, carries trailing bytes, is a later version, holds a non-finite position or a triangle that does not name three different vertices, or would take the buffer past 600,000 vertices or 200,000 triangles.
+  Studio gave two `FragmentAsync` pieces the same size, position and downward ray hits before serializing, after destroying them and from a copy of the buffer (measured in the command bar, two identical runs, `out/be572-ids/studio-probe/`). What Studio draws for a read piece was not measured.
 
 - **Unknown classes** (`normalize.rs`): an unknown class has no reflection descriptors, so both decoders returned its `AttributesSerialize` and `Tags` strings as `BinaryString`, and `rbx_binary` refused to encode a `Variant::Attributes` property on it.
   On load, an unknown class's `AttributesSerialize` and `Tags` strings are parsed into canonical `Attributes` and `Tags` properties when valid.

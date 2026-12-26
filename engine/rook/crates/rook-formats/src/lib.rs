@@ -19,6 +19,7 @@ mod chunks;
 mod compare;
 mod compiled;
 mod convert;
+mod generated;
 pub mod legacy;
 mod normalize;
 mod property_types;
@@ -29,6 +30,7 @@ mod xml;
 pub use compare::{CompareOptions, Difference, compare, compare_with};
 pub use compiled::{CompiledScript, compiled_scripts};
 pub use convert::{Converted, Placing, Tree, copy_into_dom, from_dom, into_dom};
+pub use generated::{copy_serialized_into_dom, embed_generated_meshes};
 pub use property_types::{OmittedAttribute, OmittedProperty, SkippedProperty};
 
 use std::io::Cursor;
