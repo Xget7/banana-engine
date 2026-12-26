@@ -7,7 +7,7 @@
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{RawMethod, mutate};
 use crate::api::instance::{LuaInstance, push_instance};
@@ -33,6 +33,7 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             set_gameplay_paused_notification_enabled
         }
         ("GuiService", "SetInspectMenuEnabled") => set_inspect_menu_enabled,
+        ("GuiService", "SetMenuIsOpen") => set_menu_is_open,
         ("GuiService", "AddSelectionParent") => add_selection_parent,
         ("GuiService", "AddSelectionTuple") => add_selection_tuple,
         ("GuiService", "RemoveSelectionGroup") => remove_selection_group,
@@ -60,6 +61,7 @@ pub(crate) struct State {
     pub(crate) gameplay_paused_notification_enabled: bool,
     pub(crate) inspect_menu_enabled: bool,
     pub(crate) inspect_menu: Option<InspectTarget>,
+    pub(crate) open_menus: FxHashSet<String>,
     pub(crate) selection_groups: FxHashMap<String, SelectionGroup>,
 }
 
@@ -70,6 +72,7 @@ impl Default for State {
             gameplay_paused_notification_enabled: true,
             inspect_menu_enabled: true,
             inspect_menu: None,
+            open_menus: FxHashSet::default(),
             selection_groups: FxHashMap::default(),
         }
     }
@@ -202,18 +205,38 @@ fn get_inspect_menu_enabled(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Out
     Outcome::ret(lua, enabled)
 }
 
-fn set_menu_open(lua: &Lua, this: InstanceId, open: bool) -> ApiResult<()> {
-    let was = with_world(lua, |w| w.dom.bool_property(this, "MenuIsOpen"));
-    if was.unwrap_or(false) == open {
+const INSPECT_MENU: &str = "InspectMenu";
+
+fn set_menu_open(lua: &Lua, this: InstanceId, menu: &str, open: bool) -> ApiResult<()> {
+    let any = with_world(lua, |w| {
+        let menus = &mut w.gui_service.open_menus;
+        let was = !menus.is_empty();
+        if open {
+            menus.insert(menu.to_owned());
+        } else {
+            menus.remove(menu);
+        }
+        (was == menus.is_empty()).then_some(!menus.is_empty())
+    });
+    let Some(any) = any else {
         return Ok(());
-    }
+    };
     mutate(lua, |w| {
         w.dom
-            .set_property_by_name(this, "MenuIsOpen", Value::Bool(open))
+            .set_property_by_name(this, "MenuIsOpen", Value::Bool(any))
     })?;
-    let event = if open { "MenuOpened" } else { "MenuClosed" };
+    let event = if any { "MenuOpened" } else { "MenuClosed" };
     fire(lua, &SignalKey::event(this, event), &[]);
     Ok(())
+}
+
+fn set_menu_is_open(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let open = a.required_bool(0)?;
+    let menu = a.opt_string(1)?.unwrap_or_default();
+    if with_world(lua, |w| w.is_client) {
+        set_menu_open(lua, this, &menu, open)?;
+    }
+    Outcome::ret(lua, ())
 }
 
 fn inspect_from_user_id(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -226,7 +249,7 @@ fn inspect_from_user_id(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
         true
     });
     if opened {
-        set_menu_open(lua, this, true)?;
+        set_menu_open(lua, this, INSPECT_MENU, true)?;
         let ctx = LuaValue::String(lua.create_string("")?);
         fire(
             lua,
@@ -259,7 +282,7 @@ fn inspect_from_description(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
         true
     });
     if opened {
-        set_menu_open(lua, this, true)?;
+        set_menu_open(lua, this, INSPECT_MENU, true)?;
         let instance = LuaValue::UserData(push_instance(lua, description)?);
         let name = LuaValue::String(lua.create_string(&name)?);
         fire(
@@ -280,7 +303,7 @@ fn close_inspect_menu(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcom
         true
     });
     if closed {
-        set_menu_open(lua, this, false)?;
+        set_menu_open(lua, this, INSPECT_MENU, false)?;
         fire(lua, &SignalKey::event(this, "CloseInspectMenuRequest"), &[]);
     }
     Outcome::ret(lua, ())

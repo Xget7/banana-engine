@@ -113,10 +113,8 @@ into it, while `rook-engine/src/bridges/input.rs` offers each InputObject
 to the bindings (`DataModel::deliver`) before firing UserInputService's
 event.
 
-- Rook doesn't have `GuiService:SetMenuIsOpen`, so with the menu open
-  `MenuIsOpen` stays false and `MenuOpened` doesn't fire. A menu drawn by
-  the host, without the CoreScripts, cancels nothing: the engine has no
-  event for it.
+- A menu drawn by the host, without the CoreScripts, cancels nothing and
+  leaves `MenuIsOpen` false: the engine has no event for it.
   The host sends touches only to `VirtualInput`, so a player's finger
   reaches a button only once the host has a touch input event.
 

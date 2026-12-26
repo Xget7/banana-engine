@@ -299,3 +299,51 @@ fn inspecting_a_player_opens_the_menu_until_it_is_closed() {
         ]
     );
 }
+
+#[test]
+fn only_core_scripts_open_and_close_the_menu_and_it_stays_open_while_any_is() {
+    let out = client_core(
+        r#"
+        local gs = game:GetService("GuiService")
+        local opened, closed = 0, 0
+        gs.MenuOpened:Connect(function() opened += 1 end)
+        gs.MenuClosed:Connect(function() closed += 1 end)
+        local function step(label, open, name)
+            gs:SetMenuIsOpen(open, name)
+            task.wait()
+            print(label, opened, closed, gs.MenuIsOpen)
+        end
+        step("close nothing", false)
+        step("settings", true, "settings")
+        step("prompt", true, "prompt")
+        step("close settings", false, "settings")
+        step("close prompt", false, "prompt")
+        step("unnamed", true)
+        step("unnamed closed", false)
+    "#,
+        10,
+    );
+    assert_eq!(
+        out,
+        [
+            "close nothing 0 0 false",
+            "settings 1 0 true",
+            "prompt 1 0 true",
+            "close settings 1 0 true",
+            "close prompt 1 1 false",
+            "unnamed 2 1 true",
+            "unnamed closed 2 2 false",
+        ]
+    );
+
+    let rt = client_runtime();
+    run_client(
+        &rt,
+        r#"print(pcall(function() game:GetService("GuiService"):SetMenuIsOpen(true) end))"#,
+    );
+    let refused = finish(&rt, 1);
+    assert!(
+        refused[0].contains("lacking capability RobloxScript"),
+        "{refused:?}"
+    );
+}
