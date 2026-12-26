@@ -1201,3 +1201,59 @@ fn a_group_on_a_slope_snaps_across_x_and_z_and_every_part_clears_the_surface() {
         ],
     );
 }
+
+#[test]
+fn a_falling_miss_moves_one_placed_part_toward_the_origin_by_whole_grid_steps() {
+    expect(
+        r#"
+        local function block(size, frame)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.CFrame = true, size, frame
+            part.Parent = workspace
+            return part
+        end
+        local function onto(x)
+            return Ray.new(Vector3.new(x, 200, 200), Vector3.new(0, -300, 0))
+        end
+        local past = Ray.new(Vector3.new(-1500, 300, -1700), Vector3.new(0, -100, 0))
+        local onWall = Ray.new(Vector3.new(-10, 65, 0), Vector3.new(39, -7.4, 0))
+        local pastOther = Ray.new(Vector3.new(-900, 400, 1700), Vector3.new(0, -100, 0))
+        local flat = Vector3.new(2, 1, 4)
+        local ground = CFrame.new(200.25, 40, 200)
+        for _, case in {
+            { flat, ground * CFrame.Angles(0, 0, math.rad(30)), { onto(203.6), past, past } },
+            { flat, ground * CFrame.Angles(0, 0, math.rad(45)), { onto(200), past } },
+            { flat, CFrame.new(400, 40, 200.25) * CFrame.Angles(math.rad(30), 0, 0), { onto(400), pastOther } },
+            { flat, ground * CFrame.Angles(0, 0, math.rad(30)), { onto(200), "turn", past } },
+            { Vector3.new(3, 1, 3), CFrame.new(200, 40, 200), { onto(200), past, past } },
+            { flat, CFrame.new(10.75, 60, 0), { onWall, past } },
+        } do
+            local surface = block(case[2].Position.X < 100 and Vector3.new(2, 30, 30) or Vector3.new(20, 2, 20), case[2])
+            local part = block(case[1], CFrame.new(-100, 120, -110))
+            local d = Instance.new("Dragger")
+            d:MouseDown(part, Vector3.zero, { part })
+            for _, step in case[3] do
+                if step == "turn" then
+                    d:AxisRotate(Enum.Axis.Y)
+                else
+                    d:MouseMove(step)
+                end
+            end
+            local at, up = part.Position, part.CFrame.UpVector
+            print(string.format("%.3f %.3f %.3f %.3f %.3f %.3f", at.X, at.Y, at.Z, up.X, up.Y, up.Z))
+            d:Destroy()
+            surface:Destroy()
+            part:Destroy()
+        end
+        "#,
+        1,
+        &[
+            "-0.170 0.933 0.000 -0.500 0.866 0.000",
+            "-0.104 1.061 0.000 -0.707 0.707 0.000",
+            "0.000 1.433 0.134 0.000 0.866 0.500",
+            "0.366 1.116 0.000 -0.866 -0.500 0.000",
+            "-0.500 0.500 -0.500 0.000 1.000 0.000",
+            "-0.250 0.500 0.000 0.000 1.000 0.000",
+        ],
+    );
+}

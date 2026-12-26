@@ -52,6 +52,7 @@ struct DraggerDrag {
     last_hit: Option<(Vec3, Vec3)>,
     dropped_at_origin: bool,
     refused: bool,
+    placed: bool,
 }
 
 impl DraggerDrag {
@@ -1428,6 +1429,14 @@ fn group_snapped_across(
     Vec3::new(axis(Vec3::X), target.y, axis(Vec3::Z))
 }
 
+fn toward_origin(at: f32, grid: f32) -> f32 {
+    let steps = at / grid;
+    if steps.abs() <= 0.5 + 1e-4 {
+        return at;
+    }
+    at - (steps + 1e-4_f32.copysign(steps)).round() * grid
+}
+
 fn height_over_parts_below(
     w: &mut World,
     (part, c): (InstanceId, CFrame),
@@ -1600,6 +1609,7 @@ fn dragger_mouse_down(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
                 last_hit: None,
                 dropped_at_origin: false,
                 refused: false,
+                placed: false,
                 surface: surface_frame(Mat3::IDENTITY, Vec3::Y),
                 resting_on: None,
                 held: Vec::new(),
@@ -1683,20 +1693,22 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             return Ok(());
         };
         let single = drag.base.len() == 1;
+        let standing = (fell && single && snap_to_grid && drag.placed)
+            .then(|| w.dom.cframe_property(drag.mouse_part, "CFrame"))
+            .flatten();
+        let turned = |c: CFrame| {
+            standing.map_or_else(|| aligned(c.rotation, normal), |pose| pose.rotation)
+        };
         let posed: Vec<(InstanceId, CFrame)> = drag
             .base
             .iter()
             .map(|&(part, c)| {
-                let rotation = if single {
-                    aligned(c.rotation, normal)
-                } else {
-                    c.rotation
-                };
+                let rotation = if single { turned(c) } else { c.rotation };
                 (part, CFrame { rotation, ..c })
             })
             .collect();
         let rotation = if single {
-            aligned(base_mouse.rotation, normal)
+            turned(base_mouse)
         } else {
             base_mouse.rotation
         };
@@ -1724,7 +1736,10 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         } else {
             grabbed - held_at
         };
-        if snap_to_grid {
+        if let Some(pose) = standing {
+            target.x = toward_origin(pose.position.x, grid);
+            target.z = toward_origin(pose.position.z, grid);
+        } else if snap_to_grid {
             let faces = if fell {
                 Mat3::from_cols(Vec3::NEG_X, Vec3::NEG_Z, Vec3::Y)
             } else {
@@ -1774,6 +1789,7 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         if let Some(frames) = clear {
             place(w, &frames);
             drag.refused = false;
+            drag.placed |= !fell;
         }
         w.world_drags.draggers.insert(this, drag);
         Ok(())
