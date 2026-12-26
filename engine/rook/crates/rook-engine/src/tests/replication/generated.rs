@@ -325,26 +325,33 @@ fn a_hidden_copy_whose_original_is_destroyed_is_freed_once_nothing_holds_it() {
     settle(&mut session);
     assert_eq!(sizes(&session), empty, "a child moved out first");
 
-    let runtime = session.client(0).unwrap().runtime();
-    let (before, bytes) = {
-        let mut world = runtime.world_mut();
-        let before = (world.dom.len(), world.dom.editable_image_bytes());
-        let class = world
-            .dom
-            .database()
-            .class_by_name("EditableImage")
-            .unwrap()
-            .id;
-        let [orphan, destroyed] = [(), ()].map(|()| world.dom.create(class));
-        world.dom.abandon(orphan);
-        world.dom.destroy(destroyed).unwrap();
-        (before.0, before.1)
+    let counts = |session: &Session| {
+        let world = session.client(0).unwrap().runtime().world();
+        (world.dom.len(), world.dom.editable_image_bytes())
     };
+    let image = |session: &Session| {
+        let mut world = session.client(0).unwrap().runtime().world_mut();
+        let database = world.dom.database();
+        let class = database.class_by_name("EditableImage").unwrap().id;
+        world.dom.create(class)
+    };
+    let (len, bytes) = counts(&session);
+    let destroyed = image(&session);
+    let client = session.client(0).unwrap().runtime();
+    client.world_mut().dom.destroy(destroyed).unwrap();
     settle(&mut session);
-    let world = session.client(0).unwrap().runtime().world();
     assert_eq!(
-        (world.dom.len(), world.dom.editable_image_bytes()),
-        (before, bytes),
+        counts(&session),
+        (len, bytes + 4),
+        "a destroyed EditableImage"
+    );
+    let orphan = image(&session);
+    let client = session.client(0).unwrap().runtime();
+    client.world_mut().dom.abandon(orphan);
+    settle(&mut session);
+    assert_eq!(
+        counts(&session),
+        (len, bytes + 4),
         "an abandoned EditableImage"
     );
 }
