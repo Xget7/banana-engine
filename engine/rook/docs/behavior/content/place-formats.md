@@ -24,7 +24,8 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   Studio keeps a carriage return written literally inside CDATA or in text that holds anything but blanks, so loading keeps it in `string` and `ProtectedString` values.
   A text that is one CR LF reads empty, and a CR LF before or after a CDATA section is dropped (observed, Studio 0.751.0.7511598).
   Literal spaces, tabs, a lone LF or a lone CR also read empty, spaces and CR LF inside CDATA are kept, and blanks written as references (`&#10;`, `&#32;&#32;`) are kept (observed).
-  Loading keeps tab and CR references the same way; Studio's reading of these, and of a blank reference before a CDATA section, is unmeasured.
+  Tab, LF, CR, CR LF, hexadecimal space and mixed blank references, and literal CR LF around a reference, read the same in Studio from the input and from Rook's export (observed).
+  `&#32;` before a CDATA section holding `a` differs: Studio reads only the space, while Rook loads the space and `a`, and Studio reads both from Rook's export (observed).
   Studio writes each byte of a non-ASCII character as its own decimal reference (`&#195;&#169;` for `é`) and reads hexadecimal ones the same way, alone or mixed with decimal ones, so loading joins consecutive references from 128 to 255 that form UTF-8 (observed).
   Loading differs from Studio where Studio loses text or holds bytes that are not UTF-8, which a Rook string cannot hold (observed for each):
   - A higher reference stays its code point. Studio keeps its low byte, so `&#9786;` reads as `:`, and the text ends at `&#256;` or `&#128512;`.
