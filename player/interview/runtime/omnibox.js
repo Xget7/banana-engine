@@ -16,8 +16,21 @@ export async function continueBuild(job) {
   return { kind: outcome?.kind, ...describe(outcome) };
 }
 
-export async function prompt({ id, message, chip, targets = [], spot, images, model }) {
+async function placement() {
+  if (typeof document === 'undefined') return;
+  const detail = {};
+  document.dispatchEvent(new CustomEvent('banana-placement', { detail }));
+  return detail.result;
+}
+
+export async function prompt({ id, message, chip, targets = [], spot, images, model, offer }) {
   const one = targets.length < 2;
+  const locate =
+    model ||
+    (!targets.length &&
+      chip !== 'game-ui' &&
+      !/^(stop|undo|reject|deshacer|parar)$/i.test(message));
+  const { player, occupied } = (locate && (await placement())) || {};
   const outcome = await command({
     action: 'omnibox',
     id,
@@ -28,6 +41,9 @@ export async function prompt({ id, message, chip, targets = [], spot, images, mo
     spot,
     images,
     model,
+    offer,
+    player,
+    occupied,
   });
   return { kind: outcome?.kind, ...describe(outcome) };
 }

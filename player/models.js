@@ -152,10 +152,40 @@ export function attach({ fire, ready }) {
     current = null;
     say('Select another file or ID to insert again.');
   };
+  const requests = new Map();
+  let request = 0;
+  document.addEventListener('banana-placement', ({ detail }) => {
+    if (!ready()) return;
+    const id = ++request;
+    detail.result = new Promise((resolve) => {
+      const timeout = setTimeout(() => {
+        requests.delete(id);
+        resolve();
+      }, 750);
+      requests.set(id, (data) => {
+        clearTimeout(timeout);
+        requests.delete(id);
+        resolve(data);
+      });
+      fire('CityModels', 'placement', id);
+    });
+  });
   return {
     read(lines, host) {
-      if (!imports.size) return;
+      if (!imports.size && !requests.size) return;
       for (const line of [...lines, ...host]) {
+        const site = line.match(/^server Output CITY_PLACEMENT (\d+) (.+)$/);
+        if (site) {
+          const done = requests.get(Number(site[1]));
+          if (done) {
+            try {
+              done(JSON.parse(site[2]));
+            } catch {
+              done();
+            }
+          }
+          continue;
+        }
         if (/ Error |\] ERROR |not implemented/.test(line)) {
           for (const entry of imports.values()) {
             if (entry.errors.size >= 20 || !entry.identifiers.some((key) => line.includes(key)))

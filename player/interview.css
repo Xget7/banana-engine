@@ -1064,6 +1064,24 @@
   background: #e4e7eb;
   overflow: hidden;
 }
+#planner .shelf-pages {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+}
+#planner .shelf-pages button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 32px;
+  color: #23262b;
+}
+#planner .shelf-pages button:first-child svg {
+  transform: rotate(180deg);
+}
 #planner .shelf button:enabled:hover {
   background: #fff;
 }
