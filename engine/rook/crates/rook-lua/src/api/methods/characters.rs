@@ -602,13 +602,13 @@ fn spawn_character_with(
         &[LuaValue::UserData(ud)],
     );
     crate::runtime::threads::dispatch_range(lua, assigned);
-    mutate(lua, |w| {
-        if let Some(head) = head_to_quiet.filter(|&head| !w.dom.is_destroyed(head)) {
-            w.dom
-                .set_property_by_name(head, "CanCollide", Value::Bool(false))?;
+    with_world(lua, |w| {
+        match head_to_quiet.filter(|&head| !w.dom.is_destroyed(head)) {
+            Some(head) => (w.dom).set_property_by_name(head, "CanCollide", Value::Bool(false)),
+            None => Ok(()),
         }
-        Ok(())
-    })?;
+    })
+    .map_err(ScriptError::from)?;
     let done = match look_ref {
         Some((_, avatar)) => appearance::wear_description(lua, player, character, avatar, thread),
         None => {

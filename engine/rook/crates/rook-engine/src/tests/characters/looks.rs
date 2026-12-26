@@ -1643,6 +1643,11 @@ fn a_spawn_hears_its_appearance_before_its_character_is_parented() {
         local Players = game:GetService("Players")
         Players.CharacterAutoLoads = false
         Players.PlayerAdded:Connect(function(p)
+            p.CharacterAdded:Connect(function(c)
+                c.Head:GetPropertyChangedSignal("CanCollide"):Connect(function()
+                    print("head")
+                end)
+            end)
             p.CharacterAppearanceLoaded:Connect(function(c)
                 print("loaded", c.Parent == nil)
             end)
