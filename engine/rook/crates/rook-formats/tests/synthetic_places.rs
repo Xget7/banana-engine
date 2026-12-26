@@ -1073,6 +1073,9 @@ fn xml_text_reads_byte_references_and_line_ends_as_studio_writes_them() {
         ("&#256; &#128512;", "Ā 😀"),
         ("<![CDATA[&#195;&#169;]]>", "&#195;&#169;"),
         ("\r\n", ""),
+        ("&#10;", "\n"),
+        ("&#32;&#32;", "  "),
+        ("&#9;&#x20;&#13;&#xA;", "\t \r\n"),
         (" \r\n\t", ""),
         ("\r\n<![CDATA[a]]>\r\n", "a"),
         ("<![CDATA[\r\n]]>", "\r\n"),
@@ -1088,6 +1091,13 @@ fn xml_text_reads_byte_references_and_line_ends_as_studio_writes_them() {
         assert_eq!(script.name, read, "{written:?}");
         assert_eq!(
             script.properties.get(&"Source".into()),
+            Some(&Variant::String(read.into())),
+            "{written:?}"
+        );
+        let saved = save(&loaded, Format::Xml).unwrap();
+        let reopened = load(&saved).unwrap().dom;
+        assert_eq!(
+            child(&reopened, "Script").properties.get(&"Source".into()),
             Some(&Variant::String(read.into())),
             "{written:?}"
         );

@@ -23,8 +23,9 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   Saving keeps a single CDATA section, and writes a text escaped, with no CDATA, when it holds a carriage return, another control character or `]]>`.
   Studio keeps a carriage return written literally inside CDATA or in text that holds anything but blanks, so loading keeps it in `string` and `ProtectedString` values.
   A text that is one CR LF reads empty, and a CR LF before or after a CDATA section is dropped (observed, Studio 0.751.0.7511598).
-  Loading treats any run of spaces, tabs and line ends the same way and keeps one inside CDATA; Studio's reading of these is unmeasured.
-  Studio writes each byte of a non-ASCII character as its own decimal reference (`&#195;&#169;` for `é`) and reads hexadecimal ones the same way, so loading joins consecutive references from 128 to 255 that form UTF-8 (observed).
+  Literal spaces, tabs, a lone LF or a lone CR also read empty, spaces and CR LF inside CDATA are kept, and blanks written as references (`&#10;`, `&#32;&#32;`) are kept (observed).
+  Loading keeps tab and CR references the same way; Studio's reading of these, and of a blank reference before a CDATA section, is unmeasured.
+  Studio writes each byte of a non-ASCII character as its own decimal reference (`&#195;&#169;` for `é`) and reads hexadecimal ones the same way, alone or mixed with decimal ones, so loading joins consecutive references from 128 to 255 that form UTF-8 (observed).
   Loading differs from Studio where Studio loses text or holds bytes that are not UTF-8, which a Rook string cannot hold (observed for each):
   - A higher reference stays its code point. Studio keeps its low byte, so `&#9786;` reads as `:`, and the text ends at `&#256;` or `&#128512;`.
   - A byte reference that forms no UTF-8 stays the code point of that number: a lone `&#233;`, `&#128;` or `&#195;`, overlong `&#192;&#175;`, surrogate `&#237;&#160;&#128;` and a character split by literal text. Studio keeps the raw bytes.

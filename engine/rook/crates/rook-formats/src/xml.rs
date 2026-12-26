@@ -4,6 +4,7 @@ use rbx_types::{Content, ContentType, Ref, Variant};
 const CDATA_START: &[u8] = b"<![CDATA[";
 const CDATA_END: &[u8] = b"]]>";
 const CDATA_SEAM: &[u8] = b"]]><![CDATA[";
+const STAND_INS: u32 = 64;
 
 fn is_escaped(value: u32) -> bool {
     value < 0x20 && value != 0x09 && value != 0x0A
@@ -244,7 +245,7 @@ fn protect_controls(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
         if xml[i] == b'&'
             && xml.get(i + 1) == Some(&b'#')
             && let Some((value, end)) = numeric_reference(xml, i)
-            && is_escaped(value)
+            && (is_escaped(value) || (in_text && matches!(value, 0x09 | 0x0A | 0x20)))
         {
             protect(&mut out, value);
             i = end;
@@ -304,11 +305,11 @@ fn unused_block(xml: &[u8]) -> char {
         }
         at += 1;
     }
-    (0xE000..0xF8E0)
-        .chain(0xF0000..0xFFFE0)
-        .chain(0x10_0000..0x10_FFE0)
-        .step_by(32)
-        .find(|first| (*first..first + 32).all(|value| !used.contains(&value)))
+    (0xE000..0xF8C0)
+        .chain(0xF0000..0xFFFC0)
+        .chain(0x10_0000..0x10_FFC0)
+        .step_by(STAND_INS as usize)
+        .find(|first| (*first..first + STAND_INS).all(|value| !used.contains(&value)))
         .and_then(char::from_u32)
         .unwrap_or('\u{E000}')
 }
@@ -328,7 +329,7 @@ pub(crate) fn restore_control_characters(dom: &mut WeakDom, block: char) {
 
 fn restored(text: &str, block: char) -> Option<String> {
     let first = u32::from(block);
-    let stands = |c: char| (first..first + 32).contains(&u32::from(c));
+    let stands = |c: char| (first..first + STAND_INS).contains(&u32::from(c));
     text.contains(stands).then(|| {
         text.chars()
             .map(|c| {
