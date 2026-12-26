@@ -187,6 +187,67 @@ fn a_jump_written_in_the_air_is_gone_on_landing() {
 }
 
 #[test]
+fn a_swimmers_jump_written_between_stepped_and_the_physics_step_is_lost() {
+    let setup = r#"local RunService = game:GetService("RunService")
+        workspace.Terrain:FillBlock(CFrame.new(110, 8, 0), Vector3.new(64, 16, 40), Enum.Material.Water)
+        for i, phase in { "Stepped", "PreSimulation", "BindToSimulation", "PostSimulation", "PreAnimation" } do
+            local model = Instance.new("Model")
+            local root, torso = Instance.new("Part"), Instance.new("Part")
+            root.Name, torso.Name = "HumanoidRootPart", "Torso"
+            for _, p in { root, torso } do
+                p.Size, p.Position, p.Parent = Vector3.new(2, 2, 1), Vector3.new(90 + i * 8, 13, 0), model
+            end
+            local joint = Instance.new("Motor6D")
+            joint.Part0, joint.Part1, joint.Parent = root, torso, root
+            local h = Instance.new("Humanoid")
+            h.RequiresNeck = false
+            h.Parent, model.PrimaryPart = model, root
+            model.Parent = workspace
+            root:SetNetworkOwner(nil)
+            task.spawn(function()
+                task.wait(2)
+                local jumps = 0
+                h.StateChanged:Connect(function(_, new)
+                    if new == Enum.HumanoidStateType.Jumping then jumps += 1 end
+                end)
+                local state
+                local function write()
+                    state = h:GetState().Name
+                    h.Jump = true
+                end
+                if phase == "BindToSimulation" then
+                    local bound
+                    bound = RunService:BindToSimulation(function()
+                        bound:Disconnect()
+                        write()
+                    end)
+                else
+                    RunService[phase]:Wait()
+                    write()
+                end
+                task.wait(1.5)
+                print(phase, state, jumps, h.Jump)
+            end)
+        end"#;
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(&server, "ServerScriptService", "Jumps", setup);
+    server.start();
+    server.run_for(5.0);
+    let mut out = lines(&server);
+    out.sort();
+    assert_eq!(
+        out,
+        [
+            "BindToSimulation Swimming 0 false",
+            "PostSimulation Swimming 1 false",
+            "PreAnimation Swimming 1 false",
+            "PreSimulation Swimming 0 false",
+            "Stepped Swimming 0 false",
+        ]
+    );
+}
+
+#[test]
 fn a_humanoid_the_server_simulates_jumps_as_studio_measured() {
     let setup = r#"local RunService = game:GetService("RunService")
         local function jump(x, power, value, disabled)

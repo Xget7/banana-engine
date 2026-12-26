@@ -344,6 +344,22 @@ impl Runtime {
         }
     }
 
+    pub fn swimmers_yet_to_jump(&self) -> Vec<InstanceId> {
+        crate::api::methods::characters::movement::swimmers_yet_to_jump(&self.lua)
+    }
+
+    pub fn lose_jumps(&self, swimmers: &[InstanceId]) {
+        if swimmers.is_empty() {
+            return;
+        }
+        let result = self
+            .guarded(|| crate::api::methods::characters::movement::lose_jumps(&self.lua, swimmers));
+        if let Err(e) = result {
+            tracing::warn!("Humanoid events: {e}");
+        }
+        self.drain_deferred();
+    }
+
     pub fn humanoids_unseated(&self, left: &[rook_physics::humanoid::Unseated]) {
         if left.is_empty() {
             return;

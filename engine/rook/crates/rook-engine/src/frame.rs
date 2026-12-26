@@ -66,12 +66,14 @@ impl DataModel {
         self.fire(rs, "PreAnimation", simulated);
         self.runtime.step_run_service_animation(dt);
         self.runtime.step_animations(dt);
+        let swimmers = self.runtime.swimmers_yet_to_jump();
         self.fire(rs, "Stepped", (now, dt));
         self.runtime.replace_characters();
         self.fire(rs, "PreSimulation", simulated);
         self.runtime.step_controls(dt);
         self.runtime.keep_seats();
         self.runtime.step_run_service_simulation(dt);
+        self.runtime.lose_jumps(&swimmers);
         self.runtime.step_world_drags(dt);
         let stepped = self.simulate(dt);
         self.fire(rs, "PostSimulation", simulated);

@@ -377,6 +377,7 @@ Measured in Studio 0.751.0.7511598, two sessions, on loose rigs in terrain water
   Rook leaves at 1.2 and enters again when the center is under the surface (Approximation).
 - A rig with a torso that leaves the water goes to `GettingUp` first, whether it rose out or was moved out (measured, sets `platform-water-exit` and `player-states`).
 - A rig with no `Torso` or `UpperTorso` swims only while the voxel above its root's is water too: rising, it leaves Swimming where its root enters the top voxel, about 4 studs under the surface, and floating 0.4 under it stays in Freefall, still lifted by the water.
+- A `Jump` first written from `Stepped`, `PreSimulation` or a `BindToSimulation` function to a swimming Humanoid the server simulates doesn't jump and reads `false` after the step, while one written from `PostSimulation`, `Heartbeat`, `PreAnimation` or a resumed `task.wait` does, and on dry ground all jump (Studio 0.751.0.7511598, two sessions each, sets `be026-phase`, `be026-water-posture` and `be026-swim-pose`). A client's character is unmeasured and still jumps.
 - While an R6 rig swims or floats, Rook's water takes every part of it, those that don't collide and accessories too (Approximation).
 
 ## A forced state in the air

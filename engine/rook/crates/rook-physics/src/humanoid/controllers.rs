@@ -34,6 +34,12 @@ impl Physics {
         self.controllers.get(&humanoid).map(|c| c.shown)
     }
 
+    pub fn server_swimmers(&self) -> impl Iterator<Item = InstanceId> + '_ {
+        (self.controllers.values())
+            .filter(|c| c.state == State::Swimming && !c.drive.client)
+            .map(|c| c.drive.humanoid)
+    }
+
     /// The last velocity at the point where this root stood on its floor.
     pub fn humanoid_floor_velocity(&self, humanoid: InstanceId, root: InstanceId) -> glam::Vec3 {
         self.controllers

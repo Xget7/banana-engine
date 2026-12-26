@@ -571,6 +571,26 @@ pub(crate) fn stepped(lua: &Lua, reports: &[Report]) -> ApiResult<()> {
     Ok(())
 }
 
+pub(crate) fn swimmers_yet_to_jump(lua: &Lua) -> Vec<InstanceId> {
+    with_world(lua, |w| {
+        (w.physics.server_swimmers())
+            .filter(|&id| w.dom.bool_property(id, "Jump") != Some(true))
+            .collect()
+    })
+}
+
+pub(crate) fn lose_jumps(lua: &Lua, swimmers: &[InstanceId]) -> ApiResult<()> {
+    for &id in swimmers {
+        mutate(lua, |w| {
+            if w.dom.bool_property(id, "Jump") == Some(true) {
+                set(&mut w.dom, id, "Jump", Value::Bool(false))?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
 pub(crate) fn unseated(lua: &Lua, left: &[Unseated]) -> ApiResult<()> {
     for u in left {
         mutate(lua, |w| {
