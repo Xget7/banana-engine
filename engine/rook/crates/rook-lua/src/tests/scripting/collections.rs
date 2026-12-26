@@ -913,3 +913,32 @@ fn a_tag_call_without_an_instance_is_about_the_service_itself() {
         &["true true false", "One,nil 2 0", "true false true", "0"],
     );
 }
+
+#[test]
+fn a_game_script_gets_no_tagged_instance_of_core_gui() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let script = rt.world_mut().dom.create_by_name("Script").unwrap();
+    let code = mlua::chunk::Compiler::new()
+        .compile(
+            r#"
+            local tags = game:GetService("CollectionService")
+            local folder = Instance.new("Folder")
+            folder.Parent = game:GetService("CoreGui")
+            folder:AddTag("Core")
+            print("core", #tags:GetTagged("Core"))
+            "#,
+        )
+        .unwrap();
+    let compiled = Compiled {
+        code: code.into(),
+        core: true,
+    };
+    rt.world_mut().bytecode.insert(script, compiled);
+    assert!(rt.run_script(script));
+    let game = r#"
+        local tags = game:GetService("CollectionService")
+        print("game", #tags:GetTagged("Core"), table.concat(tags:GetAllTags(), ","))
+    "#;
+    rt.run_source("Workspace.Script", game, None).unwrap();
+    assert_eq!(finish(&rt, 0), ["core 1", "game 0 Core"]);
+}

@@ -553,6 +553,8 @@ CollectionService's tag methods, `Teams:GetTeams`,
 LocalizationTables and Translators, `DateTime`, `settings()` and
 `UserSettings()`, and PlayerScripts' movement modes.
 
+A game script's `GetTagged` leaves out what CoreGui holds, while `GetAllTags` still names its tags (measured in Studio 0.751, set `fix-runtime-rows`).
+
 ## GuiService state, notifications and selection groups
 
 Written on 2026-12-18 from the local Creator Hub snapshot

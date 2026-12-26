@@ -4,11 +4,13 @@ use rook_reflection::database;
 use rook_types::Value;
 
 use crate::api::methods::{RawMethod, mutate, ret_instances};
+use crate::api::scripts::caller_is_core;
 use crate::api::signal::LSignal;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::convert::to_lua;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKind;
+use crate::runtime::world::World;
 
 pub(crate) fn name_argument(a: &Args, i: usize) -> ApiResult<String> {
     if crate::runtime::ctx::args::type_name(a.get(i)) == "userdata" {
@@ -201,7 +203,14 @@ pub(super) fn collection_tag(
 /// Every instance in the DataModel with `tag`.
 pub(super) fn get_tagged(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let tag = name_argument(a, 0)?;
-    let found = with_world(lua, |w| w.dom.tagged(&tag));
+    let (mut found, core_gui) =
+        with_world(lua, |w| (w.dom.tagged(&tag), w.dom.find_service("CoreGui")));
+    if let Some(core_gui) = core_gui {
+        let hidden = |w: &World, id| w.dom.is_ancestor_of(core_gui, id);
+        if with_world(lua, |w| found.iter().any(|&id| hidden(w, id))) && !caller_is_core(lua) {
+            with_world(lua, |w| found.retain(|&id| !hidden(w, id)));
+        }
+    }
     ret_instances(lua, &found)
 }
 
