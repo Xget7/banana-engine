@@ -1040,3 +1040,120 @@ fn a_modal_button_or_a_core_menu_refuses_a_locked_delta() {
         ]
     );
 }
+
+#[test]
+fn a_virtual_key_returns_focus_to_a_box_left_without_input() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Virtual",
+        r#"
+        local uis = game:GetService("UserInputService")
+        local vi = uis:CreateVirtualInput()
+        local a, b
+        local function box(name, y)
+            local made = Instance.new("TextBox")
+            made.Name, made.ClearTextOnFocus, made.Text = name, false, "kept"
+            made.Size = UDim2.fromOffset(200, 40)
+            made.Position = UDim2.fromOffset(0, y)
+            made.Parent = script.Parent
+            return made
+        end
+        local function key(code, down)
+            pcall(vi.SendKey, vi, down, Enum.KeyCode[code])
+            task.wait(0.05)
+        end
+        local function click(down)
+            vi:SendMouseButton(Vector2.new(600, 500), Enum.UserInputType.MouseButton1, down)
+            task.wait(0.05)
+        end
+        local function leave(target)
+            target:CaptureFocus()
+            target:ReleaseFocus()
+        end
+        local cases = {
+            { "new press", function() leave(a) key("K", true) end },
+            { "cleared", function()
+                a.ClearTextOnFocus = true
+                leave(a)
+                a.Text = "seed"
+                key("K", true)
+            end },
+            { "release of a held key", function()
+                key("J", true) leave(a) key("J", false)
+            end },
+            { "only once", function()
+                key("J", true) key("K", true) leave(a) key("J", false)
+                a:ReleaseFocus()
+                key("K", false)
+            end },
+            { "typed into", function()
+                a:CaptureFocus() key("K", true) a:ReleaseFocus() key("K", false)
+            end },
+            { "clicked away", function()
+                a:CaptureFocus() click(true) click(false) key("K", true)
+            end },
+            { "destroyed", function() leave(a) a:Destroy() key("K", true) end },
+            { "out of the tree", function()
+                leave(a) a.Parent = nil key("K", true)
+            end },
+            { "key not held", function() leave(a) key("K", false) end },
+            { "other box last", function() leave(a) leave(b) key("K", true) end },
+            { "moved on", function()
+                a:CaptureFocus() leave(b) key("K", true)
+            end },
+        }
+        a = box("A", 0)
+        task.wait(0.05)
+        leave(a)
+        print("ready")
+        uis.InputEnded:Wait()
+        key("K", true)
+        print("hardware", uis:GetFocusedTextBox(), a.Text)
+        for _, case in cases do
+            key("J", false)
+            key("K", false)
+            local focused = uis:GetFocusedTextBox()
+            if focused then focused:ReleaseFocus() end
+            if a then a:Destroy() end
+            if b then b:Destroy() end
+            a, b = box("A", 0), box("B", 60)
+            task.wait(0.05)
+            case[2]()
+            print(case[1], uis:GetFocusedTextBox(), a.Text)
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Virtual", 1).unwrap();
+    session.client_mut(index).unwrap().set_viewport(800, 600);
+    session.run_for(1.2);
+    assert_eq!(lines(session.client(index).unwrap()), ["ready"]);
+    for down in [true, false] {
+        let code = "K".into();
+        session.input(index, InputEvent::Key { code, down });
+    }
+    session.run_for(6.0);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "hardware nil kept",
+            "new press A kept",
+            "cleared A ",
+            "release of a held key A kept",
+            "only once nil kept",
+            "typed into nil kept",
+            "clicked away nil kept",
+            "destroyed nil kept",
+            "out of the tree nil kept",
+            "key not held nil kept",
+            "other box last B kept",
+            "moved on B kept",
+        ]
+    );
+}

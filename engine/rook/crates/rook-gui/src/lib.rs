@@ -161,6 +161,8 @@ pub struct Gui {
     screen: draw::Screen,
     emitters: emitters::Emitters,
     focus: Option<InstanceId>,
+    focus_fed: bool,
+    focus_left: Option<InstanceId>,
     blink: input::caret::Blink,
     modals: input::modal::Modals,
     /// ScrollingFrames the wheel is moving.
@@ -216,6 +218,8 @@ impl Default for Gui {
             screen: draw::Screen::default(),
             emitters: emitters::Emitters::default(),
             focus: None,
+            focus_fed: false,
+            focus_left: None,
             blink: input::caret::Blink::default(),
             modals: input::modal::Modals::default(),
             scrolling: FxHashMap::default(),
@@ -372,6 +376,9 @@ impl Gui {
         if self.focus == Some(id) {
             self.focus = None;
         }
+        if self.focus_left == Some(id) {
+            self.focus_left = None;
+        }
         self.modals.forget(id);
         self.scrolling.remove(&id);
         self.custom_orders.remove(&id);
@@ -393,9 +400,22 @@ impl Gui {
     pub fn set_focus(&mut self, focus: Option<InstanceId>) {
         if self.focus != focus {
             self.restyled.extend(self.focus.into_iter().chain(focus));
+            if let Some(old) = self.focus {
+                self.focus_left = (!self.focus_fed).then_some(old);
+            }
+            self.focus_fed = false;
             self.focus = focus;
             self.blink = input::caret::Blink::default();
         }
+    }
+
+    pub fn input_reached_focus(&mut self) {
+        self.focus_fed |= self.focus.is_some();
+        self.focus_left = None;
+    }
+
+    pub fn take_focus_left(&mut self) -> Option<InstanceId> {
+        self.focus_left.take()
     }
 
     /// The focused TextBox as drawing sees it.

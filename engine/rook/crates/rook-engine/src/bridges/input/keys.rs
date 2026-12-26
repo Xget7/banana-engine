@@ -166,6 +166,23 @@ impl DataModel {
         processed
     }
 
+    pub(super) fn refocus_left_text_box(&mut self, code: &str, down: bool) {
+        let Some(value) = key_code_value(code) else {
+            return;
+        };
+        let left = {
+            let mut w = self.runtime.world_mut();
+            if w.input.keys.contains(&value) == down || w.gui.focus().is_some() {
+                return;
+            }
+            let root = w.dom.root();
+            (w.gui.take_focus_left()).filter(|&id| w.dom.is_ancestor_of(root, id))
+        };
+        if let Some(id) = left {
+            self.runtime.focus_text_box(id, None);
+        }
+    }
+
     pub(super) fn repeated_key(&mut self, code: &str) {
         let held =
             key_code_value(code).is_some_and(|key| self.runtime.world().input.keys.contains(&key));
@@ -190,6 +207,10 @@ impl DataModel {
         let Some(value) = key_code_value(code) else {
             return false;
         };
+        let turned = self.runtime.world().input.keys.contains(&value) != down;
+        if turned {
+            self.runtime.world_mut().gui.input_reached_focus();
+        }
         let pos = self.runtime.world().input.mouse;
         let mut processed = self.focused_text_box().is_some();
         // Inference: a binding sinking a key doesn't hide it from the

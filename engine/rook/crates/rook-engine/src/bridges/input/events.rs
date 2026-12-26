@@ -155,6 +155,9 @@ impl DataModel {
             InputEvent::Key { code, down } => self.hardware_key(&code, down),
             InputEvent::Text { text } => self.type_text(&text),
             InputEvent::MouseButton { button, down } => {
+                if self.focused_text_box().is_some() {
+                    self.runtime.world_mut().gui.input_reached_focus();
+                }
                 self.mouse_button(button, down, &mut clicks)
             }
             InputEvent::MouseMove { x, y } => {
@@ -340,6 +343,7 @@ impl DataModel {
                 let clicks = match event {
                     rook_lua::VirtualInputEvent::Key { code, down } => {
                         self.ensure_mouse();
+                        self.refocus_left_text_box(&code, down);
                         self.input.processed = self.typed_key(&code, down);
                         Vec::new()
                     }
