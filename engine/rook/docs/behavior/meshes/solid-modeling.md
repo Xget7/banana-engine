@@ -144,7 +144,13 @@ In Studio a union's collision can stand up to 0.73 studs above its surface where
 Rook keeps the collision of the same union of blocks and can read the result.
 
 The same three calls take a `MeshPart` that `SweepPartAsync` or one of them generated, with that mesh's faces at its current `Size`, concave and resized ones included, at every `CollisionFidelity` of the input (measured in Studio 0.751 Play, probe sets `be187-empty-meshpart/cleared` and `be187-empty-meshpart/nonbox`).
-A concave input's collision is split into convex cells along its faces, so its holes stay open; Studio's collision of such a result is not measured.
+Rook splits a concave input's collision into convex cells along its faces, so its holes stay open at `Default` too.
+Studio 0.751 Play differs on a `MeshPart` result of `SubtractAsync` at `Default`, sampled on frames 2 studs deep with a through opening (probe set `be187-empty-meshpart/grid`):
+a 2 by 2 opening in a 6 by 6 frame and a 4 by 4 one in 8 by 8 leave a diamond through the middles of the opening's sides, and 6 by 2 in 10 by 6 leaves the same kind of rhombus;
+8 by 8 in 12 by 12 leaves a hexagon with corners at (±4, 0) and (±3, ±4), and 2 by 2 in 12 by 12 is filled.
+`UnionAsync` of the 6 by 6 result alone and a notched subtraction from it at `Default` collide the same way (probe set `be187-empty-meshpart/collision`).
+On the same samples, `PreciseConvexDecomposition` and a `UnionOperation` subtracted from plain parts at `Default` match a frame built of four `Part`s.
+These are rays along the depth and from the middle of the opening at those sizes: they give no rule for other shapes, and Studio reports a hit for a ray that runs along a slanted face, a tie that nothing should depend on.
 With such a mesh among its inputs, a call fails with `mesh geometry is too complex` past 4096 input triangles, 20000 result triangles or 4000000 clipped polygons; this refusal is Rook's own, and Studio's limits are not measured.
 The call is synchronous and no script timeout interrupts it: in a native development build, accepted inputs under 4000 result triangles took about 1 s, and the crossed combs of 24 and 28 teeth, the slowest accepted results of the budget fixture, took 0.6 to 3 s on a loaded machine; the browser build is not measured.
 
