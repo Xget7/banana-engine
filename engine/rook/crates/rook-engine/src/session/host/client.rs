@@ -352,7 +352,7 @@ impl ClientHost {
                     .into_iter()
                     .map(|(player, old)| (player, old, old.and_then(|c| rt.push_instance(c).ok())))
                     .collect();
-                let (local, added, mut deaths, dead) = {
+                let (local, added, deaths) = {
                     let mut w = rt.world_mut();
                     let character =
                         |dom: &rook_dom::Dom| local.and_then(|p| dom.ref_property(p, "Character"));
@@ -371,22 +371,6 @@ impl ClientHost {
                         }
                     }
                     self.sink.apply(updates, &mut w.dom);
-                    let dead: Vec<_> = updates
-                        .iter()
-                        .filter_map(|update| match update {
-                            Update::Property { id, property, .. }
-                                if w.dom.database().property(*property).name == "Health_XML" =>
-                            {
-                                self.sink.client_id(*id)
-                            }
-                            _ => None,
-                        })
-                        .filter(|&h| {
-                            w.dom
-                                .number_property(h, "Health_XML")
-                                .is_some_and(|v| v <= 0.0)
-                        })
-                        .collect();
                     deaths.retain(|&h| {
                         w.dom.get(h).is_some()
                             && w.dom
@@ -404,7 +388,7 @@ impl ClientHost {
                     }
                     let after = character(&w.dom);
                     let added = (after != before).then_some(after).flatten();
-                    (local, added, deaths, dead)
+                    (local, added, deaths)
                 };
                 if !connected {
                     return;
@@ -447,14 +431,8 @@ impl ClientHost {
                         rt.drain_deferred();
                     }
                 }
-                deaths.retain(|&h| !rt.died(h));
-                for humanoid in dead {
-                    rt.mark_died(humanoid);
-                }
                 for humanoid in deaths {
-                    rt.release_owned_npc(humanoid);
-                    rt.fire_event(humanoid, "Died", ());
-                    rt.drain_deferred();
+                    rt.death_replicated(humanoid);
                 }
                 // Parts the client was told it owns before they arrived
                 // are its own now.
@@ -552,6 +530,13 @@ impl ClientHost {
                 self.unheard.clear();
                 self.held = Held::default();
                 self.clear_local_player();
+            }
+            ToClient::Died(humanoids) => {
+                for &server in humanoids {
+                    if let Some(humanoid) = self.sink.client_id(server) {
+                        rt.death_replicated(humanoid);
+                    }
+                }
             }
             ToClient::Owned(owned) => {
                 self.owned = owned.clone();

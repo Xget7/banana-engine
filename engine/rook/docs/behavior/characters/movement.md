@@ -320,8 +320,12 @@ R6 steps were measured on a body from
   PlatformStanding, Seated, Swimming and Dead (measured, `fall/states`).
 - `ChangeState` takes effect at the next step, if the state is enabled.
   `GetState` on a Humanoid this DataModel doesn't simulate reads Running,
-  or Dead without health (Inference): a client's states don't reach the
-  server yet (M10).
+  or Dead once it died. A client learns of a death from the server, not from
+  `Health`: one born at zero health stays Running there, and a client that
+  joins after a death still hears `Died` and `StateChanged(Dead)` (measured
+  with a real late client, set `be029-late-client-41`). Studio also fires
+  `StateChanged(Running)` on a client for each living Humanoid as it arrives;
+  Rook does not. A client's states don't reach the server yet (M10).
 - Setting `WalkToPoint` or `WalkToPart` starts a walk as `MoveTo` does,
   so a server's `MoveTo` on a player's character reaches its client
   (Inference), but `MoveToFinished` fires only where the walk is

@@ -17,6 +17,24 @@ impl Runtime {
         self.world_mut().movement.died.insert(h)
     }
 
+    pub fn dead_humanoids(&self) -> Vec<InstanceId> {
+        let w = self.world();
+        let mut dead: Vec<_> = (w.movement.died.iter().copied())
+            .filter(|&h| !w.dom.is_destroyed(h))
+            .collect();
+        dead.sort_unstable();
+        dead
+    }
+
+    pub fn death_replicated(&self, h: InstanceId) {
+        use crate::api::methods::characters::movement;
+        if let Err(e) = self.guarded(|| movement::death_replicated(&self.lua, h)) {
+            self.world_mut()
+                .push_log(MessageType::Error, format!("Died: {e}"));
+        }
+        self.drain_deferred();
+    }
+
     pub fn replace_characters(&self) {
         use crate::api::methods::characters::movement;
         if let Err(e) = self.guarded(|| movement::replace_characters(&self.lua)) {

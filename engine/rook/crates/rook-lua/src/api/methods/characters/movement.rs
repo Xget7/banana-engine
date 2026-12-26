@@ -223,7 +223,7 @@ fn state_arg(lua: &Lua, a: &Args, i: usize) -> ApiResult<State> {
 fn get_state(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let state = with_world(lua, |w| {
         w.physics.humanoid_state(this).unwrap_or_else(|| {
-            if (w.is_client || w.movement.died.contains(&this))
+            if w.movement.died.contains(&this)
                 && w.dom
                     .number_property(this, "Health_XML")
                     .is_some_and(|h| h <= 0.0)
@@ -1170,6 +1170,26 @@ pub(crate) fn release_owned(lua: &Lua, h: InstanceId) -> ApiResult<()> {
     });
     if owned {
         break_rig(lua, h)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn death_replicated(lua: &Lua, h: InstanceId) -> ApiResult<()> {
+    let first = with_world(lua, |w| !w.dom.is_destroyed(h) && w.movement.died.insert(h));
+    if !first {
+        return Ok(());
+    }
+    release_owned(lua, h)?;
+    fire(lua, &SignalKey::event(h, "Died"), &[]);
+    let old = with_world(lua, |w| {
+        w.physics
+            .humanoid_state(h)
+            .is_none()
+            .then(|| (w.movement.reported.insert(h, State::Dead)).unwrap_or(State::Running))
+    });
+    if let Some(old) = old.filter(|&old| old != State::Dead) {
+        let args = [state_item(lua, old)?, state_item(lua, State::Dead)?];
+        fire(lua, &SignalKey::event(h, "StateChanged"), &args);
     }
     Ok(())
 }

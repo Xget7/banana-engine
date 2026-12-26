@@ -1781,3 +1781,73 @@ fn another_client_hears_a_player_join() {
     session.run_for(0.2);
     assert_eq!(lines(session.client(b).unwrap()), ["joined C"]);
 }
+
+#[test]
+fn a_present_and_a_late_client_read_death_from_the_server_not_from_health() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        game:GetService("Players").CharacterAutoLoads = false
+        game:GetService("Players").PlayerAdded:Wait()
+        local function npc(name, x)
+            local model = Instance.new("Model")
+            model.Name = name
+            local root = Instance.new("Part")
+            root.Name, root.Anchored, root.Position, root.Parent = "HumanoidRootPart", true, Vector3.new(x, 5, 0), model
+            local humanoid = Instance.new("Humanoid")
+            humanoid.BreakJointsOnDeath, humanoid.RequiresNeck = false, false
+            humanoid.Parent = model
+            return model, humanoid
+        end
+        local born, h = npc("born", 0)
+        h.Health = 0
+        born.Parent = workspace
+        local atOnce, i = npc("atonce", 10)
+        atOnce.Parent = workspace
+        i.Health = 0
+        local slain, j = npc("slain", 20)
+        slain.Parent = workspace
+        task.wait(0.3)
+        j.Health = 0
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Watch",
+        r#"
+        for _, name in { "born", "atonce", "slain" } do
+            task.spawn(function()
+                local h = workspace:WaitForChild(name):WaitForChild("Humanoid")
+                h.Died:Connect(function() print(name, "died") end)
+                h.StateChanged:Connect(function(_, new) print(name, new.Name) end)
+                task.wait(0.8)
+                print(name, "reads", h:GetState().Name)
+            end)
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let present = session.join("A", 1).unwrap();
+    session.run_for(1.5);
+    let late = session.join("B", 2).unwrap();
+    session.run_for(1.5);
+    for client in [present, late] {
+        let mut seen = lines(session.client(client).unwrap());
+        seen.sort();
+        assert_eq!(
+            seen,
+            [
+                "atonce reads Running",
+                "born reads Running",
+                "slain Dead",
+                "slain died",
+                "slain reads Dead",
+            ]
+        );
+    }
+}

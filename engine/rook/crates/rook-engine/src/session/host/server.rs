@@ -4,6 +4,7 @@
 use super::admission::Admitted;
 use super::waiting::{Call, Held, Kind, Lanes, Unheard};
 use super::*;
+use rustc_hash::FxHashSet;
 
 #[derive(Debug)]
 pub(super) struct Link {
@@ -23,6 +24,7 @@ pub(super) struct Link {
     moved: FxHashMap<InstanceId, f64>,
     lanes: Lanes,
     held: Held,
+    told_dead: FxHashSet<InstanceId>,
 }
 
 const UNSENT: f64 = f64::INFINITY;
@@ -349,6 +351,7 @@ impl ServerHost {
             moved: FxHashMap::default(),
             lanes,
             held: Held::default(),
+            told_dead: FxHashSet::default(),
         });
         Ok((
             self.clients.len() - 1,
@@ -506,12 +509,33 @@ impl ServerHost {
                 .collect::<Vec<_>>()
         };
         out.extend(updates);
+        self.tell_deaths(&mut out);
         self.settle_left();
         self.server.trim_journal();
         // What the looks put on wear is in these updates, so the clients
         // can hear of them from now.
         self.dressed.extend(self.server.runtime().take_dressed());
         out
+    }
+
+    fn tell_deaths(&mut self, out: &mut Vec<(usize, ToClient)>) {
+        let dead = self.server.runtime().dead_humanoids();
+        let w = self.server.runtime().world();
+        for (i, link) in self.clients.iter_mut().enumerate() {
+            if link.player.is_none() {
+                continue;
+            }
+            let seen: FxHashSet<InstanceId> = (dead.iter().copied())
+                .filter(|&h| link.source.visible(&w.dom, h))
+                .collect();
+            let new: Vec<InstanceId> = (dead.iter().copied())
+                .filter(|h| seen.contains(h) && !link.told_dead.contains(h))
+                .collect();
+            link.told_dead = seen;
+            if !new.is_empty() {
+                out.push((i, ToClient::Died(new)));
+            }
+        }
     }
 
     fn note_changes(&mut self) {
