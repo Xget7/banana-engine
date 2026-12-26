@@ -194,6 +194,7 @@ pub(crate) fn keep(lua: &Lua) {
     if idle {
         return;
     }
+    let mut sat = Vec::new();
     let result = mutate(lua, |w| {
         let now = w.scheduler.now();
         w.seats.left.retain(|_, &mut at| now - at < COOLDOWN);
@@ -214,10 +215,13 @@ pub(crate) fn keep(lua: &Lua) {
                 (w.seats.sitting.values()).any(|o| o.seat == s.seat || o.humanoid == s.humanoid);
             if !taken {
                 began(w, weld, s)?;
+                sat.push(s.humanoid);
             }
         }
         Ok(())
     });
+    let result =
+        result.and_then(|()| (sat.into_iter()).try_for_each(|h| super::movement::seated(lua, h)));
     if let Err(e) = result {
         tracing::debug!("keeping seats failed: {e:?}");
     }
@@ -324,6 +328,7 @@ fn seat_on(lua: &Lua, seat: InstanceId, humanoid: InstanceId) {
         }
         began(w, weld, Sitting { seat, humanoid })
     });
+    let result = result.and_then(|()| super::movement::seated(lua, humanoid));
     if let Err(e) = result {
         tracing::debug!("seating a character failed: {e:?}");
     }

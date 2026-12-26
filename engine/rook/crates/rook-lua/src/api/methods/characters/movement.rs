@@ -819,6 +819,13 @@ impl Movement {
     }
 }
 
+pub(super) fn seated(lua: &Lua, h: InstanceId) -> ApiResult<()> {
+    if with_world(lua, |w| simulated_by_its_client(w, h)) {
+        report_state(lua, h, State::Seated)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn state_on_client(
     lua: &Lua,
     player: InstanceId,

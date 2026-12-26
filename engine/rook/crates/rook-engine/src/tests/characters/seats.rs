@@ -58,6 +58,10 @@ fn a_seat_takes_who_touches_it_and_a_jump_leaves_it() {
             local o, w = s.Occupant, s:FindFirstChild("SeatWeld")
             print("occupant", o and o.Parent.Name or "nil", o and o.SeatPart == s, w ~= nil)
             if w then print("weld", w.Part0 == s, w.Part1.Name, w.C0.Position, w.C1.Position) end
+            if o then
+                game:GetService("RunService").Heartbeat:Wait()
+                print("server", o:GetState().Name)
+            end
         end)"#;
     let local = r#"local s = workspace:WaitForChild("Bench")
         h.Seated:Connect(function(active, seat)
@@ -80,6 +84,7 @@ fn a_seat_takes_who_touches_it_and_a_jump_leaves_it() {
         (server.iter()).any(|l| l == "weld true HumanoidRootPart 0, 0.5, 0 0, -1.5, 0"),
         "{server:?}"
     );
+    assert!(server.iter().any(|l| l == "server Seated"), "{server:?}");
     assert!(
         server.iter().any(|l| l == "occupant nil nil false"),
         "{server:?}"
