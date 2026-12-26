@@ -166,7 +166,7 @@ impl DataModel {
         processed
     }
 
-    pub(super) fn refocus_left_text_box(&mut self, code: &str, down: bool) {
+    pub(super) fn refocus_left_text_box(&self, code: &str, down: bool) {
         let Some(value) = key_code_value(code) else {
             return;
         };
