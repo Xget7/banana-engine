@@ -47,7 +47,7 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
 - The ray is cast against Workspace parts outside the drag, whatever its length (measured).
   Rook stops at 15,000 studs (Inference).
   A ray that hits nothing and is level or points up leaves the parts where the last move put them, for one part and for a group; before any move they stay where they are (measured, `be175-group-1226`, `verify-175-next`).
-  A ray that hits nothing and points down from above Y 0 takes the drag to X 0 and Z 0, whatever the grab point, and rests it on Y 0 (measured, `verify-175-next`, `next3`, `next4`).
+  A ray that hits nothing and points down from Y 0 or above takes the drag to X 0 and Z 0, whatever the grab point, and rests it on Y 0 (measured, `verify-175-next`, `next3`, `next4`, `be175-plane2`).
   The mouse part's faces toward +X and +Z land on the grid there (measured on one part); where a face is half a step off, the side chosen is Inference.
   A single part then rests on the highest part under its footprint, including one that can't collide, can't be queried or is invisible (measured, `next4`).
   Parts whose bottom is below the top of the dragged part where the drag started count; one that only touches it there does not (measured, `next6`).
@@ -57,8 +57,7 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   Studio also lifts past a further part met on the way up (`next6`, `next7`, `next8`); no rule fits those captures, and Rook does not do it.
   A tilted part counts up to the top of its bounding box, which is higher than Studio's contact (Inference).
   A group is only lifted out of parts it would overlap, so it stays under a part that only one part's lift would reach (measured, `next3`).
-  A falling ray from below Y 0 moves nothing before the first move (measured, `next4`).
-  Rook puts the parts back where the drag started for it after a move too (Inference).
+  A falling ray from below Y 0 moves nothing, before a move or after one (measured on one part, `next4`, `be175-plane3`; a group is Inference).
   A slightly rising miss moved one part 10 studs along the floor in `verify-175-next`, which Rook does not do.
 - Break-free: the distance from the grabbed point to the ray, measured at
   closest approach, must exceed half the grid increment.

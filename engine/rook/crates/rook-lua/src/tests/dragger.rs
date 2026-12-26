@@ -788,3 +788,27 @@ fn a_group_comes_to_rest_on_top_of_a_wall_under_the_ray() {
         ],
     );
 }
+
+#[test]
+fn a_falling_miss_below_the_ground_keeps_the_last_placement() {
+    expect(
+        r#"
+        local wall = Instance.new("Part")
+        wall.Anchored, wall.Size, wall.Position = true, Vector3.new(2, 30, 30), Vector3.new(10, 60, 0)
+        wall.Parent = workspace
+        local part = Instance.new("Part")
+        part.Anchored, part.Size, part.Position = true, Vector3.new(2, 1, 4), Vector3.new(-100, 70, -110)
+        part.Parent = workspace
+        local d = Instance.new("Dragger")
+        d:MouseDown(part, Vector3.zero, { part })
+        d:MouseMove(Ray.new(Vector3.new(-10, 60, 0), Vector3.new(40, 0, 0) + Vector3.new(0, -1, 0)))
+        local placed = part.Position
+        for _, height in { -0.001, -5, 0 } do
+            d:MouseMove(Ray.new(Vector3.new(-150, height, -170), Vector3.new(0, -100, 0)))
+            print(height, part.Position == placed, part.Position.X)
+        end
+        "#,
+        1,
+        &["-0.001 true 8", "-5 true 8", "0 false 0"],
+    );
+}

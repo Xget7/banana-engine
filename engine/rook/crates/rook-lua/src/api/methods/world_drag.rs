@@ -1606,13 +1606,13 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         let hit = dragger_hit(w, ray, &dragged);
         let group = drag.parts.len() > 1;
         let kept = direction.y >= 0.0 && hit.is_none_or(|(_, _, n)| group && n.y > -1e-3);
-        let fell = hit.is_none() && direction.y < 0.0 && origin.y > 0.0;
+        let fell = hit.is_none() && direction.y < 0.0 && origin.y >= 0.0;
         let landing = hit
             .filter(|&(_, _, normal)| !kept && normal.y > -1e-3)
             .map(|(part, point, normal)| (Some(part), point, normal))
             .or_else(|| fell.then_some((None, Vec3::ZERO, Vec3::Y)));
         let Some((surface_part, hit, normal)) = landing else {
-            if !kept {
+            if !kept && hit.is_some() {
                 place(w, &drag.base);
             }
             w.world_drags.draggers.insert(this, drag);
