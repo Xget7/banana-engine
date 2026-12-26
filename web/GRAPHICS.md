@@ -753,3 +753,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients see `Players.PlayerAdded` of each other as in batch 35.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps; the porch gave 53 once and 60 in three repeats.
   The first 240 steps of Clearview run at a median of 43.2 fps against 43.3 before, in four alternating pairs.
+- Studio batch 37, 2026-12-26: simulation `d7b4b31c460d7982` installed, built from the engine tree of 139b37a8.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch37`.
+  Players regenerate health with the packages' `Health` script, the server reads `Seated` as soon as it seats a client's character, and `CharacterAppearanceLoaded` fires before the character is parented.
+  The limb collisions a Humanoid sets fire no `Changed` signal, the legacy `Player` save and load calls keep nothing, and the friend and age calls refuse offline.
+  `DrawImageProjected` faces and fades by corner normals, and `GetDeformedCFrame` moves a point by Studio's spline; it solves the whole system on each call, about 11 ms for 400 cage points on the loaded build machine.
+  Over 415 saved Studio sets six count fewer different rows and none counts more, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  With two native clients the other player sees a character sit and leave, and a dead player's `Health` reads 1 for a moment each second, as Studio's does.
+  A mesh the server makes with GeometryService does not reach clients: they look its number up among their own (BE-187).
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at a median of 43.8 fps against 44.0 before, in four alternating pairs.
