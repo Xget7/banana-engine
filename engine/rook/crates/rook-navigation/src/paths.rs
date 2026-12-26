@@ -54,6 +54,7 @@ struct Job {
     terrain: Vec<TerrainChunk>,
     pins: Pins,
     work: Option<Work>,
+    again: bool,
 }
 
 impl std::fmt::Debug for Job {
@@ -657,10 +658,12 @@ impl Navigation {
             terrain,
             pins: Pins::default(),
             work: None,
+            again: false,
         };
         job.work = self.answer(&mut job, dom, physics, &observed, &mut events)?;
         let ticket = job.work.is_some().then(|| {
-            self.queue.push_back(job);
+            let checks = self.queue.iter().position(|job| job.search.is_none());
+            self.queue.insert(checks.unwrap_or(self.queue.len()), job);
             ticket
         });
         Ok((events, ticket))
@@ -764,13 +767,16 @@ impl Navigation {
             if other == id || dom.is_destroyed(other) || (state.retained && !succeeded) {
                 continue;
             }
+            if !state.bounds().is_some_and(|area| region.overlaps(area)) {
+                continue;
+            }
             if state.grounded {
                 if std::mem::replace(&mut state.seen, *altered) != *altered {
                     checks.push(other);
                 }
                 continue;
             }
-            if state.bounds().is_some_and(|area| region.overlaps(area)) {
+            {
                 let was_blocked = state.blocked.contains(&true);
                 if succeeded {
                     state.retained = false;
@@ -797,7 +803,9 @@ impl Navigation {
     }
 
     fn check(&mut self, path: InstanceId, dom: &mut Dom, physics: &mut Physics) {
-        if self.queue.iter().any(|job| job.path == path) {
+        let mut queued = self.queue.iter_mut();
+        if let Some(job) = queued.find(|job| job.path == path && job.search.is_none()) {
+            job.again = true;
             return;
         }
         let Some(state) = self.paths.get(&path) else {
@@ -813,6 +821,7 @@ impl Navigation {
             terrain,
             pins: Pins::default(),
             work: None,
+            again: false,
         });
     }
 
@@ -861,7 +870,12 @@ impl Navigation {
             };
             if job.work.is_some() {
                 self.queue.push_front(job);
-            } else if started.elapsed() > BUDGET / 4 {
+                continue;
+            }
+            if job.again {
+                self.check(job.path, dom, physics);
+            }
+            if started.elapsed() > BUDGET / 4 {
                 break;
             }
         }

@@ -139,3 +139,22 @@ fn a_first_search_over_terrain_is_prepared_over_frames_and_resumes_only_a_live_c
         600,
     );
 }
+
+#[test]
+fn terrain_dug_while_a_path_is_being_checked_still_blocks_it() {
+    scene(
+        PRELUDE,
+        r#"
+        fill(-128, 128, -8, 0, -128, 128, Enum.Material.Grass)
+        local path = compute({})
+        local blocked = 0
+        path.Blocked:Connect(function() blocked += 1 end)
+        fill(-128, 128, -24, -16, -128, 128, Enum.Material.Grass)
+        task.wait()
+        fill(-4, 4, -8, 0, -128, 128, Enum.Material.Air)
+        task.wait(3)
+        assert(blocked > 0, "not blocked")
+        "#,
+        600,
+    );
+}
