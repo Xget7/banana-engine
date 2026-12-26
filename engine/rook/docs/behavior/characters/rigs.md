@@ -318,7 +318,8 @@ Compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-bat
 - A `BallSocketConstraint` also holds through an `Attachment` nested once under a part's `Attachment`, as the shoulder sockets use.
   The joint is at the two `CFrame`s composed, and follows the parent attachment when it moves or changes parent.
   Measured twice in Studio 0.751, harness `out/verify-568-shoulders`.
-  Inference: such a pair passes through each other and counts as tied for network ownership, as a direct socket's does.
+  Inference: such a pair passes through each other and shares one network ownership mechanism, as a direct socket's does.
+  Adding a nested socket does not reset an explicit network owner in Rook.
   Other constraints, movers and deeper nesting are not measured, and Rook does not join them.
 - Gaps against Enabled Studio:
   - Studio also builds the joints of a rig with `AutomaticScalingEnabled` when it is parented.
