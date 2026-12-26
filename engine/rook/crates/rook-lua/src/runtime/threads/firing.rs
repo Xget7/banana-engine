@@ -250,6 +250,7 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
                 w.actors.forget(id);
                 w.sensor_samples.remove(&id);
                 w.player_focus.forget(id);
+                w.gripless_tools.remove(&id);
             }
         });
     }
