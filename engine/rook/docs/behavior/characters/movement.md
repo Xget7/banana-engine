@@ -323,7 +323,12 @@ R6 steps were measured on a body from
   or Dead once it died. A client learns of a death from the server, not from
   `Health`: one born at zero health stays Running there, and a client that
   joins after a death still hears `Died` and `StateChanged(Dead)` (measured
-  with a real late client, set `be029-late-client-41`). Studio also fires
+  with a real late client, set `be029-late-client-41`).
+  A dead NPC that leaves Workspace reads None, and when it comes back both
+  server and client hear `Died` again, as does a client for one that died
+  while away (measured moving NPCs to ServerStorage and back, and on the
+  client also with real stream-out, set `avatars/stream-return`). Stream-out
+  keeps the server's state, and Rook does not stream by distance. Studio also fires
   `StateChanged(Running)` on a client for each living Humanoid as it arrives;
   Rook does not. A client's states don't reach the server yet (M10).
 - Setting `WalkToPoint` or `WalkToPart` starts a walk as `MoveTo` does,

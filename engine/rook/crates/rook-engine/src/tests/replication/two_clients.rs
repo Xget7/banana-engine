@@ -1824,11 +1824,6 @@ fn a_present_and_a_late_client_read_death_from_the_server_not_from_health() {
                 local h = workspace:WaitForChild(name):WaitForChild("Humanoid")
                 h.Died:Connect(function() print(name, "died") end)
                 h.StateChanged:Connect(function(_, new) print(name, new.Name) end)
-                local model = h.Parent
-                model.AncestryChanged:Connect(function()
-                    local where = if model.Parent == workspace then "back" else "left"
-                    print(name, where, h:GetState().Name)
-                end)
                 task.wait(0.8)
                 print(name, "reads", h:GetState().Name)
             end)
@@ -1855,20 +1850,125 @@ fn a_present_and_a_late_client_read_death_from_the_server_not_from_health() {
             ]
         );
     }
-    for (source, expected) in [
-        (
-            r#"workspace.slain.Parent = game:GetService("ServerStorage")"#,
-            "slain left Dead",
-        ),
-        (
-            r#"game:GetService("ServerStorage").slain.Parent = workspace"#,
-            "slain back Dead",
-        ),
-    ] {
-        session.server().run_extra_script(source).unwrap();
+}
+
+#[test]
+fn a_dead_npc_dies_again_each_time_it_returns_from_server_storage() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        game:GetService("Players").CharacterAutoLoads = false
+        game:GetService("Players").PlayerAdded:Wait()
+        local floor = Instance.new("Part")
+        floor.Anchored, floor.Size, floor.Parent = true, Vector3.new(200, 1, 200), workspace
+        for i, name in { "born", "slain", "later" } do
+            local model = Instance.new("Model")
+            model.Name = name
+            local root = Instance.new("Part")
+            root.Name, root.Position, root.Parent = "HumanoidRootPart", Vector3.new(i * 10, 4, 0), model
+            root.Size = Vector3.new(2, 2, 1)
+            local humanoid = Instance.new("Humanoid")
+            humanoid.BreakJointsOnDeath, humanoid.RequiresNeck = false, false
+            humanoid.Parent = model
+            humanoid.Died:Connect(function() print(name, "died") end)
+            if name == "born" then humanoid.Health = 0 end
+            model.Parent = workspace
+        end
+        task.wait(0.3)
+        workspace.slain.Humanoid.Health = 0
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Watch",
+        r#"
+        for _, name in { "born", "slain", "later" } do
+            task.spawn(function()
+                local h = workspace:WaitForChild(name):WaitForChild("Humanoid")
+                h.Died:Connect(function() print(name, "died") end)
+                h.StateChanged:Connect(function(old, new) print(name, old.Name, new.Name) end)
+            end)
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let present = session.join("A", 1).unwrap();
+    session.run_for(1.5);
+    let late = session.join("B", 2).unwrap();
+    session.run_for(1.5);
+    let _ = lines(session.server());
+    for client in [present, late] {
+        let _ = lines(session.client(client).unwrap());
+    }
+    let read = |folder: &str| {
+        format!(
+            r#"for _, name in {{ "born", "slain", "later" }} do print(name, "reads", game:GetService("{folder}")[name].Humanoid:GetState().Name) end"#
+        )
+    };
+    for _ in 0..2 {
+        session
+            .server()
+            .run_extra_script(
+                r#"for _, name in { "born", "slain", "later" } do workspace[name].Parent = game:GetService("ServerStorage") end"#,
+            )
+            .unwrap();
         session.run_for(0.3);
+        session
+            .server()
+            .run_extra_script(r#"game:GetService("ServerStorage").later.Humanoid.Health = 0"#)
+            .unwrap();
+        session
+            .server()
+            .run_extra_script(&read("ServerStorage"))
+            .unwrap();
+        session.run_for(0.3);
+        assert_eq!(
+            lines(session.server()),
+            ["born reads None", "slain reads None", "later reads None"]
+        );
         for client in [present, late] {
-            assert_eq!(lines(session.client(client).unwrap()), [expected]);
+            assert!(lines(session.client(client).unwrap()).is_empty());
+        }
+        session
+            .server()
+            .run_extra_script(
+                r#"task.delay(0.05, function() for _, name in { "born", "slain", "later" } do game:GetService("ServerStorage")[name].Parent = workspace end end)"#,
+            )
+            .unwrap();
+        session.run_for(0.3);
+        session
+            .server()
+            .run_extra_script(&read("Workspace"))
+            .unwrap();
+        let mut said = lines(session.server());
+        said.sort();
+        assert_eq!(
+            said,
+            [
+                "born reads Running",
+                "later died",
+                "later reads Dead",
+                "slain died",
+                "slain reads Dead"
+            ]
+        );
+        for client in [present, late] {
+            let mut seen = lines(session.client(client).unwrap());
+            seen.sort();
+            assert_eq!(
+                seen,
+                [
+                    "later Running Dead",
+                    "later died",
+                    "slain Running Dead",
+                    "slain died"
+                ]
+            );
         }
     }
 }

@@ -1068,6 +1068,20 @@ fn neck(
         .find(|&joint| joins(joint))
 }
 
+pub(crate) fn forget_departed_deaths(w: &mut World) {
+    let departed: Vec<InstanceId> = (w.movement.died.iter().copied())
+        .filter(|&h| !w.dom.is_destroyed(h) && !in_workspace(&w.dom, h))
+        .collect();
+    for h in departed {
+        w.movement.died.remove(&h);
+        w.movement.reported.remove(&h);
+    }
+    if w.is_client {
+        let dom = &w.dom;
+        w.movement.stillborn.retain(|&h, _| in_workspace(dom, h));
+    }
+}
+
 pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
     w.physics
         .humanoids(&w.dom)

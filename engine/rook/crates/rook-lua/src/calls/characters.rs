@@ -61,6 +61,7 @@ impl Runtime {
             self.world_mut()
                 .push_log(MessageType::Error, format!("Health: {e}"));
         }
+        movement::forget_departed_deaths(&mut self.world_mut());
         let deaths = movement::deaths(&mut self.world_mut());
         for h in deaths {
             self.guarded(|| movement::die(&self.lua, h));
