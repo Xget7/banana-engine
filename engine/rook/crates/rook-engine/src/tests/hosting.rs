@@ -6,6 +6,7 @@ use crate::session::host::CloseReason;
 mod bounds;
 mod hostile;
 mod isolation;
+mod places;
 mod saving;
 mod scale;
 mod shutdown;
