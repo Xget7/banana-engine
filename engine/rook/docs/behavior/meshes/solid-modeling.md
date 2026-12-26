@@ -143,8 +143,8 @@ Every result is then a `MeshPart` named `MeshPart`, with the first part's frame,
 In Studio a union's collision can stand up to 0.73 studs above its surface where the empty part sticks out, and `CreateEditableMeshAsync` cannot read a result's `MeshContent`.
 Rook keeps the collision of the same union of blocks and can read the result.
 
-The same three calls, with at least one other part, take a `MeshPart` that `SweepPartAsync` or one of them generated when its mesh is convex and its `Size` unchanged, and use that mesh's faces (Studio 0.751 Play accepts such inputs, probe set `be187-empty-meshpart/cleared`).
-A concave or resized generated mesh is still refused: whether Studio takes its faces or its collision is not measured (probe set `be187-empty-meshpart/nonbox`).
+The same three calls take a `MeshPart` that `SweepPartAsync` or one of them generated, with that mesh's faces at its current `Size`, concave and resized ones included, at every `CollisionFidelity` of the input (measured in Studio 0.751 Play, probe sets `be187-empty-meshpart/cleared` and `be187-empty-meshpart/nonbox`).
+A concave input's collision is split into convex cells along its faces, so its holes stay open; Studio's collision of such a result is not measured.
 
 The slice refuses curved `Part` shapes (`Ball`, `Cylinder`), other `MeshPart`
 and `PartOperation` inputs, non-`BasePart` inputs, empty part arrays,

@@ -203,7 +203,7 @@ fn boolean_operations_take_an_empty_mesh_part_as_its_box() {
 }
 
 #[test]
-fn boolean_operations_keep_the_faces_of_a_convex_generated_mesh() {
+fn boolean_operations_keep_the_faces_of_a_generated_mesh() {
     expect(
         r#"
         local gs = game:GetService("GeometryService")
@@ -232,11 +232,15 @@ fn boolean_operations_keep_the_faces_of_a_convex_generated_mesh() {
         local small = Vector3.new(0.5, 0.5, 0.5)
         run("IntersectAsync", block(Vector3.new(1, 1.2, -1.2), small), {ramp})
         run("IntersectAsync", block(Vector3.new(1, -1.2, 1.2), small), {ramp})
-        local cross = gs:UnionAsync(block(), {block(Vector3.zero, Vector3.new(6, 2, 2)), Instance.new("MeshPart")}, {SplitApart = false})[1]
-        run("UnionAsync", block(), {cross})
         run("UnionAsync", box, {})
         ramp.Size *= 2
-        run("UnionAsync", block(), {ramp})
+        run("IntersectAsync", block(Vector3.new(2, 2.4, -2.4), small), {ramp})
+        run("IntersectAsync", block(Vector3.new(2, -2.4, 2.4), small), {ramp})
+        local far = Instance.new("MeshPart")
+        far.Position = Vector3.new(100, 0, 0)
+        local slot = gs:SubtractAsync(block(nil, Vector3.new(6, 4, 4)), {block(Vector3.new(0, 1, 0), Vector3.new(2, 3, 6)), far}, {SplitApart = false})[1]
+        run("IntersectAsync", block(Vector3.new(0, 1, 0), small), {slot})
+        run("IntersectAsync", slot, {block(Vector3.new(2, 1, 0), small)})
         local ok, message = pcall(sweep, box)
         print(message)
         "#,
@@ -250,9 +254,11 @@ fn boolean_operations_keep_the_faces_of_a_convex_generated_mesh() {
             "MeshPart 1, 4, 4",
             "0",
             "MeshPart 0.5, 0.5, 0.5",
-            "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
-            "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
-            "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
+            "MeshPart 6, 4, 4",
+            "0",
+            "MeshPart 0.5, 0.5, 0.5",
+            "0",
+            "MeshPart 0.5, 0.5, 0.5",
             "GeometryService:SweepPartAsync does not support MeshPart geometry offline yet",
         ],
     );
