@@ -249,6 +249,7 @@ impl Physics {
         }
         let fresh = std::mem::take(&mut c.fresh);
         if let Some(next) = self.next_state(c, r, ends_frame) {
+            c.clear_jump |= next == State::Landed && c.drive.jump && !c.drive.client;
             c.enter(next);
         }
         if fresh && c.state == State::Running && c.changes.is_empty() {

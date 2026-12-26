@@ -150,6 +150,43 @@ fn jumping_reaches_its_height() {
 }
 
 #[test]
+fn a_jump_written_in_the_air_is_gone_on_landing() {
+    let setup = r#"local RunService = game:GetService("RunService")
+        local root = Instance.new("Part")
+        root.Name, root.Size, root.Position = "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(10, 3, 0)
+        local model = Instance.new("Model")
+        root.Parent = model
+        local h = Instance.new("Humanoid")
+        h.RequiresNeck, h.HipHeight = false, 2
+        h.Parent, model.PrimaryPart = model, root
+        model.Parent = workspace
+        root:SetNetworkOwner(nil)
+        task.wait(1)
+        local jumps = 0
+        h.StateChanged:Connect(function(_, new)
+            if new == Enum.HumanoidStateType.Jumping then jumps += 1 end
+        end)
+        h.Jump = true
+        for _ = 1, 12 do RunService.Heartbeat:Wait() end
+        h.Jump = true
+        task.wait(2)
+        print("in the air", jumps)
+        h.Jump = true
+        task.wait(2)
+        print("on the floor", jumps)"#;
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Jumps",
+        &format!("{FLOOR}\n{setup}"),
+    );
+    server.start();
+    server.run_for(6.0);
+    assert_eq!(lines(&server), ["in the air 1", "on the floor 2"]);
+}
+
+#[test]
 fn a_humanoid_the_server_simulates_jumps_as_studio_measured() {
     let setup = r#"local RunService = game:GetService("RunService")
         local function jump(x, power, value, disabled)

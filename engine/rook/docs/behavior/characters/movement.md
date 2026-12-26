@@ -134,6 +134,10 @@ R6 steps were measured on a body from
   then goes to Freefall; the same 0.1 s at gravity 50, so it's time, not
   a fall distance. A `Jump` in that time still jumps, also after a script
   moved the root up (measured 2026-12-25, probe set `be036-grace`).
+- A `Jump` written mid-air to a Humanoid the server simulates doesn't jump
+  on landing (Studio 0.751.0.7511598, set `be026-water-transitions`, lane
+  `dry air write`). Rook clears `Jump` as it lands; what Studio reads then,
+  and a client's character, are unmeasured.
 - Standing up from Seated, FloorMaterial is the floor's again by the time
   `StateChanged` tells of it (measured, set `fall/states`).
 - FloorMaterial kept the floor's material for the first frames of a jump,
