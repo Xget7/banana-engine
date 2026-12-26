@@ -713,3 +713,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 367 saved Studio sets none counts more different rows; the only count that fell is of the audio set that varies between runs.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
   The first 240 steps of Clearview run at a median of 44.5 fps in three runs against 43.1 before.
+- Studio batch 32, 2026-12-25: simulation `45eefcb5a5582c25` installed, built from the engine tree of 96ca07cf.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch32`.
+  Every client hears `CharacterAdded` and `CharacterRemoving` of the other players, and a leaver's character goes before `PlayerRemoving`.
+  A rope, rod or spring that loses an end reads distance 0, and the textures a `WrapTarget` makes are closer to those of Studio.
+  The engine takes real fingers through `InputEvent::Touch`; this page still sends it no touch and no gamepad event.
+  Over 381 saved Studio sets eight count fewer different rows and none counts more, leaving out the audio set that varies between runs.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at a median of 45.1 fps in three runs against 43.7 before.
