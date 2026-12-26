@@ -309,6 +309,8 @@ fn a_single_part_dropped_at_the_origin_rests_on_what_is_under_it() {
             { "footprint", two, Vector3.new(3.6, 29, 0), 30 },
             { "touching", two, Vector3.new(4, 29, 0), 30 },
             { "above the start", two, Vector3.new(0, 99, 0), 30 },
+            { "across the start", two, Vector3.new(0, 70, 0), 30 },
+            { "touching the start", two, Vector3.new(0, 71.5, 0), 30 },
             { "fraction", Vector3.new(1.3, 1, 2.7), nil, 30 },
             { "ray under the ground", two, nil, -10 },
         } do
@@ -333,6 +335,8 @@ fn a_single_part_dropped_at_the_origin_rests_on_what_is_under_it() {
             "footprint 0.00 30.50 0.00",
             "touching 0.00 0.50 0.00",
             "above the start 0.00 0.50 0.00",
+            "across the start 0.00 71.50 0.00",
+            "touching the start 0.00 0.50 0.00",
             "fraction 0.35 0.50 -0.35",
             "ray under the ground -100.00 70.00 -110.00",
         ],

@@ -1412,6 +1412,7 @@ fn height_over_parts_below(
         rotation.y_axis.abs(),
         rotation.z_axis.abs(),
     ) * (size * 0.5);
+    let start_top = c.position.y + half.y;
     w.dom
         .descendants(workspace)
         .into_iter()
@@ -1423,7 +1424,7 @@ fn height_over_parts_below(
         })
         .filter_map(|other| part_bounds(&w.dom, other))
         .filter(|&(min, max)| {
-            max.y <= c.position.y + 1e-3
+            min.y < start_top - 1e-3
                 && min.x < target.x + half.x - 1e-3
                 && max.x > target.x - half.x + 1e-3
                 && min.z < target.z + half.z - 1e-3

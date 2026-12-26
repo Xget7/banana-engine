@@ -50,7 +50,8 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   A ray that hits nothing and points down from above Y 0 takes the drag to X 0 and Z 0, whatever the grab point, and rests it on Y 0 (measured, `verify-175-next`, `next3`, `next4`).
   The mouse part's faces toward +X and +Z land on the grid there (measured on one part); where a face is half a step off, the side chosen is Inference.
   A single part then rests on the highest part under its footprint, including one that can't collide, can't be queried or is invisible (measured, `next4`).
-  Only parts whose top is no higher than where the drag started count (Inference: `next3` skipped slabs at heights 200 and 1000 with a part that started at 70).
+  Parts whose bottom is below the top of the dragged part where the drag started count; one that only touches it there does not (measured, `next6`).
+  Studio also lifts past a further part met on the way up (`next6`, `next7`, `next8`); no rule fits those captures, and Rook does not do it.
   A tilted part counts up to the top of its bounding box, which is higher than Studio's contact (Inference).
   A group is only lifted out of parts it would overlap, so it stays under a part that only one part's lift would reach (measured, `next3`).
   A falling ray from below Y 0 moves nothing before the first move (measured, `next4`).
