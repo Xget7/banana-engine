@@ -958,23 +958,60 @@ fn solid_planes(polygons: &[Polygon]) -> Vec<Plane> {
     planes
 }
 
-fn intersect_cells(solids: &[InputSolid], op: BooleanKind) -> Result<Vec<Vec<Polygon>>, String> {
-    let first = solid_polygons(&solids[0], op)?;
+fn convex_pieces(solid: &InputSolid, polygons: &[Polygon]) -> Vec<Vec<Polygon>> {
+    if solid.faces.is_none() {
+        return vec![polygons.to_vec()];
+    }
+    let (min, max) = bounds(polygons);
+    let (center, size) = ((min + max) * 0.5, max - min + DVec3::ONE);
+    let around: Vec<Polygon> = (PartShape::Block.faces().into_iter().flatten())
+        .filter_map(|face| {
+            let corners: Vec<DVec3> = (face.iter())
+                .map(|p| center + p.as_dvec3() * size)
+                .collect();
+            Polygon::new(&corners, 1, solid.color)
+        })
+        .collect();
+    let mut tree = Node::default();
+    tree.build(polygons.to_vec());
+    let mut pieces = Vec::new();
+    inside_cells(&tree, &around, &mut pieces);
+    pieces
+}
+
+fn inside_cells(node: &Node, cell: &[Polygon], pieces: &mut Vec<Vec<Polygon>>) {
+    let Some(plane) = node.plane else {
+        return;
+    };
+    let (front, back) = split_cell(cell, plane);
+    if let (Some(cell), Some(child)) = (front, &node.front) {
+        inside_cells(child, &cell, pieces);
+    }
+    match (back, &node.back) {
+        (Some(cell), Some(child)) => inside_cells(child, &cell, pieces),
+        (Some(cell), None) => pieces.push(cell),
+        (None, _) => {}
+    }
+}
+
+fn intersect_cells(solids: &[Vec<Vec<Polygon>>]) -> Vec<Vec<Polygon>> {
     let mut all = Vec::new();
     for (index, solid) in solids.iter().enumerate().skip(1) {
-        let mut cells = vec![first.clone()];
-        for plane in solid_planes(&solid_polygons(solid, op)?) {
-            cells = cells
-                .iter()
-                .filter_map(|cell| split_cell(cell, plane).1)
-                .collect();
+        for piece in solid {
+            let mut cells = solids[0].clone();
+            for plane in solid_planes(piece) {
+                cells = cells
+                    .iter()
+                    .filter_map(|cell| split_cell(cell, plane).1)
+                    .collect();
+            }
+            for taken in solids[1..index].iter().flatten() {
+                cells = outside(cells, &solid_planes(taken));
+            }
+            all.extend(cells);
         }
-        for taken in &solids[1..index] {
-            cells = outside(cells, &solid_planes(&solid_polygons(taken, op)?));
-        }
-        all.extend(cells);
     }
-    Ok(all)
+    all
 }
 
 fn outside(mut remaining: Vec<Vec<Polygon>>, planes: &[Plane]) -> Vec<Vec<Polygon>> {
@@ -991,12 +1028,12 @@ fn outside(mut remaining: Vec<Vec<Polygon>>, planes: &[Plane]) -> Vec<Vec<Polygo
     outside_all
 }
 
-fn subtract_cells(solids: &[InputSolid], op: BooleanKind) -> Result<Vec<Vec<Polygon>>, String> {
-    let mut cells = vec![solid_polygons(&solids[0], op)?];
-    for solid in &solids[1..] {
-        cells = outside(cells, &solid_planes(&solid_polygons(solid, op)?));
+fn subtract_cells(solids: &[Vec<Vec<Polygon>>]) -> Vec<Vec<Polygon>> {
+    let mut cells = solids[0].clone();
+    for piece in solids[1..].iter().flatten() {
+        cells = outside(cells, &solid_planes(piece));
     }
-    Ok(cells)
+    cells
 }
 
 fn solid_polygons(solid: &InputSolid, op: BooleanKind) -> Result<Vec<Polygon>, String> {
@@ -1720,12 +1757,15 @@ fn boolean(
         ));
     }
     let mut polygons_by_solid = Vec::with_capacity(solids.len());
-    let mut hulls = Vec::with_capacity(solids.len());
+    let mut pieces_by_solid = Vec::with_capacity(solids.len());
     for solid in solids {
         let polygons = solid_polygons(solid, op)?;
-        hulls.push(hull_from(&polygons));
+        pieces_by_solid.push(convex_pieces(solid, &polygons));
         polygons_by_solid.push(polygons);
     }
+    let mut hulls: Vec<Hull> = (pieces_by_solid.iter().flatten())
+        .map(|piece| hull_from(piece))
+        .collect();
     let mut combined = polygons_by_solid.remove(0);
     if op == BooleanKind::Intersect {
         polygons_by_solid = polygons_by_solid
@@ -1752,8 +1792,8 @@ fn boolean(
     }
     if op != BooleanKind::Union {
         let cells = match op {
-            BooleanKind::Intersect => intersect_cells(solids, op)?,
-            BooleanKind::Subtract => subtract_cells(solids, op)?,
+            BooleanKind::Intersect => intersect_cells(&pieces_by_solid),
+            BooleanKind::Subtract => subtract_cells(&pieces_by_solid),
             BooleanKind::Union => unreachable!(),
         };
         hulls = cells.iter().map(|cell| hull_from(cell)).collect();
@@ -1912,6 +1952,45 @@ mod tests {
 
     fn polygons_of(solid: &InputSolid) -> Vec<Polygon> {
         solid_polygons(solid, BooleanKind::Union).unwrap()
+    }
+
+    #[test]
+    fn concave_faces_keep_their_hole_in_collision() {
+        let cut = solid(Vec3::new(0.0, 1.0, 0.0), Vec3::new(2.0, 3.0, 6.0));
+        let body = solid(Vec3::ZERO, Vec3::new(6.0, 4.0, 4.0));
+        let mut faces = Vec::new();
+        for_each_triangle(
+            &subtract_pair(polygons_of(&body), polygons_of(&cut)),
+            |a, b, c| faces.push([a, b, c].map(DVec3::as_vec3)),
+        );
+        let slot = InputSolid {
+            faces: Some(faces),
+            ..body
+        };
+        let block = solid(Vec3::ZERO, Vec3::splat(4.0));
+        for (kind, solids, expected) in [
+            (BooleanKind::Union, vec![slot.clone()], 76.0),
+            (
+                BooleanKind::Intersect,
+                vec![block.clone(), slot.clone()],
+                44.0,
+            ),
+            (BooleanKind::Subtract, vec![block, slot], 20.0),
+        ] {
+            let pieces = kind.run(&solids, false).unwrap();
+            let (hulls, mass) = collision(&pieces[0]);
+            for hull in &hulls {
+                let points: Vec<Vec3> = hull.positions.iter().copied().map(Vec3::from).collect();
+                for face in hull.indices.as_chunks::<3>().0 {
+                    let [a, b, c] = face.map(|i| points[i as usize]);
+                    let normal = (b - a).cross(c - a).normalize_or_zero();
+                    assert!(points.iter().all(|p| normal.dot(*p - a) < 1e-3), "{kind:?}");
+                }
+            }
+            let covered: f64 = hulls.iter().map(hull_volume).sum();
+            assert!((covered - expected).abs() < 1e-3, "{kind:?} {covered}");
+            assert!((f64::from(mass.volume) - expected).abs() < 1e-3, "{kind:?}");
+        }
     }
 
     #[test]
