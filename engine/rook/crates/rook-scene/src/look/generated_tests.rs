@@ -44,6 +44,12 @@ fn client(session: &mut Session, index: usize) -> &mut DataModel {
     session.client_mut(index).unwrap()
 }
 
+fn collect(session: &mut Session) {
+    client(session, 0).runtime().lua().gc_collect().unwrap();
+    client(session, 0).runtime().lua().gc_collect().unwrap();
+    session.run_for(0.2);
+}
+
 fn uri(dm: &DataModel, name: &str) -> String {
     let world = dm.runtime().world();
     let workspace = world.dom.find_service("Workspace").unwrap();
@@ -130,11 +136,13 @@ fn a_client_draws_the_servers_generated_meshes_as_its_own_private_copies() {
         "the copy still uses it"
     );
     server(&mut session, "workspace.Copy:ApplyMesh(workspace.Early)");
+    collect(&mut session);
     assert!(!held(client(&mut session, 0), &late), "replaced");
     assert!(held(client(&mut session, 0), &early));
     server(
         &mut session,
         "workspace.Copy:Destroy(); workspace.Early:Destroy()",
     );
+    collect(&mut session);
     assert!(!held(client(&mut session, 0), &early), "destroyed");
 }
