@@ -176,3 +176,15 @@ fn the_head_weld_comes_with_add_accessory_and_goes_with_the_cleared_appearance()
     .unwrap();
     assert_eq!(finish(&rt, 0), ["true", "false"]);
 }
+
+#[test]
+fn change_state_takes_no_argument() {
+    expect(
+        r#"
+        local humanoid = Instance.new("Humanoid")
+        print(pcall(humanoid.ChangeState, humanoid))
+        "#,
+        0,
+        &["true"],
+    );
+}

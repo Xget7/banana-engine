@@ -236,6 +236,9 @@ fn get_state(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 /// `Humanoid:ChangeState(state)`: the controller goes there at its next
 /// step, if the state is enabled.
 fn change_state(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if a.len() == 0 {
+        return Outcome::ret(lua, ());
+    }
     let state = state_arg(lua, a, 0)?;
     with_world(lua, |w| w.physics.change_humanoid_state(this, state));
     Outcome::ret(lua, ())
