@@ -165,6 +165,15 @@ impl Physics {
                     self.dirty.insert(holder);
                 }
             }
+            for &inner in dom.children(att) {
+                for &(holder, _) in dom.referrers(inner) {
+                    if self.constraint_ids.contains(&holder)
+                        && dom.class_name(holder) == "BallSocketConstraint"
+                    {
+                        self.dirty.insert(holder);
+                    }
+                }
+            }
         }
         if self.playback.is_receiving() && !(structural.is_empty() && moved_joints.is_empty()) {
             let read = |&part| Some((part, remote::Written::read(dom, props, part)?));

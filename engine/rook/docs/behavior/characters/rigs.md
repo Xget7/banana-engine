@@ -315,8 +315,12 @@ Compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-bat
 - The build also adds the `NoCollisionConstraint`s of the pairs whose two parts are in the model, each under its `Part0` and named after its `Part1`: 19 on a whole R15 rig, and only `Head` to `HumanoidRootPart` on R6.
 - With Disabled or no saved value, Rook makes a `Motor6D` and no constraints.
   Studio with a saved Default does what it does with Enabled; Rook treats Default as Disabled until that is decided.
+- A `BallSocketConstraint` also holds through an `Attachment` nested once under a part's `Attachment`, as the shoulder sockets use.
+  The joint is at the two `CFrame`s composed, and follows the parent attachment when it moves or changes parent.
+  Measured twice in Studio 0.751, harness `out/verify-568-shoulders`.
+  Inference: such a pair passes through each other and counts as tied for network ownership, as a direct socket's does.
+  Other constraints, movers and deeper nesting are not measured, and Rook does not join them.
 - Gaps against Enabled Studio:
-  - Rook's physics only joins an attachment that is a child of a part, so the two shoulder sockets hold nothing.
   - Studio also builds the joints of a rig with `AutomaticScalingEnabled` when it is parented.
   - Generated characters and `ReplaceBodyPartR15` still get `Motor6D`s.
   What the rest of the change needs is in the [design](../../roadmap/m11-animation-constraint-joints.md).

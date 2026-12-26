@@ -752,3 +752,195 @@ fn a_rod_limit_at_the_antipode_turns_nothing() {
     let away = position(&dom, load) - at;
     assert!((away - Vec3::Y * -6.0).length() < 0.1, "{away}");
 }
+
+const SHOULDER: [[f32; 12]; 2] = [
+    [
+        -1.125, 0.5, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0,
+    ],
+    [
+        1.5, 0.375, 0.0, 0.0, -1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0,
+    ],
+];
+
+struct Hung {
+    anchor: InstanceId,
+    arm: InstanceId,
+    outer: [InstanceId; 2],
+    ends: [InstanceId; 2],
+    joint: InstanceId,
+}
+
+fn attach(dom: &mut Dom, parent: InstanceId, frame: CFrame) -> InstanceId {
+    child(
+        dom,
+        "Attachment",
+        parent,
+        &[("CFrame", Value::CFrame(frame))],
+    )
+}
+
+/// An arm hung beside a support by a constraint whose ends are on
+/// attachments turned as a shoulder's are, `nested` under the two plain
+/// ones or directly on the parts.
+fn hung(dom: &mut Dom, class: &str, nested: [bool; 2], anchored: bool) -> Hung {
+    let ws = dom.get_service("Workspace").unwrap();
+    let [outer0, outer1] = SHOULDER.map(|c| CFrame::from_position(Vec3::new(c[0], c[1], c[2])));
+    let turns = SHOULDER.map(|mut c| {
+        c[..3].fill(0.0);
+        CFrame::from_components(c)
+    });
+    let top = Vec3::new(0.0, 100.0, 0.0);
+    let anchor = part(dom, top, Vec3::new(2.0, 1.5, 1.0), anchored);
+    let at = top + outer0.position - outer1.position;
+    let arm = part(dom, at, Vec3::new(1.0, 1.25, 1.0), false);
+    let outer = [attach(dom, anchor, outer0), attach(dom, arm, outer1)];
+    let ends = [0, 1].map(|i| {
+        if nested[i] {
+            attach(dom, outer[i], turns[i])
+        } else {
+            let part = [anchor, arm][i];
+            attach(dom, part, [outer0, outer1][i] * turns[i])
+        }
+    });
+    let joint = child(
+        dom,
+        class,
+        ws,
+        &[
+            ("Attachment0", Value::Ref(Some(ends[0].to_ref()))),
+            ("Attachment1", Value::Ref(Some(ends[1].to_ref()))),
+        ],
+    );
+    Hung {
+        anchor,
+        arm,
+        outer,
+        ends,
+        joint,
+    }
+}
+
+/// How far the arm's pivot is from the support's.
+fn gap(dom: &Dom, hung: &Hung, support: InstanceId) -> f32 {
+    let pivot = |part: InstanceId, side: usize| {
+        let frame = SHOULDER[side];
+        let own = dom.cframe_property(hung.outer[side], "CFrame").unwrap();
+        let at = if side == 1 {
+            Vec3::new(frame[0], frame[1], frame[2])
+        } else {
+            own.position
+        };
+        let cf = dom.cframe_property(part, "CFrame").unwrap();
+        cf.position + cf.rotation * at
+    };
+    (pivot(hung.arm, 1) - pivot(support, 0)).length()
+}
+
+#[test]
+fn a_ball_socket_holds_through_one_nested_attachment_and_follows_its_parent() {
+    let socket = "BallSocketConstraint";
+    for (class, nested, holds) in [
+        (socket, [false, false], true),
+        (socket, [true, true], true),
+        (socket, [true, false], true),
+        (socket, [false, true], true),
+        ("HingeConstraint", [true, true], false),
+    ] {
+        let case = format!("{class} {nested:?}");
+        let mut dom = Dom::new();
+        let mut hung = hung(&mut dom, class, nested, true);
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.5);
+        assert_eq!(gap(&dom, &hung, hung.anchor) < 0.1, holds, "{case}");
+        if !holds {
+            continue;
+        }
+
+        let moved = CFrame::from_position(Vec3::new(-3.125, 1.5, 0.0));
+        set(&mut dom, hung.outer[0], "CFrame", Value::CFrame(moved));
+        if !nested[0] {
+            let turned = dom.cframe_property(hung.ends[0], "CFrame").unwrap();
+            let turned = CFrame {
+                position: moved.position,
+                ..turned
+            };
+            set(&mut dom, hung.ends[0], "CFrame", Value::CFrame(turned));
+        }
+        run(&mut physics, &mut dom, 0.5);
+        assert!(gap(&dom, &hung, hung.anchor) < 0.15, "moved {case}");
+
+        let other = part(&mut dom, Vec3::new(2.0, 101.0, 3.0), Vec3::ONE, true);
+        let support_side = if nested[0] {
+            hung.outer[0]
+        } else {
+            hung.ends[0]
+        };
+        if !nested[0] {
+            hung.outer[0] = hung.ends[0];
+        }
+        dom.set_parent(support_side, Some(other)).unwrap();
+        run(&mut physics, &mut dom, 0.5);
+        assert!(gap(&dom, &hung, other) < 0.15, "reparented {case}");
+
+        dom.destroy(support_side).unwrap();
+        let held = position(&dom, hung.arm).y;
+        run(&mut physics, &mut dom, 0.5);
+        assert!(position(&dom, hung.arm).y < held - 10.0, "released {case}");
+    }
+}
+
+#[test]
+fn parts_joined_by_a_nested_ball_socket_pass_each_other_and_stay_tied() {
+    for (class, nested, joined) in [
+        ("BallSocketConstraint", [false, false], true),
+        ("BallSocketConstraint", [true, true], true),
+        ("HingeConstraint", [true, true], false),
+    ] {
+        let case = format!("{class} {nested:?}");
+        let mut dom = Dom::new();
+        let hung = hung(&mut dom, class, nested, false);
+        let ws = dom.find_service("Workspace").unwrap();
+        set(&mut dom, ws, "Gravity", Value::Float32(0.0));
+        let inside = Vec3::new(-2.625, 100.125, 0.0) + Vec3::new(0.4, 0.0, 0.0);
+        set(
+            &mut dom,
+            hung.anchor,
+            "CFrame",
+            Value::CFrame(CFrame::from_position(Vec3::new(0.0, 100.0, 0.0))),
+        );
+        set(&mut dom, hung.anchor, "Size", v3(6.0, 1.5, 1.0));
+        set(
+            &mut dom,
+            hung.arm,
+            "CFrame",
+            Value::CFrame(CFrame::from_position(inside - Vec3::new(0.4, 0.0, 0.0))),
+        );
+        let apart = |dom: &Dom| (position(dom, hung.arm) - position(dom, hung.anchor)).length();
+        let before = apart(&dom);
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.25);
+        assert_eq!((apart(&dom) - before).abs() < 0.05, joined, "apart {case}");
+        assert_eq!(
+            crate::joined_without_collision(&dom, ws, hung.anchor, hung.arm),
+            joined,
+            "lookup {case}"
+        );
+        assert_eq!(
+            crate::assembly::mechanism(&dom, hung.arm).contains(&hung.anchor),
+            joined,
+            "tied {case}"
+        );
+
+        dom.destroy(hung.joint).unwrap();
+        assert!(
+            !crate::joined_without_collision(&dom, ws, hung.anchor, hung.arm),
+            "removed {case}"
+        );
+        for x in [20.0, -2.645] {
+            let at = CFrame::from_position(Vec3::new(x, inside.y, 0.0));
+            set(&mut dom, hung.arm, "CFrame", Value::CFrame(at));
+            run(&mut physics, &mut dom, 0.25);
+        }
+        assert!((apart(&dom) - before).abs() > 0.05, "collides again {case}");
+    }
+}

@@ -53,6 +53,33 @@ pub(crate) fn attachment(dom: &Dom, att: InstanceId) -> Option<(InstanceId, CFra
     ))
 }
 
+fn constraint_end(
+    dom: &Dom,
+    constraint: InstanceId,
+    att: InstanceId,
+) -> Option<(InstanceId, CFrame)> {
+    if let Some(end) = attachment(dom, att) {
+        return Some(end);
+    }
+    if dom.class_name(constraint) != "BallSocketConstraint" || dom.class_name(att) != "Attachment" {
+        return None;
+    }
+    let (part, outer) = attachment(dom, dom.parent(att)?)?;
+    let inner = dom
+        .cframe_property(att, "CFrame")
+        .unwrap_or(CFrame::IDENTITY);
+    Some((part, outer * inner))
+}
+
+fn child_attachments(dom: &Dom, id: InstanceId) -> impl Iterator<Item = InstanceId> {
+    (dom.children(id).iter().copied()).filter(|&at| dom.class_name(at) == "Attachment")
+}
+
+fn part_attachments(dom: &Dom, part: InstanceId) -> impl Iterator<Item = InstanceId> {
+    child_attachments(dom, part)
+        .flat_map(|at| std::iter::once(at).chain(child_attachments(dom, at)))
+}
+
 /// A constraint's two attachments, if it's enabled and has both.
 pub(crate) fn attachments(dom: &Dom, id: InstanceId) -> Option<[InstanceId; 2]> {
     if dom.is_destroyed(id) || !dom.bool_property(id, "Enabled").unwrap_or(true) {
@@ -84,7 +111,10 @@ pub(crate) fn passing_pair(dom: &Dom, id: InstanceId) -> Option<[InstanceId; 2]>
         }
         "HingeConstraint" | "BallSocketConstraint" | "UniversalConstraint" => {
             let [a0, a1] = attachments(dom, id)?;
-            Some([attachment(dom, a0)?.0, attachment(dom, a1)?.0])
+            Some([
+                constraint_end(dom, id, a0)?.0,
+                constraint_end(dom, id, a1)?.0,
+            ])
         }
         _ => None,
     }
@@ -101,10 +131,9 @@ pub fn joined_without_collision(
     {
         return true;
     }
-    let attached = (dom.children(a).iter()).filter(|&&at| dom.class_name(at) == "Attachment");
-    std::iter::once(&a)
-        .chain(attached)
-        .flat_map(|&at| dom.referrers(at))
+    std::iter::once(a)
+        .chain(part_attachments(dom, a))
+        .flat_map(|at| dom.referrers(at))
         .any(|&(holder, _)| {
             passing_pair(dom, holder).is_some_and(|pair| pair == [a, b] || pair == [b, a])
                 && dom.is_ancestor_of(world, holder)
@@ -118,20 +147,20 @@ pub fn joined_without_collision(
 /// docs/behavior/physics/ownership.md).
 pub(crate) fn tied(dom: &Dom, part: InstanceId) -> Vec<InstanceId> {
     let mut out = Vec::new();
-    for &att in dom.children(part) {
-        if dom.class_name(att) != "Attachment" {
-            continue;
-        }
+    for att in part_attachments(dom, part) {
         for &(holder, _) in dom.referrers(att) {
             if !dom.is_a(holder, "Constraint") || dom.class_name(holder) == "NoCollisionConstraint"
             {
+                continue;
+            }
+            if constraint_end(dom, holder, att).is_none() {
                 continue;
             }
             let Some(ends) = attachments(dom, holder) else {
                 continue;
             };
             for end in ends {
-                match attachment(dom, end) {
+                match constraint_end(dom, holder, end) {
                     Some((other, _)) if other != part && !out.contains(&other) => out.push(other),
                     _ => {}
                 }
@@ -252,8 +281,8 @@ const TWISTS: [&str; 4] = [
 impl Spec {
     pub(crate) fn read(dom: &Dom, id: InstanceId) -> Option<Self> {
         let [a0, a1] = attachments(dom, id)?;
-        let (p0, f0) = attachment(dom, a0)?;
-        let (p1, f1) = attachment(dom, a1)?;
+        let (p0, f0) = constraint_end(dom, id, a0)?;
+        let (p1, f1) = constraint_end(dom, id, a1)?;
         let number = |name| dom.float_property(id, name).unwrap_or(0.0);
         let flag = |name| dom.bool_property(id, name).unwrap_or(false);
         let mut f1 = f1;
