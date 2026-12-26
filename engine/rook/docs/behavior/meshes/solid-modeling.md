@@ -146,7 +146,7 @@ Rook keeps the collision of the same union of blocks and can read the result.
 The same three calls take a `MeshPart` that `SweepPartAsync` or one of them generated, with that mesh's faces at its current `Size`, concave and resized ones included, at every `CollisionFidelity` of the input (measured in Studio 0.751 Play, probe sets `be187-empty-meshpart/cleared` and `be187-empty-meshpart/nonbox`).
 A concave input's collision is split into convex cells along its faces, so its holes stay open; Studio's collision of such a result is not measured.
 With such a mesh among its inputs, a call fails with `mesh geometry is too complex` past 4096 input triangles, 20000 result triangles or 4000000 clipped polygons; this refusal is Rook's own, and Studio's limits are not measured.
-The call is synchronous and no script timeout interrupts it: in a native development build, accepted inputs under 4000 result triangles took about 1 s, and an accepted result of 19053 triangles took 16 to 45 s, mostly storing the result mesh; the browser build is not measured.
+The call is synchronous and no script timeout interrupts it: in a native development build, accepted inputs under 4000 result triangles took about 1 s, and the crossed combs of 24 and 28 teeth, the slowest accepted results of the budget fixture, took 0.6 to 3 s on a loaded machine; the browser build is not measured.
 
 The slice refuses curved `Part` shapes (`Ball`, `Cylinder`), other `MeshPart`
 and `PartOperation` inputs, non-`BasePart` inputs, empty part arrays,

@@ -8,6 +8,40 @@ use rustc_hash::FxHashMap;
 use super::*;
 
 impl EditableMesh {
+    pub fn from_triangles(positions: &[Vec3], triangles: &[[usize; 3]]) -> Result<Self, MeshError> {
+        if triangles.len() > MAX_TRIANGLES as usize {
+            return Err(MeshError::Limit {
+                limit: MAX_TRIANGLES,
+                element: "triangles",
+            });
+        }
+        let mut mesh = Self::new(false);
+        let vertices = mesh.batch_add_vertices(positions)?;
+        let mut shared = vec![None; vertices.len()];
+        for triangle in triangles {
+            let mut ids = [0; 3];
+            for (id, &index) in ids.iter_mut().zip(triangle) {
+                *id = *vertices
+                    .get(index)
+                    .ok_or_else(|| MeshError::invalid(format!("No vertex {index}")))?;
+            }
+            mesh.validate_face_vertices(&ids)?;
+            let (mut normals, mut uvs, mut colors) = (Vec::new(), Vec::new(), Vec::new());
+            for &index in triangle {
+                let (normal, uv, color) = match shared[index] {
+                    Some(attributes) => attributes,
+                    None => mesh.new_corner_attributes()?,
+                };
+                shared[index] = Some((normal, uv, color));
+                normals.push(normal);
+                uvs.push(uv);
+                colors.push(color);
+            }
+            mesh.insert_face(&ids, normals, uvs, colors)?;
+        }
+        Ok(mesh)
+    }
+
     pub fn add_vertex(&mut self, position: Vec3) -> Result<i64, MeshError> {
         if self.fixed_size {
             return Err(MeshError::FixedSize);

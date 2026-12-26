@@ -645,3 +645,34 @@ fn collect(dom: &mut Dom) -> Vec<InstanceId> {
     dom.announce_collectable(|_| false);
     dom.free_collected(|_| false)
 }
+
+#[test]
+fn a_mesh_built_at_once_is_the_one_built_face_by_face() {
+    let positions = [Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::ONE, Vec3::X, Vec3::Z];
+    let triangles = [[0, 1, 2], [2, 1, 3], [4, 3, 2]];
+    let mut single = EditableMesh::new(false);
+    let ids = positions.map(|position| single.add_vertex(position).unwrap());
+    for [a, b, c] in triangles {
+        single.add_triangle(ids[a], ids[b], ids[c]).unwrap();
+    }
+    let mut bulk = EditableMesh::from_triangles(&positions, &triangles).unwrap();
+    assert_eq!(format!("{bulk:?}"), format!("{single:?}"));
+    for mesh in [&mut single, &mut bulk] {
+        mesh.remove_face(mesh.get_faces()[0]).unwrap();
+        let added = mesh.add_vertex(Vec3::NEG_ONE).unwrap();
+        mesh.add_triangle(added, ids[1], ids[2]).unwrap();
+    }
+    assert_eq!(format!("{bulk:?}"), format!("{single:?}"));
+
+    let most = vec![[0, 1, 2]; MAX_TRIANGLES as usize];
+    assert!(EditableMesh::from_triangles(&positions, &most).is_ok());
+    let refused: [(&[Vec3], Vec<[usize; 3]>); 4] = [
+        (&positions, vec![[0, 1, 2]; MAX_TRIANGLES as usize + 1]),
+        (&[Vec3::ZERO; MAX_VERTICES as usize + 1], Vec::new()),
+        (&positions, vec![[0, 1, 6]]),
+        (&positions, vec![[0, 1, 1]]),
+    ];
+    for (positions, triangles) in refused {
+        assert!(EditableMesh::from_triangles(positions, &triangles).is_err());
+    }
+}

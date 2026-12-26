@@ -489,6 +489,10 @@ impl EditableMesh {
         if self.fixed_size {
             return Err(MeshError::FixedSize);
         }
+        self.new_corner_attributes()
+    }
+
+    pub(super) fn new_corner_attributes(&mut self) -> Result<(i64, i64, i64), MeshError> {
         let normal = self.new_normal_raw(None)?;
         let uv = self.new_uv_raw(Vec2::ZERO)?;
         let color = self.new_color_raw(Color3::new(1.0, 1.0, 1.0), 1.0)?;

@@ -704,35 +704,17 @@ fn editable_mesh_from_piece(piece: &SolidPiece, method: &str) -> ApiResult<Edita
             "GeometryService:{method} produced more geometry than offline MeshContent can hold"
         )));
     }
-    let mut editable = EditableMesh::new(false);
-    let mut ids = Vec::with_capacity(mesh.positions.len());
-    for position in &mesh.positions {
-        let id = editable
-            .add_vertex(glam::Vec3::from_array(*position))
-            .map_err(|error| {
-                ScriptError(format!(
-                    "GeometryService:{method} could not store its offline mesh: {error}"
-                ))
-            })?;
-        ids.push(id);
-    }
-    for triangle in mesh.indices.as_chunks::<3>().0 {
-        let (Some(&a), Some(&b), Some(&c)) = (
-            ids.get(triangle[0] as usize),
-            ids.get(triangle[1] as usize),
-            ids.get(triangle[2] as usize),
-        ) else {
-            return Err(ScriptError(format!(
-                "GeometryService:{method} produced an invalid offline mesh"
-            )));
-        };
-        editable.add_triangle(a, b, c).map_err(|error| {
-            ScriptError(format!(
-                "GeometryService:{method} could not store its offline mesh: {error}"
-            ))
-        })?;
-    }
-    Ok(editable)
+    let positions: Vec<Vec3> = (mesh.positions.iter())
+        .map(|position| Vec3::from_array(*position))
+        .collect();
+    let triangles: Vec<[usize; 3]> = (mesh.indices.as_chunks::<3>().0.iter())
+        .map(|triangle| triangle.map(|index| index as usize))
+        .collect();
+    EditableMesh::from_triangles(&positions, &triangles).map_err(|error| {
+        ScriptError(format!(
+            "GeometryService:{method} could not store its offline mesh: {error}"
+        ))
+    })
 }
 
 fn sweep_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
