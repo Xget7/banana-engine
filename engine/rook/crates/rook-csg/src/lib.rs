@@ -15,6 +15,8 @@ const MESH_KEY: [u8; 31] = [
 ];
 const CELL_VOLUME_EPS: f64 = 1e-8;
 const MESH_INPUT_FACES: usize = 4096;
+const CYLINDER_SIDES: u8 = 24;
+const CYLINDER_FACES: usize = CYLINDER_SIDES as usize + 2;
 const MESH_OUTPUT_TRIANGLES: u32 = 20_000;
 const MESH_WORK: usize = 4_000_000;
 
@@ -997,6 +999,18 @@ fn solid_planes(polygons: &[Polygon]) -> Vec<Plane> {
 
 fn convex_pieces(solid: &InputSolid, polygons: &[Polygon]) -> Vec<Vec<Polygon>> {
     if solid.faces.is_none() {
+        if solid.shape == PartShape::Cylinder {
+            let ring: Vec<Vec3> = (0..CYLINDER_SIDES)
+                .map(|side| {
+                    let turn = f32::from(side) / f32::from(CYLINDER_SIDES);
+                    let (sin, cos) = (turn * std::f32::consts::TAU).sin_cos();
+                    Vec3::new(0.0, cos, sin) * 0.5
+                })
+                .collect();
+            if let Ok(hull) = faces_polygons(solid, &prism(&ring), BooleanKind::Union.method()) {
+                return vec![hull];
+            }
+        }
         return vec![polygons.to_vec()];
     }
     let (min, max) = bounds(polygons);
@@ -1094,12 +1108,52 @@ fn solid_polygons_named(solid: &InputSolid, method: &str) -> Result<Vec<Polygon>
             })
             .collect());
     }
+    if solid.shape == PartShape::Cylinder && method == BooleanKind::Union.method() {
+        let ring: Vec<Vec3> = [
+            (3.0, 0.0),
+            (3.0, 1.0),
+            (3.0, 2.0),
+            (3.0, 3.0),
+            (2.0, 3.0),
+            (1.0, 3.0),
+        ]
+        .into_iter()
+        .map(|(y, z)| Vec3::new(0.0, y, z).normalize() * 0.5)
+        .collect();
+        let ring: Vec<Vec3> = (0..4)
+            .flat_map(|turn| {
+                (ring.iter()).map(move |&p| (0..turn).fold(p, |p, _| Vec3::new(0.0, -p.z, p.y)))
+            })
+            .collect();
+        return faces_polygons(solid, &prism(&ring), method);
+    }
     let faces = solid.shape.faces().ok_or_else(|| {
         format!(
             "GeometryService:{method} does not support curved {:?} geometry offline yet",
             solid.shape
         )
     })?;
+    faces_polygons(solid, faces, method)
+}
+
+fn prism(ring: &[Vec3]) -> Vec<Vec<Vec3>> {
+    let end = |x: f32, p: Vec3| Vec3::new(x, p.y, p.z);
+    let mut faces: Vec<Vec<Vec3>> = (0..ring.len())
+        .map(|i| {
+            let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
+            vec![end(-0.5, p), end(-0.5, q), end(0.5, q), end(0.5, p)]
+        })
+        .collect();
+    faces.push(ring.iter().map(|&p| end(0.5, p)).collect());
+    faces.push(ring.iter().rev().map(|&p| end(-0.5, p)).collect());
+    faces
+}
+
+fn faces_polygons<F: AsRef<[Vec3]>>(
+    solid: &InputSolid,
+    faces: &[F],
+    method: &str,
+) -> Result<Vec<Polygon>, String> {
     let extent = solid.shape.extent(solid.size);
     if !extent.is_finite() || extent.min_element() <= 0.0 {
         return Err(format!(
@@ -1108,9 +1162,10 @@ fn solid_polygons_named(solid: &InputSolid, method: &str) -> Result<Vec<Polygon>
     }
     let mut out = Vec::with_capacity(faces.len());
     for face in faces {
+        let face = face.as_ref();
         let mut local = Vec::with_capacity(face.len());
         let mut vertices = Vec::with_capacity(face.len());
-        for &p in *face {
+        for &p in face {
             let l = DVec3::new(
                 f64::from(p.x) * f64::from(extent.x),
                 f64::from(p.y) * f64::from(extent.y),
@@ -1789,16 +1844,24 @@ fn too_complex(op: BooleanKind) -> String {
     )
 }
 
+fn is_costly(solid: &InputSolid) -> bool {
+    solid.faces.is_some() || is_cylinder(solid)
+}
+
 fn boolean(
     op: BooleanKind,
     solids: &[InputSolid],
     split_apart: bool,
 ) -> Result<Vec<SolidPiece>, String> {
-    if solids.iter().all(|solid| solid.faces.is_none()) {
+    if !solids.iter().any(is_costly) {
         return combine(op, solids, split_apart);
     }
     let faces: usize = (solids.iter())
-        .map(|solid| solid.faces.as_ref().map_or(6, Vec::len))
+        .map(|solid| match &solid.faces {
+            Some(faces) => faces.len(),
+            None if is_cylinder(solid) => CYLINDER_FACES,
+            None => 6,
+        })
         .sum();
     if faces > MESH_INPUT_FACES {
         return Err(too_complex(op));
@@ -1833,6 +1896,9 @@ fn combine(
     let mut hulls: Vec<Hull> = (pieces_by_solid.iter().flatten())
         .map(|piece| hull_from(piece))
         .collect();
+    if op == BooleanKind::Union {
+        polygons_by_solid = without_enclosed(solids, polygons_by_solid);
+    }
     let mut combined = polygons_by_solid.remove(0);
     if op == BooleanKind::Intersect {
         polygons_by_solid = polygons_by_solid
@@ -1854,9 +1920,7 @@ fn combine(
         }
         return Ok(Vec::new());
     }
-    if triangle_count(&combined) > MESH_OUTPUT_TRIANGLES
-        && solids.iter().any(|solid| solid.faces.is_some())
-    {
+    if triangle_count(&combined) > MESH_OUTPUT_TRIANGLES && solids.iter().any(is_costly) {
         return Err(too_complex(op));
     }
     if op != BooleanKind::Union && signed_volume(&combined).abs() <= CELL_VOLUME_EPS {
@@ -1888,6 +1952,37 @@ fn combine(
     assign_hulls(groups, hulls, op.method())?
         .into_iter()
         .map(|(group, hulls)| piece(&group, &hulls, op.method()))
+        .collect()
+}
+
+fn is_cylinder(solid: &InputSolid) -> bool {
+    solid.faces.is_none() && solid.shape == PartShape::Cylinder
+}
+
+fn strictly_inside(inner: &[Polygon], outer: &[Polygon]) -> bool {
+    outer.iter().all(|face| {
+        (inner.iter().flat_map(|p| &p.vertices)).all(|v| face.normal.dot(*v) - face.w < -EPS)
+    })
+}
+
+fn without_enclosed(solids: &[InputSolid], polygons: Vec<Vec<Polygon>>) -> Vec<Vec<Polygon>> {
+    let cylinders: Vec<usize> = (0..solids.len())
+        .filter(|&i| is_cylinder(&solids[i]))
+        .collect();
+    if cylinders.is_empty() {
+        return polygons;
+    }
+    let kept: Vec<bool> = (polygons.iter().enumerate())
+        .map(|(i, inner)| {
+            !cylinders.iter().any(|&j| {
+                j != i
+                    && spend(inner.len() + polygons[j].len())
+                    && strictly_inside(inner, &polygons[j])
+            })
+        })
+        .collect();
+    (polygons.into_iter().zip(kept))
+        .filter_map(|(polygons, kept)| kept.then_some(polygons))
         .collect()
 }
 
@@ -2214,6 +2309,50 @@ mod tests {
         assert_eq!(pieces.len(), 2);
         assert!((pieces[0].max - pieces[0].min - DVec3::splat(2.0)).length() < 1e-4);
         assert!((pieces[1].max - pieces[1].min - DVec3::splat(2.0)).length() < 1e-4);
+    }
+
+    #[test]
+    fn a_cylinder_union_around_a_hidden_block_keeps_its_own_surface() {
+        for diameter in [1.0_f32, 4.0, 12.0, 40.0] {
+            let parts = [
+                shaped(
+                    PartShape::Cylinder,
+                    Vec3::ZERO,
+                    Vec3::new(2.0, diameter, diameter),
+                ),
+                solid(Vec3::ZERO, Vec3::splat(0.2)),
+            ];
+            let piece = &union(&parts, false).unwrap()[0];
+            assert_eq!(piece.triangles, 92);
+            let (hulls, mass) = collision(piece);
+            let ratio = f64::from(mass.volume) / f64::from(2.0 * diameter * diameter);
+            assert!((ratio - 0.775_461).abs() < 1e-6);
+            let mesh = Mesh::decode(&piece.mesh).unwrap();
+            let apothems = [&mesh.positions, &hulls[0].positions].map(|positions| {
+                (0..1440_u16)
+                    .map(|step| (f32::from(step) * 0.25).to_radians().sin_cos())
+                    .map(|(sin, cos)| {
+                        (positions.iter())
+                            .map(|p| p[1] * cos + p[2] * sin)
+                            .fold(0.0_f32, f32::max)
+                    })
+                    .fold(f32::MAX, f32::min)
+                    / (diameter / 2.0)
+            });
+            assert!((apothems[0] - 0.987_087).abs() < 5e-4);
+            assert!((apothems[1] - 0.991_445).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn too_many_cylinders_are_refused_as_too_complex() {
+        let parts: Vec<InputSolid> = (0..200_u8)
+            .map(|i| {
+                let at = Vec3::new(3.0 * f32::from(i), 0.0, 0.0);
+                shaped(PartShape::Cylinder, at, Vec3::splat(2.0))
+            })
+            .collect();
+        assert!(union(&parts, false).unwrap_err().contains("too complex"));
     }
 
     #[test]

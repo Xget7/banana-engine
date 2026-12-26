@@ -265,6 +265,42 @@ fn boolean_operations_keep_the_faces_of_a_generated_mesh() {
 }
 
 #[test]
+fn union_async_takes_a_cylinder_alone_or_around_a_part() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local gs = game:GetService("GeometryService")
+        local function cylinder()
+            local part = Instance.new("Part")
+            part.Shape = Enum.PartType.Cylinder
+            part.Size = Vector3.new(2, 4, 12)
+            return part
+        end
+        local function plug()
+            local part = Instance.new("Part")
+            part.Size = Vector3.new(0.2, 0.2, 0.2)
+            return part
+        end
+        local function report(union)
+            local volume = union:GetMass() / union.CurrentPhysicalProperties.Density
+            print(union.ClassName, union.Size, union.TriangleCount, string.format("%.6f", volume / 32))
+        end
+        report(gs:UnionAsync(cylinder(), {})[1])
+        report(gs:UnionAsync(cylinder(), {plug()})[1])
+        local main, other = cylinder(), plug()
+        main.Parent = workspace
+        other.Parent = workspace
+        report(main:UnionAsync({other}))
+        "#,
+        None,
+    )
+    .unwrap();
+    let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert_eq!(out, ["UnionOperation 2, 4, 4 92 0.775461"; 3]);
+}
+
+#[test]
 fn union_async_builds_real_nonconvex_geometry() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
@@ -359,9 +395,6 @@ fn union_async_rejects_unsupported_geometry_and_bad_input() {
         local ball = Instance.new("Part")
         ball.Shape = Enum.PartType.Ball
         err(function() return gs:UnionAsync(part, {ball}) end)
-        local cylinder = Instance.new("Part")
-        cylinder.Shape = Enum.PartType.Cylinder
-        err(function() return gs:UnionAsync(part, {cylinder}) end)
         err(function()
             return gs:UnionAsync(part, {part}, {Unknown = 1})
         end)
@@ -378,7 +411,6 @@ fn union_async_rejects_unsupported_geometry_and_bad_input() {
             "false Unable to cast string to Dictionary",
             "false Unable to cast string to bool",
             "false GeometryService:UnionAsync does not support curved Ball geometry offline yet",
-            "false GeometryService:UnionAsync does not support curved Cylinder geometry offline yet",
             "false Key 'Unknown' is not a valid member of CSGOptions",
             "false GeometryService:UnionAsync does not support UnionOperation geometry offline yet",
         ],

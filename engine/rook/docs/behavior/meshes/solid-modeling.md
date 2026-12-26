@@ -155,11 +155,19 @@ With such a mesh among its inputs, a call fails with `mesh geometry is too compl
 The call is synchronous and no script timeout interrupts it: in a native development build, accepted inputs under 4000 result triangles took about 1 s, and the crossed combs of 24 and 28 teeth, the slowest accepted results of the budget fixture, took 0.6 to 3 s on a loaded machine.
 In the browser build in Chrome the same fixture stalls the game for 0.46 s at most in an accepted call, the crossed combs of 28 teeth, and for 0.21 s at most in a refused one, the same in three runs (2026-12-26).
 
-The slice refuses curved `Part` shapes (`Ball`, `Cylinder`), other `MeshPart`
+`UnionAsync` takes `Cylinder` parts.
+Measured in Studio 0.751 on 2026-12-26: a cylinder alone, or around a part hidden inside it, makes a union of 92 triangles with 0.775461 of the volume of its box, the box as wide as the smaller of the cylinder's Y and Z, turned or not.
+That is a prism of 24 sides whose corners are where the sides of a square, cut in thirds, project onto the circle; Rook uses it for the mesh (Inference: rays at `PreciseConvexDecomposition` fit those corners, and the drawn vertices aren't read).
+The cylinder collides as a regular prism of 24 sides otherwise, fitted to rays at `Default`.
+A part strictly inside a cylinder adds nothing to the union's surface.
+Parts that cross or touch a cylinder's surface aren't measured.
+A union with a cylinder fails as too complex past the limits above, counting 26 input faces for each cylinder; this refusal is Rook's own.
+
+The slice refuses `Ball` parts, `Cylinder` parts in other operations, other `MeshPart`
 and `PartOperation` inputs, non-`BasePart` inputs, empty part arrays,
 non-finite or non-positive sizes and malformed options with explicit
 errors that name the called method.
-Curved shapes, arbitrary meshes and CSG inputs from existing operations
+Those curved shapes, arbitrary meshes and CSG inputs from existing operations
 need a real mesh/boolean pipeline Rook does not have offline yet.
 The slice also does not simplify results above 20,000 triangles or populate
 `ChildData`.
