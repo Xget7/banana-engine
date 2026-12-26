@@ -118,5 +118,7 @@ old rotation to the new one.
 ## A chain of three joints
 
 With `Position` and a straight chain of bones 2, 2 and 1 long, Studio bends the first two joints as a two-bone chain of 2 and 3 and leaves the third straight; `Transform` puts the third joint at the target less the last bone turned by the target's rotation and bends the first two over 2 and 2 (measured, set `ik-bend`).
-A straight chain whose target lies on its own line is not bent sideways; at a distance of 3 Studio moves the third joint's `Transform` position 2 studs instead, which no rule here explains (measured, set `ik-bend`).
-Rook bends such a chain.
+A straight chain whose target lies on its own line is not bent sideways: each step folds it along the line, one backward and one forward pass from where the last step left it, toward a wrist point the last segment's length back from the target along that segment's direction.
+A segment whose ends land on each other leaves its joint's `Transform` translated by that segment, and a rest pose can alternate with a folded one from step to step (measured on straight `Position` chains along the line, Studio 0.751, probes `ik_sequence` of `verify-107-passes`, `verify-107-direction` and `verify-107-ordered`; pivots and tip match, rotations of a collapsed segment are not claimed).
+Rook does this for a `Position` control of three joints with `Weight` 1, no `Pole`, no `EndEffectorOffset`, no pose from a track or an earlier control, and every pivot, the end effector and the target within 0.0001 studs of one line, both at rest and as the joints were last left, so a chain that is bent goes on being bent.
+The fold is forgotten when the control is disabled, stops meeting those conditions, or takes another chain; what Studio forgets on those is not measured.

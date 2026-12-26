@@ -638,3 +638,77 @@ fn a_solve_turns_a_joint_where_its_translation_puts_it() {
         &["0.50 0.50"],
     );
 }
+
+#[test]
+fn a_straight_three_joint_position_chain_folds_and_keeps_its_fold_as_studio_does() {
+    expect(
+        &format!(
+            r#"
+        {RIG}
+        local function chain(x, lengths)
+            local model = Instance.new("Model")
+            model.Parent = workspace
+            local parts, joints = {{ part(model, "Base", x, 0, 0) }}, {{}}
+            for i = 1, 3 do
+                parts[i + 1] = part(model, "Limb" .. i, x, 0, 0)
+                parts[i + 1].Anchored = false
+                joints[i] = motor("Joint" .. i, parts[i], parts[i + 1])
+                joints[i].C0 = CFrame.new(0, i == 1 and 0.5 or lengths[i - 1] / 2, 0)
+                joints[i].C1 = CFrame.new(0, -lengths[i] / 2, 0)
+            end
+            local humanoid = Instance.new("Humanoid")
+            humanoid.Parent = model
+            local animator = Instance.new("Animator")
+            animator.Parent = humanoid
+            local tip = Instance.new("Attachment")
+            tip.Position = Vector3.new(0, lengths[3] / 2, 0)
+            tip.Parent = parts[4]
+            local target = Instance.new("Attachment")
+            target.Parent = parts[1]
+            local ik = Instance.new("IKControl")
+            ik.Type = Enum.IKControlType.Position
+            ik.SmoothTime = 0
+            ik.ChainRoot, ik.EndEffector, ik.Target = parts[1], tip, target
+            local function frames(distance, count)
+                target.Position = Vector3.new(0, 0.5 + distance, 0)
+                local out = {{}}
+                for i = 1, count do
+                    task.wait()
+                    local at = parts[1].CFrame
+                    local slid = 0
+                    for _, joint in joints do
+                        at = at * joint.C0 * joint.Transform * joint.C1:Inverse()
+                        slid += joint.Transform.Position.Magnitude
+                    end
+                    local reached = (at * tip.CFrame).Position.Y - parts[1].Position.Y - 0.5
+                    out[i] = string.format("%.0f/%.0f", reached, slid)
+                end
+                return table.concat(out, " ")
+            end
+            return ik, humanoid, frames
+        end
+        for i, case in {{ {{ {{ 5, 2, 3 }}, 3 }}, {{ {{ 2, 4, 6 }}, 8 }}, {{ {{ 3, 5, 2 }}, 3 }} }} do
+            local ik, humanoid, frames = chain(i * 30, case[1])
+            ik.Parent = humanoid
+            print(frames(case[2], 4))
+            if i == 3 then
+                print(frames(4, 2))
+                ik.Enabled = false
+                task.wait()
+                ik.Enabled = true
+                print(frames(4, 2))
+            end
+            ik:Destroy()
+        end
+        "#
+        ),
+        60,
+        &[
+            "0/0 10/0 0/0 10/0",
+            "8/4 8/4 8/4 8/4",
+            "-4/0 7/3 4/0 4/0",
+            "4/0 4/0",
+            "-4/0 10/0",
+        ],
+    );
+}

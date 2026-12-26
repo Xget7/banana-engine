@@ -10,6 +10,8 @@
 //! of two or three joints, or for LookAt of any length, writing their Motor6D
 //! Transforms.
 
+mod straight;
+
 use glam::{Mat3, Quat, Vec3};
 use mlua::Lua;
 use rook_dom::{Dom, InstanceId};
@@ -105,6 +107,7 @@ fn smoothed_final_target(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Out
 pub(crate) struct Control {
     chain: Option<Chain>,
     target: Option<Target>,
+    fold: Option<straight::Fold>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -164,7 +167,9 @@ fn animator_of(dom: &Dom, control: InstanceId) -> Option<InstanceId> {
 
 pub(crate) fn resolve_chain(w: &mut World, control: InstanceId) {
     let chain = live_chain(&w.dom, control);
-    w.animation.ik.entry(control).or_default().chain = chain;
+    let kept = w.animation.ik.entry(control).or_default();
+    kept.chain = chain;
+    kept.fold = None;
 }
 
 fn ends(dom: &Dom, control: InstanceId) -> Option<(InstanceId, InstanceId)> {
@@ -596,6 +601,7 @@ pub(crate) fn solve(
         let limb = Limb::of(dom, control, &transforms);
         let goal = goal(dom, control, limb.as_ref(), weight);
         aim(dom, a, control, goal, dt);
+        let mut fold = a.ik.entry(control).or_default().fold.take();
         let (true, Some(limb), Some(goal)) = (enabled, limb, goal) else {
             continue;
         };
@@ -603,7 +609,8 @@ pub(crate) fn solve(
             animated: &animated,
             current: &transforms,
         };
-        let solved = solve_control(dom, control, &limb, &poses, goal.raw, weight);
+        let solved = solve_control(dom, control, &limb, &poses, goal, weight, &mut fold);
+        a.ik.entry(control).or_default().fold = fold;
         transforms.extend(solved.iter().copied());
         writes.extend(solved);
     }
@@ -771,8 +778,9 @@ fn solve_control(
     control: InstanceId,
     limb: &Limb,
     poses: &Poses,
-    goal: CFrame,
+    goal: Goal,
     weight: f32,
+    fold: &mut Option<straight::Fold>,
 ) -> Vec<(InstanceId, CFrame)> {
     let count = limb.joints.len();
     let kind = dom.enum_property(control, "Type").unwrap_or(TRANSFORM);
@@ -783,35 +791,16 @@ fn solve_control(
     if !solves || !limb.joints.iter().all(|&j| posable(dom, j)) {
         return Vec::new();
     }
-    let mut solved = limb.clone();
-    if count > 1 && kind != LOOK_AT {
-        let start = unposed_translations(dom, &limb.joints[1..], poses);
-        let Some(limb) = Limb::of(dom, control, &start) else {
-            return Vec::new();
-        };
-        solved = limb;
-    }
-    let goal = limb.base.inverse() * goal;
-    let whole = count == 1 && kind != LOOK_AT;
-    if whole {
-        solved.place_wrist(goal);
-    } else if kind != LOOK_AT && !reach(dom, control, &mut solved, goal.position) {
-        return Vec::new();
-    }
-    match kind {
-        TRANSFORM | ROTATION if !whole => solved.turn_wrist(goal.rotation),
-        LOOK_AT => {
-            let Some(target) = dom
-                .ref_property(control, "Target")
-                .map(|t| node_cframe(dom, t))
-            else {
+    let effector = (limb.base.inverse() * goal.effector).position;
+    let solved = match straight::solve(dom, control, limb, poses, effector, weight, fold) {
+        Some(folded) => folded,
+        None => {
+            let Some(bent) = bend(dom, control, limb, poses, goal.raw, weight) else {
                 return Vec::new();
             };
-            solved = limb.placed();
-            look(dom, &mut solved, target.position, weight);
+            bent
         }
-        _ => {}
-    }
+    };
     let transform = |of: &Limb, i: usize| {
         let (joint, near) = (of.joints[i], of.parts[i]);
         let motion = pivot(dom, joint, near, of.held[i]).inverse()
@@ -829,6 +818,42 @@ fn solve_control(
         .filter(|(_, transform)| transform.position.is_finite() && transform.rotation.is_finite())
         .map(|(joint, transform)| (joint, orthonormal(transform)))
         .collect()
+}
+
+fn bend(
+    dom: &Dom,
+    control: InstanceId,
+    limb: &Limb,
+    poses: &Poses,
+    goal: CFrame,
+    weight: f32,
+) -> Option<Limb> {
+    let count = limb.joints.len();
+    let kind = dom.enum_property(control, "Type").unwrap_or(TRANSFORM);
+    let mut solved = limb.clone();
+    if count > 1 && kind != LOOK_AT {
+        let start = unposed_translations(dom, &limb.joints[1..], poses);
+        solved = Limb::of(dom, control, &start)?;
+    }
+    let goal = limb.base.inverse() * goal;
+    let whole = count == 1 && kind != LOOK_AT;
+    if whole {
+        solved.place_wrist(goal);
+    } else if kind != LOOK_AT && !reach(dom, control, &mut solved, goal.position) {
+        return None;
+    }
+    match kind {
+        TRANSFORM | ROTATION if !whole => solved.turn_wrist(goal.rotation),
+        LOOK_AT => {
+            let target = dom
+                .ref_property(control, "Target")
+                .map(|t| node_cframe(dom, t))?;
+            solved = limb.placed();
+            look(dom, &mut solved, target.position, weight);
+        }
+        _ => {}
+    }
+    Some(solved)
 }
 
 fn orthonormal(cf: CFrame) -> CFrame {
