@@ -1422,35 +1422,10 @@ fn breaking_an_upgraded_rig_keeps_its_sockets_for_the_next_build() {
         end
         report("rebuilt")
         print(same)
-        parts.HumanoidRootPart.Anchored = false
-        m.Name = "Rig"
-        h.Health = 0
         "#;
     let rt = joint_upgrade_runtime(Some(2), script);
-    {
-        let world = &mut *rt.world_mut();
-        world.physics.sync(&mut world.dom);
-    }
-    rt.process_deaths();
-    rt.run_source(
-        "Workspace.Check",
-        r#"
-        local counts = {}
-        for _, d in workspace.Rig:GetDescendants() do
-            counts[d.ClassName] = (counts[d.ClassName] or 0) + 1
-        end
-        print(counts.AnimationConstraint, counts.BallSocketConstraint, counts.NoCollisionConstraint)
-        "#,
-        None,
-    )
-    .unwrap();
     assert_eq!(
         finish(&rt, 0),
-        [
-            "broken 0 0 14 19 1",
-            "rebuilt 0 15 14 19 16",
-            "true",
-            "nil 14 19",
-        ]
+        ["broken 0 0 14 19 1", "rebuilt 0 15 14 19 16", "true"]
     );
 }

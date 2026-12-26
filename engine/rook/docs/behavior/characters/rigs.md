@@ -296,7 +296,8 @@ Compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-bat
   A saved `Motor6D` is kept and gets no ball socket.
 - Each new `AnimationConstraint` but `Root` gets a `<Joint>BallSocket` under the outer part, on the two rig attachments, unless the part already has one.
   The shoulders use a turned `JointRotation` attachment inside each rig attachment.
-  `BreakJoints` and death remove the `AnimationConstraint`s and leave the sockets and no-collision constraints, which the next build keeps.
+  `BreakJoints` removes the `AnimationConstraint`s and leaves the sockets and no-collision constraints, which the next build keeps.
+  Rook's exception: a death removes them too, while Studio still held all 15 on a server NPC 0.4 s after its death (measured twice, `verify-568-death43`).
 - A socket's `MaxFrictionTorque` is a number per joint times the outer part's mass at the build.
 
   | Joint | Torque per mass | `UpperAngle` | Twist |
