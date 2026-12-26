@@ -87,9 +87,8 @@ does).
 A held Tool whose `Handle` is destroyed, moved out or falls out of the world
 fires `Unequipped`, loses its grip and stays in the character, and
 `UnequipTools` still moves it to the Backpack, without a second
-`Unequipped`. Renaming the Handle keeps the grip; Studio then fires
-`Unequipped` on unequipping, which Rook does not (measured 0.751.0.7511598,
-set `be029-fallen`).
+`Unequipped`. Renaming the Handle keeps the grip, and unequipping then drops it
+and fires `Unequipped` (measured 0.751.0.7511598, set `be029-fallen`).
 
 ## Falling out of the world
 

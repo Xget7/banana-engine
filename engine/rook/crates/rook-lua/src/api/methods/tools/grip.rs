@@ -73,9 +73,21 @@ pub(super) fn joined(dom: &Dom, character: InstanceId) -> bool {
 
 /// The grip holding `tool`'s Handle, if one does.
 pub(crate) fn find(dom: &Dom, tool: InstanceId) -> Option<InstanceId> {
-    let handle = handle(dom, tool)?;
+    holding(dom, handle(dom, tool)?)
+}
+
+pub(super) fn find_without_handle(dom: &Dom, tool: InstanceId) -> Option<InstanceId> {
+    if handle(dom, tool).is_some() {
+        return None;
+    }
+    dom.children(tool)
+        .iter()
+        .find_map(|&part| holding(dom, part))
+}
+
+fn holding(dom: &Dom, part: InstanceId) -> Option<InstanceId> {
     let db = dom.database();
-    dom.referrers(handle)
+    dom.referrers(part)
         .iter()
         .find(|(weld, p)| {
             db.property(*p).name == "Part1"

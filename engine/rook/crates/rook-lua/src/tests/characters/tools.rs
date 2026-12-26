@@ -488,6 +488,7 @@ fn a_held_tool_that_loses_its_handle_is_unequipped() {
         for _, lose in {
             function(handle) handle:Destroy() end,
             function(handle) handle.Parent = nil end,
+            function(handle) hand.RightGrip:Destroy() handle:Destroy() end,
             function(handle) handle.Name = "Other" end,
         } do
             local t = tool("T", true)
@@ -496,18 +497,22 @@ fn a_held_tool_that_loses_its_handle_is_unequipped() {
             lose(t.Handle or t.Other)
             print(t.Parent == m, hand:FindFirstChild("RightGrip") ~= nil)
             h:UnequipTools()
-            print(t.Parent)
+            print(t.Parent, hand:FindFirstChild("RightGrip"))
         end
         "#,
         &[
             "unequipped",
             "true false",
-            "nil",
+            "nil nil",
             "unequipped",
             "true false",
-            "nil",
+            "nil nil",
+            "unequipped",
+            "true false",
+            "nil nil",
             "true true",
-            "nil",
+            "unequipped",
+            "nil nil",
         ],
     );
 }

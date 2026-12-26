@@ -53,6 +53,13 @@ pub(crate) fn before(lua: &Lua, id: InstanceId, parent: Option<InstanceId>) -> O
     {
         grip::release(lua, id, character);
     }
+    let renamed = with_world(lua, |w| {
+        let leaves = w.dom.parent(id) != parent && !w.gripless_tools.contains(&id);
+        leaves.then(|| grip::find_without_handle(&w.dom, id))?
+    });
+    if let Some(weld) = renamed {
+        unequip_in_place(lua, id, Some(weld));
+    }
     if let Some(character) = parent {
         with_world(lua, |w| note_grip(w, id, character));
     }
@@ -90,7 +97,12 @@ pub(crate) fn lose_handle(lua: &Lua, id: InstanceId, parent: Option<InstanceId>)
     let Some(tool) = held else {
         return;
     };
-    if let Some(weld) = with_world(lua, |w| grip::find(&w.dom, tool))
+    let weld = with_world(lua, |w| grip::find(&w.dom, tool));
+    unequip_in_place(lua, tool, weld);
+}
+
+fn unequip_in_place(lua: &Lua, tool: InstanceId, weld: Option<InstanceId>) {
+    if let Some(weld) = weld
         && let Err(e) = crate::runtime::removal::destroy(lua, weld)
     {
         tracing::debug!("removing a tool's grip failed: {e}");
