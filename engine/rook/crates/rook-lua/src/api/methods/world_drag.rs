@@ -1394,6 +1394,44 @@ fn group_snapped_across(
     Vec3::new(axis(Vec3::X), target.y, axis(Vec3::Z))
 }
 
+fn height_over_parts_below(
+    w: &World,
+    (part, c): (InstanceId, CFrame),
+    target: Vec3,
+    rotation: Mat3,
+    dragged: &FxHashSet<InstanceId>,
+) -> f32 {
+    let (Some(workspace), Some(size)) = (
+        w.dom.find_service("Workspace"),
+        w.dom.vector3_property(part, "Size"),
+    ) else {
+        return target.y;
+    };
+    let half = Mat3::from_cols(
+        rotation.x_axis.abs(),
+        rotation.y_axis.abs(),
+        rotation.z_axis.abs(),
+    ) * (size * 0.5);
+    w.dom
+        .descendants(workspace)
+        .into_iter()
+        .filter(|&other| {
+            !dragged.contains(&other)
+                && live_instance(&w.dom, other)
+                && w.dom.is_a(other, "BasePart")
+                && !w.dom.is_a(other, "Terrain")
+        })
+        .filter_map(|other| part_bounds(&w.dom, other))
+        .filter(|&(min, max)| {
+            max.y <= c.position.y + 1e-3
+                && min.x < target.x + half.x - 1e-3
+                && max.x > target.x - half.x + 1e-3
+                && min.z < target.z + half.z - 1e-3
+                && max.z > target.z - half.z + 1e-3
+        })
+        .fold(target.y, |height, (_, max)| height.max(max.y + half.y))
+}
+
 fn rest_height(w: &World, parts: &[(InstanceId, CFrame)], grab: Vec3, normal: Vec3) -> f32 {
     parts
         .iter()
@@ -1558,11 +1596,11 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         let hit = dragger_hit(w, ray, &dragged);
         let group = drag.parts.len() > 1;
         let kept = direction.y >= 0.0 && hit.is_none_or(|(_, _, n)| group && n.y > -1e-3);
-        let group_fell = hit.is_none() && !kept && group;
+        let fell = hit.is_none() && direction.y < 0.0 && origin.y > 0.0;
         let landing = hit
             .filter(|&(_, _, normal)| !kept && normal.y > -1e-3)
             .map(|(part, point, normal)| (Some(part), point, normal))
-            .or_else(|| group_fell.then_some((None, Vec3::ZERO, Vec3::Y)));
+            .or_else(|| fell.then_some((None, Vec3::ZERO, Vec3::Y)));
         let Some((surface_part, hit, normal)) = landing else {
             if !kept {
                 place(w, &drag.base);
@@ -1615,7 +1653,7 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         );
         drag.surface = surface;
         drag.resting_on = surface_part;
-        let held_at = if group_fell {
+        let held_at = if fell {
             Vec3::ZERO
         } else {
             rotation * drag.grab_local
@@ -1624,24 +1662,26 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         let grabbed = unit_axis(direction)
             .and_then(|along| ray_plane(origin, along, hit + normal * height, normal))
             .unwrap_or(hit);
-        let mut target = if group_fell {
+        let mut target = if fell {
             Vec3::Y * height
         } else {
             grabbed - held_at
         };
-        if snap_to_grid && !group_fell {
-            target = snapped(
-                w,
-                (drag.mouse_part, rotation),
-                target,
-                anchor,
-                surface,
-                grid,
-            );
-            if !single && normal.abs().max_element() > 0.999 {
+        if snap_to_grid {
+            let faces = if fell {
+                Mat3::from_cols(Vec3::NEG_X, Vec3::NEG_Z, Vec3::Y)
+            } else {
+                surface
+            };
+            target = snapped(w, (drag.mouse_part, rotation), target, anchor, faces, grid);
+            if !single && !fell && normal.abs().max_element() > 0.999 {
                 let part = (drag.mouse_part, base_mouse);
                 target = group_snapped_across(w, part, target, hit, grid);
             }
+        }
+        if fell && single {
+            let part = (drag.mouse_part, base_mouse);
+            target.y = height_over_parts_below(w, part, target, rotation, &dragged);
         }
         let delta = target - base_mouse.position;
         let lift = if single { normal * 0.1 } else { Vec3::Y * grid };

@@ -152,7 +152,7 @@ fn dragger_moves_groups_and_avoids_collisions() {
 }
 
 #[test]
-fn a_miss_keeps_the_last_placement_or_drops_a_falling_group_at_the_origin() {
+fn a_miss_keeps_the_last_placement_or_takes_a_falling_drag_to_the_origin() {
     expect(
         r#"
         local floor = Instance.new("Part")
@@ -192,7 +192,7 @@ fn a_miss_keeps_the_last_placement_or_drops_a_falling_group_at_the_origin() {
             "1 rising first 0 10 10",
             "1 rising 8 1 1",
             "1 level 8 1 1",
-            "1 falling 0 10 10",
+            "1 falling 0 1 1",
             "2 rising first 0 10 10",
             "2 rising 8 1 1",
             "2 level 8 1 1",
@@ -284,6 +284,57 @@ fn a_level_or_rising_ray_on_a_wall_does_not_move_a_group() {
             "falling false",
             "level oblique true",
             "rising square true",
+        ],
+    );
+}
+
+#[test]
+fn a_single_part_dropped_at_the_origin_rests_on_what_is_under_it() {
+    expect(
+        r#"
+        local function block(size, position, props)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.Position = true, size, position
+            for key, value in props or {} do
+                part[key] = value
+            end
+            part.Parent = workspace
+            return part
+        end
+        local two, slab = Vector3.new(2, 1, 4), Vector3.new(6, 2, 6)
+        local hidden = { CanCollide = false, CanQuery = false, Transparency = 1 }
+        for _, case in {
+            { "bare", two, nil, 30 },
+            { "slab", two, Vector3.new(0, 29, 0), 30, hidden },
+            { "footprint", two, Vector3.new(3.6, 29, 0), 30 },
+            { "touching", two, Vector3.new(4, 29, 0), 30 },
+            { "above the start", two, Vector3.new(0, 99, 0), 30 },
+            { "fraction", Vector3.new(1.3, 1, 2.7), nil, 30 },
+            { "ray under the ground", two, nil, -10 },
+        } do
+            local under = case[3] and block(slab, case[3], case[5])
+            local part = block(case[2], Vector3.new(-100, 70, -110))
+            local d = Instance.new("Dragger")
+            d:MouseDown(part, Vector3.new(0.6, 0, 0.3), { part })
+            d:MouseMove(Ray.new(Vector3.new(-150, case[4], -170), Vector3.new(0, -100, 0)))
+            local at = part.Position
+            print(case[1], string.format("%.2f %.2f %.2f", at.X, at.Y, at.Z))
+            d:MouseUp()
+            part:Destroy()
+            if under then
+                under:Destroy()
+            end
+        end
+        "#,
+        1,
+        &[
+            "bare 0.00 0.50 0.00",
+            "slab 0.00 30.50 0.00",
+            "footprint 0.00 30.50 0.00",
+            "touching 0.00 0.50 0.00",
+            "above the start 0.00 0.50 0.00",
+            "fraction 0.35 0.50 -0.35",
+            "ray under the ground -100.00 70.00 -110.00",
         ],
     );
 }
