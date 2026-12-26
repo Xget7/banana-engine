@@ -172,15 +172,16 @@ pub fn take_pose(
 ) -> Result<(), DomError> {
     let cf = cf.written().rigid();
     let start = dom.journal().end();
-    if asm.members.len() > 1 {
-        asm.place_around(dom, part, cf)?;
-    } else {
-        write_cframe(dom, part, cf)?;
-    }
-    dom.journal_mut().mark_motion(start);
     let members = || asm.members.iter().map(|m| m.part);
-    write_velocity(dom, members(), "AssemblyLinearVelocity", linear)?;
-    write_velocity(dom, members(), "AssemblyAngularVelocity", angular)
+    let written = if asm.members.len() > 1 {
+        asm.place_around(dom, part, cf)
+    } else {
+        write_cframe(dom, part, cf)
+    }
+    .and_then(|()| write_velocity(dom, members(), "AssemblyLinearVelocity", linear))
+    .and_then(|()| write_velocity(dom, members(), "AssemblyAngularVelocity", angular));
+    dom.journal_mut().mark_motion(start);
+    written
 }
 
 /// Set a part's CFrame the way a script does: its whole assembly moves

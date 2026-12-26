@@ -464,15 +464,19 @@ fn a_played_assembly_rebuilt_every_frame_plays_on() {
     }
 }
 
-fn placements(dom: &Dom, from: u64) -> usize {
-    let cframe = dom.journal().since(from).iter().enumerate();
-    cframe
+fn unmarked(dom: &Dom, from: u64, name: &str) -> usize {
+    let changes = dom.journal().since(from).iter().enumerate();
+    changes
         .filter(|(i, change)| {
             matches!(change, rook_dom::Change::Property { id, property }
-                if Some(*property) == dom.property_id(*id, "CFrame"))
+                if Some(*property) == dom.property_id(*id, name))
                 && !dom.journal().is_motion(from + *i as u64)
         })
         .count()
+}
+
+fn placements(dom: &Dom, from: u64) -> usize {
+    unmarked(dom, from, "CFrame")
 }
 
 #[test]
@@ -498,10 +502,25 @@ fn only_a_scripts_move_counts_as_a_placement_on_the_server() {
         let from = dom.journal().end();
         let turn = CFrame::angles(0.3 * i as f32, 0.7 * i as f32, 1.1);
         let at = CFrame::from_position(Vec3::new(0.37 * i as f32, 21.0, 0.0)) * turn;
-        crate::assembly::take_pose(&mut dom, &asm, limb, at, [Vec3::ZERO; 2]).unwrap();
+        let velocities = [Vec3::X * i as f32, Vec3::Y * i as f32];
+        crate::assembly::take_pose(&mut dom, &asm, limb, at, velocities).unwrap();
         run(&mut server, &mut dom, 1.0 / 60.0);
-        assert_eq!(placements(&dom, from), 0, "owner pose {i}");
+        for name in [
+            "CFrame",
+            "AssemblyLinearVelocity",
+            "AssemblyAngularVelocity",
+        ] {
+            assert_eq!(unmarked(&dom, from, name), 0, "owner pose {i}: {name}");
+        }
     }
+
+    let from = dom.journal().end();
+    set(&mut dom, limb, "AssemblyLinearVelocity", v3(1.0, 2.0, 3.0));
+    assert_eq!(
+        unmarked(&dom, from, "AssemblyLinearVelocity"),
+        1,
+        "a script's velocity"
+    );
 
     let from = dom.journal().end();
     let at = CFrame::from_position(Vec3::new(50.0, 20.0, 0.0));
