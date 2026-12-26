@@ -553,6 +553,76 @@ fn npc_death_respects_anchoring_and_constraint_kind() {
 }
 
 #[test]
+fn health_that_was_zero_before_the_first_step_kills_only_after_a_heal_or_a_loss() {
+    let session = session_with(
+        r#"
+        local floor=Instance.new("Part")
+        floor.Anchored=true floor.Size=Vector3.new(400,1,40) floor.Position=Vector3.new(0,0,0) floor.Parent=workspace
+        local function npc(x)
+            local c=Instance.new("Model")
+            local function part(name,y)
+                local v=Instance.new("Part")
+                v.Name=name v.Size=Vector3.new(2,1,1) v.Position=Vector3.new(x,y,0) v.Parent=c
+                return v
+            end
+            local root,body,head=part("HumanoidRootPart",4),part("Torso",4),part("Head",5.5)
+            local function join(a,b,name)
+                local j=Instance.new("Motor6D")
+                j.Name=name j.Part0=a j.Part1=b j.C0=a.CFrame:ToObjectSpace(b.CFrame) j.Parent=a
+            end
+            join(root,body,"RootJoint")
+            join(body,head,"Neck")
+            local h=Instance.new("Humanoid")
+            h.Parent=c
+            return c,h
+        end
+        local function zero(h) h.Health=0 end
+        local cases={
+            {"zero again",zero,nil,zero},
+            {"damage",zero,nil,function(h) h:TakeDamage(10) end},
+            {"same frame",nil,zero,zero},
+            {"healed",zero,nil,function(h) h.Health=50 task.wait(0.1) h.Health=0 end},
+            {"neck",zero,nil,function(h) h.Parent:BreakJoints() end},
+            {"state",zero,nil,function(h) h:ChangeState(Enum.HumanoidStateType.Dead) end},
+            {"stepped",nil,function(h) task.wait(0.1) h.Health=0 end},
+        }
+        for i,case in cases do
+            local label,before,after,later=table.unpack(case,1,4)
+            task.spawn(function()
+                local c,h=npc(i*20-80)
+                local died=false
+                h.Died:Connect(function() died=true end)
+                if before then before(h) end
+                c.Parent=workspace
+                if after then after(h) end
+                local now=h:GetState().Name
+                task.wait(0.5)
+                local first=tostring(died).." "..h:GetState().Name
+                if later then later(h) end
+                task.wait(0.5+i/100)
+                print(label,now,first,died,h.Health)
+            end)
+        end
+    "#,
+        &[],
+        2.5,
+        &Options::default(),
+    );
+    assert_eq!(
+        lines(session.server()),
+        [
+            "zero again Running false Running false 0",
+            "damage Running false Running false 0",
+            "same frame Running false Running false 0",
+            "neck Running false Running true 0",
+            "state Running false Running true 0",
+            "healed Running false Running true 0",
+            "stepped Running true Dead true 0",
+        ]
+    );
+}
+
+#[test]
 fn a_spawn_over_64_square_studs_scatters_its_players_on_both_axes() {
     for (x, z, scattered) in [(10, 6, false), (8, 8, false), (12, 6, true)] {
         let setup = format!(

@@ -145,8 +145,22 @@ follow the owner (measured 0.751.0.7511598, two sessions, set
 no loose assembly to a nearby player yet ([ownership](../physics/ownership.md)),
 so only an explicit owner keeps the joints there.
 
-In the same set, `Health = 0` written before the model was parented, or in the
-same frame as parenting, never killed the NPC; Rook kills it.
+## Health at zero before the first step
+
+A Humanoid whose `Health` is already 0 or less at the first physics step it is
+in Workspace does not die from it: no `Died`, `GetState` reads `Running` and
+`Health` reads what was written. A later `Health = 0` or `TakeDamage` changes
+nothing either. It can die again once `Health` has been above 0, and
+`BreakJoints` or `ChangeState(Dead)` still kill it. A write after one physics
+step kills as usual. A player's character follows the same rule, and its
+regeneration brings `Health` to 1 a second later, so the next `Health = 0`
+kills it (measured 0.751.0.7511598, sets `be029-npcdeath` and
+`be029-earlydeath`).
+
+Before that first step Studio also leaves `TakeDamage` unclamped, reading -900
+after `TakeDamage(1000)`; Rook reads 0. In Studio `ChangeState(Dead)` called in
+the frame of parenting kills a moment later; Rook ignores it. Whether such a
+Humanoid can walk or jump is unmeasured.
 
 ## Health regeneration
 

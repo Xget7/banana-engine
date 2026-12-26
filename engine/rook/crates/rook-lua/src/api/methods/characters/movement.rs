@@ -60,6 +60,7 @@ pub(crate) struct Movement {
     walks: rustc_hash::FxHashMap<InstanceId, Walk>,
     /// States SetStateEnabled turned off, as `State::bit`s.
     disabled: rustc_hash::FxHashMap<InstanceId, u32>,
+    stillborn: rustc_hash::FxHashMap<InstanceId, bool>,
     /// The speed each Humanoid's speed event last reported.
     speeds: rustc_hash::FxHashMap<InstanceId, f32>,
 }
@@ -82,6 +83,7 @@ impl Movement {
         }
         self.walks.remove(&id);
         self.disabled.remove(&id);
+        self.stillborn.remove(&id);
         self.speeds.remove(&id);
     }
 }
@@ -213,14 +215,14 @@ fn state_arg(lua: &Lua, a: &Args, i: usize) -> ApiResult<State> {
 }
 
 /// `Humanoid:GetState()`: the controller's state; a Humanoid this
-/// DataModel doesn't simulate reads Running, or Dead without health
-/// (Inference).
+/// DataModel doesn't simulate reads Running, or Dead once it died.
 fn get_state(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let state = with_world(lua, |w| {
         w.physics.humanoid_state(this).unwrap_or_else(|| {
-            if w.dom
-                .number_property(this, "Health_XML")
-                .is_some_and(|h| h <= 0.0)
+            if (w.is_client || w.movement.died.contains(&this))
+                && w.dom
+                    .number_property(this, "Health_XML")
+                    .is_some_and(|h| h <= 0.0)
             {
                 State::Dead
             } else if !in_workspace(&w.dom, this) {
@@ -240,7 +242,12 @@ fn change_state(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         return Outcome::ret(lua, ());
     }
     let state = state_arg(lua, a, 0)?;
-    with_world(lua, |w| w.physics.change_humanoid_state(this, state));
+    with_world(lua, |w| {
+        if state == State::Dead && w.physics.humanoid_state(this).is_some() {
+            w.movement.stillborn.insert(this, false);
+        }
+        w.physics.change_humanoid_state(this, state);
+    });
     Outcome::ret(lua, ())
 }
 
@@ -336,7 +343,9 @@ fn get_relative_velocity_at_floor(lua: &Lua, h: InstanceId, _: &Args) -> ApiResu
 
 /// The drives for every Humanoid whose root this DataModel simulates.
 pub fn disabled_states(w: &World, humanoid: InstanceId) -> u32 {
+    let stillborn = w.movement.stillborn.get(&humanoid) == Some(&true);
     w.movement.disabled.get(&humanoid).copied().unwrap_or(0)
+        | if stillborn { State::Dead.bit() } else { 0 }
 }
 
 pub fn drives(w: &mut World) -> Vec<Drive> {
@@ -349,6 +358,8 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
     let mut drives = Vec::new();
     let mut bystanders = Vec::new();
     for humanoid in ids {
+        let empty = (w.dom.number_property(humanoid, "Health_XML")).is_some_and(|h| h <= 0.0);
+        *w.movement.stillborn.entry(humanoid).or_insert(empty) &= empty;
         let dom = &w.dom;
         let Some(model) = dom.parent(humanoid).filter(|&m| dom.is_a(m, "Model")) else {
             continue;
@@ -982,6 +993,7 @@ pub(crate) fn lose_heads(lua: &Lua) -> ApiResult<()> {
     });
     for h in lost {
         mutate(lua, |w| {
+            w.movement.stillborn.insert(h, false);
             set(&mut w.dom, h, "Health_XML", Value::Float32(0.0))
         })?;
     }
@@ -1038,6 +1050,7 @@ pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
         .into_iter()
         .filter(|&h| {
             !w.movement.died.contains(&h)
+                && w.movement.stillborn.get(&h) != Some(&true)
                 && w.dom
                     .number_property(h, "Health_XML")
                     .is_some_and(|v| v <= 0.0)
