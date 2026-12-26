@@ -1,6 +1,7 @@
 //! Parts the server simulates, as a client shows them
 //! (docs/behavior/replication.md#physics).
 
+use crate::tests::replication::delayed::{Delayed, Lag};
 use crate::tests::*;
 
 /// Measured in Studio: a client shows a part the server moves at a steady
@@ -643,5 +644,51 @@ fn a_joint_a_server_script_turns_leaves_a_clients_copy_playing_behind() {
         );
         let jumps = shown.windows(2).filter(|w| w[1].1 - w[0].1 > 50.0).count();
         assert_eq!(jumps, 1, "read {read}: the teleport, {shown:?}");
+    }
+}
+
+#[test]
+fn a_part_handed_over_keeps_the_velocity_it_was_just_given() {
+    let lags = [
+        Lag::default(),
+        Lag::frames(6, 6),
+        Lag::frames(9, 6).spikes(5, 9),
+    ];
+    for (name, parked) in [("new", 0.0), ("parked", 0.5)] {
+        for lag in lags {
+            let mut server = Server::new(&Options::default()).unwrap();
+            add_script(
+                &server,
+                "ServerScriptService",
+                "Give",
+                &format!(
+                    r#"workspace.Gravity = 0
+                local player = game.Players.PlayerAdded:Wait()
+                task.wait(1)
+                local p = Instance.new("Part")
+                p.Name = "Given"
+                p.Position = Vector3.new(0, 60, 8)
+                p.Parent = workspace
+                p:SetNetworkOwner(nil)
+                if {parked} > 0 then task.wait({parked}) end
+                p.AssemblyLinearVelocity = Vector3.new(20, 0, 0)
+                p:SetNetworkOwner(player)"#
+                ),
+            );
+            server.start();
+            let mut session = Delayed::new(server, &[lag]);
+            session.join("A", 1);
+            session.run(180);
+            for (side, model) in [
+                ("server", session.server()),
+                ("client", session.client(0).unwrap()),
+            ] {
+                let w = model.runtime().world();
+                let ws = w.dom.find_service("Workspace").unwrap();
+                let p = w.dom.find_first_child(ws, "Given", false).unwrap();
+                let x = w.dom.cframe_property(p, "CFrame").unwrap().position.x;
+                assert!(x > 10.0, "{name} {lag:?}: {side} at {x}");
+            }
+        }
     }
 }

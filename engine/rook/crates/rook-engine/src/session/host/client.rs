@@ -400,6 +400,7 @@ impl ClientHost {
                     if connected {
                         w.physics.receive_placements(self.sink.take_placed());
                         w.physics.receive_updates(&mut w.dom, time);
+                        self.keep_owned_velocities(&mut w.dom, updates);
                     }
                     let after = character(&w.dom);
                     let added = (after != before).then_some(after).flatten();
@@ -699,6 +700,25 @@ impl ClientHost {
         }
         self.client
             .set_property(camera, "CameraSubject", Value::Ref(Some(humanoid.to_ref())));
+    }
+
+    fn keep_owned_velocities(&self, dom: &mut rook_dom::Dom, updates: &[Update]) {
+        for update in updates {
+            if let Update::Property {
+                id,
+                property,
+                value,
+            } = update
+                && self.owned.parts.binary_search(id).is_ok()
+                && matches!(
+                    dom.database().property(*property).name,
+                    "AssemblyLinearVelocity" | "AssemblyAngularVelocity"
+                )
+                && let Some(part) = self.sink.client_id(*id)
+            {
+                dom.load_property(part, *property, value.clone());
+            }
+        }
     }
 
     /// Give the client's world what it owns, by its own ids: those it

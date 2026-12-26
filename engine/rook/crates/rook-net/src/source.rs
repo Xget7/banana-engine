@@ -107,6 +107,20 @@ impl Source {
         }
     }
 
+    pub fn velocities(&self, server: &Dom, part: InstanceId) -> impl Iterator<Item = Update> {
+        let seen = self.visible(server, part);
+        (Pose::get().velocities.into_iter())
+            .filter(move |_| seen)
+            .filter_map(move |property| {
+                let value = server.property(part, property)?;
+                Some(Update::Property {
+                    id: part,
+                    property,
+                    value,
+                })
+            })
+    }
+
     pub fn updates(&mut self, server: &Dom) -> Vec<Update> {
         self.updates_until(server, server.journal().end())
     }

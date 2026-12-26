@@ -16,6 +16,7 @@ pub(super) struct Link {
     pub(super) replicator: Option<InstanceId>,
     /// What the client was last told it owns.
     pub(super) owned: rook_lua::OwnedHere,
+    handed: Vec<InstanceId>,
     /// A leaving client still gets the frame that removes its player.
     pub(super) final_updates: bool,
     heard: f64,
@@ -342,6 +343,7 @@ impl ServerHost {
             player: Some(player),
             replicator: Some(replicator),
             owned: rook_lua::OwnedHere::default(),
+            handed: Vec::new(),
             final_updates: false,
             heard: f64::NEG_INFINITY,
             moved: FxHashMap::default(),
@@ -487,7 +489,11 @@ impl ServerHost {
                     stamp(&mut c.moved, time);
                     let last = std::mem::take(&mut c.final_updates);
                     let updates = if c.player.is_some() || last {
-                        c.source.updates(&w.dom)
+                        let mut updates = c.source.updates(&w.dom);
+                        for part in c.handed.drain(..) {
+                            updates.extend(c.source.velocities(&w.dom, part));
+                        }
+                        updates
                     } else {
                         Vec::new()
                     };
@@ -580,7 +586,11 @@ impl ServerHost {
             };
             let owned = rook_lua::owned_by(&mut self.server.runtime().world_mut(), player);
             if owned != self.clients[i].owned {
-                self.clients[i].owned = owned.clone();
+                let link = &mut self.clients[i];
+                let had = &link.owned.parts;
+                let new = owned.parts.iter().filter(|p| had.binary_search(p).is_err());
+                link.handed.extend(new);
+                link.owned = owned.clone();
                 out.push((i, ToClient::Owned(owned)));
             }
         }
