@@ -4,6 +4,7 @@
 mod client_tweens;
 mod coop_world;
 mod delayed;
+mod generated;
 mod hidden_pose;
 mod ownership;
 mod player_focus;
