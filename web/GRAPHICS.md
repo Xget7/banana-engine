@@ -729,3 +729,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   60 free chains of 15 parts on non-kinematic `AnimationConstraint` joints cost 23 to 25 ms a frame against 2.4 on kinematic ones.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
   The first 240 steps of Clearview run at a median of 44.0 fps in six runs against 44.4 before, inside the spread between runs.
+- Studio batch 34, 2026-12-25: simulation `27bc5c96de4e00cb` installed, built from the engine tree of 10efad20.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch34`.
+  An R6 character grips a Tool only while its Torso holds `Right Shoulder`, a Tool that loses its Handle fires `Unequipped`, and a part that falls out of the world takes the Model, Tool or Accessory it leaves without parts.
+  The server simulates a loose Tool inside a character, the body of a dead player keeps releasing its joints, and the server keeps those of an NPC a player owns.
+  A touch screen with no gamepad prefers touch, and a core binding cancels the game action it covers; this page still sends no touch and no gamepad event.
+  Over 386 saved Studio sets eight count fewer different rows and none counts more, leaving out the audio set that varies between runs and four `rt-` sets whose Studio capture was replaced between the two runs; the engine prints the same in those four.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps; the porch gave 48 once and 60 in three repeats.
+  The first 240 steps of Clearview run at a median of 41.6 fps in three runs against 42.5 before, inside the spread between runs.
