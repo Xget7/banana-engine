@@ -529,7 +529,7 @@ impl Sink {
             })
             .collect();
         for c in stale {
-            let result = if self.hidden_copies.contains_key(&c) {
+            let result = if self.hidden_copies.contains_key(&c) || self.orphans.contains(&c) {
                 client.set_parent(c, None)
             } else {
                 client.destroy(c)

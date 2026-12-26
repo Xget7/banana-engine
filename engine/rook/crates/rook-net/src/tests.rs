@@ -1259,3 +1259,58 @@ fn an_owner_hears_the_velocity_a_script_writes_to_its_part() {
         .unwrap();
     assert_eq!(source.updates(&server).len(), 1);
 }
+
+#[test]
+fn a_part_destroyed_out_of_sight_is_not_destroyed_when_its_parent_returns() {
+    for later in [false, true] {
+        let (mut server, mut client, mut r) = setup();
+        let ws = server.find_service("Workspace").unwrap();
+        let ss = server.find_service("ServerStorage").unwrap();
+        let folder = |server: &mut Dom, name: &str, parent| {
+            let made = server.create_by_name("Folder").unwrap();
+            server.set_name(made, name.into()).unwrap();
+            server.set_parent(made, Some(parent)).unwrap();
+            made
+        };
+        let holder = folder(&mut server, "Holder", ws);
+        let gone = folder(&mut server, "Gone", holder);
+        let grand = folder(&mut server, "Grand", gone);
+        let link = server.create_by_name("ObjectValue").unwrap();
+        server.set_parent(link, Some(ws)).unwrap();
+        server
+            .set_property_by_name(link, "Value", Value::Ref(Some(gone.to_ref())))
+            .unwrap();
+        r.initial(&server, &mut client);
+        let [cholder, cgone, cgrand, clink] =
+            [holder, gone, grand, link].map(|id| r.client_id(id).unwrap());
+        let mine = client.create_by_name("Folder").unwrap();
+        client.set_parent(mine, Some(cgone)).unwrap();
+
+        server.set_parent(holder, Some(ss)).unwrap();
+        r.sync(&server, &mut client);
+        server.set_parent(grand, Some(holder)).unwrap();
+        server.destroy(gone).unwrap();
+        if later {
+            r.sync(&server, &mut client);
+        }
+        server.set_parent(holder, Some(ws)).unwrap();
+        r.sync(&server, &mut client);
+
+        assert!(!client.is_destroyed(cgone), "later={later}");
+        assert_eq!(client.parent(cgone), None);
+        assert_eq!(client.parent(mine), Some(cgone));
+        assert_eq!(client.ref_property(clink, "Value"), Some(cgone));
+        assert_eq!(r.client_id(grand), Some(cgrand), "later={later}");
+        assert!(!client.is_destroyed(cgrand));
+        assert_eq!(client.parent(cgrand), Some(cholder));
+        let cws = client.find_service("Workspace").unwrap();
+        client.set_parent(cgone, Some(cws)).unwrap();
+
+        let shown = folder(&mut server, "Shown", holder);
+        r.sync(&server, &mut client);
+        let cshown = r.client_id(shown).unwrap();
+        server.destroy(shown).unwrap();
+        r.sync(&server, &mut client);
+        assert!(client.is_destroyed(cshown), "a visible destroy");
+    }
+}
