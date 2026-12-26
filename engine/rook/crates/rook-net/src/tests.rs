@@ -1484,3 +1484,124 @@ fn a_late_target_replaces_only_what_the_return_left() {
         assert_eq!(held.map(|id| client.name(id)), expected, "{case}");
     }
 }
+
+#[test]
+fn a_destroy_after_a_copy_returns_to_sight_destroys_it_and_keeps_local_children() {
+    for later in [false, true] {
+        let (mut server, mut client, mut r) = setup();
+        let ws = server.find_service("Workspace").unwrap();
+        let ss = server.find_service("ServerStorage").unwrap();
+        let make = |server: &mut Dom, class: &str, name: &str, parent| {
+            let made = server.create_by_name(class).unwrap();
+            server.set_name(made, name.into()).unwrap();
+            server.set_parent(made, Some(parent)).unwrap();
+            made
+        };
+        let holder = make(&mut server, "Folder", "Holder", ws);
+        let gone = make(&mut server, "Part", "Gone", holder);
+        let grand = make(&mut server, "Folder", "Grand", gone);
+        let link = make(&mut server, "ObjectValue", "Link", holder);
+        let value = Value::Ref(Some(gone.to_ref()));
+        server.set_property_by_name(link, "Value", value).unwrap();
+        r.initial(&server, &mut client);
+        let [cholder, cgone, cgrand, clink] =
+            [holder, gone, grand, link].map(|id| r.client_id(id).unwrap());
+        let mine = client.create_by_name("Folder").unwrap();
+        client.set_parent(mine, Some(cgone)).unwrap();
+        client
+            .set_attribute(cgone, "Mine", Some(Value::Bool(true)))
+            .unwrap();
+
+        server.set_parent(holder, Some(ss)).unwrap();
+        r.sync(&server, &mut client);
+        server.set_parent(holder, Some(ws)).unwrap();
+        if later {
+            r.sync(&server, &mut client);
+        }
+        server.set_parent(grand, Some(holder)).unwrap();
+        server.destroy(gone).unwrap();
+        r.sync(&server, &mut client);
+
+        assert!(client.is_destroyed(cgone), "later {later}");
+        assert_eq!(client.parent(cgone), None, "later {later}");
+        assert_eq!(client.parent(mine), Some(cgone), "later {later}");
+        assert!(!client.is_destroyed(mine), "later {later}");
+        assert_eq!(client.parent(cgrand), Some(cholder), "later {later}");
+        assert_eq!(client.ref_property(clink, "Value"), Some(cgone));
+        assert_eq!(client.attribute(cgone, "Mine"), None, "later {later}");
+    }
+}
+
+#[test]
+fn what_the_server_writes_after_a_destroy_never_reaches_the_client() {
+    for cut_before_the_writes in [false, true] {
+        let (mut server, mut client, _) = setup();
+        let (mut source, mut sink) = (Source::default(), Sink::new());
+        let ws = server.find_service("Workspace").unwrap();
+        let ss = server.find_service("ServerStorage").unwrap();
+        let holder = server.create_by_name("Folder").unwrap();
+        server.set_parent(holder, Some(ws)).unwrap();
+        let gone = server.create_by_name("Part").unwrap();
+        server.set_name(gone, "Gone".into()).unwrap();
+        server.set_parent(gone, Some(holder)).unwrap();
+        sink.snapshot(&source.snapshot(&server), &mut client);
+        let cgone = sink.client_id(gone).unwrap();
+        server.set_parent(holder, Some(ss)).unwrap();
+        sink.apply(&source.updates(&server), &mut client);
+
+        server.set_parent(holder, Some(ws)).unwrap();
+        server.destroy(gone).unwrap();
+        let cut = server.journal().end();
+        server.set_name(gone, "Secret".into()).unwrap();
+        server
+            .set_attribute(gone, "Secret", Some(Value::Bool(true)))
+            .unwrap();
+        server.add_tag(gone, "Secret").unwrap();
+        let end = if cut_before_the_writes {
+            cut
+        } else {
+            server.journal().end()
+        };
+        sink.apply(&source.updates_until(&server, end), &mut client);
+
+        assert_eq!(client.name(cgone), "Gone");
+        assert_eq!(client.attribute(cgone, "Secret"), None);
+        assert!(!client.has_tag(cgone, "Secret"));
+    }
+}
+
+fn collect(client: &mut Dom, held: &[InstanceId]) -> Vec<InstanceId> {
+    client.announce_collectable(|id| held.contains(&id));
+    client.free_collected(|id| held.contains(&id))
+}
+
+#[test]
+fn local_children_of_a_destroyed_copy_are_kept_while_held_and_then_freed() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let target = server.create_by_name("Folder").unwrap();
+    server.set_parent(target, Some(ws)).unwrap();
+    let child = server.create_by_name("Folder").unwrap();
+    server.set_parent(child, Some(target)).unwrap();
+    r.initial(&server, &mut client);
+    client.journal_mut().set_enabled(true);
+    let [ctarget, cchild] = [target, child].map(|id| r.client_id(id).unwrap());
+    let [mine, deep, late] = [(); 3].map(|()| client.create_by_name("Folder").unwrap());
+    client.set_parent(mine, Some(ctarget)).unwrap();
+    client.set_parent(deep, Some(cchild)).unwrap();
+
+    server.destroy(target).unwrap();
+    r.sync(&server, &mut client);
+    client.set_parent(late, Some(cchild)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.parent(mine), Some(ctarget));
+    assert_eq!(client.parent(deep), Some(cchild));
+    assert_eq!(client.parent(cchild), None);
+    assert!(!client.is_destroyed(mine) && !client.is_destroyed(deep));
+
+    let freed = collect(&mut client, &[deep]);
+    assert!(freed.contains(&ctarget) && freed.contains(&mine));
+    assert!(![cchild, deep, late].iter().any(|id| freed.contains(id)));
+    let freed = collect(&mut client, &[]);
+    assert!([cchild, deep, late].iter().all(|id| freed.contains(id)));
+}

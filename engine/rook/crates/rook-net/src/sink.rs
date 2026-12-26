@@ -384,7 +384,14 @@ impl Sink {
                         detach_from(client, c, &awaiting_parent);
                         self.unmap_subtree(client, c);
                         if !client.is_destroyed(c) {
-                            warn_failed(client.destroy(c), client, c, "destroying");
+                            let mut copies = client.descendants(c);
+                            copies.push(c);
+                            let result = client.destroy_replicated(c);
+                            warn_failed(result, client, c, "destroying");
+                            for copy in copies {
+                                client.abandon(copy);
+                                self.orphans.insert(copy);
+                            }
                         }
                     } else {
                         self.forget_hidden(client, *id);

@@ -143,6 +143,7 @@ impl Source {
         let end = end.clamp(self.cursor, server.journal().end());
         let count =
             usize::try_from(end - self.cursor).map_or(pending.len(), |n| n.min(pending.len()));
+        let mut dying = None;
         rook_types::count!(JournalReadReplication, count);
         for (position, change) in pending[..count].iter().enumerate() {
             match change {
@@ -168,10 +169,16 @@ impl Source {
                     }
                     match server.parent(*id) {
                         Some(_) if seen && !arrives => {}
-                        Some(parent) if seen => out.push(Update::Place {
-                            parent,
-                            tree: self.node(server, *id),
-                        }),
+                        Some(parent) if seen => {
+                            let mut tree = self.node(server, *id);
+                            if arrives && !self.reaches(server, old_ancestors) {
+                                let dying = dying.get_or_insert_with(|| {
+                                    destroyed_in_place(pending, count, server.parent_property())
+                                });
+                                self.keep_until_destroyed(server, &mut tree, position, dying);
+                            }
+                            out.push(Update::Place { parent, tree });
+                        }
                         None if arrives
                             && self.outlives_cut(
                                 server,
@@ -307,6 +314,25 @@ impl Source {
         out
     }
 
+    fn keep_until_destroyed(
+        &self,
+        server: &Dom,
+        node: &mut Node,
+        position: usize,
+        dying: &FxHashMap<InstanceId, Vec<(usize, InstanceId)>>,
+    ) {
+        for child in &mut node.children {
+            self.keep_until_destroyed(server, child, position, dying);
+        }
+        for &(at, id) in dying.get(&node.id).into_iter().flatten() {
+            if at > position && self.admits(server, id, Some(node.id)) {
+                let mut kept = self.node(server, id);
+                self.keep_until_destroyed(server, &mut kept, position, dying);
+                node.children.push(kept);
+            }
+        }
+    }
+
     fn outlives_cut(
         &self,
         server: &Dom,
@@ -364,6 +390,57 @@ impl Source {
             children: Vec::new(),
         }
     }
+}
+
+fn destroyed_in_place(
+    pending: &[Change],
+    count: usize,
+    parent: PropertyId,
+) -> FxHashMap<InstanceId, Vec<(usize, InstanceId)>> {
+    let mut destroying = FxHashMap::default();
+    let mut moved = rustc_hash::FxHashSet::default();
+    let mut out: FxHashMap<InstanceId, Vec<(usize, InstanceId)>> = FxHashMap::default();
+    let mut left = FxHashMap::default();
+    for (position, change) in pending[..count].iter().enumerate() {
+        match change {
+            Change::Destroying(id) => {
+                destroying.insert(*id, position);
+            }
+            Change::Reparented {
+                id, old_ancestors, ..
+            } => {
+                if moved.insert(*id)
+                    && let Some(&at) = destroying.get(id)
+                    && let Some(&old) = old_ancestors.first()
+                {
+                    out.entry(old).or_default().push((position, *id));
+                    left.insert(*id, at);
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(&first) = left.values().min() else {
+        return out;
+    };
+    let mut written = rustc_hash::FxHashSet::default();
+    for (position, change) in pending.iter().enumerate().skip(first + 1) {
+        let id = match change {
+            Change::Property { id, property } if *property != parent => id,
+            Change::Attribute { id, .. }
+            | Change::TagAdded { id, .. }
+            | Change::TagRemoved { id, .. }
+            | Change::Voxels { id, .. } => id,
+            _ => continue,
+        };
+        if left.get(id).is_some_and(|&at| position > at) {
+            written.insert(*id);
+        }
+    }
+    for dying in out.values_mut() {
+        dying.retain(|(_, id)| !written.contains(id));
+    }
+    out
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

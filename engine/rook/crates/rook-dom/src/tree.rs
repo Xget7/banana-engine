@@ -303,6 +303,21 @@ impl Dom {
         Ok(())
     }
 
+    pub fn destroy_replicated(&mut self, id: InstanceId) -> Result<(), DomError> {
+        let Some(children) = self.begin_destroy(id)? else {
+            return Ok(());
+        };
+        self.note_subtree_removing(id, None);
+        self.detach_destroyed(id);
+        for child in children {
+            if self.get(child).is_some_and(Instance::is_replicated) {
+                self.destroy_replicated(child)?;
+            }
+        }
+        self.end_destroy(id);
+        Ok(())
+    }
+
     /// Destroy's first step: lock `id`'s Parent, record `Destroying`, and
     /// return the children it has now, which are destroyed whatever
     /// handlers do with them. `None` when it's destroyed already.
