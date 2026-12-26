@@ -42,6 +42,7 @@ Rook is a Cargo workspace of small crates whose dependencies only point downward
 | [`rook-terrain`](crates/rook-terrain) | Terrain's voxels (`SmoothGrid`) and the surface Roblox meshes from them |
 | [`rook-physics`](crates/rook-physics) | Assemblies, joints, constraints, contacts and scene queries over Rapier |
 | [`rook-navigation`](crates/rook-navigation) | PathfindingService's path planning: walking meshes, jumps, links, modifiers and the state of each Path |
+| [`rook-csg`](crates/rook-csg) | Solid modeling: booleans, sweeps and fragments of parts |
 | [`rook-gui`](crates/rook-gui) | GUI layout (the `Absolute*` properties), text (fonts, shaping, `TextBounds`) and what ScreenGuis draw |
 | [`rook-engine`](crates/rook-engine) | DataModels, services, script start rules, play sessions and the frame loop |
 | [`rook-scene`](crates/rook-scene) | What a DataModel draws: the render scene built from the DOM, mesh files and images loading for it |
