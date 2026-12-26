@@ -73,7 +73,7 @@ impl DataModel {
         self.runtime.keep_seats();
         self.runtime.step_run_service_simulation(dt);
         self.runtime.step_world_drags(dt);
-        self.simulate(dt);
+        let stepped = self.simulate(dt);
         self.fire(rs, "PostSimulation", simulated);
         self.runtime.step_heartbeat(dt);
         if self.role == Role::Server {
@@ -90,7 +90,7 @@ impl DataModel {
             // UserInputService:GetMouseDelta).
             self.runtime.world_mut().input.mouse_delta = (0.0, 0.0);
         }
-        self.advance_humanoids();
+        self.advance_humanoids(stepped);
         self.runtime.process_deaths();
         {
             // Scripts' terrain edits, for the renderer and replication.
@@ -106,7 +106,7 @@ impl DataModel {
         }
     }
 
-    fn advance_humanoids(&self) {
+    fn advance_humanoids(&self, stepped: u64) {
         let (unseated, reports) = {
             let mut w = self.runtime.world_mut();
             let w = &mut *w;
@@ -115,7 +115,9 @@ impl DataModel {
                 .controlled()
                 .map(|id| (id, rook_lua::humanoid_disabled_states(w, id)))
                 .collect();
-            let reports = w.physics.advance_humanoids(&w.dom, |id| disabled[&id]);
+            let mut reports = w.physics.advance_humanoids(&w.dom, |id| disabled[&id]);
+            w.physics
+                .sense_edited_floors(&mut w.dom, stepped, &mut reports);
             (w.physics.take_unseated(), reports)
         };
         self.runtime.humanoids_unseated(&unseated);
@@ -378,7 +380,7 @@ impl DataModel {
     /// Parts that fell below Workspace.FallenPartsDestroyHeight are
     /// destroyed on the server, which kills a Humanoid that loses its
     /// head or torso that way.
-    fn simulate(&mut self, dt: f64) {
+    fn simulate(&mut self, dt: f64) -> u64 {
         let server = self.role == Role::Server;
         let authority = rook_lua::authority(&mut self.runtime.world_mut());
         if authority == rook_physics::Authority::Only(Vec::new()) {
@@ -388,13 +390,13 @@ impl DataModel {
             if w.physics.is_built() {
                 w.physics.sync_for_step(&mut w.dom);
             }
-            return;
+            return w.physics.generation();
         }
         if server {
             self.age_explosions(dt);
             self.set_off_explosions();
         }
-        let (readied, fallen, touches, reached, early, unseated) = {
+        let (readied, fallen, touches, reached, early, unseated, stepped) = {
             let mut w = self.runtime.world_mut();
             let w = &mut *w;
             w.physics.set_authority(&w.dom, authority);
@@ -413,6 +415,7 @@ impl DataModel {
                 w.physics.take_reached(),
                 early,
                 unseated,
+                w.physics.generation(),
             )
         };
         for (controller, active) in readied.active {
@@ -476,6 +479,7 @@ impl DataModel {
                 }
             }
         }
+        stepped
     }
 
     fn humanoid_touched(

@@ -138,6 +138,9 @@ R6 steps were measured on a body from
   `StateChanged` tells of it (measured, set `fall/states`).
 - FloorMaterial kept the floor's material for the first frames of a jump,
   until about 2.5 studs up.
+- When a script takes the floor away after the step (unparents it, moves it, turns `CanCollide` off) or moves the root off it or onto another, FloorMaterial changes before the next `PreSimulation`, with the state still Running (measured, `be036-floor-phase-1226`, `be036-floor-controls-1226`, `be036-floor-signal-1226`).
+  Studio changes it inside a root's `CFrame` write; Rook does so at the end of the frame, so the script that wrote it still reads the old material.
+  A root in the air moved onto a floor, and a client's own character, are unmeasured.
 - With Jumping disabled by `SetStateEnabled`, `Jump = true` does nothing
   to the player's own character and `Jump` goes back to false. A Humanoid
   the server simulates still leaves the floor, going to Freefall with no

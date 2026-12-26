@@ -48,6 +48,27 @@ impl Physics {
         self.bystanders = bystanders;
     }
 
+    pub fn sense_edited_floors(&mut self, dom: &mut Dom, stepped: u64, reports: &mut [Report]) {
+        if reports.iter().all(|r| r.floor_material.is_none()) {
+            return;
+        }
+        self.sync(dom);
+        if self.generation() == stepped {
+            return;
+        }
+        for report in reports.iter_mut().filter(|r| r.floor_material.is_some()) {
+            let Some(c) = self.controllers.get(&report.humanoid) else {
+                continue;
+            };
+            let Some(r) = self.rooted(c.drive.root).filter(|_| c.drive.evaluate) else {
+                continue;
+            };
+            report.floor_material = self
+                .sense_floor(c, r.body, &self.root_pose(&r))
+                .map(|f| self.material_of(dom, f.collider, f.part));
+        }
+    }
+
     pub(crate) fn stand_on_floors(&mut self) {
         let mine = self.controllers.values().filter_map(|c| {
             let d = &c.drive;

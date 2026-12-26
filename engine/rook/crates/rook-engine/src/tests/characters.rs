@@ -4,6 +4,7 @@
 mod animation;
 mod avatar_rules;
 mod driving;
+mod floor;
 mod humanoid_description;
 mod ik_control;
 mod looks;
