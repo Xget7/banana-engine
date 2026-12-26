@@ -125,6 +125,12 @@ impl Loaded {
 }
 
 pub fn load(bytes: &[u8]) -> Result<Loaded, LoadError> {
+    let mut loaded = load_serialized(bytes)?;
+    normalize::drop_generated_references(&mut loaded.dom);
+    Ok(loaded)
+}
+
+pub fn load_serialized(bytes: &[u8]) -> Result<Loaded, LoadError> {
     let format = Format::detect(bytes).ok_or(LoadError::UnknownFormat)?;
     match decode(bytes, format) {
         Ok((dom, skipped)) => Ok(Loaded {

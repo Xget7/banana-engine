@@ -1103,3 +1103,50 @@ fn xml_text_reads_byte_references_and_line_ends_as_studio_writes_them() {
         );
     }
 }
+
+#[test]
+fn loading_a_file_empties_references_to_another_process_generated_meshes() {
+    let stale = "rbxrookgenerated://1";
+    let asset = "rbxassetid://1";
+    let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
+    let root = dom.root_ref();
+    for instance in [
+        InstanceBuilder::new("MeshPart")
+            .with_name("Stale")
+            .with_property("MeshContent", Content::from_uri(stale)),
+        InstanceBuilder::new("MeshPart")
+            .with_name("Asset")
+            .with_property("MeshContent", Content::from_uri(asset)),
+        InstanceBuilder::new("SpecialMesh")
+            .with_name("Legacy")
+            .with_property("MeshId", ContentId::from(stale)),
+        InstanceBuilder::new("StringValue")
+            .with_name("Text")
+            .with_property("Value", stale),
+    ] {
+        dom.insert(root, instance);
+    }
+    for format in [Format::Xml, Format::Binary] {
+        let loaded = load(&save(&dom, format).unwrap()).unwrap().dom;
+        for (name, property, expected) in [
+            ("Stale", "MeshContent", Variant::Content(Content::none())),
+            (
+                "Asset",
+                "MeshContent",
+                Variant::Content(Content::from_uri(asset)),
+            ),
+            ("Legacy", "MeshContent", Variant::Content(Content::none())),
+            ("Text", "Value", Variant::String(stale.into())),
+        ] {
+            let instance = loaded
+                .descendants()
+                .find(|instance| instance.name == name)
+                .unwrap();
+            assert_eq!(
+                instance.properties.get(&property.into()),
+                Some(&expected),
+                "{name} {format:?}"
+            );
+        }
+    }
+}

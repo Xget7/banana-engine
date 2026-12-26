@@ -18,7 +18,7 @@
 
 use rbx_dom_weak::{Instance, InstanceBuilder, Ustr, UstrMap, WeakDom};
 use rbx_types::{
-    Attributes, BinaryString, ContentType, Ref, SharedString, Tags, Variant, VariantType,
+    Attributes, BinaryString, Content, ContentType, Ref, SharedString, Tags, Variant, VariantType,
 };
 
 use crate::attribute_refs;
@@ -39,6 +39,23 @@ pub(crate) struct Prepared {
     pub(crate) omitted_attributes: Vec<OmittedAttribute>,
     pub(crate) observed_content_map: bool,
     pub(crate) exact_rotations: ExactRotations,
+}
+
+pub(crate) fn drop_generated_references(dom: &mut WeakDom) {
+    let generated = |uri: &str| uri.starts_with(rook_dom::GENERATED_CONTENT_PREFIX);
+    let refs: Vec<Ref> = dom.descendants().map(Instance::referent).collect();
+    for referent in refs {
+        let Some(instance) = dom.get_by_ref_mut(referent) else {
+            continue;
+        };
+        for value in instance.properties.values_mut() {
+            if let Variant::Content(content) = value
+                && content.as_uri().is_some_and(generated)
+            {
+                *content = Content::none();
+            }
+        }
+    }
 }
 
 /// Canonicalize a tree produced by either decoder.

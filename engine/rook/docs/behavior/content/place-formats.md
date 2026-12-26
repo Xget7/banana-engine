@@ -33,6 +33,10 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   - `&#239;&#191;&#190;` stays three code points, because the XML reader refuses U+FFFE. Studio reads its three bytes.
   Files saved with split sections load whole.
 
+- **Generated meshes** (`normalize.rs`): a `rbxrookgenerated://N` reference names a mesh held by the process that made it, and every process counts from 1, so a loaded file's reference took whichever mesh got that number.
+  Loading XML or binary empties such a `Content` value, including one an old `MeshId` property becomes, and keeps every other value, including a string that holds the same text.
+  `SerializationService:DeserializeInstancesAsync` keeps them, so a buffer read back in the session that wrote it still shows its mesh; a buffer carried to another process can still take an unrelated one.
+
 - **Unknown classes** (`normalize.rs`): an unknown class has no reflection descriptors, so both decoders returned its `AttributesSerialize` and `Tags` strings as `BinaryString`, and `rbx_binary` refused to encode a `Variant::Attributes` property on it.
   On load, an unknown class's `AttributesSerialize` and `Tags` strings are parsed into canonical `Attributes` and `Tags` properties when valid.
   On save, a canonical `Attributes` property on an unknown class is written as `AttributesSerialize` in both formats, and attributes on other unknown property names are written as `BinaryString` instead of failing the binary encoder.

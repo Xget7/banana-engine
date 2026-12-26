@@ -84,7 +84,7 @@ fn deserialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
     if bytes.is_empty() {
         return Err(ScriptError("SerializationService: buffer is empty".into()));
     }
-    let loaded = rook_formats::load(&bytes)
+    let loaded = rook_formats::load_serialized(&bytes)
         .map_err(|error| ScriptError(format!("SerializationService: {error}")))?;
     let db = rook_reflection::database();
     let mut stack = loaded.dom.root().children().to_vec();
