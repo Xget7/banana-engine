@@ -1043,16 +1043,24 @@ fn xml_text_from_a_file_keeps_its_carriage_returns() {
             "<![CDATA[a]]>&#13;<![CDATA[\nb ]]]]><![CDATA[>]]>&#16;<![CDATA[]]>",
             "a\r\nb ]]>\u{10}",
         ),
+        ("<![CDATA[]]>&#13;<![CDATA[\nb]]>", "\r\nb"),
+        ("<![CDATA[]]>&#13;<![CDATA[]]>", "\r"),
+        (
+            "<![CDATA[a]]>&#13;<![CDATA[]]>&#13;<![CDATA[b\n]]>",
+            "a\r\rb\n",
+        ),
     ] {
         let file = format!(
-            "<roblox version=\"4\">\r\n<Item class=\"Script\" referent=\"1\">\r\n<Properties>\r\n<string name=\"Name\">S</string>\r\n<ProtectedString name=\"Source\">{written}</ProtectedString>\r\n<BinaryString name=\"Tags\"><![CDATA[YWI=\r\n]]></BinaryString>\r\n</Properties>\r\n</Item>\r\n</roblox>"
+            "<roblox version=\"4\">\r\n<Item class=\"Script\" referent=\"1\">\r\n<Properties>\r\n<string name=\"Name\">S</string>\r\n<ProtectedString name=\"Source\">{written}</ProtectedString>\r\n<BinaryString name=\"Tags\"><![CDATA[YWI=\r\n]]></BinaryString>\r\n</Properties>\r\n</Item>\r\n<Item class=\"StringValue\" referent=\"2\">\r\n<Properties>\r\n<string name=\"Value\">{written}</string>\r\n</Properties>\r\n</Item>\r\n</roblox>"
         );
         let loaded = load(file.as_bytes()).unwrap().dom;
-        assert_eq!(
-            child(&loaded, "Script").properties.get(&"Source".into()),
-            Some(&Variant::String(read.into())),
-            "{written:?}"
-        );
+        for (class, property) in [("Script", "Source"), ("StringValue", "Value")] {
+            assert_eq!(
+                child(&loaded, class).properties.get(&property.into()),
+                Some(&Variant::String(read.into())),
+                "{class} {written:?}"
+            );
+        }
     }
 }
 
