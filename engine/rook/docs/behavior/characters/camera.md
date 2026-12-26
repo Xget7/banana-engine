@@ -175,6 +175,9 @@ Studio, which Rook's run matches.
 - A Scriptable current camera's Focus is 20 studs in front of it each
   frame, even right after a script set Focus (Observed), and so during an
   interpolation too.
+- Whether `Focus` fires its changed signal when a script moves a Scriptable
+  camera is not measured: one saved Studio 0.751 capture heard `CFrame` only,
+  Rook also fires `Focus`, and no second capture exists.
 
 ## Camera methods
 
