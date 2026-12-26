@@ -1,8 +1,4 @@
-//! A Position chain of three joints held in a straight line with its target
-//! on that line, which Studio folds along the line instead of bending
-//! (docs/behavior/characters/ik-control.md).
-
-use glam::{Quat, Vec3};
+use glam::{Mat3, Quat, Vec3};
 use rook_dom::{Dom, InstanceId};
 use rook_types::CFrame;
 
@@ -10,8 +6,6 @@ use super::{Limb, POSITION, Poses, joint_frames};
 
 const ON_LINE: f32 = 1e-4;
 
-/// The segment lengths a chain had when its control first folded it, which
-/// Studio goes on using until the control is bound anew.
 #[derive(Debug)]
 pub(super) struct Bound {
     joints: Vec<InstanceId>,
@@ -28,8 +22,6 @@ fn side(value: f32, otherwise: f32) -> f32 {
     }
 }
 
-/// One pass toward the joint root and back, and the way the last segment
-/// then points.
 fn pass([a, b, c]: [f32; 3], [x, y, z]: [f32; 3], target: f32) -> ([f32; 3], f32) {
     let direction = side(z - y, 0.0);
     let goal = target - c * direction;
@@ -40,8 +32,6 @@ fn pass([a, b, c]: [f32; 3], [x, y, z]: [f32; 3], target: f32) -> ([f32; 3], f32
     ([x, y, y + c * last], last)
 }
 
-/// The limb folded one step further toward `target`, or None when this is
-/// not a straight chain the rule covers.
 pub(super) fn solve(
     dom: &Dom,
     control: InstanceId,
@@ -57,17 +47,22 @@ pub(super) fn solve(
     let pole = dom
         .ref_property(control, "Pole")
         .filter(|&p| !dom.is_destroyed(p));
-    let untouched = limb.joints.iter().all(|joint| {
-        let animated = poses.animated.get(joint);
-        animated.is_none_or(|&pose| pose == CFrame::IDENTITY)
-            && poses.current.get(joint) == animated
-    });
+    let untouched = limb
+        .joints
+        .iter()
+        .all(|joint| poses.current.get(joint) == poses.animated.get(joint));
+    let animated = |joint: usize| {
+        let posed = limb.joints.get(joint).and_then(|j| poses.animated.get(j));
+        posed.copied().unwrap_or(CFrame::IDENTITY)
+    };
     if dom.enum_property(control, "Type") != Some(POSITION)
         || limb.joints.len() != 3
         || (weight > 0.0 && weight < 1.0)
         || offset != CFrame::IDENTITY
         || pole.is_some()
         || !untouched
+        || animated(0).position != Vec3::ZERO
+        || animated(2).rotation != Mat3::IDENTITY
     {
         return None;
     }
@@ -125,8 +120,6 @@ pub(super) fn solve(
     Some(posed)
 }
 
-/// Turn everything past `joint` half way round, about the joint frame's Z
-/// axis where that crosses the line.
 fn flip(dom: &Dom, limb: &mut Limb, joint: usize, line: Vec3) {
     let (id, near) = (limb.joints[joint], limb.parts[joint]);
     let frame = (limb.held[joint + 1] * joint_frames(dom, id, near).1).rotation;

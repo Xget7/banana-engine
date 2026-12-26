@@ -781,3 +781,61 @@ fn a_straight_chain_keeps_the_lengths_it_was_bound_with_until_bound_anew() {
         ],
     );
 }
+
+#[test]
+fn a_straight_chain_a_track_poses_is_folded_from_the_pose_at_every_step() {
+    expect(
+        &format!(
+            r#"
+        {RIG}{STRAIGHT}
+        local function play(joints, pose)
+            local made = Instance.new("KeyframeSequence")
+            made.Loop = true
+            for _, time in {{ 0, 1 }} do
+                local key = Instance.new("Keyframe")
+                key.Time = time
+                local parent = Instance.new("Pose")
+                parent.Name, parent.Weight = "Base", 0
+                parent.Parent = key
+                for i = 1, 2 do
+                    local limb = Instance.new("Pose")
+                    limb.Name = "Limb" .. i
+                    if i == 2 then
+                        limb.CFrame = pose
+                    else
+                        limb.Weight = 0
+                    end
+                    limb.Parent = parent
+                    parent = limb
+                end
+                key.Parent = made
+            end
+            local animation = Instance.new("Animation")
+            animation.AnimationId = game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(made)
+            local animator = joints[1].Part0.Parent.Humanoid.Animator
+            local track = animator:LoadAnimation(animation)
+            track:Play(0)
+            for _ = 1, 4 do task.wait() end
+            return track
+        end
+        for i, case in {{
+            {{ {{ 3, 5, 2 }}, CFrame.Angles(0, 0, math.pi), 3, 4 }},
+            {{ {{ 5, 2, 3 }}, CFrame.new(0, 1, 0), 3, 3 }},
+        }} do
+            local ik, humanoid, frames, joints = chain(i * 30, case[1])
+            local track = play(joints, case[2])
+            ik.Parent = humanoid
+            local posed = frames(case[3], 3)
+            local moved = frames(case[4], 2)
+            track:Stop(0)
+            print(posed, "|", moved, "|", frames(case[4], 4))
+        end
+        "#
+        ),
+        80,
+        &[
+            "7/3 7/3 7/3 | 10/0 10/0 | -4/0 10/0 -4/0 10/0",
+            "0/0 0/0 0/0 | 0/0 0/0 | 10/0 0/0 10/0 0/0",
+        ],
+    );
+}
