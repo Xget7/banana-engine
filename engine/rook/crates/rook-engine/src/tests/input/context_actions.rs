@@ -853,3 +853,44 @@ fn stack_order_is_the_place_among_the_bindings_held_now() {
         ["A 1", "B 2", "A 2", "B 1", "C 1", "D 3", "E 1"]
     );
 }
+
+#[test]
+fn a_core_binding_cancels_the_game_action_it_covers() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Game",
+        r#"
+        local cas = game:GetService("ContextActionService")
+        local function say(name, state)
+            print(name, state.Name)
+        end
+        cas:BindActionAtPriority("pad", say, false, 9000, Enum.KeyCode.ButtonX)
+        cas:BindAction("other", say, false, Enum.KeyCode.J)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Binder", 1).unwrap();
+    session.run_for(0.1);
+    let client = session.client_mut(index).unwrap().runtime();
+    let menu = client.world_mut().dom.create_by_name("Script").unwrap();
+    let code = mlua::chunk::Compiler::new()
+        .compile(
+            r#"game:GetService("ContextActionService"):BindCoreAction("menu", function() end,
+                false, Enum.KeyCode.ButtonX)"#,
+        )
+        .unwrap();
+    let code = rook_lua::Compiled {
+        code: code.into(),
+        core: true,
+    };
+    client.world_mut().bytecode.insert(menu, code);
+    client.run_script(menu);
+    session.run_for(0.1);
+    assert_eq!(lines(session.client(index).unwrap()), ["pad Cancel"]);
+}

@@ -288,10 +288,10 @@ local function takes(b, want)
   return false
 end
 
-local function covered_by(stack, b)
+local function covered_by(stack, b, over)
   local covered = {}
   local function add(bound)
-    if bound ~= b and outranks(b, bound) and not table.find(covered, bound) then
+    if bound ~= b and (over or outranks(b, bound)) and not table.find(covered, bound) then
       table.insert(covered, bound)
     end
   end
@@ -304,7 +304,7 @@ local function covered_by(stack, b)
     end
   end
   for object, bound in active do
-    if matches_input(b, object) then
+    if matches_input(b, object) and table.find(stack, bound) then
       add(bound)
     end
   end
@@ -325,6 +325,11 @@ function api.bind(kind, name, fn, touch, priority, ...)
     order = count,
   }
   local covered = covered_by(stacks[kind], b)
+  if kind == "core" then
+    for _, bound in covered_by(stacks.game, b, true) do
+      table.insert(covered, bound)
+    end
+  end
   for _, bound in covered do
     release(bound)
     send_cancel(bound)

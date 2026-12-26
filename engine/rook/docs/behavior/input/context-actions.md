@@ -33,6 +33,10 @@ script. Earlier rules (priority, the stack, `Pass`) follow creator-docs.
   None, Position zero) when it is unbound or replaced, or when another
   action is bound over the same input (creator-docs ContextActionService:
   BindAction; Inference for the overlap rule when priorities differ).
+- A core binding covers a game binding of the same input whatever their
+  priorities. That is how Roblox's menu cancels game actions: its script
+  binds core actions as it opens, and Rook's does too when it runs
+  Roblox's CoreScripts.
 - Binding a held action's name again cancels it twice, and
   `UnbindAllActions` sends no Cancel (measured 2026-12-24,
   `interface-input/devices`).
@@ -109,9 +113,10 @@ into it, while `rook-engine/src/bridges/input.rs` offers each InputObject
 to the bindings (`DataModel::deliver`) before firing UserInputService's
 event.
 
-- The menu's Cancel isn't sent yet: Rook's menu is Roblox's CoreScripts',
-  and the Cancel belongs to M19 step 4 with the rest of
-  ContextActionService.
+- Rook doesn't have `GuiService:SetMenuIsOpen`, so with the menu open
+  `MenuIsOpen` stays false and `MenuOpened` doesn't fire. A menu drawn by
+  the host, without the CoreScripts, cancels nothing: the engine has no
+  event for it.
   The host sends touches only to `VirtualInput`, so a player's finger
   reaches a button only once the host has a touch input event.
 
