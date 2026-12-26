@@ -18,9 +18,11 @@ A Decal or Texture whose `TextureContent` holds an `EditableImage` object draws 
 - A client has 80 MiB for editable meshes and images together: an image costs width x height x 4 bytes, a mesh 10,480,000 bytes, and `Destroy` frees it, except for one pixel of an image.
   Past that, `CreateEditableMesh` and `CreateEditableImage` return nil; a server has no limit (measured, `sweep-rules2-memory`, and `be114-mesh1`, `be114-mesh5`, `be114-mesh5tri` and `be114-mesh8` in `verify-114-main38`).
   One, five and eight empty meshes cost that much each, and five with one triangle each cost the same as five empty ones; what more geometry adds is unmeasured.
-- A destroyed `EditableImage` keeps 4 bytes of the budget, whatever its size, until Rook collects the instance, once nothing holds it; a destroyed mesh keeps none (measured, `be114-*` in `verify-114-main38`).
+- A destroyed `EditableImage` keeps 4 bytes of the budget, whatever its size, for as long as its client runs, although Rook frees its pixels and the instance; a destroyed mesh keeps none (measured, `be114-*` in `verify-114-main38`).
   In two Studio captures the weak values of 64 destroyed images were gone 10 s after the last strong references were dropped, yet every ten seconds through 120 s a 1x1 image was still refused, and one was made after a large image was destroyed (measured, `be114-lifetime120`).
-  That is only a lower bound: when Studio gives a pixel back is unmeasured, so a script that reads the budget after dropping its references can see Rook give it back sooner.
+  Destroyed images of 1x1, 11x11 and 1024x1024 kept 4 bytes each, destroying or allocating a large image later returned none for 1x1 and 1024x1024 ones, and a new Play session started with the whole budget (measured, `be114-cc-*`).
+  Whether Studio returns them after 120 s is unverified.
+  Rook never does, so a client that destroys many images has less room for meshes: once it has destroyed more than 11,520 it cannot hold eight.
 - `CreateEditableMesh(options?)` returns a new empty `EditableMesh` with
   `FixedSize` false.
   Options must be `nil` or a dictionary; no option changes an empty

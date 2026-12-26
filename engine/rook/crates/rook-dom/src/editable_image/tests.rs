@@ -591,7 +591,7 @@ fn dom_owns_images_isolated_and_drops_them() {
 }
 
 #[test]
-fn a_destroyed_image_is_charged_one_pixel_until_it_is_collected() {
+fn a_destroyed_image_keeps_one_pixel_charged_after_it_is_freed() {
     let mut dom = crate::Dom::new();
     let images = [(2, 2), (64, 32)].map(|(width, height)| {
         let id = dom.create_by_name("EditableImage").unwrap();
@@ -609,10 +609,11 @@ fn a_destroyed_image_is_charged_one_pixel_until_it_is_collected() {
     dom.announce_collectable(held);
     assert_eq!(dom.editable_image_bytes(), 2 * 4);
     dom.free_collected(held);
-    assert_eq!(dom.editable_image_bytes(), 4);
+    assert_eq!(dom.editable_image_bytes(), 2 * 4);
     dom.announce_collectable(|_| false);
     dom.free_collected(|_| false);
-    assert_eq!(dom.editable_image_bytes(), 0);
+    assert!(dom.editable_images.is_empty());
+    assert_eq!(dom.editable_image_bytes(), 2 * 4);
 }
 
 use glam::Vec3;
