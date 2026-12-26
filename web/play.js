@@ -1,4 +1,5 @@
 import { coveredFrames, loading } from './loading.js';
+import { pads } from './pads.js';
 
 // `query` is the page's query without `user`, the Roblox name or id of who plays, and `place`, the id of the place
 // to pull from Roblox; `gpu` in it runs the first test this page had. `addon` is what the server's add-on brings
@@ -242,7 +243,15 @@ export async function play(worker, result, report, query, user, place, addon = {
   let at = null,
     moved = [0, 0],
     wanted = false;
+  // The fingers down, by the browser's id for each: where each one is, and whether the game has been told.
+  const fingers = new Map();
+  const touch = (id, state, at) => worker.postMessage({ touch: id, state, at });
   const flush = () => {
+    for (const [id, finger] of fingers) {
+      if (finger.told) continue;
+      finger.told = true;
+      touch(id, 1, finger.at);
+    }
     if (moved[0] || moved[1]) {
       worker.postMessage({ motion: moved });
       moved = [0, 0];
@@ -259,6 +268,10 @@ export async function play(worker, result, report, query, user, place, addon = {
   const holding = () => document.pointerLockElement === canvas;
   canvas.onpointermove = (e) => {
     if (!ready) return;
+    if (e.pointerType === 'touch') {
+      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { at: point(e), told: false });
+      return;
+    }
     if (holding() || wanted) {
       const b = canvas.getBoundingClientRect();
       moved[0] += (e.movementX * gui[0]) / b.width;
@@ -277,8 +290,29 @@ export async function play(worker, result, report, query, user, place, addon = {
     flush();
     worker.postMessage({ button: [1, 3, 2][e.button], down });
   };
-  canvas.onpointerdown = (e) => button(e, true);
-  canvas.onpointerup = (e) => button(e, false);
+  const lift = (id, at) => {
+    if (!fingers.has(id)) return;
+    flush();
+    fingers.delete(id);
+    touch(id, 2, at);
+  };
+  canvas.onpointerdown = (e) => {
+    if (e.pointerType !== 'touch') return button(e, true);
+    if (!ready) return;
+    canvas.setPointerCapture(e.pointerId);
+    flush();
+    fingers.set(e.pointerId, { at: point(e), told: true });
+    touch(e.pointerId, 0, point(e));
+  };
+  canvas.onpointerup = (e) => {
+    if (e.pointerType !== 'touch') return button(e, false);
+    // The browser lets a page be heard once a finger lifts, not when it goes down.
+    wake();
+    lift(e.pointerId, point(e));
+  };
+  canvas.onpointercancel = (e) => lift(e.pointerId, fingers.get(e.pointerId)?.at);
+  // Every finger is the game's: the browser neither scrolls nor zooms with one.
+  canvas.style.touchAction = 'none';
   canvas.oncontextmenu = (e) => e.preventDefault();
   // One notch of a wheel is 100 pixels here; forward is negative.
   canvas.addEventListener(
@@ -345,6 +379,7 @@ export async function play(worker, result, report, query, user, place, addon = {
     steps = 0;
   const release = () => {
     for (const code of held) key(code, false);
+    for (const [id, finger] of fingers) lift(id, finger.at);
     prev = 0;
     debt = 0;
   };
@@ -420,6 +455,18 @@ export async function play(worker, result, report, query, user, place, addon = {
       .catch(record);
   let raf = 0,
     firstTick = 0;
+  // A pad as the browser lists one, its left stick pushed and its A button down or not.
+  const standIn = ({ stick, a = false }) => ({
+    index: 0,
+    id: 'Stand-in (STANDARD GAMEPAD Vendor: 045e Product: 02ea)',
+    connected: true,
+    mapping: 'standard',
+    axes: [0, stick, 0, 0],
+    buttons: Array.from({ length: 17 }, (_, i) => ({
+      pressed: a && i === 0,
+      value: 0,
+    })),
+  });
   // A paced test runs at the display's rate. It may start a script in the game after a second (or `at` steps), presses keys
   // once this many steps have run, reports at `end`, and fails unless the script's lines say what it `needs`.
   const tests = {
@@ -690,6 +737,34 @@ export async function play(worker, result, report, query, user, place, addon = {
       end: 420,
       needs: 'BACKPACK client equipped CheckTool',
     },
+    // A finger drags Roblox's thumbstick, then a pad pushes its stick and presses A: both walk the character. The finger is
+    // the browser's own; the pad is a stand-in for the browser's list, since nothing can plug one in.
+    touch: {
+      script: 'touch.luau',
+      at: 120,
+      says: 'TOUCH',
+      keys: [],
+      real: [
+        [180, 'touchStart', { x: 0.2, y: 0.7 }],
+        [240, 'touchEnd', {}],
+        [300, 'touchStart', { x: 0.2, y: 0.7 }],
+        ...Array.from({ length: 8 }, (_, i) => [
+          304 + i * 2,
+          'touchMove',
+          { x: 0.2, y: 0.7 - 0.02 * (i + 1) },
+        ]),
+        [380, 'touchEnd', {}],
+      ],
+      pads: [
+        [440, standIn({ stick: 0 })],
+        [450, standIn({ stick: -1 })],
+        [520, standIn({ stick: -1, a: true })],
+        [526, standIn({ stick: 0 })],
+        [580, undefined],
+      ],
+      end: 640,
+      needs: 'TOUCH left Gamepad1',
+    },
     // The add-on check's (run it with ADDON=addon-check): its scripts and page do their part, J reaches the game and K,
     // which the add-on keeps, does not.
     addon: {
@@ -718,7 +793,8 @@ export async function play(worker, result, report, query, user, place, addon = {
   const served = paced.server && (await (await fetch(paced.server)).text());
   const press = (code, down) =>
     dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
-  // An input event for the browser to deliver: a key, or the mouse at the canvas's center (plus `dx` pixels across).
+  // An input event for the browser to deliver: a key, the mouse at the canvas's center (plus `dx` pixels across), or a
+  // finger at `x` and `y`, each a part of the canvas.
   // A name with a dot is another of its debugging methods, sent as it is (a new window size).
   const deliver = (type, { dx = 0, ...params }) => {
     const b = canvas.getBoundingClientRect();
@@ -726,10 +802,21 @@ export async function play(worker, result, report, query, user, place, addon = {
       ? { method: type, params }
       : type.startsWith('key')
         ? { method: 'Input.dispatchKeyEvent', params: { type, ...params } }
-        : {
-            method: 'Input.dispatchMouseEvent',
-            params: { type, x: b.left + b.width / 2 + dx, y: b.top + b.height / 2, ...params },
-          };
+        : type.startsWith('touch')
+          ? {
+              method: 'Input.dispatchTouchEvent',
+              params: {
+                type,
+                touchPoints:
+                  type === 'touchEnd'
+                    ? []
+                    : [{ x: b.left + b.width * params.x, y: b.top + b.height * params.y }],
+              },
+            }
+          : {
+              method: 'Input.dispatchMouseEvent',
+              params: { type, x: b.left + b.width / 2 + dx, y: b.top + b.height / 2, ...params },
+            };
     return fetch('/input', { method: 'POST', body: JSON.stringify(event) }).then((answer) => {
       if (!answer.ok) answer.text().then(record);
     });
@@ -738,6 +825,14 @@ export async function play(worker, result, report, query, user, place, addon = {
     ? [
         ...(paced.real || []).map(([at, type, params]) => [at, () => deliver(type, params)]),
         ...paced.keys.map(([at, code, down]) => [at, () => press(code, down)]),
+        ...(paced.pads || []).map(([at, pad]) => [
+          at,
+          () =>
+            Object.defineProperty(navigator, 'getGamepads', {
+              value: () => [pad],
+              configurable: true,
+            }),
+        ]),
         ...(paced.acts || []).map(([at, message]) => [at, () => worker.postMessage(message)]),
       ].sort((a, b) => a[0] - b[0])
     : [];
@@ -790,9 +885,18 @@ export async function play(worker, result, report, query, user, place, addon = {
       worker.postMessage({ advance, frameMs, check: paced && steps >= paced.end });
     }
   };
+  let readPads = pads((message) => worker.postMessage(message));
   const tick = (t) => {
     if (document.hidden) return;
     perf.tick(t);
+    if (ready && !paused)
+      try {
+        readPads(foreground());
+      } catch (e) {
+        // A page may be denied its gamepads: it plays on without them.
+        record(e);
+        readPads = () => {};
+      }
     pump();
     schedule();
   };
@@ -1052,6 +1156,7 @@ export async function play(worker, result, report, query, user, place, addon = {
     place,
     view: gui,
     density: density(),
+    touch: navigator.maxTouchPoints > 0,
     foreground: foreground(),
   });
 }

@@ -2,10 +2,11 @@
 //! Studio passes a stick's raw values, jitter included, with no deadzone.
 
 use gilrs::{Axis, Button, EventType, Gamepad, GamepadId, Gilrs, GilrsBuilder};
+use rook_engine::pads::{PadState, SONY, STUDIO_KEYS, kind};
 use rook_types::GamepadKey;
 use rustc_hash::FxHashMap;
 
-use super::{PadChange, PadId, PadState, STUDIO_KEYS, kind};
+use super::{PadChange, PadId};
 
 pub(super) struct System {
     /// None where the platform has no gamepad API.
@@ -99,7 +100,7 @@ fn connect(
     };
     let (vendor, product) = (g.vendor_id().unwrap_or(0), g.product_id().unwrap_or(0));
     // Sony's pads are `sony`'s on Windows, so none is heard twice.
-    if cfg!(windows) && vendor == super::SONY {
+    if cfg!(windows) && vendor == SONY {
         return;
     }
     if states.insert(id, PadState::default()).is_some() {

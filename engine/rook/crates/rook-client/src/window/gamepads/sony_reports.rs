@@ -2,9 +2,8 @@
 //! Bluetooth, as their published layouts give them. Pure, so it's tested
 //! on every platform; only Windows reads pads with it.
 
+use rook_engine::pads::PadState;
 use rook_types::GamepadKey;
-
-use super::PadState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Model {

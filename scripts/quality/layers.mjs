@@ -33,6 +33,7 @@ const modules = {
       'server/sync.mjs',
       'server/world-packs.mjs',
       'loading.js',
+      'pads.js',
       'perf.js',
       'worker.js',
       'draw.js',

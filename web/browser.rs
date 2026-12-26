@@ -5,9 +5,11 @@ use std::path::Path;
 mod decoder;
 mod keys;
 mod mesh_lod;
+mod pads;
 mod trace;
 mod wire;
 
+use rook_engine::pads::Pads;
 use rook_engine::session::Session;
 use rook_engine::{DataModel, InputEvent, Options};
 use rook_platform::Platform;
@@ -226,6 +228,10 @@ struct State {
     core: bool,
     /// Who plays the place loaded next ([`player`]).
     player: Option<(String, i64)>,
+    /// Whether the player's device has a touch screen ([`touch_screen`]).
+    touch: bool,
+    /// The browser's gamepads, by its index for each.
+    pads: Pads<u32>,
     /// What the last packet carried ([`carried`]).
     carried: String,
     /// What the player hears, once the page asks for it ([`hear`]).
@@ -335,7 +341,11 @@ pub fn load() -> u32 {
         let (name, user) = s.player.take().unwrap_or(("Player1".into(), 1));
         let player = {
             profiling::scope!("load: the player joins");
-            session.join(&name, user).unwrap()
+            let present: &[InputEvent] = match s.touch {
+                true => &[InputEvent::TouchScreen],
+                false => &[],
+            };
+            session.join_with(&name, user, present).unwrap()
         };
         assert_eq!(player, 0);
         let count =
@@ -475,6 +485,73 @@ pub fn mouse_button(button: u32, down: bool) {
 #[unsafe(no_mangle)]
 pub fn wheel(delta: f32) {
     input(InputEvent::Wheel { delta })
+}
+/// The player's device has a touch screen. Called before [`load`], the game
+/// knows from its first script on, as on a phone.
+#[unsafe(no_mangle)]
+pub fn touch_screen() {
+    with(|s| {
+        s.touch = true;
+        if let Some(session) = &mut s.session {
+            session.input(0, InputEvent::TouchScreen);
+        }
+    })
+}
+/// The browser's finger `finger` went down (0), moved (1) or lifted (2) at
+/// this point, in the same pixels as [`mouse_move`]. A finger on a device
+/// that named no touch screen gives it one.
+#[unsafe(no_mangle)]
+pub fn touch(finger: i32, state: u32, x: f32, y: f32) {
+    use rook_types::UserInputState;
+    if !with(|s| s.touch) {
+        touch_screen();
+    }
+    input(InputEvent::Touch {
+        finger: finger.into(),
+        state: match state {
+            0 => UserInputState::Begin,
+            1 => UserInputState::Change,
+            _ => UserInputState::End,
+        },
+        x,
+        y,
+    })
+}
+fn with_pads(act: impl FnOnce(&mut Pads<u32>, &mut dyn FnMut(InputEvent))) {
+    with(|s| {
+        let State { pads, session, .. } = s;
+        let session = session.as_mut().unwrap();
+        act(pads, &mut |event| session.input(0, event));
+    })
+}
+/// The browser lists a gamepad at `index`, by its USB ids, or zeros when
+/// the browser keeps them.
+#[unsafe(no_mangle)]
+pub fn pad(index: u32, vendor: u32, product: u32) {
+    use rook_engine::pads::{STUDIO_KEYS, kind};
+    let kind = kind(vendor as u16, product as u16);
+    with_pads(|pads, mut send| pads.connect(index, kind, STUDIO_KEYS.to_vec(), &mut send))
+}
+/// All of a gamepad's state, in the browser's order and signs ([`pads`]).
+#[allow(clippy::too_many_arguments)]
+#[unsafe(no_mangle)]
+pub fn pad_state(
+    index: u32,
+    focused: bool,
+    down: u32,
+    x1: f32,
+    y1: f32,
+    x2: f32,
+    y2: f32,
+    left: f32,
+    right: f32,
+) {
+    let state = pads::standard(down, [(x1, y1), (x2, y2)], [left, right]);
+    with_pads(|pads, mut send| pads.report(&index, state, focused, &mut send))
+}
+#[unsafe(no_mangle)]
+pub fn pad_left(index: u32) {
+    with_pads(|pads, mut send| pads.disconnect(&index, &mut send))
 }
 /// The page gained or lost the keyboard.
 #[unsafe(no_mangle)]

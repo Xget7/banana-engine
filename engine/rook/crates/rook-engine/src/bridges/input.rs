@@ -15,6 +15,7 @@ mod gamepad;
 mod gui;
 mod input_type;
 mod keys;
+pub mod pads;
 mod textbox;
 mod touch;
 mod world;

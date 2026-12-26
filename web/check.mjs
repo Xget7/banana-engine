@@ -386,6 +386,27 @@ const tests = {
     );
     return 'the 1 key equipped the tool from the hotbar';
   },
+  // A phone's finger and a gamepad play as they do in Studio, through Roblox's own controls.
+  touch() {
+    const lines = said(
+      run('touch', 'play-paced-touch-shot', {
+        WORLD: here + 'baseplate.rbxlx',
+      }),
+      'TOUCH',
+    );
+    assert.deepEqual(lines, [
+      'enabled false',
+      'began 192 320 gui true',
+      'finger walked false',
+      'began 192 320 gui true',
+      'finger walked true',
+      'pad Gamepad1 preferred Gamepad',
+      'pad walked true',
+      'jumped',
+      'left Gamepad1',
+    ]);
+    return 'a finger on the thumbstick and a pad walked the character';
+  },
   // `user=<name>` in the page's address: Roblox says who that is, and the character wears their avatar.
   user() {
     const r = run('user', 'play-paced-skin-shot&user=builderman', {

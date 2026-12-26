@@ -23,7 +23,7 @@ mod unified_lighting;
 
 pub use bridges::camera::{CameraView, MouseLock, SavedCamera};
 pub use bridges::input::{
-    CursorLook, GamepadAxis, GamepadKind, InputEvent, ScreenPoint, SystemCursor,
+    CursorLook, GamepadAxis, GamepadKind, InputEvent, ScreenPoint, SystemCursor, pads,
 };
 
 pub use bridges::render_changes::{RenderChanges, adorned_part, is_effect_class};

@@ -1,7 +1,7 @@
 const now = () => performance.now();
 // The first message starts the run: the page's query string and, to play, the view's size in CSS pixels and the
 // display's pixels to each of them.
-self.onmessage = async ({ data: { query, user, place, view, density, foreground } }) => {
+self.onmessage = async ({ data: { query, user, place, view, density, touch, foreground } }) => {
   const r = {};
   try {
     // What an add-on brings the game (addon.mjs): the names of its events, and its scripts' sources, fetched meanwhile.
@@ -254,6 +254,7 @@ self.onmessage = async ({ data: { query, user, place, view, density, foreground 
     let booting = query.includes('bootprofile') && !!M._profile;
     if (booting) M._profile(1);
     const t3 = now();
+    if (touch) M._touch_screen();
     r.scripts = M._load();
     // A paced test repeats its steps exactly, unless its query says `realtime`.
     if (live && (!query.includes('paced') || query.includes('realtime'))) M._real_time?.();
@@ -426,6 +427,10 @@ self.onmessage = async ({ data: { query, user, place, view, density, foreground 
           else if ('motion' in d) M._mouse_motion(...d.motion);
           else if ('button' in d) M._mouse_button(d.button, +d.down);
           else if ('wheel' in d) M._wheel(d.wheel);
+          else if ('touch' in d) M._touch(d.touch, d.state, ...d.at);
+          else if ('pad' in d) M._pad(d.pad, ...d.usb);
+          else if ('padState' in d) M._pad_state(d.padState, ...d.state);
+          else if ('padLeft' in d) M._pad_left(d.padLeft);
           else if ('foreground' in d) M.decodePool?.focus(d.foreground);
           else if ('focus' in d) M._focus(+d.focus);
           else if ('view' in d) {

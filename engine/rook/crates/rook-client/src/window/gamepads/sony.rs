@@ -30,8 +30,10 @@ use windows_sys::Win32::Storage::FileSystem::{
 use windows_sys::Win32::System::IO::CancelIoEx;
 use windows_sys::core::GUID;
 
+use rook_engine::pads::{PadState, SONY, STUDIO_KEYS, kind};
+
 use super::sony_reports::{Model, parse};
-use super::{PadChange, PadId, PadState, SONY, STUDIO_KEYS, kind};
+use super::{PadChange, PadId};
 
 /// Bluetooth's HID service, in the device path of a pad paired over it.
 const BLUETOOTH_HID: &str = "{00001124-0000-1000-8000-00805f9b34fb}";

@@ -158,6 +158,12 @@ engine as `InputEvent`s; the engine side is
 - The window reads pads from launch and gives the client those present
   as it joins (`ClientHost::new`'s `present`), before the CoreScripts
   and LocalScripts start.
+- The web page reads pads from the browser's Gamepad API once a frame
+  (`web/pads.js`) and sends each pad's whole state when it changes. The
+  window and the page share the slots and the events
+  (`rook-engine/src/bridges/input/pads.rs`). A browser lists a pad only
+  once a button on it is pressed, so a game in the page never starts with
+  one present.
 - `GetSupportedGamepadKeyCodes` lists the keys in Studio's order, less
   any gilrs doesn't map on a pad it reads.
 - The CoreScripts bind `MemStorageService`'s `ActiveGamepadConnected`

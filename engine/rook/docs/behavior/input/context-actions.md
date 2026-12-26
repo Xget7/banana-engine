@@ -115,8 +115,8 @@ event.
 
 - A menu drawn by the host, without the CoreScripts, cancels nothing and
   leaves `MenuIsOpen` false: the engine has no event for it.
-  The host sends touches only to `VirtualInput`, so a player's finger
-  reaches a button only once the host has a touch input event.
+  A finger on the web page's canvas reaches a touch button; the desktop
+  window sends no touches yet.
 
 `GetBoundActionInfo` and `GetAllBoundActionInfo` carry `createTouchButton`
 only for an action bound with a touch button (measured, `audit-members`).

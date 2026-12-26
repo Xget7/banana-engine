@@ -8,6 +8,7 @@ const files = [
   'world',
   'play.js',
   'loading.js',
+  'pads.js',
   'perf.js',
   'sound.js',
   'bare.luau',
@@ -30,6 +31,7 @@ const scenarios = [
   'probe.luau',
   'skin.luau',
   'backpack.luau',
+  'touch.luau',
 ];
 
 export function runtimeFiles(variant, env) {

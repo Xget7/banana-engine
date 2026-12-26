@@ -484,3 +484,83 @@ test('a draw that fails stops the game and is reported once', async () => {
     assert.equal(game.of('ask').length, last);
   }
 });
+
+test('fingers reach the game in canvas pixels, and none stays down', async () => {
+  const game = await open('play');
+  await game.run(300);
+  const canvas = document.querySelector('canvas');
+  canvas.setPointerCapture = () => {};
+  canvas.getBoundingClientRect = () => ({
+    left: 10,
+    top: 20,
+    width: 480,
+    height: 270,
+  });
+  const pointer = (type, pointerId, x, y, pointerType = 'touch') =>
+    canvas['onpointer' + type]({
+      pointerId,
+      pointerType,
+      clientX: x,
+      clientY: y,
+      button: 0,
+    });
+  const told = () =>
+    game
+      .of('input')
+      .map(({ message }) => message)
+      .filter((message) => 'touch' in message || 'button' in message);
+  pointer('down', 7, 110, 120);
+  pointer('move', 7, 60, 70);
+  pointer('move', 7, 210, 70);
+  pointer('down', 8, 10, 20);
+  pointer('up', 7, 210, 70);
+  pointer('move', 7, 0, 0);
+  pointer('cancel', 8, 0, 0);
+  assert.deepEqual(told(), [
+    { touch: 7, state: 0, at: [200, 200] },
+    { touch: 7, state: 1, at: [400, 100] },
+    { touch: 8, state: 0, at: [0, 0] },
+    { touch: 7, state: 2, at: [400, 100] },
+    { touch: 8, state: 2, at: [0, 0] },
+  ]);
+  pointer('down', 9, 10, 20);
+  window.onblur();
+  assert.deepEqual(told().at(-1), { touch: 9, state: 2, at: [0, 0] });
+});
+
+test('a pad is sent when it changes, and the one that takes its place is another pad', async (t) => {
+  const pad = (id, a) => ({
+    index: 1,
+    id,
+    connected: true,
+    mapping: 'standard',
+    axes: [0, -0.5, 0, 0],
+    buttons: Array.from({ length: 17 }, (_, i) => ({
+      pressed: a && i === 0,
+      value: 0,
+    })),
+  });
+  let listed = [null, pad('Pad (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', true)];
+  navigator.getGamepads = () => listed;
+  t.after(() => delete navigator.getGamepads);
+  const game = await open('play');
+  await game.run(300);
+  listed = [null, pad('45e-2ea-Pad', false)];
+  await game.run(100);
+  listed = [null, { ...pad('no standard buttons', true), mapping: '' }];
+  await game.run(100);
+  assert.deepEqual(
+    game
+      .of('input')
+      .map(({ message }) => message)
+      .filter((message) => Object.keys(message).some((key) => key.startsWith('pad'))),
+    [
+      { pad: 1, usb: [0x054c, 0x0ce6] },
+      { padState: 1, state: [1, 1, 0, -0.5, 0, 0, 0, 0] },
+      { padLeft: 1 },
+      { pad: 1, usb: [0x045e, 0x02ea] },
+      { padState: 1, state: [1, 0, 0, -0.5, 0, 0, 0, 0] },
+      { padLeft: 1 },
+    ],
+  );
+});
