@@ -618,6 +618,7 @@ impl ServerHost {
                 let had = &link.owned.parts;
                 let new = owned.parts.iter().filter(|p| had.binary_search(p).is_err());
                 link.handed.extend(new);
+                link.source.set_owned(&owned.parts);
                 link.owned = owned.clone();
                 out.push((i, ToClient::Owned(owned)));
             }

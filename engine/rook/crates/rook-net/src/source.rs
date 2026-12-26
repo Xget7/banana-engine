@@ -15,6 +15,7 @@ pub struct Source {
     /// client's id), adopted when they're first sent.
     adopted: FxHashMap<InstanceId, InstanceId>,
     generated: Generated,
+    owned: Vec<InstanceId>,
 }
 
 impl Source {
@@ -25,7 +26,12 @@ impl Source {
             echoes: FxHashMap::default(),
             adopted: FxHashMap::default(),
             generated: Generated::default(),
+            owned: Vec::new(),
         }
+    }
+
+    pub fn set_owned(&mut self, parts: &[InstanceId]) {
+        parts.clone_into(&mut self.owned);
     }
 
     /// The client made `client`, its own copy of server instance `server`
@@ -231,6 +237,18 @@ impl Source {
                                 }
                             }
                         }
+                    } else if *property == Pose::get().velocities[0]
+                        && self.owned.binary_search(id).is_ok()
+                        && server.property(*id, Pose::get().anchored) == Some(Value::Bool(false))
+                        && !server.journal().is_motion(self.cursor + position as u64)
+                        && let Some(value) = server.property(*id, *property)
+                    {
+                        outdated.push((*id, *property));
+                        out.push(Update::Property {
+                            id: *id,
+                            property: *property,
+                            value,
+                        });
                     }
                 }
                 Change::Attribute { id, name } if visible(*id) => out.push(Update::Attribute {

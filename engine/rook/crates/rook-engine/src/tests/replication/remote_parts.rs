@@ -692,3 +692,55 @@ fn a_part_handed_over_keeps_the_velocity_it_was_just_given() {
         }
     }
 }
+
+#[test]
+fn a_velocity_a_server_script_writes_reaches_the_parts_owner() {
+    let lags = [
+        Lag::default(),
+        Lag::frames(6, 6),
+        Lag::frames(9, 6).spikes(5, 9),
+    ];
+    for (name, cframe) in [
+        ("alone", ""),
+        ("with the same CFrame", "p.CFrame = p.CFrame"),
+    ] {
+        for lag in lags {
+            let mut server = Server::new(&Options::default()).unwrap();
+            add_script(
+                &server,
+                "ServerScriptService",
+                "Turn",
+                &format!(
+                    r#"workspace.Gravity = 0
+                local player = game.Players.PlayerAdded:Wait()
+                task.wait(1)
+                local p = Instance.new("Part")
+                p.Name = "Turned"
+                p.Position = Vector3.new(0, 60, 8)
+                p.Parent = workspace
+                p:SetNetworkOwner(nil)
+                p.AssemblyLinearVelocity = Vector3.new(20, 0, 0)
+                task.wait(0.5)
+                p:SetNetworkOwner(player)
+                task.wait(1.5)
+                {cframe}
+                p.AssemblyLinearVelocity = Vector3.new(-10, 0, 0)"#
+                ),
+            );
+            server.start();
+            let mut session = Delayed::new(server, &[lag]);
+            session.join("A", 1);
+            session.run(360);
+            for (side, model) in [
+                ("server", session.server()),
+                ("client", session.client(0).unwrap()),
+            ] {
+                let w = model.runtime().world();
+                let ws = w.dom.find_service("Workspace").unwrap();
+                let p = w.dom.find_first_child(ws, "Turned", false).unwrap();
+                let v = w.dom.vector3_property(p, "AssemblyLinearVelocity").unwrap();
+                assert!((v.x + 10.0).abs() < 0.1, "{name} {lag:?}: {side} at {v}");
+            }
+        }
+    }
+}

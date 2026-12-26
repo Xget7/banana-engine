@@ -1209,3 +1209,53 @@ fn a_pose_is_sent_as_placed_unless_every_write_of_it_was_motion() {
         assert_eq!(placed, expected, "{writes:?}");
     }
 }
+
+#[test]
+fn an_owner_hears_the_velocity_a_script_writes_to_its_part() {
+    let (mut server, _, _) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let storage = server.find_service("ServerStorage").unwrap();
+    let owned = part(&mut server, "Owned", ws);
+    let other = part(&mut server, "Other", ws);
+    let fixed = part(&mut server, "Fixed", ws);
+    let hidden = part(&mut server, "Hidden", storage);
+    server
+        .set_property_by_name(fixed, "Anchored", Value::Bool(true))
+        .unwrap();
+    let mut source = Source::new(None);
+    source.snapshot(&server);
+    let mut set = [owned, fixed, hidden];
+    set.sort_unstable();
+    source.set_owned(&set);
+    let mut x = 0.0;
+    for (id, name, motion, expected) in [
+        (owned, "AssemblyLinearVelocity", false, true),
+        (owned, "AssemblyLinearVelocity", true, false),
+        (owned, "AssemblyAngularVelocity", false, false),
+        (other, "AssemblyLinearVelocity", false, false),
+        (hidden, "AssemblyLinearVelocity", false, false),
+    ] {
+        x += 1.0;
+        let start = server.journal().end();
+        server
+            .set_property_by_name(
+                id,
+                name,
+                Value::Vector3(rook_types::Vector3::new(x, 0.0, 0.0)),
+            )
+            .unwrap();
+        if motion {
+            server.journal_mut().mark_motion(start);
+        }
+        let sent = !source.updates(&server).is_empty();
+        assert_eq!(sent, expected, "{id:?} {name} motion {motion}");
+    }
+    server
+        .set_property_by_name(
+            fixed,
+            "AssemblyLinearVelocity",
+            Value::Vector3(rook_types::Vector3::new(9.0, 0.0, 0.0)),
+        )
+        .unwrap();
+    assert_eq!(source.updates(&server).len(), 1);
+}
