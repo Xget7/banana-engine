@@ -838,3 +838,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients give the same replication and seat traces as batch 38.
   `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps, with one lower run on each build on a loaded machine.
   The first 240 steps of Clearview run at a median of 42.2 fps against 42.0 before, in six runs and four on a loaded machine.
+- Studio batch 46, 2026-12-26: simulation `8d3d2d90b339ddbe` installed, built from the engine tree of 125b1322.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch46`.
+  `PathfindingService` finds walking routes over smooth terrain, where batch 45 always answered `NoPath`; terrain routes do not jump yet (BE-002).
+  In the browser the first terrain search takes 16 frames, about 270 ms, one after an edit takes 4, and one 80 studs long takes 5, with no frame over 35 ms.
+  Twenty agents asking at once wait up to 1.5 to 1.8 s for the last route.
+  Over 420 saved Studio sets none counts more different rows, leaving out the audio set that varies between runs; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as batch 38.
+  `check.mjs --tier correct` passes 23 of 23, and Glasswake and the porch run at 60 fps.
+  The first 240 steps of Clearview run at a median of 41.9 fps against 43.7 before, in three valid runs of each build, and both use the same 32.6 s of processor time natively.
