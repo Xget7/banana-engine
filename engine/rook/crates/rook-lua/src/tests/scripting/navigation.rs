@@ -3311,3 +3311,27 @@ fn occlusion_from_a_waypoint_ignores_what_is_behind_it_unless_it_stands_on_it() 
     "#,
     );
 }
+
+#[test]
+fn a_walk_around_costly_material_is_pulled_straight_outside_it() {
+    scene(
+        r#"
+        floor()
+        local patch = box(0, 40.05, 0, 8, 0.1, 16)
+        patch.Material = Enum.Material.Grass
+        for _, cost in { 100, math.huge } do
+            local around = service:CreatePath({ WaypointSpacing = math.huge, Costs = { Grass = cost } })
+            around:ComputeAsync(start, goal)
+            local points = around:GetWaypoints()
+            assert(around.Status == Enum.PathStatus.Success and #points == 4, #points)
+            for i = 2, #points do
+                local from, to = points[i - 1].Position, points[i].Position
+                for step = 0, 100 do
+                    local at = from:Lerp(to, step / 100)
+                    assert(math.abs(at.X) >= 4 or math.abs(at.Z) >= 8, tostring(at))
+                end
+            end
+        end
+    "#,
+    );
+}

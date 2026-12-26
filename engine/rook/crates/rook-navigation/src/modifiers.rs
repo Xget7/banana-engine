@@ -224,6 +224,10 @@ impl Modifier {
             && hi.y > self.part.lo.y + ENCLOSED
     }
 
+    pub(super) fn bounds(&self) -> (Vec3, Vec3) {
+        (self.part.lo, self.part.hi)
+    }
+
     pub(super) fn marks(&self, point: Vec3) -> bool {
         let (lo, hi) = (self.part.lo, self.part.hi);
         let top = point.y.ceil();

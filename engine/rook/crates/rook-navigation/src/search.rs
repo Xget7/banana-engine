@@ -395,7 +395,7 @@ fn flat_route(
         return Some(route(world, points, cost));
     }
     let grid = Grid::new(start_floor, finish_floor);
-    let (cells, cost) = grid.astar(world)?;
+    let (cells, mut cost) = grid.astar(world)?;
     let mut points = vec![start_floor];
     for i in 1..cells.len().saturating_sub(1) {
         // Preserve material detours by shortening only collinear runs
@@ -410,11 +410,37 @@ fn flat_route(
         }
     }
     points.push(finish_floor);
+    if world.weighted() {
+        let (pulled, saved) = pull_plain_runs(world, &points);
+        points = pulled;
+        cost -= saved;
+    }
     if !points.windows(2).all(|pair| world.clear(pair[0], pair[1])) {
         return None;
     }
     let points = space(&points, agent.waypoint_spacing)?;
     Some(route(world, points, cost))
+}
+
+fn pull_plain_runs(world: &Geometry, points: &[Vec3]) -> (Vec<Vec3>, f32) {
+    let mut kept = vec![points[0]];
+    let (mut from, mut saved) = (0, 0.0);
+    while from + 1 < points.len() {
+        let run = points[from..]
+            .windows(2)
+            .take_while(|pair| world.plain(pair[0], pair[1]))
+            .count();
+        let to = (from + 2..=from + run)
+            .rev()
+            .find(|&to| {
+                world.plain(points[from], points[to]) && world.clear(points[from], points[to])
+            })
+            .unwrap_or(from + 1);
+        saved += path_length(&points[from..=to]) - points[from].distance(points[to]);
+        kept.push(points[to]);
+        from = to;
+    }
+    (kept, saved)
 }
 
 pub(super) fn path_length(points: &[Vec3]) -> f32 {

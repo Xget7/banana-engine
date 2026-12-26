@@ -135,6 +135,7 @@ const KEPT_STEP: f32 = 1.0 + 1e-3;
 const CLEAR_OF_PATCH: f32 = 0.1;
 const EDGE_TIE: f64 = 1e-3;
 const CELL_SLACK: f32 = 1e-3;
+const PULL_MARGIN: f32 = 0.5;
 
 #[derive(Clone, Copy, Debug)]
 struct Surface {
@@ -1644,6 +1645,29 @@ impl Geometry {
 
     pub(super) fn weighted(&self) -> bool {
         !self.materials.is_empty() || !self.regions.is_empty()
+    }
+
+    pub(super) fn plain(&self, a: Vec3, b: Vec3) -> bool {
+        let (a, b) = (a.xz(), b.xz());
+        let near = |axis: Vec2, area: Rect| {
+            let grown = Rect {
+                lo: area.lo - PULL_MARGIN,
+                hi: area.hi + PULL_MARGIN,
+            };
+            grown.intersects(project(axis, a), project(axis, b))
+        };
+        !self
+            .materials
+            .iter()
+            .any(|(floor, cost)| *cost != 1.0 && near(floor.axis, floor.area))
+            && !self.regions.iter().any(|(modifier, cost)| {
+                let (lo, hi) = modifier.bounds();
+                let area = Rect {
+                    lo: lo.xz(),
+                    hi: hi.xz(),
+                };
+                *cost != 1.0 && near(Vec2::X, area)
+            })
     }
 
     pub(super) fn support_bounds(&self) -> Option<(Vec2, Vec2)> {

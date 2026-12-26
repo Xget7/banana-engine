@@ -36,6 +36,16 @@ The rule Studio follows there is not known.
 Waiting 2 seconds before the call does not change the answers.
 When 79 walls were added in one step, Studio did report walls 1.25 to 1.75 studs past a waypoint.
 
+## The shape of a walk around costly material
+
+Rook joins the corners of such a walk with straight segments where both the segment and the corners it replaces stay 0.5 studs clear of every material or modifier whose cost is not 1.
+The rest of the route is left as searched, so a walk that crosses costly material keeps its corners.
+
+On the core probe's Grass patch, Studio and Rook now give 4 waypoints at costs 100 and infinite, at different positions.
+At cost 4 Studio gives 4 waypoints to the client and 2 to the server, and Rook gives 4 to both.
+Studio goes +z at costs 4 and 100, and at infinite cost goes -z for the client and +z for the server.
+Rook goes -z in all of them, and no tie is changed to match.
+
 ## The cost at which a patch of material is left
 
 A patch of grass 0.1 thick lies across a walk of 40 studs, and Studio was asked for paths at Grass costs 2, 3, 4, 6 and up.
@@ -66,7 +76,7 @@ An end buried inside a refused block moves the same way.
 The depth of the end inside the patch and `AgentRadius` 1, 2 or 4 do not move that point.
 Between edges at the same distance, Studio takes -z before -x, then +z, then +x.
 Rook does the same.
-The waypoints between the edge and the other end still differ, as they do around any patch.
+The positions of the waypoints between the edge and the other end still differ, as they do around any patch.
 
 ## The cost at which a link is left
 
