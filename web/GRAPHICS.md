@@ -966,3 +966,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Two native clients give the same replication and seat traces as before.
   `check.mjs --tier correct` passes 24 of 24.
   The first 240 steps of Clearview run at a median of 45.3 fps against 45.5 before in four alternating pairs, which is within the noise.
+- Studio batch 61, 2026-12-26: simulation `7c21334865774f2f` installed, built from the engine tree of 8f1c7aeb, whose code is that of 40585f04.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch61`.
+  The owner of a part receives the linear velocity a server script writes, and an owner report sent before it no longer undoes it (BE-004).
+  In the four cases of the saved `be004-owned-write` capture the owner sees the velocities Studio shows.
+  In two of them Studio's server goes back to the old velocity for some steps and Rook's does not, so all 316 rows of that capture still count as different.
+  Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
+  Two native clients give the same replication and seat traces as before.
+  `check.mjs --tier correct` passes 24 of 24.
+  The first 240 steps of Clearview run at a median of 44.2 fps against 45.2 before in ten alternating pairs on a loaded Mac.
+  Natively, two simulated seconds of Clearview with its loading take 18.4 s of processor time in both versions, over four pairs run side by side.
