@@ -503,6 +503,7 @@ pub struct World {
     pub(crate) animation: crate::animation::Animations,
     /// Path state for the paths PathfindingService has made.
     pub(crate) navigation: rook_navigation::Navigation,
+    pub(crate) navigation_waiting: FxHashMap<rook_navigation::Ticket, Job>,
     /// CollectionService collections created in this DataModel.
     pub(crate) collections: crate::api::methods::instances::collections::Collections,
     /// RunService fixed-step bindings and client prediction modes.
@@ -678,6 +679,7 @@ impl World {
             camera_rolls: FxHashMap::default(),
             animation: Default::default(),
             navigation: Default::default(),
+            navigation_waiting: Default::default(),
             collections: Default::default(),
             run_service: Default::default(),
             actors: Default::default(),

@@ -81,7 +81,7 @@ fn paths_walk_terrain_and_go_around_what_it_raises_or_refuses() {
             assert(z >= least and z <= most, name .. " " .. z)
         end
         "#,
-        30,
+        600,
     );
 }
 
@@ -100,10 +100,42 @@ fn a_path_over_terrain_is_blocked_by_terrain_raised_across_it() {
         compute({})
         assert(path:CheckOcclusionAsync(1) == -1, "occluded by another path")
         fill(-2, 2, 0, 12, -24, 24, Enum.Material.Rock)
-        task.wait(0.5)
+        task.wait(3)
         assert(blocked > 0, "not blocked")
         assert(path:CheckOcclusionAsync(1) ~= -1, "not occluded")
         "#,
-        60,
+        600,
+    );
+}
+
+#[test]
+fn a_first_search_over_terrain_is_prepared_over_frames_and_resumes_only_a_live_caller() {
+    scene(
+        PRELUDE,
+        r#"
+        fill(-32, 32, -8, 0, -24, 24, Enum.Material.Grass)
+        local frame = 0
+        game:GetService("RunService").Heartbeat:Connect(function() frame += 1 end)
+        local answered, resumed = 0, false
+        local function ask()
+            local from = frame
+            assert(compute({}).Status == Enum.PathStatus.Success)
+            answered += 1
+            return frame - from
+        end
+        local cancelled = task.spawn(function()
+            compute({ Grass = 2 })
+            resumed = true
+        end)
+        task.cancel(cancelled)
+        local other
+        task.spawn(function() other = ask() end)
+        local first = ask()
+        assert(first > 1, "first " .. first)
+        assert(ask() <= 1, "repeated")
+        task.wait(1)
+        assert(answered == 3 and other > 1 and not resumed, answered)
+        "#,
+        600,
     );
 }

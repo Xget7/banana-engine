@@ -1,11 +1,12 @@
 use std::sync::{Arc, Mutex};
 
 use glam::IVec2;
-use rook_physics::{TerrainChunk, map_terrain};
+use rook_physics::{TerrainChunk, terrain_slabs, terrain_workers};
 use rustc_hash::FxHashMap;
 
 use super::TILE;
-use super::ground::{Ground, GroundKey, Sheet};
+pub(super) use super::ground::Sheet;
+use super::ground::{Ground, GroundKey, Rastering, Reading};
 use super::outline;
 use super::polygons::{self, Polygon};
 use super::raster::{Area, Block, Grid, Window};
@@ -13,6 +14,7 @@ use super::regions::{self, Regions};
 use super::seams;
 use super::storey::Storey;
 use super::{Level, MAX_OUTLINE, SMALL_REGION, TILE_BORDER};
+use crate::Agent;
 
 const MAX_TILES: usize = 1024;
 const MAX_HELD_CELLS: usize = 1 << 22;
@@ -44,12 +46,29 @@ impl std::fmt::Debug for MeshCache {
 }
 
 #[derive(Default)]
+pub(crate) struct Pins {
+    sheets: Vec<(TerrainChunk, Arc<Sheet>)>,
+    grounds: Vec<(GroundKey, Arc<Ground>)>,
+}
+
+pub(crate) enum Work {
+    Sheets {
+        chunks: Vec<TerrainChunk>,
+        reading: Vec<Reading>,
+        next: usize,
+    },
+    Ground(Box<Rastering>),
+}
+
+#[derive(Default)]
 struct Store {
     tiles: FxHashMap<TileKey, Held>,
     levels: Vec<(LevelKey, Arc<Level>)>,
     storeys: Vec<Arc<Storey>>,
     sheets: Vec<(TerrainChunk, Arc<Sheet>)>,
     grounds: Vec<(GroundKey, Arc<Ground>)>,
+    pins: Pins,
+    wanted: Option<Work>,
     round: u64,
     built: usize,
 }
@@ -111,49 +130,110 @@ impl MeshCache {
         level
     }
 
-    pub(super) fn sheets(&self, chunks: &[&TerrainChunk]) -> Vec<Arc<Sheet>> {
+    pub(crate) fn attempt<T>(
+        &self,
+        pins: &mut Pins,
+        search: impl FnOnce() -> T,
+    ) -> Result<T, Work> {
+        {
+            let mut store = self.store();
+            store.wanted = None;
+            store.pins = std::mem::take(pins);
+        }
+        let found = search();
         let mut store = self.store();
-        let kept = |store: &Store, chunk: &TerrainChunk| {
-            let found = store.sheets.iter().find(|(known, _)| known == chunk);
-            found.map(|(_, sheet)| sheet.clone())
-        };
-        let missing: Vec<&TerrainChunk> = chunks
-            .iter()
-            .copied()
-            .filter(|chunk| kept(&store, chunk).is_none())
-            .collect();
-        let read = map_terrain(&missing, |chunk| Arc::new(Sheet::read(chunk)));
-        let mut read = missing.into_iter().zip(read);
-        let sheets = chunks
-            .iter()
-            .filter_map(|&chunk| {
-                kept(&store, chunk).or_else(|| {
-                    let (chunk, sheet) = read.next()?;
-                    store.sheets.push((chunk.clone(), sheet.clone()));
-                    Some(sheet)
-                })
-            })
-            .collect();
-        let spare = store.sheets.len().saturating_sub(MAX_SHEETS);
-        store.sheets.drain(..spare);
-        sheets
+        *pins = std::mem::take(&mut store.pins);
+        store.wanted.take().map_or(Ok(found), Err)
+    }
+
+    pub(super) fn sheets(&self, chunks: &[&TerrainChunk]) -> Option<Vec<Arc<Sheet>>> {
+        let mut store = self.store();
+        let mut sheets = Vec::with_capacity(chunks.len());
+        let mut missing = Vec::new();
+        for &chunk in chunks {
+            let mut kept = store.pins.sheets.iter().chain(&store.sheets);
+            match kept.find(|(known, _)| known == chunk) {
+                Some((_, sheet)) => sheets.push(sheet.clone()),
+                None => missing.push(chunk.clone()),
+            }
+        }
+        if missing.is_empty() {
+            return Some(sheets);
+        }
+        store.wanted.get_or_insert_with(|| Work::Sheets {
+            reading: missing.iter().map(|_| Reading::default()).collect(),
+            chunks: missing,
+            next: 0,
+        });
+        None
     }
 
     pub(super) fn ground(
         &self,
         key: GroundKey,
-        raster: impl FnOnce(&GroundKey) -> Option<Ground>,
+        sheets: Vec<Arc<Sheet>>,
+        agent: &Agent,
     ) -> Option<Arc<Ground>> {
         let mut store = self.store();
-        if let Some((_, ground)) = store.grounds.iter().find(|(known, _)| *known == key) {
+        let pinned = store
+            .pins
+            .grounds
+            .iter()
+            .find(|(known, _)| known.covers(&key));
+        let kept = pinned.or_else(|| store.grounds.iter().find(|(known, _)| *known == key));
+        if let Some((_, ground)) = kept {
             return Some(ground.clone());
         }
-        let ground = Arc::new(raster(&key)?);
-        if store.grounds.len() >= MAX_GROUNDS {
-            store.grounds.remove(0);
+        store
+            .wanted
+            .get_or_insert_with(|| Work::Ground(Box::new(Rastering::new(key, sheets, agent))));
+        None
+    }
+
+    pub(crate) fn advance(&self, work: &mut Work, pins: &mut Pins) -> bool {
+        match work {
+            Work::Sheets {
+                chunks,
+                reading,
+                next,
+            } => {
+                let total = chunks.len() * TerrainChunk::SLABS;
+                let batch: Vec<usize> = (*next..total).take(terrain_workers()).collect();
+                *next += batch.len();
+                let slabs: Vec<(&TerrainChunk, usize)> = batch
+                    .iter()
+                    .map(|&at| (&chunks[at / TerrainChunk::SLABS], at % TerrainChunk::SLABS))
+                    .collect();
+                for (&at, triangles) in batch.iter().zip(terrain_slabs(&slabs)) {
+                    let chunk = at / TerrainChunk::SLABS;
+                    reading[chunk].add(&triangles);
+                    if at % TerrainChunk::SLABS == TerrainChunk::SLABS - 1 {
+                        let sheet = Arc::new(std::mem::take(&mut reading[chunk]).finish());
+                        let mut store = self.store();
+                        pins.sheets.push((chunks[chunk].clone(), sheet.clone()));
+                        store.sheets.push((chunks[chunk].clone(), sheet));
+                        let spare = store.sheets.len().saturating_sub(MAX_SHEETS);
+                        store.sheets.drain(..spare);
+                    }
+                }
+                *next == total
+            }
+            Work::Ground(rastering) => {
+                if !rastering.advance() {
+                    return false;
+                }
+                if let Some((key, ground)) = rastering.finish() {
+                    let ground = Arc::new(ground);
+                    let mut store = self.store();
+                    pins.grounds.push((key.clone(), ground.clone()));
+                    if store.grounds.len() >= MAX_GROUNDS {
+                        store.grounds.remove(0);
+                    }
+                    store.grounds.push((key, ground));
+                }
+                true
+            }
         }
-        store.grounds.push((key, ground.clone()));
-        Some(ground)
     }
 
     pub(super) fn storey(

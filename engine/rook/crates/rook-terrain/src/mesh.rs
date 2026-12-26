@@ -25,6 +25,7 @@ mod seams;
 use deform::deform;
 pub use draws::{Corner, Draw, Layer, Seam};
 pub(crate) use nets::mesh_chunk_with;
+use nets::mesh_slab_with;
 pub use seams::Sides;
 
 /// One material's part of a chunk's surface, relative to the chunk's
@@ -215,6 +216,10 @@ pub fn mesh_chunk(grid: &Grid, chunk: IVec3) -> ChunkMesh {
     mesh_chunk_with(grid, chunk, Detail::FULL, DIAGONALS)
 }
 
+pub fn mesh_chunk_slab(grid: &Grid, chunk: IVec3, from: i32, to: i32) -> ChunkMesh {
+    mesh_slab_with(grid, chunk, from, to, DIAGONALS)
+}
+
 /// Mesh chunk `chunk` of `grid`, whose voxels are `detail`'s level's.
 pub fn mesh_chunk_at(grid: &Grid, chunk: IVec3, detail: Detail) -> ChunkMesh {
     mesh_chunk_with(grid, chunk, detail, DIAGONALS)
@@ -232,5 +237,6 @@ pub fn mesh_drawn_chunk(levels: &[Grid], level: u8, chunk: IVec3, seams: Sides) 
         chunk,
         Detail::at(level),
         DIAGONALS,
+        None,
     )
 }

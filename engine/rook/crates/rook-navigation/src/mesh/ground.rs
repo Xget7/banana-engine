@@ -28,6 +28,7 @@ const RELOCATE: i32 = 32;
 const SAMPLE: f32 = 1.0;
 const DRIFT: f32 = 4.0;
 const WATER: &str = "Water";
+const ROWS: i32 = 16;
 
 #[derive(Clone, Copy)]
 struct Face {
@@ -45,51 +46,57 @@ pub(super) struct Sheet {
     faces: Vec<Face>,
 }
 
-impl Sheet {
-    pub(super) fn read(chunk: &TerrainChunk) -> Self {
-        let triangles = chunk.triangles();
-        let mut corners = triangles
-            .iter()
-            .flat_map(|triangle| triangle.corners)
-            .map(Vec3Swizzles::xz);
-        let Some(first) = corners.next() else {
-            return Self::default();
+#[derive(Default)]
+pub(crate) struct Reading {
+    found: Vec<(IVec2, Face)>,
+    low: Option<(Vec2, Vec2)>,
+}
+
+impl Reading {
+    pub(super) fn add(&mut self, triangles: &[TerrainTriangle]) {
+        for triangle in triangles {
+            for corner in triangle.corners.map(Vec3Swizzles::xz) {
+                let (low, high) = self.low.unwrap_or((corner, corner));
+                self.low = Some((low.min(corner), high.max(corner)));
+            }
+            add(triangle, |cell, face| self.found.push((cell, face)));
+        }
+    }
+
+    pub(super) fn finish(self) -> Sheet {
+        let (Some((low, high)), Some(&(_, any))) = (self.low, self.found.first()) else {
+            return Sheet::default();
         };
-        let (low, high) = corners.fold((first, first), |(low, high), corner| {
-            (low.min(corner), high.max(corner))
-        });
         let origin = low.floor().as_ivec2();
         let size = high.floor().as_ivec2() - origin + 1;
-        let mut found = Vec::new();
-        for triangle in &triangles {
-            add(triangle, |cell, face| {
-                let at = cell - origin;
-                found.push(((at.y * size.x + at.x) as usize, face));
-            });
-        }
+        let index = |cell: IVec2| {
+            let at = cell - origin;
+            (at.y * size.x + at.x) as usize
+        };
         let mut starts = vec![0_u32; (size.x * size.y) as usize + 1];
-        for &(at, _) in &found {
-            starts[at + 1] += 1;
+        for &(cell, _) in &self.found {
+            starts[index(cell) + 1] += 1;
         }
         for at in 1..starts.len() {
             starts[at] += starts[at - 1];
         }
         let mut next = starts.clone();
-        let mut faces = found
-            .first()
-            .map_or_else(Vec::new, |&(_, face)| vec![face; found.len()]);
-        for (at, face) in found {
+        let mut faces = vec![any; self.found.len()];
+        for (cell, face) in self.found {
+            let at = index(cell);
             faces[next[at] as usize] = face;
             next[at] += 1;
         }
-        Self {
+        Sheet {
             origin,
             size,
             starts,
             faces,
         }
     }
+}
 
+impl Sheet {
     fn faces(&self, cell: IVec2) -> &[Face] {
         let at = cell - self.origin;
         if at.cmplt(IVec2::ZERO).any() || at.cmpge(self.size).any() {
@@ -128,7 +135,7 @@ fn add(triangle: &TerrainTriangle, mut put: impl FnMut(IVec2, Face)) {
     }
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(super) struct GroundKey {
     window: Window,
     height: u32,
@@ -136,6 +143,14 @@ pub(super) struct GroundKey {
     chunks: Vec<TerrainChunk>,
     blocks: Vec<(Block, bool)>,
     costs: Vec<(String, u32)>,
+}
+
+impl GroundKey {
+    pub(super) fn covers(&self, other: &Self) -> bool {
+        (self.window, self.height, self.layer) == (other.window, other.height, other.layer)
+            && self.chunks == other.chunks
+            && self.costs == other.costs
+    }
 }
 
 pub(super) struct Ground {
@@ -193,48 +208,102 @@ fn column(faces: &mut Vec<Face>, blocks: &[(Block, bool)], cell: IVec2, key: &Gr
     }
 }
 
-impl Ground {
-    fn raster(key: &GroundKey, sheets: &[Arc<Sheet>], agent: &Agent) -> Option<Self> {
+pub(crate) struct Rastering {
+    key: GroundKey,
+    sheets: Vec<Arc<Sheet>>,
+    agent: Agent,
+    row: i32,
+    areas: Grid<Area>,
+    floor: Grid<bool>,
+    walls: Grid<bool>,
+    heights: Grid<f32>,
+    materials: Grid<u8>,
+    names: Vec<&'static str>,
+    zones: Vec<u8>,
+    rates: Rates,
+    failed: bool,
+}
+
+impl Rastering {
+    pub(super) fn new(key: GroundKey, sheets: Vec<Arc<Sheet>>, agent: &Agent) -> Self {
         let window = key.window;
-        let mut areas = Grid::<Area>::new(window);
-        let mut floor = Grid::<bool>::new(window);
-        let mut walls = Grid::<bool>::new(window);
-        let mut heights = Grid::<f32>::new(window);
-        let mut materials = Grid::<u8>::new(window);
-        let mut names: Vec<&'static str> = Vec::new();
-        let mut zones: Vec<u8> = Vec::new();
-        let mut rates = Rates::default();
+        Self {
+            row: window.lo.y,
+            areas: Grid::new(window),
+            floor: Grid::new(window),
+            walls: Grid::new(window),
+            heights: Grid::new(window),
+            materials: Grid::new(window),
+            names: Vec::new(),
+            zones: Vec::new(),
+            rates: Rates::default(),
+            failed: false,
+            agent: agent.clone(),
+            sheets,
+            key,
+        }
+    }
+
+    pub(super) fn advance(&mut self) -> bool {
+        let window = self.key.window;
+        let end = (self.row + ROWS).min(window.hi.y);
         let mut faces = Vec::new();
-        for cell in window.iter() {
+        for cell in (Window {
+            lo: IVec2::new(window.lo.x, self.row),
+            hi: IVec2::new(window.hi.x, end),
+        })
+        .iter()
+        {
             faces.clear();
-            for sheet in sheets {
+            for sheet in &self.sheets {
                 faces.extend_from_slice(sheet.faces(cell));
             }
-            let column = column(&mut faces, &key.blocks, cell, key);
+            let column = column(&mut faces, &self.key.blocks, cell, &self.key);
             let Some(face) = column.walk.filter(|face| !face.steep) else {
-                walls.set(cell, column.blocked);
+                self.walls.set(cell, column.blocked);
                 continue;
             };
-            let name = match names.iter().position(|&name| name == face.material) {
+            let name = match self.names.iter().position(|&name| name == face.material) {
                 Some(at) => at,
                 None => {
-                    let rate = agent.rate(face.material);
-                    zones.push(if rate == 1.0 { 0 } else { rates.zone(rate)? });
-                    names.push(face.material);
-                    names.len() - 1
+                    let rate = self.agent.rate(face.material);
+                    if rate == 1.0 {
+                        self.zones.push(0);
+                    } else if let Some(zone) = self.rates.zone(rate) {
+                        self.zones.push(zone);
+                    } else {
+                        self.failed = true;
+                        self.zones.push(0);
+                    }
+                    self.names.push(face.material);
+                    self.names.len() - 1
                 }
             };
-            floor.set(cell, true);
-            areas.set(
+            self.floor.set(cell, true);
+            self.areas.set(
                 cell,
                 Area {
                     clearance: OPEN,
-                    zone: zones[name],
+                    zone: self.zones[name],
                 },
             );
-            heights.set(cell, face.height);
-            materials.set(cell, u8::try_from(name).ok()?);
+            self.heights.set(cell, face.height);
+            self.materials
+                .set(cell, u8::try_from(name).unwrap_or(u8::MAX));
         }
+        self.row = end;
+        end == window.hi.y
+    }
+
+    pub(super) fn finish(&mut self) -> Option<(GroundKey, Ground)> {
+        if self.failed {
+            return None;
+        }
+        let window = self.key.window;
+        let mut floor = std::mem::replace(&mut self.floor, Grid::new(window));
+        let mut walls = std::mem::replace(&mut self.walls, Grid::new(window));
+        let mut areas = std::mem::replace(&mut self.areas, Grid::new(window));
+        let heights = std::mem::replace(&mut self.heights, Grid::new(window));
         let cliffs: Vec<IVec2> = window
             .iter()
             .filter(|&cell| {
@@ -250,7 +319,7 @@ impl Ground {
             walls.set(cell, true);
             areas.set(cell, Area::default());
         }
-        Some(Self {
+        let ground = Ground {
             level: Arc::new(Level {
                 top: 0,
                 areas,
@@ -259,12 +328,15 @@ impl Ground {
                 mesh: OnceLock::new(),
             }),
             heights,
-            materials,
-            names,
-            rates,
-        })
+            materials: std::mem::replace(&mut self.materials, Grid::new(window)),
+            names: std::mem::take(&mut self.names),
+            rates: std::mem::take(&mut self.rates),
+        };
+        Some((self.key.clone(), ground))
     }
+}
 
+impl Ground {
     fn floor_at(&self, point: Vec2) -> Option<IVec2> {
         let cell = cell_of(point.as_dvec2());
         std::iter::once(cell)
@@ -334,8 +406,10 @@ pub(crate) fn find_route(
     if terrain.is_empty() {
         return None;
     }
-    if !on_ground(cache, terrain, start, finish) {
-        return None;
+    match on_ground(cache, terrain, start, finish) {
+        Some(true) => {}
+        Some(false) => return None,
+        None => return Some(Outcome::Unsupported),
     }
     let Some(scene) = Scene::read(snapshot, agent, agent.height) else {
         return Some(Outcome::Unsupported);
@@ -371,7 +445,7 @@ fn over(
         .collect();
     costs.sort_unstable();
     let chunks = reaching(terrain, window.lo.as_vec2(), window.hi.as_vec2());
-    let sheets = cache.sheets(&chunks);
+    let sheets = cache.sheets(&chunks)?;
     let key = GroundKey {
         window,
         height: scene.height.to_bits(),
@@ -383,7 +457,7 @@ fn over(
             .collect(),
         costs,
     };
-    cache.ground(key, |key| Ground::raster(key, &sheets, agent))
+    cache.ground(key, sheets, agent)
 }
 
 fn reaching(terrain: &[TerrainChunk], min: Vec2, max: Vec2) -> Vec<&TerrainChunk> {
@@ -398,11 +472,13 @@ pub(crate) fn on_ground(
     terrain: &[TerrainChunk],
     start: Vec3,
     finish: Vec3,
-) -> bool {
-    [start, finish].into_iter().any(|end| {
-        let sheets = cache.sheets(&reaching(terrain, end.xz(), end.xz()));
-        stands_on_terrain(&sheets, end)
-    })
+) -> Option<bool> {
+    let mut found = false;
+    for end in [start, finish] {
+        let sheets = cache.sheets(&reaching(terrain, end.xz(), end.xz()))?;
+        found |= stands_on_terrain(&sheets, end);
+    }
+    Some(found)
 }
 
 pub(crate) fn blocked(

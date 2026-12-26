@@ -7,7 +7,7 @@ mod modifiers;
 mod paths;
 mod search;
 
-pub use paths::{InvalidStart, Navigation, Transition, Waypoint};
+pub use paths::{InvalidStart, Navigation, Ticket, Transition, Waypoint};
 
 use std::collections::BTreeMap;
 

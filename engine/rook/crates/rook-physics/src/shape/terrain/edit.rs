@@ -57,7 +57,7 @@ impl Physics {
         self.sync(dom);
         let edits = std::mem::take(&mut self.terrain.edits);
         for &bounds in &edits {
-            self.voxels_changed(bounds);
+            self.take_down(bounds);
         }
         let Some(terrain) = self.terrain.instance else {
             return;
@@ -73,6 +73,10 @@ impl Physics {
     /// `bounds` shape, and wake the bodies near them.
     pub(super) fn voxels_changed(&mut self, bounds: Bounds) {
         self.terrain.revise(bounds);
+        self.take_down(bounds);
+    }
+
+    fn take_down(&mut self, bounds: Bounds) {
         for c in bounds.chunks(MESH_REACH) {
             for h in self.terrain.chunk_pieces.remove(&c).unwrap_or_default() {
                 self.world.remove_collider(h);

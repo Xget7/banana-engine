@@ -17,7 +17,21 @@ pub(crate) fn mesh_chunk_with(
     detail: Detail,
     diagonals: [[bool; 2]; 3],
 ) -> ChunkMesh {
-    mesh_with(grid, None, chunk, detail, diagonals)
+    mesh_with(grid, None, chunk, detail, diagonals, None)
+}
+
+pub(crate) fn mesh_slab_with(
+    grid: &Grid,
+    chunk: IVec3,
+    from: i32,
+    to: i32,
+    diagonals: [[bool; 2]; 3],
+) -> ChunkMesh {
+    let within = (
+        IVec3::new(PAD, PAD, PAD + from),
+        IVec3::new(PAD + CHUNK_VOXELS - 1, PAD + CHUNK_VOXELS - 1, PAD + to - 1),
+    );
+    mesh_with(grid, None, chunk, Detail::FULL, diagonals, Some(within))
 }
 
 /// Mesh chunk `chunk` of `grid`, closing the sides `seams` give against
@@ -28,6 +42,7 @@ pub(super) fn mesh_with(
     chunk: IVec3,
     detail: Detail,
     diagonals: [[bool; 2]; 3],
+    within: Option<(IVec3, IVec3)>,
 ) -> ChunkMesh {
     let first = chunk * CHUNK_VOXELS - IVec3::splat(PAD);
     let scale = detail.voxel_studs();
@@ -42,7 +57,12 @@ pub(super) fn mesh_with(
         // Drawn solids are cut to the chunk's box; water and collisions
         // keep the quads of the edges starting in it.
         let clipped = detail.drawn && pass == Pass::Solid;
-        mesher.run(diagonals, if clipped { Keep::All } else { Keep::Mine });
+        let keep = match within {
+            Some((from, to)) => Keep::Within(from, to),
+            None if clipped => Keep::All,
+            None => Keep::Mine,
+        };
+        mesher.run(diagonals, keep);
         if clipped {
             let side = CHUNK_VOXELS as f32 * scale;
             mesher.clip(&box_planes(

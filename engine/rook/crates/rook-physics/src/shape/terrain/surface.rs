@@ -1,6 +1,6 @@
 use glam::{IVec3, Vec2, Vec3, Vec3Swizzles};
 use rook_dom::Dom;
-use rook_terrain::{CHUNK_VOXELS, Grid, VOXEL_STUDS, chunks_to_mesh, mesh_chunk};
+use rook_terrain::{CHUNK_VOXELS, Grid, VOXEL_STUDS, chunks_to_mesh, mesh_chunk_slab};
 
 use super::workspace_terrain;
 use crate::Physics;
@@ -20,17 +20,16 @@ impl PartialEq for TerrainChunk {
 
 const SPAN: f32 = CHUNK_VOXELS as f32 * VOXEL_STUDS;
 const OVERHANG: f32 = 2.0 * VOXEL_STUDS;
+const SLAB: i32 = 8;
 
-pub fn map_terrain<T: Send>(
-    chunks: &[&TerrainChunk],
-    read: impl Fn(&TerrainChunk) -> T + Sync,
-) -> Vec<T> {
-    if chunks.is_empty() {
-        return Vec::new();
-    }
+pub fn terrain_workers() -> usize {
+    rook_platform::get().workers.cores()
+}
+
+pub fn terrain_slabs(slabs: &[(&TerrainChunk, usize)]) -> Vec<Vec<TerrainTriangle>> {
     rook_platform::get()
         .workers
-        .map(chunks, |&chunk| read(chunk))
+        .map(slabs, |&(chunk, slab)| chunk.triangles(slab))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -40,13 +39,16 @@ pub struct TerrainTriangle {
 }
 
 impl TerrainChunk {
+    pub const SLABS: usize = (CHUNK_VOXELS / SLAB) as usize;
+
     pub fn reaches(&self, min: Vec2, max: Vec2) -> bool {
         let low = self.chunk.as_vec3().xz() * SPAN;
         (low - OVERHANG).cmple(max).all() && (low + SPAN + OVERHANG).cmpge(min).all()
     }
 
-    pub fn triangles(&self) -> Vec<TerrainTriangle> {
-        let mesh = mesh_chunk(&self.voxels, self.chunk);
+    pub fn triangles(&self, slab: usize) -> Vec<TerrainTriangle> {
+        let from = slab as i32 * SLAB;
+        let mesh = mesh_chunk_slab(&self.voxels, self.chunk, from, from + SLAB);
         let origin = mesh.origin();
         mesh.surfaces
             .iter()

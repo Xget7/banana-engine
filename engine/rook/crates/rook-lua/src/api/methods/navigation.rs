@@ -1,7 +1,7 @@
 use glam::Vec3;
 use mlua::{IntoLuaMulti, Lua, Value as LuaValue};
 use rook_dom::InstanceId;
-use rook_navigation::{Agent, Transition};
+use rook_navigation::{Agent, Ticket, Transition};
 use rook_types::Vector3;
 
 use super::RawMethod;
@@ -26,7 +26,16 @@ pub(crate) fn step(lua: &Lua) {
             signals,
             ..
         } = w;
-        navigation.step(dom, physics, now, |path| observed(signals, path))
+        let mut events = navigation.step(dom, physics, now, |path| observed(signals, path));
+        let (prepared, answered) = navigation.advance(dom, physics, |path| observed(signals, path));
+        events.extend(prepared);
+        for job in answered
+            .into_iter()
+            .filter_map(|ticket| w.navigation_waiting.remove(&ticket))
+        {
+            w.scheduler.schedule(Queue::Task, 0.0, job);
+        }
+        events
     });
     deliver(lua, events);
 }
@@ -97,16 +106,21 @@ fn new_path(lua: &Lua, agent: Agent) -> ApiResult<InstanceId> {
     super::mutate(lua, |w| w.navigation.create(&mut w.dom, agent))
 }
 
-// The calls yield as documented. Computation is local and synchronous,
-// with delivery at the next task step (timing inferred).
-fn complete(lua: &Lua, result: impl IntoLuaMulti) -> ApiResult<Outcome> {
+fn complete(lua: &Lua, waiting: Option<Ticket>, result: impl IntoLuaMulti) -> ApiResult<Outcome> {
     let job = Job::Resume {
         thread: lua.current_thread(),
         args: result.into_lua_multi(lua)?.into_vec(),
         wait: WaitKind::None,
         epoch: None,
     };
-    with_world(lua, |w| w.scheduler.schedule(Queue::Task, 0.0, job));
+    with_world(lua, |w| match waiting {
+        Some(ticket) => {
+            w.navigation_waiting.insert(ticket, job);
+        }
+        None => {
+            w.scheduler.schedule(Queue::Task, 0.0, job);
+        }
+    });
     Ok(Outcome::Yield)
 }
 
@@ -125,14 +139,15 @@ fn find_path_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 fn find_path(lua: &Lua, start: Vec3, finish: Vec3) -> ApiResult<Outcome> {
     let id = new_path(lua, Agent::default())?;
-    compute(lua, id, start, finish)?;
-    complete(lua, push_instance(lua, id)?)
+    let waiting = compute(lua, id, start, finish)?;
+    let path = push_instance(lua, id)?;
+    complete(lua, waiting, path)
 }
 
 fn compute_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (start, finish) = endpoints(a)?;
-    compute(lua, this, start, finish)?;
-    complete(lua, ())
+    let waiting = compute(lua, this, start, finish)?;
+    complete(lua, waiting, ())
 }
 
 fn endpoints(a: &Args) -> ApiResult<(Vec3, Vec3)> {
@@ -151,8 +166,8 @@ fn vector3_arg(a: &Args, i: usize) -> ApiResult<Vec3> {
     }
 }
 
-fn compute(lua: &Lua, id: InstanceId, start: Vec3, finish: Vec3) -> ApiResult<()> {
-    let events = super::mutate(lua, |w| {
+fn compute(lua: &Lua, id: InstanceId, start: Vec3, finish: Vec3) -> ApiResult<Option<Ticket>> {
+    let (events, waiting) = super::mutate(lua, |w| {
         let World {
             navigation,
             dom,
@@ -165,7 +180,7 @@ fn compute(lua: &Lua, id: InstanceId, start: Vec3, finish: Vec3) -> ApiResult<()
         })
     })?;
     deliver(lua, events);
-    Ok(())
+    Ok(waiting)
 }
 
 fn waypoint_data(lua: &Lua, id: InstanceId) -> Vec<LPathWaypoint> {
@@ -199,7 +214,7 @@ fn check_occlusion_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Out
     let start = a.number(0)?;
     let blocked = with_world(lua, |w| w.navigation.first_blocked(this, start))
         .map_err(|_| ScriptError("Start point value is invalid".into()))?;
-    complete(lua, blocked.map_or(-1, |index| index as i32))
+    complete(lua, None, blocked.map_or(-1, |index| index as i32))
 }
 
 fn positive(value: &LuaValue, name: &str, allow_infinite: bool) -> ApiResult<f32> {

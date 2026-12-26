@@ -24,7 +24,7 @@ mod edit;
 mod near;
 mod surface;
 
-pub use surface::{TerrainChunk, TerrainTriangle, map_terrain};
+pub use surface::{TerrainChunk, TerrainTriangle, terrain_slabs, terrain_workers};
 
 use crate::Physics;
 use crate::contacts::materials;

@@ -1,10 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::ops::Range;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use glam::{IVec2, Vec3};
 use rook_dom::{Change, Dom, DomError, InstanceId};
-use rook_physics::Physics;
+use rook_physics::{Physics, TerrainChunk};
 use rook_reflection::{PropertyId, database};
 use rook_types::Value;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -12,7 +13,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::geometry::{
     Geometry, NavSnapshot, NavigationRegion, STEP, Support, WorldChange, query_region,
 };
-use crate::mesh::{self, MeshCache};
+use crate::mesh::{self, MeshCache, Pins, Work};
 use crate::modifiers::{self, Built, Modifier, Remembered};
 use crate::{Action, Agent, JUMP, links, search};
 
@@ -41,6 +42,23 @@ impl Standing {
             near: world.occupied_cell(point),
             covered: world.covered(point),
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Ticket(u64);
+
+struct Job {
+    path: InstanceId,
+    search: Option<(Ticket, Vec3, Vec3)>,
+    terrain: Vec<TerrainChunk>,
+    pins: Pins,
+    work: Option<Work>,
+}
+
+impl std::fmt::Debug for Job {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Job")
     }
 }
 
@@ -117,12 +135,6 @@ fn alters_ground(dom: &Dom, change: &Change) -> bool {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Seen<'a> {
-    openings: &'a [Modifier],
-    cache: &'a MeshCache,
-}
-
 impl PathState {
     fn bounds(&self) -> Option<Bounds> {
         let first = *self.points.first()?;
@@ -165,29 +177,11 @@ impl PathState {
         id: InstanceId,
         dom: &mut Dom,
         physics: &mut Physics,
-        seen: Seen,
+        openings: &[Modifier],
         reshaped: bool,
         events: &mut Vec<Transition>,
     ) {
         if self.points.is_empty() {
-            return;
-        }
-        if self.grounded {
-            for (i, blocked) in self
-                .ground_blocked(dom, physics, seen.cache)
-                .into_iter()
-                .enumerate()
-            {
-                if blocked != self.blocked[i] && (blocked || reshaped) {
-                    self.blocked[i] = blocked;
-                    events.push(Transition {
-                        path: id,
-                        revision: self.revision,
-                        name: if blocked { "Blocked" } else { "Unblocked" },
-                        index: i + 1,
-                    });
-                }
-            }
             return;
         }
         let occluder = Agent {
@@ -206,7 +200,7 @@ impl PathState {
                 &self.points[run.clone()],
                 &occluder,
                 STEP,
-                seen.openings,
+                openings,
             )
             .with_occlusion_coverage(self.agent.radius);
             for i in run {
@@ -231,37 +225,25 @@ impl PathState {
         }
     }
 
-    fn ground_blocked(&self, dom: &mut Dom, physics: &mut Physics, cache: &MeshCache) -> Vec<bool> {
-        let low = self
-            .points
-            .iter()
-            .copied()
-            .reduce(Vec3::min)
-            .unwrap_or_default();
-        let high = self
-            .points
-            .iter()
-            .copied()
-            .reduce(Vec3::max)
-            .unwrap_or_default();
+    fn ground_span(&self) -> Option<(Vec3, Vec3)> {
+        let low = self.points.iter().copied().reduce(Vec3::min)?;
+        let high = self.points.iter().copied().reduce(Vec3::max)?;
         let span = Vec3::splat(REACH_AROUND);
-        let terrain = physics.terrain_chunks(dom, low - span, high + span);
-        let region = NavigationRegion {
-            min: low - span,
-            max: high + span,
-        };
-        let moved = FxHashSet::default();
-        let snapshot = NavSnapshot::capture_region(dom, region, &moved, Vec::new(), &[]);
-        mesh::ground_blocked(cache, &snapshot, &terrain, &self.points, &self.agent)
+        Some((low - span, high + span))
     }
 
-    fn refresh_contact(&mut self, dom: &mut Dom, physics: &mut Physics, seen: Seen) {
+    fn ground_blocked(&self, dom: &Dom, terrain: &[TerrainChunk], cache: &MeshCache) -> Vec<bool> {
+        let Some((min, max)) = self.ground_span() else {
+            return Vec::new();
+        };
+        let region = NavigationRegion { min, max };
+        let moved = FxHashSet::default();
+        let snapshot = NavSnapshot::capture_region(dom, region, &moved, Vec::new(), &[]);
+        mesh::ground_blocked(cache, &snapshot, terrain, &self.points, &self.agent)
+    }
+
+    fn refresh_contact(&mut self, dom: &mut Dom, physics: &mut Physics, openings: &[Modifier]) {
         if self.points.is_empty() || self.retained {
-            return;
-        }
-        if self.grounded {
-            self.blocked = self.ground_blocked(dom, physics, seen.cache);
-            self.tracked = self.blocked.contains(&true);
             return;
         }
         let occluder = Agent {
@@ -277,7 +259,7 @@ impl PathState {
                 &self.points[run.clone()],
                 &occluder,
                 STEP,
-                seen.openings,
+                openings,
             )
             .with_occlusion_coverage(self.agent.radius);
             for i in run {
@@ -293,6 +275,7 @@ impl PathState {
 const REFRESH_THRESHOLD: f32 = 0.2;
 const CONTACT_DELAY: f64 = 0.25;
 const ABOVE_FLOOR: f32 = 0.05;
+const BUDGET: Duration = Duration::from_millis(4);
 const REACH_AROUND: f32 = 128.0;
 
 #[derive(Debug)]
@@ -386,6 +369,9 @@ pub struct Navigation {
     shifted: FxHashSet<InstanceId>,
     tallest: f32,
     remembered: Remembered,
+    queue: VecDeque<Job>,
+    finished: Vec<Ticket>,
+    tickets: u64,
 }
 
 impl Navigation {
@@ -575,33 +561,26 @@ impl Navigation {
         let dug = std::mem::take(&mut self.dug);
         if std::mem::take(&mut self.dirty) {
             let openings = modifiers::openings(dom, &self.remembered.kept(dom));
+            let mut checks = Vec::new();
             for (&id, state) in &mut self.paths {
                 if state.retained || dom.is_destroyed(id) || !observed(id) {
                     continue;
                 }
-                if state.tracked || (dug && state.grounded) {
-                    state.refresh(
-                        id,
-                        dom,
-                        physics,
-                        Seen {
-                            openings: &openings,
-                            cache: &self.mesh,
-                        },
-                        reshaped,
-                        &mut events,
-                    );
+                if state.grounded {
+                    if state.tracked || dug || !state.segments_reached(&shifted).is_empty() {
+                        checks.push(id);
+                    }
+                    continue;
+                }
+                if state.tracked {
+                    state.refresh(id, dom, physics, &openings, reshaped, &mut events);
                     continue;
                 }
                 let reached = state.segments_reached(&shifted);
                 if reached.is_empty() {
                     continue;
                 }
-                let seen = Seen {
-                    openings: &openings,
-                    cache: &self.mesh,
-                };
-                state.refresh_contact(dom, physics, seen);
+                state.refresh_contact(dom, physics, &openings);
                 let revision = state.revision;
                 let blocked = reached.into_iter().filter(|&i| state.blocked[i]);
                 events.extend(blocked.map(|i| Transition {
@@ -612,6 +591,9 @@ impl Navigation {
                 }));
             }
             self.contact_at.get_or_insert(now + CONTACT_DELAY);
+            for id in checks {
+                self.check(id, dom, physics);
+            }
         }
         if self.contact_at.is_some_and(|at| now >= at) {
             self.settle_contacts(dom, physics, &observed);
@@ -630,14 +612,18 @@ impl Navigation {
             return;
         }
         let openings = modifiers::openings(dom, &self.remembered.kept(dom));
+        let mut checks = Vec::new();
         for (&id, state) in &mut self.paths {
             if !state.tracked && !dom.is_destroyed(id) && observed(id) {
-                let seen = Seen {
-                    openings: &openings,
-                    cache: &self.mesh,
-                };
-                state.refresh_contact(dom, physics, seen);
+                if state.grounded {
+                    checks.push(id);
+                    continue;
+                }
+                state.refresh_contact(dom, physics, &openings);
             }
+        }
+        for id in checks {
+            self.check(id, dom, physics);
         }
     }
 
@@ -649,13 +635,57 @@ impl Navigation {
         dom: &mut Dom,
         physics: &mut Physics,
         observed: impl Fn(InstanceId) -> bool,
-    ) -> Result<Vec<Transition>, DomError> {
+    ) -> Result<(Vec<Transition>, Option<Ticket>), DomError> {
         let mut events = Vec::new();
         self.settle_contacts(dom, physics, &observed);
         self.note_changes(dom);
         self.admit_joined();
-        let mut region = None;
-        let mut succeeded = false;
+        let dropped = &mut self.finished;
+        self.queue.retain(|job| {
+            let replaced = job.path == id;
+            dropped.extend(job.search.filter(|_| replaced).map(|(ticket, ..)| ticket));
+            !replaced
+        });
+        let span = Vec3::new(REACH_AROUND, REACH_AROUND, REACH_AROUND);
+        let terrain =
+            physics.terrain_chunks(dom, start.min(finish) - span, start.max(finish) + span);
+        self.tickets += 1;
+        let ticket = Ticket(self.tickets);
+        let mut job = Job {
+            path: id,
+            search: Some((ticket, start, finish)),
+            terrain,
+            pins: Pins::default(),
+            work: None,
+        };
+        job.work = self.answer(&mut job, dom, physics, &observed, &mut events)?;
+        let ticket = job.work.is_some().then(|| {
+            self.queue.push_back(job);
+            ticket
+        });
+        Ok((events, ticket))
+    }
+
+    fn answer(
+        &mut self,
+        job: &mut Job,
+        dom: &mut Dom,
+        physics: &mut Physics,
+        observed: &impl Fn(InstanceId) -> bool,
+        events: &mut Vec<Transition>,
+    ) -> Result<Option<Work>, DomError> {
+        let Job {
+            path: id,
+            search: Some((_, start, finish)),
+            ..
+        } = *job
+        else {
+            return Ok(None);
+        };
+        let Job { terrain, pins, .. } = job;
+        let terrain: &[TerrainChunk] = terrain;
+        let region;
+        let succeeded;
         self.remembered.note(dom);
         let kept = self.remembered.kept(dom);
         let Navigation {
@@ -667,28 +697,36 @@ impl Navigation {
             altered,
             ..
         } = self;
-        let span = Vec3::new(REACH_AROUND, REACH_AROUND, REACH_AROUND);
-        let terrain =
-            physics.terrain_chunks(dom, start.min(finish) - span, start.max(finish) + span);
         let snapshot = {
             let Some(state) = paths.get(&id) else {
-                return Ok(events);
+                return Ok(None);
             };
             world.snapshot(dom, moved, start, finish, &state.agent, &kept)
         };
-        if let Some(state) = paths.get_mut(&id) {
-            state.revision += 1;
-            state.retained = false;
-            *tallest = tallest.max(state.agent.height);
-            match search::find_path_snapshot(
+        let Some(state) = paths.get_mut(&id) else {
+            return Ok(None);
+        };
+        *tallest = tallest.max(state.agent.height);
+        let found = mesh.attempt(pins, || {
+            let route = search::find_path_snapshot(
                 snapshot,
                 start,
                 finish,
                 &state.agent,
                 *tallest,
                 mesh,
-                &terrain,
-            ) {
+                terrain,
+            );
+            (route, mesh::on_ground(mesh, terrain, start, finish))
+        });
+        let (route, grounded) = match found {
+            Ok(found) => found,
+            Err(work) => return Ok(Some(work)),
+        };
+        {
+            state.revision += 1;
+            state.retained = false;
+            match route {
                 Some(route) => {
                     state.labels = route
                         .points
@@ -711,24 +749,25 @@ impl Navigation {
                     state.labels = Vec::new();
                 }
             }
-            state.grounded = mesh::on_ground(mesh, &terrain, start, finish);
+            state.grounded = grounded == Some(true);
             state.seen = *altered;
             state.blocked = vec![false; state.points.len()];
             state.at_waypoint = vec![Standing::default(); state.points.len()];
-            region = Some(Bounds::around(&state.points, start, finish));
+            region = Bounds::around(&state.points, start, finish);
             succeeded = !state.points.is_empty();
             let status = if succeeded { SUCCESS } else { NO_PATH };
             dom.set_property(id, status_prop(), Value::Enum(status))?;
         }
-        let Some(region) = region else {
-            return Ok(events);
-        };
+        let mut checks = Vec::new();
         let openings = modifiers::openings(dom, &self.remembered.kept(dom));
         for (&other, state) in paths.iter_mut() {
             if other == id || dom.is_destroyed(other) || (state.retained && !succeeded) {
                 continue;
             }
-            if state.grounded && std::mem::replace(&mut state.seen, *altered) == *altered {
+            if state.grounded {
+                if std::mem::replace(&mut state.seen, *altered) != *altered {
+                    checks.push(other);
+                }
                 continue;
             }
             if state.bounds().is_some_and(|area| region.overlaps(area)) {
@@ -736,44 +775,14 @@ impl Navigation {
                 if succeeded {
                     state.retained = false;
                     if observed(other) {
-                        state.refresh(
-                            other,
-                            dom,
-                            physics,
-                            Seen {
-                                openings: &openings,
-                                cache: mesh,
-                            },
-                            !self.opened,
-                            &mut events,
-                        );
+                        state.refresh(other, dom, physics, &openings, !self.opened, events);
                     } else {
                         let mut ignored = Vec::new();
-                        state.refresh(
-                            other,
-                            dom,
-                            physics,
-                            Seen {
-                                openings: &openings,
-                                cache: mesh,
-                            },
-                            !self.opened,
-                            &mut ignored,
-                        );
+                        state.refresh(other, dom, physics, &openings, !self.opened, &mut ignored);
                     }
                 } else {
                     let mut ignored = Vec::new();
-                    state.refresh(
-                        other,
-                        dom,
-                        physics,
-                        Seen {
-                            openings: &openings,
-                            cache: mesh,
-                        },
-                        !self.opened,
-                        &mut ignored,
-                    );
+                    state.refresh(other, dom, physics, &openings, !self.opened, &mut ignored);
                     if !was_blocked && state.blocked.contains(&true) {
                         state.retained = true;
                     }
@@ -781,8 +790,117 @@ impl Navigation {
                 state.tracked |= state.blocked.contains(&true);
             }
         }
+        for other in checks {
+            self.check(other, dom, physics);
+        }
+        Ok(None)
+    }
+
+    fn check(&mut self, path: InstanceId, dom: &mut Dom, physics: &mut Physics) {
+        if self.queue.iter().any(|job| job.path == path) {
+            return;
+        }
+        let Some(state) = self.paths.get(&path) else {
+            return;
+        };
+        let Some((low, high)) = state.ground_span() else {
+            return;
+        };
+        let terrain = physics.terrain_chunks(dom, low, high);
+        self.queue.push_back(Job {
+            path,
+            search: None,
+            terrain,
+            pins: Pins::default(),
+            work: None,
+        });
+    }
+
+    pub fn advance(
+        &mut self,
+        dom: &mut Dom,
+        physics: &mut Physics,
+        observed: impl Fn(InstanceId) -> bool,
+    ) -> (Vec<Transition>, Vec<Ticket>) {
+        let mut events = Vec::new();
+        let started = Instant::now();
+        let mut unit = Duration::ZERO;
+        while let Some(mut job) = self.queue.pop_front() {
+            let spent = !unit.is_zero() && started.elapsed() + unit > BUDGET;
+            if spent {
+                self.queue.push_front(job);
+                break;
+            }
+            if let Some(work) = &mut job.work {
+                let clock = Instant::now();
+                let done = self.mesh.advance(work, &mut job.pins);
+                unit = clock.elapsed().max(Duration::from_nanos(1));
+                if done {
+                    job.work = None;
+                }
+                self.queue.push_front(job);
+                if done && started.elapsed() > BUDGET / 4 {
+                    break;
+                }
+                continue;
+            }
+            job.work = match job.search {
+                Some((ticket, ..)) if !dom.is_destroyed(job.path) => {
+                    let answer = self.answer(&mut job, dom, physics, &observed, &mut events);
+                    let work = answer.unwrap_or(None);
+                    if work.is_none() {
+                        self.finished.push(ticket);
+                    }
+                    work
+                }
+                Some((ticket, ..)) => {
+                    self.finished.push(ticket);
+                    None
+                }
+                None => self.checked_ground(&mut job, dom, &observed, &mut events),
+            };
+            if job.work.is_some() {
+                self.queue.push_front(job);
+            }
+        }
         events.sort_unstable_by_key(|event| (event.path, event.index));
-        Ok(events)
+        (events, std::mem::take(&mut self.finished))
+    }
+
+    fn checked_ground(
+        &mut self,
+        job: &mut Job,
+        dom: &Dom,
+        observed: &impl Fn(InstanceId) -> bool,
+        events: &mut Vec<Transition>,
+    ) -> Option<Work> {
+        let Navigation { paths, mesh, .. } = self;
+        let state = paths.get_mut(&job.path)?;
+        if dom.is_destroyed(job.path) || !state.grounded || state.points.is_empty() {
+            return None;
+        }
+        let found = mesh.attempt(&mut job.pins, || {
+            state.ground_blocked(dom, &job.terrain, mesh)
+        });
+        let found = match found {
+            Ok(found) => found,
+            Err(work) => return Some(work),
+        };
+        if observed(job.path) {
+            for (i, &blocked) in found.iter().enumerate() {
+                if blocked != state.blocked[i] {
+                    events.push(Transition {
+                        path: job.path,
+                        revision: state.revision,
+                        name: if blocked { "Blocked" } else { "Unblocked" },
+                        index: i + 1,
+                    });
+                }
+            }
+        }
+        state.blocked = found;
+        state.tracked = state.blocked.contains(&true);
+        None
     }
 
     pub fn waypoints(&self, id: InstanceId) -> Vec<Waypoint> {

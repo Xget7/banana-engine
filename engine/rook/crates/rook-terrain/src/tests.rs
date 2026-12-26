@@ -651,3 +651,38 @@ fn water_meets_a_slanted_bank_along_its_line() {
     // apart with them, 2 without.
     assert!(mixed <= 2, "{mixed} lines mix water and land");
 }
+
+#[test]
+fn a_chunk_meshed_in_slabs_has_the_triangles_of_the_whole() {
+    use TerrainMaterial::{Grass, Water};
+    let mut grid = Grid::new();
+    for z in 0..32 {
+        for x in 0..32 {
+            for y in 0..3 + (x + 2 * z) % 5 {
+                grid.set(IVec3::new(x, y, z), Voxel::new(Grass, 255));
+            }
+            if z < 12 {
+                grid.set(IVec3::new(x, 8, z), Voxel::new(Water, 255));
+            }
+        }
+    }
+    let triangles = |mesh: ChunkMesh| {
+        let mut out = Vec::new();
+        for s in &mesh.surfaces {
+            for t in s.indices.as_chunks::<3>().0 {
+                let corners = t.map(|i| s.positions[i as usize].map(f32::to_bits));
+                out.push((s.material, corners));
+            }
+        }
+        out
+    };
+    for chunk in chunks_to_mesh(&grid) {
+        let mut whole = triangles(mesh_chunk(&grid, chunk));
+        let mut slabs: Vec<_> = (0..4)
+            .flat_map(|n| triangles(mesh_chunk_slab(&grid, chunk, n * 8, n * 8 + 8)))
+            .collect();
+        whole.sort_unstable();
+        slabs.sort_unstable();
+        assert_eq!(whole, slabs, "{chunk}");
+    }
+}
