@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use glam::{DVec3, Vec3};
 use rook_content::decode::mesh::Mesh;
 use rook_physics::{MeshHulls, mesh_hulls};
@@ -12,6 +14,19 @@ const MESH_KEY: [u8; 31] = [
     79, 36, 89, 101, 83, 4, 122,
 ];
 const CELL_VOLUME_EPS: f64 = 1e-8;
+const MESH_INPUT_FACES: usize = 4096;
+const MESH_OUTPUT_TRIANGLES: u32 = 20_000;
+const MESH_WORK: usize = 4_000_000;
+
+thread_local! {
+    static WORK_LEFT: Cell<usize> = const { Cell::new(usize::MAX) };
+}
+
+fn spend(polygons: usize) -> bool {
+    let left = WORK_LEFT.get().saturating_sub(polygons);
+    WORK_LEFT.set(left);
+    left > 0
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BooleanKind {
@@ -642,7 +657,7 @@ struct Node {
 
 impl Node {
     fn build(&mut self, mut polygons: Vec<Polygon>) {
-        if polygons.is_empty() {
+        if polygons.is_empty() || !spend(polygons.len()) {
             return;
         }
         if self.plane.is_none() {
@@ -690,6 +705,9 @@ impl Node {
         let Some(plane) = self.plane else {
             return polygons;
         };
+        if !spend(polygons.len()) {
+            return Vec::new();
+        }
         let mut coplanar_front = Vec::new();
         let mut coplanar_back = Vec::new();
         let mut front = Vec::new();
@@ -902,6 +920,9 @@ fn cap_polygon(
 }
 
 fn split_cell(polygons: &[Polygon], plane: Plane) -> (Option<Vec<Polygon>>, Option<Vec<Polygon>>) {
+    if !spend(polygons.len()) {
+        return (None, None);
+    }
     let mut min_d = f64::INFINITY;
     let mut max_d = f64::NEG_INFINITY;
     for poly in polygons {
@@ -1744,7 +1765,37 @@ fn subtract(solids: &[InputSolid], split_apart: bool) -> Result<Vec<SolidPiece>,
     boolean(BooleanKind::Subtract, solids, split_apart)
 }
 
+fn too_complex(op: BooleanKind) -> String {
+    format!(
+        "GeometryService:{} mesh geometry is too complex to {} offline",
+        op.method(),
+        op.verb()
+    )
+}
+
 fn boolean(
+    op: BooleanKind,
+    solids: &[InputSolid],
+    split_apart: bool,
+) -> Result<Vec<SolidPiece>, String> {
+    if solids.iter().all(|solid| solid.faces.is_none()) {
+        return combine(op, solids, split_apart);
+    }
+    let faces: usize = (solids.iter())
+        .map(|solid| solid.faces.as_ref().map_or(6, Vec::len))
+        .sum();
+    if faces > MESH_INPUT_FACES {
+        return Err(too_complex(op));
+    }
+    WORK_LEFT.set(MESH_WORK);
+    let result = combine(op, solids, split_apart);
+    if WORK_LEFT.replace(usize::MAX) == 0 {
+        return Err(too_complex(op));
+    }
+    result
+}
+
+fn combine(
     op: BooleanKind,
     solids: &[InputSolid],
     split_apart: bool,
@@ -1786,6 +1837,11 @@ fn boolean(
             return Err("GeometryService:UnionAsync produced no geometry".into());
         }
         return Ok(Vec::new());
+    }
+    if triangle_count(&combined) > MESH_OUTPUT_TRIANGLES
+        && solids.iter().any(|solid| solid.faces.is_some())
+    {
+        return Err(too_complex(op));
     }
     if op != BooleanKind::Union && signed_volume(&combined).abs() <= CELL_VOLUME_EPS {
         return Ok(Vec::new());
@@ -1991,6 +2047,68 @@ mod tests {
             assert!((covered - expected).abs() < 1e-3, "{kind:?} {covered}");
             assert!((f64::from(mass.volume) - expected).abs() < 1e-3, "{kind:?}");
         }
+    }
+
+    fn mesh(polygons: &[Polygon]) -> InputSolid {
+        let mut faces = Vec::new();
+        for_each_triangle(polygons, |a, b, c| {
+            faces.push([a, b, c].map(DVec3::as_vec3))
+        });
+        InputSolid {
+            faces: Some(faces),
+            ..solid(Vec3::ZERO, Vec3::ONE)
+        }
+    }
+
+    fn comb(teeth: u8, across: bool) -> InputSolid {
+        let width = f32::from(teeth) * 2.0;
+        let turned = |v: Vec3| if across { Vec3::new(v.z, v.y, v.x) } else { v };
+        let body = solid(Vec3::ZERO, Vec3::new(width, 4.0, width));
+        let mut polygons = polygons_of(&body);
+        for tooth in 0..teeth {
+            let x = f32::from(tooth) * 2.0 - width / 2.0 + 0.5;
+            let cut = solid(
+                turned(Vec3::new(x, 1.0, 0.0)),
+                turned(Vec3::new(1.0, 3.0, width + 2.0)),
+            );
+            polygons = subtract_pair(polygons, polygons_of(&cut));
+        }
+        mesh(&polygons)
+    }
+
+    fn burr(spokes: u8) -> InputSolid {
+        let spoke = |i: u8| {
+            let turn = f32::from(i) * 2.399;
+            let mut spoke = solid(Vec3::ZERO, Vec3::new(8.0, 2.0, 2.0));
+            spoke.frame.rotation =
+                glam::Mat3::from_rotation_y(turn) * glam::Mat3::from_rotation_x(turn * 0.7);
+            polygons_of(&spoke)
+        };
+        let polygons = (1..spokes).fold(spoke(0), |all, i| union_pair(all, spoke(i)));
+        mesh(&polygons)
+    }
+
+    #[test]
+    fn mesh_booleans_past_their_budget_fail_and_leave_none_behind() {
+        let block = solid(Vec3::ZERO, Vec3::splat(7.0));
+        let many = InputSolid {
+            faces: Some(vec![[Vec3::ZERO, Vec3::X, Vec3::Y]; MESH_INPUT_FACES + 1]),
+            ..block
+        };
+        for (case, kind, solids) in [
+            ("input faces", BooleanKind::Union, vec![many]),
+            ("work", BooleanKind::Subtract, vec![block, burr(12)]),
+            (
+                "output triangles",
+                BooleanKind::Intersect,
+                vec![comb(32, false), comb(32, true)],
+            ),
+        ] {
+            let error = kind.run(&solids, true).err().unwrap_or_default();
+            assert!(error.contains("too complex"), "{case}: {error}");
+        }
+        assert!(spend(usize::MAX / 2));
+        WORK_LEFT.set(usize::MAX);
     }
 
     #[test]
