@@ -31,6 +31,7 @@ tracing.workspace = true
 profiling.workspace = true
 
 [dev-dependencies]
+rook-formats = { workspace = true }
 rook-platform = { workspace = true, features = ["native"] }
 rook-render = { workspace = true, features = ["serde"] }
 rmp-serde.workspace = true

@@ -10,6 +10,8 @@ mod local_mesh;
 pub(super) use local_mesh::LocalMeshes;
 #[cfg(test)]
 mod generated_tests;
+#[cfg(test)]
+mod lifecycle_tests;
 pub(super) mod materials;
 mod meshes;
 #[cfg(test)]
