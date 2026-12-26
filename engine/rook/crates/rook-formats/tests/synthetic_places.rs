@@ -1054,3 +1054,33 @@ fn xml_text_from_a_file_keeps_its_carriage_returns() {
         );
     }
 }
+
+#[test]
+fn xml_text_reads_byte_references_and_line_ends_as_studio_writes_them() {
+    for (written, read) in [
+        (
+            "&#195;&#169;&#195;&#168; &#228;&#184;&#173; &#240;&#159;&#152;&#128;",
+            "éè 中 😀",
+        ),
+        ("caf&#195;&#169;\r\nline\r\n", "café\r\nline\r\n"),
+        ("a\r\nb\rc\nd", "a\r\nb\rc\nd"),
+        ("é😀 &#9786; &#x263A; &#233; a&#195;b", "é😀 ☺ ☺ é aÃb"),
+        (
+            "&#xC3;&#xA9; &amp;#195;&amp;#169; &#192;&#175;",
+            "Ã© &#195;&#169; À¯",
+        ),
+        ("<![CDATA[&#195;&#169;]]>", "&#195;&#169;"),
+    ] {
+        let file = format!(
+            "<roblox version=\"4\">\r\n<Item class=\"Script\" referent=\"1\">\r\n<Properties>\r\n<string name=\"Name\">{written}</string>\r\n<ProtectedString name=\"Source\">{written}</ProtectedString>\r\n</Properties>\r\n</Item>\r\n</roblox>"
+        );
+        let loaded = load(file.as_bytes()).unwrap().dom;
+        let script = child(&loaded, "Script");
+        assert_eq!(script.name, read, "{written:?}");
+        assert_eq!(
+            script.properties.get(&"Source".into()),
+            Some(&Variant::String(read.into())),
+            "{written:?}"
+        );
+    }
+}

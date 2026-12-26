@@ -104,7 +104,66 @@ fn opens_text_element(xml: &[u8]) -> bool {
     xml.starts_with(b"<string ") || xml.starts_with(b"<ProtectedString ")
 }
 
+fn byte_reference(xml: &[u8], at: usize) -> Option<(u8, usize)> {
+    if !xml[at..].starts_with(b"&#") || matches!(xml.get(at + 2), Some(b'x' | b'X')) {
+        return None;
+    }
+    let (value, end) = numeric_reference(xml, at)?;
+    let byte = u8::try_from(value).ok().filter(|byte| !byte.is_ascii())?;
+    Some((byte, end))
+}
+
+fn join_byte_references(xml: &[u8]) -> Option<Vec<u8>> {
+    find(xml, b"&#")?;
+    let mut out = Vec::with_capacity(xml.len());
+    let mut joined = false;
+    let mut i = 0;
+    while i < xml.len() {
+        if xml[i..].starts_with(CDATA_START) {
+            let end = find(&xml[i..], CDATA_END).map_or(xml.len(), |at| i + at + CDATA_END.len());
+            out.extend_from_slice(&xml[i..end]);
+            i = end;
+            continue;
+        }
+        let mut bytes = Vec::new();
+        let mut written = Vec::new();
+        while let Some((byte, end)) = byte_reference(xml, i) {
+            bytes.push(byte);
+            written.push(&xml[i..end]);
+            i = end;
+        }
+        if bytes.is_empty() {
+            out.push(xml[i]);
+            i += 1;
+            continue;
+        }
+        let mut written = written.into_iter();
+        for chunk in bytes.utf8_chunks() {
+            for c in chunk.valid().chars() {
+                let references = written.by_ref().take(c.len_utf8());
+                if matches!(c, '\u{FFFE}' | '\u{FFFF}') {
+                    references.for_each(|reference| out.extend_from_slice(reference));
+                } else {
+                    references.for_each(drop);
+                    out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+                    joined = true;
+                }
+            }
+            for reference in written.by_ref().take(chunk.invalid().len()) {
+                out.extend_from_slice(reference);
+            }
+        }
+    }
+    joined.then_some(out)
+}
+
 pub(crate) fn protect_control_characters(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
+    let joined = join_byte_references(xml);
+    let (protected, block) = protect_controls(joined.as_deref().unwrap_or(xml));
+    (protected.or(joined), block)
+}
+
+fn protect_controls(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
     if !xml.iter().copied().any(is_escaped_byte) && !xml.windows(2).any(|window| window == b"&#") {
         return (None, None);
     }
@@ -117,9 +176,11 @@ pub(crate) fn protect_control_characters(xml: &[u8]) -> (Option<Vec<u8>>, Option
     };
     let mut in_cdata = false;
     let mut in_text_element = false;
+    let mut in_tag = false;
+    let mut quote = None;
     let mut i = 0;
     while i < xml.len() {
-        if is_escaped_byte(xml[i]) && (xml[i] != b'\r' || (in_cdata && in_text_element)) {
+        if is_escaped_byte(xml[i]) && (xml[i] != b'\r' || (in_text_element && !in_tag)) {
             protect(&mut out, u32::from(xml[i]));
             i += 1;
             continue;
@@ -141,7 +202,23 @@ pub(crate) fn protect_control_characters(xml: &[u8]) -> (Option<Vec<u8>>, Option
             in_cdata = true;
             continue;
         }
-        if xml[i] == b'<' && xml.get(i + 1) != Some(&b'/') {
+        if in_tag {
+            match (quote, xml[i]) {
+                (None, b'"' | b'\'') => quote = Some(xml[i]),
+                (None, b'>') => {
+                    in_tag = false;
+                    in_text_element &= xml[i - 1] != b'/';
+                }
+                (Some(open), byte) if byte == open => quote = None,
+                _ => {}
+            }
+        } else if xml[i..].starts_with(b"<!--") {
+            let end = find(&xml[i..], b"-->").map_or(xml.len(), |at| i + at + 3);
+            out.extend_from_slice(&xml[i..end]);
+            i = end;
+            continue;
+        } else if xml[i] == b'<' {
+            in_tag = true;
             in_text_element = opens_text_element(&xml[i..]);
         }
         if xml[i] == b'&'
