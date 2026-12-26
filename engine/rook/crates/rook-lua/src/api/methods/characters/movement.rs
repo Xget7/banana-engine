@@ -5,7 +5,7 @@
 
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Dom, DomError, InstanceId};
-use rook_physics::humanoid::{Bystander, Drive, Report, State, Unseated};
+use rook_physics::humanoid::{Bystander, Drive, Report, State, UNDYING, Unseated};
 use rook_physics::joints::{active_joint, endpoints, part_joints};
 use rook_reflection::database;
 use rook_types::{Value, Vector3};
@@ -344,8 +344,7 @@ fn get_relative_velocity_at_floor(lua: &Lua, h: InstanceId, _: &Args) -> ApiResu
 /// The drives for every Humanoid whose root this DataModel simulates.
 pub fn disabled_states(w: &World, humanoid: InstanceId) -> u32 {
     let stillborn = w.movement.stillborn.get(&humanoid) == Some(&true);
-    w.movement.disabled.get(&humanoid).copied().unwrap_or(0)
-        | if stillborn { State::Dead.bit() } else { 0 }
+    w.movement.disabled.get(&humanoid).copied().unwrap_or(0) | if stillborn { UNDYING } else { 0 }
 }
 
 pub fn drives(w: &mut World) -> Vec<Drive> {
@@ -448,6 +447,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             dead: dom
                 .number_property(humanoid, "Health_XML")
                 .is_some_and(|h| h <= 0.0)
+                && w.movement.stillborn.get(&humanoid) != Some(&true)
                 && !(w.is_client && anchored),
             disabled: disabled_states(w, humanoid),
             evaluate: b("EvaluateStateMachine", true) && !w.physics.is_managed(root),
@@ -1050,7 +1050,7 @@ pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
         .into_iter()
         .filter(|&h| {
             !w.movement.died.contains(&h)
-                && w.movement.stillborn.get(&h) != Some(&true)
+                && w.movement.stillborn.get(&h) == Some(&false)
                 && w.dom
                     .number_property(h, "Health_XML")
                     .is_some_and(|v| v <= 0.0)

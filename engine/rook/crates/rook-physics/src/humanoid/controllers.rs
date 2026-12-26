@@ -246,6 +246,7 @@ impl Physics {
             c.drive.dead = dom
                 .number_property(id, "Health_XML")
                 .is_some_and(|health| health <= 0.0)
+                && c.drive.disabled & super::UNDYING == 0
                 && !(c.drive.client && c.drive.anchored);
             if let Some(r) = self.rooted(c.drive.root) {
                 c.command();

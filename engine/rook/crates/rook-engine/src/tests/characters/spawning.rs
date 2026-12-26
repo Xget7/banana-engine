@@ -623,6 +623,32 @@ fn health_that_was_zero_before_the_first_step_kills_only_after_a_heal_or_a_loss(
 }
 
 #[test]
+fn a_character_zeroed_before_its_first_step_falls_and_lives() {
+    let session = session_with(
+        r#"
+        game.Players.PlayerAdded:Connect(function(p)
+            task.wait(0.3)
+            p.CharacterAdded:Connect(function(c)
+                local h=c:WaitForChild("Humanoid")
+                local died=false
+                h.Died:Connect(function() died=true end)
+                h.Health=0
+                task.wait()
+                c:PivotTo(CFrame.new(0,200,0))
+                task.wait(0.5)
+                print(died,h.Health,h:GetState().Name)
+            end)
+            p:LoadCharacter()
+        end)
+    "#,
+        &["A"],
+        2.0,
+        &Options::default(),
+    );
+    assert_eq!(lines(session.server()), ["false 0 Freefall"]);
+}
+
+#[test]
 fn a_spawn_over_64_square_studs_scatters_its_players_on_both_axes() {
     for (x, z, scattered) in [(10, 6, false), (8, 8, false), (12, 6, true)] {
         let setup = format!(

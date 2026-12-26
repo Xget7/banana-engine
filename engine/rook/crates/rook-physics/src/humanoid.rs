@@ -18,6 +18,8 @@ use super::*;
 
 use sensing::{Ahead, Climb, Feeler, Floor, Footprint, horizontal};
 
+pub const UNDYING: u32 = 1 << 31;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum State {
     FallingDown,

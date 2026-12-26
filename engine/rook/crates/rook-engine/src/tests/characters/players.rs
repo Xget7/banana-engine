@@ -1575,6 +1575,7 @@ fn load_character_with_avatar_rules_does_not_persist_to_auto_respawn() {
         end)
         local up, to, col = rig(p.Character)
         print("rules", ok, tostring(err), up, to, col)
+        task.wait(0.1)
         p.Character.Humanoid.Health = 0
         task.wait(1.2)
         local up2, to2, col2 = rig(p.Character)
