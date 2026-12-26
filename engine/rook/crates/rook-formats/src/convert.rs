@@ -214,8 +214,7 @@ impl<T: Tree> Placing<T> {
                 ("Attributes", Variant::Attributes(attrs)) => {
                     for (key, v) in attrs {
                         if let Ok(value) = Value::from_variant(v, map_ref) {
-                            let inst = dom.instance_mut(id).expect("exists");
-                            inst.attributes.insert(key, value);
+                            dom.load_attribute(id, &key, value);
                         }
                     }
                 }
@@ -379,7 +378,15 @@ pub fn from_dom(dom: &Dom, roots: &[InstanceId]) -> WeakDom {
         if !inst.attributes.is_empty() {
             let mut attrs = rbx_types::Attributes::new();
             for (k, v) in inst.attributes.iter() {
-                attrs.insert(k.to_owned(), v.to_variant(to_ref));
+                let variant = match v {
+                    Value::Ref(_) | Value::RemoteRef(_) => Variant::Ref(
+                        (dom.attribute_target(v))
+                            .and_then(|target| map.get(&target).copied())
+                            .unwrap_or_else(Ref::none),
+                    ),
+                    other => other.to_variant(to_ref),
+                };
+                attrs.insert(k.to_owned(), variant);
             }
             props.push(("Attributes".to_owned(), Variant::Attributes(attrs)));
         }

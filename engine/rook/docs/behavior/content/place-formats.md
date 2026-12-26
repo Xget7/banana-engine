@@ -74,7 +74,8 @@ The synthetic suite reports these differences instead of hiding them.
 - Out-of-tree `Ref` properties and external `Content` objects cannot be preserved in the saved tree and are reported as changed or nil references.
 - `save_with_report` returns the bytes and each content map it left out, with its referent, class, property and value.
   `save` returns an error naming the first omitted property if the report contains any omissions.
-  An attribute a file can't hold, such as an instance reference (the encoding Studio uses is not known), is left out on its own: the report names it and the instance's full name, and the other attributes are written.
+  An attribute a file can't hold is left out on its own: the report names it and the instance's full name, and the other attributes are written.
+  In XML this includes an instance reference.
   The table below describes `save_with_report`.
   The report covers content maps and attributes; `compare` finds the other losses listed here.
 - The layout of a populated binary content map has not been observed.
@@ -92,6 +93,12 @@ The synthetic suite reports these differences instead of hiding them.
 - Unknown classes and unknown property names cannot carry all variant types through both formats.
   Binary files read an unknown string property as `BinaryString`; XML reads an unknown `BrickColor` property as `Int32`; attributes and tags on arbitrary unknown property names become `BinaryString`.
   Instance property names that Roblox defines (`Attributes`, `AttributesSerialize`, `Tags`) are preserved as attributes and tags.
+- **Instance references in attributes** (`attribute_refs.rs`): a binary file holds one as attribute type 0x25 followed by the target's referent in that file as a little-endian `i32`, with -1 for an empty handle or a target outside the file (Studio model bytes from `SerializeInstancesAsync`, version 0.751.0.7511598).
+  `rbx_types` rejects the whole attribute blob on this type, so Rook reads and writes it.
+  The captured referents equal the instances' preorder positions, so the captures alone don't tell which of the two Studio reads.
+  An XML file carries the same blob, but what its number refers to isn't known: Studio itself loads such a reference as nil and keeps the other attributes.
+  Rook does the same and records `Attributes.<name>` in the load's skipped properties.
+  A blob Rook can't read is kept as it is and recorded there too.
 - Attribute string values use Roblox attribute type 0x02; `rbx_types` returns them as `BinaryString` and the attribute bytes are preserved.
 - Terrain `SmoothGrid` bytes are exact across file load and save.
   Through the runtime DOM, a valid grid is decoded into voxels and re-encoded canonically, so a valid non-canonical encoding can change bytes without changing voxels.

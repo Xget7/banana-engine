@@ -13,6 +13,7 @@
 //! Decoders are run behind a panic guard: a corrupt file produces a
 //! [`LoadError`], never a crash.
 
+mod attribute_refs;
 mod binary_types;
 mod chunks;
 mod compare;
@@ -219,6 +220,11 @@ fn decode(bytes: &[u8], format: Format) -> Result<(WeakDom, Vec<SkippedProperty>
     if format == Format::Binary {
         skipped = binary_types::read_skipped(bytes, &mut dom)?;
     }
+    attribute_refs::restore(
+        (format == Format::Binary).then_some(bytes),
+        &mut dom,
+        &mut skipped,
+    )?;
     normalize::after_load(&mut dom);
     Ok((dom, skipped))
 }
@@ -370,16 +376,17 @@ mod tests {
                 ),
             ),
         );
-        for format in [Format::Binary, Format::Xml] {
+        let report = "cannot save attribute Owner on Box.Item: \
+                      the file encoding of an instance reference is unknown";
+        for (format, expected, count) in [
+            (Format::Binary, &[][..], 2),
+            (Format::Xml, &[report][..], 1),
+        ] {
             let saved = save_with_report(&dom, format).unwrap();
             let omitted: Vec<String> = (saved.omitted_attributes.iter())
                 .map(ToString::to_string)
                 .collect();
-            assert_eq!(
-                omitted,
-                ["cannot save attribute Owner on Box.Item: \
-                 the file encoding of an instance reference is unknown"]
-            );
+            assert_eq!(omitted, expected);
             let loaded = load(&saved.bytes).unwrap();
             let item = (loaded.dom.descendants())
                 .find(|i| i.name == "Item")
@@ -387,7 +394,7 @@ mod tests {
             let Some(Variant::Attributes(kept)) = item.properties.get(&"Attributes".into()) else {
                 panic!("{:?}", item.properties);
             };
-            assert_eq!(kept.iter().count(), 1);
+            assert_eq!(kept.iter().count(), count);
         }
     }
 }

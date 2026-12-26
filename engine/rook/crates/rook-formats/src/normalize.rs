@@ -21,6 +21,7 @@ use rbx_types::{
     Attributes, BinaryString, ContentType, Ref, SharedString, Tags, Variant, VariantType,
 };
 
+use crate::attribute_refs;
 use crate::binary_types::{has_observed_grid, is_observed_content_map, only_terrain};
 use crate::property_types::{
     OBSERVED_CONTENT_MAP_TEXT, OmittedAttribute, OmittedProperty, is_content_map,
@@ -127,6 +128,8 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Prepared, Sav
     let reachable: rustc_hash::FxHashSet<Ref> = dom.descendants().map(Instance::referent).collect();
     let db = rook_reflection::database();
     let mut edits: rustc_hash::FxHashMap<Ref, PropertyEdits> = rustc_hash::FxHashMap::default();
+
+    let mut referents = None;
 
     for instance in dom.descendants() {
         let class = db.class_by_name(instance.class.as_str());
@@ -242,12 +245,21 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Prepared, Sav
                             Format::Xml => SaveError::Xml(message),
                         }
                     };
-                    let kept = storable(attributes);
+                    let kept = storable(attributes, format);
                     if kept.is_some() {
-                        omit_attributes(dom, instance, attributes, &mut prepared);
+                        omit_attributes(dom, instance, attributes, format, &mut prepared);
                     }
                     let attributes = kept.as_ref().unwrap_or(attributes);
-                    let exact = exact_attributes(attributes).map_err(failed)?;
+                    let exact = if attributes
+                        .iter()
+                        .any(|(_, value)| value.ty() == VariantType::Ref)
+                    {
+                        let referents =
+                            referents.get_or_insert_with(|| attribute_refs::binary_referents(dom));
+                        Some(attribute_refs::encode(attributes, referents).map_err(failed)?)
+                    } else {
+                        exact_attributes(attributes).map_err(failed)?
+                    };
                     if known_attributes && exact.is_none() {
                         if let Some(kept) = &kept {
                             changed.push((*name, Variant::Attributes(kept.clone())));
@@ -301,37 +313,38 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Prepared, Sav
     Ok(prepared)
 }
 
-fn can_store(value: &Variant) -> bool {
-    matches!(
-        value.ty(),
-        VariantType::BinaryString
-            | VariantType::Bool
-            | VariantType::BrickColor
-            | VariantType::CFrame
-            | VariantType::Color3
-            | VariantType::ColorSequence
-            | VariantType::EnumItem
-            | VariantType::Float32
-            | VariantType::Float64
-            | VariantType::Font
-            | VariantType::Int32
-            | VariantType::NumberRange
-            | VariantType::NumberSequence
-            | VariantType::Rect
-            | VariantType::String
-            | VariantType::UDim
-            | VariantType::UDim2
-            | VariantType::Vector2
-            | VariantType::Vector3
-    )
+fn can_store(value: &Variant, format: Format) -> bool {
+    matches!(value.ty(), VariantType::Ref if format == Format::Binary)
+        || matches!(
+            value.ty(),
+            VariantType::BinaryString
+                | VariantType::Bool
+                | VariantType::BrickColor
+                | VariantType::CFrame
+                | VariantType::Color3
+                | VariantType::ColorSequence
+                | VariantType::EnumItem
+                | VariantType::Float32
+                | VariantType::Float64
+                | VariantType::Font
+                | VariantType::Int32
+                | VariantType::NumberRange
+                | VariantType::NumberSequence
+                | VariantType::Rect
+                | VariantType::String
+                | VariantType::UDim
+                | VariantType::UDim2
+                | VariantType::Vector2
+                | VariantType::Vector3
+        )
 }
 
-fn storable(attributes: &Attributes) -> Option<Attributes> {
-    if attributes.iter().all(|(_, value)| can_store(value)) {
+fn storable(attributes: &Attributes, format: Format) -> Option<Attributes> {
+    if (attributes.iter()).all(|(_, value)| can_store(value, format)) {
         return None;
     }
     let mut kept = Attributes::new();
-    for (name, value) in attributes.iter().filter(|(_, value)| can_store(value)) {
+    for (name, value) in (attributes.iter()).filter(|(_, value)| can_store(value, format)) {
         kept.insert(name.clone(), value.clone());
     }
     Some(kept)
@@ -341,6 +354,7 @@ fn omit_attributes(
     dom: &WeakDom,
     instance: &Instance,
     attributes: &Attributes,
+    format: Format,
     prepared: &mut Prepared,
 ) {
     let mut names: Vec<&str> =
@@ -350,7 +364,7 @@ fn omit_attributes(
             .collect();
     names.reverse();
     let full_name = names.join(".");
-    for (name, value) in attributes.iter().filter(|(_, value)| !can_store(value)) {
+    for (name, value) in (attributes.iter()).filter(|(_, value)| !can_store(value, format)) {
         prepared.omitted_attributes.push(OmittedAttribute {
             referent: instance.referent(),
             instance: full_name.clone(),

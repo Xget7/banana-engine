@@ -7,7 +7,7 @@
 use rustc_hash::FxHashMap;
 
 use rbx_dom_weak::WeakDom;
-use rbx_types::{ContentType, PhysicalProperties, Ref, Variant};
+use rbx_types::{Attributes, ContentType, PhysicalProperties, Ref, Variant, VariantType};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Difference {
@@ -189,12 +189,10 @@ fn values_match(
         // back as BinaryString. Their canonical bytes are what the file holds.
         (Variant::MaterialColors(x), Variant::MaterialColors(y)) => x.encode() == y.encode(),
         (Variant::Attributes(x), Variant::Attributes(y)) => {
-            let (mut bx, mut by) = (Vec::new(), Vec::new());
-            x.to_writer(&mut bx).is_ok()
-                && y.to_writer(&mut by).is_ok()
-                && bx == by
+            x.len() == y.len()
+                && plain_attribute_bytes(x).is_some_and(|bx| plain_attribute_bytes(y) == Some(bx))
                 && x.iter().all(|(name, value)| {
-                    !matches!(value, Variant::CFrame(_))
+                    !matches!(value, Variant::CFrame(_) | Variant::Ref(_))
                         || (y.get(name.as_str()))
                             .is_some_and(|other| values_match(value, other, ref_map, options))
                 })
@@ -204,6 +202,17 @@ fn values_match(
         // in any nested position (CFrames, sequences, and so on).
         _ => a == b || (a.ty() == b.ty() && format!("{a:?}") == format!("{b:?}")),
     }
+}
+
+fn plain_attribute_bytes(attributes: &Attributes) -> Option<Vec<u8>> {
+    let mut plain = Attributes::new();
+    for (name, value) in attributes.iter() {
+        if value.ty() != VariantType::Ref {
+            plain.insert(name.clone(), value.clone());
+        }
+    }
+    let mut out = Vec::new();
+    plain.to_writer(&mut out).ok().map(|()| out)
 }
 
 fn refs_match(ra: &Ref, rb: &Ref, ref_map: &FxHashMap<Ref, Ref>) -> bool {
