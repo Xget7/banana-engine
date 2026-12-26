@@ -188,3 +188,15 @@ fn change_state_takes_no_argument() {
         &["true"],
     );
 }
+
+#[test]
+fn add_accessory_refuses_a_userdata_that_is_no_accessory() {
+    expect(
+        r#"
+        local humanoid = Instance.new("Humanoid")
+        print(select(2, pcall(humanoid.AddAccessory, humanoid, newproxy())))
+        "#,
+        0,
+        &["AddAccessory should be passed a valid Accessory object."],
+    );
+}

@@ -51,6 +51,7 @@ A run stepped in lockstep (headless runs, tests, screenshots) waits for the answ
 
 - The weld is a Weld named `AccessoryWeld`, a child of the Handle (Confirmed: creator-docs Accessory says a Weld; the name is Observed in Roblox's characters).
   Part0 is the Handle with its attachment's frame as C0, Part1 the body part with its own as C1 (Inference: the frames that make the attachments meet).
+- A userdata that is no Instance raises `AddAccessory should be passed a valid Accessory object.` (measured, set `sweep-03`).
 - Only the body's own attachments count, not those inside other accessories.
 - With no matching attachment the accessory stays parented and loose.
 - An accessory whose Handle has no attachment at all, in a model with a `Humanoid` and a part named `Head` under `Workspace`, gets a `Weld` named `HeadWeld` in the `Head` at once, Part0 the `Head`, Part1 the Handle, C0 half a stud up and C1 identity; an anchored Handle does not move (measured, `studio-queue-7/avatar`, `head_weld`).

@@ -8,7 +8,7 @@ use rook_types::{CFrame, Value};
 
 use crate::api::methods::{mutate, ret_instances};
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, with_world};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
 /// The weld's name (Observed in Roblox characters; the creator-docs page
 /// says only that it's a Weld).
@@ -166,6 +166,11 @@ pub(crate) fn worn(dom: &Dom, character: InstanceId) -> Vec<InstanceId> {
 
 /// `Humanoid:AddAccessory(accessory)`.
 pub(super) fn add_accessory(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if crate::runtime::ctx::args::is_bare_userdata(a.get(0)) {
+        return Err(ScriptError(
+            "AddAccessory should be passed a valid Accessory object.".into(),
+        ));
+    }
     let accessory = a.instance(0)?;
     mutate(lua, |w| match w.dom.parent(this) {
         Some(character) => attach(&mut w.dom, character, accessory).map(drop),
