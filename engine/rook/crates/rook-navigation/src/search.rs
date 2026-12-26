@@ -103,7 +103,8 @@ pub(super) fn find_path_snapshot(
             return route;
         }
         let clear = |route: &Route| {
-            mesh::cut_by_terrain(cache, terrain, &route.points, agent.height) == Some(false)
+            mesh::cut_by_terrain(cache, terrain, &route.points, agent.height)
+                .is_some_and(|cut| !cut.contains(&true))
         };
         route
             .filter(clear)

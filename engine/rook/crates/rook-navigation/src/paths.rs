@@ -72,6 +72,7 @@ struct PathState {
     actions: Vec<Action>,
     labels: Vec<Option<Arc<str>>>,
     blocked: Vec<bool>,
+    buried: Vec<bool>,
     at_waypoint: Vec<Standing>,
     revision: u64,
     tracked: bool,
@@ -216,6 +217,9 @@ impl PathState {
                 let blocked = !world.clear(from, self.points[i]);
                 if blocked != self.blocked[i] && (blocked || reshaped) {
                     self.blocked[i] = blocked;
+                    if self.buried[i] {
+                        continue;
+                    }
                     events.push(Transition {
                         path: id,
                         revision: self.revision,
@@ -225,6 +229,13 @@ impl PathState {
                 }
             }
         }
+    }
+
+    fn occluded(&self) -> Vec<bool> {
+        let buried = self.buried.iter();
+        (self.blocked.iter().zip(buried))
+            .map(|(&blocked, &buried)| blocked || buried)
+            .collect()
     }
 
     fn ground_span(&self) -> Option<(Vec3, Vec3)> {
@@ -388,6 +399,7 @@ impl Navigation {
                 actions: Vec::new(),
                 labels: Vec::new(),
                 blocked: Vec::new(),
+                buried: Vec::new(),
                 at_waypoint: Vec::new(),
                 revision: 0,
                 tracked: false,
@@ -584,7 +596,9 @@ impl Navigation {
                 }
                 state.refresh_contact(dom, physics, &openings);
                 let revision = state.revision;
-                let blocked = reached.into_iter().filter(|&i| state.blocked[i]);
+                let blocked = reached
+                    .into_iter()
+                    .filter(|&i| state.blocked[i] && !state.buried[i]);
                 events.extend(blocked.map(|i| Transition {
                     path: id,
                     revision,
@@ -594,6 +608,17 @@ impl Navigation {
             }
             self.contact_at.get_or_insert(now + CONTACT_DELAY);
             for id in checks {
+                self.check(id, dom, physics);
+            }
+        }
+        if dug {
+            let over_terrain: Vec<InstanceId> = (self.paths.iter())
+                .filter(|&(&id, state)| {
+                    !state.grounded && !state.retained && !dom.is_destroyed(id) && observed(id)
+                })
+                .map(|(&id, _)| id)
+                .collect();
+            for id in over_terrain {
                 self.check(id, dom, physics);
             }
         }
@@ -765,6 +790,7 @@ impl Navigation {
             state.grounded = grounded == Some(true);
             state.seen = *seen;
             state.blocked = vec![false; state.points.len()];
+            state.buried = vec![false; state.points.len()];
             state.at_waypoint = vec![Standing::default(); state.points.len()];
             region = Bounds::around(&state.points, start, finish);
             succeeded = !state.points.is_empty();
@@ -808,7 +834,7 @@ impl Navigation {
         }
         if paths
             .get_mut(&id)
-            .is_some_and(|state| state.grounded && state.seen != *altered)
+            .is_some_and(|state| !state.points.is_empty() && state.seen != *altered)
         {
             checks.push(id);
         }
@@ -912,19 +938,31 @@ impl Navigation {
     ) -> Option<Work> {
         let Navigation { paths, mesh, .. } = self;
         let state = paths.get_mut(&job.path)?;
-        if dom.is_destroyed(job.path) || !state.grounded || state.points.is_empty() {
+        if dom.is_destroyed(job.path) || state.points.is_empty() {
             return None;
         }
+        let grounded = state.grounded;
         let found = mesh.attempt(&mut job.pins, || {
-            state.ground_blocked(dom, &job.terrain, mesh)
+            if grounded {
+                Some(state.ground_blocked(dom, &job.terrain, mesh))
+            } else {
+                mesh::cut_by_terrain(mesh, &job.terrain, &state.points, state.agent.height)
+            }
         });
         let found = match found {
-            Ok(found) => found,
+            Ok(found) => found?,
             Err(work) => return Some(work),
         };
+        let was = state.occluded();
+        if grounded {
+            state.blocked = found;
+            state.tracked = state.blocked.contains(&true);
+        } else {
+            state.buried = found;
+        }
         if observed(job.path) {
-            for (i, &blocked) in found.iter().enumerate() {
-                if blocked != state.blocked[i] {
+            for (i, (&was, blocked)) in was.iter().zip(state.occluded()).enumerate() {
+                if blocked != was {
                     events.push(Transition {
                         path: job.path,
                         revision: state.revision,
@@ -934,8 +972,6 @@ impl Navigation {
                 }
             }
         }
-        state.blocked = found;
-        state.tracked = state.blocked.contains(&true);
         None
     }
 
@@ -973,7 +1009,7 @@ impl Navigation {
         }
         let from = (start as usize).saturating_sub(1);
         Ok(state
-            .blocked
+            .occluded()
             .iter()
             .zip(&state.at_waypoint)
             .zip(&state.actions)

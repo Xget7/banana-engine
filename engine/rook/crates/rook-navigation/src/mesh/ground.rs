@@ -518,9 +518,9 @@ pub(crate) fn cut_by_terrain(
     terrain: &[TerrainChunk],
     points: &[Vec3],
     height: f32,
-) -> Option<bool> {
+) -> Option<Vec<bool>> {
     let Some(&first) = points.first() else {
-        return Some(false);
+        return Some(Vec::new());
     };
     let (low, high) = points.iter().fold((first, first), |(low, high), &point| {
         (low.min(point), high.max(point))
@@ -535,10 +535,15 @@ pub(crate) fn cut_by_terrain(
             .min_by(|a, b| a.height.total_cmp(&b.height))
             .is_some_and(|face| face.up || face.height < point.y + height)
     };
-    Some(points.windows(2).any(|pair| {
-        let samples = (pair[0].distance(pair[1]) / SAMPLE).ceil().max(1.0) as usize;
-        (0..=samples).any(|n| inside(pair[0].lerp(pair[1], n as f32 / samples as f32)))
-    }))
+    Some(
+        (0..points.len())
+            .map(|i| {
+                let (from, to) = (points[i.saturating_sub(1)], points[i]);
+                let samples = (from.distance(to) / SAMPLE).ceil().max(1.0) as usize;
+                (0..=samples).any(|n| inside(from.lerp(to, n as f32 / samples as f32)))
+            })
+            .collect(),
+    )
 }
 
 pub(crate) fn blocked(

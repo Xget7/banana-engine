@@ -216,3 +216,38 @@ fn a_part_floor_over_terrain_keeps_its_jumps_unless_terrain_cuts_it() {
         600,
     );
 }
+
+#[test]
+fn a_part_path_is_blocked_and_cleared_by_terrain_changed_after_it() {
+    scene(
+        PRELUDE,
+        r#"
+        local floor = Instance.new("Part")
+        floor.Anchored = true
+        floor.Size = Vector3.new(48, 1, 16)
+        floor.Position = Vector3.new(0, 3.5, 0)
+        floor.Parent = workspace
+        fill(-32, 32, -8, 0, -24, 24, Enum.Material.Grass)
+        task.wait(1)
+        local path = service:CreatePath({ AgentCanJump = false })
+        path:ComputeAsync(Vector3.new(-16, 7, 0), Vector3.new(16, 7, 0))
+        assert(path.Status == Enum.PathStatus.Success, "no path")
+        local blocked, unblocked = 0, 0
+        path.Blocked:Connect(function() blocked += 1 end)
+        path.Unblocked:Connect(function() unblocked += 1 end)
+        task.wait(1)
+        fill(-4, 4, 4, 16, 16, 24, Enum.Material.Rock)
+        task.wait(1)
+        assert(blocked == 0, "blocked by terrain beside it")
+        fill(-4, 4, 4, 16, -8, 8, Enum.Material.Rock)
+        task.wait(1)
+        assert(blocked > 0, "not blocked")
+        assert(path:CheckOcclusionAsync(1) ~= -1, "not occluded")
+        fill(-4, 4, 4, 16, -8, 8, Enum.Material.Air)
+        task.wait(1)
+        assert(unblocked == blocked, "not cleared " .. blocked .. " " .. unblocked)
+        assert(path:CheckOcclusionAsync(1) == -1, "still occluded")
+        "#,
+        900,
+    );
+}
