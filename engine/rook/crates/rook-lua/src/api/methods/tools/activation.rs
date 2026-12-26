@@ -4,6 +4,7 @@
 //! side where it began and then on the other, so every activation is
 //! queued for the session to carry across.
 
+use crate::characters_area::AT;
 use mlua::Lua;
 use rook_dom::InstanceId;
 
@@ -38,7 +39,9 @@ fn begin(lua: &Lua, tool: InstanceId, activated: bool) {
     }
     fire(lua, &SignalKey::event(tool, event(activated)), &[]);
     with_world(lua, |w| {
-        w.tool_activations.push(Activation { tool, activated })
+        w.area[AT]
+            .tool_activations
+            .push(Activation { tool, activated })
     });
 }
 

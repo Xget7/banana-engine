@@ -2,6 +2,7 @@
 //! descriptions/users, outfit descriptions, appearance, friends, profile
 //! configuration and the ban API (docs/behavior/characters/rigs.md).
 
+use crate::characters_area::AT;
 use mlua::{Lua, MultiValue, Table, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::{CFrame, Value};
@@ -89,11 +90,11 @@ pub(super) fn create_from_description(lua: &Lua, _: InstanceId, a: &Args) -> Api
         appearance::dress(&mut w.dom, model, &avatar)?;
         if let Some(humanoid) = w.dom.find_first_child_of_class(model, "Humanoid") {
             if w.is_client {
-                w.looks.client_humanoids.insert(humanoid);
+                w.area[AT].looks.client_humanoids.insert(humanoid);
             }
             description_parts::replace_applied(
                 &mut w.dom,
-                &mut w.looks.applied_children,
+                &mut w.area[AT].looks.applied_children,
                 humanoid,
                 model,
                 description,

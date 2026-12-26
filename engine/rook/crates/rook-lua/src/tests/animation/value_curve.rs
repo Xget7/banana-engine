@@ -1,4 +1,5 @@
 use crate::Runtime;
+use crate::characters_area::AT;
 use crate::runtime::scheduler::Clock;
 use crate::tests::*;
 use crate::types::float_curve::interpolation_value;
@@ -50,7 +51,9 @@ fn expect_typed(curves: &[(&str, Vec<ValueKey>)], source: &str, lines: &[&str]) 
             .dom
             .set_parent(curve, Some(workspace))
             .unwrap();
-        rt.world_mut().value_curves.keep(curve, keys.clone());
+        rt.world_mut().area[AT]
+            .value_curves
+            .keep(curve, keys.clone());
     }
     rt.run_source("Workspace.Script", source, None).unwrap();
     let out = crate::tests::finish(&rt, 0);

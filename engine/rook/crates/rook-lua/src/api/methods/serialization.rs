@@ -117,7 +117,7 @@ fn deserialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
             let converted =
                 rook_formats::copy_serialized_into_dom(&mut loaded.dom, &mut w.dom, root)
                     .map_err(|error| ScriptError(format!("SerializationService: {error}")))?;
-            w.float_curves.load_dom(&w.dom, &converted.top);
+            (crate::runtime::area::current().loaded)(w, &converted.top);
             for &top in &converted.top {
                 w.dom.set_parent(top, None).map_err(ScriptError::from)?;
             }

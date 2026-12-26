@@ -8,6 +8,7 @@
 //! docs/behavior/animation/float-curve.md instead of being claimed as
 //! measured.
 
+use crate::characters_area::AT;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Dom, InstanceId};
 use rustc_hash::FxHashMap;
@@ -238,7 +239,7 @@ fn write_back(
         "ValuesAndTimes",
         rook_types::Value::BinaryString(bytes.into()),
     )?;
-    w.float_curves.keep(curve, keys);
+    w.area[AT].float_curves.keep(curve, keys);
     Ok(())
 }
 
@@ -266,7 +267,7 @@ fn key_arg(a: &Args, i: usize) -> ApiResult<FloatKey> {
 fn get_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let index = index_arg(a, 0)?;
     let key = with_world(lua, |w| {
-        let keys = w.float_curves.get(this);
+        let keys = w.area[AT].float_curves.get(this);
         if index < 1 || index as usize > keys.len() {
             return None;
         }
@@ -282,7 +283,7 @@ fn get_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
 fn get_key_indices_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let time = a.number(0)?;
     let (before, after) = with_world(lua, |w| {
-        let keys = w.float_curves.get(this);
+        let keys = w.area[AT].float_curves.get(this);
         let len = keys.len();
         // Measured in Studio Edit 0.751: an empty curve returns {0, 0} and a
         // single key {1, 1}. Otherwise both indices name the 1-based segment
@@ -306,7 +307,7 @@ fn get_key_indices_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
 }
 
 fn get_keys(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let keys = with_world(lua, |w| w.float_curves.get(this).to_vec());
+    let keys = with_world(lua, |w| w.area[AT].float_curves.get(this).to_vec());
     let table = lua.create_table_with_capacity(keys.len(), 0)?;
     for (index, key) in keys.into_iter().enumerate() {
         table.raw_set(index + 1, LFloatCurveKey(key))?;
@@ -316,7 +317,7 @@ fn get_keys(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 
 fn get_value_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let time = a.number(0)?;
-    let value = with_world(lua, |w| sample(w.float_curves.get(this), time));
+    let value = with_world(lua, |w| sample(w.area[AT].float_curves.get(this), time));
     match value {
         Some(v) => Outcome::ret(lua, v),
         None => Outcome::ret(lua, LuaValue::Nil),
@@ -395,7 +396,7 @@ fn insert_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let mut key = key_arg(a, 0)?;
     key.time = quantize_time(key.time);
     let (added, index) = with_world(lua, |w| -> ApiResult<(bool, usize)> {
-        let mut keys = w.float_curves.get(this).to_vec();
+        let mut keys = w.area[AT].float_curves.get(this).to_vec();
         let at = keys.partition_point(|k| k.time < key.time);
         let result = if keys.get(at).is_some_and(|k| k.time == key.time) {
             keys[at] = key;
@@ -422,13 +423,13 @@ fn remove_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
         None => 1,
     };
     let removed = with_world(lua, |w| -> ApiResult<usize> {
-        let len = w.float_curves.len(this);
+        let len = w.area[AT].float_curves.len(this);
         if start < 1 || start as usize > len || count < 1 {
             return Ok(0);
         }
         let from = start as usize - 1;
         let to = (from + count as usize).min(len);
-        let mut keys = w.float_curves.get(this).to_vec();
+        let mut keys = w.area[AT].float_curves.get(this).to_vec();
         keys.drain(from..to);
         let removed = to - from;
         write_back(w, this, keys, "RemoveKeyAtIndex")?;

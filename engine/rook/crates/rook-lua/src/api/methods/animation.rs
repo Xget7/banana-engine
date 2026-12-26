@@ -20,7 +20,7 @@ mod vector3_curve;
 
 pub(crate) use tracks::fire_events;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             loading::native,

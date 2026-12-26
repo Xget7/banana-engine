@@ -1,3 +1,4 @@
+use crate::characters_area::AT;
 use glam::Vec3;
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_physics::joints::held_frame;
@@ -165,7 +166,7 @@ impl AccessoryRules {
             return Ok(());
         }
         if self.limited {
-            let scales = &mut w.looks.accessory_scales;
+            let scales = &mut w.area[AT].looks.accessory_scales;
             scales.retain(|&accessory, _| !dom.is_destroyed(accessory));
             self.limit(dom, scales, character)?;
         }
@@ -185,7 +186,7 @@ impl AccessoryRules {
                 }
             }
         }
-        if let Some(worn) = w.looks.put_on.get_mut(&character) {
+        if let Some(worn) = w.area[AT].looks.put_on.get_mut(&character) {
             worn.retain(|&(_, _, instance)| !dom.is_destroyed(instance));
         }
         Ok(())

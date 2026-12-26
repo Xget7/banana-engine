@@ -1,3 +1,4 @@
+use crate::characters_area::AT;
 use mlua::Lua;
 use rook_dom::InstanceId;
 use rustc_hash::FxHashMap;
@@ -73,9 +74,9 @@ fn focus_part(lua: &Lua, this: InstanceId, a: &Args, adding: bool) -> ApiResult<
             return Ok(());
         }
         if adding {
-            w.player_focus.add(this, part);
+            w.area[AT].player_focus.add(this, part);
         } else {
-            w.player_focus.remove(this, part);
+            w.area[AT].player_focus.remove(this, part);
         }
         Ok(())
     })?;
@@ -96,6 +97,6 @@ pub(super) fn remove_replication_focus(
 
 impl World {
     pub fn replication_foci(&self, player: InstanceId) -> Vec<InstanceId> {
-        self.player_focus.of(player)
+        self.area[AT].player_focus.of(player)
     }
 }

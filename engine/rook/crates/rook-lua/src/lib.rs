@@ -9,6 +9,7 @@ mod animation;
 mod api;
 pub mod audio_api;
 mod calls;
+mod characters_area;
 pub mod gamepads;
 mod haptics;
 mod net;

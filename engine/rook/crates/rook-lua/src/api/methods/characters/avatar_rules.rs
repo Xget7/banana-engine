@@ -2,6 +2,7 @@
 //! application. Unsupported settings must not silently discard a
 //! character's settings.
 
+use crate::characters_area::AT;
 use glam::Vec3;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Dom, DomError, InstanceId};
@@ -106,7 +107,7 @@ impl Category for Collision {
 
 pub(super) fn apply(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (model, root) = with_world(lua, |w| {
-        if w.is_client && !w.looks.client_humanoids.contains(&h) {
+        if w.is_client && !w.area[AT].looks.client_humanoids.contains(&h) {
             return Err(ScriptError(
                 "A client may only apply avatar rules to a Humanoid it created".into(),
             ));
@@ -197,7 +198,7 @@ fn replace_worn(
     }
     for (slot, id) in rules.overrides(r15) {
         let dom = &mut w.dom;
-        let kept = w.looks.put_on.get(&character).and_then(|worn| {
+        let kept = w.area[AT].looks.put_on.get(&character).and_then(|worn| {
             worn.iter()
                 .find(|&&(s, i, instance)| {
                     (s, i) == (slot, id) && dom.parent(instance) == Some(character)
@@ -211,7 +212,7 @@ fn replace_worn(
             missing.push((slot, id));
         }
     }
-    if let Some(worn) = w.looks.put_on.get_mut(&character) {
+    if let Some(worn) = w.area[AT].looks.put_on.get_mut(&character) {
         worn.retain(|&(_, _, instance)| !w.dom.is_destroyed(instance));
     }
     Ok(missing)
@@ -242,7 +243,7 @@ pub(super) fn can_collide_on_death(lua: &Lua, h: InstanceId, a: &Args) -> ApiRes
         if dom.parent(part) != Some(model) {
             return Ok(fallback);
         }
-        let rules = w.looks.death_rules.get(&h).copied();
+        let rules = w.area[AT].looks.death_rules.get(&h).copied();
         match dom.name(part) {
             "HumanoidRootPart" => Ok(match rules {
                 Some(DeathRules {
@@ -276,12 +277,12 @@ pub(super) fn apply_to(
     rules: &Collision,
 ) -> Result<(), DomError> {
     let dom = &mut w.dom;
-    if let Some(previous) = w.looks.colliders.remove(&h) {
+    if let Some(previous) = w.area[AT].looks.colliders.remove(&h) {
         previous.restore(dom)?;
     }
     set_uses_collider(dom, h, root.is_some() && rules.single)?;
     if root.is_some() && (rules.single || !rules.collide_on_death) {
-        w.looks.death_rules.insert(
+        w.area[AT].looks.death_rules.insert(
             h,
             DeathRules {
                 single: rules.single,
@@ -289,12 +290,13 @@ pub(super) fn apply_to(
             },
         );
     } else {
-        w.looks.death_rules.remove(&h);
+        w.area[AT].looks.death_rules.remove(&h);
     }
     if (rules.single || !rules.collide_on_death)
         && let Some(root) = root
     {
-        w.looks
+        w.area[AT]
+            .looks
             .colliders
             .insert(h, install(dom, model, root, rules)?);
     }

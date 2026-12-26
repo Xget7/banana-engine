@@ -301,15 +301,8 @@ pub(super) fn clone(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome>
     let copy = mutate(lua, |w| {
         let copy = w.dom.clone_instance(this);
         if let Some(copy) = copy {
-            w.float_curves.load_dom(&w.dom, &[copy]);
-        }
-        if w.is_client
-            && let Some(root) = copy
-        {
-            let cloned = std::iter::once(root).chain(w.dom.descendants(root));
-            w.looks
-                .client_humanoids
-                .extend(cloned.filter(|&id| w.dom.is_a(id, "Humanoid")));
+            (crate::runtime::area::current().loaded)(w, &[copy]);
+            (crate::runtime::area::current().cloned)(w, copy);
         }
         Ok(copy)
     })?;

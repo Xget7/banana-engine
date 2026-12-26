@@ -31,6 +31,7 @@ mod wearing;
 pub(crate) mod worn;
 pub(crate) mod wrap;
 
+use crate::characters_area::AT;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{DomError, InstanceId};
 use rook_types::Value;
@@ -92,7 +93,7 @@ pub(crate) fn only_checks_arguments(owner: &str, name: &str) -> bool {
     }
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if only_checks_arguments(owner, name) {
         return Some(players_api::unavailable);
     }
@@ -349,7 +350,7 @@ pub(super) fn take_damage(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
             .property_id(this, "Health_XML")
             .ok_or(DomError::Stale)?;
         let left = health - amount;
-        let left = if w.movement.has_lived(this) {
+        let left = if w.area[AT].movement.has_lived(this) {
             left.max(0.0)
         } else {
             left
@@ -428,7 +429,7 @@ fn load_character_with_humanoid_description(
     }
     let avatar = with_world(lua, |w| {
         let mut avatar = appearance::read_description(&w.dom, description);
-        if let Some(cached) = w.avatars.get(&this) {
+        if let Some(cached) = w.area[AT].avatars.get(&this) {
             avatar.rig = cached.rig;
         }
         appearance::warn_duplicate_description_assets(w, description);
@@ -467,7 +468,7 @@ fn spawn_character_with(
     rules: Option<player_rules::SpawnRules>,
     thread: Option<mlua::Thread>,
 ) -> ApiResult<(InstanceId, bool)> {
-    if let Some(previous) = with_world(lua, |w| w.looks.retired.remove(&player)) {
+    if let Some(previous) = with_world(lua, |w| w.area[AT].looks.retired.remove(&player)) {
         mutate(lua, |w| {
             if w.dom.is_destroyed(previous) {
                 return Ok(());
@@ -585,7 +586,7 @@ fn spawn_character_with(
         w.dom.set_parent(character, Some(workspace))
     })?;
     if let Some(old) = old {
-        with_world(lua, |w| w.looks.retired.insert(player, old));
+        with_world(lua, |w| w.area[AT].looks.retired.insert(player, old));
     }
     Ok((character, done))
 }

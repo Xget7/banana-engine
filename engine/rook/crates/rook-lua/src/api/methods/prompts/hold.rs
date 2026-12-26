@@ -6,6 +6,7 @@
 //! `TriggerEnded` after a trigger, `PromptButtonHoldEnded` before one;
 //! hiding the prompt lets go too.
 
+use crate::characters_area::AT;
 use mlua::Lua;
 use rook_dom::InstanceId;
 
@@ -29,7 +30,7 @@ pub(super) struct Hold {
 /// lets go).
 pub(super) fn begin(lua: &Lua, prompt: InstanceId, key: Option<u32>) {
     let instant = with_world(lua, |w| {
-        let p = &mut w.prompts;
+        let p = &mut w.area[AT].prompts;
         if !p.shown.contains(&prompt) || p.holds.iter().any(|h| h.prompt == prompt) {
             return None;
         }
@@ -52,7 +53,7 @@ pub(super) fn begin(lua: &Lua, prompt: InstanceId, key: Option<u32>) {
 /// Let go of `prompt`, if it's held.
 pub(super) fn release(lua: &Lua, prompt: InstanceId) {
     let hold = with_world(lua, |w| {
-        let holds = &mut w.prompts.holds;
+        let holds = &mut w.area[AT].prompts.holds;
         let i = holds.iter().position(|h| h.prompt == prompt)?;
         Some(holds.remove(i))
     });
@@ -66,7 +67,7 @@ pub(super) fn release(lua: &Lua, prompt: InstanceId) {
 /// `key` came up: let go of what it holds, in the order it took them.
 pub(super) fn release_key(lua: &Lua, key: u32) {
     let held = with_world(lua, |w| {
-        (w.prompts.holds.iter())
+        (w.area[AT].prompts.holds.iter())
             .filter(|h| h.key == Some(key))
             .map(|h| h.prompt)
             .collect::<Vec<_>>()
@@ -82,7 +83,7 @@ pub(super) fn advance(lua: &Lua) {
         let now = w.scheduler.now();
         let dom = &w.dom;
         let mut due = Vec::new();
-        for h in w.prompts.holds.iter_mut().filter(|h| !h.triggered) {
+        for h in w.area[AT].prompts.holds.iter_mut().filter(|h| !h.triggered) {
             let duration = dom.float_property(h.prompt, "HoldDuration").unwrap_or(0.0);
             if now - h.began >= f64::from(duration) {
                 h.triggered = true;
@@ -101,7 +102,7 @@ pub(super) fn advance(lua: &Lua) {
 fn emit(lua: &Lua, prompt: InstanceId, kind: ActionKind) {
     let action = Action { prompt, kind };
     let player = with_world(lua, |w| {
-        w.prompts.actions.push(action);
+        w.area[AT].prompts.actions.push(action);
         w.dom.local_player()
     });
     if let Some(player) = player {

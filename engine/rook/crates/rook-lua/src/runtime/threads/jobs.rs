@@ -75,7 +75,9 @@ pub(crate) fn run_job(lua: &Lua, job: Job) {
                 WaitKind::Task { since } => resume(lua, &thread, now - since),
                 WaitKind::None => resume(lua, &thread, MultiValue::from_vec(args)),
                 WaitKind::StreamTimeout(player, request) => {
-                    with_world(lua, |w| w.stream_requests.finish(player, request));
+                    with_world(lua, |w| {
+                        (crate::runtime::area::current().stream_timeout)(w, player, request)
+                    });
                     resume(lua, &thread, MultiValue::from_vec(args));
                 }
             }

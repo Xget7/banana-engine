@@ -1,6 +1,7 @@
 //! HumanoidRigDescription and DigitsRigDescription: the joint name lists
 //! and named joint lookup (docs/behavior/characters/rigs.md#rig-descriptions).
 
+use crate::characters_area::AT;
 use mlua::{Lua, Table};
 use rook_dom::InstanceId;
 use rook_reflection::database;
@@ -244,7 +245,9 @@ pub(super) fn digits_get_finger_control(
 ) -> ApiResult<Outcome> {
     let finger = finger_index(a, 0)?;
     let control = with_world(lua, |w| {
-        finger.map_or(DEFAULT_FINGER_CONTROL, |finger| w.digits.get(this, finger))
+        finger.map_or(DEFAULT_FINGER_CONTROL, |finger| {
+            w.area[AT].digits.get(this, finger)
+        })
     });
     Outcome::ret(
         lua,
@@ -265,7 +268,7 @@ pub(super) fn digits_set_finger_control(
     let finger = finger_index(a, 0)?;
     let control = clamp_control(a.vector3(1)?.0);
     if let Some(finger) = finger {
-        with_world(lua, |w| w.digits.set(this, finger, control));
+        with_world(lua, |w| w.area[AT].digits.set(this, finger, control));
     }
     Outcome::ret(lua, ())
 }

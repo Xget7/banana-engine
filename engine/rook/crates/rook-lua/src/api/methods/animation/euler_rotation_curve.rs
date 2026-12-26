@@ -7,6 +7,7 @@
 //! channel), the choice is marked Inference in
 //! docs/behavior/animation/euler-rotation-curve.md.
 
+use crate::characters_area::AT;
 use glam::{EulerRot, Mat3, Vec3};
 use mlua::Lua;
 use rook_dom::InstanceId;
@@ -53,7 +54,7 @@ fn angles_at(lua: &Lua, this: InstanceId, time: f64) -> [Option<f64>; 3] {
     with_world(lua, |w| {
         ["X", "Y", "Z"].map(|axis| {
             channel_of(w, this, axis)
-                .and_then(|curve| float_curve::sample(w.float_curves.get(curve), time))
+                .and_then(|curve| float_curve::sample(w.area[AT].float_curves.get(curve), time))
         })
     })
 }

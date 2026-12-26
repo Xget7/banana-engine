@@ -1,3 +1,4 @@
+use crate::characters_area::AT;
 use mlua::Lua;
 use rook_dom::{EditableMesh, InstanceId};
 use rook_types::Value;
@@ -124,7 +125,7 @@ fn get_deformed_cframe(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     }
     let Cages { source, field } = cages(lua, this, "GetDeformedCFrameAsync")?;
     let deformed = with_world(lua, |w| {
-        let solved = w.cage_solves.entry(this).or_default();
+        let solved = w.area[AT].cage_solves.entry(this).or_default();
         solved.keep(&field);
         deform_cframe(&source, &field, solved, original)
     })

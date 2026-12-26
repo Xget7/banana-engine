@@ -3,6 +3,7 @@
 //! connections, the `ctx` that hands script calls the World, compiled
 //! `bytecode`, and what `collect`ion and `removal` free.
 
+pub(crate) mod area;
 pub(crate) mod bytecode;
 pub(crate) mod collect;
 pub(crate) mod ctx;

@@ -1,5 +1,4 @@
 use super::*;
-use crate::api::methods::tools;
 use crate::api::sandbox;
 
 /// Read a property by canonical name, including derived ones.
@@ -26,7 +25,8 @@ pub(super) fn read(
     name: &str,
     prop: Option<(PropertyId, Option<EnumId>)>,
 ) -> ApiResult<(LuaValue, bool)> {
-    let inactive = tools::inactive_mouse_error(&c.world.borrow(), id, prop.map(|p| p.0));
+    let inactive =
+        (crate::runtime::area::current().read_refusal)(&c.world.borrow(), id, prop.map(|p| p.0));
     if let Some(e) = inactive {
         return Err(ScriptError(e.into()));
     }
@@ -67,7 +67,9 @@ pub(super) fn read(
                 Some(v) => (Some(v), false),
                 None => (
                     prop.and_then(|(pid, _)| w.dom.property(id, pid)),
-                    prop.is_some() && !laid_out && !tools::is_tool_mouse(&w.dom, id),
+                    prop.is_some()
+                        && !laid_out
+                        && !(crate::runtime::area::current().keeps_read)(&w.dom, id),
                 ),
             },
         }
@@ -433,7 +435,9 @@ fn write(
         converted
     };
     let rescale = script
-        .then(|| crate::api::methods::characters::before_scale_write(lua, id, name, &mut converted))
+        .then(|| {
+            (crate::runtime::area::current().before_scale_write)(lua, id, name, &mut converted)
+        })
         .flatten();
     if name == "Parent" {
         let rook_types::Value::Ref(r) = converted else {
@@ -449,7 +453,7 @@ fn write(
             return Ok(Err(ScriptError::from(e)));
         }
         if let (Some(rescale), Ok(())) = (rescale, &result)
-            && let Err(e) = crate::api::methods::characters::after_scale_write(lua, &rescale)
+            && let Err(e) = (crate::runtime::area::current().after_scale_write)(lua, &*rescale)
         {
             return Ok(Err(e));
         }
@@ -460,8 +464,7 @@ fn write(
     let sound_before = matches!(name, "SoundId" | "AudioContent" | "Asset" | "AssetId")
         .then(|| with_world(lua, |w| w.dom.content_property(id, "AudioContent")));
     let sensor_before = crate::api::methods::physics::sensors::before_write(lua, id, name);
-    let jump_request =
-        crate::api::methods::characters::movement::jump_request(lua, id, name, &converted);
+    let jump_request = (crate::runtime::area::current().jump_request)(lua, id, name, &converted);
     let result = with_world(lua, |w| {
         properties::copy_icon(w, id, name, &converted)?;
         // Older names some content properties keep are plain strings
@@ -495,7 +498,7 @@ fn write(
         }
         if let Some(r) = properties::set(w, id, name, &converted) {
             return r.and_then(|()| match name.starts_with("Grip") {
-                true => crate::api::methods::tools::follow_grip(w, id),
+                true => (crate::runtime::area::current().grip_written)(w, id),
                 false => Ok(()),
             });
         }
@@ -508,7 +511,7 @@ fn write(
             }
             "Grip" => {
                 w.dom.set_property(id, prop.id, converted)?;
-                crate::api::methods::tools::follow_grip(w, id)
+                (crate::runtime::area::current().grip_written)(w, id)
             }
             _ => w.dom.set_property(id, prop.id, converted),
         }
@@ -562,7 +565,7 @@ fn write(
         );
     }
     if let (Some(rescale), Ok(())) = (rescale, &result)
-        && let Err(e) = crate::api::methods::characters::after_scale_write(lua, &rescale)
+        && let Err(e) = (crate::runtime::area::current().after_scale_write)(lua, &*rescale)
     {
         return Ok(Err(e));
     }

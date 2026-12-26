@@ -9,6 +9,7 @@
 //! each, a drop only when `CanBeDropped` is on (measured). Any other
 //! change a client makes stays on the client.
 
+use crate::characters_area::AT;
 use mlua::Lua;
 use rook_dom::{Dom, InstanceId};
 
@@ -179,7 +180,7 @@ pub(crate) fn note_move(w: &mut World, tool: InstanceId, old: Option<InstanceId>
     let grip = (Some(parent) == own.character)
         .then(|| grip::find(dom, tool))
         .flatten();
-    w.tool_moves.push(ToolMove { tool, parent, grip });
+    w.area[AT].tool_moves.push(ToolMove { tool, parent, grip });
 }
 
 /// On the server, repeat a move `player`'s client made. Returns the grip

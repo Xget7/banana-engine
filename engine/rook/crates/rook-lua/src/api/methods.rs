@@ -47,7 +47,7 @@ mod network;
 mod offline;
 pub(crate) mod ownership;
 pub(crate) mod physics;
-mod player_scripts;
+pub(crate) mod player_scripts;
 pub(crate) mod procedural_models;
 pub(crate) mod prompts;
 pub(crate) mod reflection;
@@ -90,12 +90,8 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             custom_logs::native,
             controller::native,
             physics::native,
-            characters::native,
             chat::native,
-            tools::native,
-            camera::native,
             gui::native,
-            prompts::native,
             audio::native,
             effects::native,
             editable_image::native,
@@ -105,11 +101,9 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             network::native,
             lighting::native,
             terrain::native,
-            teleport::native,
             input::native,
             input_actions::native,
             context_actions::native,
-            player_scripts::native,
             user_settings::native,
             remotes::native,
             replicated_first::native,
@@ -123,7 +117,6 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             core::native,
             data_model::native,
             actors::native,
-            animation::native,
             shared_tables::native,
             serialization::native,
             unique_ids::native,
@@ -134,6 +127,7 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         owner,
         name,
     )
+    .or_else(|| (crate::runtime::area::current().member)(owner, name))
 }
 
 /// Methods written in Luau because they yield in ways a single Rust call

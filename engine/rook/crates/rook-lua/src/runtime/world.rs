@@ -310,11 +310,11 @@ pub(crate) struct SensorSample {
 #[derive(Debug)]
 pub struct World {
     pub dom: Dom,
+    pub(crate) area: crate::runtime::area::AreaState,
     pub signals: Signals<Handler>,
     pub scheduler: Scheduler<Job>,
     pub(crate) written_game_time: Option<(f64, f64)>,
     pub(crate) sensor_samples: FxHashMap<InstanceId, SensorSample>,
-    pub(crate) cage_solves: FxHashMap<InstanceId, Solved>,
     pub signal_behavior: SignalBehavior,
     /// Whether this DataModel is a client (RunService:IsClient).
     pub is_client: bool,
@@ -331,14 +331,7 @@ pub struct World {
     pub unreliable_limit: usize,
     /// `Player:Kick` calls waiting for the session host.
     pub kick_requests: Vec<KickRequest>,
-    /// Tools a client's scripts moved between its player's Backpack and
-    /// character, or dropped, for the server to repeat.
-    pub(crate) tool_moves: Vec<crate::api::methods::tools::ToolMove>,
     pub(crate) gripless_tools: rustc_hash::FxHashSet<InstanceId>,
-    /// Tool activations that fired here, for the other side to fire.
-    pub(crate) tool_activations: Vec<crate::api::methods::tools::Activation>,
-    /// ProximityPrompts shown and held here (clients only).
-    pub(crate) prompts: crate::api::methods::prompts::Prompts,
     /// ContentProvider requests waiting for the engine to resolve them.
     pub content: crate::api::methods::content::preload::ContentRequests,
     pub assets: crate::api::methods::content::assets::AssetRequests,
@@ -367,16 +360,6 @@ pub struct World {
     pub(crate) dialogs: crate::api::methods::gui::dialog::Dialogs,
     /// Path2D control points, by instance.
     pub(crate) paths: crate::api::methods::gui::path2d::Paths,
-    /// FloatCurve keys, by instance.
-    pub(crate) float_curves: crate::api::methods::animation::float_curve::FloatCurves,
-    /// MarkerCurve markers, by instance.
-    pub(crate) marker_curves: crate::api::methods::animation::marker_curve::MarkerCurves,
-    /// RotationCurve keys, by instance.
-    pub(crate) rotation_curves: crate::api::methods::animation::rotation_curve::RotationCurves,
-    /// ValueCurve keys, by instance.
-    pub(crate) value_curves: crate::api::methods::animation::value_curve::ValueCurves,
-    pub(crate) composite_value_curves:
-        crate::api::methods::animation::composite_value_curve::CompositeValueCurves,
     /// Threads waiting for an invoke's reply, by call id.
     pub(crate) pending_calls: FxHashMap<u64, Thread>,
     pub(crate) next_call: u64,
@@ -469,19 +452,8 @@ pub struct World {
     /// PlayerGui.
     pub(crate) spawned: FxHashSet<InstanceId>,
     pub(crate) reloaded: FxHashSet<InstanceId>,
-    /// Builds R15 bodies from Roblox's rig file; the engine sets it on
-    /// servers. Without it, characters are R6, which Rook builds itself.
-    pub rigs: Option<crate::api::methods::characters::RigSource>,
-    /// Builds characters' `Animate` and `Health` scripts from Roblox's client
-    /// packages; the engine sets it on servers. Without it, characters
-    /// get none.
-    pub default_scripts: Option<crate::api::methods::characters::DefaultScripts>,
-    /// Players' looks from the avatar API; the rest have the default look.
-    pub(crate) avatars: FxHashMap<InstanceId, crate::api::methods::characters::Avatar>,
     /// Players whose look is still on its way, whose first spawn waits.
     pub avatars_pending: FxHashSet<InstanceId>,
-    /// Characters' avatar assets loading and put on.
-    pub(crate) looks: crate::api::methods::characters::Looks,
     /// Players whose clients simulate their characters (a server's).
     pub client_players: FxHashSet<InstanceId>,
     /// What this client's server made it the owner of (a client's).
@@ -490,17 +462,8 @@ pub struct World {
     pub(crate) spawn_random: crate::types::random::LRandom,
     /// PlayerGuis' `SetTopbarTransparency`, for those a script set.
     pub(crate) topbar_transparency: FxHashMap<InstanceId, f32>,
-    /// Humanoids' walks and disabled states.
-    pub(crate) movement: crate::api::methods::characters::movement::Movement,
-    /// Who sits in which seat.
-    pub(crate) seats: crate::api::methods::characters::seats::Seats,
-    /// Cameras moving by `Camera:Interpolate`.
-    pub(crate) interpolations:
-        FxHashMap<InstanceId, crate::api::methods::camera::moves::Interpolation>,
     /// Scriptable cameras' `SetRoll`, in radians, for those a script rolled.
     pub(crate) camera_rolls: FxHashMap<InstanceId, f32>,
-    /// Animators' tracks and the clips they play.
-    pub(crate) animation: crate::animation::Animations,
     /// Path state for the paths PathfindingService has made.
     pub(crate) navigation: rook_navigation::Navigation,
     pub(crate) navigation_waiting: FxHashMap<rook_navigation::Ticket, Job>,
@@ -517,8 +480,6 @@ pub struct World {
     /// GuiService's native UI state (client DataModels).
     pub(crate) gui_service: crate::api::methods::gui::service::State,
     pub(crate) direct_chat_requests: rustc_hash::FxHashMap<InstanceId, InstanceId>,
-    /// DigitsRigDescription finger controls set by scripts.
-    pub(crate) digits: crate::api::methods::characters::rig_descriptions::DigitsState,
     /// JointsService's join-after-move preview and created joints.
     pub(crate) joints_service: crate::api::methods::physics::joints_service::State,
     /// Controller button binds and held-button state.
@@ -548,8 +509,6 @@ pub struct World {
     /// Nonce counter for `NetworkServer:EncryptStringForPlayerId`.
     pub session_nonce: u64,
     pub join_data: FxHashMap<InstanceId, Table>,
-    pub(crate) player_focus: crate::api::methods::characters::Focuses,
-    pub(crate) stream_requests: crate::api::methods::characters::StreamRequests,
     /// Terrain material slots a script configured, by Terrain.
     pub(crate) material_slots: crate::api::methods::terrain::MaterialSlots,
     pub(crate) stats: crate::api::methods::core::stats::Stats,
@@ -573,19 +532,16 @@ impl World {
         dom.track_class(crate::audio_api::wire_class());
         let custom_events = crate::api::methods::instances::custom_events::tracked(&mut dom);
         let procedural_models = crate::api::methods::procedural_models::tracked(&mut dom);
-        let composite_value_curves =
-            crate::api::methods::animation::composite_value_curve::CompositeValueCurves::loaded(
-                &dom,
-            );
-        let float_curves = crate::api::methods::animation::float_curve::FloatCurves::loaded(&dom);
+        crate::runtime::area::register(&crate::characters_area::AREA);
+        let area = crate::runtime::area::AreaState::new(&dom);
         let wiring = crate::audio_api::wiring_now(&dom);
         Self {
             dom,
+            area,
             signals: Signals::default(),
             scheduler: Scheduler::new(clock),
             written_game_time: None,
             sensor_samples: FxHashMap::default(),
-            cage_solves: FxHashMap::default(),
             signal_behavior: SignalBehavior::Immediate,
             is_client: false,
             input: InputState::default(),
@@ -597,10 +553,7 @@ impl World {
             message_limit: crate::net::MESSAGE_LIMIT,
             unreliable_limit: crate::net::UNRELIABLE_LIMIT,
             kick_requests: Vec::new(),
-            tool_moves: Vec::new(),
             gripless_tools: Default::default(),
-            tool_activations: Vec::new(),
-            prompts: Default::default(),
             content: Default::default(),
             assets: Default::default(),
             web: Default::default(),
@@ -614,11 +567,6 @@ impl World {
             layout_sorts: Default::default(),
             dialogs: Default::default(),
             paths: Default::default(),
-            float_curves,
-            marker_curves: Default::default(),
-            rotation_curves: Default::default(),
-            value_curves: Default::default(),
-            composite_value_curves,
             pending_calls: FxHashMap::default(),
             next_call: 0,
             resume_epoch: 0,
@@ -663,21 +611,13 @@ impl World {
             wire_lines: FxHashMap::default(),
             spawned: FxHashSet::default(),
             reloaded: FxHashSet::default(),
-            rigs: None,
-            default_scripts: None,
-            avatars: FxHashMap::default(),
             avatars_pending: FxHashSet::default(),
-            looks: Default::default(),
             client_players: FxHashSet::default(),
             owned_here: crate::OwnedHere::default(),
             // A fixed seed: runs repeat exactly.
             spawn_random: crate::types::random::LRandom::new(1),
             topbar_transparency: FxHashMap::default(),
-            movement: Default::default(),
-            seats: Default::default(),
-            interpolations: FxHashMap::default(),
             camera_rolls: FxHashMap::default(),
-            animation: Default::default(),
             navigation: Default::default(),
             navigation_waiting: Default::default(),
             collections: Default::default(),
@@ -687,7 +627,6 @@ impl World {
             coverage: Default::default(),
             gui_service: Default::default(),
             direct_chat_requests: Default::default(),
-            digits: Default::default(),
             joints_service: Default::default(),
             controllers: Default::default(),
             custom_events,
@@ -702,8 +641,6 @@ impl World {
             session_key: None,
             session_nonce: 0,
             join_data: FxHashMap::default(),
-            player_focus: Default::default(),
-            stream_requests: Default::default(),
             material_slots: Default::default(),
             stats: Default::default(),
             timed_destroys: FxHashSet::default(),
@@ -814,19 +751,10 @@ impl World {
             .chain(self.input.mouse_object)
             .chain(self.audio.scheduled.iter().map(|s| s.player))
             .chain(self.local_sounds.iter().copied())
-            .chain(self.animation.tracks.iter().filter_map(|(&id, t)| {
-                (t.poses() && !self.dom.is_destroyed(t.animator)).then_some(id)
-            }))
             .chain(self.effect_calls.iter().map(|(id, _)| *id))
             .chain(self.input.tool_mice.iter().map(|&(_, mouse)| mouse))
-            .chain(
-                (self.tool_moves.iter())
-                    .flat_map(|m| [Some(m.tool), Some(m.parent), m.grip].into_iter().flatten()),
-            )
-            .chain(self.tool_activations.iter().map(|a| a.tool))
-            .chain(self.prompts.held())
             .chain(self.translated_results.values().map(|t| t.source))
-            .chain(self.movement.held())
+            .chain(self.area.held(&self.dom))
             .chain(
                 self.gui_service
                     .held()
@@ -862,7 +790,6 @@ impl World {
         self.listings.remove(&id);
         self.filter_results.remove(&id);
         self.translated_results.remove(&id);
-        self.prompts.forget(id);
         self.modules.results.remove(&id);
         self.modules.failed.remove(&id);
         self.modules.loading.remove(&id);
@@ -873,23 +800,18 @@ impl World {
         self.translators.remove(&id);
         self.movement_modes.retain(|(m, _), _| *m != id);
         self.sensor_samples.remove(&id);
-        self.cage_solves.remove(&id);
         self.sounds.remove(&id);
         self.audio.spectra.remove(&id);
         self.audio.waveforms.remove(&id);
         self.audio.streams.forget(id);
         self.spawned.remove(&id);
         self.reloaded.remove(&id);
-        self.avatars.remove(&id);
         self.avatars_pending.remove(&id);
-        self.looks.forget(id);
         self.client_players.remove(&id);
         self.physics.forget_network_owner(id);
         self.topbar_transparency.remove(&id);
-        self.interpolations.remove(&id);
         self.camera_rolls.remove(&id);
-        self.movement.forget(id);
-        self.seats.forget(id);
+        self.area.forget(id);
         self.styles.forget(id);
         self.drag_detectors.forget(id);
         let forgotten = self.world_drags.forget(id);
@@ -914,11 +836,6 @@ impl World {
         }
         self.layout_sorts.forget(id);
         self.paths.forget(id);
-        self.float_curves.forget(id);
-        self.marker_curves.forget(id);
-        self.rotation_curves.forget(id);
-        self.value_curves.forget(id);
-        self.composite_value_curves.forget(id);
         for dialog in self.dialogs.forget(id) {
             if dialog != id && self.dom.get(dialog).is_some() && !self.dom.is_destroyed(dialog) {
                 let _ =
@@ -927,13 +844,11 @@ impl World {
             }
         }
         self.input.forget(id);
-        self.animation.forget(id);
         self.navigation.forget(id);
         self.actors.forget(id);
         self.coverage.forget(id);
         self.gui_service.forget(id);
         self.direct_chat_requests.remove(&id);
-        self.digits.forget(id);
         self.joints_service.forget(id);
         self.controllers.forget(id);
         self.custom_events.forget(id);
@@ -948,8 +863,6 @@ impl World {
         });
         self.kick_requests.retain(|r| r.player != id);
         self.join_data.remove(&id);
-        self.player_focus.forget(id);
-        self.stream_requests.forget(id);
         self.material_slots.forget(id);
     }
 
@@ -967,7 +880,9 @@ impl World {
     /// Note the welds that may have begun to seat a character, before
     /// the journal is trimmed.
     pub fn note_seats(&mut self) {
-        self.seats.note_changes(&self.dom);
+        self.area[crate::characters_area::AT]
+            .seats
+            .note_changes(&self.dom);
     }
 
     /// Bring the audio graph's instances up to date, before the journal

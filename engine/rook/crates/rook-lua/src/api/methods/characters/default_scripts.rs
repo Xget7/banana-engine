@@ -6,6 +6,7 @@
 //! Rook doesn't ship them: the engine builds them from Roblox's client
 //! packages ([`DefaultScripts`]).
 
+use crate::characters_area::AT;
 use std::sync::Arc;
 
 use rook_dom::{Dom, DomError, InstanceId};
@@ -47,7 +48,7 @@ impl std::fmt::Debug for DefaultScripts {
 /// that name, from StarterCharacterScripts or a StarterCharacter: any
 /// class takes its place (measured).
 pub(super) fn install(w: &mut World, character: InstanceId) -> Result<(), DomError> {
-    let Some(source) = w.default_scripts.clone() else {
+    let Some(source) = w.area[AT].default_scripts.clone() else {
         return Ok(());
     };
     let rig = match (w.dom.find_first_child_of_class(character, "Humanoid"))

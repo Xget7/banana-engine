@@ -269,7 +269,7 @@ fn copied_table(lua: &Lua, table: &Table, within: &mut CopyBudget, keys: Keys) -
     Ok(copy)
 }
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("TeleportService", "GetLocalPlayerTeleportData" | "GetArrivingTeleportGui") => nil,
         ("TeleportService", "GetTeleportSetting") => get_teleport_setting,

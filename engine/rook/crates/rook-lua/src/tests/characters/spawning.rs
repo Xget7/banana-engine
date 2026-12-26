@@ -1,3 +1,4 @@
+use crate::characters_area::AT;
 use std::sync::Arc;
 
 use rook_dom::InstanceId;
@@ -10,7 +11,7 @@ fn player_with_a_rig() -> (Runtime, InstanceId) {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let player = {
         let mut w = rt.world_mut();
-        w.rigs = Some(RigSource(Arc::new(|dom, _: RigType| {
+        w.area[AT].rigs = Some(RigSource(Arc::new(|dom, _: RigType| {
             let model = dom.create_by_name("Model").ok()?;
             for (class, name) in [
                 ("Part", "HumanoidRootPart"),

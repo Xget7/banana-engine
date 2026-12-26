@@ -6,7 +6,7 @@ pub(crate) mod moves;
 pub(crate) mod occlusion;
 pub(crate) mod rays;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[rays::native, moves::native, occlusion::native],
         owner,

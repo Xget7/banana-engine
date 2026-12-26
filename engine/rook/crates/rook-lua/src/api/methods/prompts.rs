@@ -11,6 +11,7 @@
 mod choose;
 mod hold;
 
+use crate::characters_area::AT;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Dom, InstanceId};
 use rustc_hash::FxHashSet;
@@ -118,16 +119,19 @@ pub(crate) fn update(lua: &Lua) {
         if !w.is_client {
             return None;
         }
-        if !w.prompts.tracking {
+        if !w.area[AT].prompts.tracking {
             w.dom.track_class(prompt_class());
-            w.prompts.tracking = true;
+            w.area[AT].prompts.tracking = true;
         }
         Some(choose::visible(w))
     }) else {
         return;
     };
     let (was_shown, was_indicated) = with_world(lua, |w| {
-        (w.prompts.shown.clone(), w.prompts.indicated.clone())
+        (
+            w.area[AT].prompts.shown.clone(),
+            w.area[AT].prompts.indicated.clone(),
+        )
     });
     for p in was_shown.iter().filter(|p| !shown.contains(p)) {
         hide(lua, *p);
@@ -167,7 +171,7 @@ fn fire_shown_event(lua: &Lua, prompt: InstanceId, event: &'static str, args: &[
 }
 
 fn show(lua: &Lua, prompt: InstanceId) {
-    with_world(lua, |w| w.prompts.shown.push(prompt));
+    with_world(lua, |w| w.area[AT].prompts.shown.push(prompt));
     let args = input_type(lua).map(|t| vec![t]).unwrap_or_default();
     fire_shown_event(lua, prompt, "PromptShown", &args);
 }
@@ -176,17 +180,19 @@ fn show(lua: &Lua, prompt: InstanceId) {
 /// measured).
 fn hide(lua: &Lua, prompt: InstanceId) {
     hold::release(lua, prompt);
-    with_world(lua, |w| w.prompts.shown.retain(|&p| p != prompt));
+    with_world(lua, |w| w.area[AT].prompts.shown.retain(|&p| p != prompt));
     fire_shown_event(lua, prompt, "PromptHidden", &[]);
 }
 
 fn indicate(lua: &Lua, prompt: InstanceId) {
-    with_world(lua, |w| w.prompts.indicated.push(prompt));
+    with_world(lua, |w| w.area[AT].prompts.indicated.push(prompt));
     fire_shown_event(lua, prompt, "IndicatorShown", &[]);
 }
 
 fn unindicate(lua: &Lua, prompt: InstanceId) {
-    with_world(lua, |w| w.prompts.indicated.retain(|&p| p != prompt));
+    with_world(lua, |w| {
+        w.area[AT].prompts.indicated.retain(|&p| p != prompt)
+    });
     fire_shown_event(lua, prompt, "IndicatorHidden", &[]);
 }
 
@@ -203,10 +209,13 @@ pub(crate) fn leaving(lua: &Lua, root: InstanceId, destroying: bool) {
             .collect()
     };
     let (shown, indicated) = with_world(lua, |w| {
-        if w.prompts.shown.is_empty() && w.prompts.indicated.is_empty() {
+        if w.area[AT].prompts.shown.is_empty() && w.area[AT].prompts.indicated.is_empty() {
             return (Vec::new(), Vec::new());
         }
-        (gone(w, &w.prompts.shown), gone(w, &w.prompts.indicated))
+        (
+            gone(w, &w.area[AT].prompts.shown),
+            gone(w, &w.area[AT].prompts.indicated),
+        )
     });
     for p in shown {
         hide(lua, p);
@@ -222,7 +231,7 @@ pub(crate) fn leaving(lua: &Lua, root: InstanceId, destroying: bool) {
 /// Returns whether prompts took it (its `gameProcessedEvent`).
 pub(crate) fn key(lua: &Lua, key: u32, down: bool) -> bool {
     if !down {
-        let taken = with_world(lua, |w| w.prompts.keys.remove(&key));
+        let taken = with_world(lua, |w| w.area[AT].prompts.keys.remove(&key));
         if taken {
             hold::release_key(lua, key);
         }
@@ -230,14 +239,14 @@ pub(crate) fn key(lua: &Lua, key: u32, down: bool) -> bool {
     }
     let prompts = with_world(lua, |w| {
         let dom = &w.dom;
-        (w.prompts.shown.iter().copied())
+        (w.area[AT].prompts.shown.iter().copied())
             .filter(|&p| dom.enum_property(p, "KeyboardKeyCode") == Some(key))
             .collect::<Vec<_>>()
     });
     if prompts.is_empty() {
         return false;
     }
-    with_world(lua, |w| w.prompts.keys.insert(key));
+    with_world(lua, |w| w.area[AT].prompts.keys.insert(key));
     for p in prompts {
         hold::begin(lua, p, Some(key));
     }
@@ -246,7 +255,7 @@ pub(crate) fn key(lua: &Lua, key: u32, down: bool) -> bool {
 
 /// What fired here since the last call, for the server.
 pub(crate) fn take_actions(lua: &Lua) -> Vec<Action> {
-    with_world(lua, |w| std::mem::take(&mut w.prompts.actions))
+    with_world(lua, |w| std::mem::take(&mut w.area[AT].prompts.actions))
 }
 
 /// A client's prompt event on the server: the prompt's event, then the

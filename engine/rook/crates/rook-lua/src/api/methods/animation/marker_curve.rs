@@ -1,3 +1,4 @@
+use crate::characters_area::AT;
 use mlua::{Lua, Table};
 use rook_dom::InstanceId;
 use rustc_hash::FxHashMap;
@@ -69,7 +70,7 @@ fn marker_table(lua: &Lua, marker: &Marker) -> mlua::Result<Table> {
 fn get_marker_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let index = index_arg(a, 0)?;
     let marker = with_world(lua, |w| {
-        let markers = w.marker_curves.get(this);
+        let markers = w.area[AT].marker_curves.get(this);
         if index < 1 || index as usize > markers.len() {
             return None;
         }
@@ -82,7 +83,7 @@ fn get_marker_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
 }
 
 fn get_markers(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let markers = with_world(lua, |w| w.marker_curves.get(this).to_vec());
+    let markers = with_world(lua, |w| w.area[AT].marker_curves.get(this).to_vec());
     let table = lua.create_table_with_capacity(markers.len(), 0)?;
     for (index, marker) in markers.iter().enumerate() {
         table.raw_set(index + 1, marker_table(lua, marker)?)?;
@@ -109,7 +110,7 @@ fn insert_marker_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Out
         ));
     }
     let (added, index) = with_world(lua, |w| {
-        let markers = w.marker_curves.markers_mut(this);
+        let markers = w.area[AT].marker_curves.markers_mut(this);
         let at = markers.partition_point(|m| m.time < time);
         if markers.get(at).is_some_and(|m| m.time == time) {
             markers[at] = Marker { time, value };
@@ -137,15 +138,15 @@ fn remove_marker_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
         ));
     }
     let removed = with_world(lua, |w| {
-        let len = w.marker_curves.len(this);
+        let len = w.area[AT].marker_curves.len(this);
         if start as usize > len || count < 1 {
             return 0;
         }
         let from = start as usize - 1;
         let to = (from + count as usize).min(len);
-        let mut markers = w.marker_curves.get(this).to_vec();
+        let mut markers = w.area[AT].marker_curves.get(this).to_vec();
         markers.drain(from..to);
-        w.marker_curves.keep(this, markers);
+        w.area[AT].marker_curves.keep(this, markers);
         to - from
     });
     Outcome::ret(lua, removed as i32)

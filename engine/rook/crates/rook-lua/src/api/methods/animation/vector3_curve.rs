@@ -7,6 +7,7 @@
 //! the channel name, a non-finite time), the choice is marked Inference in
 //! docs/behavior/animation/vector3-curve.md.
 
+use crate::characters_area::AT;
 use mlua::Lua;
 use rook_dom::InstanceId;
 
@@ -79,7 +80,7 @@ fn get_value_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
         with_world(lua, |w| {
             ["X", "Y", "Z"].map(|axis| {
                 channel_of(w, this, axis)
-                    .and_then(|curve| float_curve::sample(w.float_curves.get(curve), time))
+                    .and_then(|curve| float_curve::sample(w.area[AT].float_curves.get(curve), time))
             })
         })
     };

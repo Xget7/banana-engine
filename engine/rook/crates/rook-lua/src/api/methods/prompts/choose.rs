@@ -9,6 +9,7 @@
 //! `AlwaysShow` ones up to `MaxPromptsVisible`, one `OneGlobally` prompt,
 //! and one `OnePerButton` prompt per key.
 
+use crate::characters_area::AT;
 use glam::{Vec2, Vec3};
 use rook_dom::{Dom, InstanceId};
 use rustc_hash::FxHashSet;
@@ -110,10 +111,10 @@ fn placement(dom: &Dom, prompt: InstanceId) -> Option<(Vec3, Option<InstanceId>)
 /// The prompts and indicators that show now, each list in the order they
 /// would be shown.
 pub(super) fn visible(w: &mut World) -> (Vec<InstanceId>, Vec<InstanceId>) {
-    let mut candidates = std::mem::take(&mut w.prompts.scratch);
+    let mut candidates = std::mem::take(&mut w.area[AT].prompts.scratch);
     candidates.clear();
     let chosen = collect(w, &mut candidates).map(|limits| pick(w, &candidates, &limits));
-    w.prompts.scratch = candidates;
+    w.area[AT].prompts.scratch = candidates;
     chosen.unwrap_or_default()
 }
 

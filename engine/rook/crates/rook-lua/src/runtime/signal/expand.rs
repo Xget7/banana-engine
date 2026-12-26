@@ -3,7 +3,6 @@ use rook_reflection::PropertyId;
 
 use super::connections::team_of;
 use super::{SignalKey, SignalKind, Signals};
-use crate::api::methods::animation::node_definition::{holds_pins, resets_pins};
 use crate::api::methods::instances::collections::{Collections, LEGACY_CLASSES};
 
 /// Arguments of a firing, before conversion to Lua values.
@@ -317,12 +316,12 @@ pub(crate) fn expand<H: Clone>(
         // instead of one per signal.
         Change::Property { id, .. } | Change::Attribute { id, .. }
             if starts.is_empty() && !signals.instance_has_connections(*id) => {}
-        Change::Property { id, property } if holds_pins(dom, *id, *property) => {}
+        Change::Property { id, property } if (crate::runtime::area::current().holds_pins)(dom, *id, *property) => {}
         Change::Property { property, .. } if holds_geometry(dom, *property) => {}
         Change::Property { id, property } if poses_silently(dom, *id, *property) => {}
         Change::Property { id, property } => {
             steps.start(starts);
-            if resets_pins(dom, *id, *property) {
+            if (crate::runtime::area::current().resets_pins)(dom, *id, *property) {
                 steps.fire(
                     *id,
                     SignalKind::Event("InputPinsChanged"),
@@ -379,7 +378,7 @@ pub(crate) fn expand<H: Clone>(
             }
             let held = |parent: &Option<InstanceId>| {
                 !gripless.contains(id)
-                    && parent.is_some_and(|p| crate::api::methods::tools::hears_hold(dom, *id, p))
+                    && parent.is_some_and(|p| (crate::runtime::area::current().hears_hold)(dom, *id, p))
             };
             let workspace = dom.find_service("Workspace");
             let in_world = |ancestors: &[InstanceId]| {
@@ -426,7 +425,7 @@ pub(crate) fn expand<H: Clone>(
                     && !gripless.contains(&d)
                     && dom
                         .parent(d)
-                        .is_some_and(|p| crate::api::methods::tools::hears_hold(dom, d, p))
+                        .is_some_and(|p| (crate::runtime::area::current().hears_hold)(dom, d, p))
                 {
                     local_tool(dom, &mut steps, d, dom.parent(d), "LocalToolEquipped");
                     steps.fire(d, SignalKind::Event("Equipped"), FireArgs::Mouse);

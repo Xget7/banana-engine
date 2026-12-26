@@ -1,6 +1,7 @@
 //! Loading tracks: `LoadAnimation` on an Animator, or on the Humanoid or
 //! AnimationController that holds one, and the tracks playing on each.
 
+use crate::characters_area::AT;
 use mlua::{Function, Lua, MultiValue, Table, Value as LuaValue};
 use rook_dom::InstanceId;
 
@@ -147,7 +148,7 @@ pub(super) fn load_track(
                 animation::delay_length(w, key);
             }
         }
-        let a = &mut w.animation;
+        let a = &mut w.area[AT].animation;
         a.tracks
             .insert(track, Track::new(animator, animation, id, key));
         a.animators.entry(animator).or_default().push(track);
@@ -161,7 +162,7 @@ pub(super) fn load_track(
 /// its weight reaches zero (creator-docs Animator).
 pub(super) fn playing_tracks(lua: &Lua, animator: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let tracks = with_world(lua, |w| {
-        let a = &w.animation;
+        let a = &w.area[AT].animation;
         (a.tracks_of(&w.dom, animator).into_iter())
             .filter(|t| a.tracks.get(t).is_some_and(|t| t.active))
             .collect::<Vec<_>>()

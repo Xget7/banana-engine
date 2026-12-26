@@ -1,4 +1,5 @@
 use crate::api::methods::warn;
+use crate::characters_area::AT;
 use glam::{Mat3, Quat, Vec3};
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
@@ -114,10 +115,10 @@ fn empty_pair(lua: &Lua) -> ApiResult<Outcome> {
 
 fn insert_result(lua: &Lua, this: InstanceId, key: ValueKey, method: &str) -> ApiResult<Outcome> {
     let result = with_world(lua, |w| {
-        if w.value_curves.get(this).is_empty() {
+        if w.area[AT].value_curves.get(this).is_empty() {
             return Err(Refusal::Untyped);
         }
-        insert(w.value_curves.keys_mut(this), key, method)
+        insert(w.area[AT].value_curves.keys_mut(this), key, method)
     });
     match result {
         Ok((added, index)) => result_pair(lua, added, index),
@@ -154,7 +155,7 @@ fn insert_key_value(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
 fn get_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let index = index_arg(a, 0)?;
     let key = with_world(lua, |w| {
-        let keys = w.value_curves.get(this);
+        let keys = w.area[AT].value_curves.get(this);
         if keys.is_empty() {
             return Some(ValueKey {
                 time: 0.0,
@@ -180,7 +181,7 @@ fn get_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
 fn get_key_indices_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let time = time_arg(a, 0)?;
     let indices = with_world(lua, |w| {
-        let keys = w.value_curves.get(this);
+        let keys = w.area[AT].value_curves.get(this);
         if keys.is_empty() {
             return None;
         }
@@ -208,7 +209,7 @@ fn get_key_indices_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
 }
 
 fn get_keys(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let keys = with_world(lua, |w| w.value_curves.get(this).to_vec());
+    let keys = with_world(lua, |w| w.area[AT].value_curves.get(this).to_vec());
     let table = lua.create_table_with_capacity(keys.len(), 0)?;
     for (index, key) in keys.into_iter().enumerate() {
         table.raw_set(index + 1, LValueCurveKey(key))?;
@@ -218,7 +219,7 @@ fn get_keys(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 
 fn get_value_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let time = time_arg(a, 0)?;
-    let value = with_world(lua, |w| sample(w.value_curves.get(this), time));
+    let value = with_world(lua, |w| sample(w.area[AT].value_curves.get(this), time));
     match value {
         Some(v) => Outcome::ret(lua, crate::runtime::ctx::convert::to_lua(lua, &v, None)?),
         None => Outcome::ret(lua, LuaValue::Nil),
@@ -232,15 +233,15 @@ fn remove_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
         None => 1,
     };
     let removed = with_world(lua, |w| {
-        let len = w.value_curves.len(this);
+        let len = w.area[AT].value_curves.len(this);
         if start < 1 || start as usize > len || count < 1 {
             return 0;
         }
         let from = start as usize - 1;
         let to = (from + count as usize).min(len);
-        let mut keys = w.value_curves.get(this).to_vec();
+        let mut keys = w.area[AT].value_curves.get(this).to_vec();
         keys.drain(from..to);
-        w.value_curves.keep(this, keys);
+        w.area[AT].value_curves.keep(this, keys);
         to - from
     });
     Outcome::ret(lua, removed as i32)
@@ -268,7 +269,7 @@ fn set_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             _ => keys.push(key),
         }
     }
-    let existing = with_world(lua, |w| w.value_curves.get(this).first().cloned());
+    let existing = with_world(lua, |w| w.area[AT].value_curves.get(this).first().cloned());
     if existing.is_none() && !keys.is_empty() {
         return Outcome::ret(lua, 0);
     }
@@ -295,7 +296,7 @@ fn set_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         return Outcome::ret(lua, 0);
     }
     let count = keys.len();
-    with_world(lua, |w| w.value_curves.keep(this, keys));
+    with_world(lua, |w| w.area[AT].value_curves.keep(this, keys));
     Outcome::ret(lua, count as i32)
 }
 

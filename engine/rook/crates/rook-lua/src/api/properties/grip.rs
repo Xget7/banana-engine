@@ -25,7 +25,7 @@ fn grip(w: &World, id: InstanceId) -> CFrame {
         .unwrap_or(CFrame::IDENTITY)
 }
 
-pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     let g = grip(w, id);
     let v = match name {
         "GripPos" => g.position,
@@ -43,7 +43,7 @@ fn perpendicular(v: Vec3, axis: Vec3) -> Option<Vec3> {
     (v - v.dot(axis) * axis).try_normalize()
 }
 
-pub(super) fn set(
+pub(crate) fn set(
     w: &mut World,
     id: InstanceId,
     name: &str,

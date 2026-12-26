@@ -4,6 +4,7 @@
 //! on together, in a fixed order, and `CharacterAppearanceLoaded` fires
 //! (docs/behavior/characters/looks.md#loading).
 
+use crate::characters_area::AT;
 use mlua::{Lua, Thread, Value as LuaValue};
 use rook_content::FailureKind;
 use rook_dom::{Dom, DomError, InstanceId};
@@ -106,7 +107,7 @@ impl Looks {
 /// The character counts as loaded and its player, if the look came with
 /// its spawn, hears `CharacterAppearanceLoaded`.
 pub(crate) fn replicated(lua: &Lua, dressed: Dressed) {
-    with_world(lua, |w| w.looks.loaded.insert(dressed.character));
+    with_world(lua, |w| w.area[AT].looks.loaded.insert(dressed.character));
     if let Some(player) = dressed.player
         && let Ok(ud) = push_instance(lua, dressed.character)
     {
@@ -162,13 +163,13 @@ pub(super) fn start_with(
         return true;
     }
     with_world(lua, |w| {
-        w.looks.next += 1;
-        let id = w.looks.next;
-        w.looks.loaded.remove(&character);
+        w.area[AT].looks.next += 1;
+        let id = w.area[AT].looks.next;
+        w.area[AT].looks.loaded.remove(&character);
         for (slot, asset) in assets {
             w.assets.queue_look(asset, id, slot);
         }
-        w.looks.dressings.insert(id, dressing);
+        w.area[AT].looks.dressings.insert(id, dressing);
     });
     false
 }
@@ -176,7 +177,7 @@ pub(super) fn start_with(
 /// One of a dressing's assets came, or failed.
 pub(crate) fn arrived(lua: &Lua, dressing: u64, slot: Slot, asset: i64, result: AssetModel) {
     let done = with_world(lua, |w| {
-        let Some(d) = w.looks.dressings.get_mut(&dressing) else {
+        let Some(d) = w.area[AT].looks.dressings.get_mut(&dressing) else {
             if let Ok(model) = result {
                 _ = w.dom.destroy(model);
             }
@@ -187,7 +188,7 @@ pub(crate) fn arrived(lua: &Lua, dressing: u64, slot: Slot, asset: i64, result: 
         if d.left > 0 {
             return None;
         }
-        w.looks.dressings.remove(&dressing)
+        w.area[AT].looks.dressings.remove(&dressing)
     });
     if let Some(d) = done {
         finish(lua, d);
@@ -237,11 +238,11 @@ fn settle(
         let Some(humanoid) = w.dom.find_first_child_of_class(character, "Humanoid") else {
             return Ok(());
         };
-        let Some(mut applied) = w.looks.colliders.remove(&humanoid) else {
+        let Some(mut applied) = w.area[AT].looks.colliders.remove(&humanoid) else {
             return Ok(());
         };
         let result = change(w, &mut applied);
-        w.looks.colliders.insert(humanoid, applied);
+        w.area[AT].looks.colliders.insert(humanoid, applied);
         result
     });
     if result.is_err() {
@@ -298,7 +299,7 @@ fn finish(lua: &Lua, mut d: Dressing) {
             _ = w.dom.destroy(model);
             match put {
                 Ok(PutOn::Done(on)) => {
-                    let worn = w.looks.put_on.entry(d.character).or_default();
+                    let worn = w.area[AT].looks.put_on.entry(d.character).or_default();
                     worn.extend(on.into_iter().map(|i| (slot, id, i)));
                 }
                 Ok(PutOn::Unusable) if alive => w.push_log(
@@ -328,9 +329,9 @@ fn finish(lua: &Lua, mut d: Dressing) {
     crate::runtime::threads::dispatch(lua, start);
     with_world(lua, |w| {
         if alive {
-            w.looks.loaded.insert(d.character);
+            w.area[AT].looks.loaded.insert(d.character);
             if !w.client_players.is_empty() {
-                w.looks.finished.push(Dressed {
+                w.area[AT].looks.finished.push(Dressed {
                     character: d.character,
                     player: d.player,
                 });

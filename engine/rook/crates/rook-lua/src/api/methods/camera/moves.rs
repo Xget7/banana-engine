@@ -2,6 +2,7 @@
 //! steps (`PanUnits`, `TiltUnits`), `ZoomToExtents`, and the Focus a
 //! Scriptable camera keeps (docs/behavior/characters/camera.md#scripted-cameras).
 
+use crate::characters_area::AT;
 use glam::{Vec2, Vec3};
 use mlua::Lua;
 use rook_dom::InstanceId;
@@ -91,7 +92,7 @@ fn interpolate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             .cframe_property(this, "Focus")
             .map_or(from.position, |f| f.position);
         let start = w.scheduler.now();
-        w.interpolations.insert(
+        w.area[AT].interpolations.insert(
             this,
             Interpolation {
                 from: from.position,
@@ -260,17 +261,18 @@ pub(crate) fn step(lua: &Lua) {
         let now = w.scheduler.now();
         let mut finished = Vec::new();
         let current = current_camera(w);
-        w.interpolations
+        w.area[AT]
+            .interpolations
             .retain(|&camera, _| Some(camera) == current);
-        let cameras: Vec<InstanceId> = w.interpolations.keys().copied().collect();
+        let cameras: Vec<InstanceId> = w.area[AT].interpolations.keys().copied().collect();
         for camera in cameras {
             let moving = advance(w, camera, now)?;
-            let arrived = w
+            let arrived = w.area[AT]
                 .interpolations
                 .get(&camera)
                 .is_some_and(|i| i.ends() <= now);
             if !moving || arrived {
-                w.interpolations.remove(&camera);
+                w.area[AT].interpolations.remove(&camera);
             }
             if moving && arrived {
                 finished.push(camera);
@@ -289,7 +291,7 @@ pub(crate) fn step(lua: &Lua) {
 /// Move `camera` along its interpolation; false if a script moved it
 /// meanwhile, which ends it (Observed: it stays where written).
 fn advance(w: &mut World, camera: InstanceId, now: f64) -> Result<bool, rook_dom::DomError> {
-    let Some(i) = w.interpolations.get(&camera) else {
+    let Some(i) = w.area[AT].interpolations.get(&camera) else {
         return Ok(false);
     };
     if w.dom.cframe_property(camera, "CFrame") != Some(i.wrote) {
@@ -310,7 +312,7 @@ fn advance(w: &mut World, camera: InstanceId, now: f64) -> Result<bool, rook_dom
             }
         }
     };
-    if let Some(i) = w.interpolations.get_mut(&camera) {
+    if let Some(i) = w.area[AT].interpolations.get_mut(&camera) {
         i.wrote = cf;
     }
     w.dom

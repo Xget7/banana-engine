@@ -3,6 +3,7 @@
 //! what its reports change and fire. Measurements:
 //! docs/behavior/characters/movement.md.
 
+use crate::characters_area::AT;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_physics::humanoid::{Bystander, Drive, Report, State, UNDYING, Unseated};
@@ -161,7 +162,7 @@ fn walk_toward(
     d.y = 0.0;
     let d = d.clamp_length_max(1.0);
     if d != glam::Vec3::ZERO
-        && let Some(walk) = w.movement.walks.get_mut(&humanoid)
+        && let Some(walk) = w.area[AT].movement.walks.get_mut(&humanoid)
     {
         walk.active = false;
     }
@@ -197,7 +198,7 @@ fn move_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             started: w.scheduler.now(),
             active: true,
         };
-        w.movement.walks.insert(this, walk);
+        w.area[AT].movement.walks.insert(this, walk);
         set(
             &mut w.dom,
             this,
@@ -229,7 +230,7 @@ fn state_arg(lua: &Lua, a: &Args, i: usize) -> ApiResult<State> {
 fn get_state(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let state = with_world(lua, |w| {
         w.physics.humanoid_state(this).unwrap_or_else(|| {
-            if w.movement.died.contains(&this)
+            if w.area[AT].movement.died.contains(&this)
                 && w.dom
                     .number_property(this, "Health_XML")
                     .is_some_and(|h| h <= 0.0)
@@ -238,7 +239,7 @@ fn get_state(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
             } else if !in_workspace(&w.dom, this) {
                 State::None
             } else {
-                (w.movement.reported.get(&this).copied()).unwrap_or(State::Running)
+                (w.area[AT].movement.reported.get(&this).copied()).unwrap_or(State::Running)
             }
         })
     });
@@ -254,7 +255,7 @@ fn change_state(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let state = state_arg(lua, a, 0)?;
     with_world(lua, |w| {
         if state == State::Dead && w.physics.humanoid_state(this).is_some() {
-            w.movement.stillborn.insert(this, false);
+            w.area[AT].movement.stillborn.insert(this, false);
         }
         w.physics.change_humanoid_state(this, state);
     });
@@ -265,7 +266,7 @@ fn set_state_enabled(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
     let state = state_arg(lua, a, 0)?;
     let enabled = a.truthy(1);
     let changed = with_world(lua, |w| {
-        let bits = w.movement.disabled.entry(this).or_default();
+        let bits = w.area[AT].movement.disabled.entry(this).or_default();
         let before = *bits;
         if enabled {
             *bits &= !state.bit();
@@ -284,7 +285,12 @@ fn set_state_enabled(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
 fn get_state_enabled(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let state = state_arg(lua, a, 0)?;
     let disabled = with_world(lua, |w| {
-        w.movement.disabled.get(&this).copied().unwrap_or(0)
+        w.area[AT]
+            .movement
+            .disabled
+            .get(&this)
+            .copied()
+            .unwrap_or(0)
     });
     Outcome::ret(lua, disabled & state.bit() == 0)
 }
@@ -353,8 +359,14 @@ fn get_relative_velocity_at_floor(lua: &Lua, h: InstanceId, _: &Args) -> ApiResu
 
 /// The drives for every Humanoid whose root this DataModel simulates.
 pub fn disabled_states(w: &World, humanoid: InstanceId) -> u32 {
-    let stillborn = w.movement.stillborn.get(&humanoid) == Some(&true);
-    w.movement.disabled.get(&humanoid).copied().unwrap_or(0) | if stillborn { UNDYING } else { 0 }
+    let stillborn = w.area[AT].movement.stillborn.get(&humanoid) == Some(&true);
+    w.area[AT]
+        .movement
+        .disabled
+        .get(&humanoid)
+        .copied()
+        .unwrap_or(0)
+        | if stillborn { UNDYING } else { 0 }
 }
 
 pub fn drives(w: &mut World) -> Vec<Drive> {
@@ -368,7 +380,11 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
     let mut bystanders = Vec::new();
     for humanoid in ids {
         let empty = (w.dom.number_property(humanoid, "Health_XML")).is_some_and(|h| h <= 0.0);
-        *w.movement.stillborn.entry(humanoid).or_insert(empty) &= empty;
+        *w.area[AT]
+            .movement
+            .stillborn
+            .entry(humanoid)
+            .or_insert(empty) &= empty;
         let dom = &w.dom;
         let Some(model) = dom.parent(humanoid).filter(|&m| dom.is_a(m, "Model")) else {
             continue;
@@ -379,12 +395,12 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
         // A Humanoid held in an anchored seat has no body to simulate, and
         // still sits and gets up.
         let anchored = dom.bool_property(root, "Anchored") == Some(true);
-        let seated = w.seats.seat_of(humanoid).is_some();
+        let seated = w.area[AT].seats.seat_of(humanoid).is_some();
         let held = (anchored || seated) && w.physics.answers_for(dom, root)
             || seated && super::is_own_character(w, model);
         let bystander = !w.physics.simulates(root) && !held;
         if !bystander {
-            w.movement.reported.remove(&humanoid);
+            w.area[AT].movement.reported.remove(&humanoid);
         }
         if bystander && anchored {
             continue;
@@ -414,7 +430,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             .vector3_property(humanoid, "WalkToPoint")
             .unwrap_or_default();
         let part = dom.ref_property(humanoid, "WalkToPart");
-        let walk = w.movement.walks.entry(humanoid).or_insert(Walk {
+        let walk = w.area[AT].movement.walks.entry(humanoid).or_insert(Walk {
             point,
             part,
             started: now,
@@ -457,7 +473,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             dead: dom
                 .number_property(humanoid, "Health_XML")
                 .is_some_and(|h| h <= 0.0)
-                && w.movement.stillborn.get(&humanoid) != Some(&true)
+                && w.area[AT].movement.stillborn.get(&humanoid) != Some(&true)
                 && !(w.is_client && anchored),
             disabled: disabled_states(w, humanoid),
             evaluate: b("EvaluateStateMachine", true) && !w.physics.is_managed(root),
@@ -537,7 +553,7 @@ pub(crate) fn stepped(lua: &Lua, reports: &[Report]) -> ApiResult<()> {
         let id = r.humanoid;
         let finished = mutate(lua, |w| {
             if r.state == State::Dead
-                && let Some(previous) = w.looks.colliders.remove(&id)
+                && let Some(previous) = w.area[AT].looks.colliders.remove(&id)
             {
                 previous.died(&mut w.dom, id)?;
             }
@@ -665,7 +681,7 @@ fn collide_for_state(w: &mut World, h: InstanceId, state: State) -> Result<(), D
         State::RunningNoPhysics | State::StrafingNoPhysics | State::None => return Ok(()),
     };
     let dom = &mut w.dom;
-    let covered = w
+    let covered = w.area[AT]
         .looks
         .colliders
         .get(&h)
@@ -706,7 +722,11 @@ fn collide_for_state(w: &mut World, h: InstanceId, state: State) -> Result<(), D
 fn walk_finished(w: &mut World, humanoid: InstanceId) -> Option<bool> {
     let now = w.scheduler.now();
     let dom = &w.dom;
-    let walk = w.movement.walks.get_mut(&humanoid).filter(|w| w.active)?;
+    let walk = w.area[AT]
+        .movement
+        .walks
+        .get_mut(&humanoid)
+        .filter(|w| w.active)?;
     let model = dom.parent(humanoid)?;
     let root = dom
         .cframe_property(root_part(dom, model)?, "CFrame")?
@@ -727,7 +747,7 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
     let id = r.humanoid;
     with_world(lua, |w| {
         if w.is_client && w.dom.parent(id) == own_character(&w.dom) {
-            w.movement.own_states.extend(
+            w.area[AT].movement.own_states.extend(
                 (r.changes.iter())
                     .filter(|(old, new)| *old != State::RunningNoPhysics && *new != State::Dead)
                     .map(|&(_, new)| (id, new)),
@@ -762,7 +782,7 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
         return Ok(());
     };
     let changed = with_world(lua, |w| {
-        let last = w.movement.speeds.get(&id).copied();
+        let last = w.area[AT].movement.speeds.get(&id).copied();
         last.is_none_or(|s| (s - r.speed).abs() > SPEED_STEP)
     });
     if changed {
@@ -772,7 +792,7 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
 }
 
 fn fire_speed(lua: &Lua, id: InstanceId, event: &'static str, speed: f32) {
-    with_world(lua, |w| w.movement.speeds.insert(id, speed));
+    with_world(lua, |w| w.area[AT].movement.speeds.insert(id, speed));
     fire(
         lua,
         &SignalKey::event(id, event),
@@ -807,7 +827,8 @@ fn active_args(
 ) -> mlua::Result<Vec<LuaValue>> {
     let mut args = vec![LuaValue::Boolean(active)];
     if state == State::Seated {
-        let seat = (active.then(|| with_world(lua, |w| w.seats.seat_of(humanoid)))).flatten();
+        let seat =
+            (active.then(|| with_world(lua, |w| w.area[AT].seats.seat_of(humanoid)))).flatten();
         args.push(match seat {
             Some(seat) => LuaValue::UserData(crate::api::instance::push_instance(lua, seat)?),
             None => LuaValue::Nil,
@@ -878,7 +899,7 @@ pub(crate) fn state_on_client(
         character.is_some()
             && w.dom.parent(h) == character
             && w.physics.humanoid_state(h).is_none()
-            && !w.movement.died.contains(&h)
+            && !w.area[AT].movement.died.contains(&h)
     });
     if !owned {
         return Ok(());
@@ -908,7 +929,8 @@ pub(crate) fn state_on_client(
 
 fn report_state(lua: &Lua, h: InstanceId, state: State) -> ApiResult<()> {
     let old = with_world(lua, |w| {
-        w.movement
+        w.area[AT]
+            .movement
             .reported
             .insert(h, state)
             .unwrap_or(State::Running)
@@ -948,16 +970,19 @@ pub(crate) fn replace_characters(lua: &Lua) -> ApiResult<()> {
         let now = w.scheduler.now();
         let mut falling = Vec::new();
         for (player, humanoid) in characters {
-            let before = w.movement.arrived.insert(player, humanoid);
+            let before = w.area[AT].movement.arrived.insert(player, humanoid);
             if before.is_some_and(|before| before != humanoid)
                 && w.physics.humanoid_state(humanoid).is_none()
             {
-                w.movement.rising.push((humanoid, now + FALLEN_ON_ARRIVAL));
+                w.area[AT]
+                    .movement
+                    .rising
+                    .push((humanoid, now + FALLEN_ON_ARRIVAL));
                 falling.push(humanoid);
             }
         }
         let due = |&mut (_, at): &mut (InstanceId, f64)| at <= now;
-        let risen: Vec<InstanceId> = (w.movement.rising.extract_if(.., due))
+        let risen: Vec<InstanceId> = (w.area[AT].movement.rising.extract_if(.., due))
             .map(|(h, _)| h)
             .collect();
         (falling, risen)
@@ -967,7 +992,7 @@ pub(crate) fn replace_characters(lua: &Lua) -> ApiResult<()> {
     }
     for h in risen {
         let still = with_world(lua, |w| {
-            w.movement.reported.get(&h) == Some(&State::FallingDown)
+            w.area[AT].movement.reported.get(&h) == Some(&State::FallingDown)
         });
         if still {
             report_state(lua, h, State::Running)?;
@@ -999,21 +1024,21 @@ pub(crate) fn lose_heads(lua: &Lua) -> ApiResult<()> {
                 continue;
             }
             let head = w.dom.find_first_child(model, "Head", false);
-            let held = w.movement.necked.get(&h).copied().flatten();
+            let held = w.area[AT].movement.necked.get(&h).copied().flatten();
             let joint = head.and_then(|head| neck(&w.dom, h, model, head, held));
             let beheaded = match head {
                 Some(_) => {
-                    w.movement.headed.insert(h);
+                    w.area[AT].movement.headed.insert(h);
                     false
                 }
-                None => w.movement.headed.remove(&h),
+                None => w.area[AT].movement.headed.remove(&h),
             };
             let broken = match joint {
                 Some(joint) => {
-                    w.movement.necked.insert(h, Some(joint));
+                    w.area[AT].movement.necked.insert(h, Some(joint));
                     false
                 }
-                None => w.movement.necked.remove(&h).is_some(),
+                None => w.area[AT].movement.necked.remove(&h).is_some(),
             };
             if (beheaded || broken) && w.dom.bool_property(h, "RequiresNeck") != Some(false) {
                 lost.push(h);
@@ -1023,7 +1048,7 @@ pub(crate) fn lose_heads(lua: &Lua) -> ApiResult<()> {
     });
     for h in lost {
         mutate(lua, |w| {
-            w.movement.stillborn.insert(h, false);
+            w.area[AT].movement.stillborn.insert(h, false);
             set(&mut w.dom, h, "Health_XML", Value::Float32(0.0))
         })?;
     }
@@ -1075,16 +1100,19 @@ fn neck(
 }
 
 pub(crate) fn forget_departed_deaths(w: &mut World) {
-    let departed: Vec<InstanceId> = (w.movement.died.iter().copied())
+    let departed: Vec<InstanceId> = (w.area[AT].movement.died.iter().copied())
         .filter(|&h| !w.dom.is_destroyed(h) && !in_workspace(&w.dom, h))
         .collect();
     for h in departed {
-        w.movement.died.remove(&h);
-        w.movement.reported.remove(&h);
+        w.area[AT].movement.died.remove(&h);
+        w.area[AT].movement.reported.remove(&h);
     }
     if w.is_client {
         let dom = &w.dom;
-        w.movement.stillborn.retain(|&h, _| in_workspace(dom, h));
+        w.area[AT]
+            .movement
+            .stillborn
+            .retain(|&h, _| in_workspace(dom, h));
     }
 }
 
@@ -1093,12 +1121,13 @@ pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
         .humanoids(&w.dom)
         .into_iter()
         .filter(|&h| {
-            !w.movement.died.contains(&h)
-                && w.movement.stillborn.get(&h) == Some(&false)
+            !w.area[AT].movement.died.contains(&h)
+                && w.area[AT].movement.stillborn.get(&h) == Some(&false)
                 && w.dom
                     .number_property(h, "Health_XML")
                     .is_some_and(|v| v <= 0.0)
-                && w.movement.disabled.get(&h).copied().unwrap_or(0) & State::Dead.bit() == 0
+                && w.area[AT].movement.disabled.get(&h).copied().unwrap_or(0) & State::Dead.bit()
+                    == 0
                 && w.dom.parent(h).is_some_and(|m| {
                     w.dom.is_a(m, "Model")
                         && !(w.is_client
@@ -1115,7 +1144,7 @@ pub(crate) fn keep_dead(lua: &Lua) -> ApiResult<()> {
         if w.is_client {
             return Vec::new();
         }
-        (w.movement.died.iter().copied())
+        (w.area[AT].movement.died.iter().copied())
             .filter(|&h| {
                 !w.dom.is_destroyed(h)
                     && w.dom
@@ -1154,7 +1183,9 @@ fn dead_players_bodies(w: &World) -> Vec<InstanceId> {
             !dom.is_destroyed(model)
                 && dom
                     .find_first_child_of_class(model, "Humanoid")
-                    .is_some_and(|h| w.movement.died.contains(&h) && breaks_joints(dom, model, h))
+                    .is_some_and(|h| {
+                        w.area[AT].movement.died.contains(&h) && breaks_joints(dom, model, h)
+                    })
         })
         .collect()
 }
@@ -1211,14 +1242,18 @@ fn arriving_npcs(w: &mut World) -> Vec<InstanceId> {
         return Vec::new();
     };
     w.dom.track_class(class.id);
-    w.movement.greeted.retain(|&h| in_workspace(&w.dom, h));
+    w.area[AT]
+        .movement
+        .greeted
+        .retain(|&h| in_workspace(&w.dom, h));
     let new: Vec<InstanceId> = (w.dom.instances_of(class.id).into_iter().flatten())
-        .filter(|&h| !w.movement.greeted.contains(&h) && in_workspace(&w.dom, h))
+        .filter(|&h| !w.area[AT].movement.greeted.contains(&h) && in_workspace(&w.dom, h))
         .collect();
-    w.movement.greeted.extend(new.iter().copied());
-    let (back, mut due): (Vec<_>, Vec<_>) =
-        new.into_iter().partition(|h| !w.movement.met.insert(*h));
-    due.extend(std::mem::replace(&mut w.movement.returning, back));
+    w.area[AT].movement.greeted.extend(new.iter().copied());
+    let (back, mut due): (Vec<_>, Vec<_>) = new
+        .into_iter()
+        .partition(|h| !w.area[AT].movement.met.insert(*h));
+    due.extend(std::mem::replace(&mut w.area[AT].movement.returning, back));
     let players = w.dom.find_service("Players");
     due.into_iter()
         .filter(|&h| {
@@ -1234,7 +1269,7 @@ fn arriving_npcs(w: &mut World) -> Vec<InstanceId> {
                     .any(|&p| dom.ref_property(p, "Character") == Some(model))
             });
             !worn
-                && !w.movement.died.contains(&h)
+                && !w.area[AT].movement.died.contains(&h)
                 && w.physics.humanoid_state(h).is_none()
                 && root_part(dom, model)
                     .is_some_and(|root| dom.bool_property(root, "Anchored") != Some(true))
@@ -1243,17 +1278,18 @@ fn arriving_npcs(w: &mut World) -> Vec<InstanceId> {
 }
 
 pub(crate) fn death_replicated(lua: &Lua, h: InstanceId) -> ApiResult<()> {
-    let first = with_world(lua, |w| !w.dom.is_destroyed(h) && w.movement.died.insert(h));
+    let first = with_world(lua, |w| {
+        !w.dom.is_destroyed(h) && w.area[AT].movement.died.insert(h)
+    });
     if !first {
         return Ok(());
     }
     release_owned(lua, h)?;
     fire(lua, &SignalKey::event(h, "Died"), &[]);
     let old = with_world(lua, |w| {
-        w.physics
-            .humanoid_state(h)
-            .is_none()
-            .then(|| (w.movement.reported.insert(h, State::Dead)).unwrap_or(State::Running))
+        w.physics.humanoid_state(h).is_none().then(|| {
+            (w.area[AT].movement.reported.insert(h, State::Dead)).unwrap_or(State::Running)
+        })
     });
     if let Some(old) = old.filter(|&old| old != State::Dead) {
         let args = [state_item(lua, old)?, state_item(lua, State::Dead)?];
@@ -1263,13 +1299,15 @@ pub(crate) fn death_replicated(lua: &Lua, h: InstanceId) -> ApiResult<()> {
 }
 
 pub(crate) fn die(lua: &Lua, h: InstanceId) {
-    let first = with_world(lua, |w| !w.dom.is_destroyed(h) && w.movement.died.insert(h));
+    let first = with_world(lua, |w| {
+        !w.dom.is_destroyed(h) && w.area[AT].movement.died.insert(h)
+    });
     if !first {
         return;
     }
     with_world(lua, |w| {
         if w.is_client && w.dom.parent(h) == own_character(&w.dom) {
-            w.movement.own_states.push((h, State::Dead));
+            w.area[AT].movement.own_states.push((h, State::Dead));
         }
     });
     if let Err(e) = break_rig(lua, h) {
@@ -1318,7 +1356,7 @@ fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {
         if !breaks_joints(dom, model, h) {
             return Ok(());
         }
-        if let Some(applied) = w.looks.colliders.remove(&h) {
+        if let Some(applied) = w.area[AT].looks.colliders.remove(&h) {
             applied.died(dom, h)?;
         }
         for part in dom.children(model).to_vec() {
@@ -1327,7 +1365,7 @@ fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {
             {
                 continue;
             }
-            if !w.looks.death_rules.contains_key(&h) {
+            if !w.area[AT].looks.death_rules.contains_key(&h) {
                 set(dom, part, "CanCollide", Value::Bool(true))?;
             }
             release_joints(dom, model, part)?;

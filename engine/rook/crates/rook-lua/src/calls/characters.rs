@@ -1,6 +1,7 @@
 //! Players and their characters: spawning, teams, SpawnLocations and the
 //! Humanoid controller's reports.
 
+use crate::characters_area::AT;
 use rook_dom::InstanceId;
 use rook_types::Value;
 
@@ -10,12 +11,12 @@ use crate::{MessageType, Runtime};
 
 impl Runtime {
     pub fn died(&self, h: InstanceId) -> bool {
-        self.world().movement.died.contains(&h)
+        self.world().area[AT].movement.died.contains(&h)
     }
 
     pub fn dead_humanoids(&self) -> Vec<InstanceId> {
         let w = self.world();
-        let mut dead: Vec<_> = (w.movement.died.iter().copied())
+        let mut dead: Vec<_> = (w.area[AT].movement.died.iter().copied())
             .filter(|&h| !w.dom.is_destroyed(h))
             .collect();
         dead.sort_unstable();
@@ -174,7 +175,7 @@ impl Runtime {
                         self.destroy(c);
                     }
                 }
-                let retired = self.world_mut().looks.retired.remove(&player);
+                let retired = self.world_mut().area[AT].looks.retired.remove(&player);
                 if let Some(old) = retired.filter(|&c| !self.world().dom.is_destroyed(c)) {
                     self.destroy(old);
                 }
@@ -221,19 +222,19 @@ impl Runtime {
     /// Whether a character is still waiting for assets its look wears:
     /// a run that must repeat exactly waits for them as for sounds.
     pub fn looks_loading(&self) -> bool {
-        self.world().looks.loading()
+        self.world().area[AT].looks.loading()
     }
 
     /// On a server: the looks put on since the last call, which its
     /// clients hear of once the changes that carry them have gone out.
     pub fn take_dressed(&self) -> Vec<crate::Dressed> {
-        self.world_mut().looks.take_finished()
+        self.world_mut().area[AT].looks.take_finished()
     }
 
     /// On a server: the characters whose look is all on, as a client that
     /// joins now finds them.
     pub fn dressed(&self) -> Vec<InstanceId> {
-        self.world().looks.loaded()
+        self.world().area[AT].looks.loaded()
     }
 
     /// On a client: a look the server put on has replicated here, so the
@@ -279,11 +280,11 @@ impl Runtime {
     /// On a client: the seats its Humanoids got up from since the last
     /// call, for the server.
     pub fn take_seats_left(&self) -> Vec<InstanceId> {
-        self.world_mut().seats.take_stood()
+        self.world_mut().area[AT].seats.take_stood()
     }
 
     pub fn take_seats_asked(&self) -> Vec<InstanceId> {
-        self.world_mut().seats.take_asked()
+        self.world_mut().area[AT].seats.take_asked()
     }
 
     pub fn sit_on_seat(&self, player: InstanceId, seat: InstanceId) {
@@ -303,7 +304,7 @@ impl Runtime {
     }
 
     pub fn take_own_states(&self) -> Vec<(InstanceId, rook_physics::humanoid::State)> {
-        self.world_mut().movement.take_own_states()
+        self.world_mut().area[AT].movement.take_own_states()
     }
 
     pub fn client_humanoid_state(

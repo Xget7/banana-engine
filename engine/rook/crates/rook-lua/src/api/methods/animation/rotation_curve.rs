@@ -8,6 +8,7 @@
 //! docs/behavior/animation/rotation-curve.md instead of being claimed as
 //! measured.
 
+use crate::characters_area::AT;
 use glam::{Mat3, Quat, Vec3};
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
@@ -93,7 +94,7 @@ fn key_arg(a: &Args, i: usize) -> ApiResult<RotationKey> {
 fn get_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let index = index_arg(a, 0)?;
     let key = with_world(lua, |w| {
-        let keys = w.rotation_curves.get(this);
+        let keys = w.area[AT].rotation_curves.get(this);
         if index < 2 {
             return None;
         }
@@ -111,7 +112,7 @@ fn get_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
 fn get_key_indices_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let time = number_arg(a, 0)?;
     let (before, after) = with_world(lua, |w| {
-        let keys = w.rotation_curves.get(this);
+        let keys = w.area[AT].rotation_curves.get(this);
         let len = keys.len();
         if len == 0 {
             return (0, 0);
@@ -132,7 +133,7 @@ fn get_key_indices_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
 }
 
 fn get_keys(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let keys = with_world(lua, |w| w.rotation_curves.get(this).to_vec());
+    let keys = with_world(lua, |w| w.area[AT].rotation_curves.get(this).to_vec());
     let table = lua.create_table_with_capacity(keys.len(), 0)?;
     for (index, key) in keys.into_iter().enumerate() {
         table.raw_set(index + 1, LRotationCurveKey(key))?;
@@ -142,7 +143,7 @@ fn get_keys(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 
 fn get_value_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let time = number_arg(a, 0)?;
-    let value = with_world(lua, |w| sample(w.rotation_curves.get(this), time));
+    let value = with_world(lua, |w| sample(w.area[AT].rotation_curves.get(this), time));
     match value {
         Some(value) => Outcome::ret(lua, LCFrame(value)),
         None => Outcome::ret(lua, LuaValue::Nil),
@@ -152,7 +153,7 @@ fn get_value_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
 fn insert_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let key = key_arg(a, 0)?;
     let (added, index) = with_world(lua, |w| {
-        let keys = w.rotation_curves.keys_mut(this);
+        let keys = w.area[AT].rotation_curves.keys_mut(this);
         let at = keys.partition_point(|k| k.time < key.time);
         if keys.get(at).is_some_and(|k| k.time == key.time) {
             keys[at] = key;
@@ -183,15 +184,15 @@ fn remove_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
         return Err(ScriptError("Invalid argument provided: count.".into()));
     }
     let removed = with_world(lua, |w| {
-        let len = w.rotation_curves.len(this);
+        let len = w.area[AT].rotation_curves.len(this);
         if start as usize > len || count < 1 {
             return 0;
         }
         let from = start as usize - 1;
         let to = (from + count as usize).min(len);
-        let mut keys = w.rotation_curves.get(this).to_vec();
+        let mut keys = w.area[AT].rotation_curves.get(this).to_vec();
         keys.drain(from..to);
-        w.rotation_curves.keep(this, keys);
+        w.area[AT].rotation_curves.keep(this, keys);
         to - from
     });
     Outcome::ret(lua, removed as i32)
@@ -211,7 +212,7 @@ fn set_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     if list.sequence_values::<LuaValue>().next().is_some() {
         return Err(ScriptError("Variant cast failed".into()));
     }
-    with_world(lua, |w| w.rotation_curves.keep(this, Vec::new()));
+    with_world(lua, |w| w.area[AT].rotation_curves.keep(this, Vec::new()));
     Outcome::ret(lua, 0)
 }
 

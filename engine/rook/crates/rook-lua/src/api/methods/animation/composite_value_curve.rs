@@ -1,3 +1,4 @@
+use crate::characters_area::AT;
 use mlua::{IntoLua, Lua, Value as LuaValue};
 use rook_dom::{Dom, InstanceId};
 use rook_reflection::database;
@@ -96,7 +97,7 @@ fn component_names(kind: u32) -> &'static [&'static str] {
 }
 
 fn components(w: &World, curve: InstanceId, kind: u32) -> Vec<Option<InstanceId>> {
-    w.composite_value_curves.components(w, curve, kind)
+    w.area[AT].composite_value_curves.components(w, curve, kind)
 }
 
 fn curve_type_of(dom: &Dom, this: InstanceId) -> u32 {
@@ -132,7 +133,7 @@ fn get_value_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
             .map(|component| match component {
                 Some(curve) => {
                     found = true;
-                    float_curve::sample(w.float_curves.get(curve), time).unwrap_or(0.0)
+                    float_curve::sample(w.area[AT].float_curves.get(curve), time).unwrap_or(0.0)
                 }
                 None => 0.0,
             })

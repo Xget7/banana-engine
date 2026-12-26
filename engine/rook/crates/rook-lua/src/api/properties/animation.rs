@@ -1,13 +1,14 @@
 //! AnimationTrack's properties, which read and steer the track's playback
 //! (`crate::animation::track`) rather than stored values.
 
+use crate::characters_area::AT;
 use rook_dom::{DomError, InstanceId};
 use rook_types::Value;
 
 use crate::runtime::world::World;
 
-pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
-    let a = &w.animation;
+pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+    let a = &w.area[AT].animation;
     let track = a.tracks.get(&id)?;
     let clip = a.track_clip(id).map(|c| &**c);
     Some(match name {
@@ -27,13 +28,13 @@ pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     })
 }
 
-pub(super) fn set(
+pub(crate) fn set(
     w: &mut World,
     id: InstanceId,
     name: &str,
     value: &Value,
 ) -> Option<Result<(), DomError>> {
-    let a = &mut w.animation;
+    let a = &mut w.area[AT].animation;
     let clip = a.track_clip(id).cloned();
     let track = a.tracks.get_mut(&id)?;
     match (name, value) {

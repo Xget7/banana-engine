@@ -1,6 +1,7 @@
 //! Tools moving, activating, dropping and being picked up, and their moves
 //! and activations passed between the two sides.
 
+use crate::characters_area::AT;
 use rook_dom::InstanceId;
 
 use crate::{Runtime, ToolActivation, ToolMove};
@@ -8,7 +9,7 @@ use crate::{Runtime, ToolActivation, ToolMove};
 impl Runtime {
     /// Tools the client's scripts moved or dropped since the last call.
     pub fn take_tool_moves(&self) -> Vec<ToolMove> {
-        std::mem::take(&mut self.world_mut().tool_moves)
+        std::mem::take(&mut self.world_mut().area[AT].tool_moves)
     }
 
     /// On the server, repeat a Tool move `player`'s client made, if the
@@ -26,7 +27,7 @@ impl Runtime {
     /// Tool activations that fired here since the last call, for the other
     /// side.
     pub fn take_tool_activations(&self) -> Vec<ToolActivation> {
-        std::mem::take(&mut self.world_mut().tool_activations)
+        std::mem::take(&mut self.world_mut().area[AT].tool_activations)
     }
 
     /// Fire an activation from the other side: on the server, from

@@ -13,6 +13,7 @@
 //! client does.
 // TODO: a VehicleSeat's speed HUD.
 
+use crate::characters_area::AT;
 use glam::{Mat3, Vec3};
 use mlua::Lua;
 use rook_dom::{Change, Dom, DomError, InstanceId};
@@ -147,7 +148,7 @@ fn seats(dom: &Dom, weld: InstanceId) -> Option<Sitting> {
 
 /// `weld` began to seat someone: the seat and the Humanoid say so.
 fn began(w: &mut World, weld: InstanceId, s: Sitting) -> Result<(), DomError> {
-    w.seats.sitting.insert(weld, s);
+    w.area[AT].seats.sitting.insert(weld, s);
     let (seat, humanoid) = (s.seat.to_ref(), s.humanoid.to_ref());
     let dom = &mut w.dom;
     dom.set_property_by_name(s.seat, "Occupant", Value::Ref(Some(humanoid)))?;
@@ -161,9 +162,9 @@ fn began(w: &mut World, weld: InstanceId, s: Sitting) -> Result<(), DomError> {
 /// Roblox clears at the Humanoid's next step). A VehicleSeat's controls
 /// let go (creator-docs VehicleSeat: they go back to 0 unless kept set).
 fn ended(w: &mut World, weld: InstanceId, s: Sitting) -> Result<(), DomError> {
-    w.seats.sitting.remove(&weld);
+    w.area[AT].seats.sitting.remove(&weld);
     let now = w.scheduler.now();
-    w.seats.left.insert((s.humanoid, s.seat), now);
+    w.area[AT].seats.left.insert((s.humanoid, s.seat), now);
     if !w.dom.is_destroyed(s.seat) {
         w.dom
             .set_property_by_name(s.seat, "Occupant", Value::Ref(None))?;
@@ -188,8 +189,10 @@ pub(crate) fn keep(lua: &Lua) {
     let idle = with_world(lua, |w| {
         // What replication brought since the journal was last read counts
         // now: the weld and the `Sit` it came with take effect together.
-        w.seats.note_changes(&w.dom);
-        w.seats.noticed.is_empty() && w.seats.sitting.is_empty() && w.seats.left.is_empty()
+        w.area[AT].seats.note_changes(&w.dom);
+        w.area[AT].seats.noticed.is_empty()
+            && w.area[AT].seats.sitting.is_empty()
+            && w.area[AT].seats.left.is_empty()
     });
     if idle {
         return;
@@ -197,22 +200,25 @@ pub(crate) fn keep(lua: &Lua) {
     let mut sat = Vec::new();
     let result = mutate(lua, |w| {
         let now = w.scheduler.now();
-        w.seats.left.retain(|_, &mut at| now - at < COOLDOWN);
-        let over: Vec<(InstanceId, Sitting)> = (w.seats.sitting.iter())
+        w.area[AT]
+            .seats
+            .left
+            .retain(|_, &mut at| now - at < COOLDOWN);
+        let over: Vec<(InstanceId, Sitting)> = (w.area[AT].seats.sitting.iter())
             .filter(|&(&weld, s)| seats(&w.dom, weld) != Some(*s))
             .map(|(&weld, &s)| (weld, s))
             .collect();
         for (weld, s) in over {
             ended(w, weld, s)?;
         }
-        for weld in std::mem::take(&mut w.seats.noticed) {
+        for weld in std::mem::take(&mut w.area[AT].seats.noticed) {
             let Some(s) = seats(&w.dom, weld) else {
                 continue;
             };
             // Measured: one seat holds one Humanoid, one Humanoid sits in
             // one seat.
-            let taken =
-                (w.seats.sitting.values()).any(|o| o.seat == s.seat || o.humanoid == s.humanoid);
+            let taken = (w.area[AT].seats.sitting.values())
+                .any(|o| o.seat == s.seat || o.humanoid == s.humanoid);
             if !taken {
                 began(w, weld, s)?;
                 sat.push(s.humanoid);
@@ -349,9 +355,10 @@ fn vacate(lua: &Lua, weld: InstanceId, s: Sitting) {
 /// is for [`touched`] alone.
 fn takes(w: &World, seat: InstanceId, humanoid: InstanceId) -> bool {
     let dom = &w.dom;
-    let taken = (w.seats.sitting.values()).any(|s| s.seat == seat || s.humanoid == humanoid);
-    let cooling =
-        (w.seats.left.get(&(humanoid, seat))).is_some_and(|&at| w.scheduler.now() - at < COOLDOWN);
+    let taken =
+        (w.area[AT].seats.sitting.values()).any(|s| s.seat == seat || s.humanoid == humanoid);
+    let cooling = (w.area[AT].seats.left.get(&(humanoid, seat)))
+        .is_some_and(|&at| w.scheduler.now() - at < COOLDOWN);
     !taken && !cooling && living(dom, humanoid) && dom.bool_property(humanoid, "Sit") != Some(true)
 }
 
@@ -386,7 +393,8 @@ pub(super) fn sit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let leaving = with_world(lua, |w| {
         let standing =
             w.dom.get(humanoid).is_some() && w.dom.bool_property(humanoid, "Sit") == Some(false);
-        w.seats
+        w.area[AT]
+            .seats
             .held(|s| s.humanoid == humanoid && s.seat != this)
             .filter(|_| standing)
     });
@@ -404,10 +412,10 @@ pub(super) fn sit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         let own = w.is_client && w.dom.get(this).is_some_and(|i| !i.is_replicated());
         if own || !w.dom.is_a(humanoid, "Humanoid") {
             Does::Nothing
-        } else if w.seats.held(|s| s.seat == this).is_some() {
+        } else if w.area[AT].seats.held(|s| s.seat == this).is_some() {
             w.push_log(MessageType::Warning, "Sit : This Seat is occupied".into());
             Does::Warns
-        } else if let Some((weld, s)) = w.seats.held(|s| s.humanoid == humanoid) {
+        } else if let Some((weld, s)) = w.area[AT].seats.held(|s| s.humanoid == humanoid) {
             Does::Leaves(weld, s)
         } else if takes(w, this, humanoid) {
             if w.is_client && own_character(w, humanoid) {
@@ -423,7 +431,7 @@ pub(super) fn sit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         Does::Nothing | Does::Warns => {}
         Does::Leaves(weld, s) => vacate(lua, weld, s),
         Does::Sits => seat_on(lua, this, humanoid),
-        Does::Asks => with_world(lua, |w| w.seats.asked.push(this)),
+        Does::Asks => with_world(lua, |w| w.area[AT].seats.asked.push(this)),
     }
     Outcome::ret(lua, ())
 }
@@ -443,13 +451,14 @@ pub(crate) fn asked_by(lua: &Lua, player: InstanceId, seat: InstanceId) {
 /// weld goes. A client's copy of the weld goes here and the server's when
 /// it hears of it ([`left_by`]).
 pub(super) fn stood_up(lua: &Lua, humanoid: InstanceId) {
-    let Some((weld, s)) = with_world(lua, |w| w.seats.held(|s| s.humanoid == humanoid)) else {
+    let Some((weld, s)) = with_world(lua, |w| w.area[AT].seats.held(|s| s.humanoid == humanoid))
+    else {
         return;
     };
     vacate(lua, weld, s);
     with_world(lua, |w| {
         if w.is_client {
-            w.seats.stood.push(s.seat);
+            w.area[AT].seats.stood.push(s.seat);
         }
     });
 }
@@ -459,7 +468,7 @@ pub(super) fn stood_up(lua: &Lua, humanoid: InstanceId) {
 pub(crate) fn left_by(lua: &Lua, player: InstanceId, seat: InstanceId) {
     let found = with_world(lua, |w| {
         let character = w.dom.ref_property(player, "Character")?;
-        (w.seats).held(|s| s.seat == seat && w.dom.parent(s.humanoid) == Some(character))
+        (w.area[AT].seats).held(|s| s.seat == seat && w.dom.parent(s.humanoid) == Some(character))
     });
     if let Some((weld, s)) = found {
         vacate(lua, weld, s);
@@ -508,7 +517,7 @@ pub(crate) fn set_control(
 pub(crate) fn driven_by(lua: &Lua, player: InstanceId, seat: InstanceId, controls: [f32; 2]) {
     let result = mutate(lua, |w| {
         let character = w.dom.ref_property(player, "Character");
-        let sits = (w.seats)
+        let sits = (w.area[AT].seats)
             .held(|s| s.seat == seat && w.dom.parent(s.humanoid) == character)
             .is_some();
         if sits && character.is_some() && w.dom.is_a(seat, "VehicleSeat") {
@@ -532,7 +541,7 @@ pub(crate) fn driving(w: &World) -> Option<(InstanceId, [f32; 2])> {
     let dom = &w.dom;
     let character = dom.ref_property(dom.local_player()?, "Character")?;
     let humanoid = dom.find_first_child_of_class(character, "Humanoid")?;
-    let seat = (w.seats.seat_of(humanoid)).filter(|&s| dom.is_a(s, "VehicleSeat"))?;
+    let seat = (w.area[AT].seats.seat_of(humanoid)).filter(|&s| dom.is_a(s, "VehicleSeat"))?;
     let read = |name| dom.float_property(seat, name).unwrap_or(0.0);
     Some((seat, [read("ThrottleFloat"), read("SteerFloat")]))
 }

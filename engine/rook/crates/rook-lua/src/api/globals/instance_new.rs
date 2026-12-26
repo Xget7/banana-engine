@@ -39,9 +39,7 @@ pub(super) fn instance_new(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     }
     let id = with_world(lua, |w| {
         let id = w.dom.create(class.id);
-        if w.is_client && class.name == "Humanoid" {
-            w.looks.client_humanoids.insert(id);
-        }
+        (crate::runtime::area::current().created)(w, id);
         if let Some(name) = new_name(class.name) {
             // A new instance has no parent, so renaming it can't fail.
             let _ = w.dom.set_name(id, name.to_owned());

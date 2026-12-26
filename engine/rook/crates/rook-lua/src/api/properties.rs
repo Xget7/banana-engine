@@ -7,26 +7,24 @@ use rook_physics::joints;
 use rook_reflection::PropertyId;
 use rook_types::{CFrame, Color3, Region3int16, Value, Vector3, Vector3int16};
 
-use crate::api::methods::animation::node_definition::set_node_type;
-use crate::api::methods::characters::{ik, spawning, worn};
 use crate::api::methods::physics::models::pivot_of;
 use crate::types::color::closest_brick_color;
 
-mod animation;
+pub(crate) mod animation;
 pub(crate) mod attachment;
 mod axes;
 pub(crate) mod bounds;
 mod clock;
-mod float_curve;
-mod grip;
-mod marker_curve;
+pub(crate) mod float_curve;
+pub(crate) mod grip;
+pub(crate) mod marker_curve;
 mod mouse;
 mod part;
-mod rotation_curve;
+pub(crate) mod rotation_curve;
 pub(crate) mod selection;
 mod sound;
 mod text;
-mod value_curve;
+pub(crate) mod value_curve;
 mod views;
 
 use crate::runtime::world::World;
@@ -44,7 +42,7 @@ pub(crate) use views::{
 
 const TERRAIN_LIMIT: i16 = 32000;
 
-pub(super) fn set_named(
+pub(crate) fn set_named(
     w: &mut World,
     id: InstanceId,
     name: &str,
@@ -151,29 +149,7 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
             .unwrap_or(rook_types::CFrame::IDENTITY);
         return Some(Value::CFrame(part::cframe(w, parent) * local));
     }
-    if dom.class_name(id) == "AnimationTrack"
-        && let Some(v) = animation::get(w, id, name)
-    {
-        return Some(v);
-    }
-    if dom.is_a(id, "FloatCurve")
-        && let Some(v) = float_curve::get(w, id, name)
-    {
-        return Some(v);
-    }
-    if dom.is_a(id, "MarkerCurve")
-        && let Some(v) = marker_curve::get(w, id, name)
-    {
-        return Some(v);
-    }
-    if dom.is_a(id, "RotationCurve")
-        && let Some(v) = rotation_curve::get(w, id, name)
-    {
-        return Some(v);
-    }
-    if dom.is_a(id, "ValueCurve")
-        && let Some(v) = value_curve::get(w, id, name)
-    {
+    if let Some(v) = (crate::runtime::area::current().property_get)(w, id, name) {
         return Some(v);
     }
     if dom.is_a(id, "Attachment")
@@ -208,11 +184,6 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
             image.width() as f32,
             image.height() as f32,
         )));
-    }
-    if dom.is_a(id, "Tool")
-        && let Some(v) = grip::get(w, id, name)
-    {
-        return Some(v);
     }
     if dom.is_a(id, "BasePart")
         && let Some(v) = part::derived(w, id, name)
@@ -319,9 +290,9 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         // assembly's mass is infinite.
         // Read-only, and not where rays start. The default camera's
         // occlusion reads it.
-        "NearPlaneZ" if dom.class_name(id) == "Camera" => Some(Value::Float32(
-            -super::methods::camera::rays::near_plane(w, id),
-        )),
+        "NearPlaneZ" if dom.class_name(id) == "Camera" => {
+            (crate::runtime::area::current().property_derived)(w, id, name)
+        }
         // Creator Hub: clamped between 1 and 120 degrees. The rays clamp
         // too, for a value loaded from outside a script.
         "FieldOfView" if dom.class_name(id) == "Camera" => Some(Value::Float32(
@@ -330,18 +301,7 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
                 .clamp(1.0, 120.0),
         )),
         "DiagonalFieldOfView" | "MaxAxisFieldOfView" if dom.class_name(id) == "Camera" => {
-            let viewport = super::methods::camera::rays::viewport(dom, id);
-            (viewport.x == viewport.y).then(|| {
-                let fov = dom
-                    .float_property(id, "FieldOfView")
-                    .unwrap_or(70.0)
-                    .clamp(1.0, 120.0);
-                Value::Float32(if name == "DiagonalFieldOfView" {
-                    super::methods::camera::rays::diagonal_fov(fov)
-                } else {
-                    fov
-                })
-            })
+            (crate::runtime::area::current().property_derived)(w, id, name)
         }
         // Creator Hub: only the current camera has a real viewport; every
         // other camera reads 1 by 1 until it becomes the current one.
@@ -473,32 +433,14 @@ pub(crate) fn set(
             Value::Float32((number as f32).clamp(0.0, 100.0)),
         ));
     }
-    if w.dom.is_a(id, "HumanoidDescription")
-        && let Value::String(list) = value
-        && super::methods::worn_slots::ACCESSORY_SLOTS
-            .iter()
-            .any(|&(slot, ..)| slot == name)
-    {
-        let ids: Vec<String> = list
-            .split(',')
-            .filter_map(|token| token.trim().parse::<f64>().ok())
-            .map(|id| id as i64)
-            .filter(|&id| id > 0)
-            .map(|id| id.to_string())
-            .collect();
-        let kept = Value::String(worn::without_repeats(&ids.join(",")));
-        return Some(set_named(w, id, name, kept));
+    if let Some(done) = (crate::runtime::area::current().property_set)(w, id, name, value) {
+        return done;
     }
     if name == "EmptyCutoff" && w.dom.is_a(id, "PathfindingService") {
         return Some(Ok(()));
     }
     if w.dom.is_a(id, "Sound") {
         return set_sound(w, id, name, value);
-    }
-    if w.dom.class_name(id) == "AnimationTrack"
-        && let Some(done) = animation::set(w, id, name, value)
-    {
-        return Some(done);
     }
     if w.dom.is_a(id, "Attachment")
         && let Some(done) = attachment::set(w, id, name, value)
@@ -512,11 +454,6 @@ pub(crate) fn set(
     }
     if w.dom.is_a(id, "DragDetector")
         && let Some(done) = super::methods::world_drag::handle_property_set(w, id, name, value)
-    {
-        return Some(done);
-    }
-    if w.dom.is_a(id, "Tool")
-        && let Some(done) = grip::set(w, id, name, value)
     {
         return Some(done);
     }
@@ -571,8 +508,9 @@ pub(crate) fn set(
             _ => (name, value.clone()),
         };
         return Some(
-            set_named(w, id, target, value)
-                .and_then(|()| super::methods::characters::paint_body_colors(&mut w.dom, id)),
+            set_named(w, id, target, value).and_then(|()| {
+                (crate::runtime::area::current().body_colors_written)(&mut w.dom, id)
+            }),
         );
     }
     if let Some(target) = view(w, id, name, SAME_AS) {
@@ -581,20 +519,13 @@ pub(crate) fn set(
     if let (Some(target), Value::BrickColor(b)) = (view(w, id, name, BRICK_COLOR_OF), value) {
         return Some(set_named(w, id, target, Value::Color3(Color3::from(*b))));
     }
+    if let Some(done) = (crate::runtime::area::current().property_set_late)(w, id, name, value) {
+        return done;
+    }
     match (name, value) {
         ("Part0" | "Part1" | "Enabled", v) if w.dom.class_name(id) == "WeldConstraint" => Some(
             set_named(w, id, name, v.clone()).and_then(|()| joints::capture_weld(&mut w.dom, id)),
         ),
-        ("ChainRoot" | "EndEffector", v) if w.dom.class_name(id) == "IKControl" => {
-            let done = set_named(w, id, name, v.clone());
-            ik::resolve_chain(w, id);
-            Some(done)
-        }
-        ("NodeType", Value::Enum(node_type))
-            if w.dom.class_name(id) == "AnimationNodeDefinition" =>
-        {
-            Some(set_node_type(&mut w.dom, id, *node_type))
-        }
         // Measured: sets all four corners.
         ("CornerRadius", v) if w.dom.class_name(id) == "UICorner" => Some(
             [
@@ -638,24 +569,6 @@ pub(crate) fn set(
                 Value::Float32(v.clamp(1.0, 120.0) as f32),
             ))
         }
-        ("DiagonalFieldOfView" | "MaxAxisFieldOfView", v) if w.dom.class_name(id) == "Camera" => {
-            let viewport = crate::api::methods::camera::rays::viewport(&w.dom, id);
-            if viewport.x != viewport.y {
-                return None;
-            }
-            let v = v.as_number()? as f32;
-            let fov = if name == "DiagonalFieldOfView" {
-                crate::api::methods::camera::rays::vertical_fov(v)
-            } else {
-                v
-            };
-            Some(set_named(
-                w,
-                id,
-                "FieldOfView",
-                Value::Float32(fov.clamp(1.0, 120.0)),
-            ))
-        }
         // A camera's roll lasts until its CameraType changes (observed).
         ("CameraType", v) if w.dom.class_name(id) == "Camera" => {
             let before = w.dom.enum_item_property(id, "CameraType");
@@ -667,14 +580,6 @@ pub(crate) fn set(
         }
         ("CameraSubject", Value::Ref(None)) if w.dom.class_name(id) == "Camera" => Some(Ok(())),
         ("CFrame", Value::CFrame(c)) if w.dom.is_a(id, "BasePart") => Some(set_cframe(w, id, *c)),
-        ("Throttle" | "ThrottleFloat" | "Steer" | "SteerFloat", v)
-            if w.dom.class_name(id) == "VehicleSeat" =>
-        {
-            let v = v.as_number()? as f32;
-            Some(crate::api::methods::characters::seats::set_control(
-                w, id, name, v,
-            ))
-        }
         // Observed in Studio 0.747: a zero direction isn't taken, the old
         // one stays.
         ("LightDirection", Value::Vector3(v))
@@ -732,21 +637,6 @@ pub(crate) fn set(
         ("Enabled", Value::Bool(b)) if w.dom.is_a(id, "BaseScript") => {
             let pid = w.dom.property_id(id, "Disabled")?;
             Some(w.dom.set_property(id, pid, Value::Bool(!b)))
-        }
-        // A player's team, team color and neutrality follow each other
-        // (creator-docs Player.Team, Player.TeamColor; measured: set to the
-        // second team of a color, it joins the first).
-        ("Team", Value::Ref(team)) if w.dom.is_a(id, "Player") => {
-            let team = team.map(InstanceId::from_ref);
-            let color = team.and_then(|t| w.dom.brick_color_property(t, "TeamColor"));
-            let first = color.and_then(|c| spawning::team_of_color(&w.dom, c));
-            Some(spawning::join_team(&mut w.dom, id, first.or(team)))
-        }
-        ("TeamColor", Value::BrickColor(b)) if w.dom.is_a(id, "Player") => {
-            Some(spawning::take_color(&mut w.dom, id, *b))
-        }
-        ("Neutral", Value::Bool(b)) if w.dom.is_a(id, "Player") => {
-            Some(spawning::set_neutral(&mut w.dom, id, *b))
         }
         ("C0" | "C1", Value::CFrame(c)) if w.dom.is_a(id, "JointInstance") => {
             Some(set_named(w, id, name, Value::CFrame(c.joint_rigid())))

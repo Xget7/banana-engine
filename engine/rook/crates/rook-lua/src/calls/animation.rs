@@ -3,12 +3,13 @@
 //! tracks on and pose their rigs (creator-docs RunService.PreAnimation).
 
 use crate::Runtime;
+use crate::characters_area::AT;
 
 impl Runtime {
     pub fn step_controls(&self, dt: f64) {
         let mut w = self.world_mut();
         let w = &mut *w;
-        crate::animation::solve_controls(&mut w.dom, &mut w.animation, dt);
+        crate::animation::solve_controls(&mut w.dom, &mut w.area[AT].animation, dt);
     }
 
     /// Step every Animator `dt` seconds, then fire what the tracks reached
@@ -20,7 +21,7 @@ impl Runtime {
         let events = {
             let mut w = self.world_mut();
             let w = &mut *w;
-            crate::animation::step(&mut w.dom, &mut w.animation, dt)
+            crate::animation::step(&mut w.dom, &mut w.area[AT].animation, dt)
         };
         if events.is_empty() {
             return;

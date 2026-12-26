@@ -1,6 +1,7 @@
 //! AnimationTrack's methods, and firing what tracks reach as the
 //! Animators step.
 
+use crate::characters_area::AT;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
@@ -40,7 +41,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
 /// Run `f` on the track; a track Rook didn't load (none can be made
 /// otherwise) does nothing.
 fn with_track<R>(lua: &Lua, this: InstanceId, f: impl FnOnce(&mut Track) -> R) -> Option<R> {
-    with_world(lua, |w| w.animation.tracks.get_mut(&this).map(f))
+    with_world(lua, |w| w.area[AT].animation.tracks.get_mut(&this).map(f))
 }
 
 /// `Play(fadeTime, weight, speed)`, with the API dump's defaults. It fires
@@ -123,7 +124,8 @@ fn marker_signal(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 fn time_of_keyframe(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
     let time = with_world(lua, |w| {
-        w.animation
+        w.area[AT]
+            .animation
             .arrived_clip(this, w.scheduler.frame(), w.is_client)
             .map(|clip| clip.time_of(&name))
     });

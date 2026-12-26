@@ -3,6 +3,7 @@
 //! downloaded.
 
 use super::*;
+use crate::characters_area::AT;
 
 mod composite_value_curve;
 mod euler_rotation_curve;
@@ -1320,16 +1321,15 @@ fn forgetting_a_registered_animation_clip_removes_its_mapping() {
         None,
     )
     .unwrap();
-    let stored = *rt
-        .world()
+    let stored = *rt.world().area[AT]
         .animation
         .registered_clips
         .values()
         .next()
         .unwrap();
-    assert_eq!(rt.world().animation.registered_clips.len(), 1);
-    rt.world_mut().animation.forget(stored);
-    assert!(rt.world().animation.registered_clips.is_empty());
+    assert_eq!(rt.world().area[AT].animation.registered_clips.len(), 1);
+    rt.world_mut().area[AT].animation.forget(stored);
+    assert!(rt.world().area[AT].animation.registered_clips.is_empty());
 }
 
 #[test]

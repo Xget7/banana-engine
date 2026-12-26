@@ -1,3 +1,4 @@
+use crate::characters_area::AT;
 use std::collections::BTreeMap;
 use std::mem::size_of;
 
@@ -33,13 +34,13 @@ fn clip_bytes(clip: &Clip) -> u64 {
 pub(crate) fn clip_reports(w: &World) -> Vec<AnimationClipReport> {
     let root = w.dom.root();
     let mut reports = Vec::new();
-    for (key, state) in &w.animation.clips {
+    for (key, state) in &w.area[AT].animation.clips {
         let ClipState::Ready(clip) = state else {
             continue;
         };
         let mut registered = None;
         let mut owners: BTreeMap<InstanceId, (String, &'static str, bool)> = BTreeMap::new();
-        for (&track_id, track) in &w.animation.tracks {
+        for (&track_id, track) in &w.area[AT].animation.tracks {
             if track.clip != Some(*key) {
                 continue;
             }

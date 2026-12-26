@@ -12,6 +12,7 @@
 
 mod straight;
 
+use crate::characters_area::AT;
 use glam::{Mat3, Quat, Vec3};
 use mlua::Lua;
 use rook_dom::{Dom, InstanceId};
@@ -88,7 +89,9 @@ fn slot(index: i64) -> Option<usize> {
 }
 
 fn raw_final_target(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let raw = with_world(lua, |w| w.animation.ik.get(&this).and_then(|c| c.target));
+    let raw = with_world(lua, |w| {
+        w.area[AT].animation.ik.get(&this).and_then(|c| c.target)
+    });
     Outcome::ret(
         lua,
         LCFrame(raw.map_or(CFrame::IDENTITY, |target| target.raw)),
@@ -96,7 +99,9 @@ fn raw_final_target(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome>
 }
 
 fn smoothed_final_target(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let raw = with_world(lua, |w| w.animation.ik.get(&this).and_then(|c| c.target));
+    let raw = with_world(lua, |w| {
+        w.area[AT].animation.ik.get(&this).and_then(|c| c.target)
+    });
     Outcome::ret(
         lua,
         LCFrame(raw.map_or(CFrame::IDENTITY, |target| target.smoothed)),
@@ -175,7 +180,7 @@ fn animator_of(dom: &Dom, control: InstanceId) -> Option<InstanceId> {
 
 pub(crate) fn resolve_chain(w: &mut World, control: InstanceId) {
     let chain = live_chain(&w.dom, control);
-    let kept = w.animation.ik.entry(control).or_default();
+    let kept = w.area[AT].animation.ik.entry(control).or_default();
     kept.chain = chain;
     kept.bound = None;
 }
@@ -214,7 +219,7 @@ fn nodes(w: &World, control: InstanceId) -> Vec<Node> {
         return Vec::new();
     };
     let chain = if dom.is_destroyed(root) || dom.is_destroyed(end) {
-        (w.animation.ik.get(&control))
+        (w.area[AT].animation.ik.get(&control))
             .and_then(|kept| kept.chain.clone())
             .filter(|chain| chain.root == root && chain.end == end)
     } else {

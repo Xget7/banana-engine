@@ -2,6 +2,7 @@
 //! `GetTrackByAnimationId`, `StepAnimations` and `ApplyJointVelocities`
 //! (docs/behavior/characters/animation.md).
 
+use crate::characters_area::AT;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 
@@ -36,7 +37,7 @@ fn get_track_by_animation_id(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult
         if w.dom.is_destroyed(this) {
             return None;
         }
-        let tracks = &w.animation;
+        let tracks = &w.area[AT].animation;
         (tracks.tracks_of(&w.dom, this).into_iter()).find(|&t| {
             (tracks.tracks.get(&t)).is_some_and(|track| track.animation_id == id && track.running())
         })
@@ -55,7 +56,7 @@ fn step_animations(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
             return Vec::new();
         }
         let w = &mut *w;
-        crate::animation::step_animator(&mut w.dom, &mut w.animation, this, dt)
+        crate::animation::step_animator(&mut w.dom, &mut w.area[AT].animation, this, dt)
     });
     crate::api::methods::animation::fire_events(lua, events);
     Outcome::ret(lua, ())
@@ -70,7 +71,7 @@ fn apply_joint_velocities(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
         crate::animation::apply_joint_velocities(
             &mut w.dom,
             &w.physics,
-            &w.animation,
+            &w.area[AT].animation,
             this,
             &motors,
         );

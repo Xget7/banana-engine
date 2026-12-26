@@ -12,7 +12,6 @@ use mlua::{Lua, Table};
 use rook_dom::{Dom, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent, generated_content_id};
 use rook_types::{Material, MeshHost, MeshKind, MeshLook, MeshType, PartShape};
 
-use crate::animation::memory::clip_reports;
 use crate::api::methods::RawMethod;
 use crate::api::methods::instances::internal_services;
 use crate::api::methods::web::http::resume_next;
@@ -295,7 +294,9 @@ fn clip_entry(lua: &Lua, report: &AnimationClipReport) -> ApiResult<Table> {
 }
 
 fn get_animation_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let reports = with_world(lua, |w| clip_reports(w));
+    let reports = with_world(lua, |w| {
+        (crate::runtime::area::current().animation_memory)(w)
+    });
 
     let mut total = 0u64;
     let mut loose_size = 0u64;

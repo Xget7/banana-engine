@@ -2,6 +2,7 @@
 //! content loader's workers, and clips registered with
 //! `KeyframeSequenceProvider` or `AnimationClipProvider`.
 
+use crate::characters_area::AT;
 use std::sync::Arc;
 
 use rook_dom::{Dom, InstanceId};
@@ -172,7 +173,7 @@ pub(crate) fn clip_key(dom: &Dom, animation: InstanceId) -> Option<ClipKey> {
 
 pub(crate) fn register_animation_clip(w: &mut World, clip: InstanceId) -> (String, InstanceId) {
     let id = clip_content_id(&w.dom, clip);
-    if let Some(&stored) = w.animation.registered_clips.get(&id) {
+    if let Some(&stored) = w.area[AT].animation.registered_clips.get(&id) {
         return (id, stored);
     }
     let read = Clip::read(&w.dom, clip);
@@ -181,7 +182,7 @@ pub(crate) fn register_animation_clip(w: &mut World, clip: InstanceId) -> (Strin
     if w.is_client {
         delay_length(w, key);
     }
-    let a = &mut w.animation;
+    let a = &mut w.area[AT].animation;
     a.clips.insert(key, ClipState::Ready(Arc::new(read)));
     a.registered_clips.insert(id.clone(), copy);
     (id, copy)
@@ -189,34 +190,37 @@ pub(crate) fn register_animation_clip(w: &mut World, clip: InstanceId) -> (Strin
 
 pub(crate) fn delay_length(w: &mut World, key: ClipKey) {
     let next = w.scheduler.frame() + 1;
-    w.animation.length_from.entry(key).or_insert(next);
+    w.area[AT].animation.length_from.entry(key).or_insert(next);
 }
 
 pub(crate) fn retrieve_animation_clip(w: &World, id: &str) -> Option<InstanceId> {
-    w.animation.registered_clips.get(id).copied()
+    w.area[AT].animation.registered_clips.get(id).copied()
 }
 
 pub(crate) fn retrieve_keyframe_sequence(w: &mut World, id: &str) -> Option<InstanceId> {
     let source = retrieve_animation_clip(w, id)?;
     if w.is_client {
         let key = ClipKey::Registered(hashed_clip_key(id));
-        w.animation.length_from.insert(key, w.scheduler.frame());
+        w.area[AT]
+            .animation
+            .length_from
+            .insert(key, w.scheduler.frame());
     }
     (w.dom.class_name(source) == "KeyframeSequence").then(|| w.dom.copy_instance(source))
 }
 
 /// Ask for `key`'s clip unless it is loaded or on its way.
 pub(crate) fn request(w: &mut World, key: ClipKey) {
-    if w.animation.clips.contains_key(&key) {
+    if w.area[AT].animation.clips.contains_key(&key) {
         return;
     }
     match key {
         ClipKey::Asset(id) => {
-            w.animation.clips.insert(key, ClipState::Loading);
+            w.area[AT].animation.clips.insert(key, ClipState::Loading);
             w.assets.queue_animation(id);
         }
         // A registered id that was never handed out.
-        ClipKey::Registered(_) => _ = w.animation.clips.insert(key, ClipState::Failed),
+        ClipKey::Registered(_) => _ = w.area[AT].animation.clips.insert(key, ClipState::Failed),
     }
 }
 

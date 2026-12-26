@@ -3,6 +3,7 @@
 //! `GetAppliedInstance` with the instance they put on
 //! (docs/behavior/characters/looks.md#descriptions).
 
+use crate::characters_area::AT;
 use rustc_hash::FxHashMap;
 
 use mlua::Lua;
@@ -252,7 +253,7 @@ pub(super) fn get_applied_instance(lua: &Lua, this: InstanceId, _: &Args) -> Api
                 "{class} is not a child of an applied HumanoidDescription"
             )));
         }
-        let instance = w
+        let instance = w.area[AT]
             .looks
             .applied_children
             .get(&this)

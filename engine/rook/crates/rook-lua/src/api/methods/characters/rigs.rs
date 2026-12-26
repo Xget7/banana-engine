@@ -2,6 +2,7 @@
 //! file, or the R6 rig built here from Studio's measurements
 //! (docs/behavior/characters/rigs.md).
 
+use crate::characters_area::AT;
 use std::sync::Arc;
 
 use rook_dom::{Dom, DomError, InstanceId};
@@ -42,7 +43,7 @@ impl std::fmt::Debug for RigSource {
 /// Build the default body of `rig_type` detached in `dom` (R15 from the
 /// engine's rig source, else R6).
 pub(super) fn build(w: &mut World, rig_type: RigType) -> Result<InstanceId, DomError> {
-    let built = match (rig_type, w.rigs.clone()) {
+    let built = match (rig_type, w.area[AT].rigs.clone()) {
         (RigType::R15, Some(source)) => (source.0)(&mut w.dom, RigType::R15),
         _ => None,
     };
@@ -70,7 +71,7 @@ pub(super) fn body_with_rule(
     player: InstanceId,
     choice: RigChoice,
 ) -> Result<Body, DomError> {
-    let avatar = w.avatars.get(&player).cloned().unwrap_or_default();
+    let avatar = w.area[AT].avatars.get(&player).cloned().unwrap_or_default();
     let wears_head = player_rules::loads_appearance(&w.dom, player);
     body_with_choice(w, player, &avatar, choice, wears_head)
 }
@@ -101,7 +102,7 @@ fn body_with_choice(
         Some(model) => model,
         None => {
             let rig = rig_type(&w.dom, avatar, choice);
-            let built = match (rig, w.rigs.clone()) {
+            let built = match (rig, w.area[AT].rigs.clone()) {
                 (RigType::R15, Some(source)) => (source.0)(&mut w.dom, RigType::R15),
                 _ => None,
             };

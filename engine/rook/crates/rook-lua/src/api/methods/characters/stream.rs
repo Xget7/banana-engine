@@ -1,3 +1,4 @@
+use crate::characters_area::AT;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Vector3;
@@ -87,7 +88,9 @@ pub(super) fn request_stream_around_async(
                 "Workspace.StreamingEnabled is false, cannot RequestStreamAroundAsync".into(),
             ));
         }
-        Ok(Some(w.stream_requests.add(this, position, timeout)))
+        Ok(Some(
+            w.area[AT].stream_requests.add(this, position, timeout),
+        ))
     })?;
     let Some(id) = id else {
         return Outcome::ret(lua, ());
@@ -113,6 +116,6 @@ pub(super) fn request_stream_around_async(
 
 impl World {
     pub fn pending_stream_requests(&self, player: InstanceId) -> Vec<(Vector3, f64)> {
-        self.stream_requests.of(player)
+        self.area[AT].stream_requests.of(player)
     }
 }

@@ -3,6 +3,7 @@
 //! Roblox's classic default look, and HumanoidDescriptions: body colors,
 //! scales, and the assets worn (docs/behavior/characters/looks.md).
 
+use crate::characters_area::AT;
 use mlua::{Lua, MultiValue, Thread};
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_physics::joints::{endpoints, frames};
@@ -230,7 +231,7 @@ pub(crate) fn request(lua: &Lua, player: InstanceId) -> bool {
                 }
                 match avatar {
                     Ok(avatar) => {
-                        w.avatars.insert(player, avatar);
+                        w.area[AT].avatars.insert(player, avatar);
                     }
                     Err(e) => tracing::warn!("avatar of user {user}: {e}"),
                 }
@@ -297,10 +298,11 @@ pub(super) fn clear_character_appearance(
                 }
             }
         }
-        if let Some(worn) = w.looks.put_on.get_mut(&character) {
+        if let Some(worn) = w.area[AT].looks.put_on.get_mut(&character) {
             worn.retain(|&(_, _, instance)| !destroyed.contains(&instance));
         }
-        w.looks
+        w.area[AT]
+            .looks
             .applied_children
             .retain(|_, instance| !destroyed.contains(instance));
         Ok(())
@@ -318,7 +320,7 @@ pub(super) fn clear_cached_avatar_appearance(
 ) -> ApiResult<Outcome> {
     with_world(lua, |w| {
         if !w.dom.is_destroyed(this) && w.dom.parent(this).is_some() {
-            w.avatars.remove(&this);
+            w.area[AT].avatars.remove(&this);
         }
     });
     Outcome::ret(lua, ())
@@ -334,7 +336,7 @@ pub(super) fn fetch_for_load(
     player: InstanceId,
     rules: Option<super::player_rules::SpawnRules>,
 ) -> ApiResult<Option<Outcome>> {
-    let cached = with_world(lua, |w| w.avatars.contains_key(&player));
+    let cached = with_world(lua, |w| w.area[AT].avatars.contains_key(&player));
     if cached {
         return Ok(None);
     }
@@ -371,7 +373,7 @@ pub(super) fn fetch_for_load(
                 }
                 match avatar {
                     Ok(avatar) => {
-                        w.avatars.insert(player, avatar);
+                        w.area[AT].avatars.insert(player, avatar);
                     }
                     Err(e) => tracing::warn!("avatar of user {user}: {e}"),
                 }
@@ -459,7 +461,7 @@ pub(super) fn apply_spawn_description(
     hold_scales(&mut w.dom, humanoid, avatar.scales, false)?;
     description_parts::replace_applied(
         &mut w.dom,
-        &mut w.looks.applied_children,
+        &mut w.area[AT].looks.applied_children,
         humanoid,
         model,
         description,
@@ -712,7 +714,7 @@ pub(crate) struct Rescale {
 }
 
 fn simulates(w: &World, humanoid: InstanceId) -> bool {
-    !w.is_client || w.looks.client_humanoids.contains(&humanoid)
+    !w.is_client || w.area[AT].looks.client_humanoids.contains(&humanoid)
 }
 
 pub(crate) fn before_scale_write(
@@ -1050,7 +1052,7 @@ pub(super) fn wear(
             .and_then(|sp| w.dom.find_first_child(sp, "StarterCharacter", false))
             .is_some_and(|c| w.dom.is_a(c, "Model"));
         (!starter).then(|| {
-            let mut assets = w
+            let mut assets = w.area[AT]
                 .avatars
                 .get(&player)
                 .map(|a| a.worn.assets())
@@ -1143,7 +1145,7 @@ pub(super) fn has_appearance_loaded(lua: &Lua, this: InstanceId, _: &Args) -> Ap
     let loaded = with_world(lua, |w| {
         w.dom
             .ref_property(this, "Character")
-            .is_some_and(|c| w.looks.loaded.contains(&c))
+            .is_some_and(|c| w.area[AT].looks.loaded.contains(&c))
     });
     Outcome::ret(lua, loaded)
 }
@@ -1171,7 +1173,7 @@ const TAKEN_OFF: [&str; 4] = ["Accessory", "Shirt", "Pants", "ShirtGraphic"];
 fn apply(lua: &Lua, this: InstanceId, a: &Args, reset: bool) -> ApiResult<Outcome> {
     let description = a.instance(0)?;
     if with_world(lua, |w| {
-        w.is_client && !w.looks.client_humanoids.contains(&this)
+        w.is_client && !w.area[AT].looks.client_humanoids.contains(&this)
     }) {
         return Err(ScriptError(
             "Humanoid::ApplyDescription() can only be called by the backend server".into(),
@@ -1211,7 +1213,7 @@ fn apply(lua: &Lua, this: InstanceId, a: &Args, reset: bool) -> ApiResult<Outcom
         scale(dom, model, from, to.scales)?;
         hold_scales(dom, this, to.scales, false)?;
         let wanted = to.worn.assets();
-        let mut worn = w.looks.put_on.remove(&model).unwrap_or_default();
+        let mut worn = w.area[AT].looks.put_on.remove(&model).unwrap_or_default();
         if reset {
             for c in dom.children(model).to_vec() {
                 if TAKEN_OFF.iter().any(|class| dom.is_a(c, class)) {
@@ -1222,7 +1224,7 @@ fn apply(lua: &Lua, this: InstanceId, a: &Args, reset: bool) -> ApiResult<Outcom
         }
         description_parts::replace_applied(
             dom,
-            &mut w.looks.applied_children,
+            &mut w.area[AT].looks.applied_children,
             this,
             model,
             description,
@@ -1243,7 +1245,7 @@ fn apply(lua: &Lua, this: InstanceId, a: &Args, reset: bool) -> ApiResult<Outcom
             .into_iter()
             .filter(|&(slot, id)| !kept.iter().any(|&(s, i, _)| (s, i) == (slot, id)))
             .collect();
-        w.looks.put_on.insert(model, kept);
+        w.area[AT].looks.put_on.insert(model, kept);
         Ok(Some((model, load)))
     })?;
     let Some((model, load)) = load else {

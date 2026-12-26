@@ -6,9 +6,6 @@
 use mlua::Lua;
 use rook_dom::{DomError, InstanceId};
 
-use crate::api::methods::characters;
-use crate::api::methods::characters::movement;
-use crate::api::methods::{prompts, tools};
 use crate::runtime::ctx::with_world;
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::dispatch;
@@ -32,34 +29,16 @@ pub(crate) fn set_parent(
     if !with_world(lua, |w| w.dom.check_parent(id, parent))? {
         return Ok(());
     }
-    tools::lose_handle(lua, id, parent);
-    let tool = tools::before(lua, id, parent);
-    let humanoid = with_world(lua, |w| movement::entering_workspace(&w.dom, id));
-    let holding = with_world(lua, |w| {
-        (!w.is_client)
-            .then(|| characters::head_weld(&w.dom, id))
-            .flatten()
-    });
+    let moving = (crate::runtime::area::current().moving)(lua, id, parent);
     announce(lua, id, parent);
     step(lua, |dom| dom.move_announced(id, parent))?;
-    if let Some(weld) = holding {
+    if let Some(weld) = moving.weld {
         destroy(lua, weld)?;
     }
     step(lua, |dom| {
-        if dom.class_name(id) == "BodyColors" {
-            characters::paint_body_colors(dom, id)?;
-        }
-        characters::weld_loose_accessories(dom, id)
+        (crate::runtime::area::current().moved_dom)(dom, id)
     })?;
-    if let Some(humanoid) = humanoid {
-        let start = with_world(lua, |w| w.dom.journal().end());
-        movement::entered_workspace(lua, humanoid)?;
-        dispatch(lua, start);
-    }
-    if let Some(leaving) = tool {
-        tools::after(lua, id, leaving);
-    }
-    prompts::leaving(lua, id, false);
+    (crate::runtime::area::current().moved)(lua, id, moving.after)?;
     Ok(())
 }
 
@@ -67,13 +46,7 @@ pub(crate) fn set_parent(
 /// instance leaves its parent, then the children it had at the start are
 /// destroyed, even one a handler moved elsewhere meanwhile.
 pub(crate) fn destroy(lua: &Lua, id: InstanceId) -> Result<(), DomError> {
-    prompts::leaving(lua, id, true);
-    tools::lose_handle(lua, id, None);
-    if let Some(weld) = with_world(lua, |w| {
-        (!w.is_client)
-            .then(|| characters::head_weld(&w.dom, id))
-            .flatten()
-    }) {
+    if let Some(weld) = (crate::runtime::area::current().destroying)(lua, id) {
         destroy(lua, weld)?;
     }
     let Some(children) = step(lua, |dom| dom.begin_destroy(id))? else {

@@ -67,7 +67,7 @@ impl Runtime {
     /// Deliver an animation asset as `read_animation` packed it, or `None`
     /// when it didn't load: its tracks move their rigs from the next step.
     pub fn deliver_animation(&self, asset: i64, clip: Option<&[u8]>) {
-        crate::animation::loaded(&mut self.world_mut().animation, asset, clip);
+        (crate::runtime::area::current().animation_loaded)(&mut self.world_mut(), asset, clip);
     }
 
     /// Deliver a fetched asset: the waiting call gets `model`, a Model
