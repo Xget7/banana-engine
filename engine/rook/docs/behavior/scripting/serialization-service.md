@@ -50,6 +50,7 @@ Every listed instance and descendant must be a creatable class: services, non-cr
 Destroyed or missing instances also throw.
 An empty list returns a valid empty model buffer that deserializes to an empty list.
 Serialization does not change the original instances or their parents, and multiple roots come back in the same order.
+Both instance methods raise past Rook's own limit on [generated mesh geometry](../content/place-formats.md) in one buffer, 600,000 vertices or 200,000 triangles.
 
 ## DeserializeInstancesAsync
 

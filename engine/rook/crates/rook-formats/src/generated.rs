@@ -4,9 +4,9 @@ use rook_dom::{
     Dom, EditableMesh, GENERATED_CONTENT_PREFIX, InstanceId, MAX_TRIANGLES, MAX_VERTICES,
     generated_content_id,
 };
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::{Converted, Placing};
+use crate::{Converted, LoadError, Placing, SaveError};
 
 pub(crate) const MESH_PROPERTY: &str = "RookGeneratedMesh";
 const EMBEDDED_URI: &str = "rbxrookgenerated://buffer";
@@ -15,7 +15,9 @@ const HEADER: usize = 13;
 const BUFFER_VERTICES: usize = 600_000;
 const BUFFER_TRIANGLES: usize = 200_000;
 
-pub fn embed_generated_meshes(weak: &mut WeakDom, dom: &Dom) {
+pub fn embed_generated_meshes(weak: &mut WeakDom, dom: &Dom) -> Result<(), SaveError> {
+    let mut budget = Budget::buffer();
+    let mut counted: FxHashSet<SharedString> = FxHashSet::default();
     let mut blobs: FxHashMap<u64, Option<SharedString>> = FxHashMap::default();
     let refs: Vec<Ref> = weak.descendants().map(Instance::referent).collect();
     for referent in refs {
@@ -40,6 +42,11 @@ pub fn embed_generated_meshes(weak: &mut WeakDom, dom: &Dom) {
         });
         match blob {
             Some(blob) => {
+                if counted.insert(blob.clone()) {
+                    budget
+                        .take(blob.data())
+                        .ok_or_else(|| SaveError::Binary(over_budget()))?;
+                }
                 *content = Content::from_uri(EMBEDDED_URI);
                 instance
                     .properties
@@ -48,17 +55,15 @@ pub fn embed_generated_meshes(weak: &mut WeakDom, dom: &Dom) {
             None => *content = Content::none(),
         }
     }
+    Ok(())
 }
 
 pub fn copy_serialized_into_dom(
     weak: &mut WeakDom,
     dom: &mut Dom,
     parent: InstanceId,
-) -> Converted {
-    let mut budget = Budget {
-        vertices: BUFFER_VERTICES,
-        triangles: BUFFER_TRIANGLES,
-    };
+) -> Result<Converted, LoadError> {
+    let mut budget = Budget::buffer();
     let mut meshes: Vec<(Option<EditableMesh>, Vec<Ref>)> = Vec::new();
     let mut seen: FxHashMap<SharedString, usize> = FxHashMap::default();
     let refs: Vec<Ref> = weak.descendants().map(Instance::referent).collect();
@@ -78,10 +83,20 @@ pub fn copy_serialized_into_dom(
         let Some(Variant::SharedString(blob)) = blob else {
             continue;
         };
-        let index = *seen.entry(blob.clone()).or_insert_with(|| {
-            meshes.push((decode(blob.data(), &mut budget), Vec::new()));
-            meshes.len() - 1
-        });
+        let index = match seen.get(&blob) {
+            Some(&index) => index,
+            None => {
+                let mesh = decode(blob.data());
+                if mesh.is_some() {
+                    budget
+                        .take(blob.data())
+                        .ok_or_else(|| LoadError::Binary(over_budget()))?;
+                }
+                meshes.push((mesh, Vec::new()));
+                seen.insert(blob, meshes.len() - 1);
+                meshes.len() - 1
+            }
+        };
         meshes[index].1.push(referent);
     }
     let mut placing = Placing::new(&*weak, parent);
@@ -105,7 +120,7 @@ pub fn copy_serialized_into_dom(
                 .expect("a MeshPart takes MeshContent");
         }
     }
-    converted
+    Ok(converted)
 }
 
 pub(crate) fn empty_generated_references(instance: &mut Instance) {
@@ -150,21 +165,43 @@ struct Budget {
     triangles: usize,
 }
 
-fn decode(blob: &[u8], budget: &mut Budget) -> Option<EditableMesh> {
+impl Budget {
+    fn buffer() -> Self {
+        Self {
+            vertices: BUFFER_VERTICES,
+            triangles: BUFFER_TRIANGLES,
+        }
+    }
+
+    fn take(&mut self, blob: &[u8]) -> Option<()> {
+        let (vertices, triangles, _) = counts(blob)?;
+        self.vertices = self.vertices.checked_sub(vertices)?;
+        self.triangles = self.triangles.checked_sub(triangles)?;
+        Some(())
+    }
+}
+
+fn over_budget() -> String {
+    format!(
+        "generated meshes hold more than {BUFFER_VERTICES} vertices or {BUFFER_TRIANGLES} triangles"
+    )
+}
+
+fn counts(blob: &[u8]) -> Option<(usize, usize, &[u8])> {
     let (counts, body) = blob.strip_prefix(MAGIC)?.split_first_chunk::<8>()?;
     let count =
         |at: usize| usize::try_from(u32::from_le_bytes(counts[at..at + 4].try_into().ok()?)).ok();
-    let (vertices, triangles) = (count(0)?, count(4)?);
+    Some((count(0)?, count(4)?, body))
+}
+
+fn decode(blob: &[u8]) -> Option<EditableMesh> {
+    let (vertices, triangles, body) = counts(blob)?;
     if vertices > MAX_VERTICES as usize
         || triangles > MAX_TRIANGLES as usize
-        || vertices > budget.vertices
-        || triangles > budget.triangles
         || body.len() != 12 * vertices + 6 * triangles
     {
         return None;
     }
-    budget.vertices -= vertices;
-    budget.triangles -= triangles;
     let (positions, corners) = body.split_at(12 * vertices);
     let positions: Vec<_> = (positions.as_chunks::<4>().0.as_chunks::<3>().0.iter())
         .map(|position| {

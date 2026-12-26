@@ -1166,3 +1166,52 @@ fn a_buffer_carries_the_generated_meshes_its_parts_draw() {
         );
     }
 }
+
+fn add_mesh_part(rt: &Runtime, vertices: usize, triangles: usize, mark: usize) {
+    let positions: Vec<_> = (0..vertices)
+        .map(|n| glam::Vec3::new(n as f32, mark as f32, 0.0))
+        .collect();
+    let mesh = rook_dom::EditableMesh::from_triangles(&positions, &vec![[0, 1, 2]; triangles]);
+    let mut world = rt.world_mut();
+    let key = world.dom.store_generated_mesh(mesh.unwrap());
+    let part = world.dom.create_by_name("MeshPart").unwrap();
+    let uri = format!("{}{key}", rook_dom::GENERATED_CONTENT_PREFIX);
+    let content = rook_types::Value::Content(rook_types::Content::from_uri(uri));
+    (world.dom.set_property_by_name(part, "MeshContent", content)).unwrap();
+    let workspace = world.dom.get_service("Workspace").unwrap();
+    world.dom.set_parent(part, Some(workspace)).unwrap();
+}
+
+#[test]
+fn a_buffer_that_could_not_keep_every_generated_mesh_is_not_written() {
+    const WRITE: &str = r#"
+        local service = game:GetService("SerializationService")
+        local parts = workspace:GetChildren()
+        table.insert(parts, parts[1]:Clone())
+        table.insert(parts, Instance.new("Part"))
+        local ok, result = pcall(service.SerializeInstancesAsync, service, parts)
+        if ok then
+            local read = service:DeserializeInstancesAsync(result)
+            print("written", #read == #parts)
+        else
+            print(result)
+        end
+    "#;
+    const REFUSED: &str = "SerializationService: binary encode failed: \
+        generated meshes hold more than 600000 vertices or 200000 triangles";
+    for (vertices, triangles) in [(60_000, 0), (3, 20_000)] {
+        let rt = command_bar();
+        for mark in 0..10 {
+            add_mesh_part(&rt, vertices, triangles, mark);
+        }
+        add_mesh_part(&rt, vertices, triangles, 0);
+        assert_eq!(command_bar_script(&rt, WRITE), ["written true"]);
+        add_mesh_part(&rt, 3, 1, 10);
+        assert_eq!(command_bar_script(&rt, WRITE), [REFUSED]);
+        let meshless = generated_shapes(&rt)
+            .iter()
+            .filter(|(_, shape)| shape.is_none())
+            .count();
+        assert_eq!(meshless, 0);
+    }
+}

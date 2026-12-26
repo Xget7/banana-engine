@@ -13,7 +13,7 @@ fn blob(positions: &[[f32; 3]], triangles: &[[u16; 3]]) -> Vec<u8> {
     bytes
 }
 
-fn read(parts: Vec<(&str, Option<Vec<u8>>)>) -> Vec<Option<u64>> {
+fn read(parts: Vec<(&str, Option<Vec<u8>>)>) -> Result<Vec<Option<u64>>, String> {
     let mut root = InstanceBuilder::new("DataModel");
     for (uri, data) in parts {
         let mut part =
@@ -28,14 +28,22 @@ fn read(parts: Vec<(&str, Option<Vec<u8>>)>) -> Vec<Option<u64>> {
     }
     let mut dom = Dom::new();
     let parent = dom.root();
-    let top = copy_serialized_into_dom(&mut WeakDom::new(root), &mut dom, parent).top;
-    top.into_iter()
+    let top = match copy_serialized_into_dom(&mut WeakDom::new(root), &mut dom, parent) {
+        Ok(converted) => converted.top,
+        Err(error) => {
+            assert!(dom.children(parent).is_empty() && !dom.has_generated_meshes());
+            return Err(error.to_string());
+        }
+    };
+    let kept = top
+        .into_iter()
         .map(|id| {
             assert!(dom.get(id).unwrap().unknown_properties.is_empty());
             let id = generated_content_id(&dom.content_property(id, "MeshContent")?)?;
             dom.generated_mesh(id).map(|_| id)
         })
-        .collect()
+        .collect();
+    Ok(kept)
 }
 
 #[test]
@@ -98,29 +106,53 @@ fn a_part_takes_only_a_whole_valid_mesh() {
         ),
     ];
     for (case, uri, data) in refused {
-        assert_eq!(read(vec![(uri, data)]), [None], "{case}");
+        assert_eq!(read(vec![(uri, data)]).unwrap(), [None], "{case}");
     }
     let kept = read(vec![
         (EMBEDDED_URI, Some(good.clone())),
         (EMBEDDED_URI, Some(good)),
-    ]);
+    ])
+    .unwrap();
     assert!(kept[0].is_some() && kept[0] == kept[1], "{kept:?}");
     let distinct = (0..200)
         .map(|n| (EMBEDDED_URI, Some(blob(&[[n as f32, 0.0, 0.0]], &[]))))
         .collect();
-    assert!(read(distinct).iter().all(Option::is_some));
+    assert!(read(distinct).unwrap().iter().all(Option::is_some));
 }
 
 #[test]
-fn one_buffer_holds_a_bounded_amount_of_geometry() {
+fn a_buffer_over_the_geometry_limit_is_not_read() {
     let triangles: Vec<[u16; 3]> = (0..20_000).map(|n| [n * 3, n * 3 + 1, n * 3 + 2]).collect();
-    let parts = (0..11)
-        .map(|n| {
-            let mesh = blob(&vec![[n as f32, 0.0, 0.0]; 60_000], &triangles);
-            (EMBEDDED_URI, Some(mesh))
-        })
-        .collect();
-    let kept = read(parts);
-    assert!(kept[..10].iter().all(Option::is_some), "{kept:?}");
-    assert_eq!(kept[10], None);
+    let full = |n: usize| {
+        let mesh = blob(&vec![[n as f32, 0.0, 0.0]; 60_000], &triangles);
+        (EMBEDDED_URI, Some(mesh))
+    };
+    let at_limit = || (0..10).map(full).collect::<Vec<_>>();
+    let one_more = |data| {
+        let mut parts = at_limit();
+        parts.push((EMBEDDED_URI, Some(data)));
+        read(parts)
+    };
+    let kept = one_more(blob(&[[f32::NAN, 0.0, 0.0]], &[])).unwrap();
+    assert!(kept[..10].iter().all(Option::is_some) && kept[10].is_none());
+    assert_eq!(
+        one_more(blob(&[[0.0; 3]], &[])),
+        Err("binary decode failed: \
+             generated meshes hold more than 600000 vertices or 200000 triangles"
+            .to_owned())
+    );
+}
+
+#[test]
+fn a_part_whose_mesh_is_gone_is_written_empty() {
+    let part = InstanceBuilder::new("MeshPart")
+        .with_property("MeshContent", Content::from_uri("rbxrookgenerated://0"));
+    let mut weak = WeakDom::new(InstanceBuilder::new("DataModel").with_child(part));
+    embed_generated_meshes(&mut weak, &Dom::new()).unwrap();
+    let part = weak.get_by_ref(weak.root().children()[0]).unwrap();
+    assert_eq!(part.properties.get(&MESH_PROPERTY.into()), None);
+    assert_eq!(
+        part.properties.get(&"MeshContent".into()),
+        Some(&Variant::Content(Content::none()))
+    );
 }
