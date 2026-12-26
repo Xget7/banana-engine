@@ -355,7 +355,19 @@ impl Physics {
         }
         self.playback.forget(h);
         self.teleport(dom, props, h, part);
+        self.set_surface_velocity(h, at.linear);
         Some(h)
+    }
+
+    fn set_surface_velocity(&mut self, h: RigidBodyHandle, velocity: glam::Vec3) {
+        let Some(rb) = self.world.bodies.get_mut(h) else {
+            return;
+        };
+        rb.user_data = contacts::pack_velocity(velocity);
+        let colliders: Vec<_> = rb.colliders().to_vec();
+        for c in colliders {
+            self.set_hooks(c);
+        }
     }
 
     pub(crate) fn carry_track(&self, h: RigidBodyHandle, carried: &mut Carried) {
@@ -451,6 +463,12 @@ impl Physics {
         if !body.remote {
             return false;
         }
+        if rb.user_data != 0 {
+            self.set_surface_velocity(h, glam::Vec3::ZERO);
+        }
+        let (Some(body), Some(rb)) = (self.bodies.get(&h), self.world.bodies.get(h)) else {
+            return false;
+        };
         // The part the server sent, usually its root: the others follow
         // it by this client's copy of the joints.
         let Some(Written {

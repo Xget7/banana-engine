@@ -350,10 +350,11 @@ impl Physics {
         else {
             return glam::Vec3::ZERO;
         };
+        let surface = contacts::unpack_velocity(rb.user_data);
         if rb.is_fixed() {
-            contacts::unpack_velocity(rb.user_data)
+            surface
         } else {
-            rb.velocity_at_point(point)
+            rb.velocity_at_point(point) + surface
         }
     }
 

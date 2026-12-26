@@ -84,13 +84,22 @@ fn a_client_plays_server_parts_back_smoothly() {
 /// between them with no velocity, and slid out from under the character.
 #[test]
 fn a_character_rides_a_server_platform() {
-    let server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
-    add_script(
-        &server,
-        "ServerScriptService",
-        "Platform",
-        r#"local p = Instance.new("Part")
+    let physics = "v.Velocity = Vector3.new(6, 0, 0)";
+    let script = r#"local from, t = p.CFrame, 0
+                game:GetService("RunService").Heartbeat:Connect(function(dt)
+                    t += dt
+                    p.CFrame = from + Vector3.new(6 * t, 0, 0)
+                    p.AssemblyLinearVelocity = Vector3.new(6, 0, 0)
+                end)"#;
+    for (name, drive) in [("physics", physics), ("a script's CFrame", script)] {
+        let server = Server::new(&Options::default()).unwrap();
+        use_r6(&server);
+        add_script(
+            &server,
+            "ServerScriptService",
+            "Platform",
+            &format!(
+                r#"local p = Instance.new("Part")
         p.Name = "Platform"
         p.Size = Vector3.new(12, 1, 12)
         p.Position = Vector3.new(0, 49.5, 0)
@@ -104,33 +113,39 @@ fn a_character_rides_a_server_platform() {
                 c:WaitForChild("HumanoidRootPart")
                 c:PivotTo(CFrame.new(0, 53, 0))
                 task.wait(1)
-                v.Velocity = Vector3.new(6, 0, 0)
+                {drive}
             end)
-        end)"#,
-    );
-    let mut server = server;
-    server.start();
-    let mut session = Session::new(server, Options::default());
-    session.join("A", 1).unwrap();
-    let place = |session: &Session| {
-        let w = session.client(0).unwrap().runtime().world();
-        let ws = w.dom.find_service("Workspace").unwrap();
-        let platform = w.dom.find_first_child(ws, "Platform", false).unwrap();
-        let root = rook_lua::character_root(&w.dom, w.dom.local_player().unwrap()).unwrap();
-        let x = |id| w.dom.cframe_property(id, "CFrame").unwrap().position.x;
-        (x(platform), x(root))
-    };
-    session.run_for(2.0);
-    let (p0, r0) = place(&session);
-    session.run_for(1.0);
-    let (p1, r1) = place(&session);
-    assert!((p1 - p0 - 6.0).abs() < 0.2, "platform moved {}", p1 - p0);
-    assert!(
-        (r1 - r0 - (p1 - p0)).abs() < 0.2,
-        "rode {} of {}",
-        r1 - r0,
-        p1 - p0
-    );
+        end)"#
+            ),
+        );
+        let mut server = server;
+        server.start();
+        let mut session = Session::new(server, Options::default());
+        session.join("A", 1).unwrap();
+        let place = |session: &Session| {
+            let w = session.client(0).unwrap().runtime().world();
+            let ws = w.dom.find_service("Workspace").unwrap();
+            let platform = w.dom.find_first_child(ws, "Platform", false).unwrap();
+            let root = rook_lua::character_root(&w.dom, w.dom.local_player().unwrap()).unwrap();
+            let x = |id| w.dom.cframe_property(id, "CFrame").unwrap().position.x;
+            (x(platform), x(root))
+        };
+        session.run_for(2.0);
+        let (p0, r0) = place(&session);
+        session.run_for(1.0);
+        let (p1, r1) = place(&session);
+        assert!(
+            (p1 - p0 - 6.0).abs() < 0.2,
+            "{name}: platform moved {}",
+            p1 - p0
+        );
+        assert!(
+            (r1 - r0 - (p1 - p0)).abs() < 0.2,
+            "{name}: rode {} of {}",
+            r1 - r0,
+            p1 - p0
+        );
+    }
 }
 
 /// Physics journals only the root of an assembly that moves whole, and
