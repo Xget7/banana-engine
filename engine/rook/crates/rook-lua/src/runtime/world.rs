@@ -866,23 +866,10 @@ impl World {
         self.material_slots.forget(id);
     }
 
-    /// The roll `camera` is drawn with (`Camera:SetRoll`), in radians.
-    pub fn camera_roll(&self, camera: InstanceId) -> f32 {
-        self.camera_rolls.get(&camera).copied().unwrap_or(0.0)
-    }
-
     /// Look at the journal for what StyleSheets must style again, before
     /// it's trimmed.
     pub fn note_style_changes(&mut self) {
         self.styles.note_changes(&self.dom);
-    }
-
-    /// Note the welds that may have begun to seat a character, before
-    /// the journal is trimmed.
-    pub fn note_seats(&mut self) {
-        self.area[crate::characters_area::AT]
-            .seats
-            .note_changes(&self.dom);
     }
 
     /// Bring the audio graph's instances up to date, before the journal

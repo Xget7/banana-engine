@@ -113,9 +113,3 @@ pub(super) fn request_stream_around_async(
     }
     Ok(Outcome::Yield)
 }
-
-impl World {
-    pub fn pending_stream_requests(&self, player: InstanceId) -> Vec<(Vector3, f64)> {
-        self.area[AT].stream_requests.of(player)
-    }
-}

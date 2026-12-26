@@ -5,8 +5,13 @@
 use crate::Runtime;
 use crate::characters_area::AT;
 
-impl Runtime {
-    pub fn step_controls(&self, dt: f64) {
+pub trait AnimationRuntime {
+    fn step_controls(&self, dt: f64);
+    fn step_animations(&self, dt: f64);
+}
+
+impl AnimationRuntime for Runtime {
+    fn step_controls(&self, dt: f64) {
         let mut w = self.world_mut();
         let w = &mut *w;
         crate::animation::solve_controls(&mut w.dom, &mut w.area[AT].animation, dt);
@@ -17,7 +22,7 @@ impl Runtime {
     ///
     /// The joints' new `Transform`s go into the journal for physics and
     /// drawing without firing `Changed` (Inference: as physics' writes).
-    pub fn step_animations(&self, dt: f64) {
+    fn step_animations(&self, dt: f64) {
         let events = {
             let mut w = self.world_mut();
             let w = &mut *w;

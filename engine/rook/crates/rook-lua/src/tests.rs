@@ -1,4 +1,5 @@
 use super::*;
+use crate::characters_area::prelude::*;
 use crate::runtime::scheduler::Queue;
 
 /// Run `source` as a script, step `frames` 60 Hz frames, and return the

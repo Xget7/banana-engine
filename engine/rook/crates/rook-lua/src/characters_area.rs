@@ -4,7 +4,7 @@ use mlua::Lua;
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_physics::assembly::mechanism;
 use rook_reflection::PropertyId;
-use rook_types::Value;
+use rook_types::{Value, Vector3};
 use rustc_hash::FxHashMap;
 
 use crate::api::methods::animation::composite_value_curve::CompositeValueCurves;
@@ -391,4 +391,40 @@ fn cloned(w: &mut World, root: InstanceId) {
             .client_humanoids
             .extend(cloned.filter(|&id| w.dom.is_a(id, "Humanoid")));
     }
+}
+
+pub(crate) trait CharactersWorld {
+    fn camera_roll(&self, camera: InstanceId) -> f32;
+    fn note_seats(&mut self);
+    fn replication_foci(&self, player: InstanceId) -> Vec<InstanceId>;
+    fn pending_stream_requests(&self, player: InstanceId) -> Vec<(Vector3, f64)>;
+}
+
+impl CharactersWorld for World {
+    /// The roll `camera` is drawn with (`Camera:SetRoll`), in radians.
+    fn camera_roll(&self, camera: InstanceId) -> f32 {
+        self.camera_rolls.get(&camera).copied().unwrap_or(0.0)
+    }
+
+    /// Note the welds that may have begun to seat a character, before
+    /// the journal is trimmed.
+    fn note_seats(&mut self) {
+        self.area[AT].seats.note_changes(&self.dom);
+    }
+
+    fn replication_foci(&self, player: InstanceId) -> Vec<InstanceId> {
+        self.area[AT].player_focus.of(player)
+    }
+
+    fn pending_stream_requests(&self, player: InstanceId) -> Vec<(Vector3, f64)> {
+        self.area[AT].stream_requests.of(player)
+    }
+}
+
+pub(crate) mod prelude {
+    pub(crate) use super::CharactersWorld;
+    pub(crate) use crate::calls::animation::AnimationRuntime;
+    pub(crate) use crate::calls::characters::CharactersRuntime;
+    pub(crate) use crate::calls::prompts::PromptsRuntime;
+    pub(crate) use crate::calls::tools::ToolsRuntime;
 }

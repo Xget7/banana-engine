@@ -9,12 +9,52 @@ use crate::runtime::ctx::ScriptError;
 use crate::runtime::world::KickRequest;
 use crate::{MessageType, Runtime};
 
-impl Runtime {
-    pub fn died(&self, h: InstanceId) -> bool {
+pub trait CharactersRuntime {
+    fn died(&self, h: InstanceId) -> bool;
+    fn dead_humanoids(&self) -> Vec<InstanceId>;
+    fn npcs_arrived(&self);
+    fn death_replicated(&self, h: InstanceId);
+    fn replace_characters(&self);
+    fn process_deaths(&self);
+    fn request_kick(&self, player: InstanceId, message: Option<String>);
+    fn take_kick_requests(&self) -> Vec<KickRequest>;
+    fn load_character(&self, player: InstanceId) -> Result<InstanceId, ScriptError>;
+    fn remove_player(&self, player: InstanceId, reason: u32) -> Option<InstanceId>;
+    fn welcome_player(&self, player: InstanceId) -> bool;
+    fn player_loaded(&self, player: InstanceId);
+    fn looks_loading(&self) -> bool;
+    fn take_dressed(&self) -> Vec<crate::Dressed>;
+    fn dressed(&self) -> Vec<InstanceId>;
+    fn look_replicated(&self, dressed: crate::Dressed);
+    fn spawn_touched(&self, spawn: InstanceId, part: InstanceId);
+    fn keep_seats(&self);
+    fn seat_touched(&self, part: InstanceId, other: InstanceId);
+    fn take_seats_left(&self) -> Vec<InstanceId>;
+    fn take_seats_asked(&self) -> Vec<InstanceId>;
+    fn sit_on_seat(&self, player: InstanceId, seat: InstanceId);
+    fn leave_seat(&self, player: InstanceId, seat: InstanceId);
+    fn take_own_states(&self) -> Vec<(InstanceId, rook_physics::humanoid::State)>;
+    fn client_humanoid_state(
+        &self,
+        player: InstanceId,
+        humanoid: InstanceId,
+        state: rook_physics::humanoid::State,
+    );
+    fn driving(&self) -> Option<(InstanceId, [f32; 2])>;
+    fn drive_seat(&self, player: InstanceId, seat: InstanceId, controls: [f32; 2]);
+    fn humanoids_stepped(&self, reports: &[rook_physics::humanoid::Report]);
+    fn swimmers_yet_to_jump(&self) -> Vec<InstanceId>;
+    fn lose_jumps(&self, swimmers: &[InstanceId]);
+    fn humanoids_unseated(&self, left: &[rook_physics::humanoid::Unseated]);
+    fn humanoids_announced(&self, reports: &[rook_physics::humanoid::Report]);
+}
+
+impl CharactersRuntime for Runtime {
+    fn died(&self, h: InstanceId) -> bool {
         self.world().area[AT].movement.died.contains(&h)
     }
 
-    pub fn dead_humanoids(&self) -> Vec<InstanceId> {
+    fn dead_humanoids(&self) -> Vec<InstanceId> {
         let w = self.world();
         let mut dead: Vec<_> = (w.area[AT].movement.died.iter().copied())
             .filter(|&h| !w.dom.is_destroyed(h))
@@ -23,7 +63,7 @@ impl Runtime {
         dead
     }
 
-    pub fn npcs_arrived(&self) {
+    fn npcs_arrived(&self) {
         use crate::api::methods::characters::movement;
         if let Err(e) = self.guarded(|| movement::npcs_arrived(&self.lua)) {
             self.world_mut()
@@ -32,7 +72,7 @@ impl Runtime {
         self.drain_deferred();
     }
 
-    pub fn death_replicated(&self, h: InstanceId) {
+    fn death_replicated(&self, h: InstanceId) {
         use crate::api::methods::characters::movement;
         if let Err(e) = self.guarded(|| movement::death_replicated(&self.lua, h)) {
             self.world_mut()
@@ -41,7 +81,7 @@ impl Runtime {
         self.drain_deferred();
     }
 
-    pub fn replace_characters(&self) {
+    fn replace_characters(&self) {
         use crate::api::methods::characters::movement;
         if let Err(e) = self.guarded(|| movement::replace_characters(&self.lua)) {
             self.world_mut()
@@ -49,7 +89,7 @@ impl Runtime {
         }
     }
 
-    pub fn process_deaths(&self) {
+    fn process_deaths(&self) {
         use crate::api::methods::characters::movement;
         if let Err(e) = self.guarded(|| movement::lose_heads(&self.lua)) {
             self.world_mut()
@@ -69,7 +109,7 @@ impl Runtime {
 
     /// Queue a `Player:Kick` for the session host: one pending request per
     /// player, so repeated calls before the next frame are one removal.
-    pub fn request_kick(&self, player: InstanceId, message: Option<String>) {
+    fn request_kick(&self, player: InstanceId, message: Option<String>) {
         let mut w = self.world_mut();
         if !w.kick_requests.iter().any(|r| r.player == player) {
             w.kick_requests.push(KickRequest { player, message });
@@ -77,13 +117,13 @@ impl Runtime {
     }
 
     /// Kick requests made by scripts since the last call.
-    pub fn take_kick_requests(&self) -> Vec<KickRequest> {
+    fn take_kick_requests(&self) -> Vec<KickRequest> {
         std::mem::take(&mut self.world_mut().kick_requests)
     }
 
     /// Spawn a player's character (`Player:LoadCharacter()`), firing the
     /// signals it causes.
-    pub fn load_character(&self, player: InstanceId) -> Result<InstanceId, ScriptError> {
+    fn load_character(&self, player: InstanceId) -> Result<InstanceId, ScriptError> {
         self.guarded(|| {
             let r = crate::api::methods::characters::spawn_character(&self.lua, player);
             crate::runtime::threads::drain_deferred(&self.lua);
@@ -98,7 +138,7 @@ impl Runtime {
     /// release 486 notes), then the character and Player are destroyed and
     /// runtime state kept for them is dropped. Returns the character that was
     /// removed, if any.
-    pub fn remove_player(&self, player: InstanceId, reason: u32) -> Option<InstanceId> {
+    fn remove_player(&self, player: InstanceId, reason: u32) -> Option<InstanceId> {
         self.guarded(|| {
             let (alive, players, character) = {
                 let w = self.world();
@@ -191,7 +231,7 @@ impl Runtime {
     /// A player joined: it goes on an auto-assignable team, and its look
     /// is asked of the avatar API. Returns whether the look is on its way
     /// (its first spawn waits for it: `World::avatars_pending`).
-    pub fn welcome_player(&self, player: InstanceId) -> bool {
+    fn welcome_player(&self, player: InstanceId) -> bool {
         let start = self.world().dom.journal().end();
         {
             let mut w = self.world_mut();
@@ -205,7 +245,7 @@ impl Runtime {
         crate::api::methods::characters::request_avatar(&self.lua, player)
     }
 
-    pub fn player_loaded(&self, player: InstanceId) {
+    fn player_loaded(&self, player: InstanceId) {
         let loading = Some(0) == self.world().dom.enum_property(player, "Presence");
         if loading {
             let start = self.world().dom.journal().end();
@@ -221,19 +261,19 @@ impl Runtime {
 
     /// Whether a character is still waiting for assets its look wears:
     /// a run that must repeat exactly waits for them as for sounds.
-    pub fn looks_loading(&self) -> bool {
+    fn looks_loading(&self) -> bool {
         self.world().area[AT].looks.loading()
     }
 
     /// On a server: the looks put on since the last call, which its
     /// clients hear of once the changes that carry them have gone out.
-    pub fn take_dressed(&self) -> Vec<crate::Dressed> {
+    fn take_dressed(&self) -> Vec<crate::Dressed> {
         self.world_mut().area[AT].looks.take_finished()
     }
 
     /// On a server: the characters whose look is all on, as a client that
     /// joins now finds them.
-    pub fn dressed(&self) -> Vec<InstanceId> {
+    fn dressed(&self) -> Vec<InstanceId> {
         self.world().area[AT].looks.loaded()
     }
 
@@ -241,7 +281,7 @@ impl Runtime {
     /// character's look is loaded (`Player:HasAppearanceLoaded`) and its
     /// player, if the look came with its spawn, hears
     /// `CharacterAppearanceLoaded`.
-    pub fn look_replicated(&self, dressed: crate::Dressed) {
+    fn look_replicated(&self, dressed: crate::Dressed) {
         self.guarded(|| {
             crate::api::methods::characters::look_replicated(&self.lua, dressed);
             crate::runtime::threads::drain_deferred(&self.lua);
@@ -249,7 +289,7 @@ impl Runtime {
     }
 
     /// A part touched a SpawnLocation (team changes on touch).
-    pub fn spawn_touched(&self, spawn: InstanceId, part: InstanceId) {
+    fn spawn_touched(&self, spawn: InstanceId, part: InstanceId) {
         let start = self.world().dom.journal().end();
         {
             let mut w = self.world_mut();
@@ -264,7 +304,7 @@ impl Runtime {
 
     /// Before physics: `Occupant`, `SeatPart` and `Sit` follow the seat
     /// welds.
-    pub fn keep_seats(&self) {
+    fn keep_seats(&self) {
         self.guarded(|| {
             crate::api::methods::characters::seats::keep(&self.lua);
             crate::runtime::threads::drain_deferred(&self.lua);
@@ -273,21 +313,21 @@ impl Runtime {
 
     /// On the server, `part` began touching `other`: a free seat takes
     /// the character that touched it.
-    pub fn seat_touched(&self, part: InstanceId, other: InstanceId) {
+    fn seat_touched(&self, part: InstanceId, other: InstanceId) {
         self.guarded(|| crate::api::methods::characters::seats::touched(&self.lua, part, other));
     }
 
     /// On a client: the seats its Humanoids got up from since the last
     /// call, for the server.
-    pub fn take_seats_left(&self) -> Vec<InstanceId> {
+    fn take_seats_left(&self) -> Vec<InstanceId> {
         self.world_mut().area[AT].seats.take_stood()
     }
 
-    pub fn take_seats_asked(&self) -> Vec<InstanceId> {
+    fn take_seats_asked(&self) -> Vec<InstanceId> {
         self.world_mut().area[AT].seats.take_asked()
     }
 
-    pub fn sit_on_seat(&self, player: InstanceId, seat: InstanceId) {
+    fn sit_on_seat(&self, player: InstanceId, seat: InstanceId) {
         self.guarded(|| {
             crate::api::methods::characters::seats::asked_by(&self.lua, player, seat);
             crate::runtime::threads::drain_deferred(&self.lua);
@@ -296,18 +336,18 @@ impl Runtime {
 
     /// On the server: `player`'s client says its character got up from
     /// `seat`.
-    pub fn leave_seat(&self, player: InstanceId, seat: InstanceId) {
+    fn leave_seat(&self, player: InstanceId, seat: InstanceId) {
         self.guarded(|| {
             crate::api::methods::characters::seats::left_by(&self.lua, player, seat);
             crate::runtime::threads::drain_deferred(&self.lua);
         });
     }
 
-    pub fn take_own_states(&self) -> Vec<(InstanceId, rook_physics::humanoid::State)> {
+    fn take_own_states(&self) -> Vec<(InstanceId, rook_physics::humanoid::State)> {
         self.world_mut().area[AT].movement.take_own_states()
     }
 
-    pub fn client_humanoid_state(
+    fn client_humanoid_state(
         &self,
         player: InstanceId,
         humanoid: InstanceId,
@@ -325,12 +365,12 @@ impl Runtime {
 
     /// On a client: the VehicleSeat its character sits in, with its
     /// `ThrottleFloat` and `SteerFloat` now.
-    pub fn driving(&self) -> Option<(InstanceId, [f32; 2])> {
+    fn driving(&self) -> Option<(InstanceId, [f32; 2])> {
         crate::api::methods::characters::seats::driving(&self.world())
     }
 
     /// On the server: `player`'s client says how it drives `seat`.
-    pub fn drive_seat(&self, player: InstanceId, seat: InstanceId, controls: [f32; 2]) {
+    fn drive_seat(&self, player: InstanceId, seat: InstanceId, controls: [f32; 2]) {
         self.guarded(|| {
             crate::api::methods::characters::seats::driven_by(&self.lua, player, seat, controls);
             crate::runtime::threads::drain_deferred(&self.lua);
@@ -338,7 +378,7 @@ impl Runtime {
     }
 
     /// The Humanoid controller stepped: its reports' property changes.
-    pub fn humanoids_stepped(&self, reports: &[rook_physics::humanoid::Report]) {
+    fn humanoids_stepped(&self, reports: &[rook_physics::humanoid::Report]) {
         if reports.is_empty() {
             return;
         }
@@ -349,11 +389,11 @@ impl Runtime {
         }
     }
 
-    pub fn swimmers_yet_to_jump(&self) -> Vec<InstanceId> {
+    fn swimmers_yet_to_jump(&self) -> Vec<InstanceId> {
         crate::api::methods::characters::movement::swimmers_yet_to_jump(&self.lua)
     }
 
-    pub fn lose_jumps(&self, swimmers: &[InstanceId]) {
+    fn lose_jumps(&self, swimmers: &[InstanceId]) {
         if swimmers.is_empty() {
             return;
         }
@@ -365,7 +405,7 @@ impl Runtime {
         self.drain_deferred();
     }
 
-    pub fn humanoids_unseated(&self, left: &[rook_physics::humanoid::Unseated]) {
+    fn humanoids_unseated(&self, left: &[rook_physics::humanoid::Unseated]) {
         if left.is_empty() {
             return;
         }
@@ -377,7 +417,7 @@ impl Runtime {
         self.drain_deferred();
     }
 
-    pub fn humanoids_announced(&self, reports: &[rook_physics::humanoid::Report]) {
+    fn humanoids_announced(&self, reports: &[rook_physics::humanoid::Report]) {
         if reports.is_empty() {
             return;
         }

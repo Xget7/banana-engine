@@ -7,6 +7,7 @@ mod terrain;
 mod transitions;
 
 use crate::Runtime;
+use crate::characters_area::prelude::*;
 use crate::runtime::scheduler::{Clock, Queue};
 use crate::runtime::world::MessageType;
 use rook_dom::Dom;

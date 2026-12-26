@@ -5,7 +5,6 @@ use rustc_hash::FxHashMap;
 
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
-use crate::runtime::world::World;
 
 #[derive(Debug, Default)]
 pub(crate) struct Focuses {
@@ -93,10 +92,4 @@ pub(super) fn remove_replication_focus(
     a: &Args,
 ) -> ApiResult<Outcome> {
     focus_part(lua, this, a, false)
-}
-
-impl World {
-    pub fn replication_foci(&self, player: InstanceId) -> Vec<InstanceId> {
-        self.area[AT].player_focus.of(player)
-    }
 }

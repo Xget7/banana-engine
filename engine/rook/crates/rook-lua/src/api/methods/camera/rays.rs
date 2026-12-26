@@ -8,6 +8,7 @@
 //! starts on the camera's near plane, moved `depth` studs further along
 //! its unit direction; a server's camera has a 1 × 1 viewport.
 
+use crate::characters_area::CharactersWorld;
 use glam::{Vec2, Vec3};
 use mlua::Lua;
 use rook_dom::{Dom, InstanceId};
