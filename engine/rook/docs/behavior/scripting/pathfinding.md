@@ -40,6 +40,7 @@ When 79 walls were added in one step, Studio did report walls 1.25 to 1.75 studs
 
 Rook joins the corners of such a walk with straight segments where both the segment and the corners it replaces stay 0.5 studs clear of every material or modifier whose cost is not 1.
 The rest of the route is left as searched, so a walk that crosses costly material keeps its corners.
+The 0.5 stud margin is Rook's own choice: it was not measured in Studio.
 
 On the core probe's Grass patch, Studio and Rook now give 4 waypoints at costs 100 and infinite, at different positions.
 At cost 4 Studio gives 4 waypoints to the client and 2 to the server, and Rook gives 4 to both.
