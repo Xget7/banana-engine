@@ -1527,8 +1527,12 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         }
         let hit = dragger_hit(w, ray, &dragged);
         let kept = hit.is_none() && direction.y >= 0.0;
-        let Some((surface_part, hit, normal)) = hit.filter(|&(_, _, normal)| normal.y > -1e-3)
-        else {
+        let group_fell = hit.is_none() && !kept && drag.parts.len() > 1;
+        let landing = hit
+            .filter(|&(_, _, normal)| normal.y > -1e-3)
+            .map(|(part, point, normal)| (Some(part), point, normal))
+            .or_else(|| group_fell.then_some((None, Vec3::ZERO, Vec3::Y)));
+        let Some((surface_part, hit, normal)) = landing else {
             if !kept {
                 place(w, &drag.base);
             }
@@ -1571,22 +1575,30 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         } else {
             base_mouse.rotation
         };
-        let anchor = w.dom.cframe_property(surface_part, "CFrame").filter(|_| {
-            w.dom.is_a(surface_part, "BasePart") && !w.dom.is_a(surface_part, "Terrain")
-        });
+        let anchor = surface_part
+            .filter(|&part| w.dom.is_a(part, "BasePart") && !w.dom.is_a(part, "Terrain"))
+            .and_then(|part| w.dom.cframe_property(part, "CFrame"));
         let (anchor, surface) = anchor.map_or_else(
             || (Vec3::ZERO, surface_frame(Mat3::IDENTITY, normal)),
             |c| (c.position, surface_frame(c.rotation, normal)),
         );
         drag.surface = surface;
-        drag.resting_on = Some(surface_part);
-        let held_at = rotation * drag.grab_local;
+        drag.resting_on = surface_part;
+        let held_at = if group_fell {
+            Vec3::ZERO
+        } else {
+            rotation * drag.grab_local
+        };
         let height = rest_height(w, &posed, base_mouse.position + held_at, normal);
         let grabbed = unit_axis(direction)
             .and_then(|along| ray_plane(origin, along, hit + normal * height, normal))
             .unwrap_or(hit);
-        let mut target = grabbed - held_at;
-        if snap_to_grid {
+        let mut target = if group_fell {
+            Vec3::Y * height
+        } else {
+            grabbed - held_at
+        };
+        if snap_to_grid && !group_fell {
             target = snapped(
                 w,
                 (drag.mouse_part, rotation),

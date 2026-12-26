@@ -47,8 +47,10 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
 - The ray is cast against Workspace parts outside the drag, whatever its length (measured).
   Rook stops at 15,000 studs (Inference).
   A ray that hits nothing and is level or points up leaves the parts where the last move put them, for one part and for a group; before any move they stay where they are (measured, `be175-group-1226`, `verify-175-next`).
-  A ray that hits nothing and points down puts the parts back where the drag started.
-  Studio agrees in `dragger_move` `off-floor`, but in `verify-175-next` it put them at the world origin at their rest height, and the rule that picks between the two is unknown.
+  A ray that hits nothing and points down takes a group to the world origin: the mouse part's centre goes to X 0 and Z 0, whatever the grab point, at the height that rests the group on Y 0 (measured, `verify-175-next`, `next3`).
+  A group that would overlap parts there is lifted as after a hit (Inference).
+  For one part Rook puts it back where the drag started.
+  Studio agrees in `dragger_move` `off-floor`, but in `next3` it rested one part on the highest surface under X 0 and Z 0 below the ray's origin, and `off-floor` alone does not separate the two rules.
   A slightly rising miss moved one part 10 studs along the floor in `verify-175-next`, which Rook does not do.
 - Break-free: the distance from the grabbed point to the ray, measured at
   closest approach, must exceed half the grid increment.

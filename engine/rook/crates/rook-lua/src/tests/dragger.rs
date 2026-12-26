@@ -152,7 +152,7 @@ fn dragger_moves_groups_and_avoids_collisions() {
 }
 
 #[test]
-fn a_miss_keeps_the_last_placement_unless_the_ray_falls() {
+fn a_miss_keeps_the_last_placement_or_drops_a_falling_group_at_the_origin() {
     expect(
         r#"
         local floor = Instance.new("Part")
@@ -196,7 +196,7 @@ fn a_miss_keeps_the_last_placement_unless_the_ray_falls() {
             "2 rising first 0 10 10",
             "2 rising 8 1 1",
             "2 level 8 1 1",
-            "2 falling 0 10 10",
+            "2 falling 0 1 1",
         ],
     );
 }
