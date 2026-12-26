@@ -328,9 +328,14 @@ R6 steps were measured on a body from
   server and client hear `Died` again, as does a client for one that died
   while away (measured moving NPCs to ServerStorage and back, and on the
   client also with real stream-out, set `avatars/stream-return`). Stream-out
-  keeps the server's state, and Rook does not stream by distance. Studio also fires
-  `StateChanged(Running)` on a client for each living Humanoid as it arrives;
-  Rook does not. A client's states don't reach the server yet (M10).
+  keeps the server's state, and Rook does not stream by distance.
+  A client also fires `StateChanged(RunningNoPhysics, Running)` for each NPC
+  that arrives with an unanchored root and no death, born at zero health or
+  not, and again each time it comes back (measured, sets `arrival-state` and
+  `avatars/stream-return`). Rook does not yet send the server's other states,
+  such as an anchored NPC's FallingDown, and `GetState` on an arriving NPC
+  reads Running where Studio reads None until the event. A client's states
+  don't reach the server yet (M10).
 - Setting `WalkToPoint` or `WalkToPart` starts a walk as `MoveTo` does,
   so a server's `MoveTo` on a player's character reaches its client
   (Inference), but `MoveToFinished` fires only where the walk is

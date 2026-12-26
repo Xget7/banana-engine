@@ -32,6 +32,7 @@ pub struct ClientHost {
     /// The ClientReplicator this connection created, until torn down.
     replicator: Option<InstanceId>,
     heard: Option<f64>,
+    updated: bool,
     unheard: Unheard,
     held: Held,
 }
@@ -140,6 +141,7 @@ impl ClientHost {
             disconnected: None,
             replicator,
             heard: None,
+            updated: false,
             unheard,
             held: Held::default(),
         })
@@ -191,6 +193,7 @@ impl ClientHost {
         }
         self.receive_waiting();
         self.client.step();
+        self.greet_npcs();
         self.virtual_clicks();
         self.drag_inputs();
         self.settle();
@@ -204,10 +207,17 @@ impl ClientHost {
         }
         self.receive_waiting();
         self.client.step_by(dt);
+        self.greet_npcs();
         self.virtual_clicks();
         self.drag_inputs();
         self.settle();
         self.hover();
+    }
+
+    fn greet_npcs(&mut self) {
+        if std::mem::take(&mut self.updated) {
+            self.client.runtime().npcs_arrived();
+        }
     }
 
     fn settle(&mut self) {
@@ -394,6 +404,7 @@ impl ClientHost {
                     return;
                 }
                 self.heard = Some(time);
+                self.updated = true;
                 rt.dispatch_replicated(start);
                 let joined: Vec<InstanceId> = other_characters(rt)
                     .into_iter()

@@ -1963,6 +1963,7 @@ fn a_dead_npc_dies_again_each_time_it_returns_from_server_storage() {
             assert_eq!(
                 seen,
                 [
+                    "born RunningNoPhysics Running",
                     "later Running Dead",
                     "later died",
                     "slain Running Dead",
@@ -1970,5 +1971,73 @@ fn a_dead_npc_dies_again_each_time_it_returns_from_server_storage() {
                 ]
             );
         }
+    }
+}
+
+#[test]
+fn a_client_hears_running_from_each_npc_that_arrives_alive() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        game:GetService("Players").CharacterAutoLoads = false
+        game:GetService("Players").PlayerAdded:Wait()
+        local floor = Instance.new("Part")
+        floor.Anchored, floor.Size, floor.Parent = true, Vector3.new(200, 1, 200), workspace
+        for i, name in { "living", "born", "slain", "fixed" } do
+            local model = Instance.new("Model")
+            model.Name = name
+            local root = Instance.new("Part")
+            root.Name, root.Position, root.Parent = "HumanoidRootPart", Vector3.new(i * 10, 4, 0), model
+            root.Size = Vector3.new(2, 2, 1)
+            root.Anchored = name == "fixed"
+            local humanoid = Instance.new("Humanoid")
+            humanoid.BreakJointsOnDeath, humanoid.RequiresNeck = false, false
+            humanoid.Parent = model
+            if name == "born" then humanoid.Health = 0 end
+            model.Parent = workspace
+            if name == "slain" then task.delay(0.3, function() humanoid.Health = 0 end) end
+        end
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Watch",
+        r#"
+        for _, name in { "living", "born", "slain", "fixed" } do
+            task.spawn(function()
+                local h = workspace:WaitForChild(name):WaitForChild("Humanoid")
+                h.Died:Connect(function() print(name, "died") end)
+                h.StateChanged:Connect(function(old, new) print(name, old.Name, new.Name) end)
+            end)
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let present = session.join("A", 1).unwrap();
+    session.run_for(1.5);
+    let late = session.join("B", 2).unwrap();
+    session.run_for(1.5);
+    for (client, greeted) in [(present, true), (late, false)] {
+        let seen = lines(session.client(client).unwrap());
+        let (slain, mut living): (Vec<_>, Vec<_>) =
+            seen.into_iter().partition(|line| line.starts_with("slain"));
+        let mut expected = vec!["slain died", "slain Running Dead"];
+        if greeted {
+            expected.insert(0, "slain RunningNoPhysics Running");
+        }
+        assert_eq!(slain, expected);
+        living.sort();
+        assert_eq!(
+            living,
+            [
+                "born RunningNoPhysics Running",
+                "living RunningNoPhysics Running"
+            ]
+        );
     }
 }

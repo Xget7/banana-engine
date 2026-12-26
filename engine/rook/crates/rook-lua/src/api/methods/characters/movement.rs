@@ -51,6 +51,9 @@ pub(crate) struct Walk {
 #[derive(Debug, Default)]
 pub(crate) struct Movement {
     pub(crate) died: rustc_hash::FxHashSet<InstanceId>,
+    greeted: rustc_hash::FxHashSet<InstanceId>,
+    returning: Vec<InstanceId>,
+    met: rustc_hash::FxHashSet<InstanceId>,
     headed: rustc_hash::FxHashSet<InstanceId>,
     necked: rustc_hash::FxHashMap<InstanceId, Option<InstanceId>>,
     own_states: Vec<(InstanceId, State)>,
@@ -77,6 +80,9 @@ impl Movement {
 
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.died.remove(&id);
+        self.greeted.remove(&id);
+        self.returning.retain(|&h| h != id);
+        self.met.remove(&id);
         self.headed.remove(&id);
         self.necked.remove(&id);
         self.reported.remove(&id);
@@ -1186,6 +1192,54 @@ pub(crate) fn release_owned(lua: &Lua, h: InstanceId) -> ApiResult<()> {
         break_rig(lua, h)?;
     }
     Ok(())
+}
+
+pub(crate) fn npcs_arrived(lua: &Lua) -> ApiResult<()> {
+    let arrived = with_world(lua, arriving_npcs);
+    for h in arrived {
+        let args = [
+            state_item(lua, State::RunningNoPhysics)?,
+            state_item(lua, State::Running)?,
+        ];
+        fire(lua, &SignalKey::event(h, "StateChanged"), &args);
+    }
+    Ok(())
+}
+
+fn arriving_npcs(w: &mut World) -> Vec<InstanceId> {
+    let Some(class) = rook_reflection::database().class_by_name("Humanoid") else {
+        return Vec::new();
+    };
+    w.dom.track_class(class.id);
+    w.movement.greeted.retain(|&h| in_workspace(&w.dom, h));
+    let new: Vec<InstanceId> = (w.dom.instances_of(class.id).into_iter().flatten())
+        .filter(|&h| !w.movement.greeted.contains(&h) && in_workspace(&w.dom, h))
+        .collect();
+    w.movement.greeted.extend(new.iter().copied());
+    let (back, mut due): (Vec<_>, Vec<_>) =
+        new.into_iter().partition(|h| !w.movement.met.insert(*h));
+    due.extend(std::mem::replace(&mut w.movement.returning, back));
+    let players = w.dom.find_service("Players");
+    due.into_iter()
+        .filter(|&h| {
+            let dom = &w.dom;
+            if !in_workspace(dom, h) {
+                return false;
+            }
+            let Some(model) = dom.parent(h).filter(|&m| dom.is_a(m, "Model")) else {
+                return false;
+            };
+            let worn = players.is_some_and(|players| {
+                (dom.children(players).iter())
+                    .any(|&p| dom.ref_property(p, "Character") == Some(model))
+            });
+            !worn
+                && !w.movement.died.contains(&h)
+                && w.physics.humanoid_state(h).is_none()
+                && root_part(dom, model)
+                    .is_some_and(|root| dom.bool_property(root, "Anchored") != Some(true))
+        })
+        .collect()
 }
 
 pub(crate) fn death_replicated(lua: &Lua, h: InstanceId) -> ApiResult<()> {

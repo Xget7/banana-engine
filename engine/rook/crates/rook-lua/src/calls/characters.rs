@@ -26,6 +26,15 @@ impl Runtime {
         dead
     }
 
+    pub fn npcs_arrived(&self) {
+        use crate::api::methods::characters::movement;
+        if let Err(e) = self.guarded(|| movement::npcs_arrived(&self.lua)) {
+            self.world_mut()
+                .push_log(MessageType::Error, format!("StateChanged: {e}"));
+        }
+        self.drain_deferred();
+    }
+
     pub fn death_replicated(&self, h: InstanceId) {
         use crate::api::methods::characters::movement;
         if let Err(e) = self.guarded(|| movement::death_replicated(&self.lua, h)) {
