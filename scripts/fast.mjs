@@ -159,8 +159,10 @@ function main([verb, ...args]) {
     return 1;
   }
   let status = 0;
+  const builder = '/data/runner/studio/build.sh';
   for (const command of commands) {
     const cwd = command[0] === 'cargo' ? join(root, rook) : root;
+    if (command[0] === 'cargo' && existsSync(builder)) command[0] = builder;
     if (verb === 'plan') console.log(command.join(' '));
     else status = run(command, cwd) || status;
   }
