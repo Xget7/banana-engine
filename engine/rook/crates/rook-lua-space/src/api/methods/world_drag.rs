@@ -1291,16 +1291,31 @@ fn dragger_collides(
     dragged: &FxHashSet<InstanceId>,
     solid_only: bool,
 ) -> bool {
-    let Some(workspace) = w.dom.find_service("Workspace") else {
-        return false;
-    };
+    if rise_over_parts(w, frames, dragged, solid_only).is_some() {
+        return true;
+    }
+    frames.iter().any(|&(part, c)| {
+        w.dom
+            .vector3_property(part, "Size")
+            .is_some_and(|size| w.physics.solid_terrain_meets_box(&mut w.dom, c, size))
+    })
+}
+
+fn rise_over_parts(
+    w: &World,
+    frames: &[(InstanceId, CFrame)],
+    dragged: &FxHashSet<InstanceId>,
+    solid_only: bool,
+) -> Option<f32> {
+    let workspace = w.dom.find_service("Workspace")?;
     let moved: Vec<(CFrame, Vec3)> = frames
         .iter()
         .filter_map(|&(part, c)| Some((c, w.dom.vector3_property(part, "Size")?)))
         .collect();
     if moved.is_empty() {
-        return false;
+        return None;
     }
+    let mut rise: Option<f32> = None;
     for part in w.dom.descendants(workspace) {
         if dragged.contains(&part)
             || !live_instance(&w.dom, part)
@@ -1317,13 +1332,31 @@ fn dragger_collides(
         ) else {
             continue;
         };
-        if moved.iter().any(|&b| boxes_overlap(b, (c, size))) {
-            return true;
+        let top = c.position.y + c.box_reach(size).y;
+        for &(at, moved_size) in &moved {
+            if boxes_overlap((at, moved_size), (c, size)) {
+                let by = top - (at.position.y - at.box_reach(moved_size).y);
+                rise = Some(rise.map_or(by, |rise| rise.max(by)));
+            }
         }
     }
-    moved
-        .iter()
-        .any(|&(c, size)| w.physics.solid_terrain_meets_box(&mut w.dom, c, size))
+    rise
+}
+
+fn raised_clear(
+    w: &mut World,
+    mut frames: Vec<(InstanceId, CFrame)>,
+    dragged: &FxHashSet<InstanceId>,
+    grid: f32,
+) -> Option<Vec<(InstanceId, CFrame)>> {
+    for _ in 0..DRAG_LIFTS {
+        if !dragger_collides(w, &frames, dragged, false) {
+            return Some(frames);
+        }
+        let rise = rise_over_parts(w, &frames, dragged, false).unwrap_or(grid);
+        frames = shifted(&frames, Vec3::Y * rise);
+    }
+    None
 }
 
 const FACE_TIE: f32 = 8.0 * f32::EPSILON;
@@ -1814,6 +1847,8 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
                 .filter(|frames| !dragger_collides(w, frames, &dragged, false));
             drag.refused = rested.is_none();
             rested
+        } else if fell && !single {
+            raised_clear(w, aimed, &dragged, grid)
         } else {
             (1..=DRAG_LIFTS)
                 .map(|step| shifted(&posed, delta + lift * step as f32))

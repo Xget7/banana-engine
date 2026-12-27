@@ -423,6 +423,33 @@ fn a_single_part_dropped_at_the_origin_rests_on_what_is_under_it() {
 }
 
 #[test]
+fn a_group_dropped_at_the_origin_rises_to_the_top_of_what_it_would_overlap() {
+    expect(
+        r#"
+        local function block(size, position)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.Position = true, size, position
+            part.Parent = workspace
+            return part
+        end
+        block(Vector3.new(5, 0.2, 5), Vector3.new(8, 0.1, 4))
+        local two = Vector3.new(2, 1, 4)
+        local a = block(two, Vector3.new(-100, 120, -110))
+        local b = block(two, Vector3.new(-94, 120, -110))
+        local d = Instance.new("Dragger")
+        d:MouseDown(a, Vector3.zero, { a, b })
+        d:MouseMove(Ray.new(Vector3.new(-1500, 30, -1700), Vector3.new(0, -100, 0)))
+        print(string.format("%.2f %.2f", a.Position.Y, b.Position.Y))
+        d:AxisRotate(Enum.Axis.Z)
+        print(string.format("%.2f %.2f %.2f", a.Position.X, a.Position.Y, b.Position.Y))
+        d:MouseUp()
+        "#,
+        1,
+        &["0.70 0.70", "3.00 3.70 -2.30"],
+    );
+}
+
+#[test]
 fn dragger_axis_rotate_turns_parts_and_refuses_overlap() {
     expect(
         r#"

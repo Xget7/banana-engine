@@ -100,6 +100,7 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   Once a move is refused this way, later blocked moves are refused too until the part is placed again (measured, `be175-refused`).
   A dragged terrain support, a tilted one and one that can't collide are Inference.
 - Otherwise parts that would overlap others are lifted until they clear: a single part by 0.1 along the surface normal, a group by a grid step in Y (measured).
+  A group dropped to the origin instead rises to the top of what it would overlap (measured on a 0.2 stud plate, `be175-plane`, `be175-plane2`, `be175-turn2`).
   Parts in a `WorldModel` are not collided with (measured).
   A part with `CanCollide` off counts, whether or not it can be queried, for one part and for a group (measured on level boxes, `be175-nocollide`).
   A turn still passes through it (Inference).
