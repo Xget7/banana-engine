@@ -176,3 +176,39 @@ fn an_opened_place_keeps_its_invalid_text_bytes() {
     let stored: Vec<_> = again.skipped.iter().map(|skip| &*skip.stored).collect();
     assert_eq!(stored, [b"q\xffz"]);
 }
+
+#[test]
+fn a_reference_attribute_to_a_left_out_instance_reads_nil_in_play() {
+    let editor = open(FUTURE.as_bytes());
+    editor
+        .run_extra_script(
+            r#"
+            local holder = game.ReplicatedStorage.ToKnown
+            holder:SetAttribute("Hidden", workspace.Gadget.Inside)
+            holder:SetAttribute("Known", game.ReplicatedStorage.ToGadget)
+            "#,
+        )
+        .unwrap();
+    add_script(
+        &editor,
+        "ServerScriptService",
+        "Attributes",
+        r#"
+        local holder = game.ReplicatedStorage.ToKnown
+        print("attributes", holder:GetAttribute("Hidden"):Get(), holder:GetAttribute("Known"):Get())
+        "#,
+    );
+    let place = saved(&editor);
+    let (server, _) = play(&place);
+    assert!(
+        server.contains(&"attributes nil ToGadget".to_owned()),
+        "{server:?}"
+    );
+
+    let kept = open(&saved(&open(&place)));
+    kept.run_extra_script(
+        r#"print(game.ReplicatedStorage.ToKnown:GetAttribute("Hidden"):Get():GetFullName())"#,
+    )
+    .unwrap();
+    assert_eq!(lines(&kept), ["Workspace.Gadget.Inside"]);
+}

@@ -18,6 +18,17 @@ impl DataModel {
                     for (holder, property) in dom.referrers(id).to_vec() {
                         ignore_stale(dom.set_property(holder, property, Value::Ref(None)));
                     }
+                    for holder in dom.attribute_holders(id).collect::<Vec<_>>() {
+                        let names: Vec<String> = (dom.get(holder).into_iter())
+                            .flat_map(|instance| instance.attributes.iter())
+                            .filter(|(_, value)| dom.attribute_target(value) == Some(id))
+                            .map(|(name, _)| name.to_string())
+                            .collect();
+                        for name in names {
+                            let nil = Some(Value::Ref(None));
+                            ignore_stale(dom.set_attribute(holder, &name, nil));
+                        }
+                    }
                     ignore_stale(dom.destroy(id));
                 }
             }
