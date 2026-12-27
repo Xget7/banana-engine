@@ -14,10 +14,10 @@ use rook_dom::{Change, Dom, DomError, InstanceId};
 use rook_types::{CFrame, Color3, Material, Value, Vector3};
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::physics::models::pivot_of;
 use super::{RawMethod, mutate};
 use crate::api::instance::push_instance;
 use crate::api::methods::instances::attributes::attribute_value;
+use crate::api::model_bounds::pivot_of;
 use crate::api::scripts::abandon_load;
 use crate::runtime::ctx::args::{Args, display_value};
 use crate::runtime::ctx::convert::to_lua;

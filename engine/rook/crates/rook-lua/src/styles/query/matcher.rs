@@ -164,7 +164,7 @@ fn position_of(w: &crate::runtime::world::World, id: InstanceId) -> Option<[f32;
         return Some([c.position.x, c.position.y, c.position.z]);
     }
     if w.dom.is_a(id, "Model") {
-        let c = crate::api::methods::physics::models::pivot_of(w, id);
+        let c = crate::api::model_bounds::pivot_of(w, id);
         return Some([c.position.x, c.position.y, c.position.z]);
     }
     None

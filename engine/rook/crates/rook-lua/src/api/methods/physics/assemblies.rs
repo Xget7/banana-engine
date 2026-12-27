@@ -1,6 +1,6 @@
 //! Joints and assemblies (observed in Studio 0.741).
 
-use super::models::parts_of;
+use crate::api::model_bounds::parts_of;
 use mlua::Lua;
 use rook_dom::InstanceId;
 use rook_physics::assembly::{self, Assembly, Impulse};
@@ -8,6 +8,7 @@ use rook_physics::joints;
 use rook_types::Value;
 
 use crate::api::instance::settle_joints;
+use crate::api::methods::ownership::impulse;
 use crate::api::methods::{RawMethod, mutate, ret_instance, ret_instances};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::convert::vector3_to_lua;
@@ -21,15 +22,6 @@ fn velocity_at_position(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
         assembly::velocity_at_position(&w.dom, &w.physics, this, point)
     });
     Outcome::ret(lua, vector3_to_lua(rook_types::Vector3(v)))
-}
-
-pub fn impulse(lua: &Lua, this: InstanceId, value: Impulse) -> ApiResult<Outcome> {
-    with_world(lua, |w| {
-        let authority = crate::api::methods::ownership::authority(w);
-        w.physics.set_authority(&w.dom, authority);
-        w.physics.apply_impulse(&mut w.dom, this, value);
-    });
-    Outcome::ret(lua, ())
 }
 
 fn linear(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {

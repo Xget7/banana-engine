@@ -1,12 +1,13 @@
 pub mod globals;
 pub mod instance;
 pub mod methods;
+pub mod model_bounds;
 pub mod properties;
 pub(crate) mod sandbox;
 pub mod scripts;
 pub mod signal;
 
-pub use methods::physics::models::pivot_of;
+pub use model_bounds::pivot_of;
 
 use mlua::Lua;
 

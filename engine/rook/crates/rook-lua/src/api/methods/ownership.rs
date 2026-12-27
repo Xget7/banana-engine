@@ -8,7 +8,7 @@
 use mlua::Lua;
 use rook_dom::InstanceId;
 use rook_physics::Authority;
-use rook_physics::assembly::{Assembly, automatic_mechanism};
+use rook_physics::assembly::{Assembly, Impulse, automatic_mechanism};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::api::methods::ret_instance;
@@ -250,4 +250,13 @@ pub fn can_set_network_ownership(lua: &Lua, this: InstanceId, _: &Args) -> ApiRe
         Ok(()) => Outcome::ret(lua, true),
         Err(message) => Outcome::ret(lua, (false, message)),
     }
+}
+
+pub fn impulse(lua: &Lua, this: InstanceId, value: Impulse) -> ApiResult<Outcome> {
+    with_world(lua, |w| {
+        let authority = authority(w);
+        w.physics.set_authority(&w.dom, authority);
+        w.physics.apply_impulse(&mut w.dom, this, value);
+    });
+    Outcome::ret(lua, ())
 }

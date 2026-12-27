@@ -5,7 +5,7 @@ use mlua::Lua;
 use rook_dom::InstanceId;
 use rook_physics::assembly::Impulse;
 
-use crate::api::methods::physics::assemblies::impulse;
+use crate::api::methods::ownership::impulse;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome};
 

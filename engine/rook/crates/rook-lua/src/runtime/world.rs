@@ -512,7 +512,7 @@ pub struct World {
     /// primary parts.
     pub(crate) procedural_models: crate::api::methods::procedural_models::ProceduralModels,
     pub(crate) functional_tests: crate::api::methods::core::functional_test::FunctionalTests,
-    pub(crate) model_turns: crate::api::methods::physics::models::ModelTurns,
+    pub(crate) model_turns: crate::api::model_bounds::ModelTurns,
     /// Where CustomLog writes its files; set by the host from the data folder.
     pub logs_dir: Option<std::path::PathBuf>,
     /// `ReplicatedFirst:RemoveDefaultLoadingScreen` was called on this

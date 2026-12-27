@@ -7,7 +7,7 @@ use rook_physics::joints;
 use rook_reflection::PropertyId;
 use rook_types::{CFrame, Color3, Region3int16, Value, Vector3, Vector3int16};
 
-use crate::api::methods::physics::models::pivot_of;
+use crate::api::model_bounds::pivot_of;
 use crate::types::color::closest_brick_color;
 
 pub mod attachment;

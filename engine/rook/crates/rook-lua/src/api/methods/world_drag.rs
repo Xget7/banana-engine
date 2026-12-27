@@ -200,14 +200,14 @@ pub(crate) fn reference_frame(w: &World, detector: InstanceId) -> CFrame {
             return base * local;
         }
         if dom.is_a(reference, "PVInstance") {
-            return super::physics::models::pivot_of(w, reference);
+            return crate::api::model_bounds::pivot_of(w, reference);
         }
     }
     if let Some(parent) = dom.parent(detector)
         && live_instance(dom, parent)
         && (dom.is_a(parent, "BasePart") || dom.is_a(parent, "Model"))
     {
-        return super::physics::models::pivot_of(w, parent);
+        return crate::api::model_bounds::pivot_of(w, parent);
     }
     CFrame::IDENTITY
 }
@@ -612,7 +612,7 @@ pub(crate) fn start(
             }
         }
         let reference = reference_frame(w, detector);
-        let start_pivot = super::physics::models::pivot_of(w, target);
+        let start_pivot = crate::api::model_bounds::pivot_of(w, target);
         let drag_frame = reference.inverse() * start_pivot;
         let start_hit = hit_frame.position;
         let grab_local = (start_pivot.inverse() * vector3(start_hit)).0;
@@ -870,7 +870,7 @@ pub(crate) fn step_physical(lua: &Lua, dt: f64) {
             {
                 return None;
             }
-            let current = super::physics::models::pivot_of(w, active.target);
+            let current = crate::api::model_bounds::pivot_of(w, active.target);
             let detector = active.detector;
             let responsiveness = w
                 .dom
@@ -1072,7 +1072,7 @@ fn restart_drag(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
             return;
         }
         let reference = reference_frame(w, this);
-        let start_pivot = super::physics::models::pivot_of(w, active.target);
+        let start_pivot = crate::api::model_bounds::pivot_of(w, active.target);
         let basis = axis_cframe(&w.dom, this).rotation;
         let axis = w
             .dom
