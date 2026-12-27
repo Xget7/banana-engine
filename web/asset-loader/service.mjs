@@ -5,6 +5,7 @@ const networkErrors = new Set([
   'ECONNRESET',
   'ECONNREFUSED',
   'EAI_AGAIN',
+  'ENOTFOUND',
   'ENETUNREACH',
   'EHOSTUNREACH',
   'ETIMEDOUT',

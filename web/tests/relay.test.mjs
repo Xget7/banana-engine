@@ -624,6 +624,26 @@ test('a transient outage can reuse complete local data, never a missing file or 
   ahead += 121000;
 });
 
+test('a name that cannot be resolved offline reuses complete local data', async (t) => {
+  const codes = ['EAI_AGAIN', 'ENOTFOUND'];
+  let offline;
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (offline) throw new TypeError('fetch failed', { cause: { code: offline } });
+    if (String(url).startsWith('https://sc0.rbxcdn.com/')) return new Response('retained');
+    return Response.json({ location: 'https://sc0.rbxcdn.com/' + String(url).split('/').pop() });
+  });
+  for (const [index, code] of codes.entries()) {
+    const target = anonymous(975 + index);
+    const { location } = JSON.parse((await through(target)).body);
+    await through(location);
+    ahead += 2 * 86400000;
+    offline = code;
+    assert.equal((await through(target)).status, 200, code);
+    assert.equal((await through(location)).body, 'retained', code);
+    offline = undefined;
+  }
+});
+
 test('missing and archived assets do not cause a second lookup with the key', async (t) => {
   process.env.ROBLOX_OPEN_CLOUD_API_KEY = 'test-key';
   t.after(() => {
