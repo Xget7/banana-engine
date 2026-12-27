@@ -1210,3 +1210,14 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 27,995,577 to 28,004,799 bytes.
   Of 91 sets compared with Studio none is worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 93, 2026-12-27: simulation `62a58fa0c06f97b7` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch93`.
+  A union of unturned blocks draws over its true corners, as one closed mesh.
+  A group dropped over other parts rises to the top of what it overlaps.
+  A server script that writes `Player.Character` runs the character lifecycle.
+  In play a reference attribute to an instance that was left out reads nil, and the saved place keeps it.
+  A mouse button pressed while another is held reaches the game, and a swipe that leaves its button stays processed.
+  The client that owns an NPC reads it as `Dead` as soon as it dies.
+  A script can start a local Studio test session.
+  `browser.wasm` goes from 28,004,799 to 28,081,295 bytes.
+  Of 112 sets compared with Studio none is worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
