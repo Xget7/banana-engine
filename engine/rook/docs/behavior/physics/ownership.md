@@ -66,8 +66,8 @@ Measured on Roblox's servers on 2026-12-13 (Open Cloud Luau execution, no player
   Those on the `Rotate`, the hinge, the spring and the rope are assemblies of their own.
 - `A:SetNetworkOwner(owner)` sets all of them at once, the part hinged to the hinged one too: each answers the owner, with automatic ownership off.
   A setting is for the mechanism, every assembly that constraints and moving joints tie together.
-- An `AlignPosition` between two attachments ties nothing: a setting stays on the part it was made on, and each side keeps its own (Studio 0.751, 2026-12-27).
-  Unmeasured: the other mover constraints (Rook takes them to tie).
+- An `AlignPosition` between two attachments passes no setting: a setting stays on the part it was made on, and each side keeps its own (Studio 0.751, 2026-12-27).
+  Unmeasured: the other mover constraints (Rook takes them to tie), and whether one joins a part to a character for automatic ownership (Rook takes an `AlignPosition` to).
 - A `NoCollisionConstraint` ties nothing, and neither does an anchored part: the part beyond it kept automatic ownership.
 - `SetNetworkOwnershipAuto()` on any part of the mechanism turns all of it back to automatic, and `SetNetworkOwner` on any part sets all of it.
 - A new constraint from a set mechanism to a part that has no setting puts the whole of it back to automatic at once.

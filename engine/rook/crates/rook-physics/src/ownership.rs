@@ -6,8 +6,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::hash_map::Entry;
 
 use crate::Physics;
-use crate::assembly::{Assembly, mechanism};
-use crate::joints::constraints::{attachment, attachments, ties};
+use crate::assembly::{Assembly, setting_mechanism};
+use crate::joints::constraints::{attachment, attachments, passes_settings};
 use crate::joints::{endpoints, is_joint};
 
 /// Who simulates an assembly a script set: a player's client, or the
@@ -48,7 +48,7 @@ impl Ownership {
         if self.by_part.is_empty() || released.contains(&part) {
             return;
         }
-        let connected = mechanism(dom, part);
+        let connected = setting_mechanism(dom, part);
         if connected.is_empty() {
             self.clear(part);
             return;
@@ -121,7 +121,7 @@ impl Ownership {
         let mut made = Vec::new();
         let mut released = FxHashSet::default();
         let tied = |id: InstanceId, made: &mut Vec<[Option<InstanceId>; 2]>| {
-            if ties(dom, id)
+            if passes_settings(dom, id)
                 && let Some(ends) = attachments(dom, id)
             {
                 made.push(ends.map(|a| attachment(dom, a).map(|end| end.0)));
@@ -194,7 +194,7 @@ impl Physics {
     /// now.
     pub fn set_network_owner(&mut self, dom: &Dom, part: InstanceId, setting: Option<Owner>) {
         self.ownership.refresh(dom);
-        let mut parts = mechanism(dom, part);
+        let mut parts = setting_mechanism(dom, part);
         if parts.is_empty() {
             parts.push(part);
         }

@@ -395,11 +395,14 @@ fn separated_parts_and_aligned_ones_keep_their_own_setting() {
             link("AlignPosition", c, d)
             c:SetNetworkOwner(who.A)
             read(c, d)
+            local e = parts()
+            link("AlignPosition", e, who.A.Character.HumanoidRootPart).MaxForce = 0
+            read(e)
             "#,
         )
         .unwrap();
     let mut expected = ["A A B", "A nil* nil*"].repeat(4);
-    expected.extend(["A B", "A nil*", "A nil", "A nil*"]);
+    expected.extend(["A B", "A nil*", "A nil", "A nil*", "A*"]);
     assert_eq!(lines(s.server()), expected);
 }
 

@@ -141,18 +141,27 @@ pub fn joined_without_collision(
 }
 
 pub(crate) fn ties(dom: &Dom, id: InstanceId) -> bool {
-    dom.is_a(id, "Constraint")
-        && !matches!(
-            dom.class_name(id),
-            "NoCollisionConstraint" | "AlignPosition"
-        )
+    dom.is_a(id, "Constraint") && dom.class_name(id) != "NoCollisionConstraint"
 }
 
-pub(crate) fn tied(dom: &Dom, part: InstanceId) -> Vec<InstanceId> {
+pub(crate) fn passes_settings(dom: &Dom, id: InstanceId) -> bool {
+    ties(dom, id) && dom.class_name(id) != "AlignPosition"
+}
+
+/// The parts that constraints between attachments tie `part` to: the other
+/// end of every enabled Constraint that has both attachments and one of
+/// them on `part`, whether or not Rook simulates its class. A
+/// NoCollisionConstraint ties nothing (measured on Roblox's servers:
+/// docs/behavior/physics/ownership.md).
+pub(crate) fn tied(
+    dom: &Dom,
+    part: InstanceId,
+    through: fn(&Dom, InstanceId) -> bool,
+) -> Vec<InstanceId> {
     let mut out = Vec::new();
     for att in part_attachments(dom, part) {
         for &(holder, _) in dom.referrers(att) {
-            if !ties(dom, holder) {
+            if !through(dom, holder) {
                 continue;
             }
             if constraint_end(dom, holder, att).is_none() {

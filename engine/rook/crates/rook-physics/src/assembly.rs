@@ -334,6 +334,14 @@ pub fn connected_parts(dom: &Dom, part: InstanceId, recursive: bool) -> Vec<Inst
 /// mechanism and nothing is reached through one, so this is empty when
 /// `part`'s own assembly is anchored, or when it has none.
 pub fn mechanism(dom: &Dom, part: InstanceId) -> Vec<InstanceId> {
+    walk(dom, part, crate::joints::constraints::ties)
+}
+
+pub(crate) fn setting_mechanism(dom: &Dom, part: InstanceId) -> Vec<InstanceId> {
+    walk(dom, part, crate::joints::constraints::passes_settings)
+}
+
+fn walk(dom: &Dom, part: InstanceId, through: fn(&Dom, InstanceId) -> bool) -> Vec<InstanceId> {
     let mut clusters = Clusters::default();
     let mut parts = Vec::new();
     let mut seen = FxHashSet::default();
@@ -351,7 +359,7 @@ pub fn mechanism(dom: &Dom, part: InstanceId) -> Vec<InstanceId> {
         }
         for m in &asm.members {
             parts.push(m.part);
-            queue.extend(crate::joints::constraints::tied(dom, m.part));
+            queue.extend(crate::joints::constraints::tied(dom, m.part, through));
         }
         queue.extend(asm.hinges.iter().flat_map(|j| [j.part0, j.part1]));
     }
