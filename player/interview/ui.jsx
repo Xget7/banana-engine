@@ -375,10 +375,10 @@ function stand(node, spot) {
   node.dataset.found = true;
 }
 
-function PointCard({ target, send, close }) {
+function PointCard({ target, send, close, setDraft }) {
   const card = useRef(null);
   const field = useRef(null);
-  const [draft, setDraft] = useState(target.draft ?? '');
+  const draft = target.draft ?? '';
   useEffect(() => {
     let spot, frame;
     function place() {
@@ -2823,7 +2823,7 @@ function Design({ card, close, change, undo, chat }) {
 
 const pollMs = 2000;
 const stops = /^(?:stop|cancel|par[aá]|detente|cancelar)[.!]?$/i;
-function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
+function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, setAimed }) {
   const [chip, setChip] = useState(null);
   const [picked, showPicked] = useState([]);
   const held = useRef(picked);
@@ -2976,6 +2976,11 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     if (brief) showBrief(brief);
     if (latestTurn.current !== turn) return;
     if (result.queued) setQueued(result.queued);
+    const pointed = aimed?.path && targets[0] === aimed;
+    if (pointed && result.kind === 'clarify' && aside)
+      setAimed((current) => current ?? { ...aimed, draft: '' });
+    if (pointed && !aside && (gone || (!failure && result.kind !== 'clarify' && !aimed.draft)))
+      setAimed((current) => (current === aimed ? null : current));
     if (waiting && result.kind === 'clarify' && !held.current.length)
       setPicked([{ ...targets[0], said: correction }]);
     if (!failure) return true;
@@ -2984,7 +2989,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     if (typed && restore(shown, false, images)) {
       // Without its screen, a revision is an ordinary request again.
       setChip(gone && using === 'game-ui' ? null : using);
-      if (!gone) setPicked(targets);
+      if (!gone && !pointed) setPicked(targets);
     }
   }
 
@@ -3013,14 +3018,16 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
   }
   const take = ({ id, name }) => send({ message: name, model: id });
   async function respond(message, images) {
+    const usePoint = aimed?.path && !picked.length && chip !== 'game-ui' && !stops.test(message);
+    const targets = usePoint ? [aimed] : picked;
     if (!question?.steps || question.steps === 1 || stops.test(message))
-      return send({ message, targets: picked, using: chip, images, typed: true });
+      return send({ message, targets, using: chip, images, typed: true });
     const all = [...given, { message, sentAt: Date.now() }];
     const keep = (list) => setAnswers((previous) => ({ ...previous, [question.id]: list }));
     keep(all);
     if (step !== steps.at(-1)) return;
     const said = steps.map(({ text }, index) => text + '\n' + all[index].message).join('\n\n');
-    if (!(await send({ message: said, shown: message, images, typed: true }))) keep(given);
+    if (!(await send({ message: said, shown: message, targets, images, typed: true }))) keep(given);
   }
   function back() {
     setAnswers((previous) => ({ ...previous, [question.id]: given.slice(0, -1) }));
@@ -3148,6 +3155,8 @@ function Composer({
   const omni = !!project.work?.hud && !busy && card?.move !== 'ask';
   const [aimed, setAimed] = useState(null);
   const omnibox = useOmnibox({
+    aimed,
+    setAimed,
     project,
     log: logTurn,
     patch: patchTurn,
@@ -4045,7 +4054,14 @@ function Composer({
           </div>
         </div>
       </form>
-      {aimed && <PointCard target={aimed} send={sendAimed} close={() => setAimed(null)} />}
+      {aimed && (
+        <PointCard
+          target={aimed}
+          send={sendAimed}
+          setDraft={(draft) => setAimed({ ...aimed, draft })}
+          close={() => setAimed(null)}
+        />
+      )}
       {design && card?.brief && (
         <Design
           card={card}

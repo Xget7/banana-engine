@@ -128,6 +128,11 @@ const host = `
     },
     'Put trees here':request=>preview(request,['models']),
     'Paint this blue':request=>preview(request,['models']),
+    'Delete it':request=>{
+      host.pending={id:request.id,askedBy:'models',question:'Which object?',options:[]};
+      return {kind:'clarify',...host.pending};
+    },
+    'This gate':request=>{ host.pending=undefined; return preview(request,['models']); },
     'Make these older':request=>host.refuse?{kind:'failed',id:request.id,reason:'Accept or reject the waiting change first'}:preview(request,['models']),
     'Invent a game':request=>(host.plan='interviewer',{kind:'brief',id:request.id,askedBy:host.plan,brief:{kind:'game',summary:'Collect gems before the lava rises.',capabilities:[],decisions:[]}}),
     'Build it':request=>preview(request,['models']),
@@ -844,6 +849,22 @@ try {
     target: 'Workspace/B1a2b3c_Post',
   });
   assert.equal(await read("el('.chat-turn:last-child .chat-target').innerText.trim()"), 'At Post');
+  await decide('Reject');
+  await until("rows()[0].startsWith('Removed')", 'discarded');
+
+  await click('.idea-picker');
+  await click('.add-menu button');
+  await pick(0, 'white');
+  await carded('At Gate', 'pointed at a model part');
+  await say('Delete it');
+  await until("rows()[0]==='Which object?'", 'asked about the object');
+  assert.equal((await last()).target, 'Workspace/B1a2b3c_Gate');
+  await click('.visuals');
+  await say('This gate');
+  await until("rows()[0]==='Ready to review This gate'", 'answered about the model');
+  assert.equal((await last()).target, 'Workspace/B1a2b3c_Gate');
+  assert.equal((await last()).chip, 'visuals');
+  assert.equal(await named(), null);
   await decide('Reject');
   await until("rows()[0].startsWith('Removed')", 'discarded');
 
