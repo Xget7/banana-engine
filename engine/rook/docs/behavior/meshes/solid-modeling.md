@@ -125,6 +125,8 @@ is not measured from Studio.
 
 `SplitApart` defaults to `true`: disconnected components of the result
 become separate parts, each with its own result mesh and collision hulls.
+Parts of a union stay connected only where they share area: balls or blocks that meet at one point or along one edge come apart, as blocks on one face or overlapping do not (measured in Studio 0.751 Play on 2026-12-27, probe `splitapart`).
+Rook applies the same rule to subtraction and intersection results, where it isn't measured.
 `SplitApart = false` keeps them in one operation whose geometry and
 collision hulls still contain only the result.
 `RenderFidelity` and `FluidFidelity` are accepted and stored.
@@ -173,7 +175,7 @@ A block apart from a ball leaves the ball's triangles whole: the two make 444.
 A block or ball crossing a ball's surface cuts only the faces it reaches, and the new points are where an edge of one surface crosses the other: a 3 stud block on a ball of 8 makes 482 triangles, balls of 8 and 6 studs make 908.
 A block face touching a ball at one point, or 0.001 studs from it, leaves 444 triangles; 0.001 studs into it makes 462.
 Rook cuts that way when a part is a ball, and keeps the general boolean when surfaces lie in one plane or the cut surface would not close.
-How Studio splits a touching pair apart, and faces lying in one plane, aren't measured.
+Faces lying in one plane aren't measured.
 A union with a ball counts 432 input faces for each ball towards the limit above.
 
 The slice refuses `Ball` and `Cylinder` parts in other operations, other `MeshPart`
