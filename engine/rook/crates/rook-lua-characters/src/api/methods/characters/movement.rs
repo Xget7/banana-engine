@@ -334,6 +334,9 @@ fn intended_direction(
 ) -> glam::Vec3 {
     if let (Some(at), Some(walk)) = (origin, walk.filter(|w| w.active)) {
         let d = walk_target(dom, walk) - at;
+        if arrived(d) {
+            return glam::Vec3::ZERO;
+        }
         glam::Vec3::new(d.x, 0.0, d.z).normalize_or_zero()
     } else {
         dom.vector3_property(h, "MoveDirection").unwrap_or_default()
@@ -539,6 +542,10 @@ pub(crate) fn jump_request(
     })
 }
 
+fn arrived(to_target: glam::Vec3) -> bool {
+    glam::Vec2::new(to_target.x, to_target.z).length() < ARRIVED
+}
+
 /// Where a walk goes: WalkToPoint, in WalkToPart's space when it has one.
 fn walk_target(dom: &Dom, walk: &Walk) -> glam::Vec3 {
     match walk.part.and_then(|p| dom.cframe_property(p, "CFrame")) {
@@ -733,7 +740,7 @@ fn walk_finished(w: &mut World, humanoid: InstanceId) -> Option<bool> {
         .cframe_property(root_part(dom, model)?, "CFrame")?
         .position;
     let d = walk_target(dom, walk) - root;
-    let reached = glam::Vec2::new(d.x, d.z).length() < ARRIVED;
+    let reached = arrived(d);
     if reached || now - walk.started >= WALK_TIMEOUT {
         walk.active = false;
         return Some(reached);

@@ -187,6 +187,7 @@ R6 steps were measured on a body from
 - `MoveTo` walks to the point across the ground (its height doesn't
   matter), stops about 0.93 studs short and slides to 0.8, and fires
   `MoveToFinished(true)`.
+  A `MoveTo` to a point under 1 stud away across the ground never sets off, whether made in `PreSimulation` or after `task.wait`: no `Running`, and `MoveToFinished(true)` (Studio 0.751, 2026-12-27, server rigs at 0.1, 0.4, 0.75 and 0.95 studs).
   Against a wall it fires `MoveToFinished(false)`
   8 s after the call. `WalkToPoint` keeps the point afterwards.
 - A `Move` with a direction cancels a `MoveTo`. `MoveDirection` read 0
