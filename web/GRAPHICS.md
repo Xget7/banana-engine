@@ -1082,3 +1082,10 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Immersive mode gives the simulation the keyboard and pointer; F8 or a three-finger touch leaves it.
   The 72 saved Studio sets of these areas show none worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 24 of 24, and six alternating runs of the test place hold 60 fps with either version.
+- Studio batch 73, 2026-12-27: simulation `493556164df31272` installed, with the previous files in `graphics-before-batch73`; the renderer stays `33debc4c6278f175`.
+  UnionAsync cuts a ball only where the two surfaces cross; Default collision still differs from Studio, and two blocks 100 studs apart with one rotated still overflow the stack, as in batch 72 (BE-024).
+  Paths jump terrain gaps when walking finds no route, and kept jump links no longer hold their navigation mesh in memory (BE-002).
+  Against Studio on terrain slopes, 16 of 27 jumping paths match, up from 6, and walking stays at 20 of 27; no path succeeds where Studio finds none. The combined slope walk still times out.
+  A binary file with a `Color3uint8` property the reflection database does not know opens and keeps its colors (BE-011).
+  The 31 saved Studio sets of these areas show none worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 24 of 24, and the new version holds 60 fps in three runs of the test place.
