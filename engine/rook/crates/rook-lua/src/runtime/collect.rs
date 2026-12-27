@@ -139,7 +139,7 @@ impl Runtime {
             {
                 tracing::warn!("dropping a freed instance's callbacks failed: {e}");
             }
-            if let Err(e) = (crate::runtime::area::current().freed)(&self.lua, id) {
+            if let Err(e) = crate::runtime::area::freed(&self.lua, id) {
                 tracing::warn!("dropping a freed instance's teleport data failed: {e}");
             }
         }

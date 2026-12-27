@@ -38,7 +38,7 @@ fn route(kind: &str, member: Option<&Member>) -> &'static str {
             if methods::is_inert(owner, &resolved) {
                 "inert"
             } else if methods::native(owner, &resolved).is_some()
-                && !(crate::runtime::area::current().only_checks_arguments)(owner, &resolved)
+                && !crate::runtime::area::only_checks_arguments(owner, &resolved)
             {
                 "native"
             } else {

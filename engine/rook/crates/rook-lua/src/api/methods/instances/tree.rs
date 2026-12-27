@@ -297,8 +297,8 @@ pub fn clone(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let copy = mutate(lua, |w| {
         let copy = w.dom.clone_instance(this);
         if let Some(copy) = copy {
-            (crate::runtime::area::current().loaded)(w, &[copy]);
-            (crate::runtime::area::current().cloned)(w, copy);
+            crate::runtime::area::loaded(w, &[copy]);
+            crate::runtime::area::cloned(w, copy);
         }
         Ok(copy)
     })?;

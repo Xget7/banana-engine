@@ -155,7 +155,7 @@ pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
             .unwrap_or(rook_types::CFrame::IDENTITY);
         return Some(Value::CFrame(part::cframe(w, parent) * local));
     }
-    if let Some(v) = (crate::runtime::area::current().property_get)(w, id, name) {
+    if let Some(v) = crate::runtime::area::property_get(w, id, name) {
         return Some(v);
     }
     if dom.is_a(id, "Attachment")
@@ -299,7 +299,7 @@ pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         "NearPlaneZ" | "DiagonalFieldOfView" | "MaxAxisFieldOfView"
             if dom.class_name(id) == "Camera" =>
         {
-            (crate::runtime::area::current().property_derived)(w, id, name)
+            crate::runtime::area::property_derived(w, id, name)
         }
         // Creator Hub: clamped between 1 and 120 degrees. The rays clamp
         // too, for a value loaded from outside a script.
@@ -438,7 +438,7 @@ pub fn set(
             Value::Float32((number as f32).clamp(0.0, 100.0)),
         ));
     }
-    if let Some(done) = (crate::runtime::area::current().property_set)(w, id, name, value) {
+    if let Some(done) = crate::runtime::area::property_set(w, id, name, value) {
         return done;
     }
     if name == "EmptyCutoff" && w.dom.is_a(id, "PathfindingService") {
@@ -513,9 +513,8 @@ pub fn set(
             _ => (name, value.clone()),
         };
         return Some(
-            set_named(w, id, target, value).and_then(|()| {
-                (crate::runtime::area::current().body_colors_written)(&mut w.dom, id)
-            }),
+            set_named(w, id, target, value)
+                .and_then(|()| crate::runtime::area::body_colors_written(&mut w.dom, id)),
         );
     }
     if let Some(target) = view(w, id, name, SAME_AS) {
@@ -524,7 +523,7 @@ pub fn set(
     if let (Some(target), Value::BrickColor(b)) = (view(w, id, name, BRICK_COLOR_OF), value) {
         return Some(set_named(w, id, target, Value::Color3(Color3::from(*b))));
     }
-    if let Some(done) = (crate::runtime::area::current().property_set_late)(w, id, name, value) {
+    if let Some(done) = crate::runtime::area::property_set_late(w, id, name, value) {
         return done;
     }
     match (name, value) {

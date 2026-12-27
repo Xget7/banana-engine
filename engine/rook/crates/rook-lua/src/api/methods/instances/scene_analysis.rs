@@ -295,9 +295,7 @@ fn clip_entry(lua: &Lua, report: &AnimationClipReport) -> ApiResult<Table> {
 }
 
 fn get_animation_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let reports = with_world(lua, |w| {
-        (crate::runtime::area::current().animation_memory)(w)
-    });
+    let reports = with_world(lua, |w| crate::runtime::area::animation_memory(w));
 
     let mut total = 0u64;
     let mut loose_size = 0u64;

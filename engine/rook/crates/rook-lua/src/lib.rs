@@ -76,7 +76,7 @@ impl Runtime {
     fn with_world(world: World) -> mlua::Result<Self> {
         let lua = Lua::new();
         rook_content::set_script_compiler(bytecode::precompile);
-        (runtime::area::current().init)();
+        runtime::area::init();
         let world = Rc::new(RefCell::new(world));
         ctx::Ctx::install(&lua, world.clone())?;
 

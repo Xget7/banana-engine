@@ -21,30 +21,21 @@ pub trait AreaData: Any + std::fmt::Debug {
 }
 
 #[derive(Debug)]
-struct NoData;
-
-impl AreaData for NoData {
-    fn held(&self, _: &Dom) -> Vec<InstanceId> {
-        Vec::new()
-    }
-
-    fn forget(&mut self, _: InstanceId) {}
-}
-
-#[derive(Debug)]
-pub struct AreaState(Box<dyn AreaData>);
+pub struct AreaState(Vec<Box<dyn AreaData>>);
 
 impl AreaState {
     pub fn new(dom: &Dom) -> Self {
-        Self((current().state)(dom))
+        Self(all().filter_map(|area| (area.state)(dom)).collect())
     }
 
     pub fn held(&self, dom: &Dom) -> Vec<InstanceId> {
-        self.0.held(dom)
+        self.0.iter().flat_map(|area| area.held(dom)).collect()
     }
 
     pub fn forget(&mut self, id: InstanceId) {
-        self.0.forget(id);
+        for area in &mut self.0 {
+            area.forget(id);
+        }
     }
 }
 
@@ -67,16 +58,16 @@ impl<T: AreaData> Index<Key<T>> for AreaState {
     type Output = T;
 
     fn index(&self, _: Key<T>) -> &T {
-        (&*self.0 as &dyn Any)
-            .downcast_ref()
+        (self.0.iter())
+            .find_map(|area| (&**area as &dyn Any).downcast_ref())
             .expect("the area's state")
     }
 }
 
 impl<T: AreaData> IndexMut<Key<T>> for AreaState {
     fn index_mut(&mut self, _: Key<T>) -> &mut T {
-        (&mut *self.0 as &mut dyn Any)
-            .downcast_mut()
+        (self.0.iter_mut())
+            .find_map(|area| (&mut **area as &mut dyn Any).downcast_mut())
             .expect("the area's state")
     }
 }
@@ -95,7 +86,7 @@ pub type Moved = fn(&Lua, InstanceId, Box<dyn Any>) -> Result<(), DomError>;
 #[derive(Debug)]
 pub struct Area {
     pub init: fn(),
-    pub state: fn(&Dom) -> Box<dyn AreaData>,
+    pub state: fn(&Dom) -> Option<Box<dyn AreaData>>,
     pub member: fn(&str, &str) -> Option<RawMethod>,
     pub only_checks_arguments: fn(&str, &str) -> bool,
     pub property_get: fn(&World, InstanceId, &str) -> Option<Value>,
@@ -124,58 +115,227 @@ pub struct Area {
     pub loaded: fn(&mut World, &[InstanceId]),
     pub created: fn(&mut World, InstanceId),
     pub cloned: fn(&mut World, InstanceId),
-    pub look_arrived: fn(&Lua, u64, Slot, i64, AssetModel),
+    pub look_arrived: Option<fn(&Lua, u64, Slot, i64, AssetModel)>,
     pub animation_loaded: fn(&mut World, i64, Option<&[u8]>),
     pub tool_holder: fn(&Dom, InstanceId) -> Option<InstanceId>,
     pub animation_memory: fn(&World) -> Vec<AnimationClipReport>,
 }
 
-static AREA: OnceLock<&'static Area> = OnceLock::new();
+impl Area {
+    pub const NONE: Self = Self {
+        init: || {},
+        state: |_| None,
+        member: |_, _| None,
+        only_checks_arguments: |_, _| false,
+        property_get: |_, _, _| None,
+        property_derived: |_, _, _| None,
+        property_set: |_, _, _, _| None,
+        property_set_late: |_, _, _, _| None,
+        body_colors_written: |_, _| Ok(()),
+        read_refusal: |_, _, _| None,
+        keeps_read: |_, _| false,
+        before_scale_write: |_, _, _, _| None,
+        jump_request: |_, _, _, _| None,
+        after_scale_write: |_, _| Ok(()),
+        grip_written: |_, _| Ok(()),
+        moving: |_, _, _| Moving {
+            weld: None,
+            after: Box::new(()),
+        },
+        moved_dom: |_, _| Ok(()),
+        moved: |_, _, _| Ok(()),
+        destroying: |_, _| None,
+        hears_hold: |_, _, _| false,
+        holds_pins: |_, _, _| false,
+        resets_pins: |_, _, _| false,
+        retire_mice: |_, _| {},
+        equipped_mouse: |_, _| None,
+        destroyed: |_, _| {},
+        freed: |_, _| Ok(()),
+        stream_timeout: |_, _, _| {},
+        loaded: |_, _| {},
+        created: |_, _| {},
+        cloned: |_, _| {},
+        look_arrived: None,
+        animation_loaded: |_, _, _| {},
+        tool_holder: |_, _| None,
+        animation_memory: |_| Vec::new(),
+    };
+}
+
+const MOST: usize = 4;
+
+static AREAS: [OnceLock<&'static Area>; MOST] = [const { OnceLock::new() }; MOST];
 
 pub fn register(area: &'static Area) {
-    let _ = AREA.set(area);
+    let slot = AREAS
+        .iter()
+        .find(|slot| std::ptr::eq(*slot.get_or_init(|| area), area));
+    assert!(slot.is_some(), "no room for another area");
 }
 
-pub fn current() -> &'static Area {
-    AREA.get().copied().unwrap_or(&NONE)
+fn all() -> impl Iterator<Item = &'static Area> {
+    AREAS.iter().map_while(|slot| slot.get().copied())
 }
 
-static NONE: Area = Area {
-    init: || {},
-    state: |_| Box::new(NoData),
-    member: |_, _| None,
-    only_checks_arguments: |_, _| false,
-    property_get: |_, _, _| None,
-    property_derived: |_, _, _| None,
-    property_set: |_, _, _, _| None,
-    property_set_late: |_, _, _, _| None,
-    body_colors_written: |_, _| Ok(()),
-    read_refusal: |_, _, _| None,
-    keeps_read: |_, _| false,
-    before_scale_write: |_, _, _, _| None,
-    jump_request: |_, _, _, _| None,
-    after_scale_write: |_, _| Ok(()),
-    grip_written: |_, _| Ok(()),
-    moving: |_, _, _| Moving {
-        weld: None,
-        after: Box::new(()),
-    },
-    moved_dom: |_, _| Ok(()),
-    moved: |_, _, _| Ok(()),
-    destroying: |_, _| None,
-    hears_hold: |_, _, _| false,
-    holds_pins: |_, _, _| false,
-    resets_pins: |_, _, _| false,
-    retire_mice: |_, _| {},
-    equipped_mouse: |_, _| None,
-    destroyed: |_, _| {},
-    freed: |_, _| Ok(()),
-    stream_timeout: |_, _, _| {},
-    loaded: |_, _| {},
-    created: |_, _| {},
-    cloned: |_, _| {},
-    look_arrived: |_, _, _, _, _| {},
-    animation_loaded: |_, _, _| {},
-    tool_holder: |_, _| None,
-    animation_memory: |_| Vec::new(),
-};
+pub(crate) fn init() {
+    all().for_each(|area| (area.init)());
+}
+
+pub(crate) fn member(owner: &str, name: &str) -> Option<RawMethod> {
+    all().find_map(|area| (area.member)(owner, name))
+}
+
+pub fn only_checks_arguments(owner: &str, name: &str) -> bool {
+    all().any(|area| (area.only_checks_arguments)(owner, name))
+}
+
+pub(crate) fn property_get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+    all().find_map(|area| (area.property_get)(w, id, name))
+}
+
+pub(crate) fn property_derived(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+    all().find_map(|area| (area.property_derived)(w, id, name))
+}
+
+pub(crate) fn property_set(
+    w: &mut World,
+    id: InstanceId,
+    name: &str,
+    value: &Value,
+) -> Option<Option<Result<(), DomError>>> {
+    all().find_map(|area| (area.property_set)(w, id, name, value))
+}
+
+pub(crate) fn property_set_late(
+    w: &mut World,
+    id: InstanceId,
+    name: &str,
+    value: &Value,
+) -> Option<Option<Result<(), DomError>>> {
+    all().find_map(|area| (area.property_set_late)(w, id, name, value))
+}
+
+pub(crate) fn body_colors_written(dom: &mut Dom, id: InstanceId) -> Result<(), DomError> {
+    all().try_for_each(|area| (area.body_colors_written)(dom, id))
+}
+
+pub(crate) fn read_refusal(
+    w: &World,
+    id: InstanceId,
+    property: Option<PropertyId>,
+) -> Option<&'static str> {
+    all().find_map(|area| (area.read_refusal)(w, id, property))
+}
+
+pub(crate) fn keeps_read(dom: &Dom, id: InstanceId) -> bool {
+    all().any(|area| (area.keeps_read)(dom, id))
+}
+
+pub(crate) fn before_scale_write(
+    lua: &Lua,
+    id: InstanceId,
+    name: &str,
+    value: &mut Value,
+) -> Option<Box<dyn Any>> {
+    all().find_map(|area| (area.before_scale_write)(lua, id, name, value))
+}
+
+pub(crate) fn after_scale_write(lua: &Lua, rescale: &dyn Any) -> ApiResult<()> {
+    all().try_for_each(|area| (area.after_scale_write)(lua, rescale))
+}
+
+pub(crate) fn jump_request(
+    lua: &Lua,
+    id: InstanceId,
+    name: &str,
+    value: &Value,
+) -> Option<InstanceId> {
+    all().find_map(|area| (area.jump_request)(lua, id, name, value))
+}
+
+pub(crate) fn grip_written(w: &mut World, id: InstanceId) -> Result<(), DomError> {
+    all().try_for_each(|area| (area.grip_written)(w, id))
+}
+
+pub(crate) fn moving(
+    lua: &Lua,
+    id: InstanceId,
+    parent: Option<InstanceId>,
+) -> Vec<(&'static Area, Moving)> {
+    all()
+        .map(|area| (area, (area.moving)(lua, id, parent)))
+        .collect()
+}
+
+pub(crate) fn moved_dom(dom: &mut Dom, id: InstanceId) -> Result<(), DomError> {
+    all().try_for_each(|area| (area.moved_dom)(dom, id))
+}
+
+pub(crate) fn destroying(lua: &Lua, id: InstanceId) -> Vec<InstanceId> {
+    all()
+        .filter_map(|area| (area.destroying)(lua, id))
+        .collect()
+}
+
+pub(crate) fn hears_hold(dom: &Dom, id: InstanceId, parent: InstanceId) -> bool {
+    all().any(|area| (area.hears_hold)(dom, id, parent))
+}
+
+pub(crate) fn holds_pins(dom: &Dom, id: InstanceId, property: PropertyId) -> bool {
+    all().any(|area| (area.holds_pins)(dom, id, property))
+}
+
+pub(crate) fn resets_pins(dom: &Dom, id: InstanceId, property: PropertyId) -> bool {
+    all().any(|area| (area.resets_pins)(dom, id, property))
+}
+
+pub(crate) fn retire_mice(w: &mut World, id: InstanceId) {
+    all().for_each(|area| (area.retire_mice)(w, id));
+}
+
+pub(crate) fn equipped_mouse(lua: &Lua, tool: InstanceId) -> Option<InstanceId> {
+    all().find_map(|area| (area.equipped_mouse)(lua, tool))
+}
+
+pub(crate) fn destroyed(w: &mut World, id: InstanceId) {
+    all().for_each(|area| (area.destroyed)(w, id));
+}
+
+pub(crate) fn freed(lua: &Lua, id: InstanceId) -> mlua::Result<()> {
+    all().try_for_each(|area| (area.freed)(lua, id))
+}
+
+pub(crate) fn stream_timeout(w: &mut World, player: InstanceId, request: u64) {
+    all().for_each(|area| (area.stream_timeout)(w, player, request));
+}
+
+pub(crate) fn loaded(w: &mut World, roots: &[InstanceId]) {
+    all().for_each(|area| (area.loaded)(w, roots));
+}
+
+pub(crate) fn created(w: &mut World, id: InstanceId) {
+    all().for_each(|area| (area.created)(w, id));
+}
+
+pub(crate) fn cloned(w: &mut World, root: InstanceId) {
+    all().for_each(|area| (area.cloned)(w, root));
+}
+
+pub(crate) fn look_arrived(lua: &Lua, dressing: u64, slot: Slot, asset: i64, model: AssetModel) {
+    if let Some(arrived) = all().find_map(|area| area.look_arrived) {
+        arrived(lua, dressing, slot, asset, model);
+    }
+}
+
+pub(crate) fn animation_loaded(w: &mut World, asset: i64, clip: Option<&[u8]>) {
+    all().for_each(|area| (area.animation_loaded)(w, asset, clip));
+}
+
+pub(crate) fn tool_holder(dom: &Dom, tool: InstanceId) -> Option<InstanceId> {
+    all().find_map(|area| (area.tool_holder)(dom, tool))
+}
+
+pub(crate) fn animation_memory(w: &World) -> Vec<AnimationClipReport> {
+    all().flat_map(|area| (area.animation_memory)(w)).collect()
+}

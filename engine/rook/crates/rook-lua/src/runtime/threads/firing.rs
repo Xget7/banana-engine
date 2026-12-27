@@ -190,9 +190,7 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
             Some(steps)
         });
         if let Some(id) = moved {
-            with_world(lua, |w| {
-                (crate::runtime::area::current().retire_mice)(w, id)
-            });
+            with_world(lua, |w| crate::runtime::area::retire_mice(w, id));
         }
         for script in stopped {
             crate::api::scripts::stop_script(lua, script);
@@ -251,7 +249,7 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
                 w.signals.disconnect_instance(id);
                 w.actors.forget(id);
                 w.sensor_samples.remove(&id);
-                (crate::runtime::area::current().destroyed)(w, id);
+                crate::runtime::area::destroyed(w, id);
                 w.gripless_tools.remove(&id);
             }
         });
@@ -355,7 +353,7 @@ fn firing_args(lua: &Lua, firing: &Firing) -> Option<Vec<LuaValue>> {
             vec![crate::api::instance::read_property(lua, firing.key.instance, "Health").ok()?]
         }
         FireArgs::Mouse => vec![
-            (crate::runtime::area::current().equipped_mouse)(lua, firing.key.instance)
+            crate::runtime::area::equipped_mouse(lua, firing.key.instance)
                 .and_then(inst)
                 .unwrap_or(LuaValue::Nil),
         ],

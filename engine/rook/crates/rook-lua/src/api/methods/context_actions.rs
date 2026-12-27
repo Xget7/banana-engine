@@ -115,10 +115,12 @@ fn get_current_local_tool_icon(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<
     let texture = with_world(lua, |w| {
         let player = w.dom.local_player()?;
         let character = w.dom.ref_property(player, "Character")?;
-        let tool =
-            w.dom.children(character).iter().copied().find(|&tool| {
-                (crate::runtime::area::current().tool_holder)(&w.dom, tool).is_some()
-            })?;
+        let tool = w
+            .dom
+            .children(character)
+            .iter()
+            .copied()
+            .find(|&tool| crate::runtime::area::tool_holder(&w.dom, tool).is_some())?;
         let property = crate::api::properties::stored_property(w, tool, "TextureId")?;
         w.dom.read_property(tool, property, |value| match value {
             rook_types::Value::String(s) => Some(s.clone()),

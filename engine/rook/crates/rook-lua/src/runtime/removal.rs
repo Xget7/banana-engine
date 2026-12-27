@@ -25,16 +25,16 @@ pub fn set_parent(lua: &Lua, id: InstanceId, parent: Option<InstanceId>) -> Resu
     if !with_world(lua, |w| w.dom.check_parent(id, parent))? {
         return Ok(());
     }
-    let moving = (crate::runtime::area::current().moving)(lua, id, parent);
+    let moving = crate::runtime::area::moving(lua, id, parent);
     announce(lua, id, parent);
     step(lua, |dom| dom.move_announced(id, parent))?;
-    if let Some(weld) = moving.weld {
+    for weld in moving.iter().filter_map(|(_, moving)| moving.weld) {
         destroy(lua, weld)?;
     }
-    step(lua, |dom| {
-        (crate::runtime::area::current().moved_dom)(dom, id)
-    })?;
-    (crate::runtime::area::current().moved)(lua, id, moving.after)?;
+    step(lua, |dom| crate::runtime::area::moved_dom(dom, id))?;
+    for (area, moving) in moving {
+        (area.moved)(lua, id, moving.after)?;
+    }
     Ok(())
 }
 
@@ -42,7 +42,7 @@ pub fn set_parent(lua: &Lua, id: InstanceId, parent: Option<InstanceId>) -> Resu
 /// instance leaves its parent, then the children it had at the start are
 /// destroyed, even one a handler moved elsewhere meanwhile.
 pub fn destroy(lua: &Lua, id: InstanceId) -> Result<(), DomError> {
-    if let Some(weld) = (crate::runtime::area::current().destroying)(lua, id) {
+    for weld in crate::runtime::area::destroying(lua, id) {
         destroy(lua, weld)?;
     }
     let Some(children) = step(lua, |dom| dom.begin_destroy(id))? else {

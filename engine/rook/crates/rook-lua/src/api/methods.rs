@@ -120,7 +120,7 @@ pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
         owner,
         name,
     )
-    .or_else(|| (crate::runtime::area::current().member)(owner, name))
+    .or_else(|| crate::runtime::area::member(owner, name))
 }
 
 /// Methods written in Luau because they yield in ways a single Rust call

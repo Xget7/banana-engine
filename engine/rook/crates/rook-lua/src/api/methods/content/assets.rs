@@ -290,7 +290,7 @@ pub fn deliver(lua: &Lua, request: u64, result: AssetModel) {
             dressing,
             slot,
             asset,
-        } => (crate::runtime::area::current().look_arrived)(lua, dressing, slot, asset, result),
+        } => crate::runtime::area::look_arrived(lua, dressing, slot, asset, result),
         Waiter::LoadAsset(thread) => match result {
             Ok(model) => {
                 name_model(lua, model, "Model".into());

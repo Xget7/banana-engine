@@ -121,7 +121,7 @@ pub(crate) static AREA: Area = Area {
     loaded: |w, roots| w.area[AT].float_curves.load_dom(&w.dom, roots),
     created,
     cloned,
-    look_arrived: characters::look_arrived,
+    look_arrived: Some(characters::look_arrived),
     animation_loaded: |w, asset, clip| {
         crate::animation::loaded(&mut w.area[AT].animation, asset, clip)
     },
@@ -129,10 +129,10 @@ pub(crate) static AREA: Area = Area {
     animation_memory: crate::animation::memory::clip_reports,
 };
 
-fn state(dom: &Dom) -> Box<dyn AreaData> {
+fn state(dom: &Dom) -> Option<Box<dyn AreaData>> {
     let composite_value_curves = CompositeValueCurves::loaded(dom);
     let float_curves = FloatCurves::loaded(dom);
-    Box::new(Characters {
+    Some(Box::new(Characters {
         cage_solves: Default::default(),
         tool_moves: Default::default(),
         tool_activations: Default::default(),
@@ -153,7 +153,7 @@ fn state(dom: &Dom) -> Box<dyn AreaData> {
         digits: Default::default(),
         player_focus: Default::default(),
         stream_requests: Default::default(),
-    })
+    }))
 }
 
 fn member(owner: &str, name: &str) -> Option<RawMethod> {
