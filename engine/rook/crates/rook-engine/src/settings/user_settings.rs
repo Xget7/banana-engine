@@ -220,6 +220,14 @@ fn save(dom: &Dom, game: InstanceId, path: &Path) -> Result<(), String> {
     for omitted in &saved.omitted_attributes {
         tracing::warn!("{omitted}");
     }
+    for text in &saved.replaced {
+        tracing::warn!(
+            "{}.{} holds a {}, saved as U+FFFD",
+            text.class,
+            text.property,
+            text.type_name
+        );
+    }
     let files = &rook_platform::get().files;
     if let Some(parent) = path.parent() {
         files.create_dir_all(parent).map_err(|e| e.to_string())?;

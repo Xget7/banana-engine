@@ -14,12 +14,21 @@ fn is_escaped_byte(byte: u8) -> bool {
     is_escaped(u32::from(byte))
 }
 
+fn is_noncharacter(text: &[u8]) -> bool {
+    matches!(text, [0xEF, 0xBF, 0xBE | 0xBF, ..])
+}
+
+fn needs_reference(text: &[u8]) -> bool {
+    text.iter().copied().any(is_escaped_byte)
+        || (0..text.len()).any(|at| is_noncharacter(&text[at..]))
+}
+
 fn push_reference(out: &mut Vec<u8>, byte: u8) {
     out.extend_from_slice(format!("&#{byte};").as_bytes());
 }
 
 pub(crate) fn preserve_control_characters(xml: Vec<u8>) -> Vec<u8> {
-    if !xml.iter().copied().any(is_escaped_byte) && find(&xml, CDATA_SEAM).is_none() {
+    if !needs_reference(&xml) && find(&xml, CDATA_SEAM).is_none() {
         return xml;
     }
     let mut out = Vec::with_capacity(xml.len() + 16);
@@ -69,6 +78,11 @@ pub(crate) fn preserve_control_characters(xml: Vec<u8>) -> Vec<u8> {
         } else if is_escaped_byte(byte) {
             push_reference(&mut out, byte);
             i += 1;
+        } else if is_noncharacter(&xml[i..]) {
+            xml[i..i + 3]
+                .iter()
+                .for_each(|&byte| push_reference(&mut out, byte));
+            i += 3;
         } else {
             out.push(byte);
             i += 1;
@@ -78,20 +92,25 @@ pub(crate) fn preserve_control_characters(xml: Vec<u8>) -> Vec<u8> {
 }
 
 fn push_text(out: &mut Vec<u8>, text: &[u8], was_whole: bool) {
-    if was_whole && !text.iter().copied().any(is_escaped_byte) {
+    if was_whole && !needs_reference(text) {
         out.extend_from_slice(CDATA_START);
         out.extend_from_slice(text);
         out.extend_from_slice(CDATA_END);
         return;
     }
-    for &byte in text {
+    let mut noncharacter = 0;
+    for (at, &byte) in text.iter().enumerate() {
+        if is_noncharacter(&text[at..]) {
+            noncharacter = 3;
+        }
         match byte {
             b'&' => out.extend_from_slice(b"&amp;"),
             b'<' => out.extend_from_slice(b"&lt;"),
             b'>' => out.extend_from_slice(b"&gt;"),
-            _ if is_escaped_byte(byte) => push_reference(out, byte),
+            _ if noncharacter > 0 || is_escaped_byte(byte) => push_reference(out, byte),
             _ => out.push(byte),
         }
+        noncharacter -= u8::from(noncharacter > 0);
     }
 }
 
@@ -162,6 +181,13 @@ fn join_byte_references(xml: &[u8]) -> Option<Vec<u8>> {
         }
     }
     joined.then_some(out)
+}
+
+fn noncharacter_reference(xml: &[u8], at: usize) -> Option<(u32, usize)> {
+    let (first, at) = byte_reference(xml, at)?;
+    let (second, at) = byte_reference(xml, at)?;
+    let (third, end) = byte_reference(xml, at)?;
+    is_noncharacter(&[first, second, third]).then(|| (u32::from(third & 0x3F), end))
 }
 
 pub(crate) fn protect_control_characters(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
@@ -241,6 +267,11 @@ fn protect_controls(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
         } else if xml[i] == b'<' {
             in_tag = true;
             in_text_element = opens_text_element(&xml[i..]);
+        }
+        if !in_tag && let Some((value, end)) = noncharacter_reference(xml, i) {
+            protect(&mut out, value);
+            i = end;
+            continue;
         }
         if xml[i] == b'&'
             && xml.get(i + 1) == Some(&b'#')
@@ -334,7 +365,11 @@ fn restored(text: &str, block: char) -> Option<String> {
         text.chars()
             .map(|c| {
                 if stands(c) {
-                    char::from_u32(u32::from(c) - first).unwrap_or(c)
+                    let value = match u32::from(c) - first {
+                        offset @ (0x3E | 0x3F) => 0xFFC0 + offset,
+                        offset => offset,
+                    };
+                    char::from_u32(value).unwrap_or(c)
                 } else {
                     c
                 }

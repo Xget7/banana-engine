@@ -31,7 +31,8 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   Loading differs from Studio where Studio loses text or holds bytes that are not UTF-8, which a Rook string cannot hold (observed for each):
   - A higher reference stays its code point. Studio keeps its low byte, so `&#9786;` reads as `:`, and the text ends at `&#256;` or `&#128512;`.
   - A byte reference that forms no UTF-8 stays the code point of that number: a lone `&#233;`, `&#128;` or `&#195;`, overlong `&#192;&#175;`, surrogate `&#237;&#160;&#128;` and a character split by literal text. Studio keeps the raw bytes.
-  - `&#239;&#191;&#190;` stays three code points, because the XML reader refuses U+FFFE. Studio reads its three bytes.
+  - `&#239;&#191;&#190;` and `&#239;&#191;&#191;` in element text are U+FFFE and U+FFFF, as Studio reads them (observed).
+    In an XML attribute they stay three code points.
   Files saved with split sections load whole.
 
 - **Generated meshes** (`normalize.rs`): a `rbxrookgenerated://N` reference names a mesh held by the process that made it, and every process counts from 1, so a loaded file's reference took whichever mesh got that number.
@@ -130,7 +131,10 @@ The synthetic suite reports these differences instead of hiding them.
   Through the runtime DOM, a valid grid is decoded into voxels and re-encoded canonically, so a valid non-canonical encoding can change bytes without changing voxels.
 - Binary script bytecode stored as `Source` property type 0x1D is exposed by `compiled_scripts` and is not part of the decoded DOM tree, so saving does not write it back.
 - **XML control characters** (`xml.rs`): XML 1.0 forbids the control characters other than tab, line feed and carriage return, and `rbx_xml` wrote them literally, so Rook could not load a place it had saved (an installed `ServerCoreScripts.rbxm` holds U+0010).
-  Saving writes each as a character reference, which Studio reads (observed), and loading keeps them.
+  Saving writes each as a character reference, which Studio reads (observed for U+0010), and loading keeps them.
+  XML saving writes U+FFFE and U+FFFF as three byte references, which Studio and Rook read back (Studio's own writing of them is not measured).
+  Studio cuts a value at `&#0;` (observed), so XML saving writes U+FFFD for U+0000 in names, string, content and font text, and lists the value in `Saved::replaced`.
+  `save` returns the bytes alone, without that list.
 - Shared string values and their deduplication are preserved in both formats.
   XML writes a truncated 16-byte blake3 hash as the MD5 attribute and binary writes zero hash fields in `SSTR`; whether Studio preserves or recomputes those hashes is still unobserved.
 

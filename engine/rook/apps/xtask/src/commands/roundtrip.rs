@@ -1,6 +1,9 @@
 use std::path::Path;
 
-use rook_formats::{CompareOptions, Format, INVALID_UTF8, SkippedProperty, compare_with, load};
+use rook_formats::{
+    CompareOptions, Format, INVALID_UTF8, SkippedProperty, compare_with, load,
+    without_xml_forbidden_text,
+};
 
 pub(crate) fn run(file: &Path, to: Option<Format>) -> anyhow::Result<()> {
     let bytes = fs_err::read(file)?;
@@ -13,7 +16,10 @@ pub(crate) fn run(file: &Path, to: Option<Format>) -> anyhow::Result<()> {
     let options = CompareOptions {
         float_tolerance: (first.format != target).then_some(1e-5),
     };
-    let diffs = compare_with(&first.dom, &second.dom, options);
+    let carried = (target == Format::Xml)
+        .then(|| without_xml_forbidden_text(&first.dom))
+        .flatten();
+    let diffs = compare_with(carried.as_ref().unwrap_or(&first.dom), &second.dom, options);
     println!(
         "{}: {:?} -> {:?}, {} bytes -> {} bytes",
         file.display(),
@@ -39,8 +45,8 @@ pub(crate) fn run(file: &Path, to: Option<Format>) -> anyhow::Result<()> {
     }
     for text in saved.replaced.iter().take(50) {
         println!(
-            "  warning: {:?} of class {:?} holds bytes that are not UTF-8, and the export writes U+FFFD in their place",
-            text.property, text.class
+            "  warning: {:?} of class {:?} holds a {}, and the export writes U+FFFD in its place",
+            text.property, text.class, text.type_name
         );
     }
     if saved.replaced.len() > 50 {

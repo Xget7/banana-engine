@@ -27,6 +27,7 @@ mod replaced_text;
 mod retype;
 mod transforms;
 mod xml;
+mod xml_text;
 
 pub use compare::{CompareOptions, Difference, compare, compare_with};
 pub use compiled::{CompiledScript, compiled_scripts};
@@ -35,6 +36,7 @@ pub use convert::{
 };
 pub use generated::{copy_serialized_into_dom, embed_generated_meshes};
 pub use property_types::{INVALID_UTF8, OmittedAttribute, OmittedProperty, SkippedProperty};
+pub use xml_text::XML_FORBIDDEN;
 
 use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -270,11 +272,12 @@ pub fn save_keeping(
     format: Format,
 ) -> Result<Saved, SaveError> {
     let mut saved = refuse_omissions(save_with_report(dom, format)?, format)?;
-    saved.replaced = replaced_text::held(dom, skipped);
-    if format == Format::Binary && !saved.replaced.is_empty() {
-        saved.bytes = replaced_text::restore(&saved.bytes, dom, &mut saved.replaced)
+    let mut held = replaced_text::held(dom, skipped);
+    if format == Format::Binary && !held.is_empty() {
+        saved.bytes = replaced_text::restore(&saved.bytes, dom, &mut held)
             .map_err(|e| SaveError::Binary(e.to_string()))?;
     }
+    saved.replaced.append(&mut held);
     Ok(saved)
 }
 
@@ -301,10 +304,19 @@ fn refuse_omissions(saved: Saved, format: Format) -> Result<Saved, SaveError> {
     Ok(saved)
 }
 
+pub fn without_xml_forbidden_text(dom: &WeakDom) -> Option<WeakDom> {
+    xml_text::clean(dom).0
+}
+
 pub fn save_with_report(dom: &WeakDom, format: Format) -> Result<Saved, SaveError> {
     let db = rook_reflection::rbx_database();
     let prepared = normalize::before_save(dom, format)?;
     let dom = prepared.dom.as_ref().unwrap_or(dom);
+    let (cleaned, replaced) = match format {
+        Format::Xml => xml_text::clean(dom),
+        Format::Binary => (None, Vec::new()),
+    };
+    let dom = cleaned.as_ref().unwrap_or(dom);
     let refs = dom.root().children().to_vec();
     let saved = guard(|| {
         let mut out = Vec::new();
@@ -341,7 +353,7 @@ pub fn save_with_report(dom: &WeakDom, format: Format) -> Result<Saved, SaveErro
         bytes,
         omitted: prepared.omitted,
         omitted_attributes: prepared.omitted_attributes,
-        replaced: Vec::new(),
+        replaced,
     })
 }
 

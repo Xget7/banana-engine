@@ -399,7 +399,7 @@ fn omitted(instance: &Instance, property: Ustr, value: &Variant) -> OmittedPrope
     }
 }
 
-fn clone_builder(dom: &WeakDom, referent: Ref) -> InstanceBuilder {
+pub(crate) fn clone_builder(dom: &WeakDom, referent: Ref) -> InstanceBuilder {
     let instance = dom.get_by_ref(referent).expect("referent exists");
     let mut builder = InstanceBuilder::new(instance.class)
         .with_referent(referent)

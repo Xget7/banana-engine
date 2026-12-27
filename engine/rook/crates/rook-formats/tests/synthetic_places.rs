@@ -21,7 +21,7 @@ use rbx_types::{
 };
 use rook_formats::{
     CompareOptions, Difference, Format, SaveError, compare, compare_with, copy_into_dom, from_dom,
-    load, save,
+    load, save, save_with_report,
 };
 
 fn enum_value(name: &str, item: &str) -> Enum {
@@ -990,14 +990,17 @@ fn write_studio_fixture() {
 
 #[test]
 fn xml_text_saves_in_one_piece_and_loads_whole() {
-    for text in [
-        "a\r\nb\r\n",
-        "-- ]]> <&>\nreturn 1\n",
-        "a\u{0}b",
-        "\u{1}\u{8}\u{b}\u{c}\u{e}\u{10}\u{1f}",
-        "]]>\u{10}\r\n\t",
-        "\r\n",
-        "\n\n  a\n\n",
+    let unchanged = |text| (text, text);
+    for (text, read) in [
+        unchanged("a\r\nb\r\n"),
+        unchanged("-- ]]> <&>\nreturn 1\n"),
+        ("a\u{0}b", "a\u{FFFD}b"),
+        unchanged("\u{1}\u{8}\u{b}\u{c}\u{e}\u{10}\u{1f}"),
+        unchanged("]]>\u{10}\r\n\t"),
+        unchanged("\r\n"),
+        unchanged("\n\n  a\n\n"),
+        unchanged("\u{7f}\u{85}"),
+        unchanged("a\u{fffe}\u{ffff}b"),
     ] {
         let dom = WeakDom::new(
             InstanceBuilder::new("DataModel")
@@ -1008,21 +1011,36 @@ fn xml_text_saves_in_one_piece_and_loads_whole() {
                 )
                 .with_child(InstanceBuilder::new("Script").with_property("Source", text)),
         );
-        let bytes = save(&dom, Format::Xml).unwrap();
+        let report = save_with_report(&dom, Format::Xml).unwrap();
+        assert_eq!(
+            report.replaced.len(),
+            if text == read { 0 } else { 3 },
+            "{text:?}"
+        );
+        let binary = load(&save(&dom, Format::Binary).unwrap()).unwrap().dom;
+        assert_eq!(child(&binary, "StringValue").name, text);
+        let bytes = report.bytes;
         let saved = String::from_utf8(bytes.clone()).unwrap();
+        assert_eq!(
+            saved
+                .matches("&#239;&#191;&#190;&#239;&#191;&#191;")
+                .count(),
+            if text.contains('\u{fffe}') { 3 } else { 0 },
+            "{saved}"
+        );
         for after in saved.split("]]>").skip(1) {
             assert!(after.starts_with("</"), "{text:?}: {saved}");
         }
         let loaded = load(&bytes).unwrap().dom;
         let value = child(&loaded, "StringValue");
-        assert_eq!(value.name, text);
+        assert_eq!(value.name, read);
         assert_eq!(
             value.properties.get(&"Value".into()),
-            Some(&Variant::String(text.into()))
+            Some(&Variant::String(read.into()))
         );
         assert_eq!(
             child(&loaded, "Script").properties.get(&"Source".into()),
-            Some(&Variant::String(text.into()))
+            Some(&Variant::String(read.into()))
         );
     }
 }
