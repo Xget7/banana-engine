@@ -266,7 +266,8 @@ R6 steps were measured on a body from
   The 0.1 s leaves out the step the floor is lost on, when the legs still carried the root, and Freefall lasts at least a frame before Landed.
   Walking off a drop 0.02 short of the line keeps the floor and one 0.02 past it reads Air (Studio 0.751, two sessions at Y 500 and two at Y 10, 2026-12-27: HipHeight 1, 1.5, 2, 2.5, 3 and 4).
   Unsettled: a drop of exactly that depth read Air at all six at Y 500, but at Y 10 HipHeight 1.5 and 2 kept the floor while the other four read Air.
-  The depth alone doesn't decide it, and the likeliest cause, the walking root's solved height, was not recorded.
+  Two additional Studio sessions measured zero offset from nominal standing height before the edge at both elevations for HipHeight 1, 1.5, 2 and 4.
+  The exact boundary remains unexplained.
   Rook counts a floor at exactly the reach as in reach, so it keeps the floor in all of these.
   Jump reach is unmeasured at leg lengths other than 1, 2 and 4 studs, and walking drops at other than 1, 1.5, 2, 2.5, 3 and 4.
   A root with no legs keeps 2.5.
