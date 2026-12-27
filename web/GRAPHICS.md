@@ -1155,3 +1155,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A `MoveTo` of 0.4 studs still fires `Running` where Studio fires none, and now ends with one more 0: `fall_states` differs in 59 of 164 rows instead of 58.
   The 51 relay sets and 115 Studio sets of characters, movement and input show no other row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 84, 2026-12-27: simulation `46130f95689321a7` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch84`.
+  A `MoveTo` to a point under 1 stud away no longer moves the character or fires `Running`, as in Studio; made in `PreSimulation`, it used to set off for one step.
+  `fall_states` differs in 55 of 164 rows instead of 59.
+  The 51 relay sets and 109 Studio sets of characters, movement and input show no row worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
