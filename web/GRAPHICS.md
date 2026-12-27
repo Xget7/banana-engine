@@ -1202,3 +1202,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 27,993,991 to 27,995,577 bytes, and from 9,099,545 to 9,104,031 compressed.
   Ten more rows, in three sets, differ from Studio because they ask for an R6 player, and no other row is worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 92, 2026-12-27: simulation `30ed80e242183768` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch92`.
+  A character feels the floor under the middle of its root before its corners, so it climbs a step instead of floating at the edge.
+  `IKControl` drives the upgraded joints of spawned and generated R15 bodies.
+  `TouchDrag` and `TouchSwipe` fire for one finger, and a chat key that Studio refuses still fires its signals.
+  A union of two aligned blocks of one color draws as one block.
+  `browser.wasm` goes from 27,995,577 to 28,004,799 bytes.
+  Of 91 sets compared with Studio none is worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
