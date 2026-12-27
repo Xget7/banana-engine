@@ -1057,3 +1057,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
   Two native clients, which share one process, give the same replication and seat traces as before.
   `check.mjs --tier correct` passes 24 of 24, and the test place runs at about 60 fps in five alternating pairs, with one run of the previous version at 47 on a busy Mac.
+- Studio batch 70, 2026-12-26: simulation `d48507a6966371e4` installed, built from the engine tree of 5bcca30f.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch70`.
+  A TextBox left without input takes focus again on the next virtual key, as in Studio (BE-116).
+  In five saved Studio captures of that behavior 1 of 929 rows differs, against 203 before; a sixth probe has no saved capture and was not compared.
+  The empty content map of a filled terrain converts between XML and binary places (BE-011).
+  The guides record two accepted differences from Studio: offline speech (BE-142) and consecutive CDATA sections read in full (BE-011).
+  Over 422 saved Studio sets one looked worse, the audio probe `effect_shapes` (26 to 28 rows); it is noise: five alternating repeats give 25 to 29 on both versions.
+  Four sets that need several clients or a person were not played.
+  Two native clients, which share one process, give the same replication and seat traces as before.
+  `check.mjs --tier correct` passes 24 of 24, and the test place runs at about 60 fps in five alternating pairs.
