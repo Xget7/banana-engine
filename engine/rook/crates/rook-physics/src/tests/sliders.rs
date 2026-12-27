@@ -261,14 +261,15 @@ fn loaded_axle_on_a_pivot_keeps_its_spin_axis_level() {
         if joint == "CylindricalConstraint" {
             set(&mut dom, drive, "InclinationAngle", Value::Float32(90.0));
         }
+        let load = attachment(&mut dom, arm, CFrame::IDENTITY);
         constrain(
             &mut dom,
             "Torque",
             axle,
-            None,
+            Some(load),
             &[
                 ("Torque", super::v3(0.0, 0.0, 12_500.0)),
-                ("RelativeTo", Value::Enum(2)),
+                ("RelativeTo", Value::Enum(1)),
             ],
         );
         let mut physics = Physics::new();
