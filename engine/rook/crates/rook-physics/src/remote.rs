@@ -67,6 +67,7 @@ pub(crate) struct Playback {
     /// wrote.
     received: Vec<(RigidBodyHandle, InstanceId)>,
     placements: Vec<InstanceId>,
+    placed: FxHashMap<RigidBodyHandle, Snapshot>,
     carrying: Vec<RigidBodyHandle>,
     /// The far ones put somewhere new after the last frame, in handle
     /// order: the only ones to write.
@@ -93,6 +94,7 @@ impl Playback {
     pub(crate) fn forget(&mut self, h: RigidBodyHandle) {
         self.tracks.remove(&h);
         self.released.remove(&h);
+        self.placed.remove(&h);
         self.near.remove(&h);
         self.far.remove(&h);
         self.moved.retain(|&m| m != h);
@@ -193,6 +195,11 @@ struct CarriedBody {
 }
 
 impl Snapshot {
+    fn moved(self, to: CFrame) -> bool {
+        self.pose.position.distance(to.position) > 1e-3
+            || !self.pose.rotation.abs_diff_eq(to.rotation, 1e-3)
+    }
+
     fn moved_to(self, offset: CFrame) -> Self {
         let lever = self.pose.rotation * offset.position;
         Self {
@@ -300,6 +307,7 @@ impl Physics {
         self.playback.receiving = Some(time);
         self.sync(dom);
         self.playback.receiving = None;
+        self.playback.placed.clear();
         // An assembly this frame didn't move held still at its last pose:
         // the server sends only changes, and a part coming to rest may
         // last have sent a velocity it no longer has.
@@ -326,7 +334,7 @@ impl Physics {
         received.dedup();
         if let Some(props) = self.props.take() {
             for (part, at) in placements {
-                if let Some(h) = self.put_placed(dom, &props, part, at) {
+                if let Some(h) = self.put_placed(dom, &props, part, at, time) {
                     received.retain(|&(body, _)| body != h);
                 }
             }
@@ -347,6 +355,7 @@ impl Physics {
         props: &Props,
         part: InstanceId,
         at: Written,
+        time: f64,
     ) -> Option<RigidBodyHandle> {
         let h = self.body_of(part)?;
         let body = self.bodies.get(&h).filter(|b| b.remote)?;
@@ -359,6 +368,19 @@ impl Physics {
         }
         self.playback.forget(h);
         self.teleport(dom, props, h, part);
+        if at.linear != glam::Vec3::ZERO
+            && let Some(rb) = self.world.bodies.get(h)
+        {
+            let pose = cframe_of(rb.position());
+            let com = pose.rotation * rb.local_center_of_mass();
+            let snapshot = Snapshot {
+                time,
+                pose,
+                linear: at.linear - at.angular.cross(com),
+                angular: at.angular,
+            };
+            self.playback.placed.insert(h, snapshot);
+        }
         self.set_surface_velocity(h, at.linear);
         self.playback.carrying.push(h);
         Some(h)
@@ -482,6 +504,10 @@ impl Physics {
         let pose = cf * body.asm.offset_of(part).unwrap_or_default().inverse();
         let com = pose.rotation * rb.local_center_of_mass();
         let linear = linear - angular.cross(com);
+        let placed = self.playback.placed.remove(&h);
+        if placed.is_some_and(|s| !s.moved(pose)) {
+            return false;
+        }
         let previous = self.playback.previous;
         let clock = self.playback.shown_at(time);
         let pose_now = cframe_of(rb.position());
@@ -504,9 +530,10 @@ impl Physics {
             lead,
         } = self.playback.tracks.entry(h).or_insert_with(|| {
             // Played on from where it's shown.
+            let (first, lead) = placed.map_or((current, from - clock), |s| (s, 0.0));
             Track {
-                snapshots: VecDeque::from([current]),
-                lead: from - clock,
+                snapshots: VecDeque::from([first]),
+                lead,
             }
         });
         let held = clock + *lead;
