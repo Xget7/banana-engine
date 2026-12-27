@@ -170,7 +170,10 @@ Its mass matches that mesh within one step of a 32-bit float at d = 1, 4, 7, 12,
 At `Default` Studio collides on another surface, from 0.065 studs inside that hull to 0.049 studs outside it on a ball of 12 studs; Rook uses the hull there too.
 A part strictly inside a ball adds nothing to the union's surface.
 A block apart from a ball leaves the ball's triangles whole: the two make 444.
-Parts that cross or touch a ball's surface aren't measured.
+A block or ball crossing a ball's surface cuts only the faces it reaches, and the new points are where an edge of one surface crosses the other: a 3 stud block on a ball of 8 makes 482 triangles, balls of 8 and 6 studs make 908.
+A block face touching a ball at one point, or 0.001 studs from it, leaves 444 triangles; 0.001 studs into it makes 462.
+Rook cuts that way when a part is a ball, and keeps the general boolean when surfaces lie in one plane or the cut surface would not close.
+How Studio splits a touching pair apart, and faces lying in one plane, aren't measured.
 A union with a ball counts 432 input faces for each ball towards the limit above.
 
 The slice refuses `Ball` and `Cylinder` parts in other operations, other `MeshPart`

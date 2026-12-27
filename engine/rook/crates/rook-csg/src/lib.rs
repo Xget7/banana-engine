@@ -1,3 +1,5 @@
+mod cut;
+
 use std::cell::Cell;
 
 use glam::{DVec3, Vec3};
@@ -1966,8 +1968,8 @@ fn combine(
     }
     for polygons in polygons_by_solid {
         combined = match op {
-            BooleanKind::Union if ball && apart(&combined, &polygons) => {
-                combined.into_iter().chain(polygons).collect()
+            BooleanKind::Union if ball => {
+                cut::union(&combined, &polygons).unwrap_or_else(|| union_pair(combined, polygons))
             }
             BooleanKind::Union => union_pair(combined, polygons),
             BooleanKind::Intersect => intersect_pair(combined, polygons),
@@ -2021,12 +2023,6 @@ fn is_cylinder(solid: &InputSolid) -> bool {
 
 fn is_curved(solid: &InputSolid) -> bool {
     solid.faces.is_none() && matches!(solid.shape, PartShape::Cylinder | PartShape::Ball)
-}
-
-fn apart(a: &[Polygon], b: &[Polygon]) -> bool {
-    let ((low_a, high_a), (low_b, high_b)) = (bounds(a), bounds(b));
-    (high_a + DVec3::splat(EPS)).cmplt(low_b).any()
-        || (high_b + DVec3::splat(EPS)).cmplt(low_a).any()
 }
 
 fn strictly_inside(inner: &[Polygon], outer: &[Polygon]) -> bool {
@@ -2444,15 +2440,6 @@ mod tests {
     }
 
     #[test]
-    fn a_part_apart_from_a_ball_leaves_its_surface_whole() {
-        let parts = [
-            shaped(PartShape::Ball, Vec3::ZERO, Vec3::splat(4.0)),
-            solid(Vec3::new(3.5, 1.5, 1.0), Vec3::ONE),
-        ];
-        assert_eq!(union(&parts, false).unwrap()[0].triangles, 444);
-    }
-
-    #[test]
     fn a_ball_cut_by_a_block_keeps_half_of_its_volume_outside() {
         let parts = [
             shaped(PartShape::Ball, Vec3::ZERO, Vec3::splat(4.0)),
@@ -2775,6 +2762,35 @@ mod tests {
         }
         for piece in subtract(&[block, cut], false).unwrap() {
             assert_eq!(physics::fidelity(&piece.collision), Ok(0));
+        }
+    }
+
+    fn open_edges(piece: &SolidPiece) -> usize {
+        let mesh = Mesh::decode(&piece.mesh).unwrap();
+        let mut balance = std::collections::BTreeMap::new();
+        for triangle in mesh.indices.as_chunks::<3>().0 {
+            let p = triangle.map(|i| mesh.positions[i as usize].map(f32::to_bits));
+            for i in 0..3 {
+                let (a, b) = (p[i], p[(i + 1) % 3]);
+                *balance.entry((a.min(b), a.max(b))).or_insert(0) += if a < b { 1 } else { -1 };
+            }
+        }
+        balance.values().filter(|&&n| n != 0).count()
+    }
+
+    #[test]
+    fn a_ball_union_cuts_only_where_the_surfaces_cross() {
+        let ball = |at, d| shaped(PartShape::Ball, at, Vec3::splat(d));
+        let block = |x| solid(Vec3::new(x, 0.0, 0.0), Vec3::splat(2.0));
+        for (other, triangles) in [
+            (solid(Vec3::new(4.2, 0.35, 0.25), Vec3::splat(3.0)), 482),
+            (ball(Vec3::new(5.0, 0.4, 0.3), 6.0), 908),
+            (block(5.0), 444),
+            (block(5.001), 444),
+            (block(4.999), 462),
+        ] {
+            let piece = &union(&[ball(Vec3::ZERO, 8.0), other], false).unwrap()[0];
+            assert_eq!((piece.triangles, open_edges(piece)), (triangles, 0));
         }
     }
 }
