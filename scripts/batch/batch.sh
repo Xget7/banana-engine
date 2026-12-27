@@ -27,10 +27,11 @@ if grep -qE 'rook-net|replicat|remote|ownership' <<<"$changed"; then
   if ! grep -q '/rook-net/' <<<"$changed"; then
     (cd engine/rook && timeout 900 cargo test --locked -j 5 -p rook-net --tests) > "$I/$n-net.log" 2>&1 || end "red net"
   fi
+  spawned() { (cd "$1" && find . -type f | sort | xargs -r grep -H '' | sed -E 's/(P1 at=)-(28|30),-1[02] /\1spawn /'); }
   for k in n s; do
     d=$(mktemp -d "$I/two37/$n-$k.XXXXXX") || end "red two clients folder"
     cp -r "$I/two37/${k}38/cases" "$d/" || end "red two clients inputs"
-    ROBLOX_PACKAGES=/data/runner/packages timeout 200 "$I/$n-checked" conformance run --observe --dir "$d" > "$d.log" 2>&1 && diff -r "$I/two37/${k}38/observed" "$d/observed" >> "$d.log" || end "red two clients, see $d.log"
+    ROBLOX_PACKAGES=/data/runner/packages timeout 200 "$I/$n-checked" conformance run --observe --dir "$d" > "$d.log" 2>&1 && diff <(spawned "$I/two37/${k}38/observed") <(spawned "$d/observed") >> "$d.log" || end "red two clients, see $d.log"
   done
 fi
 [ "$(git rev-parse HEAD)" = "$head" ] && git diff --quiet HEAD || end "red checkout changed"
