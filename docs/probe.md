@@ -71,7 +71,7 @@ It provides evidence for the supplied assertions only.
 
 ## Distribution to the harness
 
-The private [engine-split-v1 release](https://github.com/Xget7/banana-engine/releases/tag/engine-split-v1) contains the current and previous probe archives.
+The private [engine-split-v2 release](https://github.com/Xget7/banana-engine/releases/tag/engine-split-v2) contains the current and previous probe archives.
 Each archive contains the four files above.
 The harness records the archive and manifest digests in its [probe lock](https://github.com/Xget7/banana-harness/blob/main/engine-probe.lock.json).
 The [installation and rollback procedure](https://github.com/Xget7/banana-harness/blob/main/docs/contributing/repository-split.md) selects a verified release without cloning engine sources.

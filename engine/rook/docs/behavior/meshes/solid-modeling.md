@@ -166,6 +166,9 @@ A part strictly inside a cylinder adds nothing to the union's surface.
 Parts that cross or touch a cylinder's surface aren't measured.
 A union with a cylinder fails as too complex past the limits above, counting 26 input faces for each cylinder; this refusal is Rook's own.
 
+Two unrotated blocks of one color that share a whole face make a union drawn as one block of 12 triangles, and two colors keep the seam and make 20 (measured in Studio 0.751 on 2026-12-27).
+Blocks that share only part of a face still get another triangle count than in Studio.
+
 `UnionAsync` also takes `Ball` parts.
 Measured in Studio 0.751 on 2026-12-26: a ball around a part hidden inside it makes a union of 432 triangles, the hull of a cube with six squares along each edge pushed out onto the sphere, turned with the ball.
 Its mass matches that mesh within one step of a 32-bit float at d = 1, 4, 7, 12, 20, 40 and 100, and Studio's rays at `PreciseConvexDecomposition` find the same surface.
