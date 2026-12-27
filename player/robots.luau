@@ -6,7 +6,23 @@ local crew = Instance.new("Folder")
 crew.Name = "CityRobots"
 crew.Parent = workspace
 local states = { ready = true, working = true, waiting = true, done = true, stub = true }
-local steps = { greet = true, work = true, playtesting = true, asks = true, review = true }
+local steps = {
+  greet = true,
+  queue = true,
+  work = true,
+  playtesting = true,
+  asks = true,
+  check = true,
+  review = true,
+}
+local activities = {
+  choosing = true,
+  thinking = true,
+  writing = true,
+  checking = true,
+  repair = true,
+  starting = true,
+}
 local finishes = {
   passed = { { 0, "check" }, { 4, "done" }, { 10 } },
   accepted = { { 0, "done" }, { 5, "home" }, { 9 } },
@@ -137,8 +153,20 @@ function handlers.step(role, step, attempt)
   model:SetAttribute("Size", nil)
   model:SetAttribute("Center", nil)
   model:SetAttribute("Step", step)
+  if step ~= "work" then
+    model:SetAttribute("Activity", nil)
+  end
   if fresh then
     model.Parent = crew
+  end
+end
+function handlers.activity(role, phase)
+  if type(role) ~= "string" or not activities[phase] then
+    return
+  end
+  local model = crew:FindFirstChild(role)
+  if model and model:GetAttribute("Step") == "work" and not model:GetAttribute("Leaving") then
+    model:SetAttribute("Activity", phase)
   end
 end
 function handlers.post(role, x, y, z, width, depth)
@@ -156,6 +184,7 @@ function handlers.leave(role, finish)
   end
   local exit = os.clock()
   model:SetAttribute("Leaving", exit)
+  model:SetAttribute("Activity", nil)
   for _, moment in finishes[finish] do
     task.delay(moment[1], function()
       if model:GetAttribute("Leaving") ~= exit then

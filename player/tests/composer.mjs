@@ -128,8 +128,8 @@ try {
     [go.disabled,rgba(backgroundColor),rgba(color)]
   }`);
   assert(idle[0], 'nothing to send yet');
-  assert.deepEqual(idle[1], [54, 80, 122, 255], 'an idle send button is solid muted blue');
-  assert.deepEqual(idle[2], [169, 187, 214, 255], 'an idle send button has a pale blue arrow');
+  assert.deepEqual(idle[1], [48, 88, 156, 255], 'an idle send button is solid muted blue');
+  assert.deepEqual(idle[2], [181, 212, 255, 255], 'an idle send button has a pale blue arrow');
   await read("document.querySelector('#planner .prompt textarea').focus()");
   for (const letter of ['a', ' ', 'b']) {
     const code = letter === ' ' ? 'Space' : 'Key' + letter.toUpperCase();

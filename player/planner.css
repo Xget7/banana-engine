@@ -513,9 +513,6 @@
   margin-right: 8px;
   background: currentColor;
 }
-#planner:has([data-interview="error"]) .interview-state {
-  color: var(--state-stuck);
-}
 #planner .worker [data-state="waiting"] {
   color: var(--state-asks);
 }
@@ -1312,8 +1309,10 @@ canvas.pointing {
   font: var(--type-status);
   color: var(--dim);
 }
-#planner .idea-card:has(.step):has(.idea-heading[hidden]) .idea-choices {
-  grid-area: 1 / 1;
+@container (width > 430px) {
+  #planner .idea-heading[hidden] + .idea-choices {
+    grid-area: 1 / 1;
+  }
 }
 #planner .idea-copy {
   display: contents;
@@ -1357,16 +1356,9 @@ canvas.pointing {
   color: var(--dim);
   text-wrap: pretty;
 }
-#planner .idea-copy [role="alert"] {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  color: white;
-  font: var(--type-label);
-}
-#planner .idea-copy [role="alert"] svg {
-  margin-top: 2px;
-  color: var(--state-stuck);
+#planner #worker-list > [role="alert"] {
+  margin: 6px 4px;
+  overflow-wrap: anywhere;
 }
 #planner .prompt textarea {
   min-width: 0;

@@ -16,6 +16,11 @@ export async function continueBuild(job) {
   return { kind: outcome?.kind, ...describe(outcome) };
 }
 
+export async function dismissQuestion(id) {
+  const outcome = await command({ action: 'dismiss', id });
+  if (outcome?.kind !== 'dismissed' || outcome.id !== id) throw Error('Invalid reply');
+}
+
 async function placement() {
   if (typeof document === 'undefined') return;
   const detail = {};

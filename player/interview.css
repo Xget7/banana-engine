@@ -1264,12 +1264,6 @@
 #planner .standing[data-open="false"] {
   --half: 36px;
 }
-#planner .robot-sign {
-  --half: 72px;
-}
-#planner .robot-preview {
-  --half: 82px;
-}
 #planner :is(.standing-pill, .standing-card) {
   border: 1px solid #ffffff4d;
   background: var(--tile);
@@ -1300,36 +1294,30 @@
 #planner .standing-pill svg {
   color: var(--state-review);
 }
-#planner .standing-pill .robot {
+#planner :is(.standing-pill, .robot-sign) .robot {
   width: 20px;
   height: 20px;
   border-radius: 50%;
 }
 #planner .robot-sign .robot {
-  width: 25px;
-  height: 25px;
-  border-radius: 50%;
   border: 1px solid #ffffff59;
   background-color: #2b2d32;
 }
 #planner .robot-sign:not(.robot-preview) {
   display: flex;
   align-items: center;
-  gap: 9px;
-  height: 34px;
-  padding: 0 16px 0 3px;
+  gap: 6px;
+  padding: 4px 8px;
   border-radius: 99px;
-}
-#planner .robot-sign > span:last-child {
-  text-align: left;
 }
 #planner .robot-sign:not(.robot-preview) > span:last-child {
   display: grid;
-  gap: 4px;
-  min-width: 87px;
+  gap: 1px;
+  text-align: center;
 }
-#planner .robot-sign:not(.robot-preview)[data-state="asks"] > span:last-child {
-  min-width: 0;
+#planner .robot-sign .robot-bar {
+  width: 0;
+  min-width: 100%;
 }
 #planner span:is(.robot-sign, .crew-count) {
   pointer-events: none;
@@ -1341,14 +1329,9 @@
   visibility: hidden;
 }
 #planner .robot-sign b {
-  max-width: 130px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 15rem;
+  overflow-wrap: anywhere;
   font: var(--type-tag);
-}
-#planner .robot-sign[data-state="playtesting"] b {
-  max-width: none;
 }
 #planner .robot-sign[data-state="think"] b {
   color: var(--state-think);
@@ -1358,6 +1341,29 @@
 }
 #planner .robot-sign[data-state="asks"] b {
   color: var(--state-asks);
+}
+#planner .robot-sign[data-state="check"] b {
+  color: var(--state-review);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #planner .robot-sign:is([data-state="check"], [data-state="asks"]) b::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 99px;
+    pointer-events: none;
+    animation: robot-signal 480ms ease-out both;
+  }
+}
+@keyframes robot-signal {
+  from {
+    box-shadow: 0 0 0 1px currentColor;
+    opacity: 0.65;
+  }
+  to {
+    box-shadow: 0 0 0 5px currentColor;
+    opacity: 0;
+  }
 }
 #planner .robot-preview {
   display: grid;
@@ -1373,17 +1379,12 @@
   padding: 4px 10px 8px;
   border-radius: 11px;
 }
-#planner .robot-preview .preview-say {
-  text-align: center;
-}
 #planner .preview-say small {
   color: #e4e7ef;
   font: var(--type-status);
 }
 #planner .robot-preview .preview-say b {
   max-width: none;
-  white-space: normal;
-  font: var(--type-tag);
   color: white;
 }
 #planner .preview-picture {
@@ -1571,50 +1572,6 @@
   flex-basis: 100%;
   margin: 0;
   color: #ffd2cc;
-}
-#planner .robot-feedback {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 32px;
-  margin-top: 9px;
-  padding: 0 6px 0 3px;
-  border: 1px solid #ffffff59;
-  border-radius: 8px;
-  background: #ffffff1a;
-  color: white;
-}
-#planner .robot-feedback:hover {
-  background: #ffffff2e;
-}
-#planner .robot-feedback :is(img, span) {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 43px;
-  height: 24px;
-  object-fit: cover;
-  border-radius: 6px;
-  background: #ffffff24;
-}
-#planner .robot-feedback span svg {
-  width: 15px;
-  height: 15px;
-}
-#planner .robot-feedback b {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: var(--type-tag);
-  letter-spacing: -0.025em;
-}
-#planner .robot-feedback > svg {
-  width: 13px;
-  height: 13px;
 }
 #planner .robot-card button:focus-visible,
 #planner .robot-steer input:focus-visible,
@@ -1845,9 +1802,6 @@
   gap: 6px;
   color: var(--dim);
   font: var(--type-meta);
-}
-#planner .build-message[data-state="Failed"] > svg {
-  color: var(--state-stuck);
 }
 @container (max-width: 430px) {
   #planner .idea-card:has(.idea-actions:empty) .idea-heading {

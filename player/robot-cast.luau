@@ -587,6 +587,84 @@ local function gaming(length, legs)
   return loop(length, a, b)
 end
 local moves = {
+  rest = function()
+    local stance = {
+      RightUpperArm = turn(-5, 0, 4),
+      RightLowerArm = turn(12),
+      LeftUpperArm = turn(-5, 0, -4),
+      LeftLowerArm = turn(12),
+    }
+    return loop(1, stance, table.clone(stance))
+  end,
+  observe = function()
+    return loop(5, {
+      UpperTorso = turn(-2),
+      Head = turn(-5, 6),
+    }, {
+      UpperTorso = turn(-4),
+      Head = turn(2, -6),
+    })
+  end,
+  consider = function()
+    return loop(4.8, {
+      UpperTorso = turn(0, 8),
+      Head = turn(-6, 16, 5),
+      RightUpperArm = turn(18, 0, 18),
+      RightLowerArm = turn(76, 0, -46),
+    }, {
+      UpperTorso = turn(-3, -8),
+      Head = turn(3, -16, -3),
+      RightUpperArm = turn(21, 0, 18),
+      RightLowerArm = turn(78, 0, -46),
+    })
+  end,
+  think = function()
+    return loop(4, {
+      UpperTorso = turn(-3, 5),
+      Head = turn(-7, -5, -6),
+      RightUpperArm = turn(46, 0, -16),
+      RightLowerArm = turn(105, 12, -51),
+      LeftUpperArm = turn(24, 0, 14),
+      LeftLowerArm = turn(78, 0, 56),
+    }, {
+      UpperTorso = turn(-1, 5),
+      Head = turn(1, 3, -3),
+      RightUpperArm = turn(49, 0, -16),
+      RightLowerArm = turn(103, 12, -51),
+      LeftUpperArm = turn(26, 0, 14),
+      LeftLowerArm = turn(78, 0, 56),
+    })
+  end,
+  inspect = function()
+    return loop(3.6, {
+      UpperTorso = turn(-17, 8, 5),
+      Head = turn(2, 10),
+      RightUpperArm = turn(-12),
+      LeftUpperArm = turn(-12),
+    }, {
+      UpperTorso = turn(-11, -8, -5),
+      Head = turn(9, -10),
+      RightUpperArm = turn(-8),
+      LeftUpperArm = turn(-8),
+    })
+  end,
+  repair = function()
+    return loop(1.5, {
+      UpperTorso = turn(-14, 5),
+      Head = turn(-10, -4),
+      RightUpperArm = turn(57, 0, -8),
+      RightLowerArm = turn(50),
+      LeftUpperArm = turn(64, 0, 9),
+      LeftLowerArm = turn(24),
+    }, {
+      UpperTorso = turn(-18, 8),
+      Head = turn(-7, -6),
+      RightUpperArm = turn(72, 0, -8),
+      RightLowerArm = turn(18),
+      LeftUpperArm = turn(68, 0, 9),
+      LeftLowerArm = turn(24),
+    })
+  end,
   playtest = function()
     return gaming(0.6)
   end,
@@ -1011,12 +1089,23 @@ local function source(name)
   return clips[name]
 end
 local states = { ready = "idle", waiting = "wave", done = "dance", stub = "sleep" }
+local unarmed = {
+  rest = true,
+  observe = true,
+  consider = true,
+  think = true,
+  inspect = true,
+  walk = true,
+  point = true,
+  carry = true,
+}
 local function equip(robot, name)
   local look, held = robot.look, robot.held
   local tool = look.tools and look.tools[name] or look.tool
-  if robot.model:GetAttribute("Step") == "playtesting" then
+  local step = robot.model:GetAttribute("Step")
+  if step == "playtesting" then
     tool = console
-  elseif name == "carry" or name == "point" or look.bare and look.bare[name] then
+  elseif step and step ~= "work" or unarmed[name] or look.bare and look.bare[name] then
     tool = nil
   end
   if tool == held.tool then

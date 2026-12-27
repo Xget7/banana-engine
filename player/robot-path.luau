@@ -298,6 +298,13 @@ local function approach(model, at)
   return at
 end
 
+local focus = {
+  choosing = "consider",
+  thinking = "think",
+  checking = "inspect",
+  repair = "repair",
+  starting = "observe",
+}
 local busy = {
   hammer = true,
   type = true,
@@ -332,8 +339,16 @@ local function travel(model)
   end
   local function pose(name)
     model:SetAttribute("Pose", name)
-    set.spark.Enabled = step == "work" and busy[name] == true and not calm()
+    local sparks = step == "work" and busy[name] == true and not calm()
+    if set.spark.Enabled and not sparks then
+      set.spark:Clear()
+    end
+    set.spark.Enabled = sparks
     set.load.Transparency = step == "work" and name == "carry" and 0 or 1
+  end
+  local function turn(target, dt)
+    local angle = (target - yaw + 180) % 360 - 180
+    yaw += calm() and angle or math.clamp(angle, -300 * dt, 300 * dt)
   end
   local function stand()
     root.CFrame = CF(at + V(0, height - sunk, 0)) * CFrame.Angles(0, math.rad(yaw), 0)
@@ -393,6 +408,9 @@ local function travel(model)
         { pose = testing and act or "point", yaw = ahead, time = dice:NextNumber(1.6, 2.6) },
         { pose = act, yaw = ahead, time = dice:NextNumber(2.8, 4.4) },
       }
+    elseif step == "queue" or step == "check" then
+      goal = at
+      plan = { { pose = "rest" } }
     elseif step == "review" then
       settle("idle")
       local center = model:GetAttribute("Center")
@@ -416,7 +434,7 @@ local function travel(model)
       plan[1].time = 1.2
       table.insert(plan, { pose = "wave", sink = true })
     else
-      settle(({ stuck = "slump", check = "survey", done = "dance" })[step] or "idle")
+      settle(({ stuck = "slump", done = "dance" })[step] or "idle")
     end
     claims[model] = goal
   end
@@ -483,6 +501,9 @@ local function travel(model)
     end
     dt = math.min(dt, 0.1)
     local way = (goal - at) * level
+    local focused = step == "work" and focus[model:GetAttribute("Activity")]
+    local held = building() and model:FindFirstChildOfClass("Highlight")
+    local now = plan[1]
     if step == "home" and plan[1].sink then
       sunk = calm() and depth or math.min(sunk + math.max(3, sunk * 3) * dt, depth)
       pose("wave")
@@ -492,14 +513,20 @@ local function travel(model)
         hatch.CFrame = CF(at + V(0, 0.1, 0)) * flat
       end
       sunk = calm() and 0 or math.max(sunk - math.max(3, sunk * 3) * dt, 0)
-      pose("wave")
+      pose(building() and (focused or "rest") or now.pose)
       if sunk == 0 then
         dust.Enabled = false
         debris:AddItem(hatch, 1)
       end
-    elseif building() and model:FindFirstChildOfClass("Highlight") then
-      yaw = toCreator()
-      pose(step == "work" and "listen" or "playtest")
+    elseif focused and (held or pace == stroll or way.Magnitude <= 0.05) then
+      local center = model:GetAttribute("Center")
+      local toward = center and (center - at) * level
+      if toward and toward.Magnitude > 0.1 then
+        turn(facing(toward), dt)
+      end
+      pose(focused)
+    elseif held and way.Magnitude > 0.05 then
+      pose(plan[#plan].pose)
     elseif way.Magnitude > 0.05 then
       local speed = math.clamp(way.Magnitude / 2, stroll, pace)
       at += way.Unit * (calm() and way.Magnitude or math.min(way.Magnitude, speed * dt))
@@ -507,14 +534,13 @@ local function travel(model)
       local floor = ground(at, above, 60)
       local rise = (floor and floor.Y or goal.Y) - at.Y
       at += V(0, calm() and rise or math.clamp(rise, -16 * dt, 16 * dt), 0)
-      yaw = facing(way)
-      pose(walk)
+      turn(facing(way), dt)
+      pose(focused and "walk" or walk)
     else
-      local now = plan[1]
-      yaw = now.watch and toCreator() or now.yaw or yaw
+      turn(now.watch and toCreator() or now.yaw or yaw, dt)
       pose(now.pose)
       clock += dt
-      if now.time and clock >= now.time and not calm() then
+      if now.time and clock >= now.time and not calm() and not held then
         clock = 0
         table.remove(plan, 1)
         if #plan == 0 then

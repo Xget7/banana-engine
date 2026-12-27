@@ -11,10 +11,12 @@
 | Open a plan | Reveal the selected job inside the rail |
 
 Prefer position and opacity changes that preserve the layout.
-Keep progress updates in panels still and silent.
-[Robots in the world](surfaces.md#robots-in-the-world) act out live work without sound.
-Under reduced motion they stay where they arrive instead of roaming.
+Keep progress counts, changes of pose and the first appearance of a robot silent.
+When a [robot in the world](surfaces.md#robots-in-the-world) changes to **Part finished** or **Needs you**, play a short tap and pulse its pill once.
+Play a rising interval for **Ready for review**.
+Play at most one sound per crew update, giving review priority over a tap.
+Under reduced motion, skip the pulse and roaming.
 Honor reduced motion in the editor and board iframe.
-Allow a short tap on deliberate actions, a rising interval on review and a resolving chord on acceptance.
+Allow a short tap on deliberate actions and a resolving chord on acceptance.
 Use the shared [feedback module](../../player/feedback.js) and respect the speaker switch on reload.
 Do not change game audio when the interface is muted.

@@ -57,7 +57,7 @@ try {
   };
   const tag = () => read("el('.chat-tag')?.innerText.trim() ?? null");
   await tab.playable();
-  await until("el('.live-work b')?.innerText==='Coin counter'", 'screen in the sidebar');
+  await until("el('.live-work .job b')?.innerText==='Coin counter'", 'screen in the sidebar');
   assert.equal(await read("document.querySelectorAll('#planner aside textarea').length"), 0);
   assert.equal(await tag(), null);
 
@@ -83,12 +83,12 @@ try {
   await read(revise);
   await draw('unclear');
   await read('finish()');
-  await until("el('.idea-copy [role=alert]')?.innerText==='Which value does it show?'", 'question');
+  await until("el('.idea-heading')?.innerText==='Which value does it show?'", 'question');
   assert.equal(await read("el('.prompt textarea').value"), 'unclear');
   assert.equal(await tag(), 'Revise Make it larger');
   await draw('offline');
   await read('finish()');
-  await until("el('.idea-copy [role=alert]')?.innerText==='Workflow unavailable'", 'failure');
+  await until("el('#worker-list > [role=alert]')?.textContent==='Workflow unavailable'", 'failure');
   assert.equal(await read("el('.prompt textarea').value"), 'offline');
   await click('.chat-tag');
   assert.equal(await read("el('.idea-copy [role=alert]')"), null);
