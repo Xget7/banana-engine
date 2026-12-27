@@ -96,7 +96,9 @@ Measured in Studio 0.751.0.7511598 on 2026-12-25, `interface-input/cas-order`.
 - It is unbound while the character has no `Animate.PlayEmote`, and bound
   again when that returns (measured in Studio 0.751.0.7511605 on
   2026-12-27, probe `emotes_prerequisite`).
-- A probe that reads the bindings waits for it, with a time limit.
+- The diagnostic copies `cas-touch-fixed`, `touch-fixed` and
+  `desktop-fixed` wait for it, with a time limit; the shared `cas-touch`
+  set is unchanged and doesn't wait.
 
 ## Customization and local tool icons
 
