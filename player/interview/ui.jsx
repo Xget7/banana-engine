@@ -878,7 +878,15 @@ function Workers({ activity, robots, nameOf, crew: everyone, stuck, review, retr
           <span className="interview-state" />
         </span>
       </button>
-      {robots && <Team nameOf={nameOf} team={team} stuck={stuck} review={review} retry={retry} />}
+      {robots && (
+        <Team
+          nameOf={nameOf}
+          team={team}
+          stuck={stuck.filter((item) => !item.previous)}
+          review={review}
+          retry={retry}
+        />
+      )}
       <div id="worker-list" ref={panel} hidden={!open}>
         <div className="worker-status">
           <span role="status">
@@ -893,6 +901,14 @@ function Workers({ activity, robots, nameOf, crew: everyone, stuck, review, retr
             <Icon name="refresh" />
           </button>
         </div>
+        {open && robots && (
+          <Team
+            nameOf={nameOf}
+            team={[]}
+            stuck={stuck.filter((item) => item.previous)}
+            retry={retry}
+          />
+        )}
         <fieldset disabled={busy || !!error} aria-label="Worker jobs">
           {jobs.map((job) => (
             <WorkerJob key={job.id} job={job} send={send} />
@@ -1056,6 +1072,17 @@ function LiveWork({
             {work.units.length ? 'Download original' : 'Download'}
           </a>
         )}
+        {!latest && work.revision > 0 && (
+          <div className="version-zero">
+            <small>v{work.revision}</small>
+            <b>Current version</b>
+            {work.undo && (
+              <button type="button" disabled={busy} onClick={() => act(revert)}>
+                Undo
+              </button>
+            )}
+          </div>
+        )}
         {work.units.length > 0 && (
           <ol className="versions" aria-label="Versions" reversed>
             {work.units.toReversed().map((unit, index) => {
@@ -1122,6 +1149,7 @@ function useLiveWork() {
   const started = useRef(new Map());
   const watched = useRef(false);
   const newest = useRef(null);
+  const previousBlocks = useRef();
   const latest = useRef(0);
   const polls = useRef(0);
   async function follow() {
@@ -1138,6 +1166,7 @@ function useLiveWork() {
     const asked = ++latest.current;
     const current = await live().catch(() => null);
     if (current && asked === latest.current) {
+      previousBlocks.current ??= new Set(current.stuck?.map(({ job }) => job));
       newest.current = current;
       setWork(current);
       hear(current.hud?.roster);
@@ -1192,7 +1221,10 @@ function useLiveWork() {
   const reviews = work?.reviews;
   const drafts = work?.drafts;
   const team = useMemo(() => {
-    const found = crew(jobs, activity, roster?.agents, robots && reviews);
+    const recent = jobs?.filter(
+      ({ id, state }) => state !== 'blocked' || !previousBlocks.current?.has(id),
+    );
+    const found = crew(recent, activity, roster?.agents, robots && reviews);
     const known = started.current;
     const labels = requests.current;
     for (const { id } of jobs ?? [])
@@ -1239,6 +1271,7 @@ function useLiveWork() {
     );
     return (stopped ?? []).map((item) => ({
       ...item,
+      previous: previousBlocks.current.has(item.job),
       request: requests.current.get(item.job) ?? item.label,
       role: roles.get(item.job + ' ' + item.task) ?? carrier,
     }));
@@ -1270,7 +1303,11 @@ function useLiveWork() {
     crew: team,
     stuck,
     planned,
+    resume(job) {
+      previousBlocks.current.delete(job);
+    },
     begin(message) {
+      if (newest.current?.hud?.omnibox.pendingClarification?.loading) latest.current++;
       setAsked(message);
       setPlanned(false);
     },
@@ -1936,8 +1973,12 @@ function Activity({ job, message, asker, nameOf, workers = [] }) {
   );
 }
 
-function Shelf({ models, take }) {
+function Shelf({ models, loading, take }) {
   const [taken, setTaken] = useState(null);
+  const [page, setPage] = useState(0);
+  const size = 6;
+  const pages = Math.ceil(models.length / size);
+  const start = page * size;
   async function choose(model) {
     setTaken(model.id);
     await take(model);
@@ -1945,7 +1986,30 @@ function Shelf({ models, take }) {
   }
   return (
     <fieldset className="shelf" aria-label="Models">
-      {models.map((model) => (
+      {(loading || pages > 1) && (
+        <div className="shelf-pages">
+          <button
+            type="button"
+            aria-label="Previous models"
+            disabled={!!taken || page === 0}
+            onClick={() => setPage(page - 1)}
+          >
+            <Icon name="right" />
+          </button>
+          <span aria-live="polite">
+            {page + 1} / {pages}
+          </span>
+          <button
+            type="button"
+            aria-label="Next models"
+            disabled={!!taken || page + 1 === pages}
+            onClick={() => setPage(page + 1)}
+          >
+            <Icon name="right" />
+          </button>
+        </div>
+      )}
+      {models.slice(start, start + size).map((model) => (
         <button
           type="button"
           key={model.id}
@@ -2772,21 +2836,24 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
   const { work } = project;
   const hud = work?.hud;
   const working = asking > 0 || moving(project.roster);
+  const shelf = hud?.omnibox.pendingClarification;
+  const loading = shelf?.loading === true && !!shelf.models?.length;
+  const interval = working ? pollMs : loading ? 600 : 0;
 
   useEffect(() => {
-    if (!hud || !working) return;
+    if (!hud || !interval) return;
     let open = true;
     let timer;
     async function poll() {
       if (!document.hidden) await project.refresh();
-      if (open) timer = setTimeout(poll, pollMs);
+      if (open) timer = setTimeout(poll, interval);
     }
-    timer = setTimeout(poll, pollMs);
+    timer = setTimeout(poll, interval);
     return () => {
       open = false;
       clearTimeout(timer);
     };
-  }, [!!hud, working]);
+  }, [!!hud, interval]);
 
   function clear() {
     setChip(null);
@@ -2811,6 +2878,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     setAsking((count) => count + 1);
     let result;
     try {
+      project.resume(job);
       result = await continueBuild(job);
     } catch (error) {
       if (error.message === 'signed out') signIn('');
@@ -2881,6 +2949,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
             spot: targets.find(({ spot }) => spot)?.spot,
             images: images?.map(({ url }) => url),
             model,
+            offer: model ? pending.id : undefined,
           });
       const after = await project.refresh();
       settle(result.kind, before, after);
@@ -2918,7 +2987,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
   }
 
   const free = !chip && !picked.length;
-  const pending = free ? hud?.omnibox.pendingClarification : undefined;
+  const pending = free ? shelf : undefined;
   const steps = pending?.question ? questions(pending.question) : [];
   const given = answers[pending?.id] ?? [];
   const step = steps[given.length];
@@ -3684,6 +3753,7 @@ function Composer({
               <Shelf
                 key={question.id}
                 models={question.models}
+                loading={question.loading === true}
                 take={(model) => reply(() => omnibox.take(model))}
               />
             )}

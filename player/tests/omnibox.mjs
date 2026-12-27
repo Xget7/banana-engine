@@ -47,6 +47,7 @@ const host = `
   const stubs=['animation','map','sfx','testing'];
   window.host={revision:3,undo:undefined,jobs:[],reviews:[],units:[],todo:[],active:{},pending:undefined};
   let open=0, told;
+  host.stuck=[{job:'old',task:'body',label:'Make a cart',reason:'Interrupted',done:1,total:2}];
   const roster=()=>{
     const label=role=>order.find(([name])=>name===role)[1];
     const asker=host.pending?.askedBy??host.plan;
@@ -104,10 +105,12 @@ const host = `
       return {kind:'clarify',...host.pending};
     },
     'Create me a tractor':request=>{
-      host.pending={id:request.id,askedBy:'models',question:'Do you like one of these?',options:['Create from zero'],
-        models:['Tractor','Old tractor','Red tractor','Farm tractor','Mini tractor','Tractor trailer'].map((name,i)=>({id:String(i+1),name,picture:'/robots.png?'+i}))};
+      const models=Array.from({length:20},(_,i)=>({id:String(i+1),name:i===19?'Old tractor':'Tractor '+(i+1),picture:'/robots.png?'+i}));
+      host.pending={id:request.id,askedBy:'models',question:'Do you like one of these?',options:['Create from zero'],models:models.slice(0,6),loading:true};
+      window.offer=count=>{host.pending.models=models.slice(0,count);host.pending.loading=count<models.length};
       return {kind:'clarify',...host.pending};
     },
+    'Tractor 1':request=>answers['Old tractor'](request),
     async 'Old tractor'(request){
       await new Promise(done=>{window.placeModel=done});
       host.pending=undefined;
@@ -135,7 +138,12 @@ const host = `
   window.fetch=async (url,opts)=>{
     if(url!=='/api/turn')return nativeFetch(url,opts);
     const request=JSON.parse(opts.body);
-    if(request.action==='live') { lives++; return Response.json({revision:host.revision,undo:host.undo,reviews:host.reviews,drafts:host.drafts,units:host.units,stuck:host.stuck,hud:hud()}); }
+    if(request.action==='live') {
+      lives++;
+      const response=Response.json({revision:host.revision,undo:host.undo,reviews:host.reviews,drafts:host.drafts,units:host.units,stuck:host.stuck,hud:hud()});
+      if(host.delay){host.delay=false;await new Promise(done=>{window.releaseShelf=done})}
+      return response;
+    }
     if(request.action==='model')return new Response(${JSON.stringify(model)});
     requests.push(request);
     if(request.action==='status')return Response.json({jobs:host.jobs});
@@ -283,7 +291,9 @@ try {
       `{${extra};el('.prompt textarea').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true}))}`,
     );
   const last = () =>
-    read("(({ id, ...request }) => request)(requests.findLast(({ action }) => action!=='status'))");
+    read(
+      "(({ id, player, occupied, ...request }) => request)(requests.findLast(({ action }) => action!=='status'))",
+    );
   const heading = () => read("el('.idea-card').offsetHeight ? el('.idea-heading').innerText : ''");
   const team = () =>
     read("els('.team li').map(row=>[row.dataset.role,row.dataset.state,row.innerText])");
@@ -309,6 +319,20 @@ try {
   assert.equal(await read("els('.team-tabs button').length"), 1, 'no friends to count');
   assert.equal(await read("el('.chat-model').innerText.replace(/\\s+/g,' ')"), 'Opus 5.6 Medium');
   assert.deepEqual(await team(), []);
+  await click('.worker-toggle');
+  await until(
+    "!!el('#worker-list [data-step=stuck] button')",
+    'older work can be retried from history',
+  );
+  await click('.worker-toggle');
+  await read(
+    "host.stuck=[];host.undo='removed';stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
+  );
+  await until(
+    "el('.version-zero small')?.innerText==='v3'&&!!el('.version-zero button')",
+    'a removal can be undone without any objects left',
+  );
+  await read("host.undo=undefined;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
   assert.equal(await read("el('aside .tickets').innerText.trim()"), 'To-do');
   assert.equal(await read("el('.builds, .roster, [data-do=builds], [data-kind]')"), null);
 
@@ -538,7 +562,7 @@ try {
   await until("!el('.live-work [data-state=live]')", 'one copy of the objects at a time');
 
   await say('Create me a tractor');
-  await until("els('.shelf button').length===6", 'photos of ready-made models');
+  await until("els('.shelf [aria-pressed]').length===6", 'photos of ready-made models');
   assert.deepEqual(await read('rows()'), ['Do you like one of these?']);
   assert.equal(
     await read("el('.chat-turn:last-child .reply-message .robot').dataset.role"),
@@ -554,11 +578,30 @@ try {
   );
   await wait(300);
   await tab.keep('omnibox-shelf');
-  await click('.shelf button:nth-child(2)');
+  const nextModels = '.shelf [aria-label="Next models"]';
+  const previousModels = '.shelf [aria-label="Previous models"]';
+  const offer = await read("window.firstModel=el('.shelf img');offer(12);host.pending.id");
+  await until(`el('${nextModels}')?.disabled===false`, 'more choices arrive');
+  assert.ok(await read("firstModel===el('.shelf img')"), 'the first photos stay mounted');
+  await click(nextModels);
+  await read("window.secondPage=el('.shelf img');offer(20)");
+  await until(`!el('${nextModels}').disabled`, 'more pages arrive');
+  assert.ok(await read("secondPage===el('.shelf img')"), 'the page stays put');
+  const settled = await read('lives');
+  await wait(1100);
+  assert.equal(await read('lives'), settled, 'a complete shelf uses no polling');
+  await click(nextModels);
+  await click(nextModels);
+  await until("els('.shelf img').length===2", 'last two models');
+  assert.equal(await read(`el('${nextModels}').disabled`), true);
+  await click(previousModels);
+  await until("els('.shelf img').length===6", 'previous six');
+  await click(nextModels);
+  await click('.shelf [aria-label="Old tractor"]');
   await until('!!window.placeModel', 'chosen');
   assert.deepEqual(
-    await read("els('.shelf button').map(item=>[item.ariaPressed,item.disabled].join())"),
-    ['false,true', 'true,true', ...Array(4).fill('false,true')],
+    await read("els('.shelf [aria-pressed]').map(item=>[item.ariaPressed,item.disabled].join())"),
+    ['false,true', 'true,true'],
     'one choice',
   );
   assert.deepEqual(await read('rows()'), ['3D Models is thinking']);
@@ -571,11 +614,27 @@ try {
     action: 'omnibox',
     message: 'Old tractor',
     chip: null,
-    model: '2',
+    model: '20',
+    offer,
   });
+  const { player } = await read("requests.findLast(({model})=>model==='20')");
+  assert.ok(player?.length === 3 && player.every(Number.isFinite), JSON.stringify(player));
   assert.equal(await read("!!el('.standing')"), false, 'nothing is left to accept');
   await say('Create me a tractor');
-  await until("els('.shelf button').length===6", 'photos again');
+  await until("els('.shelf [aria-pressed]').length===6", 'photos again');
+  assert.equal(await read(`el('${previousModels}').disabled`), true);
+  await read('host.delay=true;delete window.placeModel');
+  await until('!!window.releaseShelf', 'another batch is in flight');
+  await click('.shelf [aria-label="Tractor 1"]');
+  await until('!!window.placeModel', 'choose from the first six without waiting');
+  assert.equal((await last()).model, '1');
+  await read('placeModel()');
+  await until("!el('.shelf')", 'the choice closes the shelf');
+  await read('releaseShelf()');
+  await wait(100);
+  assert.equal(await read("!!el('.shelf')"), false, 'an old batch cannot reopen the shelf');
+  await say('Create me a tractor');
+  await until("els('.shelf img').length===6", 'another shelf');
   await press('Create from zero');
   await until("rows()[0]==='Ready to review Create from zero'", 'built from zero');
   await decide('Reject');
