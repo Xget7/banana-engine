@@ -159,3 +159,10 @@ cargo test --offline -p rook-formats --test synthetic_places -- --ignored write_
 The core place covers references (including a forward reference), all attribute value kinds, three scripts with CRLF and unicode text, terrain voxels and material colors, shared strings and `NetAssetRef`, modern types (`Font`, `Content`, `ContentId`, `UniqueId`, `SecurityCapabilities`, `MaterialColors`, `PhysicalProperties`, `OptionalCFrame`, integer and float 64-bit values, sequences, `Rect`, `UDim2`, `Vector2`, `Vector3int16`, axes and faces), and known hierarchy.
 A separate `unknown.rbxlx` and `unknown.rbxl` pair adds the unknown class with its attributes, tags and references.
 Studio reopening of all four files, the unknown class behavior and the shared-string hash behavior remain open.
+
+## Round-trip notes
+
+- The empty terrain content map reads `[]` in XML and nine bytes in binary; a round-trip comparison treats the two as equal.
+- An XML `float` holding a whole number on an integer property loads as that integer, so the place saves as binary.
+  What Studio does with such a tag is unmeasured.
+- In Play, a reference attribute that pointed into an unknown-class subtree reads as a handle to nil; the saved document keeps the reference.
