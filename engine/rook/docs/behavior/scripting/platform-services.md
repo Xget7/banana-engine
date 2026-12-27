@@ -135,8 +135,9 @@ What either answers for a real asset is unmeasured, and Rook returns `false`.
 
 `CanUserChatAsync` and `CanUsersChatAsync`, on `TextChatService` and on `Chat`, raise `<method>: the user is not in this server` for a user who is no player of the server, and otherwise return `true`.
 `PolicyService:GetPolicyInfoForPlayerAsync` raises `Instance was not a player` for an instance that is not a `Player`.
-Both refusals follow the Creator Hub (snapshot 2026-12-18) and are not measured in Studio; the chat text is Rook's own wording.
-Unmeasured: what either answers during `PlayerRemoving`, what policy answers for a saved `Player` who has left, and the documented client limits, which Rook does not enforce.
+On a client, `CanUserChatAsync` raises `<method>: can only query local player` for any other user, `CanUsersChatAsync` raises `<Class>:<method> can only be called on the server`, and the policy lookup raises `This method cannot be called on the client for a non-local player` for another `Player`.
+These refusals follow the Creator Hub (snapshot 2026-12-18) and are not measured in Studio; the chat texts are Rook's own wording.
+Unmeasured: what either answers during `PlayerRemoving`, and what policy answers for a saved `Player` who has left.
 
 ## Privileged members and service parents
 

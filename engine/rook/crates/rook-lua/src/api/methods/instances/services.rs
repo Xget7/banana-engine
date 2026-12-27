@@ -191,6 +191,18 @@ pub(super) fn policy_info(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
     if !with_world(lua, |w| w.dom.is_a(player, "Player")) {
         return Err(ScriptError("Instance was not a player".into()));
     }
+    let other = with_world(lua, |w| {
+        w.is_client
+            && w.dom
+                .find_service("Players")
+                .and_then(|players| w.dom.ref_property(players, "LocalPlayer"))
+                != Some(player)
+    });
+    if other {
+        return Err(ScriptError(
+            "This method cannot be called on the client for a non-local player".into(),
+        ));
+    }
     let t = lua.create_table()?;
     t.set("AreAdsAllowed", true)?;
     t.set("ArePaidRandomItemsRestricted", false)?;

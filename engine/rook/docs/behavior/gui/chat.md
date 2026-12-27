@@ -44,8 +44,7 @@ TextChatService and TextChannel members that read the world in
 - Translating needs Roblox's servers, so each client's
   `ChatTranslationEnabled` is off and the chat window's translation tip
   counts as seen.
-- `CanUserChatAsync` (on TextChatService and the legacy Chat) is true:
-  everyone may chat in a local server.
+- `CanUserChatAsync` (on TextChatService and the legacy Chat) is true for a player of the server, and a client may ask only about its own ([who may be asked about](../scripting/platform-services.md#users-who-must-be-in-the-server)).
 - Each client's own Player has `ChatAvailabilityStatus` `Enabled`: a
   local player is never region-locked, age-gated or kept from chat by
   settings.
@@ -177,8 +176,7 @@ In the harness set `studio-queue-3/newer-members`, `chat_commands` reads the def
   Nothing draws the bubble yet.
 - `GetChatGroupsAsync(players)` raises `TextChatService:GetChatGroupsAsync is disabled.` on both sides, as Studio does without the Chat & Voice Groups setting (measured).
   It invents no group ids.
-- `CanUserChatAsync` and `CanUsersChatAsync` stay true: everyone may chat
-  in a local server.
+- `CanUserChatAsync` and `CanUsersChatAsync` answer true where they answer at all: [who may be asked about, and from which side](../scripting/platform-services.md#users-who-must-be-in-the-server).
 
 ## TextChannel lifecycle
 

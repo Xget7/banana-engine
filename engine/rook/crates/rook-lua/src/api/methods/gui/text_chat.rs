@@ -23,18 +23,42 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
 }
 
 fn can_user_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    in_server(lua, a, 0)?;
+    let user = a.user_id(0)?;
+    let other = with_world(lua, |w| {
+        let local = w
+            .dom
+            .find_service("Players")
+            .and_then(|players| w.dom.ref_property(players, "LocalPlayer"));
+        w.is_client
+            && local
+                .and_then(|p| w.dom.number_property(p, "UserId"))
+                .map(|id| id as i64)
+                != Some(user)
+    });
+    if other {
+        return Err(ScriptError(format!(
+            "{}: can only query local player",
+            a.member().1
+        )));
+    }
+    in_server(lua, a, user)?;
     Outcome::ret(lua, true)
 }
 
 fn can_users_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    in_server(lua, a, 0)?;
-    in_server(lua, a, 1)?;
+    let (from, to) = (a.user_id(0)?, a.user_id(1)?);
+    if with_world(lua, |w| w.is_client) {
+        let (class, member) = a.member();
+        return Err(ScriptError(format!(
+            "{class}:{member} can only be called on the server"
+        )));
+    }
+    in_server(lua, a, from)?;
+    in_server(lua, a, to)?;
     Outcome::ret(lua, true)
 }
 
-fn in_server(lua: &Lua, a: &Args, i: usize) -> ApiResult<()> {
-    let user = a.user_id(i)?;
+fn in_server(lua: &Lua, a: &Args, user: i64) -> ApiResult<()> {
     let present = with_world(lua, |w| {
         w.dom.find_service("Players").is_some_and(|players| {
             players_of(w, players)

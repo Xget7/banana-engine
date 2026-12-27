@@ -1624,3 +1624,53 @@ fn policy_info_is_refused_for_an_instance_that_is_not_a_player() {
         ]
     );
 }
+
+#[test]
+fn a_client_is_refused_permission_questions_about_other_players() {
+    let rt = server_with_two_players();
+    {
+        let mut world = rt.world_mut();
+        let players = world.dom.find_service("Players").unwrap();
+        let here = world.dom.children(players)[0];
+        world
+            .dom
+            .set_property_by_name(players, "LocalPlayer", Value::Ref(Some(here.to_ref())))
+            .unwrap();
+        world.is_client = true;
+    }
+    rt.run_source(
+        "Script",
+        r#"
+        local players = game:GetService("Players")
+        local here, there = players.Here, players.There
+        local function ask(label, service, name, ...)
+            local target = game:GetService(service)
+            local ok = pcall(target[name], target, ...)
+            print(label, if ok then "answered" else "refused")
+        end
+        ask("own", "TextChatService", "CanUserChatAsync", here.User)
+        ask("other", "TextChatService", "CanUserChatAsync", there.User)
+        ask("pair", "TextChatService", "CanUsersChatAsync", here.User, there.User)
+        ask("legacy own", "Chat", "CanUserChatAsync", 42)
+        ask("legacy other", "Chat", "CanUserChatAsync", 43)
+        ask("legacy pair", "Chat", "CanUsersChatAsync", 42, 43)
+        ask("own policy", "PolicyService", "GetPolicyInfoForPlayerAsync", here)
+        ask("other policy", "PolicyService", "GetPolicyInfoForPlayerAsync", there)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 1),
+        [
+            "own answered",
+            "other refused",
+            "pair refused",
+            "legacy own answered",
+            "legacy other refused",
+            "legacy pair refused",
+            "own policy answered",
+            "other policy refused",
+        ]
+    );
+}
