@@ -1130,3 +1130,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The one row of `cas-touch` accepted in batch 78, `stackOrder` 8 where Studio gives 9, still differs.
   The 88 relay and 41 scoped Studio sets show no row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 80, 2026-12-27: simulation `dd3439a84c44da3f` installed with renderer `d74cbd5658f0c9bb`, and the previous files in `graphics-before-batch80`.
+  Without Roblox's rig file a character gets Rook's own R15 stand-in instead of a silent R6 body; a place that asks for R6 still gets R6 (BE-568, partial).
+  A change to `rook-lua` now runs the tests of `rook-lua-characters` too, and the full replay leaves accepted rows out of its verdict.
+  `clip_length_and_roots` leaves the relay comparison: it counts the default animations loaded by that moment, which follows the machine's load and varied from 11 to 23 on the same published version.
+  The 16 relay and 31 scoped Studio sets show no row worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
