@@ -5,23 +5,34 @@ use glam::{DVec2, DVec3};
 use super::{EPS, Polygon, bounds, point_inside, spend};
 
 const TOLERANCE: f64 = 1e-5;
-const CELL: f64 = 1e-4;
 
-#[derive(Default)]
-struct Points {
+pub(super) struct Points {
+    tolerance: f64,
     at: Vec<DVec3>,
     cells: BTreeMap<[i64; 3], Vec<usize>>,
 }
 
 impl Points {
-    fn weld(&mut self, p: DVec3) -> usize {
-        let cell = (p / CELL).floor().to_array().map(|c| c as i64);
+    pub(super) fn within(tolerance: f64) -> Self {
+        Self {
+            tolerance,
+            at: Vec::new(),
+            cells: BTreeMap::new(),
+        }
+    }
+
+    pub(super) fn into_points(self) -> Vec<DVec3> {
+        self.at
+    }
+
+    pub(super) fn weld(&mut self, p: DVec3) -> usize {
+        let cell = (p / (self.tolerance * 10.0)).floor().to_array().map(|c| c as i64);
         for x in -1..=1 {
             for y in -1..=1 {
                 for z in -1..=1 {
                     let near = [cell[0] + x, cell[1] + y, cell[2] + z];
                     let found = (self.cells.get(&near).into_iter().flatten())
-                        .find(|&&i| self.at[i].distance_squared(p) <= TOLERANCE * TOLERANCE);
+                        .find(|&&i| self.at[i].distance_squared(p) <= self.tolerance * self.tolerance);
                     if let Some(&i) = found {
                         return i;
                     }
@@ -374,7 +385,7 @@ fn closed(points: &mut Points, polygons: &[Polygon]) -> bool {
 }
 
 pub(super) fn union(a: &[Polygon], b: &[Polygon]) -> Option<Vec<Polygon>> {
-    let mut points = Points::default();
+    let mut points = Points::within(TOLERANCE);
     let mut left = faces(&mut points, a);
     let mut right = faces(&mut points, b);
     for first in &mut left {

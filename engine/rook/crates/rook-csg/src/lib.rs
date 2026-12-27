@@ -1,3 +1,4 @@
+mod contact;
 mod cut;
 
 use std::cell::Cell;
@@ -5,7 +6,6 @@ use std::cell::Cell;
 use glam::{DVec3, Vec3};
 use rook_content::decode::mesh::Mesh;
 use rook_physics::{MeshHulls, mesh_hulls};
-use rook_types::disjoint::root;
 use rook_types::{CFrame, Hull, PartShape, SavedMass, Vector3 as RVector3};
 
 const EPS: f64 = 1e-6;
@@ -1280,51 +1280,8 @@ fn hull_centroid(hull: &Hull) -> DVec3 {
     }
 }
 
-fn polygons_touch(a: &Polygon, b: &Polygon) -> bool {
-    for p in &a.vertices {
-        for q in &b.vertices {
-            if p.distance_squared(*q) <= TOUCH_EPS_SQ {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-fn split_components(polygons: Vec<Polygon>) -> Vec<Vec<Polygon>> {
-    let n = polygons.len();
-    if n == 0 {
-        return Vec::new();
-    }
-    let mut parent: Vec<usize> = (0..n).collect();
-    for i in 0..n {
-        for j in (i + 1)..n {
-            if !polygons_touch(&polygons[i], &polygons[j]) {
-                continue;
-            }
-            let ri = root(&mut parent, i);
-            let rj = root(&mut parent, j);
-            if ri != rj {
-                parent[rj] = ri;
-            }
-        }
-    }
-    let mut roots: Vec<usize> = Vec::new();
-    let mut groups: Vec<Vec<Polygon>> = Vec::new();
-    for (i, poly) in polygons.into_iter().enumerate() {
-        let root = root(&mut parent, i);
-        if let Some(pos) = roots.iter().position(|&r| r == root) {
-            groups[pos].push(poly);
-        } else {
-            roots.push(root);
-            groups.push(vec![poly]);
-        }
-    }
-    groups
-}
-
 fn split_bodies(polygons: Vec<Polygon>) -> Result<Vec<Vec<Polygon>>, &'static str> {
-    let shells = split_components(polygons);
+    let shells = contact::split_components(polygons);
     if shells.len() <= 1 {
         return Ok(shells);
     }
@@ -2812,6 +2769,26 @@ mod tests {
                     "{at} {found:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn parts_stay_one_piece_only_when_they_share_area() {
+        let cube = |at, size| solid(at, Vec3::splat(size));
+        let ball = |at, size| shaped(PartShape::Ball, at, Vec3::splat(size));
+        for (first, second, pieces) in [
+            (ball(Vec3::ZERO, 8.0), ball(Vec3::X * 7.0, 6.0), 2),
+            (cube(Vec3::ZERO, 4.0), cube(Vec3::new(3.0, 3.0, 3.0), 2.0), 2),
+            (cube(Vec3::ZERO, 4.0), cube(Vec3::new(3.0, 3.0, 0.0), 2.0), 2),
+            (cube(Vec3::ZERO, 4.0), cube(Vec3::new(4.0, 4.0, 0.0), 4.0), 2),
+            (cube(Vec3::ZERO, 4.0), cube(Vec3::new(3.0, 0.0, 0.0), 2.0), 1),
+            (cube(Vec3::ZERO, 4.0), cube(Vec3::new(4.0, 1.0, 1.0), 4.0), 1),
+            (cube(Vec3::ZERO, 4.0), cube(Vec3::new(2.0, 2.0, 2.0), 4.0), 1),
+        ] {
+            let at = second.frame.position;
+            let parts = [first, second];
+            assert_eq!(union(&parts, true).unwrap().len(), pieces, "{at}");
+            assert_eq!(union(&parts, false).unwrap().len(), 1, "{at}");
         }
     }
 }
