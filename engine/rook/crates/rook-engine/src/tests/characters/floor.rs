@@ -1,18 +1,19 @@
 use crate::tests::*;
 
 #[test]
-fn a_floor_edit_after_the_step_is_reported_before_the_next_one() {
+fn a_moved_root_reads_its_floor_at_once_and_a_floor_edit_before_the_next_step() {
     let cases = [
-        ("floor.Parent = nil", "Air"),
-        ("floor.CanCollide = false", "Air"),
+        ("floor.Parent = nil", "Plastic", "Air"),
+        ("floor.CanCollide = false", "Plastic", "Air"),
         (
             "floor.Parent = nil workspace:Raycast(Vector3.new(0, 60, 0), Vector3.new(0, -1, 0))",
+            "Plastic",
             "Air",
         ),
-        ("root.CFrame += Vector3.new(0, 15, 0)", "Air"),
-        ("root.CFrame += Vector3.new(0, 0, 26)", "Wood"),
+        ("root.CFrame += Vector3.new(0, 15, 0)", "Air", "Air"),
+        ("root.CFrame += Vector3.new(0, 0, 26)", "Wood", "Wood"),
     ];
-    for (edit, material) in cases {
+    for (edit, at_once, material) in cases {
         let source = format!(
             r#"local RunService = game:GetService("RunService")
             local function part(name, size, at, parent)
@@ -34,8 +35,9 @@ fn a_floor_edit_after_the_step_is_reported_before_the_next_one() {
             for _ = 1, 90 do RunService.Heartbeat:Wait() end
             local before = humanoid.FloorMaterial.Name
             {edit}
+            local at_once = humanoid.FloorMaterial.Name
             RunService.PreSimulation:Wait()
-            print(before, humanoid.FloorMaterial.Name, humanoid:GetState().Name)"#
+            print(before, at_once, humanoid.FloorMaterial.Name, humanoid:GetState().Name)"#
         );
         let mut server = Server::new(&Options::default()).unwrap();
         add_script(&server, "ServerScriptService", "Edit", &source);
@@ -43,7 +45,7 @@ fn a_floor_edit_after_the_step_is_reported_before_the_next_one() {
         let mut session = Session::new(server, Options::default());
         session.run_for(2.0);
         let out = lines(session.server());
-        let expected = format!("Plastic {material} Running");
+        let expected = format!("Plastic {at_once} {material} Running");
         assert!(out.contains(&expected), "{edit}: {out:?}");
     }
 }

@@ -40,6 +40,29 @@ impl Physics {
 }
 
 impl Physics {
+    pub fn floor_under_moved_root(
+        &mut self,
+        dom: &mut Dom,
+        root: InstanceId,
+    ) -> Option<(InstanceId, Option<u32>)> {
+        let humanoid = *self
+            .controllers
+            .iter()
+            .find(|(_, c)| c.drive.root == root && c.drive.evaluate)?
+            .0;
+        self.sync(dom);
+        let c = self
+            .controllers
+            .get(&humanoid)
+            .filter(|c| c.shows_floor())?;
+        let r = self.rooted(root)?;
+        let floor = self.sense_floor(c, r.body, &self.root_pose(&r));
+        Some((
+            humanoid,
+            floor.map(|f| self.material_of(dom, f.collider, f.part)),
+        ))
+    }
+
     pub fn watch_bystanders(&mut self, bystanders: Vec<Bystander>) {
         self.bystanders = bystanders;
     }

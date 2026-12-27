@@ -37,6 +37,22 @@ pub use views::{
 
 const TERRAIN_LIMIT: i16 = 32000;
 
+fn feel_floor(w: &mut World, root: InstanceId) -> Result<(), DomError> {
+    const AIR: u32 = 1792;
+    let Some((humanoid, material)) = w.physics.floor_under_moved_root(&mut w.dom, root) else {
+        return Ok(());
+    };
+    let material = Value::Enum(material.unwrap_or(AIR));
+    if w.dom
+        .enum_property(humanoid, "FloorMaterial")
+        .map(Value::Enum)
+        == Some(material.clone())
+    {
+        return Ok(());
+    }
+    set_named(w, humanoid, "FloorMaterial", material)
+}
+
 pub fn set_named(w: &mut World, id: InstanceId, name: &str, value: Value) -> Result<(), DomError> {
     w.dom.set_property_by_name(id, name, value)
 }
@@ -568,7 +584,9 @@ pub fn set(
             Some(done)
         }
         ("CameraSubject", Value::Ref(None)) if w.dom.class_name(id) == "Camera" => Some(Ok(())),
-        ("CFrame", Value::CFrame(c)) if w.dom.is_a(id, "BasePart") => Some(set_cframe(w, id, *c)),
+        ("CFrame", Value::CFrame(c)) if w.dom.is_a(id, "BasePart") => {
+            Some(set_cframe(w, id, *c).and_then(|()| feel_floor(w, id)))
+        }
         // Observed in Studio 0.747: a zero direction isn't taken, the old
         // one stays.
         ("LightDirection", Value::Vector3(v))

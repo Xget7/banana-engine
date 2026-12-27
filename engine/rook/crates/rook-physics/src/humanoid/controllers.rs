@@ -303,20 +303,7 @@ impl Physics {
                 let floor_material = c
                     .floor
                     .as_ref()
-                    .filter(|_| !(c.dropped || (c.airborne && c.state == State::Freefall)))
-                    .filter(|_| {
-                        !matches!(
-                            c.state,
-                            State::GettingUp
-                                | State::FallingDown
-                                | State::Ragdoll
-                                | State::Physics
-                                | State::PlatformStanding
-                                | State::Seated
-                                | State::Swimming
-                                | State::Dead
-                        )
-                    })
+                    .filter(|_| c.shows_floor())
                     .map(|f| self.material_of(dom, f.collider, f.part));
                 c.shown = c.state;
                 Report {
@@ -345,5 +332,23 @@ impl Physics {
             State::Swimming => v.length(),
             _ => horizontal(v - floor).length(),
         }
+    }
+}
+
+impl Controller {
+    pub(super) fn shows_floor(&self) -> bool {
+        !(self.dropped
+            || (self.airborne && self.state == State::Freefall)
+            || matches!(
+                self.state,
+                State::GettingUp
+                    | State::FallingDown
+                    | State::Ragdoll
+                    | State::Physics
+                    | State::PlatformStanding
+                    | State::Seated
+                    | State::Swimming
+                    | State::Dead
+            ))
     }
 }

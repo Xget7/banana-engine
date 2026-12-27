@@ -143,7 +143,8 @@ R6 steps were measured on a body from
 - FloorMaterial keeps the floor's material for the first frames of a jump, until the root is above standing height by 1.0 to 1.2 studs at HipHeight 1, 1.9 to 1.95 at 2 and 3.4 to 3.6 at 4 (Studio 0.751, two sessions of server rigs with no leg parts, 2026-12-27).
   It then reads Air until Landed, also coming down within that distance.
 - When a script takes the floor away after the step (unparents it, moves it, turns `CanCollide` off) or moves the root off it or onto another, FloorMaterial changes before the next `PreSimulation`, with the state still Running (measured, `be036-floor-phase-1226`, `be036-floor-controls-1226`, `be036-floor-signal-1226`).
-  Studio changes it inside a root's `CFrame` write; Rook does so at the end of the frame, so the script that wrote it still reads the old material.
+  Writing the root's `CFrame` changes it inside the write, before the script's next line (measured, `be036-floor-signal-1226` and `fall/tie-probe`); the other edits change it later, and Rook does so at the end of the frame.
+  Whether a `Position` write, a `PivotTo` or a write to another part of the assembly does the same is unmeasured, and Rook waits for the end of the frame.
   A root in the air moved onto a floor, and a client's own character, are unmeasured.
 - With Jumping disabled by `SetStateEnabled`, `Jump = true` does nothing
   to the player's own character and `Jump` goes back to false. A Humanoid
@@ -267,7 +268,7 @@ R6 steps were measured on a body from
   Walking off a drop 0.02 short of the line keeps the floor and one 0.02 past it reads Air (Studio 0.751, two sessions at Y 500 and two at Y 10, 2026-12-27: HipHeight 1, 1.5, 2, 2.5, 3 and 4).
   Unsettled: a drop of exactly that depth read Air at all six at Y 500, but at Y 10 HipHeight 1.5 and 2 kept the floor while the other four read Air.
   Two additional Studio sessions measured zero offset from nominal standing height before the edge at both elevations for HipHeight 1, 1.5, 2 and 4.
-  The exact boundary remains unexplained.
+  Rounding decides it: read at once after a `CFrame` write, the highest height that kept the floor and the lowest that read Air were both within 0.0002 studs of the reach at every one of Y 0, 10, 100, 500 and 1000 and the six HipHeights (set `fall/tie-probe`, two identical sessions).
   Rook counts a floor at exactly the reach as in reach, so it keeps the floor in all of these.
   Jump reach is unmeasured at leg lengths other than 1, 2 and 4 studs, and walking drops at other than 1, 1.5, 2, 2.5, 3 and 4.
   A root with no legs keeps 2.5.
