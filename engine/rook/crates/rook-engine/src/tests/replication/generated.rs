@@ -454,3 +454,75 @@ fn a_held_part_moved_out_of_a_hidden_model_keeps_it_as_parent_until_released() {
     sweep(&mut session);
     assert_eq!(held(session.client(0).unwrap(), meshes), [false; 2]);
 }
+
+#[test]
+fn a_rejoined_client_keeps_a_server_mesh_until_the_server_stops_drawing_it() {
+    let mut dm = DataModel::new(&Options::default()).unwrap();
+    dm.start();
+    let mut session = Session::new(dm, Options::default());
+    let first = session.join("First", 1).unwrap();
+    run(session.server_mut(), "piece('Source', 6)");
+    session.run_for(0.2);
+    let source = mesh(session.server(), "Source");
+    run(session.client_mut(first).unwrap(), "piece('Own', 4)");
+    let own = mesh(session.client(first).unwrap(), "Own");
+    assert_ne!(own, source);
+    run(
+        session.server_mut(),
+        "_G.kept = workspace.Source:Clone(); _G.kept.Name = 'Kept'; workspace.Source:Destroy()",
+    );
+    assert!(session.leave(first));
+    let rejoin = session.join("First", 1).unwrap();
+    let settle_rejoined = |session: &mut Session| {
+        for _ in 0..4 {
+            session.server().runtime().lua().gc_collect().unwrap();
+            let client = session.client(rejoin).unwrap();
+            client.runtime().lua().gc_collect().unwrap();
+            session.run_for(0.1);
+        }
+        for dm in [session.server(), session.client(rejoin).unwrap()] {
+            dm.runtime().world_mut().dom.sweep_generated_meshes();
+        }
+    };
+    settle_rejoined(&mut session);
+    assert_eq!(held(session.server(), [source]), [true]);
+    assert_eq!(
+        held(session.client(rejoin).unwrap(), [source, own]),
+        [false; 2]
+    );
+
+    run(
+        session.server_mut(),
+        "_G.kept.Parent = workspace; _G.kept = nil",
+    );
+    settle_rejoined(&mut session);
+    let shared = |dm: &DataModel| dm.runtime().world().dom.shared_generated_mesh(source);
+    let client = session.client(rejoin).unwrap();
+    assert_eq!(mesh(client, "Kept"), source);
+    assert_eq!(shared(client), shared(session.server()));
+
+    run(
+        session.client_mut(rejoin).unwrap(),
+        "workspace.Kept:Destroy()",
+    );
+    settle_rejoined(&mut session);
+    assert_eq!(held(session.client(rejoin).unwrap(), [source]), [true]);
+    assert_eq!(held(session.server(), [source]), [true]);
+
+    run(
+        session.server_mut(),
+        "local again = workspace.Kept:Clone(); again.Name = 'Again'; again.Parent = workspace",
+    );
+    settle_rejoined(&mut session);
+    let client = session.client(rejoin).unwrap();
+    assert_eq!(mesh(client, "Again"), source);
+    assert_eq!(shared(client), shared(session.server()));
+
+    run(
+        session.server_mut(),
+        "workspace.Kept:Destroy(); workspace.Again:Destroy()",
+    );
+    settle_rejoined(&mut session);
+    assert_eq!(held(session.server(), [source]), [false]);
+    assert_eq!(held(session.client(rejoin).unwrap(), [source]), [false]);
+}
