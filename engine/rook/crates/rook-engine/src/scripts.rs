@@ -20,6 +20,9 @@ impl DataModel {
     }
 
     pub(crate) fn start_with_core_script(&self, starter: Option<InstanceId>) {
+        if self.role == Role::Server {
+            self.leave_out_unknown_classes();
+        }
         {
             let mut w = self.runtime.world_mut();
             let w = &mut *w;

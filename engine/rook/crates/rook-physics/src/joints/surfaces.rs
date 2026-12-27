@@ -229,7 +229,8 @@ impl crate::Physics {
 /// `MakeJoints` for every part in Workspace, as a place that joins on
 /// load does.
 pub fn make_joints_on_load(dom: &mut Dom) -> Result<(), DomError> {
-    let parts = workspace_parts(dom);
+    let mut parts = workspace_parts(dom);
+    parts.retain(|&part| !dom.ancestors(part).any(|a| dom.is_unknown_class(a)));
     join_callers(dom, &parts, &parts, true)
 }
 

@@ -49,6 +49,9 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   On load, an unknown class's `AttributesSerialize` and `Tags` strings are parsed into canonical `Attributes` and `Tags` properties when valid.
   On save, a canonical `Attributes` property on an unknown class is written as `AttributesSerialize` in both formats, and attributes on other unknown property names are written as `BinaryString` instead of failing the binary encoder.
   Saving a tree that contains a `Variant::Ref` to an instance outside the saved roots writes nil instead of assigning that reference a new dangling XML referent.
+  A place that is only opened keeps these instances, their children and the references to them, so saving it loses nothing.
+  Starting its server takes each one out of the playing world with everything inside it, before physics, scripts and replication, and references to what left read nil.
+  Studio leaves the same instances out (saved captures `rt-unknown-bin` and `rt-unknown-xml`).
 
 - **Content object references** (`compare.rs`, `normalize.rs`, `convert.rs`): binary files round-trip `Content::from_referent` values and `compare` matches them by target instance.
   XML has no representation for Content object references; saving one returns `SaveError::Xml` instead of reaching the encoder panic.

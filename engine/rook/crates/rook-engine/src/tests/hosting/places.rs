@@ -69,6 +69,90 @@ fn an_accepted_edit_reopens_and_a_round_leaves_nothing_behind() {
     }
 }
 
+const FUTURE: &str = r#"<roblox version="4">
+    <Item class="ReplicatedStorage" referent="RS"><Properties><string name="Name">ReplicatedStorage</string></Properties>
+        <Item class="ObjectValue" referent="V1"><Properties>
+            <string name="Name">ToGadget</string><Ref name="Value">G</Ref>
+        </Properties></Item>
+        <Item class="ObjectValue" referent="V2"><Properties>
+            <string name="Name">ToInside</string><Ref name="Value">P</Ref>
+        </Properties></Item>
+        <Item class="ObjectValue" referent="V3"><Properties>
+            <string name="Name">ToKnown</string><Ref name="Value">V1</Ref>
+        </Properties></Item>
+    </Item>
+    <Item class="Workspace" referent="W"><Properties><string name="Name">Workspace</string></Properties>
+        <Item class="FutureGadget" referent="G"><Properties>
+            <string name="Name">Gadget</string><string name="FutureText">kept</string>
+        </Properties>
+            <Item class="Part" referent="P"><Properties>
+                <string name="Name">Inside</string><bool name="Anchored">true</bool>
+            </Properties>
+                <Item class="Script" referent="S"><Properties>
+                    <string name="Name">Hidden</string>
+                    <ProtectedString name="Source">print("a hidden script ran")</ProtectedString>
+                </Properties></Item>
+            </Item>
+        </Item>
+    </Item>
+    <Item class="ServerScriptService" referent="SSS"><Properties><string name="Name">ServerScriptService</string></Properties>
+        <Item class="Script" referent="R"><Properties>
+            <string name="Name">Report</string>
+            <ProtectedString name="Source">
+                workspace.ChildRemoved:Connect(function(child) print("removed", child) end)
+                workspace.DescendantRemoving:Connect(function(child) print("removing", child) end)
+                local values = game.ReplicatedStorage
+                print(workspace:FindFirstChild("Gadget", true), workspace:FindFirstChild("Inside", true),
+                    values.ToGadget.Value, values.ToInside.Value, values.ToKnown.Value)
+            </ProtectedString>
+        </Properties></Item>
+    </Item>
+    <Item class="StarterPlayer" referent="SP"><Properties><string name="Name">StarterPlayer</string></Properties>
+        <Item class="StarterPlayerScripts" referent="SPS"><Properties><string name="Name">StarterPlayerScripts</string></Properties>
+            <Item class="LocalScript" referent="L"><Properties>
+                <string name="Name">Report</string>
+                <ProtectedString name="Source">
+                    local values = game.ReplicatedStorage
+                    print(workspace:FindFirstChild("Gadget", true), workspace:FindFirstChild("Inside", true),
+                        values:WaitForChild("ToGadget").Value, values:WaitForChild("ToInside").Value,
+                        values:WaitForChild("ToKnown").Value)
+                </ProtectedString>
+            </Properties></Item>
+        </Item>
+    </Item>
+</roblox>"#;
+
+#[test]
+fn a_played_place_leaves_out_unknown_classes_that_the_opened_one_keeps() {
+    let (server, client) = play(FUTURE.as_bytes());
+    assert_eq!(server, ["nil nil nil nil ToGadget"]);
+    assert_eq!(client, ["nil nil nil nil ToGadget"]);
+
+    let kept = open(&saved(&open(FUTURE.as_bytes())));
+    kept.run_extra_script(
+        r#"
+        local values = game.ReplicatedStorage
+        print(values.ToGadget.Value:GetFullName(), values.ToInside.Value:GetFullName(),
+            workspace.Gadget.Inside.Hidden.ClassName)
+        "#,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&kept),
+        ["Workspace.Gadget Workspace.Gadget.Inside Script"]
+    );
+    let file = rook_formats::load(&saved(&kept)).unwrap().dom;
+    let gadget = file.descendants().find(|i| i.class == "FutureGadget");
+    assert!((gadget.unwrap().properties).contains_key(&"FutureText".into()));
+    let hidden = file.descendants().find(|i| i.name == "Hidden").unwrap();
+    assert_eq!(
+        hidden.properties.get(&"Source".into()),
+        Some(&rbx_types::Variant::String(
+            r#"print("a hidden script ran")"#.into()
+        ))
+    );
+}
+
 #[test]
 fn an_opened_place_keeps_its_invalid_text_bytes() {
     let mut dom = rook_dom::Dom::new();

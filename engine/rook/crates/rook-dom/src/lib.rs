@@ -304,6 +304,10 @@ impl Dom {
         id
     }
 
+    pub fn is_unknown_class(&self, id: InstanceId) -> bool {
+        self.slot(id).is_some_and(|i| i.unknown_class.is_some())
+    }
+
     pub fn create_by_name(&mut self, class: &str) -> Result<InstanceId, DomError> {
         let class = self
             .db

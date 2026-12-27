@@ -427,6 +427,25 @@ fn surface_type_numbers_match_the_database() {
 }
 
 #[test]
+fn a_part_inside_an_unknown_class_joins_nothing_on_load() {
+    let mut dom = Dom::new();
+    let ground = part(&mut dom, Vec3::ZERO, Vec3::ONE, true);
+    surfaces(&mut dom, ground, "Studs");
+    let hidden = part(&mut dom, Vec3::Y, Vec3::ONE, true);
+    surfaces(&mut dom, hidden, "Inlet");
+    let gadget = dom.create_unknown("FutureGadget");
+    let workspace = dom.find_service("Workspace");
+    dom.set_parent(gadget, workspace).unwrap();
+    dom.set_parent(hidden, Some(gadget)).unwrap();
+    joints::surfaces::make_joints_on_load(&mut dom).unwrap();
+    assert!(joints::part_joints(&dom, ground).is_empty());
+
+    dom.set_parent(hidden, workspace).unwrap();
+    joints::surfaces::make_joints_on_load(&mut dom).unwrap();
+    assert_eq!(joints::part_joints(&dom, ground).len(), 1);
+}
+
+#[test]
 fn many_parts_on_one_ground_join_in_time() {
     let mut dom = Dom::new();
     let ground = part(&mut dom, Vec3::ZERO, Vec3::new(400.0, 1.0, 400.0), true);
