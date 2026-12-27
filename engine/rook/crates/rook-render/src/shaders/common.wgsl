@@ -99,7 +99,6 @@ const SURFACES_SHIFT: u32 = 8u;
 // The part has material textures, tiled at `tile.xy` studs.
 const MAPS: u32 = 67108864u;
 const GLASS: u32 = 134217728u;
-const FORCE_FIELD: u32 = 268435456u;
 // A wedge or corner wedge: its slopes take material textures in their plane.
 const SLOPED: u32 = 536870912u;
 // The material textures go through the mesh's UVs (a SurfaceAppearance),

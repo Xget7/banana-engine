@@ -21,7 +21,7 @@ const PHASES = ['frame', 'trip', 'step', 'packet', 'draw', 'wait', 'tick'];
 const COUNTS = ['steps', 'bytes', 'files'];
 
 /** The value a share `q` (0 to 1) of the sorted `values` are at or below. */
-export const quantile = (values, q) =>
+const quantile = (values, q) =>
   values.length ? values[Math.min(values.length - 1, Math.floor(q * values.length))] : 0;
 
 /** What a list of numbers was like: middle, the worst twentieth, worst, mean. */
