@@ -271,6 +271,9 @@ fn wrap_methods_load_their_meshes_from_files() {
         let decal = make("Decal", "Face", part);
         make("WrapTextureTransfer", "Transfer", decal);
         let deformer = make("WrapDeformer", "Deformer", part);
+        w.dom
+            .set_property_by_name(part, "Anchored", Value::Bool(true))
+            .unwrap();
         for (id, property, file) in [
             (part, "MeshContent", "quad"),
             (target, "CageMeshContent", "quad"),

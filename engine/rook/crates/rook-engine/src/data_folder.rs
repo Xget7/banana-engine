@@ -33,6 +33,11 @@ impl DataDir {
         if let Some(dir) = crate::settings::data_folder() {
             return Some(Self::under(dir));
         }
+        if cfg!(test) {
+            return Some(Self::under(
+                std::env::temp_dir().join("rook-engine-tests/data"),
+            ));
+        }
         if cfg!(windows) {
             return Some(Self::under(local_app_data()?.join("Rook")));
         }
