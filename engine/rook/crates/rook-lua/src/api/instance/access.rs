@@ -412,7 +412,13 @@ fn write(
             properties::bounds::kept(w, id, name, value, converted)
         }) {
             Ok(Some(kept)) => kept,
-            Ok(None) => return Ok(Ok(())),
+            Ok(None) => {
+                if with_world(lua, |w| properties::bounds::takes_back(w, id, name)) {
+                    let none = rook_types::Value::Enum(0);
+                    crate::runtime::threads::write_then_take_back(lua, id, prop.id, none);
+                }
+                return Ok(Ok(()));
+            }
             Err(e) => return Ok(Err(ScriptError(e))),
         };
         if name == "Source" {

@@ -291,13 +291,53 @@ fn a_clients_chat_input_bar_keeps_its_key_when_unknown_is_written() {
         "Workspace.LocalScript",
         r#"
         local bar = game.TextChatService.ChatInputBarConfiguration
-        for _, key in { Enum.KeyCode.A, Enum.KeyCode.Unknown } do
+        local seen, answer = {}, nil
+        bar.Changed:Connect(function(name)
+            if name ~= "KeyboardKeyCode" then
+                return
+            end
+            table.insert(seen, "general-" .. bar.KeyboardKeyCode.Name)
+            if answer and bar.KeyboardKeyCode == Enum.KeyCode.Unknown then
+                bar.KeyboardKeyCode = answer
+            end
+        end)
+        bar:GetPropertyChangedSignal("KeyboardKeyCode"):Connect(function()
+            table.insert(seen, "property-" .. bar.KeyboardKeyCode.Name)
+        end)
+        local function write(key)
+            table.clear(seen)
             bar.KeyboardKeyCode = key
-            print(bar.KeyboardKeyCode)
+            print(bar.KeyboardKeyCode.Name, table.concat(seen, ","))
         end
+        write(Enum.KeyCode.A)
+        write(Enum.KeyCode.A)
+        write(Enum.KeyCode.Unknown)
+        answer = Enum.KeyCode.B
+        write(Enum.KeyCode.Unknown)
         "#,
         None,
     )
     .unwrap();
-    assert_eq!(finish(&rt, 0), ["Enum.KeyCode.A", "Enum.KeyCode.A"]);
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "A general-A,property-A",
+            "A ",
+            "A general-None,general-A,property-A,property-A",
+            "B general-None,general-B,property-B,property-B",
+        ]
+    );
+
+    let start = rt.world().dom.journal().end();
+    rt.record_dispatches();
+    let refused = r#"
+        local bar = game.TextChatService.ChatInputBarConfiguration
+        bar.Changed:Connect(function() print("general") end)
+        bar.KeyboardKeyCode = Enum.KeyCode.Unknown
+        "#;
+    rt.run_source("Workspace.LocalScript", refused, None)
+        .unwrap();
+    assert_eq!(finish(&rt, 0), ["general", "general"]);
+    rt.dispatch_unrecorded(start);
+    assert!(finish(&rt, 0).is_empty(), "nothing fires a second time");
 }

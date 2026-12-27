@@ -19,7 +19,10 @@ use crate::runtime::world::{Handler, Job, MessageType, SignalBehavior, WaitKind}
 
 pub use errors::report_error;
 pub use firing::fire_firing;
-pub use firing::{dispatch, dispatch_range, dispatch_unrecorded, fire, fire_change, fire_with};
+pub use firing::{
+    dispatch, dispatch_range, dispatch_unrecorded, fire, fire_change, fire_with,
+    write_then_take_back,
+};
 #[allow(unused_imports, reason = "only profiling builds name their zones")]
 pub use jobs::job_label;
 pub use jobs::{drain_deferred, run_job};

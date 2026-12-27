@@ -7,6 +7,7 @@ use super::*;
 use crate::runtime::scheduler::{MAX_DEFER_DEPTH, Queue};
 use crate::runtime::signal::{SignalKind, Step};
 use rook_reflection::PropertyId;
+use rook_types::Value;
 
 /// Fire a signal with already-converted arguments.
 pub fn fire(lua: &Lua, key: &SignalKey, args: &[LuaValue]) {
@@ -78,6 +79,11 @@ pub fn dispatch_range(lua: &Lua, Range { start, end }: Range<u64>) {
         });
         return;
     }
+    record_dispatched(lua, start..end);
+    fire_entries(lua, std::slice::from_ref(&(start..end)));
+}
+
+fn record_dispatched(lua: &Lua, Range { start, end }: Range<u64>) {
     with_world(lua, |w| {
         if let Some(seen) = &mut w.dispatched {
             match seen.last_mut() {
@@ -88,7 +94,6 @@ pub fn dispatch_range(lua: &Lua, Range { start, end }: Range<u64>) {
             }
         }
     });
-    fire_entries(lua, std::slice::from_ref(&(start..end)));
 }
 
 pub fn dispatch_unrecorded(lua: &Lua, start: u64) {
@@ -257,6 +262,57 @@ pub fn fire_change(lua: &Lua, id: InstanceId, property: PropertyId) {
     }
     if with_world(lua, |w| !w.collections.states.is_empty()) {
         crate::api::methods::instances::collections::on_change(lua, &change);
+    }
+}
+
+pub fn write_then_take_back(lua: &Lua, id: InstanceId, property: PropertyId, refused: Value) {
+    let (held, start) = with_world(lua, |w| {
+        (w.dom.property(id, property), w.dom.journal().end())
+    });
+    let Some(held) = held else {
+        return;
+    };
+    let written = with_world(lua, |w| {
+        let written = w.dom.set_property(id, property, refused.clone());
+        written.map(|()| w.dom.journal().end())
+    });
+    let Ok(end) = written else {
+        return;
+    };
+    record_dispatched(lua, start..end);
+    fire_only(lua, id, property, &SignalKind::Event("Changed"));
+    let start = with_world(lua, |w| w.dom.journal().end());
+    let restored = with_world(lua, |w| {
+        if w.dom.property(id, property) != Some(refused) {
+            return Ok(());
+        }
+        w.dom.set_property(id, property, held)
+    });
+    if let Err(e) = restored {
+        with_world(lua, |w| w.push_log(MessageType::Error, e.to_string()));
+    }
+    dispatch(lua, start);
+    fire_only(lua, id, property, &SignalKind::Property(property));
+}
+
+fn fire_only(lua: &Lua, id: InstanceId, property: PropertyId, kind: &SignalKind) {
+    let change = Change::Property { id, property };
+    let steps = with_world(lua, |w| {
+        crate::runtime::signal::expand(
+            &change,
+            &[],
+            &w.signals,
+            &w.collections,
+            &w.dom,
+            &w.gripless_tools,
+        )
+    });
+    for step in steps {
+        if let Step::Fire(firing) = step
+            && firing.key.kind == *kind
+        {
+            fire_firing(lua, &firing);
+        }
     }
 }
 

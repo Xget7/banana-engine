@@ -23,8 +23,13 @@ TextChatService and TextChannel members that read the world in
 - On a client, writing `Enum.KeyCode.Unknown` to
   `ChatInputBarConfiguration.KeyboardKeyCode` keeps the key it had; a
   server's write takes (measured in Studio 0.751 Play, probes `chatkey` and
-  `sweep_05`; Studio's client also fires the change signal twice, which Rook
-  does not).
+  `sweep_05`).
+  The refused write is seen: `Changed` fires while the property reads `None`,
+  then the kept key comes back with its own `Changed` and property signal, and
+  the property signal fires once more; a key that the first `Changed` handler
+  writes stays (measured with Studio 0.751.0.7511605, probes
+  `chat-events/keyboard`, `chat-order/keyboard` and `chat-reentrant`).
+  Inference: the order under deferred signals.
 - `ChatVersion` stays what the place saves.
   Unset in a file it reads
   LegacyChatService (Studio 0.746), so every old place is on the
