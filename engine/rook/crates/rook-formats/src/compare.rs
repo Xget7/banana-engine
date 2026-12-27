@@ -9,6 +9,9 @@ use rustc_hash::FxHashMap;
 use rbx_dom_weak::WeakDom;
 use rbx_types::{Attributes, ContentType, PhysicalProperties, Ref, Variant, VariantType};
 
+use crate::binary_types::is_observed_content_map;
+use crate::property_types::{OBSERVED_CONTENT_MAP_TEXT, is_content_map};
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Difference {
     ClassChanged {
@@ -88,7 +91,10 @@ pub fn compare_with(a: &WeakDom, b: &WeakDom, options: CompareOptions) -> Vec<Di
                     property: key.to_string(),
                 }),
                 (Some(va), Some(vb)) => {
-                    if !values_match(va, vb, &ref_map, options) {
+                    if !values_match(va, vb, &ref_map, options)
+                        && !(is_content_map(ia.class.as_str(), key.as_str())
+                            && same_empty_content_map(va, vb))
+                    {
                         diffs.push(Difference::PropertyChanged {
                             path: path.clone(),
                             property: key.to_string(),
@@ -102,6 +108,15 @@ pub fn compare_with(a: &WeakDom, b: &WeakDom, options: CompareOptions) -> Vec<Di
         }
     }
     diffs
+}
+
+fn same_empty_content_map(a: &Variant, b: &Variant) -> bool {
+    matches!(
+        (a, b),
+        (Variant::String(text), Variant::BinaryString(bytes))
+        | (Variant::BinaryString(bytes), Variant::String(text))
+            if text == OBSERVED_CONTENT_MAP_TEXT && is_observed_content_map(bytes.as_ref())
+    )
 }
 
 fn is_empty_collection(v: &Variant) -> bool {

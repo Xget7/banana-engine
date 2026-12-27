@@ -303,3 +303,22 @@ fn conversion_never_changes_grid_bytes() {
         }
     }
 }
+
+#[test]
+fn only_the_two_empty_content_maps_compare_equal_across_formats() {
+    let changed = |a: &WeakDom, b: &WeakDom| {
+        compare(a, b).iter().any(|difference| {
+            matches!(
+                difference,
+                Difference::PropertyChanged { path, property, .. }
+                    if property == PROPERTY && path.contains("Terrain")
+            )
+        })
+    };
+    let empty = load(place(&map_element("[]")).as_bytes()).unwrap().dom;
+    let binary = load(&save(&empty, Format::Binary).unwrap()).unwrap().dom;
+    assert!(!changed(&empty, &binary));
+    assert!(!changed(&binary, &empty));
+    let filled = load(place(&map_element(FILLED)).as_bytes()).unwrap().dom;
+    assert!(changed(&filled, &binary));
+}
