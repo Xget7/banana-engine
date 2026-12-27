@@ -2815,4 +2815,22 @@ mod tests {
             assert_eq!(union(&parts, false).unwrap().len(), 1, "{at}");
         }
     }
+
+    #[test]
+    fn a_sliver_face_stays_with_the_solid_it_touches() {
+        let parts = [
+            shaped(
+                PartShape::Ball,
+                Vec3::new(2.5, -2.5, 0.0),
+                Vec3::new(2.0, 5.0, 1.5),
+            ),
+            shaped(
+                PartShape::Cylinder,
+                Vec3::new(2.0, -1.0, 0.5),
+                Vec3::new(5.0, 4.0, 3.0),
+            ),
+            solid(Vec3::new(0.0, 2.0, -1.5), Vec3::new(4.0, 3.0, 5.0)),
+        ];
+        assert_eq!(union(&parts, true).unwrap().len(), 2);
+    }
 }

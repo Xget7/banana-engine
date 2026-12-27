@@ -8,6 +8,7 @@ use super::Polygon;
 use super::cut::Points;
 
 const TOUCH: f64 = 1e-4;
+const FEWEST_FACES: usize = 4;
 
 struct Side {
     polygon: usize,
@@ -45,12 +46,11 @@ struct Line {
     sides: Vec<Side>,
 }
 
-fn lines(polygons: &[Polygon]) -> BTreeMap<(usize, usize), Line> {
-    let mut welded = Points::within(TOUCH);
-    let rings: Vec<Vec<usize>> = (polygons.iter())
-        .map(|polygon| polygon.vertices.iter().map(|&p| welded.weld(p)).collect())
-        .collect();
-    let points = welded.into_points();
+fn lines(
+    polygons: &[Polygon],
+    rings: &[Vec<usize>],
+    points: &[DVec3],
+) -> BTreeMap<(usize, usize), Line> {
     let sorted = [0, 1, 2].map(|axis| {
         let mut along: Vec<(f64, usize)> = (points.iter().enumerate())
             .map(|(i, p)| (p[axis], i))
@@ -67,7 +67,7 @@ fn lines(polygons: &[Polygon]) -> BTreeMap<(usize, usize), Line> {
             }
             let toward = polygons[polygon].normal.cross(points[b] - points[a]);
             let mut previous = a;
-            for next in inner(&points, &sorted, a, b).into_iter().chain([b]) {
+            for next in inner(points, &sorted, a, b).into_iter().chain([b]) {
                 if previous != next {
                     let key = (previous.min(next), previous.max(next));
                     let line = lines.entry(key).or_insert_with(|| Line {
@@ -109,9 +109,36 @@ fn same_wedge(sides: &[Side], along: DVec3) -> Vec<(usize, usize)> {
         .collect()
 }
 
+fn join_slivers(parent: &mut [usize], rings: &[Vec<usize>]) {
+    let roots: Vec<usize> = (0..rings.len()).map(|i| root(parent, i)).collect();
+    let mut faces = vec![0; rings.len()];
+    for &root in &roots {
+        faces[root] += 1;
+    }
+    let mut solid_at = BTreeMap::new();
+    for (ring, &root) in rings.iter().zip(&roots) {
+        if faces[root] >= FEWEST_FACES {
+            for &point in ring {
+                solid_at.entry(point).or_insert(root);
+            }
+        }
+    }
+    for (ring, &sliver) in rings.iter().zip(&roots) {
+        if faces[sliver] < FEWEST_FACES
+            && let Some(&solid) = ring.iter().find_map(|point| solid_at.get(point))
+        {
+            parent[sliver] = solid;
+        }
+    }
+}
+
 pub(super) fn split_components(polygons: Vec<Polygon>) -> Vec<Vec<Polygon>> {
+    let mut welded = Points::within(TOUCH);
+    let rings: Vec<Vec<usize>> = (polygons.iter())
+        .map(|polygon| polygon.vertices.iter().map(|&p| welded.weld(p)).collect())
+        .collect();
     let mut parent: Vec<usize> = (0..polygons.len()).collect();
-    for line in lines(&polygons).values() {
+    for line in lines(&polygons, &rings, &welded.into_points()).values() {
         for (a, b) in same_wedge(&line.sides, line.along) {
             let (a, b) = (root(&mut parent, a), root(&mut parent, b));
             if a != b {
@@ -119,6 +146,7 @@ pub(super) fn split_components(polygons: Vec<Polygon>) -> Vec<Vec<Polygon>> {
             }
         }
     }
+    join_slivers(&mut parent, &rings);
     let mut roots: Vec<usize> = Vec::new();
     let mut groups: Vec<Vec<Polygon>> = Vec::new();
     for (i, polygon) in polygons.into_iter().enumerate() {
