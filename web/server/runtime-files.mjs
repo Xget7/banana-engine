@@ -18,6 +18,7 @@ const scenarios = [
   'fall.luau',
   'drive.luau',
   'dash.luau',
+  'talk.luau',
   'ignite.luau',
   'insert.luau',
   'align.luau',

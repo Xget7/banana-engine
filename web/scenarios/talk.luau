@@ -1,0 +1,7 @@
+local chat = game:GetService("TextChatService")
+local channel = chat:WaitForChild("TextChannels"):WaitForChild("RBXGeneral")
+channel:WaitForChild(game.Players.LocalPlayer.Name)
+channel.MessageReceived:Connect(function(message)
+  print("TALK heard " .. message.Text)
+end)
+print("TALK sent " .. channel:SendAsync("hello").Status.Name)

@@ -236,6 +236,11 @@ const tests = {
       .map((line) => line.slice(7))
       .join('; ');
   },
+  talk() {
+    const lines = said(run('talk', 'play-paced-talk-shot'), 'TALK');
+    assert.deepEqual([...lines].sort(), ['heard hello', 'sent Sending']);
+    return 'the player reads their own chat message';
+  },
   // Roblox's rarer idle (Animate rolls it once in ten) played to a standing character: its arm joints are keyed on one
   // keyframe in three with Weight 0 placeholder poses between, which must key nothing, or the arms snap to rest 40 times a second.
   pose() {

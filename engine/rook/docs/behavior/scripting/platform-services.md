@@ -135,7 +135,8 @@ What either answers for a real asset is unmeasured, and Rook returns `false`.
 
 [Roblox](https://create.roblox.com/docs/reference/engine/classes/TextChatService) checks communication permissions for a player, a pair and direct chat separately.
 Rook simulates these decisions per session without a player prompt.
-Local Play and `xtask run-headless --join` grant the sole simulated player chat with itself.
+Local Play, in a window or in the browser, and `xtask run-headless --join` grant the sole simulated player chat with itself.
+A replay of a Studio probe lets all of its players chat with each other, as Studio's local test does.
 The host supplies `Options.chat_permissions` to both sides.
 Players outside its group map cannot chat.
 Only players in the same simulated group can exchange messages.

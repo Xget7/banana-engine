@@ -2,7 +2,7 @@
 // claiming full coverage must additionally see every expected case exactly once.
 const expected = {
   correct:
-    'walk prompt jump fall drive model align slide pose mouse pointer resize dense light skin backpack user relay opencloud sync roblox addon manual',
+    'walk prompt jump fall drive model align slide talk pose mouse pointer resize dense light skin backpack user relay opencloud sync roblox addon manual',
   timed: 'look perf load sound',
 };
 

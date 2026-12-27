@@ -172,6 +172,7 @@ fn main() {
     // Sounds load in the background, as in the player: waiting for them inside a
     // frame would wait forever in a host whose content loader has no thread.
     let options = Options {
+        chat_permissions: Some(rook_engine::ChatPermissions::solo(1)),
         wait_for_sounds: false,
         ..Options::default()
     };

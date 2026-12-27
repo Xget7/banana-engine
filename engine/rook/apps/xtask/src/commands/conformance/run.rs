@@ -78,6 +78,7 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     };
     let pinned = case.navigation_key.map(PinnedSettings::write).transpose()?;
     let options = Options {
+        chat_permissions: Some(case.chat_permissions()),
         user_settings: pinned.as_ref().map(|p| p.file.clone()),
         window: case.input.is_some().then_some((display.0, display.1)),
         ..options()

@@ -595,6 +595,7 @@ export async function play(worker, result, report, query, user, place, addon = {
       needs: 'POSE client ok',
     },
     dash: { script: 'dash.luau', at: 300, says: 'DASH', keys: [], end: 520, needs: 'DASH done' },
+    talk: { script: 'talk.luau', at: 120, says: 'TALK', keys: [], end: 420, needs: 'TALK heard hello' },
     tap: {
       script: 'jump.luau',
       at: 120,

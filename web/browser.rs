@@ -316,7 +316,9 @@ pub fn load() -> u32 {
             true => rook_engine::settings::core_scripts(Some(true), &content),
             false => None,
         };
+        let (name, user) = s.player.take().unwrap_or(("Player1".into(), 1));
         let options = Options {
+            chat_permissions: Some(rook_engine::ChatPermissions::solo(user)),
             wait_for_sounds: false,
             content: Some(content.clone()),
             core_scripts,
@@ -338,7 +340,6 @@ pub fn load() -> u32 {
             profiling::scope!("load: the session");
             Session::new(server, options)
         };
-        let (name, user) = s.player.take().unwrap_or(("Player1".into(), 1));
         let player = {
             profiling::scope!("load: the player joins");
             let present: &[InputEvent] = match s.touch {

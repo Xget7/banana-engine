@@ -115,6 +115,21 @@ enum EventAction {
 }
 
 impl Case {
+    fn chat_permissions(&self) -> rook_engine::ChatPermissions {
+        let joined = self.events.iter().filter_map(|e| match &e.action {
+            EventAction::Join(name) => Some(name),
+            EventAction::Leave(_) | EventAction::Tap(..) => None,
+        });
+        let users: std::collections::BTreeSet<i64> = (self.players.iter().chain(joined))
+            .map(|name| self.user_id(name))
+            .collect();
+        let pairs = |&from| users.iter().map(move |&to| (from, to));
+        rook_engine::ChatPermissions {
+            groups: users.iter().map(|&user| (user, 0)).collect(),
+            direct: users.iter().flat_map(pairs).collect(),
+        }
+    }
+
     /// The UserId a name joins with: its position among every name the case
     /// uses, so a rejoin keeps its first UserId.
     fn user_id(&self, name: &str) -> i64 {
