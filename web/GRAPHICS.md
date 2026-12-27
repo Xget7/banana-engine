@@ -1089,3 +1089,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A binary file with a `Color3uint8` property the reflection database does not know opens and keeps its colors (BE-011).
   The 31 saved Studio sets of these areas show none worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 24 of 24, and the new version holds 60 fps in three runs of the test place.
+- Studio batch 74, 2026-12-27: simulation `c97b4f6d78b4e1fd` installed, with the previous files in `graphics-before-batch74`; the renderer stays `33debc4c6278f175`.
+  UnionAsync, SubtractAsync and IntersectAsync no longer overflow the stack on turned blocks far from the main part; of 184 crossing cases that crashed, 10 are right and 174 return a wrong volume (BE-024).
+  A script writing the CFrame a part already has places nothing, as in Studio, and a part a script detaches, writes and welds back in one update leaves its assembly playing on (BE-030).
+  Binary text that is not UTF-8 keeps its bytes through `Loaded::save` and `xtask roundtrip`, and XML export warns; a running world still loses them (BE-011).
+  The 49 relay and 39 scoped Studio sets show none worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 24 of 24, and the new version holds 60 fps in three runs of the test place.
