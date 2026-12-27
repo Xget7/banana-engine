@@ -1185,3 +1185,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 25,534,335 to 26,101,683 bytes, and from 8,607,126 to 8,746,846 compressed.
   The 327 relay sets and the Studio sets of the touched areas show no row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 89, 2026-12-27: simulation `66f30515f73e1bb0` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch89`.
+  GUI, input, text chat, styles, localization and user settings for scripts are the crate `rook-lua-interface`.
+  The handoff refuses unformatted code and an outdated `Cargo.lock`.
+  `browser.wasm` goes from 26,101,683 to 26,809,711 bytes, and from 8,746,846 to 8,906,859 compressed.
+  The 893 relay sets and the Studio sets of the touched areas show no row worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
