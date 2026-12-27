@@ -10,10 +10,20 @@ pub(super) type FingerId = (Option<InstanceId>, i64);
 
 const TAP_SLOP: f32 = 8.0;
 const PAN_SLOP: f32 = 12.0;
+const SWIPE_SLOP: f32 = 20.0;
 const LONG_PRESS_SECONDS: f64 = 1.0;
 
 fn screen_point((x, y): (f32, f32)) -> (i32, i32) {
     (x as i32, y as i32)
+}
+
+fn swipe_direction((x, y): (f32, f32)) -> u32 {
+    match (x.abs() > y.abs(), x > 0.0, y > 0.0) {
+        (true, true, _) => 0,
+        (true, false, _) => 1,
+        (false, _, false) => 2,
+        (false, _, true) => 3,
+    }
 }
 
 #[derive(Debug)]
@@ -30,6 +40,7 @@ pub(super) struct Finger {
     moved_at: f64,
     long_pressed: bool,
     panning: bool,
+    dragging: bool,
 }
 
 impl Finger {
@@ -54,7 +65,10 @@ impl DataModel {
         self.input.processed = match state {
             UserInputState::Begin => self.touch_began(id, at),
             UserInputState::Change => self.touch_moved(id, at),
-            _ => self.touch_ended(id, at, &mut clicks),
+            _ => {
+                let lifted = state == UserInputState::End;
+                self.touch_ended(id, at, lifted, &mut clicks)
+            }
         };
         clicks
     }
@@ -141,6 +155,7 @@ impl DataModel {
             moved_at: now,
             long_pressed: false,
             panning: false,
+            dragging: false,
         });
         self.deliver_touch(["InputBegan", "TouchStarted"], object, gui_took)
     }
@@ -165,12 +180,14 @@ impl DataModel {
                 [total, (per_second(delta.0), per_second(delta.1))],
                 UserInputState::Change,
             ))
-        } else if Vec2::from(total).length() > PAN_SLOP {
+        } else if Vec2::from(total).length() >= PAN_SLOP {
             finger.panning = true;
             Some(([total, (0.0, 0.0)], UserInputState::Begin))
         } else {
             None
         };
+        let drag = !finger.dragging && Vec2::from(total).length() > PAN_SLOP;
+        finger.dragging |= drag;
         let entered: Vec<InstanceId> = (hits.iter().copied())
             .filter(|hit| !finger.began.contains(hit))
             .collect();
@@ -195,6 +212,10 @@ impl DataModel {
         if let Some((motion, state)) = pan {
             self.pan(&began, gui_point(at), motion, state, gui_took);
         }
+        if drag && let Some(uis) = self.uis() {
+            self.runtime
+                .touch_direction(uis, "TouchDrag", swipe_direction(total), Some(gui_took));
+        }
         processed
     }
 
@@ -214,6 +235,19 @@ impl DataModel {
         if let Some(uis) = self.uis() {
             self.runtime
                 .touch_pan(uis, at, motion, state, Some(gui_took));
+        }
+    }
+
+    fn swipe(&self, began: &[InstanceId], direction: u32, gui_took: bool) {
+        for &hit in began {
+            if !self.runtime.world().dom.is_destroyed(hit) {
+                self.runtime
+                    .touch_direction(hit, "TouchSwipe", direction, None);
+            }
+        }
+        if let Some(uis) = self.uis() {
+            self.runtime
+                .touch_direction(uis, "TouchSwipe", direction, Some(gui_took));
         }
     }
 
@@ -248,7 +282,13 @@ impl DataModel {
         }
     }
 
-    fn touch_ended(&mut self, id: FingerId, at: (f32, f32), clicks: &mut Vec<ClickEvent>) -> bool {
+    fn touch_ended(
+        &mut self,
+        id: FingerId,
+        at: (f32, f32),
+        lifted: bool,
+        clicks: &mut Vec<ClickEvent>,
+    ) -> bool {
         let Some(index) = self.input.fingers.iter().position(|f| f.id == id) else {
             return false;
         };
@@ -296,6 +336,10 @@ impl DataModel {
             let motion = [total, (0.0, 0.0)];
             let at = gui_point(at);
             self.pan(&finger.began, at, motion, UserInputState::End, gui_took);
+        }
+        let moved = (at.0 - finger.origin.0, at.1 - finger.origin.1);
+        if lifted && Vec2::from(moved).length() > SWIPE_SLOP {
+            self.swipe(&finger.began, swipe_direction(moved), gui_took);
         }
         processed
     }

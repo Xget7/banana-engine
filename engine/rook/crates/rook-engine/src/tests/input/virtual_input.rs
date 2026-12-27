@@ -801,6 +801,52 @@ fn a_dragged_finger_pans_and_enters_what_it_crosses() {
 }
 
 #[test]
+fn a_finger_drags_past_the_slop_and_swipes_when_it_lifts() {
+    let out = touch_session(
+        r#"
+        uis.TouchDrag:Connect(function(to, touches, processed)
+            print("drag", to.Name, touches, processed)
+        end)
+        uis.TouchEnded:Connect(function() print("ended") end)
+        button.TouchSwipe:Connect(function(to, touches) print("button", to.Name, touches) end)
+        uis.TouchSwipe:Connect(function(to, touches, processed)
+            print("swipe", to.Name, touches, processed)
+        end)
+        local At = Vector2.new(150, 150)
+        for _, delta in {
+            Vector2.new(12, 0), Vector2.new(16, 0), Vector2.new(20, 0), Vector2.new(25, 0),
+            Vector2.new(-45, 0), Vector2.new(0, -45), Vector2.new(45, 45),
+        } do
+            print("row", delta.X, delta.Y)
+            vi:SendTouch(1, Begin, At)
+            vi:SendTouch(1, Change, At + delta)
+            vi:SendTouch(1, End, At + delta)
+            task.wait(0.05)
+        end
+        "#,
+    );
+    let row = |delta: &str, drag: Option<&str>, swipe: Option<&str>| {
+        let mut lines = vec![format!("row {delta}")];
+        lines.extend(drag.map(|to| format!("drag {to} 1 true")));
+        lines.push("ended".into());
+        if let Some(to) = swipe {
+            lines.extend([format!("button {to} 1"), format!("swipe {to} 1 true")]);
+        }
+        lines
+    };
+    let expected = [
+        row("12 0", None, None),
+        row("16 0", Some("Right"), None),
+        row("20 0", Some("Right"), None),
+        row("25 0", Some("Right"), Some("Right")),
+        row("-45 0", Some("Left"), Some("Left")),
+        row("0 -45", Some("Up"), Some("Up")),
+        row("45 45", Some("Down"), Some("Down")),
+    ];
+    assert_eq!(out, expected.concat());
+}
+
+#[test]
 fn send_touch_refuses_what_a_finger_cannot_do() {
     let out = touch_session(
         r#"

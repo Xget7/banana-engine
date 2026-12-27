@@ -211,9 +211,16 @@ Valid sends and target restrictions below have only offline coverage.
   `TouchTapInWorld` follows a tap's `TouchTap`, at the window position, top inset included;
   `InputEnded` for a finger lifted outside the GUI it went down on is not processed;
   `TouchLongPress` begins while a still finger is held, ends after `InputEnded` when it lifts, and takes the tap's place while `Activated` still fires;
-  `TouchPan` begins once the finger is more than 12 pixels from where it went down and carries the total translation.
+  `TouchPan` begins once the finger is 12 pixels from where it went down and carries the total translation.
   The one second before a long press, the pan's velocity and the order of its `End` are Inference; Studio's pan totals depend on timing.
-  Not simulated: `TouchPinch`, `TouchRotate`, `TouchSwipe`, scrolling and dragging by touch, and `TouchEnabled`, which does not change.
+  One finger also raises `UserInputService.TouchDrag` while it moves, and `TouchSwipe` on the elements under it and on UserInputService when it lifts, after `TouchEnded` (measured with Studio 0.751.0.7511605 and `SendTouch` over a button).
+  Both name one touch and a `SwipeDirection` from the dominant axis, and an 80 by 80 move is `Down`.
+  Horizontal moves in four steps gave no `TouchDrag` at 12 pixels and one at 16, and no `TouchSwipe` at 20 pixels and one at 25.
+  At 32 pixels one of two Studio runs raised no `TouchSwipe`, so Studio's rule is not distance alone.
+  A slow 360 pixel move still swiped.
+  Inference: the limits of more than 12 and 20 pixels, that `TouchDrag` fires once per finger, that the net move decides the swipe, that a cancelled touch does not swipe, and both events for several fingers or outside a GUI.
+  Studio sometimes delivers `TouchDrag` after `TouchEnded`, which Rook does not.
+  Not simulated: `TouchPinch`, `TouchRotate`, scrolling and dragging by touch, and `TouchEnabled`, which does not change.
 - `SendTextInput` only reaches the focused TextBox because Rook has no
   experience text-input handler yet.
 

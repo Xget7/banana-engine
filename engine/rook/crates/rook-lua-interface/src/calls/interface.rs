@@ -26,6 +26,13 @@ pub trait InterfaceRuntime {
         state: rook_types::UserInputState,
         processed: Option<bool>,
     );
+    fn touch_direction(
+        &self,
+        id: InstanceId,
+        event: &'static str,
+        direction: u32,
+        processed: Option<bool>,
+    );
     fn context_action(&self, object: InstanceId) -> bool;
     fn focus_text_box(&self, id: InstanceId, caret: Option<usize>);
     fn release_text_box(&self, enter_pressed: bool, cause: Option<InstanceId>);
@@ -113,6 +120,22 @@ impl InterfaceRuntime for Runtime {
                 (positions, total, velocity, state, processed),
             ),
             None => self.fire_event(id, "TouchPan", (positions, total, velocity, state)),
+        }
+    }
+
+    fn touch_direction(
+        &self,
+        id: InstanceId,
+        event: &'static str,
+        direction: u32,
+        processed: Option<bool>,
+    ) {
+        let Ok(direction) = self.push_enum_item("SwipeDirection", direction) else {
+            return;
+        };
+        match processed {
+            Some(processed) => self.fire_event(id, event, (direction, 1, processed)),
+            None => self.fire_event(id, event, (direction, 1)),
         }
     }
 
