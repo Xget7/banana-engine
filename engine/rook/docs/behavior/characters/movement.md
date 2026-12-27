@@ -140,8 +140,8 @@ R6 steps were measured on a body from
   and a client's character, are unmeasured.
 - Standing up from Seated, FloorMaterial is the floor's again by the time
   `StateChanged` tells of it (measured, set `fall/states`).
-- FloorMaterial kept the floor's material for the first frames of a jump,
-  until about 2.5 studs up.
+- FloorMaterial keeps the floor's material for the first frames of a jump, until the root is above standing height by 1.0 to 1.2 studs at HipHeight 1, 1.9 to 1.95 at 2 and 3.4 to 3.6 at 4 (Studio 0.751, two sessions of server rigs with no leg parts, 2026-12-27).
+  It then reads Air until Landed, also coming down within that distance.
 - When a script takes the floor away after the step (unparents it, moves it, turns `CanCollide` off) or moves the root off it or onto another, FloorMaterial changes before the next `PreSimulation`, with the state still Running (measured, `be036-floor-phase-1226`, `be036-floor-controls-1226`, `be036-floor-signal-1226`).
   Studio changes it inside a root's `CFrame` write; Rook does so at the end of the frame, so the script that wrote it still reads the old material.
   A root in the air moved onto a floor, and a client's own character, are unmeasured.
@@ -250,7 +250,7 @@ R6 steps were measured on a body from
   Each driven Humanoid costs about a dozen
   ray casts a step while it walks, five while it stands.
 - The floor is five rays down from the root part's bottom, at its center
-  and its footprint's corners, to 2.5 studs below standing height; its
+  and its footprint's corners, to the reach below standing height; its
   height is the average of the hits.
   Inference: this matches the ledge,
   the steps and the slope.
@@ -260,12 +260,9 @@ R6 steps were measured on a body from
   Above it, each step the
   vertical speed over the floor takes whichever is faster of gravity's
   step and closing on the legs' pull at the ground's rate.
-- Approximation: the legs act on a floor up to 2.5 studs below standing
-  height.
-  Studio's let go nearer: with gravity off, a root of the default
-  body stood 1.9 above standing height was pulled down and 1.95 wasn't
-  (HipHeight 1: 1.0 and 1.2; HipHeight 4: 2.9 and 3.8; a 3-stud root:
-  1.95 and 2.05), and went to Freefall after 0.1 s.
+- Approximation: the floor is felt, and the legs act on it, up to a reach below standing height of 0.8 per stud of legs (standing height less half the root) plus 0.32, a line through the measured cutoffs.
+  A root with no legs keeps 2.5, and legs other than 1, 2 and 4 studs are unmeasured.
+  With gravity off, Studio pulled down a root of the default body from 1.9 above standing height and not from 1.95 (HipHeight 1: 1.0 and not 1.2; HipHeight 4: 2.9 and not 3.8; a 3-stud root: 1.95 and not 2.05), and it went to Freefall after 0.1 s.
 - While the controller holds a body upright it locks its tilt and applies
   gravity itself; FallingDown, Ragdoll, PlatformStanding, Seated, Physics
   and Dead leave the body to physics, so a vehicle pitches and falls with

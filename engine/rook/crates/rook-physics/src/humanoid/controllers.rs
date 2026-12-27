@@ -205,10 +205,12 @@ impl Physics {
     pub(super) fn sense(&self, c: &mut Controller, r: &Rooted) {
         if c.state == State::Seated {
             (c.floor, c.climb, c.water) = (None, None, None);
+            c.dropped = false;
             return;
         }
         let root = self.root_pose(r);
         c.floor = self.sense_floor(c, r.body, &root);
+        c.dropped = c.state == State::Freefall && (c.dropped || c.floor.is_none());
         if c.state.grounded()
             && let Some(floor) = c.floor
         {
@@ -300,7 +302,7 @@ impl Physics {
                 let floor_material = c
                     .floor
                     .as_ref()
-                    .filter(|_| !(c.airborne && c.state == State::Freefall))
+                    .filter(|_| !((c.airborne || c.dropped) && c.state == State::Freefall))
                     .filter(|_| {
                         !matches!(
                             c.state,

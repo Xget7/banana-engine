@@ -18,6 +18,15 @@ pub(super) fn legless(d: &Drive) -> bool {
     d.standing_height <= d.root_size.y / 2.0
 }
 
+const LEGLESS_REACH: f32 = 2.5;
+
+pub(super) fn reach(d: &Drive) -> f32 {
+    if legless(d) {
+        return LEGLESS_REACH;
+    }
+    0.8 * (d.standing_height - d.root_size.y / 2.0) + 0.32
+}
+
 /// How far above standing height a falling root lands: 0.4 per stud of
 /// legs (standing height less half the root), 0.13 per stud of the root's
 /// height, and 0.05 (measured landing slowly with HipHeight 0.5 to 4 and

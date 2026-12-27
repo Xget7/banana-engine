@@ -79,7 +79,7 @@ impl Physics {
                     // A floor the root was moved away from holds nothing: one
                     // out of reach below it, or one above its center, where
                     // it feels none.
-                    (-c.drive.standing_height < e && e <= floor::REACH).then_some((f, e))
+                    (-c.drive.standing_height < e && e <= states::reach(&c.drive)).then_some((f, e))
                 });
                 match felt {
                     Some((floor, e)) => {

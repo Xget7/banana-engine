@@ -8,10 +8,6 @@
 
 use super::*;
 
-/// How far below standing height the floor is still felt (Inference:
-/// FloorMaterial kept the floor's until about 2.5 studs into a jump).
-pub(super) const REACH: f32 = 2.5;
-
 const RESTING_SINK: f32 = 0.05;
 
 impl Physics {
@@ -37,7 +33,7 @@ impl Physics {
             frame: *root,
             half,
             start,
-            length: drive.standing_height - start + REACH,
+            length: drive.standing_height - start + states::reach(drive),
         };
         self.floor_under(Feeler::Body(body), &foot)
     }
