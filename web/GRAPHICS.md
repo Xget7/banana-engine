@@ -1177,3 +1177,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The hosting tests hold a client's script time and memory, the waiting bytes and the separation of two sessions in one process.
   The 51 relay sets and the Studio sets of characters, movement and input show no row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 88, 2026-12-27: simulation `a18e6bbddc9ff970` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch88`.
+  Parts, physics, terrain, meshes, navigation, lighting and audio for scripts are the crate `rook-lua-space`.
+  A place with classes Rook does not know plays without them, as in Studio, and keeps them in the document and on save.
+  `ReplaceBodyPartR15` on an upgraded R15 rig joins the new part with the upgraded joints.
+  A malformed answer about a badge, pass or asset raises an error and grants nothing.
+  `browser.wasm` goes from 25,534,335 to 26,101,683 bytes, and from 8,607,126 to 8,746,846 compressed.
+  The 327 relay sets and the Studio sets of the touched areas show no row worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
