@@ -69,7 +69,6 @@ mod scripting {
     mod property_rules;
     mod scene_analysis;
     mod studio_access;
-    mod studio_only;
     mod teleport;
     mod user;
 }

@@ -14,8 +14,8 @@ pub struct LTweenInfo {
     pub time: f64,
     pub easing_style: u32,
     pub easing_direction: u32,
-    pub(crate) repeat_count: i64,
-    pub(crate) reverses: bool,
+    pub repeat_count: i64,
+    pub reverses: bool,
     pub delay_time: f64,
 }
 

@@ -1,12 +1,8 @@
-use std::io;
-use std::path::Path;
 use std::time::Instant;
-
-use mlua::prelude::LuaThreadStatus as ThreadStatus;
-use rook_dom::InstanceId;
 
 use crate::Runtime;
 use crate::runtime::threads::{drain_deferred, spawn, stopped_function, stopped_thread, watchdog};
+use mlua::prelude::LuaThreadStatus as ThreadStatus;
 
 #[derive(Debug, Default)]
 pub struct Closing {
@@ -15,10 +11,6 @@ pub struct Closing {
 }
 
 impl Runtime {
-    pub fn keep_data_stores(&self, dir: &Path) -> io::Result<()> {
-        crate::api::methods::web::data_stores::keep(&self.lua, dir)
-    }
-
     pub fn start_closing(&self, reason: u32, deadline: Instant) -> Closing {
         let bound = (self.lua)
             .named_registry_value::<Option<Vec<mlua::Function>>>("rook.bind_to_close")
@@ -51,29 +43,5 @@ impl Runtime {
             thread.status() == ThreadStatus::Resumable && !stopped_thread(&self.lua, thread)
         });
         closing.running.len() + closing.never_started
-    }
-    pub fn leave_text_channels(&self, player: InstanceId) {
-        let left: Vec<InstanceId> = {
-            let w = self.world();
-            let dom = &w.dom;
-            let Some(user) = dom.number_property(player, "UserId") else {
-                return;
-            };
-            let is_user = |id: InstanceId| dom.number_property(id, "UserId") == Some(user);
-            let still_here = (dom.find_service("Players"))
-                .is_some_and(|players| dom.children(players).iter().any(|&id| is_user(id)));
-            if still_here {
-                return;
-            }
-            let Some(chat) = dom.find_service("TextChatService") else {
-                return;
-            };
-            (dom.descendants(chat).into_iter())
-                .filter(|&id| dom.is_a(id, "TextSource") && is_user(id))
-                .collect()
-        };
-        for source in left {
-            self.destroy(source);
-        }
     }
 }

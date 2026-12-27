@@ -374,7 +374,7 @@ pub(crate) fn stream_timeout(w: &mut World, player: InstanceId, request: u64) {
     all().for_each(|area| (area.stream_timeout)(w, player, request));
 }
 
-pub(crate) fn loaded(w: &mut World, roots: &[InstanceId]) {
+pub fn loaded(w: &mut World, roots: &[InstanceId]) {
     all().for_each(|area| (area.loaded)(w, roots));
 }
 

@@ -9,7 +9,7 @@ use crate::runtime::ctx::args::type_name;
 use crate::types::err;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Wording {
+pub enum Wording {
     /// `key is not a valid member of CFrame`; a key that isn't a string
     /// is a bad argument instead.
     Plain,
@@ -18,7 +18,7 @@ pub(crate) enum Wording {
 }
 
 /// The error for reading `key` from a value `owner` names.
-pub(crate) fn not_a_member(key: &LuaValue, owner: &str, wording: Wording) -> mlua::Error {
+pub fn not_a_member(key: &LuaValue, owner: &str, wording: Wording) -> mlua::Error {
     match (wording, key) {
         (Wording::Plain, LuaValue::String(s)) => err(format!(
             "{} is not a valid member of {owner}",
@@ -37,7 +37,7 @@ pub(crate) fn not_a_member(key: &LuaValue, owner: &str, wording: Wording) -> mlu
 
 /// Make reading anything a `T` has no field or method for raise
 /// [`not_a_member`]: Luau looks at fields and methods first.
-pub(crate) fn add_unknown<T: UserData, M: UserDataMethods<T>>(
+pub fn add_unknown<T: UserData, M: UserDataMethods<T>>(
     m: &mut M,
     owner: &'static str,
     wording: Wording,

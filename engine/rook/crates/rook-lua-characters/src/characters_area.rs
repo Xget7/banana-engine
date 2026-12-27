@@ -203,21 +203,18 @@ fn property_get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
 }
 
 fn property_derived(w: &World, id: InstanceId, name: &str) -> Option<Value> {
-    let dom = &w.dom;
-    if name == "NearPlaneZ" {
-        return Some(Value::Float32(-camera::rays::near_plane(w, id)));
-    }
-    let viewport = camera::rays::viewport(dom, id);
+    let field_of_view = match name {
+        "NearPlaneZ" => return Some(Value::Float32(-camera::rays::near_plane(w, id))),
+        "DiagonalFieldOfView" => camera::rays::diagonal_fov,
+        "MaxAxisFieldOfView" => |fov| fov,
+        _ => return None,
+    };
+    let viewport = camera::rays::viewport(&w.dom, id);
     (viewport.x == viewport.y).then(|| {
-        let fov = dom
-            .float_property(id, "FieldOfView")
+        let fov = (w.dom.float_property(id, "FieldOfView"))
             .unwrap_or(70.0)
             .clamp(1.0, 120.0);
-        Value::Float32(if name == "DiagonalFieldOfView" {
-            camera::rays::diagonal_fov(fov)
-        } else {
-            fov
-        })
+        Value::Float32(field_of_view(fov))
     })
 }
 

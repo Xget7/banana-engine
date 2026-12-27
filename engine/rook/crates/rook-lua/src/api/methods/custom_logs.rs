@@ -182,3 +182,21 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         _ => return None,
     })
 }
+
+pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
+    if !matches!(owner, "LogService" | "Logger") {
+        return None;
+    }
+    Some(match name {
+        "GetLogger" => "return (...).logging.GetLogger",
+        "ClearOutput" if owner == "LogService" => "return (...).logging.ClearOutput",
+        "GetLogHistory" if owner == "LogService" => "return (...).logging.GetLogHistory",
+        "GetLogHistoryAsync" if owner == "LogService" => "return (...).logging.GetLogHistoryAsync",
+        "Log" => "return (...).logging.Log",
+        "Info" => "return (...).logging.Info",
+        "Output" => "return (...).logging.Output",
+        "Warn" => "return (...).logging.Warn",
+        "Error" => "return (...).logging.Error",
+        _ => return None,
+    })
+}

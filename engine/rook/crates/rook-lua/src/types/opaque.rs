@@ -18,17 +18,17 @@ use crate::types::enums::{LEnumItem, item_name, item_value};
 /// Roblox does. It still round-trips: reading a property and assigning it
 /// back works.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Opaque<const KIND: u8>(pub Value);
+pub struct Opaque<const KIND: u8>(pub Value);
 
 const FACES: u8 = 0;
 const AXES: u8 = 1;
-pub(crate) const PHYSICAL_PROPERTIES: u8 = 2;
+pub const PHYSICAL_PROPERTIES: u8 = 2;
 /// A value scripts have no datatype for.
 const OTHER: u8 = 3;
 
-pub(crate) type LFaces = Opaque<FACES>;
-pub(crate) type LAxes = Opaque<AXES>;
-pub(crate) type LPhysicalProperties = Opaque<PHYSICAL_PROPERTIES>;
+pub type LFaces = Opaque<FACES>;
+pub type LAxes = Opaque<AXES>;
+pub type LPhysicalProperties = Opaque<PHYSICAL_PROPERTIES>;
 pub(crate) type LOther = Opaque<OTHER>;
 
 impl<const KIND: u8> Opaque<KIND> {

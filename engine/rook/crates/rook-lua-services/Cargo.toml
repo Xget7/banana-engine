@@ -1,0 +1,32 @@
+[package]
+name = "rook-lua-services"
+description = "Data stores, HTTP, content loading, chat filtering, serialization and tests for Rook scripts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rook-lua.workspace = true
+tracing.workspace = true
+rustc-hash.workspace = true
+rook-types.workspace = true
+rook-reflection.workspace = true
+rook-dom.workspace = true
+rook-formats.workspace = true
+rook-content.workspace = true
+rook-platform.workspace = true
+rbx_types.workspace = true
+mlua.workspace = true
+glam.workspace = true
+serde_json.workspace = true
+blake3.workspace = true
+
+[dev-dependencies]
+rook-types = { workspace = true, features = ["counters"] }
+rook-platform = { workspace = true, features = ["native"] }
+
+[lints]
+workspace = true

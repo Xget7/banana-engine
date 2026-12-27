@@ -25,6 +25,7 @@ crates/
   rook-lua-characters  Script API of characters, animation, tools, prompts and cameras
   rook-lua-space    Script API of parts, physics, terrain, meshes, navigation, lighting and audio
   rook-lua-interface  Script API of GUI, input, text chat, styles, localization and user settings
+  rook-lua-services  Script API of chat, data stores, web requests, content, serialization, the network services and test services
   rook-content      Content URIs, providers (Rook defaults, local Roblox install, packages, asset delivery), cache, decoders
   rook-physics      Assemblies, joints, constraints, collisions, queries; Roblox semantics over Rapier
   rook-navigation   PathfindingService's planning over the DOM and physics world; no Luau
@@ -65,7 +66,7 @@ rook-types ← rook-reflection ← rook-dom ← rook-formats
                                   ↑
                               rook-lua
                                   ↑
-   rook-lua-characters, rook-lua-space, rook-lua-interface
+   rook-lua-characters, rook-lua-space, rook-lua-interface, rook-lua-services
                                   ↑
                              rook-engine ←───────────── rook-cli, rook-server
                                   ↑

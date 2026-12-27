@@ -8,6 +8,10 @@ use rook_dom::{Dom, InstanceId};
 use rook_formats::Format;
 use rook_types::Value;
 
+#[path = "studio_samples.rs"]
+mod studio_samples;
+use studio_samples::STUDIO_SAMPLES_RBXM_HEX;
+
 const DEFAULT_CURVE_BYTES: &[u8] = &[
     0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 ];
@@ -792,55 +796,6 @@ const STUDIO_RUN1_RBXM_HEX: &str = concat!(
     "6c6f783e",
 );
 
-const STUDIO_SAMPLES_RBXM_HEX: &str = concat!(
-    "3c726f626c6f782189ff0d0a1a0a0000020000000900000000000000000000004d455441240000002200000000000000",
-    "f01301000000120000004578706c696369744175746f4a6f696e7473040000007472756553535452110000001c000000",
-    "0000000050000000000105000a0200500000000000494e5354250000003700000000000000f005000000000a00000046",
-    "6c6f61744375727665000814000f020004800202020202020202494e5354190000001700000000000000f00801000000",
-    "06000000466f6c64657200010000000000000050524f502a0000003c00000000000000f00d0000000013000000417474",
-    "7269627574657353657269616c697a65011c000f02000450000000000050524f50230000005500000000000000f00600",
-    "0000000c0000004361706162696c69746965732115000f02002450000000000050524f50260000002400000000000000",
-    "f0150000000013000000446566696e65734361706162696c697469657302000000000000000050524f50490000005c00",
-    "000000000000f11100000000040000004e616d650105000000456d7074790600000053747564696f0a0050696e676c65",
-    "0a00654375626963310a0015320a0015330a00b0340600000043756269633550524f502a0000003c00000000000000f0",
-    "0d000000001300000053657269616c697a65644f7665727269646573011c000f02000450000000000050524f50270000",
-    "005600000000000000f007000000000d000000536f75726365417373657449641b16000f020021800101010101010101",
-    "50524f501a0000002d00000000000000d00000000004000000546167731c0d000f02000450000000000050524f50d500",
-    "00007d01000000000000f00d000000000e00000056616c756573416e6454696d65730110000000021c00410000000106",
-    "0033000046140010030d0050010000803f09000002000122001240120070803f02030000400e0050bf000080401c0001",
-    "3200c300000060090000c0120000224a00001c0000660021e0401f00036c000016002eb00426002150c023000726002b",
-    "2c0126001f012600121202260011b00400006e000004000d4c00120326002ce03f260008080100be00069800000e0060",
-    "000089e4ab3f0400590200000090da0000080100680080441600004038000050524f50220000002000000000000000f0",
-    "1101000000130000004174747269627574657353657269616c697a65010000000050524f501f0000001d000000000000",
-    "00f00e010000000c0000004361706162696c697469657321000000000000000050524f501f0000001d00000000000000",
-    "f00e0100000013000000446566696e65734361706162696c6974696573020050524f50270000002c00000000000000f6",
-    "0e01000000130000004578706c6f72657249636f6e436f6e74656e742200010050000000000050524f501f0000001d00",
-    "000000000000f00e010000000800000049636f6e54696e740c00000000000000000000000050524f50200000001e0000",
-    "0000000000f00f01000000040000004e616d65010d0000004375727665466978747572657350524f5022000000200000",
-    "0000000000f011010000001300000053657269616c697a65644f7665727269646573010000000050524f50200000001e",
-    "00000000000000f00f010000000d000000536f75726365417373657449641b000000000000000150524f501300000011",
-    "00000000000000f0020100000004000000546167731c0000000050524e54180000004d000000000000003f0009000100",
-    "0a130201001f0f26000a7000000000000001454e44000000000009000000000000003c2f726f626c6f783e",
-);
-
-const TICK_CONTROLS_SIGNED_RBXM_HEX: &str = concat!(
-    "3c726f626c6f782189ff0d0a1a0a0000010000000100000000000000000000004d455441240000002200000000000000f0130100",
-    "0000120000004578706c696369744175746f4a6f696e7473040000007472756553535452110000001c0000000000000050000000",
-    "000105000a0200500000000000494e53541d0000001b00000000000000f00c000000000a000000466c6f61744375727665000100",
-    "00000000000050524f50220000002000000000000000f01100000000130000004174747269627574657353657269616c697a6501",
-    "0000000050524f501f0000001d00000000000000f00e000000000c0000004361706162696c697469657321000000000000000050",
-    "524f501f0000001d00000000000000f00e0000000013000000446566696e65734361706162696c6974696573020050524f501b00",
-    "00001900000000000000f00a00000000040000004e616d650108000000496e7374616e636550524f502200000020000000000000",
-    "00f011000000001300000053657269616c697a65644f7665727269646573010000000050524f50200000001e00000000000000f0",
-    "0f000000000d000000536f75726365417373657449641b000000000000000150524f50130000001100000000000000f002000000",
-    "0004000000546167731c0000000050524f50580000006100000000000000f111000000000e00000056616c756573416e6454696d",
-    "657301460000000200000003080040e17a20c12900000200a00200f628204134e4473f0400600200cdcc20411800000200130132",
-    "00c00ffffffff0000000f100000050524e540e0000000d00000000000000d000010000000000000000000001454e440000000000",
-    "09000000000000003c2f726f626c6f783e",
-);
-
-const TICK_CONTROLS_SIGNED_PAYLOAD_HEX: &str = "02000000030000000200e17a20c100000000000000000200f628204134e4473f34e4473f0200cdcc2041000000000000000001000000030000000ffffffff0000000f1000000";
-
 fn bytes_from_hex(hex: &str) -> Vec<u8> {
     let hex: String = hex.chars().filter(|c| !c.is_whitespace()).collect();
     assert_eq!(hex.len() % 2, 0);
@@ -974,56 +929,6 @@ fn float_curve_studio_run1_file_matches_studio_rows() {
             "studio loaded Single-clone 1 1 0.5:7:Cubic:nil:nil 7 7 7 7 7 7 7",
         ]
     );
-}
-
-#[test]
-fn float_curve_studio_samples_file_matches_studio_rows() {
-    let bytes = bytes_from_hex(STUDIO_SAMPLES_RBXM_HEX);
-    assert_eq!(
-        sha256_hex(&bytes),
-        "6c302e4e01c7004d23342584943be6c24264ca3f450676646d5249a81d3bfb1b"
-    );
-    let names = ["Cubic1", "Cubic2", "Cubic3", "Cubic4", "Cubic5"];
-    let rt = studio_runtime(&bytes);
-    let source = report_script("workspace.CurveFixtures", &names);
-    rt.run_source("Workspace.Script", &source, None).unwrap();
-    let out = crate::tests::finish(&rt, 0);
-    let expected = [
-        "studio loaded Cubic1 1 1 0.125:-3.25:Cubic:nil:nil -3.25 -3.25 -3.25 -3.25 -3.25 -3.25 -3.25",
-        "studio loaded Cubic1-clone 1 1 0.125:-3.25:Cubic:nil:nil -3.25 -3.25 -3.25 -3.25 -3.25 -3.25 -3.25",
-        "studio loaded Cubic2 1 1 0.125:-3.25:Cubic:0:nil -3.25 -3.25 -3.25 -3.25 -3.25 -3.25 -3.25",
-        "studio loaded Cubic2-clone 1 1 0.125:-3.25:Cubic:0:nil -3.25 -3.25 -3.25 -3.25 -3.25 -3.25 -3.25",
-        "studio loaded Cubic3 1 1 0.125:-3.25:Cubic:nil:-5.5 -3.25 -3.25 -3.25 -3.25 -3.25 -3.25 -3.25",
-        "studio loaded Cubic3-clone 1 1 0.125:-3.25:Cubic:nil:-5.5 -3.25 -3.25 -3.25 -3.25 -3.25 -3.25 -3.25",
-        "studio loaded Cubic4 1 1 0.125:-3.25:Cubic:1.75:-5.5 -3.25 -3.25 -3.25 -3.25 -3.25 -3.25 -3.25",
-        "studio loaded Cubic4-clone 1 1 0.125:-3.25:Cubic:1.75:-5.5 -3.25 -3.25 -3.25 -3.25 -3.25 -3.25 -3.25",
-        "studio loaded Cubic5 3 3 0.125:-3.25:Cubic:nil:nil 2.375:0:Cubic:nil:nil 6:4.5:Cubic:nil:nil -3.25 -3.25 -3.079202651977539 -2.4370055198669434 -1.5310790538787842 -0.5904573202133179 0.9300298690795898",
-        "studio loaded Cubic5-clone 3 3 0.125:-3.25:Cubic:nil:nil 2.375:0:Cubic:nil:nil 6:4.5:Cubic:nil:nil -3.25 -3.25 -3.079202651977539 -2.4370055198669434 -1.5310790538787842 -0.5904573202133179 0.9300298690795898",
-    ];
-    assert_eq!(out, expected);
-
-    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    let buffer = rt.lua().create_buffer(&bytes).unwrap();
-    rt.lua()
-        .globals()
-        .set("studio_samples_buffer", mlua::Value::Buffer(buffer))
-        .unwrap();
-    let source = format!(
-        r#"
-        local service = game:GetService("SerializationService")
-        local folder = service:DeserializeInstancesAsync(studio_samples_buffer)[1]
-        {}
-        "#,
-        report_script("folder", &names)
-    );
-    rt.run_source_in("CommandBar", "CommandBar", &source)
-        .unwrap();
-    let out = rt
-        .take_log()
-        .into_iter()
-        .map(|entry| entry.message)
-        .collect::<Vec<_>>();
-    assert_eq!(out, expected);
 }
 
 #[test]
@@ -1640,99 +1545,6 @@ fn float_curve_quantizes_and_writes_signed_ticks_with_reload_controls() {
 }
 
 #[test]
-fn float_curve_signed_studio_file_round_trips_measured_bytes() {
-    use crate::api::methods::animation::float_curve::{
-        decode_values_and_times, encode_values_and_times,
-    };
-
-    let bytes = bytes_from_hex(TICK_CONTROLS_SIGNED_RBXM_HEX);
-    assert_eq!(
-        sha256_hex(&bytes),
-        "b7e5f7f9c5dea640e3d72c93ad941ff807790217105c06469c80a8a58874c23e"
-    );
-    let payload = curve_payload(&bytes, "Instance");
-    assert_eq!(payload, bytes_from_hex(TICK_CONTROLS_SIGNED_PAYLOAD_HEX));
-    let keys = decode_values_and_times(&payload).unwrap();
-    assert_eq!(keys.len(), 3);
-    assert_eq!(keys[0].value, -10.03f32 as f64);
-    assert_eq!(keys[1].value, 10.01f32 as f64);
-    assert_eq!(keys[2].value, 10.05f32 as f64);
-    assert_eq!(encode_values_and_times(&keys).unwrap(), payload);
-
-    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    let buffer = rt.lua().create_buffer(&bytes).unwrap();
-    rt.lua()
-        .globals()
-        .set("signed_curve_buffer", mlua::Value::Buffer(buffer))
-        .unwrap();
-    rt.run_source_in(
-        "CommandBar",
-        "CommandBar",
-        r#"
-        local service = game:GetService("SerializationService")
-        local function rows(c)
-            local out = {}
-            for _, k in c:GetKeys() do
-                out[#out + 1] = string.format("%.8f=%g", k.Time, k.Value)
-            end
-            return table.concat(out, ",")
-        end
-        local curve = service:DeserializeInstancesAsync(signed_curve_buffer)[1]
-        print("loaded", curve.Length, rows(curve))
-        local copy = service:DeserializeInstancesAsync(service:SerializeInstancesAsync({ curve }))[1]
-        print("copy", copy.Length, rows(copy))
-        "#,
-    )
-    .unwrap();
-    assert_eq!(
-        rt.take_log()
-            .into_iter()
-            .map(|entry| entry.message)
-            .collect::<Vec<_>>(),
-        [
-            "loaded 3 -0.10041667=-10.03,0.10000000=10.01,0.10041667=10.05",
-            "copy 3 -0.10041667=-10.03,0.10000000=10.01,0.10041667=10.05",
-        ]
-    );
-}
-
-#[test]
-fn float_curve_signed_script_insert_rows_match_studio() {
-    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    rt.run_source_in(
-        "CommandBar",
-        "CommandBar",
-        r#"
-        local c = Instance.new("FloatCurve")
-        for _, t in { -0.1003, 0.1, 0.1001, 0.1005 } do
-            c:InsertKey(FloatCurveKey.new(t, t * 100))
-        end
-        local s = game:GetService("SerializationService")
-        local b = s:SerializeInstancesAsync({ c })
-        local d = s:DeserializeInstancesAsync(b)[1]
-        local rows = {}
-        for _, v in { c, d } do
-            for _, k in v:GetKeys() do
-                table.insert(rows, string.format("%.8f=%g", k.Time, k.Value))
-            end
-            v:Destroy()
-        end
-        print(table.concat(rows, " "))
-        "#,
-    )
-    .unwrap();
-    assert_eq!(
-        rt.take_log()
-            .into_iter()
-            .map(|entry| entry.message)
-            .collect::<Vec<_>>(),
-        [
-            "-0.10041667=-10.03 0.10000000=10.01 0.10041667=10.05 -0.10041667=-10.03 0.10000000=10.01 0.10041667=10.05"
-        ]
-    );
-}
-
-#[test]
 fn float_curve_writeback_rejects_removal_leaving_unrepresentable_loaded_key() {
     let payload = writeback_payload(&[(1, 0, 1.0, 0.0, 0.0, 0), (1, 0, f32::NAN, 0.0, 0.0, 2400)]);
     let (source, roots) = curve_source(&[("Loaded", Some(payload.as_slice()))]);
@@ -1765,128 +1577,6 @@ fn float_curve_writeback_rejects_removal_leaving_unrepresentable_loaded_key() {
         stored_curve_payload(&reloaded, "Loaded"),
         writeback_payload(&[(1, 0, 1.0, 0.0, 0.0, 0)])
     );
-}
-
-#[test]
-fn float_curve_writeback_round_trips_save_reload_and_serialization_service() {
-    let setup = r#"
-        local fixtures = workspace.CurveFixtures
-        local saved = fixtures.Saved
-        local a = FloatCurveKey.new(0, 1, Enum.KeyInterpolationMode.Constant)
-        a.LeftTangent = 2
-        local b = FloatCurveKey.new(1, 4, Enum.KeyInterpolationMode.Linear)
-        saved:SetKeys({ b, a })
-        local r = saved:InsertKey(FloatCurveKey.new(2, 9, Enum.KeyInterpolationMode.Cubic))
-        local fresh = Instance.new("FloatCurve")
-        fresh.Name = "Fresh"
-        fresh.Parent = fixtures
-        local k = FloatCurveKey.new(0.5, 7, Enum.KeyInterpolationMode.Cubic)
-        k.LeftTangent = -1.5
-        k.RightTangent = 4.5
-        local fr = fresh:InsertKey(k)
-        print("setup", r[1], r[2], saved.Length, fr[1], fr[2], fresh.Length)
-    "#;
-    let (source, roots) = curve_source(&[("Saved", None), ("Opaque", Some(OPAQUE_CURVE_BYTES))]);
-    let rt = saved_runtime(&source, &roots, Format::Binary);
-    rt.run_source("Workspace.Script", setup, None).unwrap();
-    assert_eq!(crate::tests::finish(&rt, 0), ["setup true 2 3 true 0 1"]);
-    let saved = writeback_payload(&[
-        (0, 1, 1.0, 2.0, 0.0, 0),
-        (1, 0, 4.0, 5.0, 0.0, 2400),
-        (2, 0, 9.0, 0.0, 0.0, 4800),
-    ]);
-    let fresh = writeback_payload(&[(2, 3, 7.0, -1.5, 4.5, 1200)]);
-    assert_eq!(stored_curve_payload(&rt, "Saved"), saved);
-    assert_eq!(stored_curve_payload(&rt, "Fresh"), fresh);
-    assert_eq!(stored_curve_payload(&rt, "Opaque"), OPAQUE_CURVE_BYTES);
-    let report = r#"
-        local f = workspace.CurveFixtures
-        local function row(tag, c)
-            local keys = c:GetKeys()
-            local rows = {}
-            for i, k in ipairs(keys) do
-                rows[i] = tostring(k.Time) .. ":" .. tostring(k.Value) .. ":" .. k.Interpolation.Name .. ":" .. tostring(k.LeftTangent) .. ":" .. tostring(k.RightTangent)
-            end
-            print(tag, c.Length, #keys, table.concat(rows, " "), tostring(c:GetValueAtTime(0)), tostring(c:GetValueAtTime(0.5)), tostring(c:GetValueAtTime(1)), tostring(c:GetValueAtTime(1.5)), tostring(c:GetValueAtTime(2)))
-        end
-        row("Saved", f.Saved)
-        row("Fresh", f.Fresh)
-        row("Opaque", f.Opaque)
-    "#;
-    let expected_rows = [
-        "Saved 3 3 0:1:Constant:2:nil 1:4:Linear:nil:nil 2:9:Cubic:nil:nil 1 1 4 6.5 9",
-        "Fresh 1 1 0.5:7:Cubic:-1.5:4.5 7 7 7 7 7",
-        "Opaque 0 0  nil nil nil nil nil",
-    ];
-    let workspace = rt.world().dom.find_service("Workspace").unwrap();
-    for format in [Format::Binary, Format::Xml] {
-        let weak = rook_formats::from_dom(&rt.world().dom, &[workspace]);
-        let bytes = rook_formats::save(&weak, format).unwrap();
-        let loaded = rook_formats::load(&bytes).unwrap();
-        let mut dom = Dom::new();
-        let root = dom.root();
-        rook_formats::into_dom(loaded.dom, &mut dom, root);
-        let reloaded = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-        assert_eq!(
-            stored_curve_payload(&reloaded, "Saved"),
-            saved,
-            "{format:?}"
-        );
-        assert_eq!(
-            stored_curve_payload(&reloaded, "Fresh"),
-            fresh,
-            "{format:?}"
-        );
-        assert_eq!(
-            stored_curve_payload(&reloaded, "Opaque"),
-            OPAQUE_CURVE_BYTES,
-            "{format:?}"
-        );
-        reloaded
-            .run_source("Workspace.Script", report, None)
-            .unwrap();
-        assert_eq!(
-            crate::tests::finish(&reloaded, 0),
-            expected_rows,
-            "{format:?}"
-        );
-    }
-
-    let rt = saved_runtime(&source, &roots, Format::Binary);
-    rt.run_source("Workspace.Script", setup, None).unwrap();
-    let _ = crate::tests::finish(&rt, 0);
-    rt.run_source_in(
-        "CommandBar",
-        "CommandBar",
-        r#"
-        local service = game:GetService("SerializationService")
-        local fixtures = workspace.CurveFixtures
-        local data = service:SerializeInstancesAsync({ fixtures })
-        fixtures:Destroy()
-        local list = service:DeserializeInstancesAsync(data)
-        local loaded = list[1]
-        loaded.Parent = workspace
-        local function sample(c)
-            local values = {}
-            for _, t in ipairs({ 0, 0.5, 1, 1.5, 2 }) do
-                values[#values + 1] = tostring(c:GetValueAtTime(t))
-            end
-            return table.concat(values, ",")
-        end
-        print("deserialized", loaded.Saved.Length, sample(loaded.Saved), loaded.Fresh.Length, sample(loaded.Fresh), loaded.Opaque.Length)
-        "#,
-    )
-    .unwrap();
-    assert_eq!(
-        rt.take_log()
-            .into_iter()
-            .map(|e| e.message)
-            .collect::<Vec<_>>(),
-        ["deserialized 3 1,1,4,6.5,9 1 7,7,7,7,7 0"]
-    );
-    assert_eq!(stored_curve_payload(&rt, "Saved"), saved);
-    assert_eq!(stored_curve_payload(&rt, "Fresh"), fresh);
-    assert_eq!(stored_curve_payload(&rt, "Opaque"), OPAQUE_CURVE_BYTES);
 }
 
 #[test]
@@ -2069,4 +1759,21 @@ fn float_curve_nonfinite_key_times_survive_a_clone() {
         0,
         &["0 2 0 894784.875", "true"],
     );
+}
+
+const TICK_CONTROLS_SIGNED_PAYLOAD_HEX: &str = "02000000030000000200e17a20c100000000000000000200f628204134e4473f34e4473f0200cdcc2041000000000000000001000000030000000ffffffff0000000f1000000";
+
+#[test]
+fn a_payload_with_negative_times_decodes_and_encodes_to_the_same_bytes() {
+    use crate::api::methods::animation::float_curve::{
+        decode_values_and_times, encode_values_and_times,
+    };
+
+    let payload = bytes_from_hex(TICK_CONTROLS_SIGNED_PAYLOAD_HEX);
+    let keys = decode_values_and_times(&payload).unwrap();
+    assert_eq!(keys.len(), 3);
+    assert_eq!(keys[0].value, -10.03f32 as f64);
+    assert_eq!(keys[1].value, 10.01f32 as f64);
+    assert_eq!(keys[2].value, 10.05f32 as f64);
+    assert_eq!(encode_values_and_times(&keys).unwrap(), payload);
 }

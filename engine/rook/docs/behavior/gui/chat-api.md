@@ -13,7 +13,7 @@ This page covers the scriptable
 members of the Chat service.
 
 Code: `rook-lua`'s `api/methods/chat.rs`, with tests in
-`rook-lua/src/tests/chat.rs`.
+`rook-lua-services/src/tests/chat.rs`.
 
 ## Chat:Chat
 
@@ -107,7 +107,7 @@ See [Chat](chat.md) for the chat system.
 
 ## Tests
 
-Nine regression tests in `crates/rook-lua/src/tests/chat.rs` cover the event
+Nine regression tests in `crates/rook-lua-services/src/tests/chat.rs` cover the event
 arguments, the default color, connection isolation and disconnect, argument
 errors that do not fire, callback round trips, replacement, multiple arguments
 and returns, missing callbacks, both sides' registration rules, per-runtime

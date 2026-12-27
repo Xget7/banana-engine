@@ -23,12 +23,12 @@ const DECODE_DEPTH: usize = 128;
 
 /// `JSONEncode(value)`. Measured: called with nothing it raises
 /// `Argument 1 missing or nil`, where an explicit nil is `null`.
-pub(super) fn encode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+pub fn encode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, encoded(lua, a)?)
 }
 
 /// `JSONEncode`'s text, shared with the async variant.
-pub(super) fn encoded(lua: &Lua, a: &Args) -> ApiResult<String> {
+pub fn encoded(lua: &Lua, a: &Args) -> ApiResult<String> {
     if a.is_empty() {
         return Err(a.missing(0));
     }
@@ -39,12 +39,12 @@ pub(super) fn encoded(lua: &Lua, a: &Args) -> ApiResult<String> {
 
 /// `JSONDecode(text)`. Measured: a number is read as its text, and a
 /// table (tried with an empty one) gives an empty table back.
-pub(super) fn decode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+pub fn decode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, decoded(lua, a)?)
 }
 
 /// `JSONDecode`'s value, shared with the async variant.
-pub(super) fn decoded(lua: &Lua, a: &Args) -> ApiResult<LuaValue> {
+pub fn decoded(lua: &Lua, a: &Args) -> ApiResult<LuaValue> {
     let text = match a.get(0) {
         LuaValue::Table(_) => return Ok(LuaValue::Table(lua.create_table()?)),
         LuaValue::String(s) => s.as_bytes().to_vec(),
@@ -481,4 +481,33 @@ impl Parser<'_> {
         }
         Ok(n)
     }
+}
+
+pub fn json_to_lua(lua: &Lua, value: &serde_json::Value) -> ApiResult<LuaValue> {
+    Ok(match value {
+        serde_json::Value::Null => LuaValue::Nil,
+        serde_json::Value::Bool(b) => LuaValue::Boolean(*b),
+        serde_json::Value::Number(n) => match n.as_i64() {
+            Some(i) => mlua::IntoLua::into_lua(i, lua)?,
+            None => LuaValue::Number(n.as_f64().unwrap_or(0.0)),
+        },
+        serde_json::Value::String(s) => LuaValue::String(lua.create_string(s)?),
+        serde_json::Value::Array(items) => {
+            let table = lua.create_table()?;
+            for (index, item) in items.iter().enumerate() {
+                table.raw_set(index + 1, json_to_lua(lua, item)?)?;
+            }
+            LuaValue::Table(table)
+        }
+        serde_json::Value::Object(map) => {
+            let table = lua.create_table()?;
+            for (key, item) in map {
+                let value = json_to_lua(lua, item)?;
+                if !value.is_nil() {
+                    table.raw_set(key.as_str(), value)?;
+                }
+            }
+            LuaValue::Table(table)
+        }
+    })
 }

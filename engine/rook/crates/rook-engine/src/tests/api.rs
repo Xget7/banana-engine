@@ -16,6 +16,7 @@ fn register() {
     rook_lua_space::register();
     rook_lua_characters::register();
     rook_lua_interface::register();
+    rook_lua_services::register();
 }
 
 fn new(dom: Dom, clock: Clock) -> mlua::Result<Runtime> {

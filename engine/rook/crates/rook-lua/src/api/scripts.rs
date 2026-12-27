@@ -27,7 +27,7 @@ fn environment(lua: &Lua, script: InstanceId) -> mlua::Result<Table> {
     Ok(env)
 }
 
-pub(crate) fn script_of_env(lua: &Lua, env: &Table) -> Option<InstanceId> {
+pub fn script_of_env(lua: &Lua, env: &Table) -> Option<InstanceId> {
     let owned = lua
         .named_registry_value::<Table>("rook.env_scripts")
         .and_then(|t| t.raw_get::<LuaValue>(env))

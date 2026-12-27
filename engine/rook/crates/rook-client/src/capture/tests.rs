@@ -63,8 +63,9 @@ fn screen_gui_is_in_a_screenshot_only_when_asked_and_stays_on_the_window() {
     let Ok(mut renderer) = Renderer::headless() else {
         return;
     };
+    rook_lua_interface::register();
     let runtime =
-        rook_lua_interface::new(covered_by_red(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rook_lua_services::new(covered_by_red(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     runtime.world_mut().is_client = true;
     runtime.set_screen_capture(true);
     runtime
@@ -104,7 +105,7 @@ fn screen_gui_is_in_a_screenshot_only_when_asked_and_stays_on_the_window() {
 
 #[test]
 fn a_screenshot_with_no_window_to_read_answers_no_device_support() {
-    let runtime = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let runtime = rook_lua_services::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     runtime.world_mut().is_client = true;
     runtime.set_screen_capture(true);
     runtime

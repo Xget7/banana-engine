@@ -18,13 +18,13 @@ pub struct LNumberRange(pub NumberRange);
 pub struct LNumberSequence(pub NumberSequence);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LNumberSequenceKeypoint(pub NumberSequenceKeypoint);
+pub struct LNumberSequenceKeypoint(pub NumberSequenceKeypoint);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LColorSequence(pub ColorSequence);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LColorSequenceKeypoint(pub ColorSequenceKeypoint);
+pub struct LColorSequenceKeypoint(pub ColorSequenceKeypoint);
 
 impl UserData for LNumberRange {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {

@@ -83,7 +83,7 @@ const BITS: [(&str, u32); 53] = [
 const UNPRINTED: u64 = 0xf800_0000_0000_80ff;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct LCapabilities(pub SecurityCapabilities);
+pub struct LCapabilities(pub SecurityCapabilities);
 
 pub(crate) fn bit_of(name: &str) -> u64 {
     BITS.iter()

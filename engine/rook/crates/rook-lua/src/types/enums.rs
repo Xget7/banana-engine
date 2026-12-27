@@ -8,10 +8,10 @@ use rook_reflection::{EnumId, database};
 use crate::runtime::ctx::ctx;
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct LEnums;
+pub struct LEnums;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct LEnum(pub EnumId);
+pub struct LEnum(pub EnumId);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LEnumItem {

@@ -18,23 +18,18 @@ use crate::runtime::threads::dispatch;
 use crate::runtime::world::{MessageType, World};
 
 pub(crate) mod actors;
-mod chat;
 pub mod content;
-pub mod core;
 pub(crate) mod custom_logs;
 mod data_model;
 pub mod dom_queries;
 mod encoding;
 pub mod instances;
-mod network;
 pub mod offline;
 pub mod ownership;
 pub(crate) mod reflection;
 pub(crate) mod remotes;
-mod replicated_first;
 pub(crate) mod run_service;
 pub mod script_context;
-mod serialization;
 mod shared_tables;
 mod tweens;
 mod unique_ids;
@@ -65,21 +60,15 @@ pub fn shared(owner: &str, name: &str) -> Option<RawMethod> {
         &[
             instances::native,
             custom_logs::native,
-            chat::native,
-            network::native,
             remotes::native,
-            replicated_first::native,
             run_service::native,
             script_context::native,
             encoding::native,
             content::native,
             web::native,
-            offline::native,
-            core::native,
             data_model::native,
             actors::native,
             shared_tables::native,
-            serialization::native,
             unique_ids::native,
             reflection::native,
         ],
@@ -97,9 +86,8 @@ pub fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
         &[
             instances::luau_source,
             tweens::luau_source,
-            core::luau_source,
+            custom_logs::luau_source,
             remotes::luau_source,
-            web::luau_source,
         ],
         owner,
         name,
@@ -192,7 +180,7 @@ pub fn warn(lua: &Lua, message: String) {
     with_world(lua, |w| w.push_log(MessageType::Warning, message));
 }
 
-pub(crate) fn create_instance(lua: &Lua, class: &str, name: &str) -> ApiResult<InstanceId> {
+pub fn create_instance(lua: &Lua, class: &str, name: &str) -> ApiResult<InstanceId> {
     with_world(lua, |world| -> Result<InstanceId, DomError> {
         let id = world.dom.create_by_name(class)?;
         world.dom.set_name(id, name.to_owned())?;

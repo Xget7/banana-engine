@@ -18,7 +18,6 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     scripts::install(lua)?;
     methods::content::assets::install(lua)?;
     methods::web::requests::install(lua)?;
-    methods::web::http::install(lua)?;
     methods::remotes::install(lua)?;
     methods::wrap_files::install(lua)?;
     crate::runtime::area::install(lua)?;

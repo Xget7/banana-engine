@@ -122,10 +122,6 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     g.set("getfenv", getfenv::getfenv(lua, std.get("error")?)?)?;
     g.set("setfenv", getfenv::setfenv(lua, std.get("error")?)?)?;
-    std.set(
-        "datastore",
-        super::methods::web::data_stores::datastore_helpers(lua)?,
-    )?;
     g.set(
         "version",
         lua.create_function(|_, ()| Ok(rook_reflection::roblox_version()))?,
@@ -474,11 +470,6 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
         .call(std.clone())?;
     lua.set_named_registry_value("rook.render_step", render.get::<Function>("step")?)?;
     std.set("render_step", render)?;
-    let mem_storage: Table = lua
-        .load(include_str!("luau/mem_storage.luau"))
-        .set_name("=[rook] MemStorageService")
-        .call(std.clone())?;
-    std.set("mem_storage", mem_storage)?;
     output::install_logging(lua, &std)?;
     Ok(())
 }

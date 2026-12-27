@@ -426,6 +426,8 @@ impl Game {
 
     #[cfg(feature = "window")]
     pub(crate) fn allow_screen_capture(&self) {
+        use rook_lua_services::ServicesRuntime;
+
         if self.has_client() {
             self.view().runtime().set_screen_capture(true);
         }

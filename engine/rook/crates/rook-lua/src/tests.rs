@@ -58,5 +58,4 @@ fn expect_core(source: &str, frames: u32, lines: &[&str]) {
     assert_eq!(out, lines, "\nsource:\n{source}");
 }
 
-mod chat;
 mod scripting;

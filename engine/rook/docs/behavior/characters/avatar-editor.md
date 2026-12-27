@@ -2,7 +2,7 @@
 
 Implemented 2026-12-20 from Creator Hub snapshot 2026-12-18T21:25:37Z.
 Conforming and default clothing were compared in Studio on 2026-12-23 (`studio-queue-9/reviews`, `avatar_local_rules`).
-The local members live in `crates/rook-lua/src/api/methods/web/avatar_editor.rs` and are registered in `web.rs`.
+The local members live in `crates/rook-lua-services/src/api/methods/web/avatar_editor.rs` and are registered in `web.rs`.
 The rest of the service needs a signed-in Roblox session and is not implemented, so those members still raise `AvatarEditorService:<name> is not implemented in Rook yet`.
 Nothing here contacts Roblox, and no inventory, catalog, favorite, outfit or prompt answer is invented.
 

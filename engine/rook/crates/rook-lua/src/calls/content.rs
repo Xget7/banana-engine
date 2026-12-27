@@ -18,24 +18,6 @@ impl Runtime {
         std::mem::take(&mut self.world_mut().content.outbox)
     }
 
-    /// ContentProvider requests answered without resolving anything
-    /// (`(request, succeeded)`), to deliver with the next results.
-    pub fn take_content_answers(&self) -> Vec<(u64, bool)> {
-        std::mem::take(&mut self.world_mut().content.answered)
-    }
-
-    /// Deliver finished content requests (`(request, succeeded)`): their
-    /// PreloadAsync callbacks run, and finished PreloadAsync calls return.
-    pub fn deliver_content(&self, results: &[(u64, bool)]) {
-        if results.is_empty() {
-            return;
-        }
-        self.guarded(|| {
-            crate::api::methods::content::preload::deliver(&self.lua, results);
-            crate::runtime::threads::drain_deferred(&self.lua);
-        });
-    }
-
     pub fn deliver_mesh(
         &self,
         request: u64,

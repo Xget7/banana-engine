@@ -341,7 +341,7 @@ pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
             dom.property_by_name(id, "TopLeftRadius")
         }
         "RequestQueueSize" if dom.is_a(id, "ContentProvider") => {
-            Some(Value::Int32(w.content.queue_size() as i32))
+            crate::runtime::area::property_derived(w, id, name)
         }
         "Enabled" if dom.is_a(id, "BaseScript") => {
             let disabled = dom.bool_property(id, "Disabled") == Some(true);

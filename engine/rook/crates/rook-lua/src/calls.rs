@@ -1,7 +1,6 @@
 //! What the engine asks of a [`crate::Runtime`], by topic: each part is an
 //! `impl Runtime` block of the calls one area of the engine makes.
 
-pub(crate) mod capture;
 pub mod content;
 pub mod frame;
 pub(crate) mod hosting;

@@ -109,7 +109,7 @@ pub struct LogEntry {
 }
 
 /// `Workspace.Model.Script` and line 3 → `Script:3`.
-pub(crate) fn short_source(chunk: &str, line: usize) -> String {
+pub fn short_source(chunk: &str, line: usize) -> String {
     let name = chunk.rsplit('.').next().unwrap_or(chunk);
     format!("{name}:{line}")
 }
@@ -306,15 +306,10 @@ pub struct World {
     pub kick_requests: Vec<KickRequest>,
     pub gripless_tools: rustc_hash::FxHashSet<InstanceId>,
     /// ContentProvider requests waiting for the engine to resolve them.
-    pub content: crate::api::methods::content::preload::ContentRequests,
+    pub content: crate::api::methods::content::queue::ContentQueue,
     pub assets: crate::api::methods::content::assets::AssetRequests,
     /// Web requests waiting for the engine to send them.
     pub web: crate::api::methods::web::requests::WebRequests,
-    pub(crate) captures: crate::api::methods::web::capture::Captures,
-    /// What each TextFilterResult holds.
-    pub(crate) filter_results: FxHashMap<InstanceId, crate::api::methods::web::filtering::Filtered>,
-    pub(crate) translated_results:
-        FxHashMap<InstanceId, crate::api::methods::web::filtering::Translated>,
     /// The physics world. Scripts query it (raycasts, regions), which
     /// brings it up to date with the DOM first, so it lives here with the
     pub physics: rook_physics::Physics,
@@ -331,7 +326,7 @@ pub struct World {
     pub(crate) loggers: FxHashSet<InstanceId>,
     pub(crate) listings: FxHashMap<InstanceId, crate::api::methods::web::pages::Listing>,
     /// Script-visible history survives the host draining its output queue.
-    pub(crate) history: LogHistory,
+    pub history: LogHistory,
     /// Calls to Roblox members Rook has no implementation of, by `Class.Member`.
     pub unimplemented: BTreeMap<String, u64>,
     /// Calls to inert members (accepted and ignored), by `Class.Member`.
@@ -360,9 +355,9 @@ pub struct World {
     pub fast_flags: std::sync::Arc<FxHashMap<String, String>>,
     /// Flags scripts defined that Studio has no value for, with their
     /// defaults.
-    pub(crate) defined_flags: FxHashMap<String, String>,
+    pub defined_flags: FxHashMap<String, String>,
     /// `Enum.CoreGuiType`s scripts turned off with `SetCoreGuiEnabled`.
-    pub(crate) core_gui_disabled: FxHashSet<&'static str>,
+    pub core_gui_disabled: FxHashSet<&'static str>,
     /// Movement modes registered with each PlayerScripts, by kind
     /// (`player_scripts::KINDS`), as enum values.
     pub movement_modes: FxHashMap<(InstanceId, usize), Vec<u32>>,
@@ -426,7 +421,6 @@ pub struct World {
     pub(crate) custom_events: crate::api::methods::instances::custom_events::CustomEvents,
     /// CustomLog open paths and handles.
     pub(crate) custom_logs: crate::api::methods::custom_logs::CustomLogs,
-    pub(crate) functional_tests: crate::api::methods::core::functional_test::FunctionalTests,
     pub(crate) model_turns: crate::api::model_bounds::ModelTurns,
     /// Where CustomLog writes its files; set by the host from the data folder.
     pub logs_dir: Option<std::path::PathBuf>,
@@ -444,7 +438,6 @@ pub struct World {
     /// Nonce counter for `NetworkServer:EncryptStringForPlayerId`.
     pub session_nonce: u64,
     pub join_data: FxHashMap<InstanceId, Table>,
-    pub(crate) stats: crate::api::methods::core::stats::Stats,
     timed_destroys: FxHashSet<InstanceId>,
 }
 
@@ -485,9 +478,6 @@ impl World {
             content: Default::default(),
             assets: Default::default(),
             web: Default::default(),
-            captures: Default::default(),
-            filter_results: FxHashMap::default(),
-            translated_results: FxHashMap::default(),
             physics: rook_physics::Physics::new(),
             gui: rook_gui::Gui::default(),
             pending_calls: FxHashMap::default(),
@@ -543,7 +533,6 @@ impl World {
             direct_chat_requests: Default::default(),
             custom_events,
             custom_logs: Default::default(),
-            functional_tests: Default::default(),
             model_turns: Default::default(),
             logs_dir: None,
             default_loading_screen_removed: false,
@@ -552,7 +541,6 @@ impl World {
             session_key: None,
             session_nonce: 0,
             join_data: FxHashMap::default(),
-            stats: Default::default(),
             timed_destroys: FxHashSet::default(),
         }
     }
@@ -659,7 +647,6 @@ impl World {
             .chain(self.local_sounds.iter().copied())
             .chain(self.effect_calls.iter().map(|(id, _)| *id))
             .chain(self.input.tool_mice.iter().map(|&(_, mouse)| mouse))
-            .chain(self.translated_results.values().map(|t| t.source))
             .chain(self.area.held(&self.dom))
             .collect()
     }
@@ -688,8 +675,6 @@ impl World {
     pub fn forget_keeping_scripts(&mut self, id: InstanceId) {
         self.wire_lines.remove(&id);
         self.listings.remove(&id);
-        self.filter_results.remove(&id);
-        self.translated_results.remove(&id);
         self.modules.results.remove(&id);
         self.modules.failed.remove(&id);
         self.modules.loading.remove(&id);
@@ -713,7 +698,6 @@ impl World {
         self.direct_chat_requests.remove(&id);
         self.custom_events.forget(id);
         self.custom_logs.forget(id);
-        self.functional_tests.forget(id);
         self.model_turns.forget(id);
         self.persistent_players.remove(&id);
         self.persistent_players.retain(|_, list| {
@@ -724,10 +708,6 @@ impl World {
         self.join_data.remove(&id);
     }
 
-    pub fn note_functional_tests(&mut self) {
-        self.functional_tests.note_changes(&self.dom);
-    }
-
     pub fn count_unimplemented(&mut self, what: String) {
         *self.unimplemented.entry(what).or_default() += 1;
     }
@@ -736,7 +716,7 @@ impl World {
         self.started.len()
     }
 
-    pub(crate) fn count_inert(&mut self, what: String) {
+    pub fn count_inert(&mut self, what: String) {
         *self.inert.entry(what).or_default() += 1;
     }
 }

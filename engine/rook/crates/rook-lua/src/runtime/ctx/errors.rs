@@ -90,7 +90,7 @@ pub fn script_line(lua: &mlua::Lua) -> Option<(String, usize)> {
     script_frame(lua).map(|(source, line, _)| (source, line))
 }
 
-pub(crate) fn script_frame(lua: &mlua::Lua) -> Option<(String, usize, Option<mlua::Table>)> {
+pub fn script_frame(lua: &mlua::Lua) -> Option<(String, usize, Option<mlua::Table>)> {
     for level in 1..10 {
         let found = lua.inspect_stack(level, |debug| {
             (

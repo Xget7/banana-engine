@@ -203,7 +203,7 @@ Tags `0x04`, `0x05`, `0x1e`, `0x26`, `0x27` and `0x2a` are known to Studio but t
 
 ## Native tests
 
-`crates/rook-lua/src/tests/scripting/serialization.rs` holds the serialization tests:
+`crates/rook-lua-services/src/tests/scripting/serialization.rs` holds the serialization tests:
 
 - `serialization_service_exposes_binary_values_to_game_scripts` checks ordinary game-script `SerializeValue` and `DeserializeValue` with explicit `Binary` format (`{42}` returns a 14-byte buffer and `42`).
 - `serialization_service_requires_plugin_or_open_cloud_for_instance_methods`, `serialization_service_identity_and_creation_denial`, `serialization_service_round_trips_instances_and_detaches_copies`, `serialization_service_validates_arguments_buffers_and_classes`, `deserialize_rejects_non_creatable_classes_in_a_buffer` and `serialization_service_works_in_a_client_command_bar` cover the instance methods.

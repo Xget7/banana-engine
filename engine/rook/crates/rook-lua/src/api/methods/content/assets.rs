@@ -12,8 +12,8 @@ use mlua::{Function, Lua, MultiValue, Thread, Value as LuaValue};
 use rook_content::FailureKind;
 use rook_dom::InstanceId;
 
-use super::RawMethod;
 use crate::api::instance::push_instance;
+use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::{Args, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 
@@ -68,7 +68,7 @@ impl AssetRequests {
         self.waiting.insert(self.next, waiter);
     }
 
-    pub(crate) fn queue_version(&mut self, version: i64, thread: Thread) {
+    pub fn queue_version(&mut self, version: i64, thread: Thread) {
         self.next += 1;
         self.version_outbox.push((self.next, version));
         self.waiting.insert(self.next, Waiter::LoadAsset(thread));

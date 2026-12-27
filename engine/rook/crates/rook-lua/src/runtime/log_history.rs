@@ -11,7 +11,7 @@ pub(crate) struct Row {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) enum EventContext {
+pub enum EventContext {
     Missing,
     Empty,
     Fields(Table),
@@ -25,7 +25,7 @@ pub(crate) struct Message {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct LogHistory {
+pub struct LogHistory {
     shown: VecDeque<Row>,
     pending: VecDeque<Row>,
     undelivered: Vec<Message>,
@@ -47,7 +47,7 @@ impl LogHistory {
         append(&mut self.pending, Row { entry, fields });
     }
 
-    pub(crate) fn announce(&mut self, kind: MessageType, text: String, context: EventContext) {
+    pub fn announce(&mut self, kind: MessageType, text: String, context: EventContext) {
         if self.delivering {
             return;
         }

@@ -435,7 +435,7 @@ fn runtime_properties(lua: &Lua) -> mlua::Result<mlua::Table> {
     Ok(t)
 }
 
-pub(crate) fn set_runtime_property(
+pub fn set_runtime_property(
     lua: &Lua,
     id: InstanceId,
     name: &str,

@@ -39,6 +39,7 @@ Rook is a Cargo workspace of small crates whose dependencies only point downward
 | [`rook-lua-characters`](crates/rook-lua-characters) | The script API of characters, animation, tools, prompts and cameras |
 | [`rook-lua-space`](crates/rook-lua-space) | The script API of parts, physics, terrain, meshes, navigation, lighting and audio |
 | [`rook-lua-interface`](crates/rook-lua-interface) | The script API of GUI, input, text chat, styles, localization and user settings |
+| [`rook-lua-services`](crates/rook-lua-services) | The script API of chat, data stores, web requests, content, serialization, the network services and test services |
 | [`rook-net`](crates/rook-net) | Server-to-client replication |
 | [`rook-content`](crates/rook-content) | Content URLs, the provider chain (Rook defaults, the Roblox install, asset delivery), the cache, and mesh, image and sound decoding |
 | [`rook-audio`](crates/rook-audio) | The mixer, SoundGroups, sound effects and the audio output device |
@@ -60,7 +61,7 @@ Rook is a Cargo workspace of small crates whose dependencies only point downward
 
 Most features span several crates: the rules in `rook-types` or the feature's own crate, the script side in `rook-lua`, the engine glue in `rook-engine`, and drawing in `rook-scene` (DOM to draw list) and `rook-render`.
 
-- **The Luau API:** `rook-lua/src/api/`, and the same folders in the area crates `rook-lua-characters`, `rook-lua-space` and `rook-lua-interface` (see [API areas](docs/design/architecture/scripting.md#api-areas)).
+- **The Luau API:** `rook-lua/src/api/`, and the same folders in the area crates `rook-lua-characters`, `rook-lua-space`, `rook-lua-interface` and `rook-lua-services` (see [API areas](docs/design/architecture/scripting.md#api-areas)).
   A member function (`Instance:FindFirstChild`, `Workspace:Raycast`) is in its topic's file under `api/methods/` (`instances/tree.rs`, `physics/queries.rs`), listed in that topic's `native` table, which `methods.rs` or the area chains with the others; Luau sources such methods load are in `api/luau/`.
   A property's script-side behavior is in `api/properties.rs`, member lookup in `api/instance/`, globals in `api/globals.rs`, datatypes (`CFrame`, `Ray`, ...) in `rook-lua/src/types/`.
 - **Navigation:** planning in `rook-navigation` (`paths.rs` keeps each Path, `search/` finds routes, `mesh/` builds walking meshes, `jump.rs` and `links.rs` the other moves); the script methods in `rook-lua-space/src/api/methods/navigation.rs`; its behavior tests in `rook-lua-space/src/tests/navigation/`.

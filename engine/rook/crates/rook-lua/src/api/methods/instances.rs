@@ -3,7 +3,7 @@
 use crate::api::methods::{RawMethod, first};
 
 pub mod attributes;
-pub(crate) mod bindables;
+pub mod bindables;
 pub mod collections;
 pub(crate) mod custom_events;
 pub(crate) mod internal_services;

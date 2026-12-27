@@ -12,12 +12,15 @@
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
+use mlua::IntoLuaMulti;
 use mlua::{Function, Lua, MultiValue, Table, Thread, Value as LuaValue};
 use rook_platform::endpoints::Endpoints;
 use rook_platform::network::Response;
 
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, api_fn, with_world};
+use crate::runtime::scheduler::Queue;
+use crate::runtime::world::{Job, WaitKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WebRequest {
@@ -38,7 +41,7 @@ impl WebRequest {
     }
 
     /// A POST of a JSON body, as Roblox's web APIs take.
-    pub(crate) fn post_json(url: String, body: &serde_json::Value) -> Self {
+    pub fn post_json(url: String, body: &serde_json::Value) -> Self {
         Self {
             method: "POST".into(),
             url,
@@ -82,7 +85,7 @@ pub fn url(lua: &Lua, domain: &str, path: &str) -> Option<String> {
 }
 
 /// A Roblox web URL as sent, or `None` when its domain has no endpoint.
-pub(crate) fn rewrite(lua: &Lua, url: &str) -> Option<String> {
+pub fn rewrite(lua: &Lua, url: &str) -> Option<String> {
     with_world(lua, |w| w.web.endpoints.rewrite(url))
 }
 
@@ -187,4 +190,15 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 .get::<Function>("unpack")?,
         ))?;
     lua.set_named_registry_value("rook.web_wait", helper)
+}
+
+pub fn resume_next(lua: &Lua, value: impl IntoLuaMulti) -> ApiResult<Outcome> {
+    let job = Job::Resume {
+        thread: lua.current_thread(),
+        args: value.into_lua_multi(lua)?.into_vec(),
+        wait: WaitKind::None,
+        epoch: None,
+    };
+    with_world(lua, |w| w.scheduler.schedule(Queue::Task, 0.0, job));
+    Ok(Outcome::Yield)
 }

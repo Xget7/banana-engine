@@ -102,17 +102,7 @@ impl Runtime {
                     tracing::warn!("retiring a path failed: {error}");
                 }
             }
-            world.captures.made.retain(|&id| {
-                if has_handle(id) || !world.dom.referrers(id).is_empty() {
-                    return true;
-                }
-                if let Err(error) = world.dom.destroy(id) {
-                    tracing::warn!("retiring a capture failed: {error}");
-                }
-                false
-            });
             crate::runtime::area::before_trim(world);
-            world.note_functional_tests();
             let kept = w.held();
             let held = |id| kept.contains(&id) || has_handle(id);
             let freed = w.dom.free_collected(held);

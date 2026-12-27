@@ -11,8 +11,6 @@ const DATA_STORE: u64 = 1 << 22;
 const LOAD_STRING: u64 = 1 << 17;
 const LOAD_ASSET: u64 = 1 << 16;
 const CONTROL: u64 = 1 << 35;
-const CONSEQUENCES: u64 = 1 << 51;
-
 fn new_world(client: bool) -> Runtime {
     let mut dom = Dom::new();
     for service in [
@@ -410,17 +408,6 @@ fn refusals(calls: &[Call]) -> Vec<String> {
         .collect()
 }
 
-fn check_refusals(rt: &Runtime, calls: &[Call]) {
-    ordinary(rt, "Stores", STORES);
-    sandboxed(rt, 0, &attempts(calls));
-    assert_eq!(output(rt), refusals(calls));
-}
-
-#[test]
-fn every_group_is_refused_on_the_server() {
-    check_refusals(&new_world(false), SERVER_CALLS);
-}
-
 #[test]
 fn every_group_is_refused_on_a_client() {
     let rt = new_world(true);
@@ -498,35 +485,6 @@ fn ordinary_scripts_behave_as_before_beside_a_sandboxed_one() {
     assert!(
         !out.iter().any(|line| line.contains("lacking capability")),
         "{out:#?}"
-    );
-}
-
-#[test]
-fn a_granted_capability_lets_the_call_through() {
-    let rt = new_world(false);
-    sandboxed(
-        &rt,
-        NETWORK | DATA_STORE | LOAD_STRING | CONSEQUENCES,
-        r#"
-        local ok, err = pcall(function() return game:GetService("HttpService"):GetAsync("http://a") end)
-        print(ok, string.find(err, "lacking capability", 1, true))
-        print(game:GetService("DataStoreService"):GetDataStore("a").ClassName)
-        print(loadstring("return 4")())
-        local ok, err = pcall(function() game:GetService("Players"):UnbanAsync({UserIds={1}}) end)
-        print(ok, string.find(err, "lacking capability", 1, true))
-        local ok, err = pcall(require, 1)
-        print(err)
-        "#,
-    );
-    assert_eq!(
-        output(&rt),
-        [
-            "false nil".to_owned(),
-            "DataStore".to_owned(),
-            "4".to_owned(),
-            "false nil".to_owned(),
-            refused("require", "LoadUnownedAsset"),
-        ]
     );
 }
 
@@ -658,29 +616,6 @@ fn a_kick_connected_to_an_event_is_refused() {
 }
 
 #[test]
-fn an_ordinary_script_keeps_passing_engine_methods_to_task() {
-    let rt = new_world(false);
-    sandboxed(&rt, 0, "");
-    ordinary(
-        &rt,
-        "Save",
-        r#"
-        local store = game:GetService("DataStoreService"):GetDataStore("a")
-        task.spawn(store.SetAsync, store, "k", 1)
-        task.defer(store.SetAsync, store, "d", 2)
-        task.delay(0, store.SetAsync, store, "l", 3)
-        task.spawn(pcall, store.SetAsync, store, "p", 4)
-        task.spawn(task.spawn, store.SetAsync, store, "n", 5)
-        task.wait(0.05)
-        for _, key in {"k", "d", "l", "p", "n"} do
-            print((store:GetAsync(key)))
-        end
-        "#,
-    );
-    assert_eq!(finish(&rt, 20), ["1", "2", "3", "4", "5"]);
-}
-
-#[test]
 fn a_sandboxed_module_stays_refused_when_ordinary_code_calls_it() {
     let rt = new_world(false);
     let model = model(&rt, 0);
@@ -703,21 +638,6 @@ fn a_sandboxed_module_stays_refused_when_ordinary_code_calls_it() {
     let expected = refused("GetAsync", "Network");
     assert_eq!(out.len(), 3, "{out:#?}");
     assert!(out.iter().all(|line| line.contains(&expected)), "{out:#?}");
-}
-
-#[test]
-fn a_module_outside_the_sandbox_keeps_its_own_identity() {
-    let rt = new_world(false);
-    let storage = service(&rt, "ReplicatedStorage");
-    script(
-        &rt,
-        storage,
-        "ModuleScript",
-        "Game",
-        r#"return function() print(game:GetService("DataStoreService"):GetDataStore("a").ClassName) end"#,
-    );
-    sandboxed(&rt, 0, "require(game.ReplicatedStorage.Game)()");
-    assert_eq!(output(&rt), ["DataStore"]);
 }
 
 const LIB: &str = r#"

@@ -39,10 +39,11 @@ pub(crate) use access::{describe_property, on_other_side};
 pub use access::{read_property, reset_target, write_property};
 pub use calls::native_name;
 pub use key::key_of;
+pub use lookup::set_runtime_property;
 pub use lookup::{
     Identity, Member, MemberTable, allowed, member_table, method_capability, property_security,
 };
-pub(crate) use lookup::{check_property_capability, check_read_security, set_runtime_property};
+pub(crate) use lookup::{check_property_capability, check_read_security};
 pub use lookup::{find_member, get_member, readable_property, style_property};
 pub use lookup::{settle_joints, settle_joints_within};
 

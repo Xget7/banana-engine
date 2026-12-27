@@ -14,7 +14,7 @@ use rook_types::{Material, MeshHost, MeshKind, MeshLook, MeshType, PartShape};
 
 use crate::api::methods::RawMethod;
 use crate::api::methods::instances::internal_services;
-use crate::api::methods::web::http::resume_next;
+use crate::api::methods::web::requests::resume_next;
 use crate::api::scripts::memory_category;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};

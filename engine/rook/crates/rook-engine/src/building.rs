@@ -4,6 +4,7 @@
 
 use crate::*;
 use rook_lua_characters::prelude::*;
+use rook_lua_services::ServicesRuntime;
 
 impl DataModel {
     pub fn load_place(bytes: &[u8], options: &Options) -> Result<Self, EngineError> {
@@ -96,6 +97,7 @@ impl DataModel {
         };
         rook_lua_space::register();
         rook_lua_interface::register();
+        rook_lua_services::register();
         let runtime = match role {
             Role::Server => rook_lua_characters::new(dom, clock),
             Role::Client => rook_lua_characters::new_client(dom, clock),

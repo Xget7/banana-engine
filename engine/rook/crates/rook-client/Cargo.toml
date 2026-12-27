@@ -23,6 +23,7 @@ rook-content.workspace = true
 rook-audio.workspace = true
 rook-engine.workspace = true
 rook-lua.workspace = true
+rook-lua-services.workspace = true
 winit = { workspace = true, optional = true }
 gilrs = { workspace = true, optional = true }
 glam.workspace = true

@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-use rook_lua::{CaptureFrame, CaptureRequest, Runtime};
+use rook_lua::Runtime;
+use rook_lua_services::{CaptureFrame, CaptureRequest, ServicesRuntime};
 use rook_render::{Camera, Renderer};
 
 type Screen = Arc<[Arc<[rook_types::GuiQuad]>]>;

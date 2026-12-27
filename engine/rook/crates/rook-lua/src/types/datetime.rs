@@ -8,12 +8,12 @@ use mlua::{Lua, MetaMethod, UserData, UserDataFields, UserDataMethods, UserDataR
 use crate::types::err;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct LDateTime {
+pub struct LDateTime {
     millis: i64,
 }
 
 impl LDateTime {
-    pub(crate) fn now() -> Self {
+    pub fn now() -> Self {
         Self {
             millis: Utc::now().timestamp_millis(),
         }

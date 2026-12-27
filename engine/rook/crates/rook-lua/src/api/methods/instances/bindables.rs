@@ -78,11 +78,7 @@ pub(crate) fn set_callback(
     t.raw_set(name, f)
 }
 
-pub(crate) fn get_callback(
-    lua: &Lua,
-    id: InstanceId,
-    name: &str,
-) -> mlua::Result<Option<Function>> {
+pub fn get_callback(lua: &Lua, id: InstanceId, name: &str) -> mlua::Result<Option<Function>> {
     let key = crate::api::instance::key_of(id);
     match callbacks_table(lua)?.raw_get::<Option<mlua::Table>>(key)? {
         Some(t) => t.raw_get(name),
@@ -173,7 +169,7 @@ fn copy_table(
 }
 
 /// A dictionary's keys all arrive as strings.
-pub(crate) fn dictionary_key(lua: &Lua, key: &LuaValue) -> Result<LuaString, ScriptError> {
+pub fn dictionary_key(lua: &Lua, key: &LuaValue) -> Result<LuaString, ScriptError> {
     let text = match key {
         LuaValue::String(s) => return Ok(s.clone()),
         LuaValue::Boolean(_) => return Err(ScriptError("Invalid table key type used".into())),

@@ -28,6 +28,7 @@ pub use bridges::input::{
 };
 use rook_lua_characters::prelude::*;
 use rook_lua_interface::{InterfaceRuntime, InterfaceWorld};
+use rook_lua_services::ServicesWorld;
 use rook_lua_space::SpaceWorld;
 
 pub use bridges::render_changes::{RenderChanges, adorned_part, is_effect_class};

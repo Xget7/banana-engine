@@ -7,13 +7,14 @@ use rook_dom::InstanceId;
 use rook_types::Value;
 use serde_json::Value as Json;
 
-use super::data_stores::CLIENT_DENIED as DATASTORE_CLIENT_DENIED;
-use super::memory_store_value::CLIENT_DENIED as MEMORY_CLIENT_DENIED;
-use super::storage_value::json_to_lua;
+use super::json::json_to_lua;
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+
+pub const DATASTORE_CLIENT_DENIED: &str = "DataStore can't be accessed from client";
+pub const MEMORY_CLIENT_DENIED: &str = "MemoryStoreService must be called from a Server.";
 
 #[derive(Debug, Clone)]
 pub(crate) enum PageItem {
@@ -135,7 +136,7 @@ pub fn create(
     create_items(lua, class, items, size)
 }
 
-pub(super) fn create_keys(
+pub fn create_keys(
     lua: &Lua,
     class: &str,
     keys: Vec<String>,
@@ -145,7 +146,7 @@ pub(super) fn create_keys(
     create_items(lua, class, items, size)
 }
 
-pub(super) fn create_store_infos(
+pub fn create_store_infos(
     lua: &Lua,
     class: &str,
     entries: Vec<(String, i64, i64)>,
@@ -162,7 +163,7 @@ pub(super) fn create_store_infos(
     create_items(lua, class, items, size)
 }
 
-pub(super) fn create_versions(
+pub fn create_versions(
     lua: &Lua,
     class: &str,
     entries: Vec<(String, i64, bool)>,
@@ -189,7 +190,7 @@ pub fn create_values(
     create_items(lua, class, items, size)
 }
 
-pub(super) fn ordered(lua: &Lua, (rows, size): (Table, usize)) -> mlua::Result<AnyUserData> {
+pub fn ordered(lua: &Lua, (rows, size): (Table, usize)) -> mlua::Result<AnyUserData> {
     let mut entries = Vec::with_capacity(rows.raw_len());
     for row in rows.sequence_values::<Table>() {
         let row = row?;
@@ -266,7 +267,7 @@ fn render_item(lua: &Lua, item: &PageItem) -> ApiResult<mlua::Value> {
             .map_err(ScriptError::from)?;
             Ok(mlua::Value::UserData(push_instance(lua, id)?))
         }
-        PageItem::Table(value) => super::storage_value::json_to_lua(lua, value),
+        PageItem::Table(value) => json_to_lua(lua, value),
     }
 }
 

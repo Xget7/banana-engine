@@ -244,6 +244,7 @@ fn int_and_reference_properties_take_values_as_studio_does() {
 #[test]
 fn destroyed_instances_leave_a_game_that_makes_no_garbage() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.lua().gc_stop();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -258,6 +259,7 @@ fn destroyed_instances_leave_a_game_that_makes_no_garbage() {
         None,
     )
     .unwrap();
+    rt.lua().gc_restart();
     let mut freed = 0;
     for _ in 0..600 {
         let end = rt.world().dom.journal().end();
