@@ -1160,3 +1160,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `fall_states` differs in 55 of 164 rows instead of 59.
   The 51 relay sets and 109 Studio sets of characters, movement and input show no row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 85, 2026-12-27: simulation `8ff6a9f2150ab6fb` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch85`.
+  How far below its legs a Humanoid feels the floor now follows its `HipHeight` instead of a fixed 2.5 studs, and `FloorMaterial` reads Air from the moment a jump loses the floor until it lands.
+  The distance is a line through Studio's cutoffs at 1, 2 and 4 studs of legs; other lengths are not measured.
+  `fall_states` differs in 51 of 164 rows instead of 55.
+  The 51 relay sets and 110 Studio sets of characters, movement and input show no row worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
