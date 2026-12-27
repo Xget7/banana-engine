@@ -1049,3 +1049,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
   Two native clients, which share one process, give the same replication and seat traces as before.
   `check.mjs --tier correct` passes 24 of 24, and the test place runs at 56 to 60 fps in five alternating pairs, the previous version at 58 to 60.
+- Studio batch 69, 2026-12-26: simulation `98a68ee217d22b0b` installed, built from the engine tree of 2c6e4a4e.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch69`.
+  At PreciseConvexDecomposition a cylinder union collides on the corners of its mesh, as in Studio (BE-024); `Default` is unchanged.
+  In the saved cylinder captures 15 of 72 rows differ from Studio, against 16 before.
+  Studio's rays also find slightly turned faces at most sizes, which Rook does not reproduce.
+  Over 422 saved Studio sets none counts more different rows; four sets that need several clients or a person were not played.
+  Two native clients, which share one process, give the same replication and seat traces as before.
+  `check.mjs --tier correct` passes 24 of 24, and the test place runs at about 60 fps in five alternating pairs, with one run of the previous version at 47 on a busy Mac.
