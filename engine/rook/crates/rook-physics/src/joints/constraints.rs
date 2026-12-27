@@ -551,7 +551,7 @@ impl Piece {
 /// 0.05 studs in the first case (Approximation: Rapier pushes out at a
 /// capped speed, so the give doesn't grow with the overlap as Studio's
 /// does).
-const JOINT_SOFTNESS: SpringCoefficients<Real> = SpringCoefficients {
+pub(super) const JOINT_SOFTNESS: SpringCoefficients<Real> = SpringCoefficients {
     natural_frequency: 250.0,
     damping_ratio: 10.0,
 };
