@@ -4,11 +4,10 @@
 //! about 2016 and is a Float32 now. This rewrites such properties' chunks
 //! as the database's type, so the file can be decoded again.
 
-use std::collections::HashMap;
-
 use rbx_dom_weak::{Instance, Ustr, WeakDom};
 use rbx_reflection::{DataType, PropertyKind, ReflectionDatabase};
 use rbx_types::{Color3uint8, Ref, Variant, VariantType};
+use rustc_hash::FxHashMap;
 
 use crate::LoadError;
 use crate::chunks::{HEADER, Reader, chunks, interleave, interleaved, unzigzag, write_chunk};
@@ -21,7 +20,7 @@ const COLOR3UINT8: u8 = 0x1a;
 
 pub(crate) struct Retyped {
     pub(crate) bytes: Vec<u8>,
-    colors: HashMap<Ustr, Vec<Ustr>>,
+    colors: FxHashMap<Ustr, Vec<Ustr>>,
 }
 
 impl Retyped {
@@ -49,7 +48,7 @@ pub(crate) fn retype(bytes: &[u8], db: &ReflectionDatabase) -> Result<Option<Ret
     let mut out = bytes[..HEADER].to_vec();
     let mut classes: Vec<(u32, String)> = Vec::new();
     let mut changed = false;
-    let mut colors: HashMap<Ustr, Vec<Ustr>> = HashMap::new();
+    let mut colors: FxHashMap<Ustr, Vec<Ustr>> = FxHashMap::default();
     for chunk in chunks(bytes)? {
         if !matches!(chunk.name, b"INST" | b"PROP") {
             out.extend_from_slice(chunk.stored);
