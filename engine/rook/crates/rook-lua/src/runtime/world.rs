@@ -343,7 +343,6 @@ pub struct World {
         FxHashMap<InstanceId, crate::api::methods::web::filtering::Translated>,
     /// The physics world. Scripts query it (raycasts, regions), which
     /// brings it up to date with the DOM first, so it lives here with the
-    /// DOM. Each side steps what it owns (`methods::ownership`).
     pub physics: rook_physics::Physics,
     /// GUI layout. Scripts read it (`AbsoluteSize` and the like), which
     /// lays out again first when GUI changed, so it lives here too.

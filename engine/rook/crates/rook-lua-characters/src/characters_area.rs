@@ -410,13 +410,10 @@ impl CharactersWorld for World {
         self.area[AT].default_scripts = Some(scripts);
     }
 
-    /// The roll `camera` is drawn with (`Camera:SetRoll`), in radians.
     fn camera_roll(&self, camera: InstanceId) -> f32 {
         self.camera_rolls.get(&camera).copied().unwrap_or(0.0)
     }
 
-    /// Note the welds that may have begun to seat a character, before
-    /// the journal is trimmed.
     fn note_seats(&mut self) {
         self.area[AT].seats.note_changes(&self.dom);
     }

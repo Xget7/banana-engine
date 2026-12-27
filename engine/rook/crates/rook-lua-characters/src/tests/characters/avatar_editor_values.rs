@@ -1,6 +1,3 @@
-//! Isolated offline AvatarEditorService behavior tests: the local
-//! AccessoryType mapping and HumanoidDescription transformations.
-
 use crate::Runtime;
 use crate::runtime::scheduler::{Clock, Queue};
 use crate::runtime::world::MessageType;

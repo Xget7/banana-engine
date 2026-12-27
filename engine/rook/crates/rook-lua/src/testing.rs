@@ -2,8 +2,6 @@ use crate::runtime::scheduler::Queue;
 use crate::{MessageType, Runtime};
 
 pub fn finish(rt: &Runtime, frames: u32, extra: fn(&Runtime, f64)) -> Vec<String> {
-    // The scripts count as started from a Heartbeat handler, so that frame
-    // still delivers what they logged.
     if frames > 0 {
         rt.deliver_messages();
     }

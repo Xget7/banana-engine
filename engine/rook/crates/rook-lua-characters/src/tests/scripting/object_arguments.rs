@@ -1,7 +1,3 @@
-//! `Object` parameters given an explicit nil: Roblox casts it to the null
-//! object and each method decides what that means, where only a missing
-//! argument is `Argument 1 missing or nil` (measured in Studio).
-
 use crate::tests::*;
 
 #[test]

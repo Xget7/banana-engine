@@ -59,8 +59,6 @@ impl CharactersRuntime for Runtime {
         });
     }
 
-    /// Move players whose team left Teams or changed color, firing what
-    /// that fires (once a frame, before scripts resume).
     fn keep_teams(&self) {
         let start = {
             let mut w = self.world_mut();

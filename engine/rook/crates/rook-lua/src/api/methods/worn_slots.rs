@@ -1,7 +1,3 @@
-/// HumanoidDescription's accessory properties, each a comma-separated list
-/// of asset ids (Confirmed: creator-docs HumanoidDescription.HatAccessory),
-/// with the avatar API's asset type ids that go in each and the
-/// `Enum.AccessoryType` item an accessory put on from it gets.
 pub const ACCESSORY_SLOTS: [(&str, u64, &str); 8] = [
     ("HatAccessory", 8, "Hat"),
     ("HairAccessory", 41, "Hair"),
@@ -13,10 +9,6 @@ pub const ACCESSORY_SLOTS: [(&str, u64, &str); 8] = [
     ("WaistAccessory", 47, "Waist"),
 ];
 
-/// HumanoidDescription's single-asset properties, with the avatar API's
-/// asset type ids that go in each: 79 is a dynamic head, which a
-/// description holds as its Head (Inference: the API lists no type 17
-/// beside it).
 pub const SINGLE_SLOTS: [(&str, &[u64]); 10] = [
     ("Shirt", &[11]),
     ("Pants", &[12]),
@@ -42,12 +34,9 @@ pub const LAYERED_SLOTS: [(&str, &str); 9] = [
     ("DressSkirtAccessory", "DressSkirt"),
 ];
 
-/// Where a worn asset goes on a character.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Slot {
-    /// An [`ACCESSORY_SLOTS`] index.
     Accessory(u8),
-    /// A [`SINGLE_SLOTS`] index.
     Single(u8),
     Layered(u8),
 }
@@ -59,7 +48,6 @@ impl Slot {
     pub const FACE: Self = Self::Single(3);
     pub const HEAD: Self = Self::Single(4);
 
-    /// The description property it comes from.
     pub fn property(self) -> &'static str {
         match self {
             Self::Accessory(i) => ACCESSORY_SLOTS[usize::from(i)].0,
@@ -68,7 +56,6 @@ impl Slot {
         }
     }
 
-    /// Whether it's a body part (the head included).
     pub fn is_body(self) -> bool {
         matches!(self, Self::Single(i) if i >= 4)
     }
