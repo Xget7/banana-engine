@@ -42,17 +42,6 @@ fn expect(source: &str, frames: u32, lines: &[&str]) {
     assert_eq!(out, lines, "\nsource:\n{source}");
 }
 
-fn expect_holding(class: &str, service: &str, source: &str, frames: u32, lines: &[&str]) {
-    let mut dom = Dom::new();
-    let parent = dom.get_service(service).unwrap();
-    let held = dom.create_by_name(class).unwrap();
-    dom.set_name(held, "P".into()).unwrap();
-    dom.set_parent(held, Some(parent)).unwrap();
-    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    rt.run_source("Workspace.Script", source, None).unwrap();
-    assert_eq!(finish(&rt, frames), lines, "\nsource:\n{source}");
-}
-
 fn expect_with_player(source: &str, frames: u32, lines: &[&str]) {
     let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     {
@@ -69,13 +58,10 @@ mod animation;
 mod camera;
 mod characters;
 mod input;
-mod inventory;
 mod scripting {
     mod errors;
     mod newer_members;
-    mod object_arguments;
     mod property_rules;
-    mod sandbox;
     mod scene_analysis;
     mod studio_access;
     mod studio_only;

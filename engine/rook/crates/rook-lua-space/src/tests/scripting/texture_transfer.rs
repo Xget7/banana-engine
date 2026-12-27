@@ -31,7 +31,7 @@ fn content(id: InstanceId) -> Value {
 }
 
 fn fixture() -> Runtime {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     {
         let dom = &mut rt.world_mut().dom;
         let workspace = dom.find_service("Workspace").unwrap();
@@ -174,7 +174,7 @@ fn unprepared_invalidated_and_malformed_transfers_error() {
 
 #[test]
 fn transfer_hierarchy_and_lifecycle_errors() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"

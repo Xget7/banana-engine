@@ -78,7 +78,7 @@ fn finalize(lua: &Lua, thread: &Thread, state: &str, mut values: MultiValue) {
     }
 }
 
-pub(crate) fn cancel(lua: &Lua, thread: &Thread) -> ApiResult<()> {
+pub fn cancel(lua: &Lua, thread: &Thread) -> ApiResult<()> {
     let close: Function = lua
         .named_registry_value::<Table>("rook.std")?
         .get("close")?;

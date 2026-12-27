@@ -25,7 +25,7 @@ fn advance_physics(rt: &Runtime, frames: u32) {
 
 #[test]
 fn workspace_status_reports_awake_parts_fps_and_throttling() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -102,7 +102,7 @@ fn workspace_unavailable_and_unlisted_properties_stay_denied() {
         "UseFixedSimulationAlias",
         "UseNewLuauTypeSolver",
     ];
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let list = names
         .iter()
         .map(|n| format!("\"{n}\""))
@@ -266,7 +266,7 @@ fn workspace_join_and_unjoin_argument_errors() {
 }
 
 fn check_invalid_table_arguments_leave_joints_unchanged(is_client: bool) {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     if is_client {
         rt.world_mut().is_client = true;
     }
@@ -360,7 +360,7 @@ fn workspace_invalid_table_arguments_leave_joints_unchanged_on_client() {
 
 #[test]
 fn workspace_physics_members_run_on_a_client() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.world_mut().is_client = true;
     rt.run_source(
         "Workspace.Script",
@@ -400,7 +400,7 @@ fn workspace_physics_members_run_on_a_client() {
 }
 
 fn check_physics_throttling_units_and_denial(is_client: bool) {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     if is_client {
         rt.world_mut().is_client = true;
     }
@@ -444,7 +444,7 @@ fn workspace_physics_throttling_units_and_denial_on_client() {
 }
 
 fn workspace_authority_mode_automatic_reads_on_server_and_client(is_client: bool) {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     if is_client {
         rt.world_mut().is_client = true;
     }
@@ -497,7 +497,7 @@ fn workspace_authority_mode_automatic_reads_on_client() {
 
 #[test]
 fn workspace_authority_mode_reads_stored_value_and_keeps_it_after_denied_write() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     {
         let mut w = rt.world_mut();
         let ws = w.dom.find_service("Workspace").unwrap();
@@ -572,7 +572,7 @@ fn terrain_extents_and_region_sizes_read_as_in_studio() {
     let workspace = dom.get_service("Workspace").unwrap();
     let terrain = dom.create_by_name("Terrain").unwrap();
     dom.set_parent(terrain, Some(workspace)).unwrap();
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"

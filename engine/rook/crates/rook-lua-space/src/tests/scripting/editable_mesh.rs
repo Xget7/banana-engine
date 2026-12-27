@@ -21,7 +21,7 @@ fn mesh_log_with(fixed_size: bool, source: &str) -> Vec<String> {
     let ws = dom.get_service("Workspace").unwrap();
     add_mesh(&mut dom, ws, "Mesh", fixed_size);
     add_mesh(&mut dom, ws, "Spare", false);
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source("Workspace.Script", source, None).unwrap();
     finish(&rt, 0)
 }
@@ -570,7 +570,7 @@ fn fixed_mesh_log(source: &str) -> Vec<String> {
     m.add_bone("Root".into(), None, rook_types::CFrame::IDENTITY, true)
         .unwrap();
     *dom.editable_mesh_mut(mesh).unwrap() = m.into_fixed_size();
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source("Workspace.Script", source, None).unwrap();
     finish(&rt, 0)
 }
@@ -783,7 +783,7 @@ fn clear_destroy_isolate_and_clean_up() {
     let ws = dom.get_service("Workspace").unwrap();
     let mesh = add_mesh(&mut dom, ws, "Mesh", false);
     let spare = add_mesh(&mut dom, ws, "Spare", false);
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"

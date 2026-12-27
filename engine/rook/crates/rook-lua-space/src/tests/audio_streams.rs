@@ -65,7 +65,7 @@ fn audio_stream_wires_connect_and_say_so() {
 
 #[track_caller]
 fn expect_streaming(source: &str, lines: &[&str]) {
-    let rt = crate::Runtime::new(
+    let rt = crate::new(
         rook_dom::Dom::new(),
         crate::runtime::scheduler::Clock::Fixed { step: 1.0 / 60.0 },
     )

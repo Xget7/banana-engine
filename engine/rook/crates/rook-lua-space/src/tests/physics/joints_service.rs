@@ -1,7 +1,7 @@
 use crate::tests::*;
 
 fn command_bar(source: &str) -> Vec<String> {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source_in("CommandBar", "CommandBar", source)
         .unwrap();
     rt.take_log().into_iter().map(|e| e.message).collect()
@@ -133,7 +133,7 @@ fn joints_service_join_after_move_is_noop_in_play_scripts() {
         print("denied", ok, string.find(err, "not a valid member", 1, true) ~= nil)
         "#;
     for is_client in [false, true] {
-        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
         rt.world_mut().is_client = is_client;
         rt.run_source("Workspace.Script", source, None).unwrap();
         let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();

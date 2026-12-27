@@ -185,7 +185,7 @@ impl Outcome {
 }
 
 /// Wrap a raw function in the shim. `f` gets the arguments as passed.
-pub(crate) fn api_fn<F>(lua: &Lua, f: F) -> mlua::Result<Function>
+pub fn api_fn<F>(lua: &Lua, f: F) -> mlua::Result<Function>
 where
     F: Fn(&Lua, MultiValue) -> ApiResult<Outcome> + 'static,
 {
@@ -217,7 +217,7 @@ where
 }
 
 /// Shorthand for functions that never yield.
-pub(crate) fn api_ret<F, R>(lua: &Lua, f: F) -> mlua::Result<Function>
+pub fn api_ret<F, R>(lua: &Lua, f: F) -> mlua::Result<Function>
 where
     F: Fn(&Lua, MultiValue) -> ApiResult<R> + 'static,
     R: IntoLuaMulti,

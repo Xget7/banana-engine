@@ -9,7 +9,7 @@ fn expect_with_fluid_forces(source: &str, lines: &[&str]) {
     let ws = dom.get_service("Workspace").unwrap();
     dom.set_property_by_name(ws, "FluidForces", Value::Enum(1))
         .unwrap();
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source("Workspace.Script", source, None).unwrap();
     let out = crate::tests::finish(&rt, 0);
     assert_eq!(out, lines, "\nsource:\n{source}");
@@ -307,7 +307,7 @@ fn controller_sensor_reads_refresh_as_in_studio() {
         (false, ["-4 -4", "-4 -4", "-6 -4", "-6 -6"]),
         (true, ["-4 -4", "-4 -4", "-6 -6", "-6 -6"]),
     ] {
-        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
         rt.world_mut().is_client = client;
         rt.run_source("Workspace.Script", SENSOR_REFRESH, None)
             .unwrap();
@@ -318,7 +318,7 @@ fn controller_sensor_reads_refresh_as_in_studio() {
 #[test]
 fn a_written_sensor_output_reads_back_until_the_next_frame() {
     for client in [false, true] {
-        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
         rt.world_mut().is_client = client;
         rt.run_source(
             "Workspace.Script",
@@ -357,7 +357,7 @@ fn a_fluid_sensor_reads_zero_until_its_first_physics_step() {
     let ws = dom.get_service("Workspace").unwrap();
     dom.set_property_by_name(ws, "FluidForces", Value::Enum(1))
         .unwrap();
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -386,7 +386,7 @@ fn a_fluid_sensor_reads_zero_until_its_first_physics_step() {
 
 #[test]
 fn a_destroyed_sensor_leaves_no_sample() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"

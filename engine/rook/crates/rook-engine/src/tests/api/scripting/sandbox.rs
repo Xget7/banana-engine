@@ -1,8 +1,8 @@
-use crate::Runtime;
-use crate::runtime::scheduler::Clock;
-use crate::tests::*;
+use crate::tests::api::*;
 use rbx_types::SecurityCapabilities;
 use rook_dom::{Dom, InstanceId};
+use rook_lua::Runtime;
+use rook_lua::runtime::scheduler::Clock;
 use rook_types::Value;
 
 fn new_world(client: bool) -> Runtime {
@@ -31,7 +31,7 @@ fn new_world(client: bool) -> Runtime {
         dom.set_property_by_name(players, "LocalPlayer", Value::Ref(Some(player.to_ref())))
             .unwrap();
     }
-    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.world_mut().is_client = client;
     rt.world_mut().runs_scripts = true;
     rt

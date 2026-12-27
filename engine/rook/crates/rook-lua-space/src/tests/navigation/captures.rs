@@ -1,4 +1,3 @@
-use crate::Runtime;
 use crate::runtime::scheduler::{Clock, Queue};
 use rook_dom::Dom;
 
@@ -56,7 +55,7 @@ fn replay(names: &[&str]) {
 
 fn replay_from(captures: &str, names: &[&str]) {
     for name in names {
-        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
         let script = format!(
             "local captures = (function() {captures} end)()\nlocal NAME = \"{name}\"\n{REPLAY}"
         );
@@ -479,7 +478,7 @@ landing("reenter-nudge")
 
 #[test]
 fn a_part_that_joins_the_workspace_has_its_first_move_ahead() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source("Workspace.Script", REFRESH, None).unwrap();
     for _ in 0..FRAMES {
         rt.world_mut().scheduler.begin_frame();
@@ -548,7 +547,7 @@ print(waypoints[1].Label, waypoints[4].Position.X, "'" .. waypoints[4].Label .. 
 
 #[test]
 fn a_region_without_a_label_marks_its_waypoints_blank() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source("Workspace.Script", BLANK, None).unwrap();
     for _ in 0..FRAMES {
         rt.world_mut().scheduler.begin_frame();

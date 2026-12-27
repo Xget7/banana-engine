@@ -15,7 +15,7 @@ pub(crate) struct LEnum(pub EnumId);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LEnumItem {
-    pub(crate) enum_id: EnumId,
+    pub enum_id: EnumId,
     pub value: u32,
 }
 
@@ -36,7 +36,7 @@ impl LEnumItem {
 }
 
 /// The unique userdata for an enum item.
-pub(crate) fn push_item(lua: &Lua, enum_id: EnumId, value: u32) -> mlua::Result<LuaValue> {
+pub fn push_item(lua: &Lua, enum_id: EnumId, value: u32) -> mlua::Result<LuaValue> {
     let c = ctx(lua);
     let key = (f64::from(enum_id.0) * 4_294_967_296.0) + f64::from(value);
     if let LuaValue::UserData(u) = c.enum_items.raw_get::<LuaValue>(key)? {

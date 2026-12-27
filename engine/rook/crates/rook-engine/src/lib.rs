@@ -25,8 +25,8 @@ pub use bridges::camera::{CameraView, MouseLock, SavedCamera};
 pub use bridges::input::{
     CursorLook, GamepadAxis, GamepadKind, InputEvent, ScreenPoint, SystemCursor, pads,
 };
-use rook_lua::SpaceWorld;
 use rook_lua_characters::prelude::*;
+use rook_lua_space::SpaceWorld;
 
 pub use bridges::render_changes::{RenderChanges, adorned_part, is_effect_class};
 
@@ -35,10 +35,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rook_dom::{Change, Dom, InstanceId};
-use rook_lua::SPACE;
 use rook_lua::runtime::scheduler::{Clock, Queue};
 pub use rook_lua::runtime::world::ChatPermissions;
 use rook_lua::{LogEntry, MessageType, Runtime};
+use rook_lua_space::SPACE;
 use rook_types::Value;
 
 use bridges::journal_watch::JournalWatch;

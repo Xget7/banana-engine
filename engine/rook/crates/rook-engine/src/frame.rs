@@ -1,6 +1,6 @@
 use super::*;
-use rook_lua::SpaceRuntime;
 use rook_lua_characters::prelude::*;
+use rook_lua_space::SpaceRuntime;
 
 /// How many instances and properties of the models scripts load go in each
 /// frame: about 4 ms at the ~185 ns each measured on a 5,000-instance

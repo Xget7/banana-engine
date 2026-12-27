@@ -14,7 +14,7 @@ use crate::runtime::signal::SignalKind;
 use crate::runtime::world::World;
 use crate::types::instance_handle;
 
-pub(crate) fn name_argument(a: &Args, i: usize) -> ApiResult<String> {
+pub fn name_argument(a: &Args, i: usize) -> ApiResult<String> {
     if crate::runtime::ctx::args::type_name(a.get(i)) == "userdata" {
         return Ok("nil".into());
     }
@@ -65,7 +65,7 @@ fn same_target(dom: &Dom, id: InstanceId, name: &str, value: &Value) -> bool {
             == new
 }
 
-pub(crate) fn attribute_value(v: &LuaValue) -> ApiResult<Option<Value>> {
+pub fn attribute_value(v: &LuaValue) -> ApiResult<Option<Value>> {
     use crate::runtime::ctx::convert::datatype_value;
     Ok(match v {
         LuaValue::Nil => None,

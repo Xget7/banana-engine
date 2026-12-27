@@ -103,7 +103,7 @@ pub enum ToClient {
     /// A character's look has all been put on, with the server's instance
     /// ids: sent after the updates that carry what it wears.
     Dressed(rook_lua_characters::Dressed),
-    MaterialSlots(Vec<rook_lua::MaterialSlotChange>),
+    MaterialSlots(Vec<rook_lua_space::MaterialSlotChange>),
 }
 
 /// From a client to the server, with the server's instance ids.
@@ -200,7 +200,7 @@ pub struct Joined {
     /// The characters in the snapshot whose look is all on, by the
     /// server's instance ids.
     pub dressed: Vec<InstanceId>,
-    pub material_slots: Vec<rook_lua::MaterialSlotChange>,
+    pub material_slots: Vec<rook_lua_space::MaterialSlotChange>,
     /// The per-connection encryption key shared with this client's
     /// session context (in-process approximation: not sent over a wire).
     pub session_key: [u8; 32],

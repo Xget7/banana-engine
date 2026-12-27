@@ -1,4 +1,3 @@
-use crate::Runtime;
 use crate::runtime::scheduler::Clock;
 use crate::tests::*;
 use rook_dom::Dom;
@@ -383,7 +382,7 @@ fn only_a_client_runs_out_of_editable_memory() {
         (true, "8 7 true true false true"),
         (false, "12 12 true true true true"),
     ] {
-        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
         rt.world_mut().is_client = client;
         rt.run_source(
             "Workspace.Script",

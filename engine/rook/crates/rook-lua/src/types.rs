@@ -17,7 +17,7 @@ pub(crate) mod instance_handle;
 pub mod members;
 pub mod opaque;
 pub mod path;
-pub(crate) mod random;
+pub mod random;
 pub mod rotation_curve;
 pub mod sequences;
 mod shared_table;

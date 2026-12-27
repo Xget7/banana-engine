@@ -3,14 +3,14 @@
 //! and `Stop` calls, and AudioAnalyzers' measurements.
 //!
 //! Which wires connect and how loud a listener hears an emitter are
-//! `rook_lua::audio_api`'s rules, so scripts and the mixer agree.
+//! `rook_lua_space::audio_api`'s rules, so scripts and the mixer agree.
 
 use rook_audio::SAMPLE_RATE;
 use rook_audio::effects::{Effect, Reverb};
 use rook_audio::graph::{Graph, Runner};
 
 use super::*;
-use rook_lua::SPACE;
+use rook_lua_space::SPACE;
 
 /// A client's own rendering of the graph, to measure its analyzers.
 #[derive(Debug)]
@@ -145,7 +145,9 @@ impl DataModel {
                 .partition(|s| s.at <= now);
             w.area[SPACE].audio.scheduled = waiting;
             for s in due {
-                rook_dom::ignore_stale(rook_lua::audio_api::set_playing(&mut w, s.player, s.play));
+                rook_dom::ignore_stale(rook_lua_space::audio_api::set_playing(
+                    &mut w, s.player, s.play,
+                ));
             }
             start
         };

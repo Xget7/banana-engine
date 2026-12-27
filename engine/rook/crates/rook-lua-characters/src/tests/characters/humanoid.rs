@@ -1400,37 +1400,6 @@ fn an_enabled_build_gives_the_measured_sockets() {
 }
 
 #[test]
-fn breaking_an_upgraded_rig_keeps_its_sockets_for_the_next_build() {
-    let script = r#"
-        h:BuildRigFromAttachments()
-        local function retained()
-            local found = {}
-            for _, d in all() do
-                if not d:IsA("AnimationConstraint") then
-                    table.insert(found, d)
-                end
-            end
-            return found
-        end
-        local held = retained()
-        m:BreakJoints()
-        report("broken")
-        h:BuildRigFromAttachments()
-        local same = #held == #retained()
-        for _, d in held do
-            same = same and d.Parent ~= nil
-        end
-        report("rebuilt")
-        print(same)
-        "#;
-    let rt = joint_upgrade_runtime(Some(2), script);
-    assert_eq!(
-        finish(&rt, 0),
-        ["broken 0 0 14 19 1", "rebuilt 0 15 14 19 16", "true"]
-    );
-}
-
-#[test]
 fn building_a_rig_keeps_the_constraint_that_names_a_joint() {
     expect(
         r#"

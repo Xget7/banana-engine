@@ -158,7 +158,7 @@ fn video_player_pins_wiring_lifecycle_and_state() {
 fn styled_writes_leave_the_wires_unscanned() {
     use rook_types::counters::{Counter, ENABLED, take_local};
     const { assert!(ENABLED) };
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -188,7 +188,7 @@ fn styled_writes_leave_the_wires_unscanned() {
 
 #[test]
 fn wires_changed_during_a_suppressed_restyle_update_the_wiring() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let [player, first, second, wire] = {
         let mut w = rt.world_mut();
         let root = w.dom.root();
@@ -322,5 +322,52 @@ fn a_video_display_takes_wires_only_from_video() {
         "#,
         1,
         &["AudioPlayer false", "VideoPlayer true"],
+    );
+}
+
+#[test]
+fn volume_is_kept_within_zero_to_ten() {
+    let out = run(
+        r#"
+        local f = Instance.new("VideoFrame")
+        local changed = {}
+        f.Changed:Connect(function(name)
+            if name == "Volume" then table.insert(changed, tostring(f.Volume)) end
+        end)
+        f.Volume = 5
+        changed = {}
+        local function put(v)
+            local ok = pcall(function() f.Volume = v end)
+            print(tostring(v), ok, f.Volume)
+        end
+        for _, v in {-100, -1, -0.01, 0, 3, 5, 10, 11, 100, 10000, "2", false, "invalid"} do
+            put(v)
+        end
+        print("changed", table.concat(changed, ","))
+        local p = Instance.new("VideoPlayer")
+        p.Volume = 4
+        print("player", p.Volume)
+        "#,
+        0,
+    );
+    assert_eq!(
+        out,
+        [
+            "-100 true 0",
+            "-1 true 0",
+            "-0.01 true 0",
+            "0 true 0",
+            "3 true 3",
+            "5 true 5",
+            "10 true 10",
+            "11 true 10",
+            "100 true 10",
+            "10000 true 10",
+            "2 true 2",
+            "false true 0",
+            "invalid true 0",
+            "changed 0,3,5,10,2,0",
+            "player 3",
+        ]
     );
 }

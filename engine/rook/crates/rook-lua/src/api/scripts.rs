@@ -402,7 +402,7 @@ fn run_in(lua: &Lua, chunk_name: &str, source: &str, env: Table) -> mlua::Result
 
 /// The script whose code called into the engine: the `script` global of the
 /// nearest frame that isn't Rook's own Luau or a native function.
-pub(crate) fn calling_script(lua: &Lua) -> Option<InstanceId> {
+pub fn calling_script(lua: &Lua) -> Option<InstanceId> {
     for level in 0.. {
         let frame = lua.inspect_stack(level, |d| {
             let rook = d
@@ -559,7 +559,7 @@ fn release_waiting(w: &mut World, waiting: Vec<Thread>, ok: bool, result: &LuaVa
     }
 }
 
-pub(crate) fn abandon_load(lua: &Lua, module: InstanceId, loader: &Thread) {
+pub fn abandon_load(lua: &Lua, module: InstanceId, loader: &Thread) {
     with_world(lua, |w| {
         if w.modules.loading.get(&module) == Some(loader) {
             w.modules.loading.remove(&module);

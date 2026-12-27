@@ -772,7 +772,7 @@ const PLACE_READS: [&str; 10] = [
 ];
 
 /// Bring `part` to where its joints hold it.
-pub(crate) fn settle_joints(lua: &Lua, part: InstanceId) {
+pub fn settle_joints(lua: &Lua, part: InstanceId) {
     with_world(lua, |w| {
         if w.physics.joints_unsettled(&w.dom) {
             let w = &mut *w;
@@ -782,7 +782,7 @@ pub(crate) fn settle_joints(lua: &Lua, part: InstanceId) {
 }
 
 /// Bring the parts of a model to where their joints hold them.
-pub(crate) fn settle_joints_within(lua: &Lua, model: InstanceId) {
+pub fn settle_joints_within(lua: &Lua, model: InstanceId) {
     with_world(lua, |w| {
         if w.physics.joints_unsettled(&w.dom) {
             let w = &mut *w;

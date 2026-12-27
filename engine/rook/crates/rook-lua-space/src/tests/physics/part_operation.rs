@@ -164,7 +164,7 @@ fn pair() -> (Runtime, InstanceId, InstanceId) {
         Value::BinaryString(b"source-physics".to_vec().into()),
     );
     (
-        Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap(),
+        crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap(),
         target,
         source,
     )
@@ -382,7 +382,7 @@ fn substitutes_inside_a_world_model() {
         Vec3::new(4.0, 2.0, 2.0),
         5,
     );
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"

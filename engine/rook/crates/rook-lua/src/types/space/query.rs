@@ -56,12 +56,12 @@ const INCLUDE: u32 = 1;
 /// What RaycastParams and OverlapParams hold. Raycast params ignore
 /// `max_parts` and `tolerance`; overlap params ignore `ignore_water`.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Params {
+pub struct Params {
     pub(crate) filter_type: u32,
     pub instances: Vec<InstanceId>,
     pub ignore_water: bool,
     pub margin: f32,
-    pub(crate) size_gradient: f32,
+    pub size_gradient: f32,
     pub(crate) collision_group: String,
     pub respect_can_collide: bool,
     pub(crate) brute_force: bool,
@@ -93,7 +93,7 @@ impl Default for Params {
 }
 
 impl Params {
-    pub(crate) fn filter(&self) -> Filter {
+    pub fn filter(&self) -> Filter {
         Filter {
             instances: self.instances.iter().copied().collect(),
             include: self.filter_type == INCLUDE,
@@ -108,7 +108,7 @@ impl Params {
     }
 
     /// `MaxParts` as a limit; 0 or less means none.
-    pub(crate) fn max(&self) -> usize {
+    pub fn max(&self) -> usize {
         self.max_parts.max(0) as usize
     }
 }
@@ -135,10 +135,10 @@ fn collect(v: &LuaValue, out: &mut Vec<InstanceId>, depth: u32) -> ApiResult<()>
 
 /// `RaycastParams` (`OVERLAP` false) or `OverlapParams`.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub(crate) struct LParams<const OVERLAP: bool>(pub(crate) Params);
+pub struct LParams<const OVERLAP: bool>(pub Params);
 
-pub(crate) type LRaycastParams = LParams<false>;
-pub(crate) type LOverlapParams = LParams<true>;
+pub type LRaycastParams = LParams<false>;
+pub type LOverlapParams = LParams<true>;
 
 impl<const OVERLAP: bool> LParams<OVERLAP> {
     const NAME: &'static str = if OVERLAP {
@@ -368,7 +368,7 @@ impl<const OVERLAP: bool> UserData for LParams<OVERLAP> {
 
 /// `RaycastResult`, from `Raycast`, `Blockcast` and `Spherecast`.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LRaycastResult(pub(crate) Hit);
+pub struct LRaycastResult(pub Hit);
 
 const RESULT_MEMBERS: [&str; 5] = ["Instance", "Position", "Normal", "Distance", "Material"];
 

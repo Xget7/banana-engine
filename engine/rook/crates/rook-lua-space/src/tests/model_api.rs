@@ -71,7 +71,7 @@ fn model_persistent_players_round_trip_and_client_visibility() {
     let _bob = player(&mut dom, players, "Bob");
     dom.set_property_by_name(players, "LocalPlayer", Value::Ref(Some(alice.to_ref())))
         .unwrap();
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let local_script = rt.world_mut().dom.create_by_name("LocalScript").unwrap();
     rt.world_mut()
         .dom
@@ -202,8 +202,8 @@ fn model_persistent_players_are_per_runtime_and_drop_with_player() {
     let mut dom = Dom::new();
     let players = dom.get_service("Players").unwrap();
     let alice = player(&mut dom, players, "Alice");
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    let other = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let other = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -246,7 +246,7 @@ fn model_outside_the_data_model_keeps_no_persistent_players() {
     let mut dom = Dom::new();
     let players = dom.get_service("Players").unwrap();
     player(&mut dom, players, "Alice");
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"

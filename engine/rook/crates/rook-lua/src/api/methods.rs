@@ -18,8 +18,6 @@ use crate::runtime::threads::dispatch;
 use crate::runtime::world::{MessageType, World};
 
 pub(crate) mod actors;
-pub(crate) mod asset_service;
-pub(crate) mod audio;
 mod chat;
 pub mod content;
 mod context_actions;
@@ -28,23 +26,15 @@ pub mod core;
 pub(crate) mod custom_logs;
 mod data_model;
 pub mod dom_queries;
-pub mod editable_image;
-pub(crate) mod editable_mesh;
-pub mod effects;
 mod encoding;
 pub mod gui;
 pub mod input;
 pub(crate) mod input_actions;
 pub mod instances;
-pub(crate) mod lighting;
 pub(crate) mod localization;
-pub(crate) mod materials;
-pub(crate) mod navigation;
 mod network;
 pub mod offline;
 pub mod ownership;
-pub mod physics;
-pub(crate) mod procedural_models;
 pub(crate) mod reflection;
 pub(crate) mod remotes;
 mod replicated_first;
@@ -52,12 +42,10 @@ pub(crate) mod run_service;
 pub mod script_context;
 mod serialization;
 mod shared_tables;
-pub(crate) mod terrain;
 mod tweens;
 mod unique_ids;
 pub mod user_settings;
 pub mod web;
-pub(crate) mod world_drag;
 pub mod worn_slots;
 pub mod wrap_files;
 
@@ -182,14 +170,14 @@ pub fn is_inert(owner: &str, name: &str) -> bool {
     INERT.contains(&(owner, name))
 }
 
-pub(crate) fn default_enum(enum_name: &str, item: &str) -> ApiResult<u32> {
+pub fn default_enum(enum_name: &str, item: &str) -> ApiResult<u32> {
     rook_reflection::database()
         .enum_by_name(enum_name)
         .and_then(|e| e.item_value(item))
         .ok_or_else(|| ScriptError(format!("Unknown enum item {enum_name}.{item}")))
 }
 
-pub(crate) fn dict_arg(a: &Args, i: usize) -> ApiResult<Table> {
+pub fn dict_arg(a: &Args, i: usize) -> ApiResult<Table> {
     match a.get(i) {
         LuaValue::Nil => Err(a.missing(i)),
         LuaValue::Table(t) => Ok(t.clone()),
@@ -197,7 +185,7 @@ pub(crate) fn dict_arg(a: &Args, i: usize) -> ApiResult<Table> {
     }
 }
 
-pub(crate) fn raw_key(t: &Table, key: &str) -> ApiResult<LuaValue> {
+pub fn raw_key(t: &Table, key: &str) -> ApiResult<LuaValue> {
     t.raw_get::<LuaValue>(key)
         .map_err(|e| ScriptError(e.to_string()))
 }
@@ -206,11 +194,11 @@ pub(crate) fn raw_key(t: &Table, key: &str) -> ApiResult<LuaValue> {
     clippy::unnecessary_wraps,
     reason = "callers build every multi-return through the same ApiResult path"
 )]
-pub(crate) fn tuple(values: impl IntoIterator<Item = LuaValue>) -> ApiResult<Outcome> {
+pub fn tuple(values: impl IntoIterator<Item = LuaValue>) -> ApiResult<Outcome> {
     Ok(Outcome::Return(values.into_iter().collect()))
 }
 
-pub(crate) fn live_instance(lua: &Lua, id: InstanceId, class: &str) -> bool {
+pub fn live_instance(lua: &Lua, id: InstanceId, class: &str) -> bool {
     with_world(lua, |w| {
         w.dom.get(id).is_some() && !w.dom.is_destroyed(id) && w.dom.is_a(id, class)
     })

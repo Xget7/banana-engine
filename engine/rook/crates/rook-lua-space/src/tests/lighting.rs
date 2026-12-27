@@ -221,7 +221,7 @@ fn lighting_changed_skips_excluded_properties_and_no_op_writes() {
 
 #[test]
 fn deferred_lighting_changed_runs_later_and_its_disconnect_drops_it() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.world_mut().signal_behavior = SignalBehavior::Deferred;
     rt.run_source(
         "Workspace.Script",

@@ -2,7 +2,7 @@
 //! changes applied, local sounds played and their events fired.
 
 use super::*;
-use rook_lua::SPACE;
+use rook_lua_space::SPACE;
 use rustc_hash::FxHashSet;
 
 impl DataModel {

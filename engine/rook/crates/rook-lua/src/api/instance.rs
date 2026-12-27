@@ -45,8 +45,9 @@ pub use lookup::{
 };
 pub(crate) use lookup::{
     check_property_capability, check_read_security, find_member, get_member, readable_property,
-    set_runtime_property, settle_joints, settle_joints_within, style_property,
+    set_runtime_property, style_property,
 };
+pub use lookup::{settle_joints, settle_joints_within};
 
 /// A script's handle to an instance. There is one userdata per instance,
 /// so `==`, `rawequal` and table keys behave as on Roblox.

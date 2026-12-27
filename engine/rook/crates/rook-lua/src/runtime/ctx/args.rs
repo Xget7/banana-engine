@@ -647,7 +647,7 @@ impl Args {
         self.nullable_function(i)?.ok_or_else(|| self.missing(i))
     }
 
-    pub(crate) fn nullable_function(&self, i: usize) -> ApiResult<Option<Function>> {
+    pub fn nullable_function(&self, i: usize) -> ApiResult<Option<Function>> {
         match self.get(i) {
             LuaValue::Function(f) => Ok(Some(f.clone())),
             LuaValue::Nil => Err(self.missing(i)),

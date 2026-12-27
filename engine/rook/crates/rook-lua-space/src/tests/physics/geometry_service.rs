@@ -266,7 +266,7 @@ fn boolean_operations_keep_the_faces_of_a_generated_mesh() {
 
 #[test]
 fn union_async_takes_a_cylinder_or_ball_alone_or_around_a_part() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -311,7 +311,7 @@ fn union_async_takes_a_cylinder_or_ball_alone_or_around_a_part() {
 
 #[test]
 fn a_cylinder_union_collides_by_its_surface_only_at_precise_fidelity() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -356,7 +356,7 @@ fn a_cylinder_union_collides_by_its_surface_only_at_precise_fidelity() {
 
 #[test]
 fn union_async_builds_real_nonconvex_geometry() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -586,7 +586,7 @@ fn intersect_and_subtract_async_are_implemented() {
 
 #[test]
 fn intersect_async_builds_real_overlap_mesh_and_collision() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -663,7 +663,7 @@ fn intersect_async_builds_real_overlap_mesh_and_collision() {
 
 #[test]
 fn subtract_async_builds_real_cut_mesh_and_collision() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -784,7 +784,7 @@ fn intersect_and_subtract_handle_disjoint_containment_and_empty_results() {
 
 #[test]
 fn subtract_async_enclosed_cavity_has_real_mesh_and_concave_collision() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -827,7 +827,7 @@ fn subtract_async_enclosed_cavity_has_real_mesh_and_concave_collision() {
 
 #[test]
 fn intersect_and_subtract_keep_main_coordinate_space_and_transforms() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -915,7 +915,7 @@ fn intersect_and_subtract_keep_main_coordinate_space_and_transforms() {
 
 #[test]
 fn subtract_async_splits_disconnected_bodies_by_default() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -980,7 +980,7 @@ fn subtract_async_splits_disconnected_bodies_by_default() {
 
 #[test]
 fn intersect_and_subtract_async_combine_multiple_parts() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -1571,7 +1571,7 @@ fn calculate_constraints_returns_dropped_parents_for_empty_destination() {
 
 #[test]
 fn sweep_part_async_builds_real_geometry() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -1635,7 +1635,7 @@ fn sweep_part_async_builds_real_geometry() {
 
 #[test]
 fn sweep_part_async_unions_adjacent_hulls_along_a_path() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -1690,7 +1690,7 @@ fn sweep_part_async_unions_adjacent_hulls_along_a_path() {
 
 #[test]
 fn sweep_part_async_handles_wedge_and_corner_wedge_single_frames() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -1746,7 +1746,7 @@ fn sweep_part_async_handles_wedge_and_corner_wedge_single_frames() {
 
 #[test]
 fn sweep_part_async_keeps_world_space_and_input_unchanged() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -1809,7 +1809,7 @@ fn sweep_part_async_keeps_world_space_and_input_unchanged() {
 
 #[test]
 fn sweep_part_async_repeats_deterministically_and_with_identical_frames() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -2059,7 +2059,7 @@ fn base_part_methods_recentre_their_result() {
 
 #[test]
 fn a_client_may_not_call_the_base_part_methods() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.world_mut().is_client = true;
     rt.run_source(
         "Workspace.Script",

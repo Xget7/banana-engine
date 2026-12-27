@@ -17,21 +17,21 @@ pub mod clock;
 pub mod mouse;
 pub mod part;
 pub(crate) mod selection;
-pub mod sound;
 pub mod text;
 pub mod views;
 
 use crate::runtime::world::World;
 pub use clock::set_clock;
 pub use mouse::copy_icon;
-pub(crate) use part::part_ids;
+pub use part::part_ids;
 pub use part::{cframe, part_cframe, set_cframe};
 use part::{orientation, radians, rotation, saved_fidelity, set_placement, to_three_decimals};
 pub use text::{text_bounds_font, text_bounds_size};
 pub use views::referent_class;
-use views::{BRICK_COLOR_OF, SAME_AS, is_text_object, view};
+use views::{BRICK_COLOR_OF, is_text_object};
 pub use views::{
-    changed_name, content_target, content_value, content_view, stored_property, view_name,
+    SAME_AS, changed_name, content_target, content_value, content_view, stored_property, view,
+    view_name,
 };
 
 const TERRAIN_LIMIT: i16 = 32000;

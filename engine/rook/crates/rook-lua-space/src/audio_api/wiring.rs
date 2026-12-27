@@ -163,7 +163,6 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
-    use crate::Runtime;
     use crate::runtime::scheduler::Clock;
 
     #[test]
@@ -174,7 +173,7 @@ mod tests {
             let folder = dom.create_by_name("Folder").unwrap();
             dom.set_parent(folder, Some(root)).unwrap();
         }
-        let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
         let started = Instant::now();
         for _ in 0..1_000 {
             rt.run_source("start", "local _ = 1", None).unwrap();

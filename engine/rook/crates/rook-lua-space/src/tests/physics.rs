@@ -80,7 +80,7 @@ fn a_world_models_raycast_finds_its_own_parts() {
 /// carries the other along and keeps it.
 #[test]
 fn weld_constraints_keep_their_offset() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"local base = Instance.new("Part")
@@ -520,7 +520,7 @@ fn world_root_collision_groups_filter_queries_per_world() {
 /// client, and a denied edit leaves the state unchanged.
 #[test]
 fn collision_group_edits_are_server_only() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Setup",
         r#"
@@ -627,7 +627,7 @@ fn collision_group_calls_validate_names_and_required_boolean() {
 
 #[test]
 fn collision_group_argument_checks_run_before_client_denial() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Setup",
         r#"

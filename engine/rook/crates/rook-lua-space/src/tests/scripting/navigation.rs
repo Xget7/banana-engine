@@ -514,7 +514,7 @@ fn a_handler_can_replace_the_path_during_a_block_notification() {
 
 #[test]
 fn detached_paths_retire_only_when_no_longer_referenced() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let collect = || {
         for _ in 0..3 {
             rt.lua().gc_collect().unwrap();

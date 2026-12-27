@@ -19,6 +19,7 @@ rook-formats = { path = "crates/rook-formats" }
 rook-dom = { path = "crates/rook-dom" }
 rook-lua = { path = "crates/rook-lua" }
 rook-lua-characters = { path = "crates/rook-lua-characters" }
+rook-lua-space = { path = "crates/rook-lua-space" }
 rook-engine = { path = "crates/rook-engine" }
 rook-render = { path = "crates/rook-render" }
 rook-scene = { path = "crates/rook-scene" }
@@ -248,6 +249,10 @@ opt-level = 1
 [profile.dev.package.rook-gui]
 opt-level = 1
 [profile.dev.package.rook-lua]
+opt-level = 1
+[profile.dev.package.rook-lua-characters]
+opt-level = 1
+[profile.dev.package.rook-lua-space]
 opt-level = 1
 [profile.dev.package.rook-navigation]
 opt-level = 1

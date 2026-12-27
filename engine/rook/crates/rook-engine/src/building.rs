@@ -94,6 +94,7 @@ impl DataModel {
         let clock = Clock::Fixed {
             step: 1.0 / options.hz,
         };
+        rook_lua_space::register();
         let runtime = match role {
             Role::Server => rook_lua_characters::new(dom, clock),
             Role::Client => rook_lua_characters::new_client(dom, clock),

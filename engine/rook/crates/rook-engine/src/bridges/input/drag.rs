@@ -1,5 +1,5 @@
 use rook_dom::InstanceId;
-use rook_lua::SpaceRuntime;
+use rook_lua_space::SpaceRuntime;
 
 use super::{ClientDrag, DragInput};
 use crate::DataModel;

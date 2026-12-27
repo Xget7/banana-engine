@@ -3,8 +3,8 @@
 
 use super::waiting::{Call, Held, Unheard};
 use super::*;
-use rook_lua::SpaceRuntime;
 use rook_lua_characters::prelude::*;
+use rook_lua_space::SpaceRuntime;
 
 /// A client end: its DataModel and how its instances map to the server's.
 #[derive(Debug)]
@@ -948,7 +948,11 @@ impl ClientHost {
     }
 }
 
-fn replicate_slots(client: &DataModel, sink: &Sink, changes: &[rook_lua::MaterialSlotChange]) {
+fn replicate_slots(
+    client: &DataModel,
+    sink: &Sink,
+    changes: &[rook_lua_space::MaterialSlotChange],
+) {
     for change in changes {
         if let Some(terrain) = sink.client_id(change.terrain) {
             let mut change = change.clone();

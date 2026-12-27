@@ -214,44 +214,6 @@ mod tests {
     }
 
     #[test]
-    fn create_mesh_part_takes_a_content_id() {
-        let out = run(r#"
-            local insert = game:GetService("InsertService")
-            local mesh = game:GetService("AssetService"):CreateEditableMesh()
-            local function attempt(...)
-                local ok, got = pcall(insert.CreateMeshPartAsync, insert, ...)
-                print(ok, if ok then got.MeshContent.Uri else got)
-            end
-            local box, render = Enum.CollisionFidelity.Box, Enum.RenderFidelity.Automatic
-            attempt("rbxassetid://123", box, render)
-            attempt(Content.fromObject(mesh), box, render)
-            attempt(Content.fromAssetId(1), box, render)
-            attempt(Content.none, box, render)
-            attempt("", box, render)
-            attempt("bad", box, render)
-            attempt("rbxassetid://1")
-            attempt(5, box, render)
-            attempt("rbxassetid://1", Enum.Material.Wood, render)
-            attempt("rbxassetid://1", box, 5)
-            "#);
-        assert_eq!(
-            out,
-            [
-                "true rbxassetid://123",
-                "false Unable to cast Content to ContentId",
-                "false Unable to cast Content to ContentId",
-                "false Unable to cast Content to ContentId",
-                "false Mesh content must not be empty",
-                "false Mesh content \"bad\" is not a valid content id",
-                "false Argument 2 missing or nil",
-                "false Unable to cast double to ContentId",
-                "false Unable to cast Material to CollisionFidelity",
-                "false Unable to cast double to RenderFidelity",
-            ]
-        );
-    }
-
-    #[test]
     fn load_asset_version_waits_for_its_version() {
         let (rt, out) = run_waiting(
             r#"

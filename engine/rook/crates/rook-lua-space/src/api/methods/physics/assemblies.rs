@@ -146,7 +146,7 @@ pub(super) fn set_desired_angle(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
     Outcome::ret(lua, ())
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("BasePart", "ApplyImpulse") => linear,
         ("BasePart", "ApplyAngularImpulse") => angular,

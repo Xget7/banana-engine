@@ -1,11 +1,10 @@
-use crate::Runtime;
 use crate::runtime::scheduler::Clock;
 use crate::runtime::world::EffectCall;
 use crate::tests::*;
 use rook_dom::Dom;
 
 fn effect_calls(source: &str) -> Vec<EffectCall> {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source("Workspace.Script", source, None).unwrap();
     rt.world()
         .effect_calls

@@ -4,8 +4,8 @@
 use super::admission::Admitted;
 use super::waiting::{Call, Held, Kind, Lanes, Unheard};
 use super::*;
-use rook_lua::SpaceRuntime;
 use rook_lua_characters::prelude::*;
+use rook_lua_space::SpaceRuntime;
 use rustc_hash::FxHashSet;
 
 #[derive(Debug)]

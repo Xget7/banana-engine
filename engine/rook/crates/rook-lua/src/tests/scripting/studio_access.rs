@@ -283,22 +283,6 @@ fn a_name_the_engine_knows_that_is_no_service_answers_nil() {
 }
 
 #[test]
-fn a_newproxy_names_the_collision_group_nil() {
-    expect(
-        r#"
-        local physics = game:GetService("PhysicsService")
-        physics:RegisterCollisionGroup(newproxy())
-        print(physics:IsCollisionGroupRegistered("nil"), physics:IsCollisionGroupRegistered(newproxy()))
-        physics:UnregisterCollisionGroup("nil")
-        physics:CreateCollisionGroup(newproxy())
-        print(physics:IsCollisionGroupRegistered("nil"))
-        "#,
-        0,
-        &["true true", "true"],
-    );
-}
-
-#[test]
 fn the_core_gui_configurations_come_with_their_service() {
     expect(
         r#"

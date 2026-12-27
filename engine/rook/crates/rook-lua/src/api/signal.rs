@@ -14,7 +14,7 @@ pub struct LSignal {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct LConnection(pub(crate) ConnectionId);
+pub struct LConnection(pub ConnectionId);
 
 impl LSignal {
     fn key(&self) -> SignalKey {

@@ -2,7 +2,7 @@
 //! window shows and hears) loads and plays.
 
 use crate::tests::*;
-use rook_lua::SPACE;
+use rook_lua_space::SPACE;
 
 /// Options whose install holds a real 1 s WAV at `sounds/tone.wav`.
 pub(super) fn tone_options(name: &str) -> Options {

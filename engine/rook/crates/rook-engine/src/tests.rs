@@ -250,6 +250,7 @@ fn position(dm: &DataModel, part: InstanceId) -> glam::Vec3 {
         .position
 }
 
+mod api;
 mod audio;
 mod characters;
 mod content;

@@ -91,7 +91,7 @@ fn deformer_deforms_mesh_and_cframe() {
 
 #[test]
 fn deformer_works_on_a_client() {
-    let rt = crate::new(scene(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = new(scene(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.world_mut().is_client = true;
     rt.run_source(
         "Workspace.ClientScript",
@@ -196,7 +196,7 @@ fn deformer_rejects_bad_inputs() {
 }
 
 fn run_with_install(dom: Dom, source: &str, content: &std::path::Path) -> Vec<String> {
-    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source("Workspace.Script", source, None).unwrap();
     for _ in 0..8 {
         for (request, wanted, _) in rt.take_content_requests() {

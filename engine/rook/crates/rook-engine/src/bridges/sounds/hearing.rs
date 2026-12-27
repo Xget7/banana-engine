@@ -11,8 +11,8 @@ use std::sync::{Arc, LazyLock};
 use rook_audio::graph::{Graph, Node, NodeKind, Source, Timeline, Wire};
 use rook_audio::spatial::{attenuation, pan};
 use rook_audio::{Group, Mix, Play};
-use rook_lua::SPACE;
-use rook_lua::audio_api::{self, Hearer};
+use rook_lua_space::SPACE;
+use rook_lua_space::audio_api::{self, Hearer};
 use rook_reflection::ClassId;
 use rook_types::CFrame;
 

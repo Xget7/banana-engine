@@ -52,7 +52,7 @@ impl SpaceRuntime for Runtime {
         self.guarded(|| {
             let start = self.world().dom.journal().end();
             let took = crate::api::methods::world_drag::start(
-                &self.lua,
+                self.lua(),
                 player,
                 detector,
                 clicked_part,
@@ -61,8 +61,8 @@ impl SpaceRuntime for Runtime {
                 hit_frame,
                 mode_switch,
             );
-            crate::runtime::threads::dispatch(&self.lua, start);
-            crate::runtime::threads::drain_deferred(&self.lua);
+            crate::runtime::threads::dispatch(self.lua(), start);
+            crate::runtime::threads::drain_deferred(self.lua());
             took
         })
     }
@@ -78,15 +78,15 @@ impl SpaceRuntime for Runtime {
         self.guarded(|| {
             let start = self.world().dom.journal().end();
             let took = crate::api::methods::world_drag::continue_drag(
-                &self.lua,
+                self.lua(),
                 player,
                 detector,
                 ray,
                 view_frame,
                 mode_switch,
             );
-            crate::runtime::threads::dispatch(&self.lua, start);
-            crate::runtime::threads::drain_deferred(&self.lua);
+            crate::runtime::threads::dispatch(self.lua(), start);
+            crate::runtime::threads::drain_deferred(self.lua());
             took
         })
     }
@@ -94,9 +94,9 @@ impl SpaceRuntime for Runtime {
     fn world_drag_end(&self, player: InstanceId, detector: InstanceId) -> bool {
         self.guarded(|| {
             let start = self.world().dom.journal().end();
-            let took = crate::api::methods::world_drag::end(&self.lua, player, Some(detector));
-            crate::runtime::threads::dispatch(&self.lua, start);
-            crate::runtime::threads::drain_deferred(&self.lua);
+            let took = crate::api::methods::world_drag::end(self.lua(), player, Some(detector));
+            crate::runtime::threads::dispatch(self.lua(), start);
+            crate::runtime::threads::drain_deferred(self.lua());
             took
         })
     }
@@ -104,9 +104,9 @@ impl SpaceRuntime for Runtime {
     fn world_drag_cancel(&self, player: InstanceId) -> bool {
         self.guarded(|| {
             let start = self.world().dom.journal().end();
-            let took = crate::api::methods::world_drag::cancel_player(&self.lua, player);
-            crate::runtime::threads::dispatch(&self.lua, start);
-            crate::runtime::threads::drain_deferred(&self.lua);
+            let took = crate::api::methods::world_drag::cancel_player(self.lua(), player);
+            crate::runtime::threads::dispatch(self.lua(), start);
+            crate::runtime::threads::drain_deferred(self.lua());
             took
         })
     }
@@ -114,18 +114,18 @@ impl SpaceRuntime for Runtime {
     fn step_world_drags(&self, dt: f64) {
         self.guarded(|| {
             let start = self.world().dom.journal().end();
-            crate::api::methods::world_drag::step_physical(&self.lua, dt);
-            crate::runtime::threads::dispatch(&self.lua, start);
-            crate::runtime::threads::drain_deferred(&self.lua);
+            crate::api::methods::world_drag::step_physical(self.lua(), dt);
+            crate::runtime::threads::dispatch(self.lua(), start);
+            crate::runtime::threads::drain_deferred(self.lua());
         });
     }
 
     fn update_sensor(&self, sensor: InstanceId) {
-        self.guarded(|| crate::api::methods::physics::sensors::update(&self.lua, sensor));
+        self.guarded(|| crate::api::methods::physics::sensors::update(self.lua(), sensor));
     }
 
     fn sense_first(&self, sensor: InstanceId) {
-        self.guarded(|| crate::api::methods::physics::sensors::first(&self.lua, sensor));
+        self.guarded(|| crate::api::methods::physics::sensors::first(self.lua(), sensor));
     }
 
     fn dispatch_replicated(&self, start: u64) {

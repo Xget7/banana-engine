@@ -1986,6 +1986,7 @@ dependencies = [
  "rook-gui",
  "rook-lua",
  "rook-lua-characters",
+ "rook-lua-space",
  "rook-net",
  "rook-physics",
  "rook-platform",
@@ -2054,11 +2055,9 @@ dependencies = [
  "rmp-serde",
  "rook-audio",
  "rook-content",
- "rook-csg",
  "rook-dom",
  "rook-formats",
  "rook-gui",
- "rook-navigation",
  "rook-physics",
  "rook-platform",
  "rook-reflection",
@@ -2098,6 +2097,35 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tracing",
+]
+
+[[package]]
+name = "rook-lua-space"
+version = "0.8.0"
+dependencies = [
+ "base64 0.23.1",
+ "blake3",
+ "glam 0.33.12",
+ "mlua",
+ "profiling",
+ "rbx_types",
+ "rook-audio",
+ "rook-content",
+ "rook-csg",
+ "rook-dom",
+ "rook-formats",
+ "rook-gui",
+ "rook-lua",
+ "rook-navigation",
+ "rook-physics",
+ "rook-platform",
+ "rook-reflection",
+ "rook-terrain",
+ "rook-types",
+ "rustc-hash 2.1.3",
+ "serde",
+ "serde_json",
  "tracing",
 ]
 
@@ -2923,6 +2951,7 @@ dependencies = [
  "rook-gui",
  "rook-lua",
  "rook-lua-characters",
+ "rook-lua-space",
  "rook-net",
  "rook-physics",
  "rook-platform",

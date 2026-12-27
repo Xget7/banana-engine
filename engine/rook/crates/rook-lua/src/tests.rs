@@ -69,23 +69,9 @@ fn expect_core(source: &str, frames: u32, lines: &[&str]) {
     assert_eq!(out, lines, "\nsource:\n{source}");
 }
 
-mod audio_api;
-mod audio_streams;
-mod base_part;
 mod chat;
 mod controller;
-mod dragger;
-mod effects;
 mod gui;
 mod input;
-mod lighting;
-mod mesh_part;
-mod model_api;
-mod navigation;
-mod physics;
-mod pivots;
-mod pv_instance;
 mod scripting;
 mod text_chat;
-mod workspace_api;
-mod world_drag;

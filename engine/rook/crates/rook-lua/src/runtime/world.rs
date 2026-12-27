@@ -240,16 +240,16 @@ pub enum Listener {
 
 /// ModuleScripts' `require` state.
 #[derive(Debug, Default)]
-pub(crate) struct ModuleState {
+pub struct ModuleState {
     /// `require` results, by ModuleScript.
-    pub(crate) results: FxHashMap<InstanceId, mlua::RegistryKey>,
+    pub results: FxHashMap<InstanceId, mlua::RegistryKey>,
     pub failed: FxHashMap<InstanceId, &'static str>,
     /// Modules currently loading, with the thread running each body: a
     /// require from that thread is a cycle, one from another thread waits.
     pub loading: FxHashMap<InstanceId, mlua::Thread>,
     /// Threads waiting for a module another thread is loading.
     pub(crate) waiting: FxHashMap<InstanceId, Vec<mlua::Thread>>,
-    pub(crate) quiet: FxHashSet<InstanceId>,
+    pub quiet: FxHashSet<InstanceId>,
 }
 
 /// A script's `Player:Kick` request, carried out by the session host on the
@@ -350,7 +350,7 @@ pub struct World {
     pub inert: BTreeMap<String, u64>,
     /// Threads that ended with an error.
     pub errors: u64,
-    pub(crate) modules: ModuleState,
+    pub modules: ModuleState,
     /// Luau bytecode for scripts that came without source (Roblox's own
     /// packages: see `rook_formats::compiled_scripts`), run in its place.
     pub bytecode: FxHashMap<InstanceId, Compiled>,
@@ -393,7 +393,7 @@ pub struct World {
     pub(crate) styles: crate::styles::Styles,
     /// Set while StyleSheets style a frame: their property writes are
     /// dispatched once when the restyle finishes, not as each writes.
-    pub(crate) suppress_signals: bool,
+    pub suppress_signals: bool,
     pub(crate) dispatched: Option<Vec<std::ops::Range<u64>>>,
     /// Running scripts and the environment each runs in, so they don't
     /// start twice and stopping one can find its threads.
@@ -443,7 +443,7 @@ pub struct World {
     /// Actor message bindings, keyed by Actor instance.
     pub(crate) actors: crate::api::methods::actors::Actors,
     /// `Model:AddPersistentPlayer` lists, by Model instance, in add order.
-    pub(crate) persistent_players: FxHashMap<InstanceId, Vec<InstanceId>>,
+    pub persistent_players: FxHashMap<InstanceId, Vec<InstanceId>>,
     /// ScriptContext coverage collection state.
     pub(crate) coverage: crate::api::methods::script_context::Coverage,
     /// GuiService's native UI state (client DataModels).

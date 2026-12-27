@@ -2,7 +2,7 @@ use rook_audio::Region;
 use rook_types::{CFrame, RollOffMode};
 
 use super::*;
-use rook_lua::SPACE;
+use rook_lua_space::SPACE;
 
 #[derive(Debug, Clone)]
 pub struct PlayingSound {

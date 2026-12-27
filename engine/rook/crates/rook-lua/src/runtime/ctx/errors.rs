@@ -86,7 +86,7 @@ pub(super) fn cast_message(from: &str, target: &str, pos: usize, method: Option<
     unable_to_cast(from, target)
 }
 
-pub(crate) fn script_line(lua: &mlua::Lua) -> Option<(String, usize)> {
+pub fn script_line(lua: &mlua::Lua) -> Option<(String, usize)> {
     script_frame(lua).map(|(source, line, _)| (source, line))
 }
 

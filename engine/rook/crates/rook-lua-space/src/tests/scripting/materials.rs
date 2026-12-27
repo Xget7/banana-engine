@@ -118,7 +118,7 @@ fn material_service_invalid_input_and_denials() {
 /// changes it the way a place or plugin does, between two scripts.
 #[test]
 fn material_variant_lookup_follows_a_base_material_change() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let (service, variant) = {
         let dom = &mut rt.world_mut().dom;
         let service = dom.get_service("MaterialService").unwrap();
@@ -152,7 +152,7 @@ fn material_variant_lookup_follows_a_base_material_change() {
 #[test]
 fn material_service_state_is_per_data_model() {
     let run = |set: &str| {
-        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
         rt.run_source(
             "Workspace.Script",
             &format!(

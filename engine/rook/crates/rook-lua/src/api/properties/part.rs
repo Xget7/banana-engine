@@ -25,13 +25,14 @@ pub fn part_cframe(w: &World, part: InstanceId) -> CFrame {
 
 /// BasePart's class and the properties model moves read of every part,
 /// resolved once: those walk every part of a model, often every frame.
-pub(crate) struct PartIds {
+#[derive(Debug)]
+pub struct PartIds {
     pub class: rook_reflection::ClassId,
     pub cframe: PropertyId,
     pub size: PropertyId,
 }
 
-pub(crate) fn part_ids() -> &'static PartIds {
+pub fn part_ids() -> &'static PartIds {
     static IDS: LazyLock<PartIds> = LazyLock::new(|| {
         let db = rook_reflection::database();
         let class = db.class_by_name("BasePart").expect("BasePart").id;

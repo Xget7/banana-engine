@@ -1,0 +1,16 @@
+mod asset_service;
+mod backends;
+mod editable_image;
+mod editable_mesh;
+mod errors;
+mod materials;
+mod members;
+mod navigation;
+mod navigation_areas;
+mod procedural_model;
+mod properties;
+mod scene_analysis;
+mod serialization;
+mod studio_access;
+mod test_service;
+mod texture_transfer;

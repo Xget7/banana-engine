@@ -9,6 +9,8 @@ use rook_lua::api::methods;
 use rook_reflection::{Scriptability, database, members};
 use std::collections::BTreeMap;
 
+use crate::tests::api::*;
+
 fn route(kind: &str, member: Option<&Member>) -> &'static str {
     match member {
         None => "unavailable",
@@ -38,7 +40,7 @@ fn route(kind: &str, member: Option<&Member>) -> &'static str {
             if methods::is_inert(owner, &resolved) {
                 "inert"
             } else if methods::native(owner, &resolved).is_some()
-                && !crate::runtime::area::only_checks_arguments(owner, &resolved)
+                && !rook_lua::runtime::area::only_checks_arguments(owner, &resolved)
             {
                 "native"
             } else {
@@ -73,7 +75,7 @@ fn route(kind: &str, member: Option<&Member>) -> &'static str {
 }
 
 fn inventory_classes() -> BTreeMap<&'static str, BTreeMap<String, &'static str>> {
-    crate::register();
+    register();
     let db = database();
     let mut classes = BTreeMap::new();
     for class in db.classes() {
@@ -183,11 +185,7 @@ fn game_api_inventory_exposes_runtime_only_methods_once() {
 }
 
 fn inventory_globals() -> BTreeMap<String, Vec<String>> {
-    let rt = crate::new(
-        rook_dom::Dom::new(),
-        crate::Clock::Fixed { step: 1.0 / 60.0 },
-    )
-    .unwrap();
+    let rt = new(rook_dom::Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let mut globals = BTreeMap::new();
     for pair in rt.lua().globals().pairs::<String, LuaValue>() {
         let (name, value) = pair.unwrap();
@@ -377,11 +375,7 @@ fn game_api_members_resolve_on_their_declaring_class() {
 
 #[test]
 fn game_api_unknown_lookups_fail_on_every_creatable_class() {
-    let rt = crate::new(
-        rook_dom::Dom::new(),
-        crate::Clock::Fixed { step: 1.0 / 60.0 },
-    )
-    .unwrap();
+    let rt = new(rook_dom::Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let lua = rt.lua();
     let mut checked = 0;
     for class in database().classes() {

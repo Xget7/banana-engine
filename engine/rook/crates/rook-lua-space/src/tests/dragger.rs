@@ -714,7 +714,7 @@ fn drag_beside_terrain(source: &str) -> Vec<String> {
     let workspace = dom.get_service("Workspace").unwrap();
     let terrain = dom.create_by_name("Terrain").unwrap();
     dom.set_parent(terrain, Some(workspace)).unwrap();
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source("Workspace.Script", source, None).unwrap();
     for _ in 0..4 {
         let dt = rt.world_mut().scheduler.begin_frame();

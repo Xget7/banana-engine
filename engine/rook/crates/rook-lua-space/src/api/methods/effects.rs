@@ -21,14 +21,14 @@ fn call(lua: &Lua, this: InstanceId, call: EffectCall) -> ApiResult<Outcome> {
 
 /// `Emit(count)`, 16 when not given (creator-docs ParticleEmitter and
 /// ParticleEmitter2D).
-pub fn emit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+pub(crate) fn emit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let count = a.number_or(0, 16.0)?;
     // Fractions round down; negative counts emit nothing (Inference).
     let count = count.clamp(0.0, f64::from(u32::MAX)) as u32;
     call(lua, this, EffectCall::Emit(count))
 }
 
-pub fn clear(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+pub(crate) fn clear(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     call(lua, this, EffectCall::Clear)
 }
 
@@ -95,7 +95,7 @@ pub(super) fn add_path(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     lines(lua, this, out)
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("ParticleEmitter" | "ParticleEmitter2D", "Emit") => emit,
         (

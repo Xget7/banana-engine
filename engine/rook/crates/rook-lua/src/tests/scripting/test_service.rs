@@ -981,36 +981,6 @@ fn test_failure_values_name_the_type_of_an_instance_key() {
 }
 
 #[test]
-fn test_objects_name_only_their_class() {
-    expect_tests(
-        r#"
-        local ts = game:GetService("TestService")
-        local function name(object)
-            local ok, message = pcall(function() return object.Name end)
-            print(tostring(object), ok, (string.gsub(message, "^[^%s]+:%d+: ", "")))
-        end
-        ts:RegisterTest("values", function(test, context)
-            name(test)
-            name(context)
-        end)
-        local result = ts:RunTestsAsync()
-        name(result)
-        name(result:GetTests()[1])
-        name(game:GetService("AssetService"):CreateEditableMesh())
-        "#,
-        60,
-        &[
-            "TestCase false Name is not a valid member of TestCase",
-            "TestExecutionContext false Name is not a valid member of TestExecutionContext",
-            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
-            "TestRunResult false Name is not a valid member of TestRunResult",
-            "TestResult false Name is not a valid member of TestResult",
-            "EditableMesh false Name is not a valid member of EditableMesh",
-        ],
-    );
-}
-
-#[test]
 fn test_skip_text_tags_and_boolean_keys_read_as_in_studio() {
     expect_tests(
         r#"

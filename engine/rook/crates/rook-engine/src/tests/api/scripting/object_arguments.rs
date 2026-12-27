@@ -1,4 +1,4 @@
-use crate::tests::*;
+use crate::tests::api::*;
 
 #[test]
 fn null_objects_follow_each_method() {

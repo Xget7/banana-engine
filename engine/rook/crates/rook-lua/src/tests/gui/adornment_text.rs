@@ -13,34 +13,6 @@ fn effect_calls(source: &str) -> Vec<EffectCall> {
 }
 
 #[test]
-fn wireframe_text_reaches_the_effect_calls() {
-    let calls = effect_calls(
-        r#"
-        local w = Instance.new("WireframeHandleAdornment")
-        w:AddText(Vector3.new(1, 2, 3), "hello")
-        w:AddText(Vector3.new(-4, 5, 6), "big", 20)
-        w:Clear()
-        "#,
-    );
-    assert_eq!(
-        calls,
-        [
-            EffectCall::Text {
-                point: glam::Vec3::new(1.0, 2.0, 3.0),
-                text: "hello".into(),
-                size: 12.0
-            },
-            EffectCall::Text {
-                point: glam::Vec3::new(-4.0, 5.0, 6.0),
-                text: "big".into(),
-                size: 20.0
-            },
-            EffectCall::Clear
-        ]
-    );
-}
-
-#[test]
 fn add_text_rejects_bad_arguments() {
     let source = r#"
         local w = Instance.new("WireframeHandleAdornment")

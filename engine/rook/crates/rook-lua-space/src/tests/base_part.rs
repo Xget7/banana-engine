@@ -249,7 +249,7 @@ fn get_closest_point_respects_saved_mesh_hulls_and_rejects_unsupported() {
         "#,
         near = near_name()
     );
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source("Workspace.Script", &source, None).unwrap();
     let out = crate::tests::finish(&rt, 0);
     assert_eq!(
@@ -708,7 +708,7 @@ fn advance_collision_physics(rt: &Runtime, frames: u32) {
 
 #[test]
 fn collision_summaries_validate_arguments_and_follow_connection_lifecycle() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -781,7 +781,7 @@ fn collision_summaries_validate_arguments_and_follow_connection_lifecycle() {
 
 #[test]
 fn collision_summaries_report_contacts_separation_and_fields() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -1017,7 +1017,7 @@ fn base_part_boolean_async_copies_properties_and_respects_fidelity() {
 
 #[test]
 fn base_part_boolean_async_builds_real_geometry_and_raycasts() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -1171,7 +1171,7 @@ fn base_part_boolean_async_rejects_bad_input_without_scene_changes() {
     let terrain = dom.create_by_name("Terrain").unwrap();
     dom.set_name(terrain, "Terrain".to_string()).unwrap();
     dom.set_parent(terrain, Some(workspace)).unwrap();
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let before_ids = rt.world().dom.ids().count();
     rt.run_source(
         "Workspace.Script",
@@ -1309,7 +1309,7 @@ fn base_part_boolean_async_rejects_bad_input_without_scene_changes() {
 
 #[test]
 fn base_part_boolean_async_supports_wedge_and_corner_shapes() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -1396,7 +1396,7 @@ fn base_part_boolean_async_supports_wedge_and_corner_shapes() {
 fn base_part_boolean_async_requires_datamodel_link_and_nils_empty_results() {
     let mut dom = Dom::new();
     dom.get_service("ReplicatedStorage").unwrap();
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let before_ids = rt.world().dom.ids().count();
     rt.run_source(
         "Workspace.Script",

@@ -92,7 +92,7 @@ fn apply_mesh_runtime() -> Runtime {
         Some("rbxassetid://old"),
         false,
     );
-    Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap()
+    crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap()
 }
 
 #[test]
@@ -199,7 +199,7 @@ const SHAPES: &str = r#"
 "#;
 
 fn run_shapes(source: &str) -> Vec<String> {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source("Workspace.Script", &format!("{SHAPES}{source}"), None)
         .unwrap();
     lines(&rt)
@@ -373,7 +373,7 @@ fn surface_slots_runtime() -> Runtime {
         Some("rbxassetid://123"),
         false,
     );
-    Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap()
+    crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap()
 }
 
 /// The cycle 7 relay probe exactly (`out/relay-coverage/cycle7/run1` and
@@ -481,7 +481,7 @@ fn get_surface_slots_works_on_a_client() {
 
 #[test]
 fn mesh_part_fidelity_writes_require_capability() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -519,7 +519,7 @@ fn mesh_part_fidelity_writes_require_capability() {
 
 #[test]
 fn mesh_part_fidelity_writes_require_capability_on_a_client() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.world_mut().is_client = true;
     rt.run_source(
         "Workspace.Script",
@@ -546,7 +546,7 @@ fn mesh_part_fidelity_writes_require_capability_on_a_client() {
 
 #[test]
 fn mesh_part_fidelity_writes_work_for_command_bar() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source_in(
         "CommandBar",
         "CommandBar",
@@ -579,7 +579,7 @@ fn mesh_part_fidelity_writes_work_for_command_bar() {
 
 #[test]
 fn mesh_apply_matches_measured_studio_rows() {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -853,5 +853,46 @@ fn a_flat_mesh_hull_is_a_heavy_wide_box_and_other_fidelities_its_triangles() {
             "0.016008 4 0 0 | 0 0 0 | 0 0 0 | 0 0 0 | 0 0 4 | 0 0 0",
             "0.016008 4 0 0 | 4 0 0 | - | - | 0 0 4 | 0 0 4",
         ],
+    );
+}
+
+#[test]
+fn create_mesh_part_takes_a_content_id() {
+    let out = run(
+        r#"
+        local insert = game:GetService("InsertService")
+        local mesh = game:GetService("AssetService"):CreateEditableMesh()
+        local function attempt(...)
+            local ok, got = pcall(insert.CreateMeshPartAsync, insert, ...)
+            print(ok, if ok then got.MeshContent.Uri else got)
+        end
+        local box, render = Enum.CollisionFidelity.Box, Enum.RenderFidelity.Automatic
+        attempt("rbxassetid://123", box, render)
+        attempt(Content.fromObject(mesh), box, render)
+        attempt(Content.fromAssetId(1), box, render)
+        attempt(Content.none, box, render)
+        attempt("", box, render)
+        attempt("bad", box, render)
+        attempt("rbxassetid://1")
+        attempt(5, box, render)
+        attempt("rbxassetid://1", Enum.Material.Wood, render)
+        attempt("rbxassetid://1", box, 5)
+        "#,
+        0,
+    );
+    assert_eq!(
+        out,
+        [
+            "true rbxassetid://123",
+            "false Unable to cast Content to ContentId",
+            "false Unable to cast Content to ContentId",
+            "false Unable to cast Content to ContentId",
+            "false Mesh content must not be empty",
+            "false Mesh content \"bad\" is not a valid content id",
+            "false Argument 2 missing or nil",
+            "false Unable to cast double to ContentId",
+            "false Unable to cast Material to CollisionFidelity",
+            "false Unable to cast double to RenderFidelity",
+        ]
     );
 }

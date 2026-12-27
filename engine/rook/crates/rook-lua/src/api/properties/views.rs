@@ -12,7 +12,7 @@ use rook_types::Value;
 use crate::runtime::world::World;
 /// Unserialized properties that read and write another property of the
 /// same object, found by comparing the database's serialization data.
-pub(super) const SAME_AS: &[(&str, &str, &str)] = &[
+pub const SAME_AS: &[(&str, &str, &str)] = &[
     ("Humanoid", "Health", "Health_XML"),
     ("IntConstrainedValue", "Value", "ConstrainedValue"),
     ("DoubleConstrainedValue", "Value", "ConstrainedValue"),
@@ -109,7 +109,7 @@ pub(super) fn is_text_object(w: &World, id: InstanceId) -> bool {
     matches!(w.dom.class_name(id), "TextLabel" | "TextButton" | "TextBox")
 }
 
-pub(super) fn view<'a>(
+pub fn view<'a>(
     w: &World,
     id: InstanceId,
     name: &str,

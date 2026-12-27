@@ -40,7 +40,7 @@ fn motor6d_hidden_names_allow_named_children() {
 #[test]
 fn motor6d_hidden_names_match_on_server_and_client() {
     for client in [false, true] {
-        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
         rt.world_mut().is_client = client;
         rt.run_source("Workspace.Script", HIDDEN_NAMES, None)
             .unwrap();

@@ -43,7 +43,7 @@ fn collect(rt: &Runtime) {
 #[test]
 fn collecting_every_path_keeps_the_navigation_snapshot() {
     for collecting in [false, true] {
-        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
         let run = |body: &str| {
             rt.run_source("Workspace.Script", &format!("{PRELUDE}\n{body}"), None)
                 .unwrap();
@@ -93,7 +93,7 @@ fn collecting_every_path_keeps_the_navigation_snapshot() {
 #[test]
 fn collecting_every_path_keeps_part_changes_noted() {
     for collecting in [false, true] {
-        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
         let run = |body: &str| {
             rt.run_source("Workspace.Script", &format!("{PRELUDE}\n{body}"), None)
                 .unwrap();

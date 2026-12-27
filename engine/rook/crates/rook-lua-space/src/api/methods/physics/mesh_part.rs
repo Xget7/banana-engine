@@ -400,7 +400,7 @@ fn create_mesh_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
     ret_instance(lua, Some(id))
 }
 
-pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     match (owner, name) {
         ("InsertService", "CreateMeshPartAsync") => Some(create_mesh_part_async),
         ("MeshPart", "ApplyMesh") => Some(apply_mesh),

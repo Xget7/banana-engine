@@ -46,7 +46,7 @@ pub fn wait_for_meshes(
     wait_for_uris(lua, this, method, args, &uris)
 }
 
-pub(crate) fn wait_for_uris(
+pub fn wait_for_uris(
     lua: &Lua,
     this: InstanceId,
     method: &str,

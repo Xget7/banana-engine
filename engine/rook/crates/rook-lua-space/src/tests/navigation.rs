@@ -34,7 +34,7 @@ fn run(prelude: &str, script: &str, frames: u32) -> Vec<String> {
 }
 
 fn run_in(dom: Dom, prelude: &str, script: &str, frames: u32) -> Vec<String> {
-    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
         &format!("{prelude}\n{script}\nprint('done')"),

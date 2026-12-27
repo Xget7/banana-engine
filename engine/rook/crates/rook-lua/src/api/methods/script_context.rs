@@ -48,7 +48,7 @@ impl Coverage {
 
 /// The command bar or compiled Roblox code holds the PluginOrOpenCloud
 /// capability in Rook; ordinary gameplay scripts do not.
-pub(crate) fn may_use_capability(lua: &Lua) -> bool {
+pub fn may_use_capability(lua: &Lua) -> bool {
     if crate::api::scripts::caller_is_core(lua) {
         return true;
     }

@@ -4,5 +4,5 @@
 
 pub mod cframe;
 pub mod geometry;
-pub(crate) mod query;
+pub mod query;
 pub mod vector;
