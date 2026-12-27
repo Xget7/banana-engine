@@ -1166,3 +1166,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `fall_states` differs in 51 of 164 rows instead of 55.
   The 51 relay sets and 110 Studio sets of characters, movement and input show no row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 86, 2026-12-27: simulation `ee03f1d11689d258` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch86`.
+  A Humanoid that walks off a drop its legs cannot catch loses the floor and goes to Freefall after 0.1 s, as in Studio; at `HipHeight` 2 that starts between 2.1 and 2.2 studs.
+  `drop-range` differs in 1 of 48 rows instead of 15, and `walk-drops` in 0 of 24 instead of 1.
+  The 51 relay sets and 113 Studio sets of characters, movement and input show no row worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
