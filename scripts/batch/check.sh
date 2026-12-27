@@ -57,6 +57,7 @@ if [ $mode = release ]; then packages=--workspace; else packages=$(sed '/^$/d;s/
 simulation=$(grep -vE '^(rook-render|rook-scene|xtask|)$' <<<"$crates")
 if [ $mode = merge ] && [ -n "$simulation" ] && [ $# = 0 ]; then echo "name the Studio set of the area that changed: $simulation"; exit 2; fi
 if [ $mode = merge ] && [ -n "$simulation" ] && ! grep -qx rook-scene <<<"$crates"; then packages="$packages -p rook-scene"; fi
+if [ $mode = merge ] && grep -qx rook-lua <<<"$crates" && ! grep -qx rook-lua-characters <<<"$crates"; then packages="$packages -p rook-lua-characters"; fi
 echo "$mode: ${packages:-no crate}; Studio: ${*:-none}"
 run docs 60 180 npm run check:docs
 if [ -n "$packages" ]; then

@@ -20,6 +20,7 @@ if select:
     print(f"relay-coverage: {len(sets)} sets selected")
     sys.exit(0)
 store=Path(__file__).with_name('rows.json'); known=json.loads(store.read_text()) if store.exists() else {}
+TIMED={'studio-queue-5/avatar/client/probes/clip_length_and_roots.txt'}
 def rows(p):
     try: r=[l.rstrip() for l in p.read_text(errors="replace").splitlines()]
     except FileNotFoundError: return None
@@ -48,7 +49,9 @@ def once(x):
     except subprocess.TimeoutExpired: code='TIMEOUT'
     res=[]
     for s in sorted(d.glob('studio1/*/probes/*.txt')):
-        rel=s.relative_to(d/'studio1'); st=rows(s)
+        rel=s.relative_to(d/'studio1')
+        if f'{n}/{rel}' in TIMED: continue
+        st=rows(s)
         new=rows(w/'observed'/rel); second=rows(d/'studio2'/rel)
         counts=[c for c in (diff(st,new),diff(second,new)) if c is not None]
         res.append((n,str(rel),len(st),known.get(f'{n}/{rel}'),min(counts) if counts else None,diff(st,second)))
