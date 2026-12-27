@@ -521,11 +521,11 @@ test('fingers reach the game in canvas pixels, and none stays down', async () =>
     { touch: 7, state: 1, at: [400, 100] },
     { touch: 8, state: 0, at: [0, 0] },
     { touch: 7, state: 2, at: [400, 100] },
-    { touch: 8, state: 2, at: [0, 0] },
+    { touch: 8, state: 3, at: [0, 0] },
   ]);
   pointer('down', 9, 10, 20);
   window.onblur();
-  assert.deepEqual(told().at(-1), { touch: 9, state: 2, at: [0, 0] });
+  assert.deepEqual(told().at(-1), { touch: 9, state: 3, at: [0, 0] });
 });
 
 test('a pad is sent when it changes, and the one that takes its place is another pad', async (t) => {
@@ -565,16 +565,16 @@ test('a pad is sent when it changes, and the one that takes its place is another
   );
 });
 
-test('a mouse button pressed or released while another is held reaches the game', async () => {
+test('an interrupted or chorded mouse button is released, and only a lift can click', async () => {
   const game = await open('play');
   await game.run(300);
   const canvas = document.querySelector('canvas');
   canvas.setPointerCapture = () => {};
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 960, height: 540 });
-  const pointer = (type, button, buttons) =>
+  const pointer = (type, button, buttons = 0, pointerType = 'mouse') =>
     canvas['onpointer' + type]({
       pointerId: 1,
-      pointerType: 'mouse',
+      pointerType,
       button,
       buttons,
       clientX: 10,
@@ -582,15 +582,71 @@ test('a mouse button pressed or released while another is held reaches the game'
       movementX: 0,
       movementY: 0,
     });
+  let seen = 0;
+  const told = () => {
+    const all = game
+      .of('input')
+      .map(({ message }) => message)
+      .filter((message) => 'button' in message || 'cancel' in message)
+      .map((message) =>
+        'cancel' in message ? `cancel ${message.cancel}` : `${message.button} ${message.down}`,
+      );
+    const fresh = all.slice(seen);
+    seen = all.length;
+    return fresh;
+  };
+  pointer('down', 2, 2);
+  window.onblur();
+  assert.deepEqual(told(), ['2 true', 'cancel 2']);
+  pointer('up', 2);
+  assert.deepEqual(told(), []);
+  pointer('down', 0, 1, 'pen');
+  pointer('cancel', -1, 0, 'pen');
+  assert.deepEqual(told(), ['1 true', 'cancel 1']);
+  pointer('down', 0, 1);
+  document.hidden = true;
+  document.onvisibilitychange();
+  assert.deepEqual(told(), ['1 true', 'cancel 1']);
+  document.hidden = false;
+  document.onvisibilitychange();
   pointer('down', 2, 2);
   pointer('move', 0, 3);
   pointer('move', -1, 3);
   pointer('move', 2, 1);
-  pointer('up', 0, 0);
-  const told = game
-    .of('input')
-    .map(({ message }) => message)
-    .filter((message) => 'button' in message)
-    .map(({ button, down }) => `${button} ${down}`);
-  assert.deepEqual(told, ['2 true', '1 true', '2 false', '1 false']);
+  pointer('up', 0);
+  assert.deepEqual(told(), ['2 true', '1 true', '2 false', '1 false']);
+});
+
+test('a pad that goes while the page is hidden or unplugged is said to have left', async (t) => {
+  const pad = (index) => ({
+    index,
+    id: '45e-2ea-Pad',
+    connected: true,
+    mapping: 'standard',
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+  });
+  let listed = [pad(0), pad(1)];
+  navigator.getGamepads = () => listed;
+  t.after(() => delete navigator.getGamepads);
+  const game = await open('play');
+  await game.run(300);
+  const left = () =>
+    game
+      .of('input')
+      .map(({ message }) => message)
+      .filter((message) => 'padLeft' in message)
+      .map(({ padLeft }) => padLeft);
+  document.hidden = true;
+  document.onvisibilitychange();
+  listed = [null, pad(1)];
+  await game.run(100);
+  assert.deepEqual(left(), []);
+  document.hidden = false;
+  document.onvisibilitychange();
+  await game.run(100);
+  assert.deepEqual(left(), [0]);
+  listed = [null, { ...pad(1), connected: false }];
+  await game.run(100);
+  assert.deepEqual(left(), [0, 1]);
 });

@@ -48,6 +48,9 @@ pub enum InputEvent {
         button: u8,
         down: bool,
     },
+    MouseCancel {
+        button: u8,
+    },
     /// Cursor position in pixels from the viewport's top left.
     MouseMove {
         x: f32,

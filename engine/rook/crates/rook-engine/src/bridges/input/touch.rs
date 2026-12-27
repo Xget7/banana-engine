@@ -302,7 +302,7 @@ impl DataModel {
             .filter(|&t| self.runtime.world().dom.is_a(t, "GuiButton"));
         if let Some(button) = over {
             self.fire(button, "MouseButton1Up", screen_point(at));
-            if finger.button == Some(button) {
+            if lifted && finger.button == Some(button) {
                 self.activate_button(button, object);
                 self.fire(button, "MouseButton1Click", ());
             }
@@ -312,11 +312,13 @@ impl DataModel {
                 self.fire_object_input(hit, "InputEnded", object);
             }
         }
-        let tapped = !finger.long_pressed
+        let tapped = lifted
+            && !finger.long_pressed
             && finger
                 .start
                 .is_some_and(|s| Vec2::from(s).distance(Vec2::from(at)) <= TAP_SLOP);
         if let Some(detector) = finger.detector
+            && lifted
             && !self.any_active(&hits)
             && self.detector_at(at) == Some(detector)
         {

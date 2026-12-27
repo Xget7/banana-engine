@@ -482,6 +482,12 @@ pub fn mouse_button(button: u32, down: bool) {
         input(InputEvent::MouseButton { button, down })
     }
 }
+#[unsafe(no_mangle)]
+pub fn mouse_cancel(button: u32) {
+    if let Ok(button) = u8::try_from(button) {
+        input(InputEvent::MouseCancel { button })
+    }
+}
 /// Wheel steps; positive is forward.
 #[unsafe(no_mangle)]
 pub fn wheel(delta: f32) {
@@ -512,7 +518,8 @@ pub fn touch(finger: i32, state: u32, x: f32, y: f32) {
         state: match state {
             0 => UserInputState::Begin,
             1 => UserInputState::Change,
-            _ => UserInputState::End,
+            2 => UserInputState::End,
+            _ => UserInputState::Cancel,
         },
         x,
         y,

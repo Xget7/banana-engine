@@ -75,6 +75,9 @@ hover images in `draw/objects/frame.rs` and `draw/objects/image.rs`, the caret i
   with the InputObject, after `MouseButton2Click` and before
   `MouseButton2Up`, with `Active` off too (measured in Studio Play on
   2026-12-25).
+- **A cancelled press** (`InputEvent::MouseCancel`, or a finger's `Cancel`, which the browser page sends for a cancelled pointer and for lost focus) releases the input without a click.
+  It gives no `Click`, `Activated`, `TouchTap`, `TouchSwipe` or ClickDetector click, while `MouseButton1Up` and `InputEnded` still fire.
+  Inference: Studio is not measured here.
 - **GuiState** is Idle, Hover or Press on every GuiObject, Frames too
   (a Frame went Hover, Press, Hover, Idle under a click), and
   NonInteractable with `Interactable` off.

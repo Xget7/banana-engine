@@ -1,6 +1,6 @@
 use crate::tests::*;
 use crate::{GamepadAxis, GamepadKind};
-use rook_types::GamepadKey;
+use rook_types::{GamepadKey, UserInputState};
 
 /// A client with a LocalScript that logs what `source` prints.
 fn client_with(source: &str) -> (Session, usize) {
@@ -308,6 +308,68 @@ fn window_focus_is_an_input() {
             "released",
             "InputBegan Focus true",
             "focused",
+        ]
+    );
+}
+
+#[test]
+fn a_cancelled_pointer_releases_without_clicking() {
+    let (mut session, index) = client_with(
+        r#"
+        local button = Instance.new("TextButton")
+        button.Position = UDim2.fromOffset(100, 100)
+        button.Size = UDim2.fromOffset(100, 100)
+        button.Parent = script.Parent
+        for _, name in
+            { "MouseButton1Down", "MouseButton1Up", "MouseButton1Click", "Activated", "TouchTap" }
+        do
+            button[name]:Connect(function() print(name) end)
+        end
+        button.InputEnded:Connect(function(input)
+            local kind = input.UserInputType
+            if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
+                print("ended", kind.Name)
+            end
+        end)
+        "#,
+    );
+    session.client_mut(index).unwrap().set_viewport(800, 600);
+    session.run_for(1.0);
+    let (x, y) = (150.0, 200.0);
+    let mouse = |down| InputEvent::MouseButton { button: 1, down };
+    let touch = |state| InputEvent::Touch {
+        finger: 1,
+        state,
+        x,
+        y,
+    };
+    for event in [
+        InputEvent::MouseMove { x, y },
+        mouse(true),
+        InputEvent::MouseCancel { button: 1 },
+        InputEvent::MouseCancel { button: 1 },
+        touch(UserInputState::Begin),
+        touch(UserInputState::Cancel),
+        mouse(true),
+        mouse(false),
+    ] {
+        session.input(index, event);
+    }
+    session.run_for(0.05);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "MouseButton1Down",
+            "MouseButton1Up",
+            "ended MouseButton1",
+            "MouseButton1Down",
+            "MouseButton1Up",
+            "ended Touch",
+            "MouseButton1Down",
+            "MouseButton1Click",
+            "MouseButton1Up",
+            "Activated",
+            "ended MouseButton1",
         ]
     );
 }

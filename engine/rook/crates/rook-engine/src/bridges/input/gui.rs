@@ -9,7 +9,7 @@ use rook_gui::BarDrag;
 use rook_lua_interface::InterfaceRuntime;
 use rook_types::{Value, Vector2, Viewer};
 
-use super::gui_point;
+use super::{ClickEvent, gui_point};
 use crate::DataModel;
 
 /// Measured: activations this close count as a run for `Activated`'s
@@ -338,6 +338,23 @@ impl DataModel {
             self.focus_by_click(t, Vec2::new(x, y));
         }
         drag_started || self.input.gui.drag.is_some() || self.any_active(&hits)
+    }
+
+    pub(super) fn mouse_cancel(&mut self, button: u8, clicks: &mut Vec<ClickEvent>) -> bool {
+        let index = usize::from(button.wrapping_sub(1));
+        if self.runtime.world().input.buttons.get(index) != Some(&true) {
+            return false;
+        }
+        let pressed = self.input.gui.pressed.get_mut(index).and_then(Option::take);
+        if let Some(detector) = self.input.pressed.get_mut(index) {
+            *detector = None;
+        }
+        let processed = self.mouse_button(button, false, clicks);
+        if let Some(id) = pressed {
+            let hits = self.gui_hits();
+            self.update_gui_state(id, &hits);
+        }
+        processed
     }
 
     /// Mouse button 1 or 2 came up. Measured order over the pressed

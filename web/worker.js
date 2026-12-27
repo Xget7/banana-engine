@@ -425,6 +425,7 @@ self.onmessage = async ({ data: { query, user, place, view, density, touch, fore
           if ('key' in d) press(d.key, d.down);
           else if ('mouse' in d) M._mouse_move(...d.mouse);
           else if ('motion' in d) M._mouse_motion(...d.motion);
+          else if ('cancel' in d) M._mouse_cancel(d.cancel);
           else if ('button' in d) M._mouse_button(d.button, +d.down);
           else if ('wheel' in d) M._wheel(d.wheel);
           else if ('touch' in d) M._touch(d.touch, d.state, ...d.at);

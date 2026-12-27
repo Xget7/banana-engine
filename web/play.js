@@ -298,11 +298,16 @@ export async function play(worker, result, report, query, user, place, addon = {
     flush();
     worker.postMessage({ button: which, down });
   };
-  const lift = (id, at) => {
+  const unpress = () => {
+    flush();
+    for (const which of pressed) worker.postMessage({ cancel: which });
+    pressed.clear();
+  };
+  const lift = (id, at, state = 2) => {
     if (!fingers.has(id)) return;
     flush();
     fingers.delete(id);
-    touch(id, 2, at);
+    touch(id, state, at);
   };
   canvas.onpointerdown = (e) => {
     if (e.pointerType !== 'touch') return button(e, true);
@@ -318,7 +323,10 @@ export async function play(worker, result, report, query, user, place, addon = {
     wake();
     lift(e.pointerId, point(e));
   };
-  canvas.onpointercancel = (e) => lift(e.pointerId, fingers.get(e.pointerId)?.at);
+  canvas.onpointercancel = (e) => {
+    if (e.pointerType !== 'touch') return unpress();
+    lift(e.pointerId, fingers.get(e.pointerId)?.at, 3);
+  };
   // Every finger is the game's: the browser neither scrolls nor zooms with one.
   canvas.style.touchAction = 'none';
   canvas.oncontextmenu = (e) => e.preventDefault();
@@ -388,7 +396,8 @@ export async function play(worker, result, report, query, user, place, addon = {
     steps = 0;
   const release = () => {
     for (const code of held) key(code, false);
-    for (const [id, finger] of fingers) lift(id, finger.at);
+    for (const [id, finger] of fingers) lift(id, finger.at, 3);
+    unpress();
     prev = 0;
     debt = 0;
   };

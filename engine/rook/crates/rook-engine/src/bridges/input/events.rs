@@ -166,6 +166,7 @@ impl DataModel {
                 }
                 self.mouse_button(button, down, &mut clicks)
             }
+            InputEvent::MouseCancel { button } => self.mouse_cancel(button, &mut clicks),
             InputEvent::MouseMove { x, y } => {
                 self.input.virtual_cursor = false;
                 self.mouse_move(x, y, true, &mut clicks)
