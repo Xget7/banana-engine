@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 
 use glam::{DVec2, IVec2, Vec2, Vec3};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::super::geometry::TILE;
 use super::REACH;
@@ -327,6 +327,51 @@ pub(super) fn clearance(
         }
     }
     least.sqrt()
+}
+
+pub(super) fn holding(
+    polygons: &[Polygon],
+    order: &[usize],
+    cells: &FxHashSet<IVec2>,
+    height: f32,
+    reach: f32,
+) -> FxHashMap<IVec2, usize> {
+    let mut found = FxHashMap::<IVec2, (f32, usize)>::default();
+    for &index in order {
+        let polygon = &polygons[index];
+        if !polygon.admits(height) {
+            continue;
+        }
+        let Some(&first) = polygon.corners.first() else {
+            continue;
+        };
+        let (lo, hi) =
+            (polygon.corners.iter()).fold((first, first), |(lo, hi), &c| (lo.min(c), hi.max(c)));
+        for y in lo.y..hi.y {
+            for x in lo.x..hi.x {
+                let cell = IVec2::new(x, y);
+                if !cells.contains(&cell) {
+                    continue;
+                }
+                let p = cell.as_vec2() + 0.5;
+                let distance = if polygon.contains(p) {
+                    above(0.0)
+                } else {
+                    let Some((flat, _)) = polygon.boundary(p) else {
+                        continue;
+                    };
+                    flat
+                };
+                if distance < reach && found.get(&cell).is_none_or(|&(best, _)| distance < best) {
+                    found.insert(cell, (distance, index));
+                }
+            }
+        }
+    }
+    found
+        .into_iter()
+        .map(|(cell, (_, index))| (cell, index))
+        .collect()
 }
 
 pub(super) fn nearest(

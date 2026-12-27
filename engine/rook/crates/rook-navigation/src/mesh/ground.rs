@@ -1,16 +1,18 @@
 use std::sync::{Arc, OnceLock};
 
-use glam::{IVec2, Vec2, Vec3, Vec3Swizzles};
+use glam::{DVec2, IVec2, Vec2, Vec3, Vec3Swizzles};
 use rook_physics::{TerrainChunk, TerrainTriangle};
 
 use super::cache::MeshCache;
 use super::corridor::{self, Corner};
+use super::leaps::{self, HOP_GAP, HOP_HEADROOM, HOP_WALL};
 use super::outline::NEIGHBORS;
 use super::polygons::Hit;
 use super::raster::{self, Area, Block, Grid, Rates, Solid, Window};
 use super::storey::{Body, Storey};
 use super::{
-    DEFAULT_RADIUS, Level, MAX_WAYPOINTS, OPEN, Outcome, Scene, around, cell_of, corner_cells, flat,
+    DEFAULT_RADIUS, JUMP_RISE, Level, MAX_WAYPOINTS, OPEN, Outcome, Scene, around, cell_of,
+    corner_cells, flat,
 };
 use crate::geometry::{NavSnapshot, Support};
 use crate::search::{Route, path_length};
@@ -350,6 +352,55 @@ impl Rastering {
 }
 
 impl Ground {
+    fn hops(&self, sheets: &[Arc<Sheet>]) -> Vec<(IVec2, IVec2, IVec2)> {
+        let level = &self.level;
+        let rise = JUMP_RISE as f32;
+        let mut found = Vec::new();
+        for cell in level.floor.window.iter() {
+            if !level.walkable(cell) {
+                continue;
+            }
+            let from = self.heights.get(cell);
+            for step in NEIGHBORS {
+                if level.floor.get(cell + step) {
+                    continue;
+                }
+                let mut limit = HOP_GAP;
+                for n in 1.. {
+                    let next = cell + step * n;
+                    if level.floor.get(next) && (self.heights.get(next) - from).abs() <= rise {
+                        if n > 1 && level.walkable(next) {
+                            found.push((cell, next, step));
+                        }
+                        break;
+                    }
+                    if faces(sheets, next).any(|face| face.up && face.height > from + STEP_UP) {
+                        limit = HOP_WALL;
+                    }
+                    if n > limit {
+                        break;
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    fn body(&self, agent: &Agent, height: f32, jumps: bool) -> Body<'_> {
+        let radius = if agent.radius_explicit {
+            agent.radius
+        } else {
+            DEFAULT_RADIUS
+        };
+        Body {
+            height,
+            radius,
+            jumps,
+            leap: agent.rate(JUMP),
+            rates: &self.rates,
+        }
+    }
+
     fn floor_at(&self, point: Vec2) -> Option<IVec2> {
         let cell = cell_of(point.as_dvec2());
         std::iter::once(cell)
@@ -453,6 +504,26 @@ pub(crate) fn find_route(
             return Some(Outcome::Found(route));
         }
     }
+    let rings: &[i32] = if agent.can_jump { &[1, 3] } else { &[] };
+    for &ring in rings {
+        let window = around(start, finish, ring);
+        let chunks = reaching(terrain, window.lo.as_vec2(), window.hi.as_vec2());
+        let (Some(ground), Some(sheets)) = (
+            over(cache, &scene, terrain, window, start.y, agent),
+            cache.sheets(&chunks),
+        ) else {
+            return Some(Outcome::Unsupported);
+        };
+        let air = Air {
+            sheets: &sheets,
+            blocks: &scene.blocks,
+            agent,
+            height: scene.height,
+        };
+        if let Some(route) = jump(cache, &ground, &air, [start, finish]) {
+            return Some(Outcome::Found(route));
+        }
+    }
     Some(Outcome::Blocked)
 }
 
@@ -551,6 +622,7 @@ pub(crate) fn blocked(
     snapshot: &NavSnapshot,
     terrain: &[TerrainChunk],
     points: &[Vec3],
+    actions: &[Action],
     agent: &Agent,
 ) -> Vec<bool> {
     let open = vec![false; points.len()];
@@ -574,7 +646,11 @@ pub(crate) fn blocked(
     (0..points.len())
         .map(|i| {
             let (from, to) = (points[i.saturating_sub(1)], points[i]);
-            let samples = (from.distance(to) / SAMPLE).ceil().max(1.0) as usize;
+            let samples = if actions.get(i) == Some(&Action::Jump) {
+                1
+            } else {
+                (from.distance(to) / SAMPLE).ceil().max(1.0) as usize
+            };
             (0..=samples).any(|n| lost(from.lerp(to, n as f32 / samples as f32)))
         })
         .collect()
@@ -591,18 +667,7 @@ fn walk(
     let storey = cache.storey(&ground.level, &[])?;
     let first = ground.end(&storey, start, height)?;
     let last = ground.end(&storey, finish, height)?;
-    let radius = if agent.radius_explicit {
-        agent.radius
-    } else {
-        DEFAULT_RADIUS
-    };
-    let body = Body {
-        height,
-        radius,
-        jumps: false,
-        leap: agent.rate(JUMP),
-        rates: &ground.rates,
-    };
+    let body = ground.body(agent, height, false);
     let crossed = storey.walk(body, &first, &last)?;
     let end = |hit: &Hit| Corner {
         at: flat(hit.point),
@@ -616,18 +681,92 @@ fn walk(
         [flat(first.point), flat(last.point)],
         [flat(first.point), flat(last.point)],
     );
-    let walked = corridor::subdivide(&corners, agent.waypoint_spacing, MAX_WAYPOINTS, |point| {
-        storey.stands(flat(point))
-    })?;
-    let mut points = Vec::with_capacity(walked.len());
-    let mut supports = Vec::with_capacity(walked.len());
-    for at in walked {
-        let support = ground.support(at)?;
-        points.push(Vec3::new(at.x, support.top, at.y));
-        supports.push(Some(support));
+    follow(ground, &storey, &[corners], agent)
+}
+
+struct Air<'a> {
+    sheets: &'a [Arc<Sheet>],
+    blocks: &'a [Block],
+    agent: &'a Agent,
+    height: f32,
+}
+
+impl Air<'_> {
+    fn clear(&self, from: IVec2, to: IVec2, takeoff: f32, landing: f32) -> bool {
+        let across = to - from;
+        let cells = across.abs().max_element();
+        let step = across.signum();
+        let reach = takeoff + JUMP_RISE as f32;
+        let low = takeoff.min(landing) + SKIN;
+        let high = takeoff.max(landing) + self.height + HOP_HEADROOM;
+        (0..=cells).all(|n| {
+            let at = from + step * n;
+            let terrain = faces(self.sheets, at)
+                .filter(|face| face.height > low && face.height < high)
+                .all(|face| {
+                    face.up && face.height <= reach && self.agent.rate(face.material).is_finite()
+                });
+            terrain
+                && self
+                    .blocks
+                    .iter()
+                    .filter(|block| block.covers(at))
+                    .filter(|block| block.surface > low && (block.bottom as f32) < high)
+                    .all(|block| block.surface <= reach && (block.bottom as f32) <= low)
+        })
+    }
+}
+
+fn faces(sheets: &[Arc<Sheet>], cell: IVec2) -> impl Iterator<Item = &Face> {
+    sheets.iter().flat_map(move |sheet| sheet.faces(cell))
+}
+
+fn jump(
+    cache: &MeshCache,
+    ground: &Ground,
+    air: &Air,
+    [start, finish]: [Vec3; 2],
+) -> Option<Route> {
+    let (agent, height) = (air.agent, air.height);
+    let storey = cache.storey(&ground.level, &[])?;
+    let ends = [
+        ground.end(&storey, start, height)?,
+        ground.end(&storey, finish, height)?,
+    ];
+    let body = ground.body(agent, height, true);
+    let fits = |from: IVec2, to: IVec2, spots: [DVec2; 2]| {
+        let [takeoff, landing] = spots.map(|spot| ground.support(spot.as_vec2()));
+        takeoff.zip(landing).is_some_and(|(takeoff, landing)| {
+            (landing.top - takeoff.top).abs() <= JUMP_RISE as f32
+                && air.clear(from, to, takeoff.top, landing.top)
+        })
+    };
+    let legs = leaps::hops(&storey, &ground.hops(air.sheets), ends, body, fits)?;
+    let legs: Vec<Vec<Vec2>> = legs.into_iter().map(|leg| leg.corners).collect();
+    follow(ground, &storey, &legs, agent)
+}
+
+fn follow(ground: &Ground, storey: &Storey, legs: &[Vec<Vec2>], agent: &Agent) -> Option<Route> {
+    let mut points = Vec::new();
+    let mut supports = Vec::new();
+    let mut actions = Vec::new();
+    for (index, corners) in legs.iter().enumerate() {
+        let limit = MAX_WAYPOINTS.checked_sub(points.len())?;
+        let walked = corridor::subdivide(corners, agent.waypoint_spacing, limit, |point| {
+            storey.stands(flat(point))
+        })?;
+        for (step, at) in walked.into_iter().enumerate() {
+            let support = ground.support(at)?;
+            points.push(Vec3::new(at.x, support.top, at.y));
+            supports.push(Some(support));
+            actions.push(if index > 0 && step == 0 {
+                Action::Jump
+            } else {
+                Action::Walk
+            });
+        }
     }
     let cost = path_length(&points);
-    let actions = vec![Action::Walk; points.len()];
     Some(Route {
         points,
         supports,
@@ -635,3 +774,6 @@ fn walk(
         cost,
     })
 }
+
+#[cfg(test)]
+mod tests;

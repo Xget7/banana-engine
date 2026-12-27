@@ -252,7 +252,14 @@ impl PathState {
         let region = NavigationRegion { min, max };
         let moved = FxHashSet::default();
         let snapshot = NavSnapshot::capture_region(dom, region, &moved, Vec::new(), &[]);
-        mesh::ground_blocked(cache, &snapshot, terrain, &self.points, &self.agent)
+        mesh::ground_blocked(
+            cache,
+            &snapshot,
+            terrain,
+            &self.points,
+            &self.actions,
+            &self.agent,
+        )
     }
 
     fn refresh_contact(&mut self, dom: &mut Dom, physics: &mut Physics, openings: &[Modifier]) {

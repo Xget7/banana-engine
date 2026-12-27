@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use glam::{DVec2, IVec2, Vec2, Vec3};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::cache::MeshCache;
 use super::corridor::{self, Corner, Portal, Step};
@@ -121,6 +122,15 @@ impl Storey {
             query,
             height,
         )
+    }
+
+    pub(super) fn holding(
+        &self,
+        cells: &FxHashSet<IVec2>,
+        height: f32,
+        reach: f32,
+    ) -> FxHashMap<IVec2, usize> {
+        polygons::holding(&self.polygons, &self.order, cells, height, reach)
     }
 
     pub(super) fn rate(&self, body: Body, polygon: usize) -> f32 {

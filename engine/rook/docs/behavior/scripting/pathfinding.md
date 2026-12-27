@@ -101,3 +101,17 @@ The start and finish are 40 studs apart, and the threshold is the label's cost a
 No formula fits these within the sampling step.
 Tried: cost times the link's length, cost times the walked length, and a fixed cost per link, each against the walk around in studs.
 Rook prices a link as its cost times its length, plus the walk to it and from it.
+
+## Jumps over terrain
+
+A terrain strip 64 long and 24 wide has a trench filled out with Air across it (Studio 0.751, checked 2026-12-26).
+Walking crosses a trench 2 studs wide.
+A jumping agent also crosses trenches 4, 6 and 8 wide, and gets `NoPath` at 10, 12 and 16.
+It gets `NoPath` across the 4 wide trench under a ceiling 6 studs up, onto refused sand or with `Jump` refused, and up a wall 16 high.
+
+Rook jumps only when it finds no walking route, within the limits it uses between parts.
+It crosses 4 and 6 and answers `NoPath` at 8.
+
+On steep wedges Studio stands and lands on faces Rook takes for walls, mostly along their rounded sides.
+Rook answers `NoPath` on many of them, among them every jumping route from 66 degrees up.
+No slope rule fits the captures.

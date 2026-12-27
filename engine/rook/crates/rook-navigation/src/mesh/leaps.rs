@@ -11,9 +11,9 @@ use super::raster::{Area, Block, Grid, Window};
 use super::storey::{Body, Storey, middle};
 use super::{Attempt, JUMP_RISE, Leg, MAX_LEVELS, Scene, TILE, flat, flood};
 
-const HOP_WALL: i32 = 4;
-const HOP_GAP: i32 = 6;
-const HOP_HEADROOM: f32 = 7.0;
+pub(super) const HOP_WALL: i32 = 4;
+pub(super) const HOP_GAP: i32 = 6;
+pub(super) const HOP_HEADROOM: f32 = 7.0;
 const HOP_WEIGHT: f32 = 4.0;
 const CLIMB_WEIGHT: f32 = 2.75;
 const DROP_WEIGHT: f32 = 5.0;
@@ -412,6 +412,55 @@ impl Scene {
             None => Attempt::Unsupported,
         }
     }
+}
+
+pub(super) fn hops(
+    storey: &Arc<Storey>,
+    pairs: &[(IVec2, IVec2, IVec2)],
+    ends: [Hit; 2],
+    body: Body,
+    fits: impl Fn(IVec2, IVec2, [DVec2; 2]) -> bool,
+) -> Option<Vec<Leg>> {
+    let cells: FxHashSet<IVec2> = pairs.iter().flat_map(|&(from, to, _)| [from, to]).collect();
+    let holding = storey.holding(&cells, body.height, ON_MESH);
+    let end = |cell: IVec2| {
+        let at = cell.as_vec2() + 0.5;
+        let at = Vec3::new(at.x, storey.level.top as f32, at.y);
+        let place = Place {
+            storey: 0,
+            polygon: *holding.get(&cell)?,
+        };
+        Some(End { place, at })
+    };
+    let mut seen = FxHashSet::default();
+    let leaps = pairs
+        .iter()
+        .filter_map(|&(from, to, step)| {
+            if seen.contains(&(to, from)) || !seen.insert((from, to)) {
+                return None;
+            }
+            let mut leap = Leap {
+                ends: [end(from)?, end(to)?],
+                toward: step.as_vec2(),
+                mount: false,
+                shut: [false; 2],
+            };
+            for (back, cells) in [(false, (from, to)), (true, (to, from))] {
+                let spots = [
+                    storey.settle(leap.end(back).flat(), leap.takeoff(back, body.radius)),
+                    storey.settle(leap.end(!back).flat(), leap.landing(back, body.radius)),
+                ];
+                leap.shut[usize::from(back)] = !fits(cells.0, cells.1, spots);
+            }
+            Some(leap)
+        })
+        .collect();
+    let ends = ends.map(|hit| (0, hit));
+    let network = Network::new(vec![storey.clone()], leaps);
+    let route = network.route(&ends, body)?;
+    network
+        .legs(route, &ends, body)
+        .filter(|legs| legs.len() > 1)
 }
 
 fn overlap(upper: (&Storey, usize), lower: (&Storey, usize)) -> Option<Link> {
