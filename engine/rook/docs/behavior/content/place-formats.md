@@ -20,6 +20,7 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   Saving still stores `Color3uint8`, so a color that is not an exact 8-bit multiple quantizes and `compare` reports the changed `Color`.
 
 - **XML text** (`xml.rs`): Studio 0.751.0.7511598 reads only the first CDATA section of a property, so a split text opens cut there; escaped text (`&#13;`, `&#xD;`, `]]&gt;`, `&#16;`) and leading or trailing blank lines are read whole (observed, sets `rt-text-xml` and `rt-control-xml`).
+  Rook intentionally reads consecutive CDATA sections in full, although Studio reads just the first, to preserve the scripts of older saves that split them (accepted exception for BE-011).
   Saving keeps a single CDATA section, and writes a text escaped, with no CDATA, when it holds a carriage return, another control character or `]]>`.
   Studio keeps a carriage return written literally inside CDATA or in text that holds anything but blanks, so loading keeps it in `string` and `ProtectedString` values.
   A text that is one CR LF reads empty, and a CR LF before or after a CDATA section is dropped (observed, Studio 0.751.0.7511598).

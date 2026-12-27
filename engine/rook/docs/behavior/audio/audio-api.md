@@ -212,7 +212,9 @@ raise `Unable to assign property IsLoaded. Property is read only`;
 `IsPlaying` reads but writing raises `lacking capability RobloxEngine`;
 `TimeLength` is read only.
 
-Offline limitation, not yet accepted as an exception (the decision is the user's): Studio generates speech through Roblox's service, and Rook does not.
+Accepted offline exception for BE-142.
+Studio generates speech through Roblox's service.
+Rook returns `Failure` offline.
 One Studio 0.751.0.7511605 Play client call with voice "1" and no output wired returned `Success` with a `TimeLength` of 3.77325 and a waveform of 64 nonzero samples.
 There `Pause` held the position, playback resumed from a seek, `Ended` fired once and reset the position to 0, and `Unload` cleared `TimeLength` and `IsLoaded`.
 This is one client call, not repeated, and says nothing about a server or a live game.
