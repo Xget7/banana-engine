@@ -87,6 +87,11 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
         place(&options, case.file.as_deref(), &case.settings).with_context(|| case.id.clone())?;
     server.runtime().world_mut().signal_behavior = behavior;
     server.runtime().world_mut().runs_scripts = true;
+    if let Some(args) = &case.test_args {
+        server
+            .begin_studio_test(args)
+            .with_context(|| case.id.clone())?;
+    }
     if case.file.is_some() {
         server.start();
     }
@@ -677,6 +682,21 @@ fn a_set_carries_its_place_settings_and_player() {
     )
     .unwrap();
     assert_eq!(observed(), "1 true");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_test_args_line_starts_a_studio_test() {
+    let root = std::env::temp_dir().join(format!("rook-test-args-{}", std::process::id()));
+    let case = root.join("cases/server/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    let source = "log(game:GetService(\"StudioTestService\"):GetTestArgs())";
+    for (line, expected) in [("", "nil"), ("--! test-args 260\n", "260")] {
+        std::fs::write(&case, format!("{line}{source}")).unwrap();
+        run(&root, None, true, false).unwrap();
+        let trace = std::fs::read_to_string(observed_path(&root, "server/probes/check")).unwrap();
+        assert_eq!(trace.lines().last(), Some(expected));
+    }
     std::fs::remove_dir_all(&root).unwrap();
 }
 

@@ -5,7 +5,7 @@ pub(crate) mod flags;
 pub(crate) mod functional_test;
 mod mem_storage;
 pub(crate) mod stats;
-mod studio_test;
+pub(crate) mod studio_test;
 mod test_service;
 mod verdicts;
 

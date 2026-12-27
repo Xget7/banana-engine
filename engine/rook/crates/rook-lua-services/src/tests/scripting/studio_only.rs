@@ -85,6 +85,70 @@ fn no_studio_test_session_is_running() {
 }
 
 #[test]
+fn a_started_studio_test_answers_and_queues_what_the_host_must_do() {
+    use crate::{StudioTestRequest, StudioTestRuntime};
+    let run = |client: bool, source: &str| {
+        let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = client;
+        rt.begin_studio_test("260").unwrap();
+        rt.run_source("Workspace.Script", source, None).unwrap();
+        (finish(&rt, 0), rt.take_studio_test_requests())
+    };
+    let server = run(
+        false,
+        r##"
+        local service = game:GetService("StudioTestService")
+        print(typeof(service:GetTestArgs()), service:GetTestArgs())
+        print(select("#", service:AddPlayers(1)))
+        print(pcall(function() service:AddPlayers(0) end))
+        print(pcall(function() service:AddPlayers() end))
+        print(pcall(function() service:LeaveTest() end))
+        service:EndTest("done")
+        "##,
+    );
+    assert_eq!(
+        server,
+        (
+            [
+                "number 260",
+                "0",
+                "false number of players should be integer between 1 and 8",
+                "false Argument 1 missing or nil",
+                "false CanLeaveTest/LeaveTest: can only be called from the client DataModel of a running Studio test session",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            vec![
+                StudioTestRequest::AddPlayers(1),
+                StudioTestRequest::EndTest(r#""done""#.to_owned()),
+            ],
+        )
+    );
+    let client = run(
+        true,
+        r##"
+        local service = game:GetService("StudioTestService")
+        print(service:GetTestArgs(), service:CanLeaveTest())
+        print(pcall(function() service:EndTest("done") end))
+        print(select("#", service:LeaveTest()))
+        "##,
+    );
+    assert_eq!(
+        client,
+        (
+            [
+                "260 true",
+                "false EndTest: can only be called from the server DataModel of a running Studio play session",
+                "0",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            vec![StudioTestRequest::LeaveTest],
+        )
+    );
+}
+
+#[test]
 fn preparing_an_avatar_adds_the_collision_constraints_studio_adds() {
     expect(
         r##"

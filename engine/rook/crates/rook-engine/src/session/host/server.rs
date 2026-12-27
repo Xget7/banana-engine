@@ -5,7 +5,7 @@ use super::admission::Admitted;
 use super::waiting::{Call, Held, Kind, Lanes, Unheard};
 use super::*;
 use rook_lua_characters::prelude::*;
-use rook_lua_services::ServicesRuntime;
+use rook_lua_services::{ServicesRuntime, StudioTestRuntime};
 use rook_lua_space::SpaceRuntime;
 use rustc_hash::FxHashSet;
 
@@ -376,6 +376,7 @@ impl ServerHost {
                 snapshot,
                 player,
                 signal_behavior,
+                studio_test: self.server.runtime().studio_test_args(),
                 dressed,
                 material_slots,
                 session_key,

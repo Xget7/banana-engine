@@ -49,6 +49,8 @@ checked against it.
 - `--! tap <seconds> <x> <y> [held]` puts a finger on the client's screen at
   that window position, top inset included, and lifts it after `held`
   seconds, 0.2 by default. It stands for a press made by hand in Studio.
+- `--! test-args <JSON>` runs the case as a Studio test session with those arguments ([StudioTestService](../docs/behavior/scripting/offline-services.md#studiotestservice)).
+  Rook only: `record` does not start one.
 - `--! set Service.Property Item` sets an enum setting of the place before
   anyone joins, such as `--! set Workspace.FluidForces Experimental`.
 - `--! user-setting UiNavigationKeyBindEnabled true` (or `false`) gives each player of a client case that `UserSettings().GameSettings` value, for comparing with a capture from a Studio that had it.

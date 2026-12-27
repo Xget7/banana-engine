@@ -85,6 +85,7 @@ struct Case {
     devices: Vec<Device>,
     settings: Vec<Setting>,
     navigation_key: Option<bool>,
+    test_args: Option<String>,
     /// The place file the set was captured in, its scripts included.
     file: Option<Arc<[u8]>>,
 }
@@ -186,6 +187,7 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
         let navigation_key = navigation_key(&id, &place, &source, input.is_some())?;
         let character = with_place.lines().any(|l| l.trim() == "--! character");
         let server = helper(&dir, &id, &source)?;
+        let test_args = test_args(&id, &with_place)?;
         out.push(Case {
             id,
             source,
@@ -198,11 +200,24 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
             devices,
             settings,
             navigation_key,
+            test_args,
             file: file.clone(),
         });
     }
     anyhow::ensure!(!out.is_empty(), "no cases found under {}", dir.display());
     Ok(out)
+}
+
+fn test_args(id: &str, source: &str) -> anyhow::Result<Option<String>> {
+    let mut lines = source
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("--! test-args"));
+    let args = lines.next().map(|args| args.trim().to_owned());
+    anyhow::ensure!(
+        lines.next().is_none(),
+        "{id}: more than one --! test-args line"
+    );
+    Ok(args)
 }
 
 fn helper(dir: &Path, id: &str, source: &str) -> anyhow::Result<Option<String>> {

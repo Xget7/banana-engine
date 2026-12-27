@@ -197,6 +197,7 @@ pub struct Joined {
     pub player: InstanceId,
     /// The client handles signals the way the server does.
     pub signal_behavior: rook_lua::SignalBehavior,
+    pub studio_test: Option<String>,
     /// The characters in the snapshot whose look is all on, by the
     /// server's instance ids.
     pub dressed: Vec<InstanceId>,

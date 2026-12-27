@@ -8,6 +8,7 @@ pub mod server_thread;
 pub mod threads;
 
 use rook_dom::InstanceId;
+use rook_lua_services::{StudioTestRequest, StudioTestRuntime};
 
 use crate::session::host::{ClientHost, CloseReason, ServerHost};
 use crate::{DataModel, EngineError, Options};
@@ -17,16 +18,33 @@ pub struct Session {
     server: ServerHost,
     clients: Vec<ClientHost>,
     options: Options,
+    studio_test: bool,
+    studio_test_result: Option<String>,
+}
+
+impl DataModel {
+    pub fn begin_studio_test(&mut self, args: &str) -> Result<(), EngineError> {
+        self.runtime()
+            .begin_studio_test(args)
+            .map_err(EngineError::Lua)
+    }
 }
 
 impl Session {
     /// Start a session around a server (its scripts already started).
     pub fn new(server: DataModel, options: Options) -> Self {
+        let studio_test = server.runtime().studio_test_args().is_some();
         Self {
             server: ServerHost::new(server),
             clients: Vec::new(),
             options,
+            studio_test,
+            studio_test_result: None,
         }
+    }
+
+    pub fn studio_test_result(&self) -> Option<&str> {
+        self.studio_test_result.as_deref()
     }
 
     /// Whether the session is stepped only when told (the default) rather
@@ -80,6 +98,12 @@ impl Session {
     /// One frame: the server steps, its changes replicate to every client,
     /// then each client steps.
     pub fn step(&mut self) {
+        if self.studio_test_result.is_none() {
+            self.advance();
+        }
+    }
+
+    fn advance(&mut self) {
         profiling::scope!("Session::step");
         self.server.step();
         self.route();
@@ -94,6 +118,9 @@ impl Session {
     /// stepping them: with [`Session::step_clients_by`], clients drawn at
     /// their own rate, as `rook-player` runs them.
     pub fn step_server(&mut self) {
+        if self.studio_test_result.is_some() {
+            return;
+        }
         self.server.step();
         self.route();
         self.replicate();
@@ -101,6 +128,9 @@ impl Session {
 
     /// One frame of every client, `dt` seconds long.
     pub fn step_clients_by(&mut self, dt: f64) {
+        if self.studio_test_result.is_some() {
+            return;
+        }
         for client in &mut self.clients {
             client.step_by(dt);
         }
@@ -126,12 +156,47 @@ impl Session {
                 self.server.deliver(index, msg);
             }
         }
+        if self.studio_test {
+            self.serve_studio_test();
+        }
+    }
+
+    fn serve_studio_test(&mut self) {
+        for request in self.server.server().runtime().take_studio_test_requests() {
+            match request {
+                StudioTestRequest::AddPlayers(count) => {
+                    for _ in 0..count {
+                        self.add_test_player();
+                    }
+                }
+                StudioTestRequest::EndTest(value) => {
+                    self.studio_test_result.get_or_insert(value);
+                }
+                StudioTestRequest::LeaveTest => {}
+            }
+        }
+        for index in 0..self.clients.len() {
+            let asked = self.clients[index]
+                .client()
+                .runtime()
+                .take_studio_test_requests();
+            if asked.contains(&StudioTestRequest::LeaveTest) {
+                self.leave(index);
+            }
+        }
+    }
+
+    fn add_test_player(&mut self) {
+        let number = self.clients.len() + 1;
+        if let Err(e) = self.join(&format!("Player{number}"), -(number as i64)) {
+            tracing::warn!("studio test: adding a player failed: {e}");
+        }
     }
 
     /// Run frames until `seconds` of server time have passed.
     pub fn run_for(&mut self, seconds: f64) {
         let target = self.server().now() + seconds;
-        while self.server().now() + 1e-9 < target {
+        while self.studio_test_result.is_none() && self.server().now() + 1e-9 < target {
             self.step();
         }
     }
@@ -189,9 +254,9 @@ impl Session {
         self.server.begin_close(reason, self.options.close_timeout);
         self.route();
         while self.server.waits_to_close() {
-            self.step();
+            self.advance();
         }
-        self.step();
+        self.advance();
         for client in &self.clients {
             client.client().fire_close();
         }

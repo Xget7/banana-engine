@@ -77,11 +77,12 @@ Probes: `studio-queue-3/audio-video/video_service` and `video_sampler`.
 
 ## StudioTestService
 
-No Studio test session runs in Rook.
-`CanLeaveTest` is false and `GetTestArgs` is nil.
+A Studio test session runs only when it is asked for: `DataModel::begin_studio_test` on the server before its scripts start, or a `--! test-args <JSON>` line in a conformance case.
+Without one, `CanLeaveTest` is false and `GetTestArgs` is nil.
+With one, the arguments reach the server and every client, `AddPlayers` joins clients, `LeaveTest` disconnects the client that called it, and `EndTest` stops the session and keeps its value.
 `AddPlayers` and `EndTest` belong to the server and `LeaveTest` to a client (Creator Hub).
 A client that calls `AddPlayers` or `EndTest` gets Studio's refusal, after the argument errors.
-`AddPlayers` and `EndTest` on the server and `LeaveTest` on a client raise that no session is running.
+Without a session, `AddPlayers` and `EndTest` on the server and `LeaveTest` on a client raise that no session is running.
 `ExecutePlayModeAsync`, `ExecuteRunModeAsync` and `ExecuteMultiplayerTestAsync` belong to plugins.
 
 Probe: `studio-queue-3/studio-only/studio_tests`.
@@ -95,5 +96,5 @@ Two Studio 0.751 multiplayer test sessions with two clients and the test argumen
 - `AddPlayers(1)` returns nothing and one more client joins; `AddPlayers(0)` raises `number of players should be integer between 1 and 8`.
 - The server ends the test with `EndTest`, and the string it passes is returned to Edit.
 
-Rook's exception: it runs no active session, so none of these succeed, and `AddPlayers(0)` on the server raises that no session is running.
+Rook's exception: only an in-process session carries out a test, so the player and `rook-server` start none. `EndTest` stops stepping the session without measuring what Studio tears down.
 What a client still runs after `LeaveTest` returns and what `EndTest` tears down are not measured.

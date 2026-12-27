@@ -19,6 +19,7 @@ mod calls {
 }
 mod services_area;
 
+pub use api::methods::core::studio_test::{StudioTestRequest, StudioTestRuntime};
 pub use api::methods::web::capture::{CaptureFrame, CaptureRequest};
 pub use calls::services::ServicesRuntime;
 pub use services_area::{SERVICES, ServicesWorld};

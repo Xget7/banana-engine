@@ -11,4 +11,5 @@ mod ownership;
 mod player_focus;
 mod remote_parts;
 mod session;
+mod studio_test;
 mod two_clients;

@@ -142,6 +142,9 @@ impl ClientHost {
         replicate_slots(&client, &sink, &joined.material_slots);
         let unheard = Unheard::default();
         unheard.share_with(client.runtime());
+        if let Some(args) = &joined.studio_test {
+            client.begin_studio_test(args)?;
+        }
         client.start_with_core_script(starter);
         Ok(Self {
             client,
