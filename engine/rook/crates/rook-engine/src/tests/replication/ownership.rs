@@ -551,3 +551,44 @@ fn replacing_an_owned_part_starts_afresh_and_outlives_its_owner() {
     let dropped = position(s.server(), crate_of(s.server()));
     assert!(dropped.y < 1.5, "{dropped}");
 }
+
+#[test]
+fn the_owner_reads_a_dead_npc_as_dead_when_it_dies() {
+    let mut s = session_with(SETUP, &["A"], 1.0, &Options::default());
+    s.server()
+        .run_extra_script(
+            r#"
+            local model = Instance.new("Model")
+            model.Name = "Npc"
+            local function part(name, y)
+                local p = Instance.new("Part")
+                p.Name, p.Size, p.Position, p.Parent = name, Vector3.new(2, 2, 1), Vector3.new(10, y, 10), model
+                return p
+            end
+            local root, head = part("HumanoidRootPart", 3), part("Head", 5)
+            local neck = Instance.new("Motor6D")
+            neck.Name, neck.Part0, neck.Part1, neck.C0, neck.Parent = "Neck", root, head, CFrame.new(0, 2, 0), root
+            Instance.new("Humanoid").Parent = model
+            model.Parent = workspace
+            root:SetNetworkOwner(game.Players.A)
+            "#,
+        )
+        .unwrap();
+    s.run_for(0.5);
+    s.client(0)
+        .unwrap()
+        .run_extra_script(
+            r#"
+            local humanoid = workspace.Npc.Humanoid
+            humanoid.Died:Connect(function()
+                print(humanoid:GetState().Name)
+            end)
+            "#,
+        )
+        .unwrap();
+    s.server()
+        .run_extra_script("workspace.Npc.Humanoid.Health = 0")
+        .unwrap();
+    s.run_for(0.5);
+    assert_eq!(lines(s.client(0).unwrap()), ["Dead"]);
+}

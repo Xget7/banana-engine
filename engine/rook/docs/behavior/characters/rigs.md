@@ -305,6 +305,7 @@ Compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-bat
   `BreakJoints` removes the `AnimationConstraint`s and leaves the sockets and no-collision constraints, which the next build keeps.
   A death removes them on both sides when the server owns the NPC, and only on the client when a client does (measured in both engines, `verify-568-death43/explicit`).
   Rook's exception: Studio gives a loose NPC near a player to that client by itself, and Rook leaves it to the server.
+  The owning client reads `GetState()` as `Dead` from the first frame after the death, before its controller steps (Studio 0.751.0.7511598, set `be029-npcdeath`, explicit owner, R6).
 - A socket's `MaxFrictionTorque` is a number per joint times the outer part's mass at the build.
 
   | Joint | Torque per mass | `UpperAngle` | Twist |

@@ -230,12 +230,15 @@ fn state_arg(lua: &Lua, a: &Args, i: usize) -> ApiResult<State> {
 /// DataModel doesn't simulate reads Running, or Dead once it died.
 fn get_state(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let state = with_world(lua, |w| {
+        let dead = w.area[AT].movement.died.contains(&this)
+            && w.dom
+                .number_property(this, "Health_XML")
+                .is_some_and(|h| h <= 0.0);
+        if dead && w.is_client && w.dom.parent(this) != own_character(&w.dom) {
+            return State::Dead;
+        }
         w.physics.humanoid_state(this).unwrap_or_else(|| {
-            if w.area[AT].movement.died.contains(&this)
-                && w.dom
-                    .number_property(this, "Health_XML")
-                    .is_some_and(|h| h <= 0.0)
-            {
+            if dead {
                 State::Dead
             } else if !in_workspace(&w.dom, this) {
                 State::None
