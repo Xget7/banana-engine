@@ -150,6 +150,78 @@ fn a_placed_assembly_carries_only_until_a_frame_leaves_it_where_it_is() {
     }
 }
 
+#[test]
+fn a_placement_that_moves_is_held_until_its_time_then_plays_on_without_reversing() {
+    let mut dom = Dom::new();
+    let platform = part(
+        &mut dom,
+        Vec3::new(0.0, 20.0, 0.0),
+        Vec3::new(40.0, 1.0, 12.0),
+        false,
+    );
+    let mut physics = Physics::with_authority(Authority::Only(Vec::new()));
+    physics.sync(&mut dom);
+    let mut shown = Vec::new();
+    for frame in 1..=120 {
+        let at = Vec3::new(10.0 * frame as f32 / 60.0, 20.0, 0.0);
+        let cframe = Value::CFrame(CFrame::from_position(at));
+        set(&mut dom, platform, "CFrame", cframe);
+        let velocity = v3(10.0, 0.0, 0.0);
+        set(&mut dom, platform, "AssemblyLinearVelocity", velocity);
+        if frame == 60 {
+            physics.receive_placements(vec![platform]);
+        }
+        physics.receive_updates(&mut dom, f64::from(frame) / 60.0);
+        run(&mut physics, &mut dom, 1.0 / 60.0);
+        shown.push(position(&dom, platform).x);
+    }
+    let after = &shown[59..];
+    assert!((after[0] - 10.0).abs() < 0.01, "{after:?}");
+    assert!((after[6] - after[0]).abs() < 0.01, "held: {after:?}");
+    assert!(
+        after.windows(2).all(|w| w[1] - w[0] > -0.001),
+        "reversed: {after:?}"
+    );
+    let resumed = after[after.len() - 1] - after[after.len() - 31];
+    assert!((resumed - 5.0).abs() < 0.2, "resumed: {resumed}");
+}
+
+#[test]
+fn a_placement_alone_does_not_move_on_by_its_velocity() {
+    for (name, placed_again) in [("empty frames", false), ("placed again", true)] {
+        let mut dom = Dom::new();
+        let platform = part(
+            &mut dom,
+            Vec3::new(0.0, 20.0, 0.0),
+            Vec3::new(40.0, 1.0, 12.0),
+            false,
+        );
+        let mut physics = Physics::with_authority(Authority::Only(Vec::new()));
+        physics.sync(&mut dom);
+        set(
+            &mut dom,
+            platform,
+            "AssemblyLinearVelocity",
+            v3(40.0, 0.0, 0.0),
+        );
+        let mut at = 0.0;
+        for frame in 1..=30 {
+            if frame == 1 || (placed_again && frame == 3) {
+                at += 5.0;
+                let cframe = CFrame::from_position(Vec3::new(at, 20.0, 0.0));
+                set(&mut dom, platform, "CFrame", Value::CFrame(cframe));
+                physics.receive_placements(vec![platform]);
+                physics.receive_updates(&mut dom, f64::from(frame) / 60.0);
+            } else {
+                physics.receive_updates(&mut dom, f64::from(frame) / 60.0);
+            }
+            run(&mut physics, &mut dom, 1.0 / 60.0);
+            let x = position(&dom, platform).x;
+            assert!((x - at).abs() < 0.01, "{name}, frame {frame}: {x} for {at}");
+        }
+    }
+}
+
 /// A played assembly nothing simulated is near sleeps in Rapier and is
 /// put in place once a frame, one beside the client's own moves at every
 /// step, and the far one ends each frame where the near one does: the
