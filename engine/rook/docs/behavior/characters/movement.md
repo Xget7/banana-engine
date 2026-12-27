@@ -260,10 +260,16 @@ R6 steps were measured on a body from
   Above it, each step the
   vertical speed over the floor takes whichever is faster of gravity's
   step and closing on the legs' pull at the ground's rate.
-- Approximation: the floor is felt, and the legs act on it, up to a reach below standing height of 0.8 per stud of legs (standing height less half the root) plus 0.3, a line through the measured cutoffs.
+- Approximation: the floor is felt, and the legs act on it, up to a reach below standing height of 0.8 per stud of legs (standing height less half the root) plus 0.3.
+  Two kinds of measurement stand behind that line: jumps, at HipHeight 1, 2 and 4 only (the FloorMaterial cutoffs above), and walking off drops, which also cover 1.5, 2.5 and 3 (sets `drop-boundary` and `drop-low`).
   Once a root has no floor within that reach, one counts again only within landing distance, as for Freefall below: until then it reads Air, the legs leave it to gravity, and it goes to Freefall after 0.1 s (Studio 0.751, two sessions, 2026-12-27: server rigs at HipHeight 1, 1.5, 2 and 4 walking off drops of 1 to 3 studs).
   The 0.1 s leaves out the step the floor is lost on, when the legs still carried the root, and Freefall lasts at least a frame before Landed.
-  A root with no legs keeps 2.5, and legs other than 1, 2 and 4 studs are unmeasured.
+  Walking off a drop 0.02 short of the line keeps the floor and one 0.02 past it reads Air (Studio 0.751, two sessions at Y 500 and two at Y 10, 2026-12-27: HipHeight 1, 1.5, 2, 2.5, 3 and 4).
+  Unsettled: a drop of exactly that depth read Air at all six at Y 500, but at Y 10 HipHeight 1.5 and 2 kept the floor while the other four read Air.
+  The depth alone doesn't decide it, and the likeliest cause, the walking root's solved height, was not recorded.
+  Rook counts a floor at exactly the reach as in reach, so it keeps the floor in all of these.
+  Jump reach is unmeasured at leg lengths other than 1, 2 and 4 studs, and walking drops at other than 1, 1.5, 2, 2.5, 3 and 4.
+  A root with no legs keeps 2.5.
   With gravity off, Studio pulled down a root of the default body from 1.9 above standing height and not from 1.95 (HipHeight 1: 1.0 and not 1.2; HipHeight 4: 2.9 and not 3.8; a 3-stud root: 1.95 and not 2.05), and it went to Freefall after 0.1 s.
 - While the controller holds a body upright it locks its tilt and applies
   gravity itself; FallingDown, Ragdoll, PlatformStanding, Seated, Physics
