@@ -5,7 +5,6 @@ pub(crate) mod capture;
 pub mod content;
 pub mod frame;
 pub(crate) mod hosting;
-pub(crate) mod interface;
 pub(crate) mod remotes;
 pub(crate) mod run_service;
 pub mod scripts;

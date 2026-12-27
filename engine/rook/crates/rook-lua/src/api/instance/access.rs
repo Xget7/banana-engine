@@ -2,7 +2,7 @@ use super::*;
 use crate::api::sandbox;
 
 /// Read a property by canonical name, including derived ones.
-pub(crate) fn read_property(lua: &Lua, id: InstanceId, name: &str) -> ApiResult<LuaValue> {
+pub fn read_property(lua: &Lua, id: InstanceId, name: &str) -> ApiResult<LuaValue> {
     let prop = with_world(lua, |w| {
         let class = w.dom.get(id)?.class;
         let p = w.dom.database().find_canonical_property(class, name)?;
@@ -229,11 +229,7 @@ fn refused_write(lua: &Lua, id: InstanceId, property: &str) -> Option<String> {
     })
 }
 
-pub(crate) fn reset_target(
-    lua: &Lua,
-    id: InstanceId,
-    key: &str,
-) -> ApiResult<(&'static str, PropertyId)> {
+pub fn reset_target(lua: &Lua, id: InstanceId, key: &str) -> ApiResult<(&'static str, PropertyId)> {
     let (member, identity) = find_member(lua, id, key, true);
     let Some(Member::Property(p)) = member else {
         return Err(ScriptError(format!("{key} is not a valid property name.")));
@@ -370,7 +366,7 @@ fn convert(
 /// Convert and store a property, then fire its signals. The outer error is
 /// a conversion failure (gets the "Unable to assign" prefix); the inner one
 /// comes from the DOM (locked parent, cycles) and is reported as is.
-pub(crate) fn write_property(
+pub fn write_property(
     lua: &Lua,
     id: InstanceId,
     name: &str,

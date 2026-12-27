@@ -9,7 +9,7 @@ members CoreScripts needed to boot answer fixed values today
 `GetPlatform`, `GuiService:IsTenFootInterface` in
 `crates/rook-lua/src/api/methods/core/flags.rs`); steps 1 and 2 move each one
 they cover next to the other input members
-(`crates/rook-lua/src/api/methods/input.rs`) and have it read the
+(`crates/rook-lua-interface/src/api/methods/input.rs`) and have it read the
 devices Rook sees.
 
 Gamepads and touch share only the InputObject and `LastInputType`

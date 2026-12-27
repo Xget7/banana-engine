@@ -10,7 +10,6 @@ pub(crate) mod internal_services;
 mod query;
 pub mod scene_analysis;
 mod services;
-pub(crate) mod style;
 pub mod tree;
 
 pub fn native(owner: &str, name: &str) -> Option<RawMethod> {

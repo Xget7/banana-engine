@@ -42,7 +42,7 @@ Signals, the scheduler and the Luau bridge. Part of the [architecture](../archit
 
 The script API is split so that an edit in one topic rebuilds only its crate.
 `rook-lua` holds the VM, signals, the scheduler, datatypes, member lookup and the topics no area has taken.
-An area crate (`rook-lua-characters`, `rook-lua-space`) holds the members, state and host calls of its topics.
+An area crate (`rook-lua-characters`, `rook-lua-space`, `rook-lua-interface`) holds the members, state and host calls of its topics.
 
 - An area registers one static `Area` (`rook-lua/src/runtime/area.rs`): its member table, its property views and the hooks it needs, with `Area::NONE` for the rest.
 - Its state is one private struct, which `World::area` keeps by the area's `Key`.

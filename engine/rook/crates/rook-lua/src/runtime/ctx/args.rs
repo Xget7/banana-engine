@@ -293,7 +293,7 @@ impl Args {
         Ok((this, Self::declared_by(vals, owner, name)?))
     }
 
-    pub(crate) fn declared_by(
+    pub fn declared_by(
         vals: Vec<LuaValue>,
         owner: &'static str,
         name: &'static str,
@@ -572,7 +572,7 @@ impl Args {
     /// `HumanoidDescription:GetAccessories(1)`) or a boolean's name, `True`
     /// included, anything else `Unable to cast string to bool` (measured on
     /// `HttpService:GenerateGUID("x")`).
-    pub(crate) fn bool_or(&self, i: usize, default: bool) -> ApiResult<bool> {
+    pub fn bool_or(&self, i: usize, default: bool) -> ApiResult<bool> {
         match self.get(i) {
             LuaValue::Nil => Ok(default),
             LuaValue::Boolean(b) => Ok(*b),

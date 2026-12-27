@@ -1,6 +1,3 @@
-//! Instance:QueryDescendants, backed by the selector grammar in
-//! `crate::query`.
-
 use crate::api::methods::{RawMethod, ret_instances};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::errors::luau_argument_error;

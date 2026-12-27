@@ -48,7 +48,7 @@ impl SceneCache {
             }
             self.apply_gui_editable_images(gui, dom, changes);
         }
-        dm.runtime().sync_gui();
+        dm.sync_gui();
         let mut world = dm.runtime().world_mut();
         let world = &mut *world;
         let generation = world.gui.generation();
@@ -166,7 +166,7 @@ impl SceneCache {
     /// Lay out and draw the GUI, so it asks for the images it shows, and
     /// hand it those that arrived (screenshots, before the first frame).
     pub(crate) fn draw_gui_for_images(&mut self, dm: &DataModel) {
-        dm.runtime().sync_gui();
+        dm.sync_gui();
         let mut world = dm.runtime().world_mut();
         let world = &mut *world;
         world.gui.draw(&world.dom);

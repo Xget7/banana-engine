@@ -20,7 +20,7 @@ pub struct LUDim2(pub UDim2);
 /// Path2DControlPoint). Scripts make and read points.
 // TODO: draw Path2D.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LPath2DControlPoint {
+pub struct LPath2DControlPoint {
     pub position: UDim2,
     pub left: UDim2,
     pub right: UDim2,

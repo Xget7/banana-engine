@@ -3,13 +3,19 @@ use rook_lua::Runtime;
 use rook_lua::runtime::scheduler::Clock;
 use rook_lua_characters::prelude::*;
 
+mod animation;
+mod audio_api;
 mod characters;
+mod gui;
 mod inventory;
+mod mesh_part;
 mod scripting;
+mod text_chat;
 
 fn register() {
     rook_lua_space::register();
     rook_lua_characters::register();
+    rook_lua_interface::register();
 }
 
 fn new(dom: Dom, clock: Clock) -> mlua::Result<Runtime> {
@@ -23,13 +29,18 @@ fn run(source: &str, frames: u32) -> Vec<String> {
     finish(&rt, frames)
 }
 
+const HOOKS: rook_lua::testing::Hooks = rook_lua::testing::Hooks {
+    rendered: rook_lua_interface::InterfaceRuntime::restyle,
+    simulating: extra,
+};
+
 fn extra(rt: &Runtime, dt: f64) {
     rt.step_animations(dt);
     rt.step_controls(dt);
 }
 
 pub(crate) fn finish(rt: &Runtime, frames: u32) -> Vec<String> {
-    rook_lua::testing::finish(rt, frames, extra)
+    rook_lua::testing::finish(rt, frames, HOOKS)
 }
 
 #[track_caller]

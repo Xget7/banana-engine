@@ -6,7 +6,7 @@
 use glam::Vec2;
 use rook_dom::InstanceId;
 use rook_gui::BarDrag;
-use rook_lua::InterfaceRuntime;
+use rook_lua_interface::InterfaceRuntime;
 use rook_types::{Value, Vector2, Viewer};
 
 use super::gui_point;

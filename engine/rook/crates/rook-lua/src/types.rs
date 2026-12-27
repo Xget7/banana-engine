@@ -22,7 +22,7 @@ pub mod rotation_curve;
 pub mod sequences;
 mod shared_table;
 pub mod space;
-pub(crate) mod tween_info;
+pub mod tween_info;
 pub mod user;
 pub mod value_curve;
 
@@ -45,7 +45,7 @@ use mlua::{Lua, Value as LuaValue};
 use crate::runtime::ctx::{args::type_name, errors::script_line};
 
 /// An error raised to scripts with Roblox's message.
-pub(crate) fn err(msg: impl Into<String>) -> mlua::Error {
+pub fn err(msg: impl Into<String>) -> mlua::Error {
     mlua::Error::RuntimeError(msg.into())
 }
 

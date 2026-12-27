@@ -396,7 +396,7 @@ pub(crate) fn animation_loaded(w: &mut World, asset: i64, clip: Option<&[u8]>) {
     all().for_each(|area| (area.animation_loaded)(w, asset, clip));
 }
 
-pub(crate) fn tool_holder(dom: &Dom, tool: InstanceId) -> Option<InstanceId> {
+pub fn tool_holder(dom: &Dom, tool: InstanceId) -> Option<InstanceId> {
     all().find_map(|area| (area.tool_holder)(dom, tool))
 }
 
@@ -509,9 +509,11 @@ pub(crate) fn font_arrived(lua: &Lua, url: &str) {
 }
 
 pub(crate) fn script_wrote(w: &mut World, id: InstanceId, property: PropertyId) -> bool {
-    all().fold(false, |styled, area| {
-        (area.script_wrote)(w, id, property) || styled
-    })
+    let mut styled = false;
+    for area in all() {
+        styled |= (area.script_wrote)(w, id, property);
+    }
+    styled
 }
 
 pub(crate) fn quiet(w: &World, at: u64) -> bool {

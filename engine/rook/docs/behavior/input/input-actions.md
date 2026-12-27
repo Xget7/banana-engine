@@ -30,7 +30,7 @@ ModifierKey`).
 On a server no keyboard modifiers are held, so the query is
 false.
 
-Code: `rook-lua/src/api/methods/input/input_object.rs`.
+Code: `rook-lua-interface/src/api/methods/input/input_object.rs`.
 
 ## UserInputService devices, VR and virtual input
 
@@ -62,7 +62,7 @@ The server rows were compared with Studio 0.751.0.7511598 Play on 2026-12-22 (ha
 - Rook's `Enum.UserInputType` now also names `Accelerometer` and `Gyro`
   so sensor InputObjects print their Roblox names.
 
-Code: `rook-lua/src/api/methods/input/devices.rs`, `virtual_input.rs` and
+Code: `rook-lua-interface/src/api/methods/input/devices.rs`, `virtual_input.rs` and
 `vr.rs`; the sensor objects and VirtualInput target map live in
 `InputState` (`rook-lua/src/runtime/world.rs`).
 
@@ -100,7 +100,7 @@ Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-cove
   `ViewportPositionState`) stay hidden from game scripts: reading one
   raises the usual unknown-member error.
 
-Code: `rook-lua/src/api/methods/input_actions.rs`, with the resets decided and
+Code: `rook-lua-interface/src/api/methods/input_actions.rs`, with the resets decided and
 fired from `dispatch` in `runtime/threads/firing.rs`.
 
 ## InputBinding Fire
@@ -122,7 +122,7 @@ Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-cove
   context resets the state of every descendant action.
 
 Code: `InputBinding:Fire` in
-`rook-lua/src/api/methods/input_actions.rs`; InputContext resets live in
+`rook-lua-interface/src/api/methods/input_actions.rs`; InputContext resets live in
 the same file.
 
 ## VRService touchpads, navigation and recentering
@@ -146,7 +146,7 @@ VR runtime was available to measure.
 - `GetUserCFrame` returns the identity CFrame and `GetUserCFrameEnabled`
   false for every UserCFrame, rejecting missing or non-UserCFrame values.
 
-Code: `rook-lua/src/api/methods/input/vr.rs`; the two touchpad modes are
+Code: `rook-lua-interface/src/api/methods/input/vr.rs`; the two touchpad modes are
 kept in `InputState.vr_touchpad_modes`.
 
 ## VirtualInput
@@ -217,7 +217,7 @@ Valid sends and target restrictions below have only offline coverage.
 - `SendTextInput` only reaches the focused TextBox because Rook has no
   experience text-input handler yet.
 
-Code: `rook-lua/src/api/methods/input/virtual_input.rs` and
+Code: `rook-lua-interface/src/api/methods/input/virtual_input.rs` and
 `rook-lua/src/virtual_input.rs` (queued events); the engine drains them in
 `rook-engine/src/bridges/input/events.rs`, handles fingers in
 `bridges/input/touch.rs` and delivers ClickDetectors in
@@ -241,7 +241,7 @@ Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-cove
   Server and client DataModels
   store it separately.
 
-Code: `rook-lua/src/api/methods/input/haptic.rs`.
+Code: `rook-lua-interface/src/api/methods/input/haptic.rs`.
 
 ## HapticEffect
 
@@ -277,8 +277,7 @@ Errors on a non-Custom effect were compared with Studio 0.751.0.7511598 Play on 
   (measured, set `input-api-fire`). What a machine with a haptic device does
   is not measured.
 
-Code: `rook-lua/src/api/methods/input/haptic.rs` and
-`rook-lua/src/haptics.rs`.
+Code: `rook-lua-interface/src/api/methods/input/haptic.rs`.
 
 ## GamepadService virtual cursor
 
@@ -305,4 +304,4 @@ cursor is drawn yet (GUI gamepad navigation is separate M19 work).
   implemented until the cursor has a renderer (Inference from the
   creator-docs behavior table).
 
-Code: `rook-lua/src/api/methods/input/gamepad_service.rs`.
+Code: `rook-lua-interface/src/api/methods/input/gamepad_service.rs`.

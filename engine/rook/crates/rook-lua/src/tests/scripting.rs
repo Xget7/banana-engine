@@ -42,4 +42,3 @@ mod test_service;
 mod tweens;
 mod unique_id_lookup;
 mod user;
-mod user_settings;

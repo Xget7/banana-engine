@@ -8,13 +8,11 @@
 pub mod api;
 pub mod calls;
 pub mod gamepads;
-mod haptics;
-mod interface_area;
+mod input_object;
 mod net;
 pub mod query;
 pub mod runtime;
 mod session_crypto;
-mod styles;
 pub mod testing;
 pub mod types;
 pub mod user_settings;
@@ -27,10 +25,11 @@ pub use api::methods::web::capture::{CaptureFrame, CaptureRequest};
 pub use api::methods::web::requests::{WebAnswer, WebRequest};
 pub use api::model_bounds::pivot_of;
 pub use calls::hosting::Closing;
-pub use calls::interface::{InterfaceRuntime, input_object};
-pub use interface_area::{INTERFACE, InterfaceWorld};
+pub use input_object::input_object;
 pub use net::QueuedEvents;
-pub use net::{MESSAGE_LIMIT, NetValue, RemoteKind, RemoteMessage, UNRELIABLE_LIMIT, size_within};
+pub use net::{
+    MESSAGE_LIMIT, NetValue, RemoteKind, RemoteMessage, UNRELIABLE_LIMIT, pack, size_within,
+};
 pub use runtime::world::{
     Compiled, EffectCall, KickRequest, Listener, LogEntry, MessageType, SignalBehavior,
     SoundControl,
@@ -65,12 +64,10 @@ pub struct Runtime {
 
 impl Runtime {
     pub fn new(dom: Dom, clock: Clock) -> mlua::Result<Self> {
-        runtime::area::register(&interface_area::AREA);
         Self::with_world(World::new(dom, clock))
     }
 
     pub fn new_client(dom: Dom, clock: Clock) -> mlua::Result<Self> {
-        runtime::area::register(&interface_area::AREA);
         let mut world = World::new(dom, clock);
         world.is_client = true;
         Self::with_world(world)

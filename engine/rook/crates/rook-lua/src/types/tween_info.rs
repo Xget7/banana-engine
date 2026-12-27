@@ -10,13 +10,13 @@ use crate::runtime::ctx::args::number_of;
 use crate::types::enums::item_value;
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct LTweenInfo {
+pub struct LTweenInfo {
     pub time: f64,
-    pub(crate) easing_style: u32,
-    pub(crate) easing_direction: u32,
+    pub easing_style: u32,
+    pub easing_direction: u32,
     pub(crate) repeat_count: i64,
     pub(crate) reverses: bool,
-    pub(crate) delay_time: f64,
+    pub delay_time: f64,
 }
 
 impl UserData for LTweenInfo {

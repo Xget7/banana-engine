@@ -128,7 +128,7 @@ impl<H: Clone> Signals<H> {
         self.by_key.contains_key(key)
     }
 
-    pub(crate) fn connected_properties(&self) -> impl Iterator<Item = (InstanceId, PropertyId)> {
+    pub fn connected_properties(&self) -> impl Iterator<Item = (InstanceId, PropertyId)> {
         self.by_key.keys().filter_map(|key| match key.kind {
             SignalKind::Property(property) => Some((key.instance, property)),
             _ => None,

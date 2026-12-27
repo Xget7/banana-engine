@@ -26,8 +26,8 @@ pub use bridges::camera::{CameraView, MouseLock, SavedCamera};
 pub use bridges::input::{
     CursorLook, GamepadAxis, GamepadKind, InputEvent, ScreenPoint, SystemCursor, pads,
 };
-use rook_lua::InterfaceWorld;
 use rook_lua_characters::prelude::*;
+use rook_lua_interface::{InterfaceRuntime, InterfaceWorld};
 use rook_lua_space::SpaceWorld;
 
 pub use bridges::render_changes::{RenderChanges, adorned_part, is_effect_class};
@@ -340,6 +340,10 @@ impl DataModel {
 
     pub fn runtime(&self) -> &Runtime {
         &self.runtime
+    }
+
+    pub fn sync_gui(&self) {
+        self.runtime.sync_gui();
     }
 
     /// What changed for a renderer since the last call, including changes

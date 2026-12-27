@@ -158,5 +158,5 @@ Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-cove
   A query with no condition left is active.
 - On the server the host's size counts as zero, so `MinSize` fails, and `MaxSize` and `AspectRatioRange` pass (measured).
 
-Code: `rook-lua/src/styles.rs`, `styles/cascade.rs`, `styles/observers.rs`, `styles/conditions.rs` and `api/methods/gui/styles.rs`.
-Tests: `rook-lua/src/tests/gui/styles.rs` and `rook-engine/src/tests/gui/styles.rs`.
+Code: `rook-lua-interface/src/styles.rs`, `styles/cascade.rs`, `styles/observers.rs`, `styles/conditions.rs` and `api/methods/gui/styles.rs`.
+Tests: `rook-lua-interface/src/tests/gui/styles.rs` and `rook-engine/src/tests/gui/styles.rs`.

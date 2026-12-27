@@ -19,7 +19,7 @@ Checked against Studio 0.743 on 2026-10-22 for `PlayerGui` (see [GUI input](inpu
 - **Errors**: a missing argument is `Argument 1 missing or nil`; a wrong type is `Unable to cast string to int`.
   A GuiObject that is no LayerCollector has no such member.
 
-Code: `rook-lua/src/api/methods/gui/screen.rs` (the method), `rook-gui/src/input/hits.rs` (`objects_at_in`), `rook-gui/src/order.rs` (root order and stacks).
+Code: `rook-lua-interface/src/api/methods/gui/screen.rs` (the method), `rook-gui/src/input/hits.rs` (`objects_at_in`), `rook-gui/src/order.rs` (root order and stacks).
 
 Evidence, recorded 2026-12-20 for BE-522: before, `LayerCollector.Method GetGuiObjectsAtPosition` was `unimplemented` in `out/be227-api.json`, and a ScreenGui call raised `ScreenGui:GetGuiObjectsAtPosition is not implemented in Rook yet`.
 After:

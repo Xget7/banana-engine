@@ -7,7 +7,7 @@ use crate::api::methods::instances::collections::{Collections, LEGACY_CLASSES};
 
 /// Arguments of a firing, before conversion to Lua values.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum FireArgs {
+pub enum FireArgs {
     None,
     Instance(InstanceId),
     /// `AncestryChanged(child, parent)`.
@@ -30,7 +30,7 @@ pub(crate) enum FireArgs {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Firing {
+pub struct Firing {
     pub key: SignalKey,
     pub args: FireArgs,
 }

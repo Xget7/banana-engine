@@ -85,6 +85,6 @@ No Studio run, so every default, the exact error wording, whether extra argument
 The Chat capability is not enforced separately: Rook models sandbox capabilities only for script identity, and a game script reaches the member as documented.
 The chat window itself is not drawn, so nothing observes how a returned object styles a message.
 
-Files: `engine/rook/crates/rook-lua/src/api/methods/gui/chat_window.rs`, `engine/rook/crates/rook-lua/src/api/methods/gui.rs`, `engine/rook/docs/behavior/gui/chat-window.md` and `engine/rook/docs/README.md`.
+Files: `engine/rook/crates/rook-lua-interface/src/api/methods/gui/chat_window.rs`, `engine/rook/crates/rook-lua-interface/src/api/methods/gui.rs`, `engine/rook/docs/behavior/gui/chat-window.md` and `engine/rook/docs/README.md`.
 
 Other sessions' concurrent edits in the shared checkout were left intact and no commit was made.

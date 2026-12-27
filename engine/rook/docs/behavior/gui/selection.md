@@ -9,7 +9,7 @@ selection image and `NextSelection*` are M19 step 3's.
 
 Code: the events in `rook-lua/src/api/properties/selection.rs` (every
 script write passes there), the pick in `rook-gui/src/selection.rs`, and
-`Select` in `rook-lua/src/api/methods/gui.rs`.
+`Select` in `rook-lua-interface/src/api/methods/gui.rs`.
 
 ## Moving the selection
 

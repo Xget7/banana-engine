@@ -3,8 +3,8 @@
 
 use super::input_type::Preferred;
 use super::*;
-use rook_lua::InterfaceRuntime;
 use rook_lua_characters::prelude::*;
+use rook_lua_interface::InterfaceRuntime;
 
 impl DataModel {
     /// Whether GUI took the last input event (its `gameProcessedEvent`):

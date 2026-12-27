@@ -50,6 +50,7 @@ rook-audio      = { path = "../../engine/rook/crates/rook-audio", optional = tru
 rook-lua        = { path = "../../engine/rook/crates/rook-lua", optional = true }
 rook-lua-characters = { path = "../../engine/rook/crates/rook-lua-characters", optional = true }
 rook-lua-space = { path = "../../engine/rook/crates/rook-lua-space", optional = true }
+rook-lua-interface = { path = "../../engine/rook/crates/rook-lua-interface", optional = true }
 # developer-overrides: the browser host names its own data folder (`dataFolder`).
 rook-engine     = { path = "../../engine/rook/crates/rook-engine", optional = true, features = ["developer-overrides"] }
 rook-scene      = { path = "../../engine/rook/crates/rook-scene", optional = true }
@@ -70,7 +71,7 @@ gui = ["dep:rook-gui"]
 physics = ["dep:rook-physics"]
 render = ["dep:rook-render", "dep:serde", "dep:rmp-serde"]
 audio = ["dep:rook-audio"]
-lua = ["dep:rook-lua", "dep:rook-lua-characters", "dep:rook-lua-space"]
+lua = ["dep:rook-lua", "dep:rook-lua-characters", "dep:rook-lua-space", "dep:rook-lua-interface"]
 engine = ["formats", "lua", "dep:rook-engine", "dep:rayon", "dep:tracing", "dep:profiling"]
 scene = ["dep:rook-scene"]
 client = ["dep:rook-client"]

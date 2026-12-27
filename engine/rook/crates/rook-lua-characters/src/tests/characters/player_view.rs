@@ -6,7 +6,7 @@ use crate::tests::*;
 #[test]
 fn device_camera_cframe_is_refused_on_the_server() {
     let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    let players = rt.world().dom.find_service("Players").unwrap();
+    let players = rt.world_mut().dom.get_service("Players").unwrap();
     let player = rt.world_mut().dom.create_by_name("Player").unwrap();
     rt.world_mut().dom.set_name(player, "A".into()).unwrap();
     rt.world_mut()
@@ -47,7 +47,7 @@ fn device_camera_cframe_is_refused_on_the_server() {
 #[test]
 fn device_camera_cframe_is_identity_for_a_player_on_a_client() {
     let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    let players = rt.world().dom.find_service("Players").unwrap();
+    let players = rt.world_mut().dom.get_service("Players").unwrap();
     let player = rt.world_mut().dom.create_by_name("Player").unwrap();
     rt.world_mut().dom.set_name(player, "A".into()).unwrap();
     rt.world_mut()

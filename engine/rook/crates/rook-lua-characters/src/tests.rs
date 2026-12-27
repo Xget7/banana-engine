@@ -23,17 +23,22 @@ fn run_core(source: &str, frames: u32) -> Vec<String> {
     finish(&rt, frames)
 }
 
+const HOOKS: rook_lua::testing::Hooks = rook_lua::testing::Hooks {
+    simulating: extra,
+    ..rook_lua::testing::Hooks::NONE
+};
+
 fn extra(rt: &Runtime, dt: f64) {
     rt.step_animations(dt);
     rt.step_controls(dt);
 }
 
 pub(crate) fn finish(rt: &Runtime, frames: u32) -> Vec<String> {
-    rook_lua::testing::finish(rt, frames, extra)
+    rook_lua::testing::finish(rt, frames, HOOKS)
 }
 
 fn step(rt: &Runtime) {
-    rook_lua::testing::step(rt, extra);
+    rook_lua::testing::step(rt, HOOKS);
 }
 
 #[track_caller]
@@ -46,7 +51,7 @@ fn expect_with_player(source: &str, frames: u32, lines: &[&str]) {
     let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     {
         let mut w = rt.world_mut();
-        let players = w.dom.find_service("Players").unwrap();
+        let players = w.dom.get_service("Players").unwrap();
         let player = w.dom.create_by_name("Player").unwrap();
         w.dom.set_parent(player, Some(players)).unwrap();
     }
@@ -68,4 +73,3 @@ mod scripting {
     mod teleport;
     mod user;
 }
-mod text_chat;

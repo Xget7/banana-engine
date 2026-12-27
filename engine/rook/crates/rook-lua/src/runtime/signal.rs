@@ -9,7 +9,8 @@ mod connections;
 mod expand;
 
 pub use connections::Signals;
-pub(crate) use expand::{FireArgs, Firing, Step, expand};
+pub use expand::{FireArgs, Firing};
+pub(crate) use expand::{Step, expand};
 
 use rook_dom::InstanceId;
 use rook_reflection::PropertyId;

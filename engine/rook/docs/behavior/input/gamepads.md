@@ -145,7 +145,7 @@ Code: pads are read in `rook-client`'s `window/gamepads.rs` and reach the
 engine as `InputEvent`s; the engine side is
 `rook-engine/src/bridges/input/gamepad.rs`, the input type in
 `bridges/input/input_type.rs`, and the queries in
-`rook-lua/src/api/methods/input.rs`.
+`rook-lua-interface/src/api/methods/input.rs`.
 
 - Most pads come through gilrs (default filters off), so their values
   step as the platform's API gives them (Approximation: Studio's

@@ -34,22 +34,6 @@ fn string_arguments_take_every_kind_as_text() {
 }
 
 #[test]
-fn conversions_studio_accepts_run() {
-    expect(
-        r#"
-        local thread = coroutine.create(print)
-        print(pcall(function() Instance.new("UIDragDetector"):SetDragStyleFunction(thread) end))
-        print(#Instance.new("HumanoidDescription"):GetAccessories("True"))
-        print(game:GetService("Players"):GetPlayerByUserId(true))
-        print(pcall(function() Instance.new("WrapDeformer"):SetCageMeshContent(5, CFrame.identity) end))
-        print(Color3.new():Lerp(Color3.new(1, 1, 1), true))
-        "#,
-        0,
-        &["true", "0", "nil", "true", "1, 1, 1"],
-    );
-}
-
-#[test]
 fn a_bare_userdata_is_null_to_the_casts_written_outside_the_argument_reader() {
     expect(
         r#"

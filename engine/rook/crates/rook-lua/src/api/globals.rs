@@ -298,7 +298,7 @@ fn finalizers(lua: &Lua, std: &Table) -> mlua::Result<()> {
 /// Enable or disable the Luau `loadstring` global, from
 /// ServerScriptService.LoadStringEnabled. The original function is kept in
 /// the registry because engine startup and scripts can turn it off again.
-pub(crate) fn set_loadstring(lua: &Lua, enabled: bool) -> mlua::Result<()> {
+pub fn set_loadstring(lua: &Lua, enabled: bool) -> mlua::Result<()> {
     let original: LuaValue = lua.named_registry_value("rook.loadstring")?;
     let value = if enabled {
         original

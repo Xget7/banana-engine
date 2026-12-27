@@ -3815,6 +3815,7 @@ dependencies = [
  "rook-dom",
  "rook-engine",
  "rook-lua",
+ "rook-lua-interface",
  "rook-platform",
  "rook-reflection",
  "rook-render",
@@ -3900,6 +3901,7 @@ dependencies = [
  "rook-gui",
  "rook-lua",
  "rook-lua-characters",
+ "rook-lua-interface",
  "rook-lua-space",
  "rook-net",
  "rook-physics",
@@ -4012,6 +4014,27 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tracing",
+]
+
+[[package]]
+name = "rook-lua-interface"
+version = "0.8.0"
+dependencies = [
+ "chrono",
+ "glam 0.33.12",
+ "mlua",
+ "rbx_types",
+ "rook-content",
+ "rook-dom",
+ "rook-gui",
+ "rook-lua",
+ "rook-platform",
+ "rook-reflection",
+ "rook-types",
+ "rustc-hash 2.1.3",
+ "serde",
+ "serde_json",
  "tracing",
 ]
 

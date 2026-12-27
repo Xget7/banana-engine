@@ -126,10 +126,6 @@ fn refused(name: &str, capability: &str) -> String {
     format!("The current thread cannot call '{name}' (lacking capability {capability})")
 }
 
-fn write_refused(name: &str) -> String {
-    format!("The current thread cannot write '{name}' (lacking capability CapabilityControl)")
-}
-
 fn environment_refused(name: &str) -> String {
     format!(
         "The current thread cannot call '{name}' - the target uses APIs not available in the current sandbox"
@@ -848,54 +844,6 @@ fn an_ordinary_change_after_the_start_does_not_widen_the_grant() {
         "workspace.Free.Sandboxed = false workspace.Free.Code.Sandboxed = false",
     );
     assert_eq!(finish(&rt, 20), [refused("GetAsync", "Network")]);
-}
-
-#[test]
-fn sandboxed_and_capabilities_cannot_be_written() {
-    let rt = new_world(false);
-    sandboxed(
-        &rt,
-        0,
-        r#"
-        local m = script.Parent
-        local function try(f)
-            print(select(2, pcall(f)))
-        end
-        try(function() m.Sandboxed = false end)
-        try(function() m.Capabilities = SecurityCapabilities.new(Enum.SecurityCapability.Network) end)
-        try(function() script.Sandboxed = false end)
-        try(function() Instance.new("Folder").Sandboxed = true end)
-        try(function() m:ResetPropertyToDefault("Sandboxed") end)
-        try(function() m:ResetPropertyToDefault("Capabilities") end)
-        local tweens = game:GetService("TweenService")
-        pcall(function()
-            tweens:Create(m, TweenInfo.new(0.05), {Sandboxed = false}):Play()
-        end)
-        task.wait(0.3)
-        print(m.Sandboxed)
-        "#,
-    );
-    let sandboxed = write_refused("Sandboxed");
-    let capabilities = write_refused("Capabilities");
-    assert_eq!(
-        finish(&rt, 40),
-        [
-            sandboxed.clone(),
-            capabilities.clone(),
-            sandboxed.clone(),
-            sandboxed.clone(),
-            sandboxed,
-            capabilities,
-            "true".to_owned(),
-        ]
-    );
-    let dom_model = {
-        let w = rt.world_mut();
-        let workspace = w.dom.find_service("Workspace").unwrap();
-        let model = w.dom.find_first_child(workspace, "Free", false).unwrap();
-        w.dom.bool_property(model, "Sandboxed")
-    };
-    assert_eq!(dom_model, Some(true));
 }
 
 #[test]

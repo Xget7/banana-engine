@@ -380,7 +380,7 @@ fn capitalized_twin(
 
 /// What `key` names on an instance's class for the running code, if
 /// anything (`write`: for assigning it), and who that code is.
-pub(crate) fn find_member(
+pub fn find_member(
     lua: &Lua,
     id: InstanceId,
     key: &str,
@@ -474,7 +474,7 @@ pub(super) fn runtime_property(
 /// `inst[key]` for scripts; whether it's a method (the same function for
 /// every instance of the class, so the caller may cache it); and, for a
 /// plain stored property, the member id [`fast_read`] reads it by.
-pub(crate) fn get_member(
+pub fn get_member(
     lua: &Lua,
     id: InstanceId,
     key: &str,
@@ -661,7 +661,7 @@ pub(crate) fn get_member(
 /// identity and read checks a property read makes. `None` when `key` is
 /// not a property at all; a denied or write-only property is an error, so
 /// style and query methods cannot read what a script may not.
-pub(crate) fn readable_property(
+pub fn readable_property(
     lua: &Lua,
     id: InstanceId,
     key: &str,
@@ -725,7 +725,7 @@ fn check_read(lua: &Lua, key: &str, p: PropInfo, identity: Identity) -> ApiResul
 
 /// Style rules run later, outside the originating script. Never let a
 /// rule use that context to write a protected or read-only property.
-pub(crate) fn style_property(lua: &Lua, id: InstanceId, key: &str) -> Option<&'static str> {
+pub fn style_property(lua: &Lua, id: InstanceId, key: &str) -> Option<&'static str> {
     let (_, Member::Property(p)) = find_member_in(&ctx(lua), id, key, Identity::Game)? else {
         return None;
     };

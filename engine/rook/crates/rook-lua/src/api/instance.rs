@@ -35,18 +35,15 @@ use calls::*;
 use key::{Key, id_of};
 use lookup::*;
 
-pub(crate) use access::{
-    describe_property, on_other_side, read_property, reset_target, write_property,
-};
+pub(crate) use access::{describe_property, on_other_side};
+pub use access::{read_property, reset_target, write_property};
 pub use calls::native_name;
 pub use key::key_of;
 pub use lookup::{
     Identity, Member, MemberTable, allowed, member_table, method_capability, property_security,
 };
-pub(crate) use lookup::{
-    check_property_capability, check_read_security, find_member, get_member, readable_property,
-    set_runtime_property, style_property,
-};
+pub(crate) use lookup::{check_property_capability, check_read_security, set_runtime_property};
+pub use lookup::{find_member, get_member, readable_property, style_property};
 pub use lookup::{settle_joints, settle_joints_within};
 
 /// A script's handle to an instance. There is one userdata per instance,
@@ -92,7 +89,7 @@ pub fn instance_id(ud: &AnyUserData) -> Option<InstanceId> {
     ud.borrow::<LuaObject>().ok().map(|object| object.0)
 }
 
-pub(crate) fn borrowed_id(ud: &AnyUserData) -> mlua::Result<InstanceId> {
+pub fn borrowed_id(ud: &AnyUserData) -> mlua::Result<InstanceId> {
     instance_id(ud).ok_or(mlua::Error::UserDataTypeMismatch)
 }
 
@@ -102,12 +99,21 @@ fn is_instance(class: ClassId) -> bool {
     INSTANCE.is_none_or(|instance| database().is_a(class, instance))
 }
 
+pub fn kept_handle(lua: &Lua, id: InstanceId) -> mlua::Result<Option<AnyUserData>> {
+    let kept = ctx(lua).instances.raw_get::<LuaValue>(key_of(id))?;
+    Ok(kept.as_userdata().cloned())
+}
+
+pub fn keep_handle(lua: &Lua, id: InstanceId, handle: &AnyUserData) -> mlua::Result<()> {
+    let c = ctx(lua);
+    c.instances.raw_set(key_of(id), handle.clone())?;
+    c.instance_keys.raw_set(handle.clone(), key_of(id))
+}
+
 /// The userdata for `id`, created on first use.
 pub fn push_instance(lua: &Lua, id: InstanceId) -> mlua::Result<AnyUserData> {
-    let c = ctx(lua);
-    let key = key_of(id);
-    if let LuaValue::UserData(u) = c.instances.raw_get::<LuaValue>(key)? {
-        return Ok(u);
+    if let Some(kept) = kept_handle(lua, id)? {
+        return Ok(kept);
     }
     let class = with_world(lua, |w| {
         w.dom.get(id).map(|i| (i.class, i.unknown_class.is_none()))
@@ -117,9 +123,9 @@ pub fn push_instance(lua: &Lua, id: InstanceId) -> mlua::Result<AnyUserData> {
     } else {
         lua.create_userdata(LuaObject(id))?
     };
-    c.instances.raw_set(key, ud.clone())?;
-    c.instance_keys.raw_set(ud.clone(), key)?;
+    keep_handle(lua, id, &ud)?;
     if let Some(class) = class {
+        let c = ctx(lua);
         let cache = c.class_method_caches.borrow().get(&class).cloned();
         let cache = match cache {
             Some(t) => t,

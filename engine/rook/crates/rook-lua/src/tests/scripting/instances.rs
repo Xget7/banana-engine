@@ -95,7 +95,6 @@ fn renames_are_seen_by_the_next_read() {
         let mut w = rt.world_mut();
         let w = &mut *w;
         w.gui.note_changes(&w.dom);
-        w.note_style_changes();
         let end = w.dom.journal().end();
         w.dom.journal_mut().trim(end);
     }

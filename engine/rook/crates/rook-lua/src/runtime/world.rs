@@ -156,10 +156,8 @@ pub struct InputState {
     /// The values a script last set each HapticService motor to, by
     /// (UserInputType, VibrationMotor) values.
     pub haptic_motors: FxHashMap<(u32, u32), Vec<LuaValue>>,
-    /// HapticEffect waveform keys and playbacks, by effect.
-    pub(crate) haptics: crate::haptics::Haptics,
-    pub(crate) modifiers: FxHashMap<InstanceId, u8>,
-    pub(crate) active_actions: FxHashSet<InstanceId>,
+    pub modifiers: FxHashMap<InstanceId, u8>,
+    pub active_actions: FxHashSet<InstanceId>,
 }
 
 impl InputState {
@@ -178,7 +176,6 @@ impl InputState {
                     y,
                 });
         }
-        self.haptics.forget(id);
         self.modifiers.remove(&id);
         self.active_actions.remove(&id);
         for slot in [
@@ -424,7 +421,7 @@ pub struct World {
     /// ScriptContext coverage collection state.
     pub(crate) coverage: crate::api::methods::script_context::Coverage,
     pub chat_permissions: Option<ChatPermissions>,
-    pub(crate) direct_chat_requests: rustc_hash::FxHashMap<InstanceId, InstanceId>,
+    pub direct_chat_requests: rustc_hash::FxHashMap<InstanceId, InstanceId>,
     /// Legacy CustomEvent values and receiver Source state.
     pub(crate) custom_events: crate::api::methods::instances::custom_events::CustomEvents,
     /// CustomLog open paths and handles.
@@ -570,7 +567,7 @@ impl World {
         self.timed_destroys.remove(&id)
     }
 
-    pub(crate) fn push_remote(&mut self, message: crate::net::RemoteMessage) {
+    pub fn push_remote(&mut self, message: crate::net::RemoteMessage) {
         self.outbox.push((self.dom.journal().end(), message));
     }
 

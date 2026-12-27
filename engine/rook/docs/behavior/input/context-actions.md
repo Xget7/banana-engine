@@ -129,9 +129,9 @@ ContextActionService and verified by Rook tests only).
 
 ## How Rook does it
 
-Code: `rook-lua/src/api/luau/context_action.luau` keeps the bindings,
+Code: `rook-lua-interface/src/api/luau/context_action.luau` keeps the bindings,
 customization fields and touch buttons; the six native methods in
-`rook-lua/src/api/methods/context_actions.rs` validate arguments and call
+`rook-lua-interface/src/api/methods/context_actions.rs` validate arguments and call
 into it, while `rook-engine/src/bridges/input.rs` offers each InputObject
 to the bindings (`DataModel::deliver`) before firing UserInputService's
 event.

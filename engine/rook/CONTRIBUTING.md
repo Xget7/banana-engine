@@ -38,6 +38,7 @@ Rook is a Cargo workspace of small crates whose dependencies only point downward
 | [`rook-lua`](crates/rook-lua) | The Luau bridge: Instance API, datatypes, globals, `require`, and the signals, timers and deferred queue under it |
 | [`rook-lua-characters`](crates/rook-lua-characters) | The script API of characters, animation, tools, prompts and cameras |
 | [`rook-lua-space`](crates/rook-lua-space) | The script API of parts, physics, terrain, meshes, navigation, lighting and audio |
+| [`rook-lua-interface`](crates/rook-lua-interface) | The script API of GUI, input, text chat, styles, localization and user settings |
 | [`rook-net`](crates/rook-net) | Server-to-client replication |
 | [`rook-content`](crates/rook-content) | Content URLs, the provider chain (Rook defaults, the Roblox install, asset delivery), the cache, and mesh, image and sound decoding |
 | [`rook-audio`](crates/rook-audio) | The mixer, SoundGroups, sound effects and the audio output device |
@@ -59,7 +60,7 @@ Rook is a Cargo workspace of small crates whose dependencies only point downward
 
 Most features span several crates: the rules in `rook-types` or the feature's own crate, the script side in `rook-lua`, the engine glue in `rook-engine`, and drawing in `rook-scene` (DOM to draw list) and `rook-render`.
 
-- **The Luau API:** `rook-lua/src/api/`, and the same folders in the area crates `rook-lua-characters` and `rook-lua-space` (see [API areas](docs/design/architecture/scripting.md#api-areas)).
+- **The Luau API:** `rook-lua/src/api/`, and the same folders in the area crates `rook-lua-characters`, `rook-lua-space` and `rook-lua-interface` (see [API areas](docs/design/architecture/scripting.md#api-areas)).
   A member function (`Instance:FindFirstChild`, `Workspace:Raycast`) is in its topic's file under `api/methods/` (`instances/tree.rs`, `physics/queries.rs`), listed in that topic's `native` table, which `methods.rs` or the area chains with the others; Luau sources such methods load are in `api/luau/`.
   A property's script-side behavior is in `api/properties.rs`, member lookup in `api/instance/`, globals in `api/globals.rs`, datatypes (`CFrame`, `Ray`, ...) in `rook-lua/src/types/`.
 - **Navigation:** planning in `rook-navigation` (`paths.rs` keeps each Path, `search/` finds routes, `mesh/` builds walking meshes, `jump.rs` and `links.rs` the other moves); the script methods in `rook-lua-space/src/api/methods/navigation.rs`; its behavior tests in `rook-lua-space/src/tests/navigation/`.
@@ -70,9 +71,9 @@ Most features span several crates: the rules in `rook-types` or the feature's ow
 - **Sounds:** decoding in `rook-content/src/decode/audio.rs`; the mixer, effects and 3D falloff in `rook-audio`; playback in `rook-engine/src/bridges/sounds/`; Sound's methods in `rook-lua-space/src/api/methods/audio/sound.rs`, the Audio API's in `api/methods/audio/audio_api.rs` with its shared rules in `rook-lua-space/src/audio_api.rs`.
 - **Terrain:** voxels, meshing, materials and grass in `rook-terrain`; drawing in `rook-scene/src/terrain.rs`; collision in `rook-physics/src/shape/terrain.rs`; the Terrain API in `rook-lua-space/src/api/methods/terrain.rs`.
 - **Content** (meshes, images, sounds by URL): parsing references in `rook-content/src/reference.rs`, finding the bytes in `resolver/` (cache, the install, asset delivery, kept content), background loading in `loader.rs`, decoding in `decode/`; the drawing side in `rook-scene/src/content/`.
-- **GUI:** layout in `rook-gui/src/layout.rs` and `layout/` (UI layouts, constraints, `AutomaticSize`, padding), drawing order, clipping and borders in `rook-gui/src/draw.rs`, what the renderer takes in `rook-types/src/gui.rs`; script reads in `rook-lua/src/api/instance/access.rs`, GUI methods in `rook-lua/src/api/methods/gui/`; the GUI pass in `rook-render/src/renderer/gui.rs`.
+- **GUI:** layout in `rook-gui/src/layout.rs` and `layout/` (UI layouts, constraints, `AutomaticSize`, padding), drawing order, clipping and borders in `rook-gui/src/draw.rs`, what the renderer takes in `rook-types/src/gui.rs`; script reads in `rook-lua/src/api/instance/access.rs`, GUI methods in `rook-lua-interface/src/api/methods/gui/`; the GUI pass in `rook-render/src/renderer/gui.rs`.
 - **The window and the frame loop:** `rook-client/src/window.rs` (the frame's order) and `window/`, the render thread in `render_thread.rs`, Play and Run modes in `game.rs`; the server's thread in `rook-engine/src/session/server_thread.rs`; a window's surface in `rook-render/src/window_surface.rs`.
-- **Input:** the window's keys and camera in `rook-client/src/window/` (`keys.rs`, `camera.rs`); clicks and the mouse in `rook-engine/src/bridges/input.rs`; UserInputService in `rook-lua/src/api/methods/input.rs`.
+- **Input:** the window's keys and camera in `rook-client/src/window/` (`keys.rs`, `camera.rs`); clicks and the mouse in `rook-engine/src/bridges/input.rs`; UserInputService in `rook-lua-interface/src/api/methods/input.rs`.
 - **Replication:** `rook-net` (`source.rs` on the server, `sink.rs` on the client, `replicator.rs`); the play session in `rook-engine/src/session/host.rs`; remotes in `rook-lua/src/api/methods/remotes.rs` and `rook-lua/src/net.rs`.
 - **Physics:** `rook-physics/src/`: `assembly/bodies.rs` (assemblies as Rapier bodies), `sync.rs` (building the world from the DOM and applying the journal), `joints/` (joints, constraints, movers and the drives that power them), `contacts/` (materials, collision groups), `shape/` (collider shapes, unions, terrain), `query.rs` (raycasts and overlaps), `step.rs`.
 - **The icon:** `resources/rook.svg`, the only copy; `apps/build.rs` embeds it in the apps and `rook-client/src/window/icon.rs` puts it on the window (see `resources/README.md`).

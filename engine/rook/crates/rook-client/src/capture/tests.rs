@@ -1,5 +1,6 @@
 use rook_dom::{Dom, InstanceId};
 use rook_lua::runtime::scheduler::Clock;
+use rook_lua_interface::InterfaceRuntime;
 use rook_types::{Color3, UDim2, Value, Vector2};
 
 use super::*;
@@ -62,7 +63,8 @@ fn screen_gui_is_in_a_screenshot_only_when_asked_and_stays_on_the_window() {
     let Ok(mut renderer) = Renderer::headless() else {
         return;
     };
-    let runtime = Runtime::new(covered_by_red(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let runtime =
+        rook_lua_interface::new(covered_by_red(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     runtime.world_mut().is_client = true;
     runtime.set_screen_capture(true);
     runtime

@@ -201,7 +201,7 @@ fn players_profile_configuration_client_denial_skips_web_requests() {
 #[test]
 fn players_ban_api_reports_disabled_banning() {
     let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    let players = rt.world().dom.find_service("Players").unwrap();
+    let players = rt.world_mut().dom.get_service("Players").unwrap();
     rt.world_mut()
         .dom
         .set_property_by_name(players, "BanningEnabled", rook_types::Value::Bool(false))
@@ -259,7 +259,7 @@ fn camera_client_runtime(
             dom.set_property_by_name(ws, "CurrentCamera", Value::Ref(None))
                 .unwrap();
         }
-        let players = dom.find_service("Players").unwrap();
+        let players = dom.get_service("Players").unwrap();
         let player = dom.create_by_name("Player").unwrap();
         dom.set_name(player, "Me".into()).unwrap();
         dom.set_parent(player, Some(players)).unwrap();
@@ -358,7 +358,7 @@ fn player_get_camera_state_requires_server_authority_and_a_server_reads_a_table(
         w.dom
             .set_property_by_name(ws, "AuthorityMode", Value::Enum(0))
             .unwrap();
-        let players = w.dom.find_service("Players").unwrap();
+        let players = w.dom.get_service("Players").unwrap();
         let player = w.dom.create_by_name("Player").unwrap();
         w.dom.set_parent(player, Some(players)).unwrap();
     }
@@ -381,7 +381,7 @@ fn player_load_character_with_avatar_rules_validates_tables_instances_and_denies
     rt.world_mut().is_client = true;
     {
         let mut w = rt.world_mut();
-        let players = w.dom.find_service("Players").unwrap();
+        let players = w.dom.get_service("Players").unwrap();
         let player = w.dom.create_by_name("Player").unwrap();
         w.dom.set_parent(player, Some(players)).unwrap();
         w.dom
@@ -474,7 +474,7 @@ fn player_request_stream_around_validates_arguments_and_disabled_streaming() {
         w.dom
             .set_property_by_name(ws, "StreamingEnabled", Value::Bool(false))
             .unwrap();
-        let players = w.dom.find_service("Players").unwrap();
+        let players = w.dom.get_service("Players").unwrap();
         let player = w.dom.create_by_name("Player").unwrap();
         w.dom.set_parent(player, Some(players)).unwrap();
     }
@@ -527,7 +527,7 @@ fn player_request_stream_around_yields_until_timeout_and_clears_pending() {
         w.dom
             .set_property_by_name(ws, "StreamingEnabled", Value::Bool(true))
             .unwrap();
-        let players = w.dom.find_service("Players").unwrap();
+        let players = w.dom.get_service("Players").unwrap();
         player = w.dom.create_by_name("Player").unwrap();
         w.dom.set_parent(player, Some(players)).unwrap();
     }
@@ -558,7 +558,7 @@ fn player_request_stream_around_yields_until_timeout_and_clears_pending() {
 fn is_verified_refuses_a_bad_level_and_any_client_call() {
     for client in [false, true] {
         let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-        let players = rt.world().dom.find_service("Players").unwrap();
+        let players = rt.world_mut().dom.get_service("Players").unwrap();
         let player = rt.world_mut().dom.create_by_name("Player").unwrap();
         rt.world_mut().dom.set_name(player, "A".into()).unwrap();
         rt.world_mut()
@@ -606,7 +606,7 @@ fn is_verified_refuses_a_bad_level_and_any_client_call() {
 #[test]
 fn a_loaded_character_has_an_animator() {
     let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    let players = rt.world().dom.find_service("Players").unwrap();
+    let players = rt.world_mut().dom.get_service("Players").unwrap();
     let player = rt.world_mut().dom.create_by_name("Player").unwrap();
     rt.world_mut().dom.set_name(player, "A".into()).unwrap();
     rt.world_mut()
@@ -713,7 +713,7 @@ fn num_players_counts_the_players() {
     {
         let mut w = rt.world_mut();
         w.is_client = true;
-        let players = w.dom.find_service("Players").unwrap();
+        let players = w.dom.get_service("Players").unwrap();
         for _ in 0..2 {
             let player = w.dom.create_by_name("Player").unwrap();
             w.dom.set_parent(player, Some(players)).unwrap();

@@ -24,7 +24,7 @@ fn player_with_a_rig() -> (Runtime, InstanceId) {
             }
             Some(model)
         })));
-        let players = w.dom.find_service("Players").unwrap();
+        let players = w.dom.get_service("Players").unwrap();
         let player = w.dom.create_by_name("Player").unwrap();
         w.dom
             .set_property_by_name(player, "DisplayName", Value::String("Ada".into()))

@@ -25,11 +25,11 @@ fn run_compiled(source: &str, frames: u32, core: bool) -> Vec<String> {
 }
 
 pub(crate) fn finish(rt: &Runtime, frames: u32) -> Vec<String> {
-    rook_lua::testing::finish(rt, frames, |_, _| {})
+    rook_lua::testing::finish(rt, frames, rook_lua::testing::Hooks::NONE)
 }
 
 fn step(rt: &Runtime) {
-    rook_lua::testing::step(rt, |_, _| {});
+    rook_lua::testing::step(rt, rook_lua::testing::Hooks::NONE);
 }
 
 #[track_caller]
@@ -48,7 +48,6 @@ mod audio_streams;
 mod base_part;
 mod dragger;
 mod effects;
-mod gui;
 mod lighting;
 mod mesh_part;
 mod model_api;

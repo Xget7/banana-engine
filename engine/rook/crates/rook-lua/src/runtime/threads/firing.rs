@@ -232,7 +232,7 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
     }
 }
 
-pub(crate) fn fire_firing(lua: &Lua, firing: &Firing) {
+pub fn fire_firing(lua: &Lua, firing: &Firing) {
     if let Some(args) = firing_args(lua, firing) {
         fire(lua, &firing.key, &args);
     }

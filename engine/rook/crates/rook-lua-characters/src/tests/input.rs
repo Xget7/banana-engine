@@ -9,7 +9,7 @@ fn a_jump_request_is_the_local_humanoid_being_told_to_jump() {
     {
         let mut w = rt.world_mut();
         w.is_client = true;
-        let players = w.dom.find_service("Players").unwrap();
+        let players = w.dom.get_service("Players").unwrap();
         let player = w.dom.create_by_name("Player").unwrap();
         w.dom.set_parent(player, Some(players)).unwrap();
         w.dom
