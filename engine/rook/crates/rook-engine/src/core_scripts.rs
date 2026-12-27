@@ -208,11 +208,11 @@ impl CorePatch {
         self.server_scripts.as_ref()
     }
 
-    /// Give a client DataModel the CoreGui and CorePackages, and start
-    /// `StarterScript`. Problems are logged; the place runs on without
-    /// them.
-    pub(crate) fn install(&self, dm: &DataModel) {
-        let starter = {
+    /// Give a client DataModel the CoreGui and CorePackages, and return
+    /// the `StarterScript` to run. Problems are logged; the place runs on
+    /// without them.
+    pub(crate) fn install(&self, dm: &DataModel) -> Option<InstanceId> {
+        {
             let mut w = dm.runtime().world_mut();
             let w = &mut *w;
             w.fast_flags = self.flags.clone();
@@ -230,9 +230,6 @@ impl CorePatch {
                     None
                 }
             }
-        };
-        if let Some(starter) = starter {
-            dm.runtime().run_script(starter);
         }
     }
 

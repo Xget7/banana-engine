@@ -55,8 +55,14 @@ Code: loading in `rook-engine`'s `core_scripts.rs` (and the
 - The patch's tree is built outside the DataModel; `RobloxGui` (a
   ScreenGui, a Folder in the patch) goes into CoreGui with its `Modules`,
   and `CorePackages`' children into the CorePackages service.
-- `StarterScript` runs as a CoreScript under CoreGui before the client's
-  LocalScripts start, and starts the rest with `AddCoreScriptLocal`.
+- A client's ReplicatedFirst LocalScripts start first, then the rest of
+  the place's LocalScripts, then `StarterScript`, a CoreScript under
+  CoreGui that starts the rest with `AddCoreScriptLocal`.
+  Studio's bindings come in that order: a ReplicatedFirst script finds
+  none, then its own, the PlayerModule's movement and the CoreScripts'
+  navigation (measured in Studio 0.751.0.7511605 on 2026-12-27, probe
+  `early_backslash`).
+  When Studio itself starts `StarterScript` isn't measured.
 - Code that came compiled runs as Roblox's own: it reaches Plugin,
   LocalUser and RobloxScript members, which game scripts are still denied
   (`The current thread cannot call ... (lacking capability RobloxScript)`).

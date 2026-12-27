@@ -16,6 +16,10 @@ impl DataModel {
     /// `MessageOut` and the history before their first wait returns
     /// (engine test `a_new_script_reads_its_first_message_when_studio_does`).
     pub fn start(&mut self) {
+        self.start_with_core_script(None);
+    }
+
+    pub(crate) fn start_with_core_script(&mut self, starter: Option<InstanceId>) {
         {
             let mut w = self.runtime.world_mut();
             let w = &mut *w;
@@ -29,7 +33,22 @@ impl DataModel {
         {
             patch.install_server(self);
         }
+        if self.role == Role::Client {
+            let first = self
+                .runtime
+                .world()
+                .dom
+                .find_service("ReplicatedFirst");
+            if let Some(first) = first {
+                self.start_scripts_under(first);
+            }
+        }
         self.start_scripts_under(root);
+        if let Some(starter) = starter
+            && !self.runtime.is_started(starter)
+        {
+            self.runtime.run_script(starter);
+        }
         if self.role == Role::Server {
             self.install_legacy_chat();
         }

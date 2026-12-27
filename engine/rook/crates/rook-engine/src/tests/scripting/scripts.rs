@@ -638,3 +638,25 @@ fn simulation_signals_give_a_single_precision_step() {
         ]
     );
 }
+
+#[test]
+fn a_client_runs_replicated_first_before_its_player_scripts() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_local_script(&server, "Later", "print('player scripts')");
+    let first = service(&server, "ReplicatedFirst");
+    add_under(
+        &server,
+        first,
+        "LocalScript",
+        "First",
+        "print('replicated first')",
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Starter", 1).unwrap();
+    session.run_for(0.1);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        ["replicated first", "player scripts"]
+    );
+}

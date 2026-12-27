@@ -121,9 +121,10 @@ impl ClientHost {
         for event in present {
             client.input(event.clone());
         }
-        if let Some(patch) = &options.core_scripts {
-            patch.install(&client);
-        }
+        let starter = options
+            .core_scripts
+            .as_ref()
+            .and_then(|patch| patch.install(&client));
         client.note_camera_scripts();
         // Looks already on when the snapshot was taken are loaded here
         // from the start; nobody hears of them.
@@ -140,7 +141,7 @@ impl ClientHost {
         replicate_slots(&client, &sink, &joined.material_slots);
         let unheard = Unheard::default();
         unheard.share_with(client.runtime());
-        client.start();
+        client.start_with_core_script(starter);
         Ok(Self {
             client,
             sink,
