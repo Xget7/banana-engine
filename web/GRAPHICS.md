@@ -1122,3 +1122,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   One row of `cas-touch` is worse and accepted: `stackOrder` is 8 where Studio gives 9, because Rook binds `EmotesMenuToggleAction` after a player's script starts; the earlier 9 matched by chance.
   The 83 relay and 35 scoped Studio sets show no other row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 24 of 24.
+- Studio batch 79, 2026-12-27: simulation `302d3d7905d172da` installed with renderer `d74cbd5658f0c9bb`, and the previous files in `graphics-before-batch79`.
+  An Atmosphere's `Decay` shapes its glare and `StartDistance` keeps near surfaces clear of the haze; past that distance Studio's haze comes in more gently than Rook's (BE-027, partial).
+  Chat lookups answer from the session's permissions and raise a lookup unavailable error without them; the browser's player may chat, and `check.mjs talk` holds that (BE-010).
+  Class and property names load back from XML (BE-011).
+  ReplicatedFirst starts before the other client scripts and the CoreScripts after them, and core names stay unregistered until the CoreScripts register theirs; the saved rows of `cas-order` differ in 0 of 34 instead of 7 (BE-116).
+  The one row of `cas-touch` accepted in batch 78, `stackOrder` 8 where Studio gives 9, still differs.
+  The 88 relay and 41 scoped Studio sets show no row worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
