@@ -1052,6 +1052,53 @@ fn child<'a>(dom: &'a WeakDom, class: &str) -> &'a rbx_dom_weak::Instance {
 }
 
 #[test]
+fn xml_class_and_property_names_load_back() {
+    let unchanged = |text| (text, text);
+    for (text, read) in [
+        unchanged("\u{1}\u{b}\u{10}\u{1f}"),
+        unchanged("a\tb\nc\rd"),
+        unchanged("\u{fffe}\u{ffff}"),
+        unchanged("<\"&'>\u{fffe}\u{1}"),
+        ("a\u{0}b", "a\u{FFFD}b"),
+    ] {
+        let class = format!("Future{text}Class");
+        let property = format!("Later{text}Field");
+        let dom = WeakDom::new(InstanceBuilder::new("DataModel").with_child(
+            InstanceBuilder::new(class.as_str()).with_property(property.as_str(), "value"),
+        ));
+        let report = save_with_report(&dom, Format::Xml).unwrap();
+        let replaced = if text == read { 0 } else { 3 };
+        assert_eq!(report.replaced.len(), replaced, "{text:?}");
+        let loaded = load(&report.bytes).unwrap().dom;
+        let instance = child(&loaded, &format!("Future{read}Class"));
+        assert_eq!(
+            instance
+                .properties
+                .get(&format!("Later{read}Field").as_str().into()),
+            Some(&Variant::String("value".into())),
+            "{text:?}"
+        );
+    }
+
+    let dom = WeakDom::new(
+        InstanceBuilder::new("DataModel").with_child(
+            InstanceBuilder::new("Future")
+                .with_property("a\u{0}", "nul")
+                .with_property("a\u{FFFD}", "replacement"),
+        ),
+    );
+    let loaded = load(&save_with_report(&dom, Format::Xml).unwrap().bytes)
+        .unwrap()
+        .dom;
+    for (property, value) in [("a\u{FFFD}", "replacement"), ("a\u{FFFD}\u{FFFD}", "nul")] {
+        assert_eq!(
+            child(&loaded, "Future").properties.get(&property.into()),
+            Some(&Variant::String(value.into()))
+        );
+    }
+}
+
+#[test]
 fn xml_text_from_a_file_keeps_its_carriage_returns() {
     for (written, read) in [
         ("<![CDATA[a\r\nb\rc\n]]>", "a\r\nb\rc\n"),

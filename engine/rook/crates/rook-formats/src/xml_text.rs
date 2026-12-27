@@ -48,7 +48,9 @@ fn carried(value: &Variant, lost: &mut Vec<Vec<u8>>) -> Option<Variant> {
 
 struct Edit {
     name: Option<String>,
+    class: Option<String>,
     properties: Vec<(Ustr, Variant)>,
+    renamed: Vec<Ustr>,
 }
 
 pub(crate) fn clean(dom: &WeakDom) -> (Option<WeakDom>, Vec<SkippedProperty>) {
@@ -67,12 +69,21 @@ pub(crate) fn clean(dom: &WeakDom) -> (Option<WeakDom>, Vec<SkippedProperty>) {
         };
         let mut edit = Edit {
             name: replaced(&instance.name),
+            class: replaced(&instance.class),
             properties: Vec::new(),
+            renamed: Vec::new(),
         };
         if edit.name.is_some() {
             note(instance, "Name", instance.name.clone().into_bytes());
         }
+        if edit.class.is_some() {
+            note(instance, "ClassName", instance.class.as_bytes().to_vec());
+        }
         for (property, value) in &instance.properties {
+            if property.contains(forbidden) {
+                note(instance, property, property.as_bytes().to_vec());
+                edit.renamed.push(*property);
+            }
             let mut lost = Vec::new();
             if let Some(value) = carried(value, &mut lost) {
                 edit.properties.push((*property, value));
@@ -81,7 +92,11 @@ pub(crate) fn clean(dom: &WeakDom) -> (Option<WeakDom>, Vec<SkippedProperty>) {
                 note(instance, property, stored);
             }
         }
-        if edit.name.is_some() || !edit.properties.is_empty() {
+        if edit.name.is_some()
+            || edit.class.is_some()
+            || !edit.properties.is_empty()
+            || !edit.renamed.is_empty()
+        {
             edits.push((instance.referent(), edit));
         }
     }
@@ -95,14 +110,28 @@ pub(crate) fn clean(dom: &WeakDom) -> (Option<WeakDom>, Vec<SkippedProperty>) {
             .expect("cloned instance exists");
         target.properties = instance.properties.clone();
     }
-    for (referent, edit) in edits {
+    for (referent, mut edit) in edits {
         let target = copy
             .get_by_ref_mut(referent)
             .expect("cloned instance exists");
         if let Some(name) = edit.name {
             target.name = name;
         }
+        if let Some(class) = edit.class {
+            target.class = class.as_str().into();
+        }
         target.properties.extend(edit.properties);
+        edit.renamed.sort_by_key(Ustr::as_str);
+        for original in edit.renamed {
+            let Some(value) = target.properties.remove(&original) else {
+                continue;
+            };
+            let mut name = original.replace(forbidden, "\u{FFFD}");
+            while target.properties.contains_key(&name.as_str().into()) {
+                name.push('\u{FFFD}');
+            }
+            target.properties.insert(name.as_str().into(), value);
+        }
     }
     (Some(copy), report)
 }

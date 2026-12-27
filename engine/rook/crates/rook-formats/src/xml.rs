@@ -1,4 +1,4 @@
-use rbx_dom_weak::{Instance, WeakDom};
+use rbx_dom_weak::{Instance, Ustr, WeakDom};
 use rbx_types::{Content, ContentType, Ref, Variant};
 
 const CDATA_START: &[u8] = b"<![CDATA[";
@@ -28,7 +28,7 @@ fn push_reference(out: &mut Vec<u8>, byte: u8) {
 }
 
 pub(crate) fn preserve_control_characters(xml: Vec<u8>) -> Vec<u8> {
-    if !needs_reference(&xml) && find(&xml, CDATA_SEAM).is_none() {
+    if !needs_reference(&xml) && !xml.contains(&b'\t') && find(&xml, CDATA_SEAM).is_none() {
         return xml;
     }
     let mut out = Vec::with_capacity(xml.len() + 16);
@@ -42,8 +42,13 @@ pub(crate) fn preserve_control_characters(xml: Vec<u8>) -> Vec<u8> {
                 if byte == active {
                     quote = None;
                     out.push(byte);
-                } else if is_escaped_byte(byte) {
+                } else if is_escaped_byte(byte) || byte == b'\t' {
                     push_reference(&mut out, byte);
+                } else if is_noncharacter(&xml[i..]) {
+                    xml[i..i + 3]
+                        .iter()
+                        .for_each(|&byte| push_reference(&mut out, byte));
+                    i += 2;
                 } else {
                     out.push(byte);
                 }
@@ -268,7 +273,7 @@ fn protect_controls(xml: &[u8]) -> (Option<Vec<u8>>, Option<char>) {
             in_tag = true;
             in_text_element = opens_text_element(&xml[i..]);
         }
-        if !in_tag && let Some((value, end)) = noncharacter_reference(xml, i) {
+        if let Some((value, end)) = noncharacter_reference(xml, i) {
             protect(&mut out, value);
             i = end;
             continue;
@@ -352,6 +357,17 @@ pub(crate) fn restore_control_characters(dom: &mut WeakDom, block: char) {
             continue;
         };
         restore_text(&mut instance.name, block);
+        if let Some(class) = restored(&instance.class, block) {
+            instance.class = class.as_str().into();
+        }
+        let renamed: Vec<(Ustr, String)> = (instance.properties.keys())
+            .filter_map(|&key| Some((key, restored(&key, block)?)))
+            .collect();
+        for (key, name) in renamed {
+            if let Some(value) = instance.properties.remove(&key) {
+                instance.properties.insert(name.as_str().into(), value);
+            }
+        }
         for value in instance.properties.values_mut() {
             restore_variant(value, block);
         }
