@@ -16,13 +16,12 @@ const labels = {
   queue: 'Up next',
   check: 'Part finished',
 };
-// The scene has no pose of its own for a robot between two steps.
-const poses = { queue: 'greet', check: 'greet' };
 export const building = ({ step }) => step === 'work' || step === 'playtesting';
 export const working = (robot) => building(robot) || robot.step === 'asks';
 // A robot with a job stays until its work changes the world. Without one it only holds a place.
 export const present = ({ step, job }) =>
-  building({ step }) || (poses[step] ? !!job : Object.hasOwn(labels, step));
+  building({ step }) ||
+  (step === 'queue' || step === 'check' ? !!job : Object.hasOwn(labels, step));
 export function stepState({ step, attempt, progress }) {
   if (step !== 'work') return step;
   if (attempt > 1) return 'repair';
@@ -30,6 +29,7 @@ export function stepState({ step, attempt, progress }) {
 }
 const actions = {
   choosing: 'Choosing',
+  lookup: 'Looking up',
   thinking: 'Thinking',
   writing: 'Building',
   checking: 'Checking',
@@ -40,6 +40,45 @@ export function stepLabel(robot) {
   const action = stepState(robot) === 'repair' ? 'Repairing' : (actions[step] ?? 'Working');
   if (!made || !unit) return action;
   return `${action} ${made} ${made === 1 ? unit.slice(0, -1) : unit}`;
+}
+
+const subjects = {
+  interviewer: 'the brief',
+  designer: 'the layout',
+  planner: 'tasks',
+  models: 'the model',
+  map: 'the map',
+  gameplay: 'rules',
+  ui: 'the UI',
+  vfx: 'effects',
+  sfx: 'sound',
+  animation: 'motion',
+  testing: 'tests',
+};
+function activityOf({ step, attempt, progress }) {
+  if (step !== 'work') return;
+  if (progress?.step === 'writing' && attempt > 1) return 'repair';
+  if (progress?.step === 'lookup') return 'choosing';
+  return progress?.step ?? 'starting';
+}
+
+export function caption(robot) {
+  const activity = activityOf(robot);
+  if (!activity) return stepLabel(robot);
+  const { step, made, unit } = robot.progress ?? {};
+  const subject = subjects[robot.role];
+  if (step === 'lookup') return 'Looking up details';
+  if (activity === 'starting') return robot.attempt > 1 ? 'Repairing' : 'Getting started';
+  if (activity === 'choosing') return 'Preparing';
+  if (activity === 'thinking' && robot.attempt > 1) return 'Planning a fix';
+  if (activity === 'thinking' && subject) return 'Planning ' + subject;
+  if (activity === 'checking' && subject) return 'Checking ' + subject;
+  if (activity === 'writing') {
+    const verb = { lines: 'Writing', parts: 'Building', tasks: 'Planning' }[unit];
+    if (made && verb) return `${verb} ${made} ${made === 1 ? unit.slice(0, -1) : unit}`;
+    if (subject) return (robot.role === 'planner' ? 'Listing ' : 'Building ') + subject;
+  }
+  return stepLabel(robot);
 }
 
 function stepOf(job, task) {
@@ -125,17 +164,23 @@ export function crewOrders(scene, next) {
     // Whoever is up next stays instead of leaving and coming back.
     if (robot && (present(robot) || robot.step === 'queue')) continue;
     scene.delete(role);
-    const accepted = robot?.step === 'done' && last.startsWith('review');
+    const accepted = robot?.step === 'done' && last.step === 'review';
     orders.push(['leave', role, accepted ? 'accepted' : (finishes[robot?.step] ?? 'home')]);
   }
-  for (const robot of next.filter(present)) {
+  for (const robot of next) {
+    if (!present(robot) && !(robot.step === 'queue' && scene.has(robot.role))) continue;
     const { role, attempt, center = [], size = [] } = robot;
-    const step = poses[robot.step] ?? robot.step;
+    const { step } = robot;
     const state = [step, attempt, ...center, ...size].join(' ');
-    if (scene.get(role) === state) continue;
-    scene.set(role, state);
-    orders.push(['step', role, step, attempt]);
-    if (center.length) orders.push(['post', role, ...center, ...size]);
+    const activity = activityOf(robot);
+    const last = scene.get(role);
+    if (last?.state === state && last.activity === activity) continue;
+    scene.set(role, { step, state, activity });
+    if (last?.state !== state) {
+      orders.push(['step', role, step, attempt]);
+      if (center.length) orders.push(['post', role, ...center, ...size]);
+    }
+    if (activity && activity !== last?.activity) orders.push(['activity', role, activity]);
   }
   return orders;
 }

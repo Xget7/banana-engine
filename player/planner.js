@@ -284,6 +284,16 @@ function planner(
   const input = find('form input'),
     output = find('output');
   const sound = feedback(find('.sound'), audio);
+  let steps = new Map();
+  document.addEventListener('banana-crew', ({ detail: team }) => {
+    const changed = team.filter(({ role, step }) => {
+      const previous = steps.get(role);
+      return previous && previous !== step;
+    });
+    steps = new Map(team.map(({ role, step }) => [role, step]));
+    if (changed.some(({ step }) => step === 'review')) sound('ready');
+    else if (changed.some(({ step }) => step === 'check' || step === 'asks')) sound('tap');
+  });
   const form = find('form');
   const cameraButton = find('.chat-avatar');
   const freeze = find('.freeze');

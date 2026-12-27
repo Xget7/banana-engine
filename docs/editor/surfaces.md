@@ -53,12 +53,16 @@ Treat the **prompt card** as the reference for every floating editor panel.
 Use its shared surface in [planner.css](../../player/planner.css) for the composer, visual picker and model menu.
 Use a solid graphite background, a 20 px radius and a solid 6 px ring around the chat.
 Keep the send button muted while the input is empty.
-Use one composer for the opening idea, questions, errors and follow-ups.
+Use one composer for the opening idea, questions and follow-ups.
+Show failed build checks in **Robots** and keep them out of the conversation.
 Name the robots on a request in its chat row, as in "VFX is on it", with the first one's face on the corner of the planner's.
 Ask one question at a time as a robot message in the chat, with its example answers as buttons in the composer.
 Bring the next question when the creator picks or types an answer, show the step such as 2/3, and let **Back** change the previous answer.
 Send one request with every answer after the last question.
 Show the open question in the composer while the chat is folded.
+**Close question** dismisses the pending request by ID, including any remaining steps.
+Clear the answers and draft when the host confirms that ID.
+Keep the chat history and let other requests continue.
 The field and toolbar sit directly on the prompt card without a second border or fill.
 Keep a 40 px field, a 30 px send button and the toolbar in place as the interview changes state.
 Hide the toolbar only when question details need the room on a short screen.
@@ -116,34 +120,38 @@ Offer a return to chat and a way to open the selected decision as an unsaved **T
 
 ## Robots in the world
 
-A robot rises out of the ground when its task starts, roams the world while it works and leaves once the creator decides on its work.
-It walks from object to object, points at each one and acts out its trade there, and carries what it lifts in its hands.
-It tries the creator's side of an object first.
-It stays within the built area, on ground it can walk, off water and clear of the creator and the other robots.
-It leaves nothing on the ground.
-The interviewer arrives as soon as a message is sent.
-A small label over each robot shows its picture, its step and a thin progress bar.
-Pointing at it opens a card with the task, the step, **Ask Robot...**, **Kick** and a row for feedback.
-While the map robot builds, two cards of one width show what it is doing and a picture of the result.
-Show that picture and the opened card's photos only when real photos exist.
-A robot that asks or listens walks up to the creator and waits there calmly.
-A queued or idle robot stays out of the scene.
-The walk shows activity and never claims completion or where a change will land.
-A passed task ends in a dance, and a failed one slumps before it leaves.
-The [task states](../../player/interview/runtime/crew.js) come from the coordinator, so nothing a sign says is estimated.
+The [coordinator’s task states](../../player/interview/runtime/crew.js) drive each robot’s label and movements.
+A robot rises out of the ground when it gets a job.
+An idle robot or a role queued without a job stays out of the scene.
+A robot with a job waits in a relaxed pose under **Up next** or, once its part is verified, **Part finished**.
+It stays put until its next task or review.
+A robot that needs an answer approaches the creator and shows **Needs you** in orange.
 
-A robot with finished work stands at the nearer side of the work as the creator sees it, facing them.
-There it covers neither the blueprint nor the creator's avatar.
-It waits there under a small pill with its face and a tick.
-A working robot has a grey pill with its face, its step and a bar.
-The bar shows finished tasks out of all the tasks of the job, and only moves back and forth for a job with one task.
-Hovering the robot or its pill opens a card with its task, a field and **Kick**, and the robot stops, turns to the creator and is outlined.
-The card folds 600 ms after the pointer leaves, unless the creator is typing in it.
-Type in the card to ask that robot for a change, which restarts its task with the addition.
-**Kick** cancels the job of that robot, and asks first when other tasks of the job would be lost.
-A robot that asks says so in orange.
-A pill over the creator counts the robots that are building.
-Pills of robots that stand close stack instead of covering each other.
+A robot pauses to consider options, think, inspect its work or plan a repair.
+While building, it walks between objects, points and acts out its trade.
+Sparks appear only during active work with tools.
+A robot carrying an object holds it in its hands and leaves nothing on the ground.
+It tries the creator's side of an object first and stays on walkable ground in the build area, clear of water, the creator and other robots.
+A robot playtesting the game carries a console.
+
+Center the pill over the robot’s head with a 20 px round portrait and the current activity.
+Use the role and the host’s progress report for captions such as **Planning effects** or **Writing 12 lines**.
+Show partial output only when the host supplies the count and unit.
+While building or playtesting, show a thin bar counting finished tasks against the job total.
+With one task or no known total, the bar moves back and forth.
+A pill over the creator counts robots building or playtesting.
+Stack nearby pills vertically and keep them inside the scene.
+
+Hovering over a working robot or its pill opens a card with its task and current activity.
+The robot pauses its walk and stays outlined while it works, without turning to face the creator.
+For a task with a job, **Ask Robot...** opens a field for a change that restarts the task with the added request.
+**Kick** cancels the job and asks for confirmation if it includes other tasks.
+The card folds 600 ms after the pointer leaves unless the creator is typing in it.
+A map draft shows its activity and the latest preview photo when available.
+Show photos in the open card only when the host provides them.
+
+A robot ready for review waits under a pill with its portrait and a tick.
+It faces the creator from the nearer side of the work, clear of the blueprint and the creator's avatar.
 Beside work too wide for that, it stands in front and off to one side, within 12 studs of the middle.
 Hovering the robot or its pill opens the review card above its head, at one size from any distance, and outlines the robot while the card is open.
 The card and the pill move beside the top bar instead of covering it, wherever the creator drags the bar.
@@ -155,6 +163,7 @@ Edit and Test it appear only when the host says the work supports them.
 Leaving the card outlines it for 600 ms before it folds.
 When the robot is out of view, its pill waits at the edge of the scene.
 The Build Planner holds any review without a specialist and shows how many it holds.
+Before leaving, the robot dances when its work passes or slumps when it fails.
 
 Robots arrive on the clearest ground ahead of the creator.
 Robots never collide, block a pick or change the exported place.

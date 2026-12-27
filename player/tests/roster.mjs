@@ -28,12 +28,14 @@ const host = `
     const roster={version,phase,agents,...(asker&&{askedBy:asker.role})};
     if(version>host.roster.version)host.roster=roster;
     listeners.roster?.({data:JSON.stringify(roster)});
+    if(agents.some(agent=>agent.area))listeners.state({data:JSON.stringify({build:'active',jobs:[]})});
   };
   window.fetch=async (url,opts)=>{
     if(url!=='/api/turn')return nativeFetch(url,opts);
     const request=JSON.parse(opts.body);
     if(request.action==='live')return Response.json({revision:1,reviews:host.reviews,units:[],stuck:[],hud:{
-      robots:Object.entries(labels).map(([role,label])=>({role,label,status:'ready'})),
+      robots:Object.entries(labels).map(([role,label])=>({role,label,status:'ready',
+        ...(host.roster.agents.some(agent=>agent.role===role&&agent.area&&agent.state==='working')&&{progress:{step:'writing'}})})),
       omnibox:{placeholder:'Ask Banana anything',activeChip:null,selectedTarget:null,activeTopology:null,
         ...(host.pending&&{pendingClarification:host.pending})},
       todo:[],roster:host.roster}});
@@ -209,7 +211,7 @@ try {
   assert.deepEqual([built.step, built.parts], ['work', 0], 'no console while it builds');
   await read(`tell('building',{models:${told('playtesting')},ui:${told('working')}})`);
   await until(
-    `shown().rail.join()==="models I'm playtesting the game,ui Working"`,
+    `shown().rail.join()==="models I'm playtesting the game,ui Building"`,
     'the robot says that it playtests',
   );
   await until("el('.robot-sign[data-role=models]')?.dataset.found==='true'", 'its sign');

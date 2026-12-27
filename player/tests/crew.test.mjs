@@ -99,7 +99,9 @@ test('new work of a robot leaves its old review to the planner', () => {
 test('a robot between two turns stays in the scene', () => {
   const scene = new Map();
   crewOrders(scene, [{ role: 'planner', step: 'work', attempt: 1 }]);
-  assert.deepEqual(crewOrders(scene, [{ role: 'planner', step: 'queue', attempt: 1 }]), []);
+  assert.deepEqual(crewOrders(scene, [{ role: 'planner', step: 'queue', attempt: 1 }]), [
+    ['step', 'planner', 'queue', 1],
+  ]);
   assert.deepEqual(crewOrders(scene, []), [['leave', 'planner', 'home']]);
 });
 
@@ -152,17 +154,30 @@ test('a robot with a job stays in the scene until the job ends', () => {
   for (const over of ['done', 'stuck']) assert.deepEqual(crewOrders(scene, at(over)), [], over);
   const queued = [{ role: 'models', step: 'queue', attempt: 1 }];
   assert.deepEqual(crewOrders(scene, queued), [], 'nobody comes before there is a job');
-  assert.deepEqual(crewOrders(scene, at('queue')), [['step', 'models', 'greet', 1]]);
-  assert.deepEqual(crewOrders(scene, at('work')), [['step', 'models', 'work', 1]]);
+  assert.deepEqual(crewOrders(scene, at('queue')), [['step', 'models', 'queue', 1]]);
+  assert.deepEqual(crewOrders(scene, at('work')), [
+    ['step', 'models', 'work', 1],
+    ['activity', 'models', 'starting'],
+  ]);
   assert.deepEqual(crewOrders(scene, at('work')), []);
   assert.deepEqual(crewOrders(scene, at('work', 2)), [['step', 'models', 'work', 2]]);
   assert.deepEqual(crewOrders(scene, at('asks', 2)), [['step', 'models', 'asks', 2]]);
-  assert.deepEqual(crewOrders(scene, at('check', 2)), [['step', 'models', 'greet', 2]]);
+  assert.deepEqual(crewOrders(scene, at('check', 2)), [['step', 'models', 'check', 2]]);
   assert.deepEqual(crewOrders(scene, at('done', 2)), [['leave', 'models', 'passed']]);
   crewOrders(scene, at('work'));
   assert.deepEqual(crewOrders(scene, at('stuck')), [['leave', 'models', 'stuck']]);
   crewOrders(scene, at('work'));
   assert.deepEqual(crewOrders(scene, []), [['leave', 'models', 'home']]);
+});
+
+test('a change of activity reaches the robot without restarting its route for every line', () => {
+  const scene = new Map();
+  const worker = { role: 'vfx', step: 'work', attempt: 1, center: [1, 2, 3], size: [8, 6] };
+  const activity = (step, made) => crewOrders(scene, [{ ...worker, progress: { step, made } }]);
+  activity('thinking');
+  assert.deepEqual(activity('writing', 1), [['activity', 'vfx', 'writing']]);
+  assert.deepEqual(activity('writing', 2), []);
+  assert.deepEqual(activity('checking'), [['activity', 'vfx', 'checking']]);
 });
 
 test('a robot says only what the host reports', () => {
@@ -199,6 +214,7 @@ test('a robot that playtests says so and holds the console in the scene', () => 
     assert.deepEqual(crewOrders(scene, [robot]), [['step', 'models', 'playtesting', 1]]);
     assert.deepEqual(crewOrders(scene, [{ ...robot, step: 'work' }]), [
       ['step', 'models', 'work', 1],
+      ['activity', 'models', 'starting'],
     ]);
   }
   assert.deepEqual(step([], undefined, [{ role: 'testing', state: 'playtesting' }]), {
@@ -219,6 +235,7 @@ test('a robot works around the place it builds on', () => {
     const scene = new Map();
     assert.deepEqual(crewOrders(scene, [{ ...robot, ...buildArea() }]), [
       ['step', 'models', step, 1],
+      ...(step === 'work' ? [['activity', 'models', 'starting']] : []),
     ]);
     const placed = [
       ['step', 'models', step, 1],

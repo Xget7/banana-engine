@@ -118,7 +118,7 @@ async function canSend() {
   await until(
     `{
       const button=el('.go'), style=getComputedStyle(button);
-      !button.disabled && style.backgroundColor==='rgb(31, 111, 214)' &&
+      !button.disabled && style.backgroundColor==='rgb(23, 107, 255)' &&
         style.color==='rgb(255, 255, 255)' && style.opacity==='1'
     }`,
     'enabled blue send button with a white arrow',
@@ -130,7 +130,7 @@ async function emptyDraft() {
   await draft('   ');
   assert(await read("el('.go').disabled"));
   await until(
-    "getComputedStyle(el('.go')).backgroundColor!=='rgb(31, 111, 214)'",
+    "getComputedStyle(el('.go')).backgroundColor!=='rgb(23, 107, 255)'",
     'muted send button',
     3000,
   );
@@ -150,17 +150,16 @@ async function fits(selector) {
 async function failedIdeaLayout() {
   await fits('form');
   assert.equal(await read("el('textarea').value"), 'Build a bench');
-  assert.equal(await read("el('.idea-copy [role=alert]').innerText"), 'Couldn’t send your idea.');
+  assert.equal(await read("el('form [role=alert]')"), null);
   assert(
     await read(`{
-      const alert=el('.idea-copy [role=alert]'), field=el('.prompt').getBoundingClientRect();
+      const field=el('.prompt').getBoundingClientRect();
       const tools=el('.chat-drag').getBoundingClientRect();
-      !el('.idea-heading').offsetHeight && alert.clientHeight>0 && alert.scrollHeight<=alert.clientHeight &&
-        alert.getBoundingClientRect().bottom<=field.top && field.bottom<=tools.top &&
+      !el('.idea-card').offsetHeight && field.bottom<=tools.top &&
         tools.height>0 && tools.bottom<=el('form').getBoundingClientRect().bottom &&
         hotbarReachable()
     }`),
-    'only the error appears above the answer and toolbar',
+    'the draft, toolbar and hotbar remain accessible',
   );
 }
 async function sidebar(selector) {
@@ -288,14 +287,11 @@ async function resumeInterview() {
   await read(`sessionStorage.removeItem('banana.game-brief.v1');
     history.replaceState(null,'','#interview=${unavailable}')`);
   await send('Page.reload');
-  await until(
-    "window.el && el('form')?.dataset.interview==='error'",
-    'reject an invalid timestamp',
-  );
+  await until("window.el && !!el('#worker-list > [role=alert]')", 'reject an invalid timestamp');
   await tab.playable();
   assert.deepEqual(await read('requests'), [{ action: 'resume', token: unavailable }]);
   assert.equal(
-    await read("el('.idea-copy [role=alert]').innerText"),
+    await read("el('#worker-list > [role=alert]').textContent"),
     'This interview is unavailable.',
   );
   assert.equal(await read("el('.chat-history,.idea-brief')"), null);
@@ -462,7 +458,7 @@ try {
   await tab.playable();
   await read('window.failReply=true');
   await turn('Build a bench');
-  await until("el('form').dataset.interview==='error'", 'failed idea');
+  await until("!!el('#worker-list > [role=alert]')", 'failed idea');
   await canSend();
   await failedIdeaLayout();
   await send('Emulation.setDeviceMetricsOverride', {
@@ -588,7 +584,7 @@ try {
   assert.equal(await position(), left);
   await press('F8');
   assert.equal(await read("el('form').offsetWidth"), 0);
-  await press('Escape');
+  await press('F8');
   assert.equal(await position(), left);
 
   assert.equal(
@@ -691,7 +687,10 @@ try {
   assert.equal(await read('requests.length'), 2);
   await turn('fail');
   assert.equal(await read('requests.at(-1).previous.brief'), 'A shared park');
-  assert.equal(await read("el('.idea-copy [role=alert]').innerText"), 'Couldn’t send your answer.');
+  assert.equal(
+    await read("el('#worker-list > [role=alert]').textContent"),
+    'Couldn’t send your answer.',
+  );
   assert.equal(await read("el('textarea').value"), 'fail');
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A shared park');
   assert(await read("!el('aside .versions, aside .revision')"));

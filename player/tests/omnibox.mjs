@@ -70,7 +70,8 @@ const host = `
     model:{id:'claude-opus-5-6',label:'Opus 5.6',effort:'medium'},
     robots:order.map(([role,label])=>({role,label,
       status:host.active[role]?'working':stubs.includes(role)?'stub':'ready',
-      ...(host.active[role]&&{activeTaskGoal:host.active[role],progress:host.progress})})),
+      ...(host.active[role]&&{activeTaskGoal:host.active[role],progress:host.progress}),
+      ...(role==='models'&&host.modelProgress&&{progress:host.modelProgress})})),
     omnibox:{images:host.images,targets:host.targets,spots:host.spots,placeholder:'Ask Banana anything',activeChip:null,selectedTarget:null,activeTopology:null,
       ...(host.pending&&{pendingClarification:host.pending})},
     todo:host.todo,
@@ -138,7 +139,7 @@ const host = `
     'Build it':request=>preview(request,['models']),
     undo:()=>{ host.revision++; host.undo=undefined; return {kind:'undone',revision:host.revision}; },
     stop:()=>{ host.active={}; window.finish?.(); return {kind:'stop'}; },
-    'Break it':request=>({kind:'failed',id:request.id,reason:'The builder ran out of attempts.'}),
+    'Break it':request=>({kind:'failed',id:request.id,reason:'It did not work when tested'}),
   };
   window.fetch=async (url,opts)=>{
     if(url!=='/api/turn')return nativeFetch(url,opts);
@@ -151,6 +152,10 @@ const host = `
     }
     if(request.action==='model')return new Response(${JSON.stringify(model)});
     requests.push(request);
+    if(request.action==='dismiss'&&host.pending?.id===request.id){
+      host.pending=undefined;
+      return Response.json({kind:'dismissed',id:request.id});
+    }
     if(request.action==='status')return Response.json({jobs:host.jobs});
     if(request.action==='approve'){
       const review=host.reviews.find(({job})=>job===request.job);
@@ -434,10 +439,12 @@ try {
   await decide('Reject');
   await until("rows()[0]==='Removed Copy this look'", 'discarded');
   await choose(5);
-  await until("el('.idea-copy [role=alert]')?.innerText.trim()==='Up to 4 images'", 'limit');
+  await until("el('#worker-list > [role=alert]')?.innerText.trim()==='Up to 4 images'", 'limit');
   assert.equal((await thumbs()).length, 4);
   await say('Break it');
-  await until("el('.idea-copy [role=alert]')?.innerText.includes('ran out')", 'failure');
+  await until("el('.prompt textarea').value==='Break it'", 'the draft returns');
+  assert.equal(await read("el('form').textContent.includes('It did not work when tested')"), false);
+  assert.deepEqual(await read('rows()'), []);
   assert.equal((await thumbs()).length, 4, 'a failed send keeps its images');
   for (let left = 4; left > 0; left--) await click('.prompt-images button');
   await until("!el('.prompt-images')", 'all removed');
@@ -445,9 +452,10 @@ try {
     "transfer=new DataTransfer();transfer.items.add(new File(['no'],'broken.png',{type:'image/png'}))",
   );
   await paste();
-  await until("el('.idea-copy [role=alert]')?.innerText.includes('open this image')", 'unreadable');
-  await click('.idea-close');
-
+  await until(
+    "el('#worker-list > [role=alert]')?.innerText.includes('open this image')",
+    'unreadable',
+  );
   await click('.visuals');
   assert.equal(await read("el('.visuals').ariaPressed"), 'true');
   await say('Make a gem that chimes');
@@ -472,6 +480,44 @@ try {
   );
   await until("el('.team li').innerText.includes('Thinking')", 'a robot that thinks');
   await until("el('.robot-sign')?.dataset.found==='true'", 'a sign over the thinking robot');
+  await arrives('vfx');
+  await until("el('.crew-count')?.innerText==='1 robot building'", 'the count over the creator');
+  assert.equal(await read("el('.robot-sign').innerText.trim()"), 'Planning effects');
+  await read(
+    `scene.postMessage({server:false,script:${JSON.stringify(`
+      local robot = workspace.CityRobots.vfx
+      local root = robot.HumanoidRootPart
+      local camera = workspace.CurrentCamera
+      local kind, frame = camera.CameraType, camera.CFrame
+      camera.CameraType = Enum.CameraType.Scriptable
+      camera.CFrame = CFrame.lookAt(robot.Head.Position + Vector3.new(9, 6, 16), robot.Head.Position)
+      local sparks = false
+      for _, item in workspace.RobotPaths:GetDescendants() do
+        if item:IsA("ParticleEmitter") and item.Enabled then sparks = true end
+      end
+      print("CREW " .. robot:GetAttribute("Pose") .. " " .. tostring(sparks))
+      local facing = root.CFrame.LookVector
+      while not robot:FindFirstChildOfClass("Highlight") do
+        facing = root.CFrame.LookVector
+        task.wait()
+      end
+      task.wait(0.2)
+      print("CREW " .. robot:GetAttribute("Pose") .. " " .. facing:Dot(root.CFrame.LookVector))
+      repeat task.wait() until not robot:FindFirstChildOfClass("Highlight")
+      camera.CFrame, camera.CameraType = frame, kind
+    `)}})`,
+  );
+  await until('!!window.crew', 'the planning pose');
+  assert.equal(await read('window.crew'), 'think false', 'no sparks while planning');
+  await until(
+    `{
+      const box=el('.robot-sign').getBoundingClientRect();
+      const world=document.querySelector('canvas').getBoundingClientRect();
+      Math.abs(box.left+box.width/2-world.left-world.width/2)<2 &&
+        box.top>world.top+100 && box.bottom<world.top+world.height/2;
+    }`,
+    'the sign is centered over the robot in the camera’s sights',
+  );
   const thinking = await stepColours();
   assert.equal(new Set(thinking).size, 1, 'one thinking colour in the list and over the robot');
   await tab.keep('omnibox-thinking');
@@ -488,7 +534,7 @@ try {
   assert.equal((await read('rows()'))[0], 'VFX is on it: Make a gem that chimes');
   await until("el('.robot-sign')?.dataset.found==='true'", 'a sign over the working robot');
   assert.equal(await read("!!el('.robot-card')||!!el('.robot-steer')"), false, 'only its state');
-  assert.equal(await read("el('.robot-sign').innerText.trim()"), 'Generating');
+  assert.equal(await read("el('.robot-sign').innerText.trim()"), 'Writing 12 lines');
   const point = ([x, y]) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   const outside = [100, 640];
   await tab.keep('omnibox-robot-state');
@@ -497,12 +543,15 @@ try {
   await tab.keep('omnibox-robot-hover');
   assert.deepEqual(
     await read(
-      "[el('.robot-card b').innerText,el('.robot-card p').innerText,el('.robot-card progress').position,el('.crew-count').innerText]",
+      "[el('.robot-card b').innerText,el('.robot-card p').innerText,el('.robot-card progress').position]",
     ),
-    ['Sparkle around the gem', "I'm building it", -1, '1 robot building'],
+    ['Sparkle around the gem', 'Writing 12 lines', -1],
     'its work, its step and no invented progress',
   );
   await wait(1500);
+  const [pose, facing] = (await read('window.crew')).split(' ');
+  assert.notEqual(pose, 'listen', 'hovering keeps the robot at work');
+  assert.ok(Number(facing) > 0.999, 'opening the card preserves the robot’s heading');
   const stopped = await middle('.robot-card');
   await wait(1500);
   const later = await middle('.robot-card');
@@ -514,7 +563,6 @@ try {
   await point(outside);
   await until("!el('.robot-card')&&!!el('.robot-sign')", 'back to its state');
   assert.equal(await read("el('.prompt [aria-label=Stop]').offsetHeight>0"), true);
-  await arrives('vfx');
   await tab.keep('omnibox-working');
   await read('finish()');
   await until("el('.standing-pill')?.offsetHeight>0", 'review');
@@ -557,7 +605,10 @@ try {
   await read(
     `host.stuck=[{job:${JSON.stringify(job)},task:'map',label:'Build a village',reason:'Checks failed',done:1,total:2}];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})`,
   );
-  await until("rows()[0]==='Stopped Build a village'", 'stopped');
+  await until(
+    "rows().length===0 && !!el('.team li[data-step=stuck]')",
+    'only Robots reports the interruption',
+  );
   await read("host.stuck=[];detailed();stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
   await until("rows()[0]==='Ready to review Build a village'", 'second review');
   await decide('Accept');
@@ -743,7 +794,7 @@ try {
   await until("!els('.chat-turn').some(row=>row.offsetHeight>0)", 'the chat uncovers the scene');
   await pick(2, 'red');
   await until(
-    "el('.idea-copy [role=alert]')?.innerText.includes('Banana didn’t build this')",
+    "el('#worker-list > [role=alert]')?.innerText.includes('Banana didn’t build this')",
     'refused',
   );
   await read("host.spots=true;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
@@ -834,7 +885,7 @@ try {
   await click('.add-menu button');
   await pick(1, 'white');
   await carded('At Post', 'picked');
-  assert.equal(await read("el('.idea-copy [role=alert]')"), null);
+  assert.equal(await read("el('form [role=alert]')"), null);
   assert.equal(await named(), 'At Post');
   await tab.keep('omnibox-target');
   await read("el('.point-card input').focus()");
@@ -879,7 +930,7 @@ try {
   await pick(0, 'white');
   await until("els('.prompt-objects button').length===1", 'first object');
   await pick(2, 'red');
-  await until("!!el('.idea-copy [role=alert]')", 'refused while picking many');
+  await until("!!el('#worker-list > [role=alert]')", 'refused while picking many');
   await pick(1, 'white');
   await until("els('.prompt-objects button').length===2", 'second object');
   assert.deepEqual(await objects(), ['Gate', 'Post']);
@@ -909,7 +960,7 @@ try {
   await read('host.refuse=true');
   await say('Make these older');
   await until(
-    "el('.idea-copy [role=alert]')?.innerText.includes('Accept or reject the waiting change first')",
+    "el('#worker-list > [role=alert]')?.innerText.includes('Accept or reject the waiting change first')",
     'refused by the host',
   );
   await until("els('.prompt-objects button').length===2", 'the objects come back');
@@ -1006,13 +1057,13 @@ try {
   await click('.visuals');
   await say('Break it');
   await until(
-    "el('.idea-copy [role=alert]')?.innerText.includes('ran out of attempts')",
-    'failure',
+    "el('#worker-list > [role=alert]')?.textContent.includes('It did not work when tested')",
+    'the failure goes to Robots',
   );
   assert.equal(await read("el('.prompt textarea').value"), 'Break it');
   assert.equal(await read("el('.visuals').ariaPressed"), 'true');
-  assert.equal(await read("el('form').dataset.interview"), 'error');
-  await read("document.querySelector('#planner .idea-close').click()");
+  assert.equal(await read("el('form [role=alert]')"), null);
+  await click('.visuals');
   await until("el('.visuals').ariaPressed==='false'", 'cleared');
 
   await say('Make a gem that chimes');
@@ -1122,7 +1173,8 @@ try {
   await report('running', 'pending', 0);
   await wait(500);
   assert.match((await team())[0]?.[2] ?? '', /Up next/, 'a robot with a job waits in the world');
-  await scene('models greet 1 true');
+  await scene('models queue 1 true');
+  await read("host.modelProgress={step:'writing'}");
   await report('running', 'running');
   await scene('models work 1 true');
   const walked = await roams('models');
@@ -1131,6 +1183,24 @@ try {
   assert.ok(walked.poses.includes('lift'), `it mimics its trade: ${walked.poses}`);
   assert.equal(walked.litter, '0', 'it leaves nothing on the ground');
   await tab.keep('omnibox-roam');
+  await read('delete host.modelProgress');
+  await report('running', 'verified');
+  await scene('models check 1 true');
+  await until("el('.robot-sign')?.innerText.trim()==='Part finished'", 'waiting for other work');
+  await read(
+    `scene.postMessage({server:false,script:${JSON.stringify(`
+      local robot = workspace.CityRobots.models
+      local root = robot.HumanoidRootPart
+      local start = root.Position
+      task.wait(1)
+      print("CREW " .. robot:GetAttribute("Pose") .. " " .. (root.Position - start).Magnitude)
+    `)}})`,
+  );
+  await until("window.crew.startsWith('rest ')", 'relaxed after finishing its part');
+  assert.ok(
+    Number((await read('window.crew')).split(' ')[1]) < 0.1,
+    'the finished robot stays put',
+  );
   const colours = new Set();
   const colour = () => paint('.team li[data-role=models] span[data-state]', 'color');
   for (const [task, attempt, step, label] of [
@@ -1253,8 +1323,9 @@ try {
   );
   await until("requests.at(-1).action==='status'&&!el('.robot-card input')", 'asked');
   await point(await middle('.robot-card b'));
-  await click('.robot-feedback');
-  await until("document.activeElement===el('.robot-card input')", 'feedback asks the robot');
+  assert.doesNotMatch(await read("el('.robot-card').innerText"), /feedback/i);
+  await click('.robot-ask');
+  await until("document.activeElement===el('.robot-card input')", 'ready for a follow-up');
   await point(outside);
   await wait(1000);
   assert.equal(await read("!!el('.robot-card')"), true, 'typing keeps the card');
@@ -1374,7 +1445,11 @@ try {
 
   await read('host.gone=true');
   await read(`${again}.click()`);
-  await until("rows().at(-1)==='Out of date'", 'a build that already moved on');
+  await until(
+    "el('#worker-list > [role=alert]')?.textContent==='Out of date'",
+    'a build that already moved on',
+  );
+  assert.deepEqual(await read('rows()'), []);
   assert.equal(await retries(), 'castle');
   await read("host.gone=false;requests.length=0;els('.prompt textarea')[0].value=''");
 
@@ -1671,8 +1746,30 @@ try {
   await decide('Reject');
   await until("rows()[0]==='Removed Computer soldiers only'", 'discarded');
 
+  const closeQuestion = '.idea-actions [aria-label="Close question"]';
+  await say('Plan a trench war');
+  await until("el('.step')?.innerText==='1/3'", 'a new interview');
+  const [pending, requestCount] = await read('[host.pending.id, requests.length]');
+  await press('Defend the city against waves');
+  await until("el('.step')?.innerText==='2/3'", 'one local answer');
+  await read("el('.prompt textarea').focus()");
+  await send('Input.insertText', { text: 'A partial answer' });
+  assert.equal(await read("el('.prompt textarea').value"), 'A partial answer');
+  const history = await read('rows()');
+  assert.ok(await read(`el('${closeQuestion}')?.offsetHeight>0`), 'a visible X beside Back');
+  const [closeX, closeY] = await middle(closeQuestion);
+  const target = { x: closeX, y: closeY, button: 'left', clickCount: 1 };
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await send('Input.dispatchMouseEvent', { type, ...target });
+  await until("!host.pending && !el('.step') && !el('.idea-choices .answer')", 'closed');
+  assert.equal(await read("el('.prompt textarea').value"), '');
+  assert.deepEqual(await read('rows()'), history, 'the conversation stays');
+  assert.deepEqual(await read(`requests.slice(${requestCount}).filter(r=>r.action!=='status')`), [
+    { action: 'dismiss', id: pending },
+  ]);
   await say('Make it harder');
   await until("els('.idea-choices button').length===2", 'question');
+  assert.notEqual(await read('host.pending.id'), pending, 'the next prompt starts a fresh request');
   for (const width of [1280, 390, 320]) {
     await send('Emulation.setDeviceMetricsOverride', {
       width,
@@ -1685,6 +1782,8 @@ try {
       await read(`{
         const form=el('form'), box=form.getBoundingClientRect();
         const grip=el('.chat-grip').getBoundingClientRect(), chip=el('.visuals').getBoundingClientRect();
+        const close=el('${closeQuestion}'), rect=close.getBoundingClientRect();
+        close.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)) &&
         box.left>=0 && box.right<=innerWidth && box.top>=0 && box.bottom<=innerHeight &&
           form.scrollWidth<=form.clientWidth && chip.right<=grip.left && grip.right<=box.right &&
           el('.idea-heading').getBoundingClientRect().bottom<=el('.idea-choices').getBoundingClientRect().top
