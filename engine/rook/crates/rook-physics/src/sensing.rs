@@ -12,6 +12,7 @@ pub(crate) struct Footprint {
     pub(crate) length: f32,
 }
 
+const NEAR_RAY: f32 = 0.8;
 const SOLE_SCALE: f32 = 0.95;
 const SOLE_ROUND: f32 = 0.01;
 const SOLE_RISE: f32 = 0.2;
@@ -235,43 +236,38 @@ impl Physics {
     pub(crate) fn floor_under(&self, feeler: Feeler, foot: &Footprint) -> Option<Floor> {
         let right = foot.frame.rotation * glam::Vec3::X;
         let back = foot.frame.rotation * glam::Vec3::Z;
-        let right = horizontal(right).normalize_or_zero() * foot.half.x;
-        let back = horizontal(back).normalize_or_zero() * foot.half.z;
-        let starts = [
-            glam::Vec3::ZERO,
-            right + back,
-            right - back,
-            -right + back,
-            -right - back,
-        ];
+        let right = horizontal(right).normalize_or_zero() * foot.half.x * NEAR_RAY;
+        let back = horizontal(back).normalize_or_zero() * foot.half.z * NEAR_RAY;
         let bottom = foot.frame.position - glam::Vec3::Y * foot.start;
-        let mut hits = 0.0;
-        let mut height = 0.0;
-        let mut normal = glam::Vec3::ZERO;
-        let mut first = None;
-        self.feel(feeler, |pipeline| {
-            for offset in starts {
+        let hits: Vec<_> = self.feel(feeler, |pipeline| {
+            let cast = |offset: glam::Vec3| {
                 let origin = bottom + offset;
                 let ray = Ray::new(origin, Vector::NEG_Y);
-                // A ray starting inside a part (a step too tall) feels nothing.
-                let Some((h, hit)) = pipeline
+                pipeline
                     .cast_ray_and_get_normal(&ray, foot.length, true)
                     .filter(|(_, hit)| hit.time_of_impact > 0.0)
-                else {
-                    continue;
-                };
-                hits += 1.0;
-                height += origin.y - hit.time_of_impact;
-                normal += hit.normal;
-                if first.is_none() {
-                    first = Some((h, origin - glam::Vec3::Y * hit.time_of_impact));
-                }
+                    .map(|(floor, hit)| {
+                        let point = origin - glam::Vec3::Y * hit.time_of_impact;
+                        (floor, point, hit.normal)
+                    })
+            };
+            let middle = [glam::Vec3::ZERO, back, -back];
+            let corners = [-right - back, -right + back, right - back, right + back];
+            let mut hits: Vec<_> = middle.into_iter().filter_map(cast).collect();
+            if hits.is_empty() {
+                hits.extend(corners.into_iter().filter_map(cast));
             }
+            if !hits.is_empty() {
+                hits.extend([back, -back].into_iter().filter_map(|far| cast(far * 2.0)));
+            }
+            hits
         });
-        let (collider, point) = first?;
+        let &(collider, point, _) = hits.first()?;
         let part = *self.colliders.get(&collider)?;
+        let height: f32 = hits.iter().map(|(_, at, _)| at.y).sum();
+        let normal: glam::Vec3 = hits.iter().map(|(_, _, normal)| *normal).sum();
         Some(Floor {
-            y: height / hits,
+            y: height / hits.len() as f32,
             normal: normal.normalize_or(glam::Vec3::Y),
             velocity: self.velocity_at(collider, point),
             point,

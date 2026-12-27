@@ -741,3 +741,52 @@ fn a_walk_from_a_standstill_takes_a_truss_after_a_moment() {
         assert_eq!(physics.humanoid_state(drive.humanoid), Some(state));
     }
 }
+
+#[test]
+fn a_root_stands_on_the_floor_under_its_middle_before_its_corners() {
+    let stand = |slabs: &[[f32; 5]]| {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        let drive = standing(&mut dom, &mut physics);
+        set(
+            &mut dom,
+            drive.root,
+            "CFrame",
+            Value::CFrame(CFrame::from_position(Vec3::new(0.0, 103.5, 0.0))),
+        );
+        for &[x, z, width, depth, top] in slabs {
+            let at = Vec3::new(x, 100.0 + top - 0.5, z);
+            part(&mut dom, at, Vec3::new(width, 1.0, depth), true);
+        }
+        frames(&mut dom, &mut physics, &drive, 60);
+        position(&dom, drive.root).y - 103.0
+    };
+    let ground = [0.0, 0.0, 20.0, 20.0, 0.0];
+    for (name, slabs, height) in [
+        ("step beside", vec![ground, [2.05, 0.0, 4.0, 8.0, 0.4]], 0.0),
+        ("step under", vec![ground, [1.95, 0.0, 4.0, 8.0, 0.4]], 0.4),
+        ("far ahead", vec![ground, [0.0, -2.7, 8.0, 4.0, 0.4]], 0.08),
+        ("half ahead", vec![ground, [0.0, -2.3, 8.0, 4.0, 0.4]], 0.16),
+        ("ledge", vec![[2.78, 0.0, 4.0, 8.0, 0.4]], 0.4),
+        (
+            "gap",
+            vec![[-2.5, 0.0, 4.0, 8.0, 0.0], [2.5, 0.0, 4.0, 8.0, 0.4]],
+            0.2,
+        ),
+        (
+            "far behind and left corners",
+            vec![[0.0, 1.6, 0.6, 2.0, 0.6], [-1.4, 0.0, 2.0, 4.0, 0.0]],
+            0.2,
+        ),
+    ] {
+        let got = stand(&slabs);
+        assert!(near(got, height, 0.02), "{name}: {got}");
+    }
+    for (name, slabs) in [
+        ("past the corners", vec![[2.84, 0.0, 4.0, 8.0, 0.4]]),
+        ("far ahead alone", vec![[0.0, -2.45, 8.0, 4.0, 0.0]]),
+    ] {
+        let got = stand(&slabs);
+        assert!(got < -1.0, "{name}: {got}");
+    }
+}

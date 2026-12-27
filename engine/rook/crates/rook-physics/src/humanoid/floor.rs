@@ -1,11 +1,3 @@
-//! Feeling the floor: rays down from the root part's bottom, at its center
-//! and its footprint's corners. The floor's height is the average of the
-//! rays that hit (Inference from Studio: the floor holds until the
-//! footprint has left a ledge, a step lifts the root as the footprint
-//! moves onto it, steps up to the root's bottom are walked up on R15 and
-//! R6 alike and taller ones aren't, and on a slope the root follows the
-//! height under its center).
-
 use super::*;
 
 const RESTING_SINK: f32 = 0.05;

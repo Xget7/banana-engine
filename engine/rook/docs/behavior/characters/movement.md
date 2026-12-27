@@ -29,10 +29,9 @@ R6 steps were measured on a body from
   own and `HipHeight` (0): 3.
   Only the root, the torso parts and the head
   collide; legs and arms don't.
-- The floor is felt under the root part's footprint: walking off a ledge,
-  it held until the footprint had fully left it.
+- Walking off a ledge, the floor held until the root part had left it.
 - Steps up to the root part's bottom (2 studs, on R15 and R6 alike) are
-  walked up while Running, rising over about 0.25 s as the footprint
+  walked up while Running, rising over about 0.25 s as the root
   moves onto them; a 2.5-stud step stops the torso.
 - Above standing height the legs don't hold the root up.
   Gravity takes
@@ -251,11 +250,15 @@ R6 steps were measured on a body from
   the step that acts on them.
   Each driven Humanoid costs about a dozen
   ray casts a step while it walks, five while it stands.
-- The floor is five rays down from the root part's bottom, at its center
-  and its footprint's corners, to the reach below standing height; its
-  height is the average of the hits.
-  Inference: this matches the ledge,
-  the steps and the slope.
+- The floor is felt with rays down from the root part's bottom to the reach below standing height, and its height is the average of the hits.
+  Three rays go down first, at the root's center and 0.4 of its depth behind and ahead of it.
+  Only when all three miss, four more go down at 0.8 of the way to the root's corners.
+  With any hit so far, two last rays at 0.8 of the depth behind and ahead join the average; alone they hold nothing.
+  So a step beside the root lifts it only once it is under the center, and a step ahead lifts it in fifths.
+  `FloorMaterial` is the first hit's, in the order center, behind, ahead, then the left corners and the right ones, front before back.
+  Measured with Studio 0.751.0.7511605 on a client's R15 standing over edges, posts, gaps and ledges, also with the root 2 studs deep and 4 wide (sets `be402-stand`, `be402-rays-a` to `be402-rays-j` and `be402-step-edge`).
+  Inference: the corners are left out when only the center misses, and a server's Humanoid and R6 feel the floor the same way.
+  Unsettled: a root standing still that a script moves sideways past a ledge stays up for at least 0.4 s in Studio (set `be402-rays-i`), and falls in Rook.
 - Below standing height the legs are an overdamped spring with no
   gravity (stiffness 2890, damping 119), fitted to the dips, the
   recovery and the 0.3 lag up a slope at once.
