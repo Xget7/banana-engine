@@ -334,11 +334,15 @@ Compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-bat
   Other constraints, movers and deeper nesting are not measured, and Rook does not join them.
 - Gaps against Enabled Studio:
   - Studio also builds the joints of a rig with `AutomaticScalingEnabled` when it is parented.
-  - Generated characters and `ReplaceBodyPartR15` still get `Motor6D`s.
+  - Generated characters still get `Motor6D`s.
   What the rest of the change needs is in the [design](../../roadmap/m11-animation-constraint-joints.md).
 - `Humanoid:ReplaceBodyPartR15(bodyPart, part)` destroys the old part and puts `part` in the character under its own name, with its own size and place and the old part's `CanCollide` (measured with a part that has no attachments).
   It returns true when `part` has another name than the limb (measured).
   A nil or non-BasePart replacement raises `ReplaceBodyPartR15 must be passed a non-nil BasePart.` (measured).
+- On a rig that has the upgraded joints, the replacement gets an `AnimationConstraint` and a `BallSocketConstraint`, and its neighbor a `NoCollisionConstraint` (measured).
+  Rook also remakes the sockets and no-collision pairs of the neighboring parts that pointed at the destroyed part (Inference).
+  A part held by a `Motor6D` keeps one (Inference).
+  The friction torque of the remade sockets is not measured.
 - Rook scales and joins a replacement that has a `RigAttachment` as `BuildRigFromAttachments` does (Inference).
   A probe that swaps in a part with rig attachments would settle it.
 
