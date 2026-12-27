@@ -21,7 +21,7 @@ if select:
     sys.exit(0)
 store=Path(__file__).with_name('rows.json'); known=json.loads(store.read_text()) if store.exists() else {}
 TIMED={'studio-queue-5/avatar/client/probes/clip_length_and_roots.txt'}
-SPREAD={'studio-queue-20/sounds/client/probes/compressor_shapes.txt':144,'studio-queue-18/sounds/client/probes/effect_shapes.txt':30}
+SPREAD={'studio-queue-20/sounds/client/probes/compressor_shapes.txt':148,'studio-queue-18/sounds/client/probes/effect_shapes.txt':30}
 def rows(p):
     try: r=[l.rstrip() for l in p.read_text(errors="replace").splitlines()]
     except FileNotFoundError: return None
