@@ -109,6 +109,26 @@ impl Children {
             self.version += 1;
         }
     }
+
+    pub(crate) fn order_last(
+        &mut self,
+        last: impl DoubleEndedIterator<Item = InstanceId> + Clone,
+    ) -> bool {
+        let mut tail = self.list.iter().rev();
+        if self.list.len() < 2 || last.clone().rev().all(|id| tail.next() == Some(&id)) {
+            return false;
+        }
+        let mut rank = rustc_hash::FxHashMap::default();
+        for (at, id) in last.enumerate() {
+            rank.entry(id).or_insert(at);
+        }
+        if self.list.is_sorted_by_key(|child| rank.get(child)) {
+            return false;
+        }
+        self.list.sort_by_key(|child| rank.get(child).copied());
+        self.version += 1;
+        true
+    }
 }
 
 static CREATED: AtomicU64 = AtomicU64::new(0);

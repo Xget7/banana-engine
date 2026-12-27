@@ -115,6 +115,18 @@ impl Dom {
         p.map_or_else(|| "NULL".to_owned(), |p| self.name(p).to_owned())
     }
 
+    pub fn order_last(
+        &mut self,
+        parent: InstanceId,
+        children: impl DoubleEndedIterator<Item = InstanceId> + Clone,
+    ) {
+        let changed = (self.instances.get_mut(parent))
+            .is_some_and(|instance| instance.children.order_last(children));
+        if changed {
+            self.notify(Observed::ChildrenChanged(parent));
+        }
+    }
+
     /// Set `Parent`, with Roblox's checks. `DescendantRemoving` is recorded
     /// before the move, for the whole subtree at once; scripts go through
     /// [`Dom::leaving_ancestors`] and [`Dom::move_announced`] instead, so

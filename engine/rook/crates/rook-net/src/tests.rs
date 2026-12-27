@@ -1605,3 +1605,57 @@ fn local_children_of_a_destroyed_copy_are_kept_while_held_and_then_freed() {
     let freed = collect(&mut client, &[]);
     assert!([cchild, deep, late].iter().all(|id| freed.contains(id)));
 }
+
+#[test]
+fn a_copy_returning_to_sight_keeps_local_children_first_across_two_returns() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    let make = |dom: &mut Dom, name: &str, parent| {
+        let made = dom.create_by_name("Folder").unwrap();
+        dom.set_name(made, name.into()).unwrap();
+        dom.set_parent(made, Some(parent)).unwrap();
+        made
+    };
+    let holder = make(&mut server, "Holder", ws);
+    let branch = make(&mut server, "Branch", holder);
+    make(&mut server, "Leaf", branch);
+    make(&mut server, "Moved", holder);
+    r.initial(&server, &mut client);
+    let [cholder, cbranch] = [holder, branch].map(|id| r.client_id(id).unwrap());
+    make(&mut client, "Local", cbranch);
+    make(&mut client, "First", cholder);
+    let names = |client: &Dom, id| -> Vec<String> {
+        (client.children(id).iter())
+            .map(|&child| client.name(child).to_string())
+            .collect()
+    };
+
+    for (late, expected) in [
+        ("Second", &["First", "Second", "Branch", "Moved"][..]),
+        ("Third", &["First", "Second", "Third", "Branch", "Moved"]),
+    ] {
+        server.set_parent(holder, Some(ss)).unwrap();
+        r.sync(&server, &mut client);
+        make(&mut client, late, cholder);
+        let mut members = client.descendants(cholder);
+        let mark = client.journal().end();
+        server.set_parent(holder, Some(ws)).unwrap();
+        r.sync(&server, &mut client);
+
+        assert_eq!(names(&client, cholder), expected);
+        assert_eq!(names(&client, cbranch), ["Local", "Leaf"]);
+        let returned = client.descendants(cholder);
+        let announced: Vec<Vec<InstanceId>> = (client.journal().since(mark).iter())
+            .filter_map(|change| match change {
+                Change::Reparented { subtree, .. } => Some(subtree.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(announced, [[&[cholder][..], &returned].concat()]);
+        let mut returned = returned;
+        members.sort_unstable();
+        returned.sort_unstable();
+        assert_eq!(returned, members);
+    }
+}

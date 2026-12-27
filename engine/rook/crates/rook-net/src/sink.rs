@@ -335,6 +335,7 @@ impl Sink {
                         c
                     } else if let Some(c) = self.recall(client, tree.id) {
                         self.refresh(tree, client, c, &mut placing);
+                        self.order_as_sent(tree, client, c);
                         c
                     } else {
                         self.build(tree, client, &mut placing)
@@ -473,6 +474,7 @@ impl Sink {
             }
             if let Some(kept) = self.recall(client, child.id) {
                 self.refresh(child, client, kept, placing);
+                self.order_as_sent(child, client, kept);
                 placing.moves.push((kept, cid));
                 continue;
             }
@@ -574,6 +576,7 @@ impl Sink {
                 }
             } else if let Some(c) = self.recall(client, child.id) {
                 self.refresh(child, client, c, placing);
+                self.order_as_sent(child, client, c);
                 if client.parent(c) != Some(cid) {
                     placing.moves.push((c, cid));
                 }
@@ -582,6 +585,11 @@ impl Sink {
                 warn_failed(client.set_parent(c, Some(cid)), client, c, "parenting");
             }
         }
+    }
+
+    fn order_as_sent(&self, node: &Node, client: &mut Dom, cid: InstanceId) {
+        let sent = (node.children.iter()).filter_map(|child| self.client_id(child.id));
+        client.order_last(cid, sent);
     }
 
     fn refer_as_seen(

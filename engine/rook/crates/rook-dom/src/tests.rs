@@ -494,3 +494,29 @@ fn dead_generated_meshes_stay_bounded_and_live_ones_are_kept() {
         }
     }
 }
+
+#[test]
+fn ordering_children_last_keeps_each_one_exactly_once() {
+    let mut dom = Dom::new();
+    let parent = part(&mut dom, "Parent");
+    let [a, b, c] = ["A", "B", "C"].map(|name| {
+        let child = part(&mut dom, name);
+        dom.set_parent(child, Some(parent)).unwrap();
+        child
+    });
+    let other = part(&mut dom, "Other");
+
+    for (last, expected) in [
+        (&[b, a][..], [c, b, a]),
+        (&[a, a], [b, c, a]),
+        (&[b, a, b], [c, b, a]),
+        (&[other, a, other], [b, c, a]),
+        (&[other], [a, b, c]),
+        (&[], [a, b, c]),
+    ] {
+        dom.order_last(parent, [a, b, c].into_iter());
+        dom.order_last(parent, last.iter().copied());
+        assert_eq!(dom.children(parent), expected, "{last:?}");
+        assert_eq!(dom.parent(other), None, "{last:?}");
+    }
+}
