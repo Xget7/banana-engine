@@ -179,9 +179,6 @@ pub(super) fn get_teams(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outc
     ret_instances(lua, &teams)
 }
 
-/// The policies for a player with no restrictions (creator-docs
-/// PolicyService:GetPolicyInfoForPlayerAsync lists the keys): a local
-/// session has no region or age to restrict by.
 pub(super) fn policy_info(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let Some(player) = a.opt_instance(0).ok().flatten() else {
         return Err(ScriptError(
@@ -203,21 +200,9 @@ pub(super) fn policy_info(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
             "This method cannot be called on the client for a non-local player".into(),
         ));
     }
-    let t = lua.create_table()?;
-    t.set("AreAdsAllowed", true)?;
-    t.set("ArePaidRandomItemsRestricted", false)?;
-    t.set("IsContentSharingAllowed", true)?;
-    t.set("IsEligibleToPurchaseSubscription", true)?;
-    t.set("IsPaidItemTradingAllowed", true)?;
-    t.set("IsSubjectToChinaPolicies", false)?;
-    let links = [
-        "Discord", "Facebook", "Twitch", "YouTube", "X", "GitHub", "Guilded",
-    ];
-    t.set(
-        "AllowedExternalLinkReferences",
-        lua.create_sequence_from(links)?,
-    )?;
-    Outcome::ret(lua, t)
+    Err(ScriptError(
+        "GetPolicyInfoForPlayerAsync: offline policy lookup unavailable".into(),
+    ))
 }
 
 /// Seconds since the Unix epoch on the clock every machine in a game

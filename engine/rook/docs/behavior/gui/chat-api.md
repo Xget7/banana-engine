@@ -101,7 +101,7 @@ and returns its `chat` answer.
 
 ## Other Chat members
 
-`CanUserChatAsync` and `CanUsersChatAsync` are true for players of the server, who may all chat with each other, and raise for [a user who is not in it](../scripting/platform-services.md#users-who-must-be-in-the-server). `FilterStringAsync` and `FilterStringForBroadcast` share
+`CanUserChatAsync` and `CanUsersChatAsync` never answer: Rook has no permission data, so they raise ([chat permission and policy lookups](../scripting/platform-services.md#chat-permission-and-policy-lookups)). `FilterStringAsync` and `FilterStringForBroadcast` share
 the local pass-through above.
 See [Chat](chat.md) for the chat system.
 

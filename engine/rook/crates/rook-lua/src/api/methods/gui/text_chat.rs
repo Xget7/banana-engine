@@ -15,7 +15,6 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
-        // Everyone may chat with everyone in a local server.
         ("TextChatService" | "Chat", "CanUserChatAsync") => can_user_chat,
         ("TextChatService" | "Chat", "CanUsersChatAsync") => can_users_chat,
         _ => return None,
@@ -42,7 +41,7 @@ fn can_user_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         )));
     }
     in_server(lua, a, user)?;
-    Outcome::ret(lua, true)
+    Err(unavailable(a))
 }
 
 fn can_users_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -55,7 +54,14 @@ fn can_users_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     }
     in_server(lua, a, from)?;
     in_server(lua, a, to)?;
-    Outcome::ret(lua, true)
+    Err(unavailable(a))
+}
+
+fn unavailable(a: &Args) -> ScriptError {
+    ScriptError(format!(
+        "{}: offline chat permission lookup unavailable",
+        a.member().1
+    ))
 }
 
 fn in_server(lua: &Lua, a: &Args, user: i64) -> ApiResult<()> {

@@ -1553,74 +1553,92 @@ fn server_with_two_players() -> Runtime {
     Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap()
 }
 
+const ASK: &str = r#"
+    local function ask(label, service, name, ...)
+        local target = game:GetService(service)
+        local ok, problem = pcall(target[name], target, ...)
+        print(label, if ok then "answered" elseif string.find(problem, "lookup unavailable") then "unavailable" else "refused")
+    end
+"#;
+
 #[test]
-fn chat_permission_is_not_granted_for_a_user_outside_the_server() {
+fn chat_permission_is_unavailable_only_where_it_may_be_asked() {
     let rt = server_with_two_players();
     rt.run_source(
         "Script",
-        r#"
-        local chat = game:GetService("TextChatService")
-        local here, there = game.Players.Here.User, game.Players.There.User
-        local gone = User.fromId(999)
-        local function ask(label, name, ...)
-            local ok, value = pcall(chat[name], chat, ...)
-            print(label, if ok then typeof(value) else "refused")
-        end
-        ask("one present", "CanUserChatAsync", here)
-        ask("one absent", "CanUserChatAsync", gone)
-        ask("both present", "CanUsersChatAsync", here, there)
-        ask("sender absent", "CanUsersChatAsync", gone, there)
-        ask("receiver absent", "CanUsersChatAsync", here, gone)
-        chat = game:GetService("Chat")
-        ask("legacy present", "CanUsersChatAsync", 42, 43)
-        ask("legacy absent", "CanUserChatAsync", 999)
-        "#,
+        &format!(
+            r#"{ASK}
+        local players = game:GetService("Players")
+        local here, there, gone = players.Here.User, players.There.User, User.fromId(999)
+        ask("one present", "TextChatService", "CanUserChatAsync", here)
+        ask("one absent", "TextChatService", "CanUserChatAsync", gone)
+        ask("one missing", "TextChatService", "CanUserChatAsync")
+        ask("one invalid", "TextChatService", "CanUserChatAsync", "x")
+        ask("both present", "TextChatService", "CanUsersChatAsync", here, there)
+        ask("sender absent", "TextChatService", "CanUsersChatAsync", gone, there)
+        ask("receiver absent", "TextChatService", "CanUsersChatAsync", here, gone)
+        ask("receiver missing", "TextChatService", "CanUsersChatAsync", here)
+        ask("legacy one present", "Chat", "CanUserChatAsync", 42)
+        ask("legacy one absent", "Chat", "CanUserChatAsync", 999)
+        ask("legacy both present", "Chat", "CanUsersChatAsync", 42, 43)
+        ask("legacy receiver absent", "Chat", "CanUsersChatAsync", 42, 999)
+        "#
+        ),
         None,
     )
     .unwrap();
     assert_eq!(
         finish(&rt, 1),
         [
-            "one present boolean",
+            "one present unavailable",
             "one absent refused",
-            "both present boolean",
+            "one missing refused",
+            "one invalid refused",
+            "both present unavailable",
             "sender absent refused",
             "receiver absent refused",
-            "legacy present boolean",
-            "legacy absent refused",
+            "receiver missing refused",
+            "legacy one present unavailable",
+            "legacy one absent refused",
+            "legacy both present unavailable",
+            "legacy receiver absent refused",
         ]
     );
 }
 
 #[test]
-fn policy_info_is_refused_for_an_instance_that_is_not_a_player() {
+fn policy_info_is_unavailable_only_for_a_player() {
     let rt = server_with_two_players();
     rt.run_source(
         "Script",
-        r#"
-        local policy = game:GetService("PolicyService")
-        for _, row in {
-            { "player", game.Players.Here },
-            { "part", Instance.new("Part") },
-            { "folder", Instance.new("Folder") },
-            { "players", game.Players },
-            { "workspace", workspace },
-        } do
-            local ok, value = pcall(policy.GetPolicyInfoForPlayerAsync, policy, row[2])
-            print(row[1], if ok then typeof(value) else "refused")
+        &format!(
+            r#"{ASK}
+        for _, row in {{
+            {{ "player", game.Players.Here }},
+            {{ "part", Instance.new("Part") }},
+            {{ "folder", Instance.new("Folder") }},
+            {{ "players", game.Players }},
+            {{ "workspace", workspace }},
+            {{ "number", 42 }},
+        }} do
+            ask(row[1], "PolicyService", "GetPolicyInfoForPlayerAsync", row[2])
         end
-        "#,
+        ask("missing", "PolicyService", "GetPolicyInfoForPlayerAsync")
+        "#
+        ),
         None,
     )
     .unwrap();
     assert_eq!(
         finish(&rt, 1),
         [
-            "player table",
+            "player unavailable",
             "part refused",
             "folder refused",
             "players refused",
             "workspace refused",
+            "number refused",
+            "missing refused",
         ]
     );
 }
@@ -1640,14 +1658,10 @@ fn a_client_is_refused_permission_questions_about_other_players() {
     }
     rt.run_source(
         "Script",
-        r#"
+        &format!(
+            r#"{ASK}
         local players = game:GetService("Players")
         local here, there = players.Here, players.There
-        local function ask(label, service, name, ...)
-            local target = game:GetService(service)
-            local ok = pcall(target[name], target, ...)
-            print(label, if ok then "answered" else "refused")
-        end
         ask("own", "TextChatService", "CanUserChatAsync", here.User)
         ask("other", "TextChatService", "CanUserChatAsync", there.User)
         ask("pair", "TextChatService", "CanUsersChatAsync", here.User, there.User)
@@ -1656,20 +1670,21 @@ fn a_client_is_refused_permission_questions_about_other_players() {
         ask("legacy pair", "Chat", "CanUsersChatAsync", 42, 43)
         ask("own policy", "PolicyService", "GetPolicyInfoForPlayerAsync", here)
         ask("other policy", "PolicyService", "GetPolicyInfoForPlayerAsync", there)
-        "#,
+        "#
+        ),
         None,
     )
     .unwrap();
     assert_eq!(
         finish(&rt, 1),
         [
-            "own answered",
+            "own unavailable",
             "other refused",
             "pair refused",
-            "legacy own answered",
+            "legacy own unavailable",
             "legacy other refused",
             "legacy pair refused",
-            "own policy answered",
+            "own policy unavailable",
             "other policy refused",
         ]
     );

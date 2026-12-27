@@ -131,13 +131,32 @@ A script that calls either method without `pcall` for a user who has left stops 
 `PlayerOwnsAsset` and `PlayerOwnsAssetAsync` with asset 0 raise `MarketplaceService:PlayerOwnsAsset() second argument is not a valid assetId (supplied assetId was less than 0)`.
 What either answers for a real asset is unmeasured, and Rook returns `false`.
 
-## Users who must be in the server
+## Chat permission and policy lookups
 
-`CanUserChatAsync` and `CanUsersChatAsync`, on `TextChatService` and on `Chat`, raise `<method>: the user is not in this server` for a user who is no player of the server, and otherwise return `true`.
-`PolicyService:GetPolicyInfoForPlayerAsync` raises `Instance was not a player` for an instance that is not a `Player`.
-On a client, `CanUserChatAsync` raises `<method>: can only query local player` for any other user, `CanUsersChatAsync` raises `<Class>:<method> can only be called on the server`, and the policy lookup raises `This method cannot be called on the client for a non-local player` for another `Player`.
-These refusals follow the Creator Hub (snapshot 2026-12-18) and are not measured in Studio; the chat texts are Rook's own wording.
-Unmeasured: what either answers during `PlayerRemoving`, and what policy answers for a saved `Player` who has left.
+Rook has no chat permission or policy data, and nothing can supply it: no endpoint or setting answers these calls.
+A call that Roblox would let through raises instead of answering:
+
+| Members | Error |
+|---|---|
+| `CanUserChatAsync`, `CanUsersChatAsync`, on `TextChatService` and `Chat` | `<method>: offline chat permission lookup unavailable` |
+| `PolicyService:GetPolicyInfoForPlayerAsync` | `GetPolicyInfoForPlayerAsync: offline policy lookup unavailable` |
+
+The argument, side and player checks run first, and their errors keep their own text:
+
+| Refusal | Text |
+|---|---|
+| A chat user who is no player of the server | `<method>: the user is not in this server` |
+| A client's `CanUserChatAsync` about another user | `<method>: can only query local player` |
+| A client's `CanUsersChatAsync` | `<Class>:<method> can only be called on the server` |
+| Policy for an instance that is not a `Player` | `Instance was not a player` |
+| A client's policy lookup for another `Player` | `This method cannot be called on the client for a non-local player` |
+
+A script that calls any of these without `pcall` stops at that line.
+A script that treats a failed call as "not allowed" turns the feature off: Roblox's own [legacy chat](../gui/chat.md#the-legacy-chat) does.
+The `lookup unavailable` texts are Rook's own wording and differ from Studio on purpose.
+The other refusals follow the Creator Hub (snapshot 2026-12-18) and are not measured in Studio; their chat texts are Rook's too.
+A saved `Player` who has left raises `lookup unavailable` for policy and `not in this server` for chat.
+What Studio answers there, and during `PlayerRemoving`, is unmeasured.
 
 ## Privileged members and service parents
 

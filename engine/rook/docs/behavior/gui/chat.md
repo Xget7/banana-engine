@@ -44,7 +44,7 @@ TextChatService and TextChannel members that read the world in
 - Translating needs Roblox's servers, so each client's
   `ChatTranslationEnabled` is off and the chat window's translation tip
   counts as seen.
-- `CanUserChatAsync` (on TextChatService and the legacy Chat) is true for a player of the server, and a client may ask only about its own ([who may be asked about](../scripting/platform-services.md#users-who-must-be-in-the-server)).
+- `CanUserChatAsync` (on TextChatService and the legacy Chat) raises for every user: Rook has no permission data ([chat permission and policy lookups](../scripting/platform-services.md#chat-permission-and-policy-lookups)).
 - Each client's own Player has `ChatAvailabilityStatus` `Enabled`: a
   local player is never region-locked, age-gated or kept from chat by
   settings.
@@ -59,8 +59,15 @@ TextChatService and TextChannel members that read the world in
   sends to RBXGeneral on a Baseplate (Studio 0.744); the property itself is
   RobloxScriptSecurity, which Studio's tools can't read, so `Enabled` is
   the value that gives the same window (Inference).
+  With the CoreScripts, the failing permission lookup now disables the bar
+  whatever the status reads ([CoreScripts](core-scripts.md)).
 
 ## The legacy chat
+
+Roblox's legacy chat does not work in Rook: its scripts treat a failed [permission lookup](../scripting/platform-services.md#chat-permission-and-policy-lookups) as "may not chat", and Rook's lookups always fail.
+The bar reads "To chat in game, turn on chat in your Privacy Settings.", a sent message is answered with "Your chat settings prevent you from sending messages." and is not delivered (headless run with `--core-scripts`).
+By reading `ServerCoreScripts.rbxm`, delivery between players and whispers are refused too.
+The rest of this section says what Roblox's scripts set up.
 
 What a server does for a place on `ChatVersion` LegacyChatService with
 `Chat.LoadDefaultChat` on, from Roblox's `ServerStarterScript`,
@@ -176,7 +183,7 @@ In the harness set `studio-queue-3/newer-members`, `chat_commands` reads the def
   Nothing draws the bubble yet.
 - `GetChatGroupsAsync(players)` raises `TextChatService:GetChatGroupsAsync is disabled.` on both sides, as Studio does without the Chat & Voice Groups setting (measured).
   It invents no group ids.
-- `CanUserChatAsync` and `CanUsersChatAsync` answer true where they answer at all: [who may be asked about, and from which side](../scripting/platform-services.md#users-who-must-be-in-the-server).
+- `CanUserChatAsync` and `CanUsersChatAsync` never answer ([chat permission and policy lookups](../scripting/platform-services.md#chat-permission-and-policy-lookups)); TextChannel delivery does not ask them.
 
 ## TextChannel lifecycle
 

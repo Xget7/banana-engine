@@ -58,7 +58,7 @@ These answer locally only, with no endpoint path yet:
 
 | Members | Roblox's domain | Local answer |
 |---|---|---|
-| `PolicyService:GetPolicyInfoForPlayerAsync` | Roblox's own policy service | No restrictions |
+| `PolicyService:GetPolicyInfoForPlayerAsync`, `CanUserChatAsync`, `CanUsersChatAsync` | Roblox's own policy and chat permission services | Raise `lookup unavailable` ([chat permission and policy lookups](../behavior/scripting/platform-services.md#chat-permission-and-policy-lookups)) |
 | `MemoryStoreService` | Roblox's game servers | Hash maps, sorted maps and queues are isolated per server DataModel. Expiration follows the simulation clock. Clients receive an access error. |
 | DataStores (`DataStoreService`, `GlobalDataStore`, ordered stores) | Roblox's game servers | Kept in memory for the run, or in the server's `--data` folder ([hosting](../behavior/hosting.md#saved-data)) |
 | `LocalizationService:GetTranslatorForPlayerAsync` and cloud tables | `localizationtables` | The place's own LocalizationTables |
