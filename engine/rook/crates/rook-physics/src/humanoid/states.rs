@@ -24,7 +24,7 @@ pub(super) fn reach(d: &Drive) -> f32 {
     if legless(d) {
         return LEGLESS_REACH;
     }
-    0.8 * (d.standing_height - d.root_size.y / 2.0) + 0.32
+    0.8 * (d.standing_height - d.root_size.y / 2.0) + 0.3
 }
 
 /// How far above standing height a falling root lands: 0.4 per stud of
@@ -220,6 +220,7 @@ impl Controller {
             return false;
         }
         self.changes.push((self.state, next));
+        self.dropped &= !matches!(next, State::Landed | State::Jumping);
         self.rising = self.state == State::Seated;
         self.unseated |= self.rising;
         self.state = next;
@@ -241,14 +242,17 @@ impl Physics {
         let root = self.root_pose(r).position.y;
         let supported = !c.airborne
             && c.floor.is_some_and(|f| {
-                let held = c.settling || legless(&c.drive);
+                let held = c.settling || c.dropped || legless(&c.drive);
                 !held || root - (f.y + c.drive.standing_height) <= landing(&c.drive)
             });
         if supported {
             c.unsupported = 0.0;
             c.settling = false;
+            c.dropped &= !c.state.grounded();
         } else {
-            c.unsupported += dt;
+            if !(c.carried && c.floor.is_none()) {
+                c.unsupported += dt;
+            }
             c.airborne |= legless(&c.drive) && !c.drive.r6;
         }
         if c.forced && c.time <= HELD {
@@ -315,7 +319,7 @@ impl Physics {
             State::Jumping => Some(State::Freefall),
             State::Freefall if in_water => Some(State::Swimming),
             State::Freefall if climbable && d.walk != glam::Vec3::ZERO => Some(State::Climbing),
-            State::Freefall if landed() => Some(State::Landed),
+            State::Freefall if c.time > HELD && landed() => Some(State::Landed),
             State::Landed => (c.time >= LANDED_TIME).then_some(State::Running),
             State::Running | State::RunningNoPhysics | State::StrafingNoPhysics => {
                 if fallen() {

@@ -72,9 +72,10 @@ impl Physics {
         // The controller applies gravity itself, where the state falls
         // (the body's own gravity is off while it's driven).
         let fall = gravity * h;
+        c.carried = false;
         match c.state {
             s if s.grounded() => {
-                let felt = c.floor.and_then(|f| {
+                let felt = c.floor.filter(|_| !c.dropped).and_then(|f| {
                     let e = root.position.y - (f.y + c.drive.standing_height);
                     // A floor the root was moved away from holds nothing: one
                     // out of reach below it, or one above its center, where
@@ -83,6 +84,7 @@ impl Physics {
                 });
                 match felt {
                     Some((floor, e)) => {
+                        c.carried = true;
                         let steep = floor.normal.y < c.drive.max_slope.cos();
                         let want =
                             horizontal(floor.velocity) + along_floor(walk, floor.normal, steep);

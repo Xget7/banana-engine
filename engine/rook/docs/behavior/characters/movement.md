@@ -260,7 +260,9 @@ R6 steps were measured on a body from
   Above it, each step the
   vertical speed over the floor takes whichever is faster of gravity's
   step and closing on the legs' pull at the ground's rate.
-- Approximation: the floor is felt, and the legs act on it, up to a reach below standing height of 0.8 per stud of legs (standing height less half the root) plus 0.32, a line through the measured cutoffs.
+- Approximation: the floor is felt, and the legs act on it, up to a reach below standing height of 0.8 per stud of legs (standing height less half the root) plus 0.3, a line through the measured cutoffs.
+  Once a root has no floor within that reach, one counts again only within landing distance, as for Freefall below: until then it reads Air, the legs leave it to gravity, and it goes to Freefall after 0.1 s (Studio 0.751, two sessions, 2026-12-27: server rigs at HipHeight 1, 1.5, 2 and 4 walking off drops of 1 to 3 studs).
+  The 0.1 s leaves out the step the floor is lost on, when the legs still carried the root, and Freefall lasts at least a frame before Landed.
   A root with no legs keeps 2.5, and legs other than 1, 2 and 4 studs are unmeasured.
   With gravity off, Studio pulled down a root of the default body from 1.9 above standing height and not from 1.95 (HipHeight 1: 1.0 and not 1.2; HipHeight 4: 2.9 and not 3.8; a 3-stud root: 1.95 and not 2.05), and it went to Freefall after 0.1 s.
 - While the controller holds a body upright it locks its tilt and applies

@@ -114,3 +114,61 @@ fn a_jumpers_floor_is_lost_by_its_hip_height_until_it_lands() {
         .collect();
     assert_eq!(jumps, expected.iter().collect::<Vec<_>>(), "{out:?}");
 }
+
+#[test]
+fn a_walker_falls_off_a_drop_its_legs_cannot_catch() {
+    let source = r#"local RunService = game:GetService("RunService")
+        local function part(name, size, at, parent)
+            local p = Instance.new("Part")
+            p.Name, p.Size, p.Position, p.Anchored = name, size, at, parent == workspace
+            p.Parent = parent
+            return p
+        end
+        local rigs = {}
+        for i, case in { { 1, 1.5 }, { 1, 1.8 }, { 1.5, 1.9 }, { 1.5, 2 }, { 2, 2.1 }, { 2, 2.2 }, { 4, 3 } } do
+            local hip, drop, z = case[1], case[2], i * 40
+            part("Floor", Vector3.new(12, 1, 20), Vector3.new(0, -0.5, z), workspace)
+            part("Down", Vector3.new(24, 1, 20), Vector3.new(18, -0.5 - drop, z), workspace)
+            local model = Instance.new("Model")
+            local root = part("HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(0, hip + 1, z), model)
+            local humanoid = Instance.new("Humanoid")
+            humanoid.HipHeight = hip
+            humanoid.Parent = model
+            model.PrimaryPart = root
+            model.Parent = workspace
+            table.insert(rigs, { name = hip .. " " .. drop, drop = drop, root = root, humanoid = humanoid, seen = {} })
+        end
+        task.wait(1.5)
+        for _, r in rigs do
+            r.humanoid:MoveTo(r.root.Position + Vector3.new(18, -r.drop, 0))
+        end
+        for _ = 1, 120 do
+            RunService.Heartbeat:Wait()
+            for _, r in rigs do
+                local now = r.humanoid:GetState().Name .. "/" .. r.humanoid.FloorMaterial.Name
+                if now ~= r.seen[#r.seen] then table.insert(r.seen, now) end
+            end
+        end
+        for _, r in rigs do
+            print("drop", r.name, table.concat(r.seen, " "))
+        end"#;
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(&server, "ServerScriptService", "Walk", source);
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.run_for(4.0);
+    let out = lines(session.server());
+    let drops: Vec<&String> = out.iter().filter(|l| l.starts_with("drop")).collect();
+    let stays = "Running/Plastic Running/Air Running/Plastic";
+    let falls = "Running/Plastic Running/Air Freefall/Air Landed/Plastic Running/Plastic";
+    let expected = [
+        format!("drop 1 1.5 {stays}"),
+        format!("drop 1 1.8 {falls}"),
+        format!("drop 1.5 1.9 {stays}"),
+        format!("drop 1.5 2 {falls}"),
+        format!("drop 2 2.1 {stays}"),
+        format!("drop 2 2.2 {falls}"),
+        "drop 4 3 Running/Plastic".to_owned(),
+    ];
+    assert_eq!(drops, expected.iter().collect::<Vec<_>>());
+}
