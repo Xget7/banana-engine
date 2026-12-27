@@ -1223,3 +1223,17 @@ fn loading_a_file_empties_references_to_another_process_generated_meshes() {
         }
     }
 }
+
+#[test]
+fn a_whole_float_on_an_int_property_still_saves_as_binary() {
+    let xml = br#"<roblox version="4"><Item class="SpawnLocation"><Properties>
+        <float name="Duration">7</float></Properties></Item></roblox>"#;
+    let loaded = rook_formats::load(xml).unwrap();
+    let bytes = rook_formats::save(&loaded.dom, rook_formats::Format::Binary).unwrap();
+    let again = rook_formats::load(&bytes).unwrap().dom;
+    let spawn = again.descendants().find(|i| i.class == "SpawnLocation");
+    assert_eq!(
+        spawn.unwrap().properties.get(&"Duration".into()),
+        Some(&rbx_types::Variant::Int32(7))
+    );
+}

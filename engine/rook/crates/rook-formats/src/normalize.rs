@@ -65,8 +65,20 @@ pub(crate) fn after_load(dom: &mut WeakDom) {
         let class = db.class_by_name(instance.class.as_str());
 
         let mut color_properties = Vec::new();
+        let mut int_properties = Vec::new();
         if let Some(class) = class {
             for (name, value) in &instance.properties {
+                if let Variant::Float32(number) = value
+                    && number.fract() == 0.0
+                    && number.abs() <= 16_777_216.0
+                    && let Some(property) = db.find_canonical_property(class.id, name.as_str())
+                    && matches!(
+                        property.ty,
+                        rook_reflection::PropertyType::Value(VariantType::Int32)
+                    )
+                {
+                    int_properties.push((*name, *number as i32));
+                }
                 if matches!(value, Variant::Color3uint8(_))
                     && let Some(property) = db.find_canonical_property(class.id, name.as_str())
                     && matches!(
@@ -104,7 +116,11 @@ pub(crate) fn after_load(dom: &mut WeakDom) {
             None
         };
 
-        if color_properties.is_empty() && loaded_attributes.is_none() && loaded_tags.is_none() {
+        if color_properties.is_empty()
+            && int_properties.is_empty()
+            && loaded_attributes.is_none()
+            && loaded_tags.is_none()
+        {
             continue;
         }
         let Some(instance) = dom.get_by_ref_mut(referent) else {
@@ -116,6 +132,9 @@ pub(crate) fn after_load(dom: &mut WeakDom) {
             {
                 *value = Variant::Color3(color.into());
             }
+        }
+        for (name, number) in int_properties {
+            instance.properties.insert(name, Variant::Int32(number));
         }
         if let Some(attributes) = loaded_attributes {
             instance.properties.remove(&attributes_key);
