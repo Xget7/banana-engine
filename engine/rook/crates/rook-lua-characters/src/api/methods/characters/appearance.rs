@@ -15,7 +15,6 @@ use super::accessories::{self, head_weld};
 use super::description_parts;
 use super::dressing;
 use super::player_rules::SpawnRules;
-use super::rigs::RigType;
 use super::worn::{self, Slot, Worn};
 use crate::api::instance::push_instance;
 use crate::api::methods::web::requests::{self as web, WebRequest};
@@ -26,8 +25,6 @@ use crate::runtime::world::World;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Avatar {
-    /// The rig the player picked, used when the game lets players choose.
-    pub rig: RigType,
     /// Head, torso, left arm, right arm, left leg, right leg.
     pub colors: [Color3; 6],
     pub scales: Scales,
@@ -122,7 +119,6 @@ fn brick(number: u16) -> Color3 {
 impl Default for Avatar {
     fn default() -> Self {
         Self {
-            rig: RigType::R15,
             colors: DEFAULT_COLORS.map(brick),
             scales: Scales::default(),
             worn: Worn::default(),
@@ -176,10 +172,6 @@ pub(super) fn from_json(json: &Json) -> Avatar {
     let scale = |key: &str, default: f32| scales[key].as_f64().map_or(default, |v| v as f32);
     let defaults = Scales::default();
     Avatar {
-        rig: match json["playerAvatarType"].as_str() {
-            Some("R6") => RigType::R6,
-            _ => RigType::R15,
-        },
         colors: std::array::from_fn(|i| brick(id(keys[i], DEFAULT_COLORS[i]))),
         scales: Scales {
             height: scale("height", defaults.height),

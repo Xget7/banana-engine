@@ -2,7 +2,6 @@ use crate::tests::*;
 
 fn drag_session() -> (Session, usize, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(
         &server,
@@ -154,7 +153,6 @@ fn uidrag_detector_scriptable_drag_constraints_and_focus_on_two_viewports() {
 #[test]
 fn a_drag_places_the_object_in_its_parent() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(
         &server,

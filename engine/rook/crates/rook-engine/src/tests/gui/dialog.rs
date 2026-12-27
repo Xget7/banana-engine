@@ -2,7 +2,6 @@ use crate::tests::*;
 
 fn dialog_session() -> (Session, usize, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let workspace = service(&server, "Workspace");
     let npc = add_under(&server, workspace, "Part", "Npc", "");
     let dialog = add_under(&server, npc, "Dialog", "Greeter", "");

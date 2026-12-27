@@ -11,7 +11,6 @@ use rook_engine::session::Session;
 use rook_engine::session::host::CloseReason;
 use rook_engine::session::server_thread::ServerThread;
 use rook_engine::{Options, Server};
-use rook_types::Value;
 
 const PLACE: &[u8] = br#"<roblox version="4"></roblox>"#;
 
@@ -52,13 +51,6 @@ fn options() -> Options {
 fn session() -> Session {
     let options = options();
     let mut server = Server::new(&options).unwrap();
-    {
-        let mut w = server.runtime().world_mut();
-        let starter = w.dom.get_service("StarterPlayer").unwrap();
-        (w.dom)
-            .set_property_by_name(starter, "GameSettingsAvatar", Value::Enum(0))
-            .unwrap();
-    }
     server.run_extra_script(SERVER).unwrap();
     server.start();
     Session::new(server, options)

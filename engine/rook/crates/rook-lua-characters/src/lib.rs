@@ -39,8 +39,7 @@ pub use api::methods::characters::movement::disabled_states as humanoid_disabled
 pub use api::methods::characters::movement::drives as humanoid_drives;
 pub use api::methods::characters::movement::face_camera;
 pub use api::methods::characters::{
-    Avatar, BuildDefaultScript, BuildRig, DefaultScript, DefaultScripts, Dressed, RigSource,
-    RigType, Scales,
+    Avatar, BuildDefaultScript, BuildRig, DefaultScript, DefaultScripts, Dressed, RigSource, Scales,
 };
 pub use api::methods::prompts::{Action as PromptAction, ActionKind as PromptActionKind};
 pub use api::methods::tools::{Activation as ToolActivation, ToolMove};

@@ -10,12 +10,11 @@ use std::sync::{Arc, OnceLock};
 
 use rbx_dom_weak::WeakDom;
 use rook_dom::{Dom, InstanceId};
-use rook_lua_characters::{DefaultScript, DefaultScripts, RigType};
+use rook_lua_characters::{DefaultScript, DefaultScripts};
 use rook_types::Value;
 
 const R15_SCRIPT: &str = "rbxasset://avatar/scripts/humanoidAnimateR15.lua";
 const R15_CHILDREN: &str = "rbxasset://avatar/animations/humanoidR15AnimateChildren.rbxm";
-const R6_SCRIPT: &str = "rbxasset://avatar/scripts/humanoidAnimatePlayEmote.rbxm";
 const HEALTH: &str = "rbxasset://avatar/scripts/humanoidHealthRegenScript.rbxmx";
 
 struct Animate {
@@ -25,17 +24,11 @@ struct Animate {
 
 pub(crate) fn source(resolver: Arc<rook_content::Resolver>) -> DefaultScripts {
     let animate: Arc<OnceLock<Option<Animate>>> = Arc::default();
-    let r6: Arc<OnceLock<Option<WeakDom>>> = Arc::default();
     let health: Arc<OnceLock<Option<WeakDom>>> = Arc::default();
-    DefaultScripts(Arc::new(move |dom, script, rig| match script {
-        DefaultScript::Animate if rig == RigType::R15 => build_animate(
+    DefaultScripts(Arc::new(move |dom, script| match script {
+        DefaultScript::Animate => build_animate(
             dom,
             animate.get_or_init(|| read_animate(&resolver)).as_ref()?,
-        ),
-        DefaultScript::Animate => build_script(
-            dom,
-            r6.get_or_init(|| read_model(&resolver, R6_SCRIPT, "characters don't animate"))
-                .as_ref()?,
         ),
         DefaultScript::Health => build_script(
             dom,

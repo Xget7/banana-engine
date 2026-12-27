@@ -2,7 +2,6 @@ use crate::tests::*;
 
 fn path2d_session() -> (Session, usize, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let gui = service(&server, "StarterGui");
     let screen = add_under(&server, gui, "ScreenGui", "Hud", "");
     let panel = add_under(&server, screen, "Frame", "Panel", "");
@@ -142,7 +141,6 @@ fn path2d_queries_reflow_and_keep_focus_on_two_viewports() {
 #[test]
 fn path2d_samples_and_bounds_match_studio() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let gui = service(&server, "StarterGui");
     let screen = add_under(&server, gui, "ScreenGui", "Hud", "");
     add_under(
@@ -256,7 +254,6 @@ const PATH_BOUNDS: &str = r#"
 #[test]
 fn path2d_bounds_use_the_last_layout_and_only_clients_add_the_top_bar() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerScriptService", "Bounds", PATH_BOUNDS);
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(

@@ -94,7 +94,6 @@ fn a_character_rides_a_server_platform() {
                 end)"#;
     for (name, drive) in [("physics", physics), ("a script's CFrame", script)] {
         let server = Server::new(&Options::default()).unwrap();
-        use_r6(&server);
         add_script(
             &server,
             "ServerScriptService",
@@ -481,7 +480,6 @@ fn local_clone_of_a_replicated_part_falls_with_local_summaries_across_clients() 
 #[test]
 fn a_server_teleport_moves_a_clients_copy_without_sweeping_what_is_between() {
     let server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",

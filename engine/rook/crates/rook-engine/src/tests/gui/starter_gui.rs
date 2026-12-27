@@ -2,7 +2,6 @@ use crate::tests::*;
 
 fn starter_gui_session() -> (Session, usize, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let gui = service(&server, "StarterGui");
     let screen = add_under(&server, gui, "ScreenGui", "Hud", "");
     let panel = add_under(&server, screen, "Frame", "Panel", "");

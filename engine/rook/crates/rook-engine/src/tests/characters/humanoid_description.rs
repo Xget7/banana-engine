@@ -20,7 +20,6 @@ end
 #[test]
 fn accessories_stay_on_their_side_and_client_edits_do_not_reach_server() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",

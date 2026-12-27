@@ -3,7 +3,6 @@ use crate::tests::*;
 #[test]
 fn team_membership_replicates_through_a_kick_that_rebalance_leaves_uneven() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",

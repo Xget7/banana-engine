@@ -23,12 +23,11 @@ fn starter_tool(server: &Server, name: &str) -> InstanceId {
     tool
 }
 
-/// The number of `RightGrip` welds in the character's right arm.
 fn grips(dm: &DataModel, character: InstanceId) -> usize {
     let w = dm.runtime.world();
     let arm = w
         .dom
-        .find_first_child(character, "Right Arm", false)
+        .find_first_child(character, "RightHand", false)
         .unwrap();
     w.dom
         .children(arm)
@@ -52,7 +51,6 @@ fn local_character(dm: &DataModel) -> InstanceId {
 #[test]
 fn client_equips_reach_the_server() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     starter_tool(&server, "Sword");
     add_local_script(
         &server,
@@ -101,7 +99,6 @@ fn client_equips_reach_the_server() {
 #[test]
 fn clicks_activate_the_held_tool() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     starter_tool(&server, "Wand");
     add_local_script(
         &server,
@@ -164,7 +161,6 @@ fn clicks_activate_the_held_tool() {
 #[test]
 fn backspace_drops_the_held_tool() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     starter_tool(&server, "Loose");
     starter_tool(&server, "Kept");
     add_local_script(
@@ -211,7 +207,6 @@ fn backspace_drops_the_held_tool() {
 #[test]
 fn touching_a_tool_picks_it_up() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -300,7 +295,6 @@ fn health_changes_fire_on_the_client() {
 #[test]
 fn a_held_tool_stays_with_the_replaced_character() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     starter_tool(&server, "Sword");
     add_script(
         &server,
@@ -348,7 +342,7 @@ fn a_held_tool_stays_with_the_replaced_character() {
         player.Character:WaitForChild("Humanoid"):EquipTool(fresh)
         task.wait(0.3)
         print("fresh", (pcall(function() return fresh_mouse.Hit end)))
-        local hand = player.Character:FindFirstChild("Right Arm")
+        local hand = player.Character:FindFirstChild("RightHand")
         local grips = 0
         for _, c in hand:GetChildren() do if c.Name == "RightGrip" then grips += 1 end end
         print("fresh grips", grips)
@@ -388,7 +382,6 @@ fn a_held_tool_stays_with_the_replaced_character() {
 #[test]
 fn unequipping_a_dead_character_returns_its_tool() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     starter_tool(&server, "Sword");
     add_script(
         &server,
@@ -439,13 +432,12 @@ fn unequipping_a_dead_character_returns_its_tool() {
 #[test]
 fn a_tool_the_client_made_has_no_grip_and_is_held_only_by_its_own_character() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_local_script(
         &server,
         "Make",
         r#"local player = game.Players.LocalPlayer
         local character = player.Character or player.CharacterAdded:Wait()
-        character:WaitForChild("Right Arm")
+        character:WaitForChild("RightHand")
         task.wait(0.5)
         character.Archivable = true
         local dummy = character:Clone()
@@ -459,7 +451,7 @@ fn a_tool_the_client_made_has_no_grip_and_is_held_only_by_its_own_character() {
             tool.Unequipped:Connect(function() table.insert(events, "unequipped") end)
             model.Humanoid:EquipTool(tool)
             task.wait(0.2)
-            local grip = model["Right Arm"]:FindFirstChild("RightGrip")
+            local grip = model.RightHand:FindFirstChild("RightGrip")
             model.Humanoid:UnequipTools()
             task.wait(0.2)
             print(name, grip == nil, tool.Parent == nil, table.concat(events, " "))

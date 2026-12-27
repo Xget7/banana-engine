@@ -2,7 +2,6 @@ use crate::tests::*;
 
 fn drive(steering: &str) -> Vec<String> {
     let server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let setup = format!(
         r#"local slick = PhysicalProperties.new(0.7, 0, 0, 100, 1)
         local floor = Instance.new("Part")

@@ -16,7 +16,6 @@ const REMOTES: &str = r#"
 
 fn session() -> Session {
     let server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     server.run_extra_script(REMOTES).unwrap();
     let mut session = Session::new(server, Options::default());
     session.join("A", 1).unwrap();

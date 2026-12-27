@@ -52,7 +52,6 @@ fn drag(dm: &DataModel, (x, y, z): (f32, f32, f32)) {
 #[test]
 fn models_stream_out_and_back_and_late_join_sees_current_state() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -205,7 +204,6 @@ fn models_stream_out_and_back_and_late_join_sees_current_state() {
 #[test]
 fn ordered_updates_and_same_frame_stream_returns_reach_both_clients() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -295,7 +293,6 @@ fn ordered_updates_and_same_frame_stream_returns_reach_both_clients() {
 #[test]
 fn replicated_first_loading_screen_state_is_local_across_clients_and_reconnects() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -365,7 +362,6 @@ fn replicated_first_loading_screen_state_is_local_across_clients_and_reconnects(
 #[test]
 fn network_replicators_follow_each_connection_through_join_leave_and_rejoin() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -547,7 +543,6 @@ fn network_replicators_follow_each_connection_through_join_leave_and_rejoin() {
 #[test]
 fn encrypt_string_for_player_id_follows_session_keys_across_clients_and_reconnects() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     server.start();
     let mut session = Session::new(server, Options::default());
     let encrypt = |session: &Session, text: &str, user_id: i64| -> String {
@@ -666,7 +661,6 @@ fn encrypt_string_for_player_id_follows_session_keys_across_clients_and_reconnec
 #[test]
 fn reconnect_after_disconnect_sees_one_current_player_and_world() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -781,7 +775,6 @@ fn reconnect_after_disconnect_sees_one_current_player_and_world() {
 #[test]
 fn two_clients_isolate_identity_and_local_edits() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -969,7 +962,6 @@ fn ownership_transfers_between_two_clients_and_only_the_owner_writes() {
 #[test]
 fn stale_owner_poses_are_rejected_at_the_server() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerScriptService", "Setup", CRATE_SETUP);
     server.start();
     let mut host = ServerHost::new(server);
@@ -1019,7 +1011,6 @@ fn stale_owner_poses_are_rejected_at_the_server() {
 #[test]
 fn references_stay_isolated_across_leave_rejoin_late_join_and_hidden_targets() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1199,7 +1190,6 @@ fn assert_reference_to(dm: &DataModel, holder_name: &str, target_name: Option<&s
 #[test]
 fn respawned_target_does_not_bind_stale_reference_across_clients() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1283,7 +1273,6 @@ fn respawned_target_does_not_bind_stale_reference_across_clients() {
 #[test]
 fn character_respawn_rebinds_character_references_on_both_clients() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1381,7 +1370,6 @@ fn owner_leaving_returns_the_assembly_to_the_server() {
 #[test]
 fn reference_written_while_hidden_binds_clients_and_late_join() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1521,7 +1509,6 @@ fn reference_written_while_hidden_binds_clients_and_late_join() {
 #[test]
 fn respawning_character_keeps_camera_subject_until_new_humanoid_then_fires_once() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1584,7 +1571,6 @@ fn respawning_character_keeps_camera_subject_until_new_humanoid_then_fires_once(
 #[test]
 fn a_copy_kept_out_of_view_learns_nothing_more() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1702,7 +1688,6 @@ fn a_copy_kept_out_of_view_learns_nothing_more() {
 
 fn watched_by_b(server_script: &str) -> (Session, usize, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerScriptService", "Setup", server_script);
     add_local_script(
         &server,
@@ -1785,7 +1770,6 @@ fn another_client_hears_a_player_join() {
 #[test]
 fn a_present_and_a_late_client_read_death_from_the_server_not_from_health() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1855,7 +1839,6 @@ fn a_present_and_a_late_client_read_death_from_the_server_not_from_health() {
 #[test]
 fn a_dead_npc_dies_again_each_time_it_returns_from_server_storage() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1977,7 +1960,6 @@ fn a_dead_npc_dies_again_each_time_it_returns_from_server_storage() {
 #[test]
 fn a_client_hears_running_from_each_npc_that_arrives_alive() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",

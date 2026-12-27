@@ -282,10 +282,10 @@ matching the measured `LoadCharacter` prefix).
 Validation leaves the
 current character and avatar cache untouched.
 
-Rook applies `AvatarBodyRules.AvatarType` (`R6`, `R15`, `PlayerChoice`), `AvatarCollisionRules`, `AvatarAccessoryRules` and `AvatarClothingRules`.
-An omitted `AvatarBodyRules` uses the experience's `StarterPlayer.GameSettingsAvatar`; an empty one, or one without `AvatarType`, uses the documented default `R15`.
-The rules apply only to that one spawn: `LoadCharacterAsync` and automatic respawn use the experience avatar type and no rules.
-With `StarterPlayer.LoadCharacterAppearance` or `Player.CanLoadCharacterAppearance` false only `AvatarBodyRules.AvatarType` applies (measured in Studio 0.751.0.7511598 for R6 and R15, with no `CollisionPart`; accessory and clothing rules with appearance off are unmeasured).
+Rook applies `AvatarCollisionRules`, `AvatarAccessoryRules` and `AvatarClothingRules`.
+The body is R15 for `AvatarBodyRules.AvatarType` `R15` and `PlayerChoice`; `R6` raises `Invalid or unsupported AvatarBodyRules.AvatarType` and keeps the current character (Difference: Roblox builds an R6 body).
+The rules apply only to that one spawn: `LoadCharacterAsync` and automatic respawn use no rules.
+With `StarterPlayer.LoadCharacterAppearance` or `Player.CanLoadCharacterAppearance` false no other rule applies (measured in Studio 0.751.0.7511598: no `CollisionPart`; accessory and clothing rules with appearance off are unmeasured).
 A `StarterCharacter` is used as it is and no rule applies.
 The spawn follows the normal load lifecycle and avatar cache.
 With an `avatar` web endpoint and no cached look, the load waits for the avatar answer and then applies the rules; the cached avatar is reused as for `LoadCharacterAsync`.

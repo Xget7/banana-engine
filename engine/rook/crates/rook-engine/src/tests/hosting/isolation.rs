@@ -96,7 +96,6 @@ const READ: &str = r#"
 
 fn fresh(options: &Options) -> Session {
     let mut server = Server::new(options).unwrap();
-    use_r6(&server);
     server.start();
     let mut session = Session::new(server, options.clone());
     session.join("A", 1).unwrap();

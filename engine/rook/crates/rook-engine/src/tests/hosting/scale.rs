@@ -73,7 +73,6 @@ fn marked(dm: &DataModel) -> usize {
 fn measure(parts: usize, extra: &str) -> Measured {
     let started = Instant::now();
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerScriptService", "World", &world(parts));
     if !extra.is_empty() {
         add_script(&server, "ServerScriptService", "Extra", extra);

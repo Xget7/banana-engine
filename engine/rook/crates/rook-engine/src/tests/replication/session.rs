@@ -616,7 +616,6 @@ fn the_physics_world_is_built_while_loading() {
 #[test]
 fn an_invoke_is_answered_only_by_the_client_it_was_sent_to() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let rs = service(&server, "ReplicatedStorage");
     add_under(&server, rs, "RemoteFunction", "Ask", "");
     server.start();
@@ -666,7 +665,6 @@ fn an_invoke_is_answered_only_by_the_client_it_was_sent_to() {
 #[test]
 fn a_broadcast_reaches_only_the_clients_connected_when_it_was_fired() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let rs = service(&server, "ReplicatedStorage");
     add_under(&server, rs, "RemoteEvent", "News", "");
     add_script(

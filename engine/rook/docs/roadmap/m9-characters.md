@@ -15,8 +15,8 @@ the packages, as it does the CoreScripts, and never ships them (decided
 1. ✅ **Rigs and spawning** ([rigs and looks](../behavior/characters/rigs.md),
    [spawning and teams](../behavior/characters/spawning.md),
    [names and health over heads](../behavior/characters/overhead.md)):
-   R15 from Roblox's rig file and R6 built as Studio builds it,
-   StarterCharacter, `GameSettingsAvatar`, looks from the avatar API with
+   R15 players from Roblox's rig file, R6 models built as Studio builds them,
+   StarterCharacter, looks from the avatar API with
    the classic default offline, body colors and classic scaling in
    HumanoidDescriptions and `ApplyDescription`, spawn choice, placement,
    facing and ForceFields measured in Studio, team assignment, the team

@@ -3,63 +3,6 @@
 
 use crate::tests::*;
 
-/// R6 is built as Studio 0.744 builds it, standing on the spawn: the root
-/// part 3.01 studs above its top (measured).
-#[test]
-fn r6_characters_stand_on_their_spawn() {
-    let setup = r#"local s = Instance.new("SpawnLocation")
-        s.Anchored = true
-        s.Size = Vector3.new(12, 1, 12)
-        s.Position = Vector3.new(10, 0.5, 20)
-        s.Duration = 0
-        s.Parent = workspace
-        "#;
-    let session = session_with(setup, &["A"], 1.0 / 60.0, &Options::default());
-    let server = session.server();
-    let (model, root) = character(server, "A");
-    let w = server.runtime.world();
-    let dom = &w.dom;
-    let names: Vec<&str> = dom.children(model).iter().map(|&c| dom.name(c)).collect();
-    assert_eq!(
-        names,
-        [
-            "Head",
-            "Torso",
-            "Left Arm",
-            "Right Arm",
-            "Left Leg",
-            "Right Leg",
-            "Humanoid",
-            "HumanoidRootPart",
-            "Body Colors"
-        ]
-    );
-    let torso = dom.find_first_child(model, "Torso", false).unwrap();
-    let shoulder = dom
-        .find_first_child(torso, "Right Shoulder", false)
-        .unwrap();
-    let c0 = dom.cframe_property(shoulder, "C0").unwrap();
-    assert_eq!(
-        c0.components(),
-        [1.0, 0.5, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0]
-    );
-    let at = position(server, root);
-    // One frame of the client's falling has come back already.
-    assert!((at.y - 4.01).abs() < 0.05, "{at}");
-    assert!(
-        (5.0..=15.0).contains(&at.x) && (15.0..=25.0).contains(&at.z),
-        "{at}"
-    );
-    assert!(dom.find_first_child_of_class(model, "ForceField").is_none());
-    let head = dom.find_first_child(model, "Head", false).unwrap();
-    let yellow = rook_types::Color3::from(rook_types::BrickColor::from_number(24).unwrap());
-    assert_eq!(
-        dom.color3_property(head, "Color"),
-        Some(yellow),
-        "the default look"
-    );
-}
-
 #[test]
 fn a_spawn_scatters_players_only_with_room_past_a_stud_margin() {
     for (x, z, scatters) in [
@@ -334,7 +277,6 @@ fn players_respawn_after_falling_out_of_the_world() {
 fn changes_after_a_step_reach_every_reader() {
     let options = Options::default();
     let mut server = Server::new(&options).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerStorage", "Late", "print('late runs')");
     let setup = r#"game.Players.PlayerAdded:Connect(function(p)
             p.CharacterAdded:Connect(function(c)
@@ -431,7 +373,6 @@ fn clients_simulate_their_own_characters() {
 fn a_late_pose_doesnt_move_an_anchored_character() {
     use crate::session::host::{ServerHost, ToServer};
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     server.start();
     let mut host = ServerHost::new(server);
     let (index, _) = host.join("A", 1).unwrap();
@@ -562,7 +503,7 @@ fn death_separates_rig_once_unless_disabled() {
     );
     assert_eq!(
         lines(session.server()),
-        ["6", "died 0", "false", "6", "died 6", "true"]
+        ["15", "died 0", "false", "15", "died 15", "true"]
     );
 }
 
@@ -738,7 +679,6 @@ fn a_spawn_over_64_square_studs_scatters_its_players_on_both_axes() {
 #[test]
 fn a_death_the_client_causes_reaches_the_server_and_it_respawns() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_local_script(
         &server,
         "Kill",
@@ -799,7 +739,6 @@ fn a_death_the_client_causes_reaches_the_server_and_it_respawns() {
 #[test]
 fn the_server_hears_the_states_of_a_clients_jump_and_death() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_local_script(
         &server,
         "Drive",
@@ -850,7 +789,6 @@ fn the_server_hears_the_states_of_a_clients_jump_and_death() {
 #[test]
 fn a_character_that_replaces_another_falls_down_for_a_moment_on_the_server() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",

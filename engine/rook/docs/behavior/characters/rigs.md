@@ -9,11 +9,7 @@ and `characters::appearance`, and `rook_engine`'s `rigs`.
 
 - StarterPlayer's `StarterCharacter`, a Model, is cloned as it is
   (creator-docs StarterPlayer).
-- Otherwise the rig is StarterPlayer's `GameSettingsAvatar` (the game's
-  avatar settings on Roblox; scripts can't set it): R6, R15, or the
-  player's own with PlayerChoice.
-  In a local place with no settings,
-  Studio's playtest characters are R15 (observed).
+- Otherwise the rig is R15, whatever StarterPlayer's `GameSettingsAvatar` or the player's own avatar asks for (Difference: Roblox gives an R6 body where either asks for it; Rook's games are R15 only).
 - The model is named after the player, its `PrimaryPart` is the
   HumanoidRootPart.
 
@@ -95,7 +91,7 @@ It has the R15 part names, the 15 Motor6Ds with their rig attachments, the acces
 The parts are plain boxes: a grey HumanoidRootPart Part and 15 MeshParts with no mesh.
 Before scaling their sizes are the default body's divided by the default description's factors, so scaled they match the table above; the head is a 1.2 cube.
 The positions of its joints are Rook's own approximation.
-A body is R6 only when the avatar settings, a script, the StarterCharacter or a saved model ask for R6.
+A body is R6 only when a script builds it or a saved model or the StarterCharacter is one.
 
 ## R6
 
@@ -130,7 +126,7 @@ Grip (0, -1, 0) on each arm; Foot (0, -1, 0) on each leg.
 
 A player's look comes from the `avatar` web domain
 ([web endpoints](../../design/web-endpoints.md)): `GET
-/v1/users/{id}/avatar`, read for `playerAvatarType`, `bodyColors`
+/v1/users/{id}/avatar`, read for `bodyColors`
 (BrickColor numbers) and `scales`.
 The first spawn waits for the answer,
 for at most 5 seconds ([the first spawn's wait](looks.md#the-first-spawns-wait)).

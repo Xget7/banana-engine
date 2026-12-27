@@ -30,7 +30,6 @@ fn drive_at(
     client_hz: Option<f64>,
 ) -> Vec<String> {
     let server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -87,8 +86,6 @@ fn near(got: f32, want: f32, within: f32) -> bool {
     (got - want).abs() <= within
 }
 
-/// Measured: walking reaches WalkSpeed within two frames and keeps it,
-/// with the root at standing height (R6: 3 above the floor).
 #[test]
 fn walking_reaches_walk_speed() {
     let local = r#"frames(1)
@@ -103,7 +100,7 @@ fn walking_reaches_walk_speed() {
     let walk = numbers(&out, "walk");
     assert!(near(walk[0], 7.86, 0.05), "{out:?}");
     assert!(near(walk[1], 16.0, 0.01), "{out:?}");
-    assert!(near(walk[2], 3.0, 0.02), "{out:?}");
+    assert!(near(walk[2], 3.192, 0.02), "{out:?}");
     assert!(numbers(&out, "stop")[0] < 0.01, "{out:?}");
 }
 
@@ -701,8 +698,6 @@ fn a_root_moved_below_its_floor_falls() {
     assert!(rise <= 0.0 && fell < -3.0, "{out:?}");
 }
 
-/// Measured (R6 and R15): steps up to the root part's bottom, 2 studs
-/// up, are walked up; taller ones stop the body.
 #[test]
 fn low_steps_are_walked_up_and_tall_ones_block() {
     let setup = r#"for i, hgt in {1.5, 2.5} do
@@ -712,7 +707,7 @@ fn low_steps_are_walked_up_and_tall_ones_block() {
             s.Position = Vector3.new(i * 20, hgt / 2, -8)
             s.Parent = workspace
         end"#;
-    for (x, want_y, blocked) in [(20.0, 4.5, false), (40.0, 3.0, true)] {
+    for (x, want_y, blocked) in [(20.0, 4.692, false), (40.0, 3.192, true)] {
         let local = r#"h:Move(Vector3.new(0, 0, -1))
             local top = 0
             for _ = 1, 40 do RunService.Heartbeat:Wait(); top = math.max(top, r.Position.Y) end
@@ -911,7 +906,6 @@ fn server_humanoids_walk_and_characters_take_starter_settings() {
         local ok = npc.Humanoid.MoveToFinished:Wait()
         print(("npc %s %.1f"):format(tostring(ok), c.Humanoid.WalkSpeed))"#;
     let server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1163,7 +1157,6 @@ fn a_place_with_its_own_camera_code_is_drawn_from_it() {
 #[test]
 fn a_render_step_camera_keeps_up_with_its_character() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerScriptService", "Setup", FLOOR);
     add_local_script(
         &server,
@@ -1232,7 +1225,6 @@ fn camera_relative_rotation_faces_the_camera() {
 #[test]
 fn a_camera_relative_character_is_drawn_facing_this_frames_camera() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerScriptService", "Setup", FLOOR);
     add_local_script(
         &server,
@@ -1296,7 +1288,6 @@ fn a_camera_relative_character_is_drawn_facing_this_frames_camera() {
 #[test]
 fn a_camera_a_script_holds_still_is_drawn_still_while_the_character_walks() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerScriptService", "Setup", FLOOR);
     add_local_script(
         &server,
@@ -1341,7 +1332,6 @@ fn a_camera_a_script_holds_still_is_drawn_still_while_the_character_walks() {
 #[test]
 fn a_144_hz_client_draws_its_character_moving_evenly() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerScriptService", "Setup", FLOOR);
     add_local_script(
         &server,
@@ -1395,8 +1385,6 @@ fn a_144_hz_client_draws_its_character_moving_evenly() {
     }
 }
 
-/// Measured on an R6 rig: Sit drops it onto its Torso, where it stays up,
-/// and it stands back up from there.
 #[test]
 fn a_sitting_rig_stays_up_and_stands_again() {
     let local = r#"h.Sit = true
@@ -1411,17 +1399,15 @@ fn a_sitting_rig_stays_up_and_stands_again() {
         out.iter().any(|l| l == "sat 1.0 1.00 Seated Air"),
         "{out:?}"
     );
-    assert!(out.iter().any(|l| l == "stood 3.0 Running"), "{out:?}");
+    assert!(out.iter().any(|l| l == "stood 3.2 Running"), "{out:?}");
 }
 
-/// Measured on an R6 rig with a SeatWeld: a 4 x 1 x 4 Seat tilted 20 degrees
-/// about Z falls from 12 and rests on its edge at y 2.05, tilt 105.9, Seated.
 #[test]
-fn a_loose_seat_tips_over_as_in_studio() {
+fn a_loose_seat_lands_flat_as_in_studio() {
     let local = r#"workspace:FindFirstChildOfClass("Part").Material = Enum.Material.Concrete
         local s = Instance.new("Seat")
         s.Size = Vector3.new(4, 1, 4)
-        s.CFrame = CFrame.new(0, 12, 0) * CFrame.Angles(0, 0, math.rad(20))
+        s.CFrame = CFrame.new(0, 12, 0) * CFrame.Angles(math.rad(20), 0, 0)
         s.Anchored = true
         s.Parent = workspace
         c:PivotTo(s.CFrame * CFrame.new(0, 2, 0))
@@ -1445,10 +1431,7 @@ fn a_loose_seat_tips_over_as_in_studio() {
     let mut words = line.split(' ').skip(1);
     let y: f32 = words.next().unwrap().parse().unwrap();
     let tilt: f32 = words.next().unwrap().parse().unwrap();
-    assert!(
-        (y - 2.05).abs() < 0.1 && (tilt - 105.9).abs() < 3.0,
-        "{line}"
-    );
+    assert!((y - 0.5).abs() < 0.05 && tilt < 1.0, "{line}");
     assert_eq!(words.next(), Some("Seated"), "{line}");
 }
 
@@ -1456,7 +1439,6 @@ fn a_loose_seat_tips_over_as_in_studio() {
 fn local_character_died_once_before_each_respawn() {
     let options = Options::default();
     let mut server = Server::new(&options).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",

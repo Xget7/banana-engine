@@ -236,7 +236,6 @@ fn selection_group_calls_validate_arguments() {
 #[test]
 fn gui_service_calls_keep_layout_and_focus_on_two_viewports() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(
         &server,

@@ -62,7 +62,6 @@ fn storage_text(server: &DataModel, name: &str) -> Option<String> {
 }
 
 fn play<P: Play>(mut server: Server, connect: impl FnOnce(Server) -> P) -> (P, Vec<String>) {
-    use_r6(&server);
     {
         let storage = service(&server, "ServerStorage");
         let mut w = server.runtime().world_mut();

@@ -183,31 +183,8 @@ fn step_until(dm: &mut DataModel, mut done: impl FnMut(&[String]) -> bool) -> Ve
     out
 }
 
-/// Characters spawn as R6, which Rook builds itself.
-fn use_r6(server: &Server) {
-    let sp = service(server, "StarterPlayer");
-    let r6 = rook_types::Value::Enum(0);
-    (server.runtime.world_mut().dom)
-        .set_property_by_name(sp, "GameSettingsAvatar", r6)
-        .unwrap();
-}
-
-/// A server whose place `setup` builds (a Script run at start), with
-/// `players` joined and `seconds` run. Characters are R6 unless
-/// `options` give content.
 fn session_with(setup: &str, players: &[&str], seconds: f64, options: &Options) -> Session {
     let server = Server::new(options).unwrap();
-    // Rigs are R6 unless the rig file is given: tests can't rely on the
-    // machine's Roblox content (scripts can't set this).
-    if options.content.is_none() {
-        use_r6(&server);
-    }
-    start_session(server, setup, players, seconds, options)
-}
-
-fn r6_session_with(setup: &str, players: &[&str], seconds: f64, options: &Options) -> Session {
-    let server = Server::new(options).unwrap();
-    use_r6(&server);
     start_session(server, setup, players, seconds, options)
 }
 

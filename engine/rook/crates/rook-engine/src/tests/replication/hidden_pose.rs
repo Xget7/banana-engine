@@ -32,7 +32,6 @@ fn named(dm: &DataModel, name: &str) -> InstanceId {
 fn a_late_pose_moves_only_an_assembly_its_owner_can_still_see_part_of() {
     for welded_to_a_visible_part in [false, true] {
         let mut server = Server::new(&Options::default()).unwrap();
-        use_r6(&server);
         add_script(&server, "ServerScriptService", "Setup", SETUP);
         add_local_script(&server, "Drive", DRIVE);
         server.start();

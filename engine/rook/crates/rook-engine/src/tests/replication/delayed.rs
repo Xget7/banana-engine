@@ -255,7 +255,6 @@ const CLIENT: &str = r#"
 
 fn world(players: &[&str], lags: &[Lag]) -> Delayed {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerScriptService", "Setup", WORLD);
     add_local_script(&server, "Client", CLIENT);
     server.start();

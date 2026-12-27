@@ -503,7 +503,6 @@ fn invokes_over_the_rate_are_answered_later_and_in_order() {
 
 fn on_a_client(options: &Options, source: &str) -> Vec<String> {
     let mut server = Server::new(options).unwrap();
-    use_r6(&server);
     let source = format!("task.delay(0.05, print, 'still runs')\n{source}");
     add_local_script(&server, "Hostile", &source);
     server.start();

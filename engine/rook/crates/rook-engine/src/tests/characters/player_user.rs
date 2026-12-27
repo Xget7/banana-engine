@@ -3,7 +3,6 @@ use crate::tests::*;
 #[test]
 fn every_side_reads_the_same_player_users() {
     let server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let read = r#"
         for _, name in {"A", "B"} do
             local player = game.Players:WaitForChild(name)
@@ -32,7 +31,6 @@ fn every_side_reads_the_same_player_users() {
 #[test]
 fn a_user_sent_through_a_remote_arrives_whole_and_only_where_it_is_sent() {
     let server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",

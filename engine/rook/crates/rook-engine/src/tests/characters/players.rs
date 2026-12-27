@@ -46,7 +46,6 @@ fn distance_from_character_measures_from_the_head() {
 #[test]
 fn a_direct_join_arrives_without_teleport_data() {
     let server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_local_script(
         &server,
         "Arrive",
@@ -69,7 +68,6 @@ fn a_direct_join_arrives_without_teleport_data() {
 #[test]
 fn server_kick_removes_player_and_signals_clients() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -267,7 +265,6 @@ fn server_kick_removes_player_and_signals_clients() {
 #[test]
 fn a_kick_message_takes_any_kind_of_value_as_text() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -291,7 +288,6 @@ fn a_kick_message_takes_any_kind_of_value_as_text() {
 #[test]
 fn client_kick_authorizes_only_the_local_player() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -393,7 +389,6 @@ fn client_kick_authorizes_only_the_local_player() {
 #[test]
 fn leaving_client_stops_and_rejoin_or_late_join_stays_isolated() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -633,7 +628,6 @@ fn leaving_client_stops_and_rejoin_or_late_join_stays_isolated() {
 #[test]
 fn host_leave_and_kick_message_limits() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -713,7 +707,6 @@ fn host_leave_and_kick_message_limits() {
 #[test]
 fn early_kick_does_not_leave_a_pending_spawn() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -770,7 +763,6 @@ fn early_kick_does_not_leave_a_pending_spawn() {
 #[test]
 fn kick_while_waiting_to_respawn_cancels_it() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -822,7 +814,6 @@ fn kick_while_waiting_to_respawn_cancels_it() {
 #[test]
 fn kick_fails_a_pending_server_invoke() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -866,7 +857,6 @@ fn kick_fails_a_pending_server_invoke() {
 #[test]
 fn load_character_removing_and_added_reach_the_client_once() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -908,7 +898,6 @@ fn load_character_removing_and_added_reach_the_client_once() {
 #[test]
 fn a_replaced_character_outlives_the_load_that_replaced_it() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1049,10 +1038,10 @@ fn players_web_members_ask_their_endpoints() {
                 r#"{"backgroundAssetId":111,"frameAssetId":222}"#
             }
             "/avatar/v1/outfits/9/details" => {
-                r#"{"playerAvatarType":"R6","bodyColors":{"headColorId":21},"scales":{"height":1.05,"width":0.9,"depth":0.8,"head":1.1},"assets":[{"id":9001,"assetType":{"id":8,"name":"Hat"}}]}"#
+                r#"{"playerAvatarType":"R15","bodyColors":{"headColorId":21},"scales":{"height":1.05,"width":0.9,"depth":0.8,"head":1.1},"assets":[{"id":9001,"assetType":{"id":8,"name":"Hat"}}]}"#
             }
             "/avatar/v1/users/5/avatar" => {
-                r#"{"playerAvatarType":"R6","bodyColors":{"headColorId":21,"torsoColorId":21,"leftArmColorId":21,"rightArmColorId":21,"leftLegColorId":21,"rightLegColorId":21},"scale":{"height":1.05,"width":0.9,"depth":0.8,"head":1.1},"assets":[{"id":9001,"assetType":{"id":8,"name":"Hat"}}]}"#
+                r#"{"playerAvatarType":"R15","bodyColors":{"headColorId":21,"torsoColorId":21,"leftArmColorId":21,"rightArmColorId":21,"leftLegColorId":21,"rightLegColorId":21},"scale":{"height":1.05,"width":0.9,"depth":0.8,"head":1.1},"assets":[{"id":9001,"assetType":{"id":8,"name":"Hat"}}]}"#
             }
             _ => "{}",
         }
@@ -1064,7 +1053,6 @@ fn players_web_members_ask_their_endpoints() {
         ..Options::default()
     };
     let mut server = Server::new(&options).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1123,7 +1111,6 @@ fn players_web_members_ask_their_endpoints() {
 #[test]
 fn skateboard_impulse_is_isolated_across_two_clients() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1203,7 +1190,6 @@ fn skateboard_impulse_is_isolated_across_two_clients() {
 #[test]
 fn join_data_is_an_empty_copy_per_player_and_a_rejoin_starts_clean() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1331,7 +1317,6 @@ fn join_data_is_an_empty_copy_per_player_and_a_rejoin_starts_clean() {
 fn get_camera_state_returns_local_camera_on_clients_and_answers_the_server_and_denies_other_players()
  {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let ws = service(&server, "Workspace");
     server
         .runtime
@@ -1504,7 +1489,6 @@ fn load_character_with_avatar_rules_spawns_with_rules_for_one_spawn_only() {
         local c = p.Character
         local up, to, col = rig(c)
         print("r6", ok, tostring(err), c ~= old, up, to, col)
-        old = c
         p:LoadCharacterAsync()
         local up2, to2, col2 = rig(p.Character)
         print("plain", p.Character ~= old, up2, to2, col2)
@@ -1539,8 +1523,7 @@ fn load_character_with_avatar_rules_spawns_with_rules_for_one_spawn_only() {
         log,
         [
             "initial true false false",
-            "added false true false",
-            "r6 true nil true false true false",
+            "r6 false Invalid or unsupported AvatarBodyRules.AvatarType false true false false",
             "added true false false",
             "plain true true false false",
             "added true false true",
@@ -1567,19 +1550,19 @@ fn load_character_with_avatar_rules_does_not_persist_to_auto_respawn() {
         if not p.Character then p.CharacterAdded:Wait() end
         task.wait(0.1)
         local function rig(c)
-            return c:FindFirstChild("UpperTorso") ~= nil, c:FindFirstChild("Torso") ~= nil, c:FindFirstChild("CollisionPart") ~= nil
+            return c:FindFirstChild("UpperTorso") ~= nil, c:FindFirstChild("CollisionPart") ~= nil
         end
         Players.RespawnTime = 0.5
         local ok, err = pcall(function()
-            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R6}}})
+            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarCollisionRules = {CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider}}})
         end)
-        local up, to, col = rig(p.Character)
-        print("rules", ok, tostring(err), up, to, col)
+        local up, col = rig(p.Character)
+        print("rules", ok, tostring(err), up, col)
         task.wait(0.1)
         p.Character.Humanoid.Health = 0
         task.wait(1.2)
-        local up2, to2, col2 = rig(p.Character)
-        print("respawned", up2, to2, col2)
+        local up2, col2 = rig(p.Character)
+        print("respawned", up2, col2)
         "#,
     );
     server.start();
@@ -1588,10 +1571,7 @@ fn load_character_with_avatar_rules_does_not_persist_to_auto_respawn() {
     session.run_for(2.5);
     assert_eq!(
         lines(session.server()),
-        [
-            "rules true nil false true false",
-            "respawned true false false"
-        ]
+        ["rules true nil true true", "respawned true false"]
     );
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -1613,11 +1593,6 @@ fn load_character_with_avatar_rules_denies_clients_and_replicates_to_two_clients
             if p ~= a then b = p end
         end
         task.wait(0.5)
-        local ok, err = pcall(function()
-            a:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R6}}})
-        end)
-        print("serverA", ok, tostring(err), a.Character:FindFirstChild("Torso") ~= nil, a.Character:FindFirstChild("UpperTorso") ~= nil)
-        task.wait(0.3)
         local okb, errb = pcall(function()
             b:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarCollisionRules = {
                 CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider,
@@ -1647,27 +1622,17 @@ fn load_character_with_avatar_rules_denies_clients_and_replicates_to_two_clients
             return me:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarCollisionRules = {}}})
         end)
         print("denied", me.Name, okBad, tostring(errBad), okDenied, tostring(errDenied), me.Character == mine)
-        if me.Name == "A" then
-            local deadline = os.clock() + 2
-            repeat
-                task.wait()
-                local c = other.Character
-                local box = c and c:FindFirstChild("CollisionPart")
-                if box then break end
-            until os.clock() >= deadline
-            local c = other.Character
+        local watched = if me.Name == "B" then me else other
+        local deadline = os.clock() + 2
+        repeat
+            task.wait()
+            local c = watched.Character
             local box = c and c:FindFirstChild("CollisionPart")
-            print("seesB", me.Name, c and c:FindFirstChild("UpperTorso") ~= nil, box ~= nil, box and box.Size == Vector3.new(2, 4, 1))
-        else
-            local deadline = os.clock() + 2
-            repeat
-                task.wait()
-                local c = other.Character
-                if c and c:FindFirstChild("Torso") then break end
-            until os.clock() >= deadline
-            local c = other.Character
-            print("seesA", me.Name, c and c:FindFirstChild("Torso") ~= nil, c and c:FindFirstChild("UpperTorso") ~= nil)
-        end
+            if box then break end
+        until os.clock() >= deadline
+        local c = watched.Character
+        local box = c and c:FindFirstChild("CollisionPart")
+        print("seesB", me.Name, c and c:FindFirstChild("UpperTorso") ~= nil, box ~= nil, box and box.Size == Vector3.new(2, 4, 1))
         "#,
     );
     server.start();
@@ -1676,13 +1641,7 @@ fn load_character_with_avatar_rules_denies_clients_and_replicates_to_two_clients
     session.join("B", 2).unwrap();
     session.run_for(2.0);
     let server_log = lines(session.server());
-    assert_eq!(
-        server_log,
-        [
-            "serverA true nil true false",
-            "serverB true nil true true true",
-        ]
-    );
+    assert_eq!(server_log, ["serverB true nil true true true",]);
     let a_log = lines(session.client(0).unwrap());
     assert_eq!(
         a_log,
@@ -1696,7 +1655,7 @@ fn load_character_with_avatar_rules_denies_clients_and_replicates_to_two_clients
         b_log,
         [
             "denied B false Argument 1 missing or nil false LoadCharacter can only be called by the backend server true",
-            "seesA B true false",
+            "seesB B true true true",
         ]
     );
     let _ = std::fs::remove_dir_all(dir);
@@ -1749,11 +1708,11 @@ fn load_character_with_avatar_rules_waits_for_avatar_and_applies_rules_after_ans
         local p = Players.PlayerAdded:Wait()
         task.wait(0.05)
         local ok, err = pcall(function()
-            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R6}}})
+            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarCollisionRules = {CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider}}})
         end)
         local c = p.Character
-        local head = c and c:FindFirstChild("Head")
-        print("avatarRules", ok, tostring(err), c and c:FindFirstChild("Torso") ~= nil, c and c:FindFirstChild("UpperTorso") ~= nil, head and head.Color == BrickColor.new(21).Color)
+        local torso = c and c:FindFirstChild("UpperTorso")
+        print("avatarRules", ok, tostring(err), c and c:FindFirstChild("CollisionPart") ~= nil, torso ~= nil, torso and torso.Color == BrickColor.new(21).Color)
         "#,
     );
     server.start();
@@ -1762,13 +1721,13 @@ fn load_character_with_avatar_rules_waits_for_avatar_and_applies_rules_after_ans
     session.run_for(1.0);
     assert_eq!(
         lines(session.server()),
-        ["avatarRules true nil true false true"]
+        ["avatarRules true nil true true true"]
     );
     let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
-fn load_character_with_avatar_rules_sets_only_the_rig_when_appearance_loading_is_off() {
+fn load_character_with_avatar_rules_applies_no_collider_when_appearance_loading_is_off() {
     let (options, dir) = r15_options("player-rules-appearance-off");
     let mut server = Server::new(&options).unwrap();
     add_script(
@@ -1783,24 +1742,22 @@ fn load_character_with_avatar_rules_sets_only_the_rig_when_appearance_loading_is
         if not p.Character then p.CharacterAdded:Wait() end
         task.wait(0.1)
         print("state", p.CanLoadCharacterAppearance, sp.LoadCharacterAppearance)
-        local function load(label, rig)
+        local function load(label)
             local ok, err = pcall(function()
                 p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {
-                    AvatarBodyRules = {AvatarType = rig},
+                    AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R15},
                     AvatarCollisionRules = {CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider},
                 }})
             end)
             local c = p.Character
-            print(label, ok, tostring(err), c:FindFirstChild("Torso") ~= nil, c:FindFirstChild("UpperTorso") ~= nil, c:FindFirstChild("CollisionPart") ~= nil)
+            print(label, ok, tostring(err), c:FindFirstChild("UpperTorso") ~= nil, c:FindFirstChild("CollisionPart") ~= nil)
         end
-        load("starter player r6", Enum.GameAvatarType.R6)
-        load("starter player r15", Enum.GameAvatarType.R15)
+        load("starter player off")
         sp.LoadCharacterAppearance = true
         p.CanLoadCharacterAppearance = false
-        load("player r6", Enum.GameAvatarType.R6)
-        load("player r15", Enum.GameAvatarType.R15)
+        load("player off")
         p.CanLoadCharacterAppearance = true
-        load("on", Enum.GameAvatarType.R15)
+        load("on")
         "#,
     );
     server.start();
@@ -1811,11 +1768,9 @@ fn load_character_with_avatar_rules_sets_only_the_rig_when_appearance_loading_is
         lines(session.server()),
         [
             "state false false",
-            "starter player r6 true nil true false false",
-            "starter player r15 true nil false true false",
-            "player r6 true nil true false false",
-            "player r15 true nil false true false",
-            "on true nil false true true",
+            "starter player off true nil true false",
+            "player off true nil true false",
+            "on true nil true true",
         ]
     );
     let _ = std::fs::remove_dir_all(dir);
@@ -1905,7 +1860,6 @@ fn stream_transcript(side: &str) -> Vec<String> {
 #[test]
 fn request_stream_around_validation_and_disabled_error_reach_server_and_clients() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     set_request_streaming(&server, false);
     add_script(
         &server,
@@ -2022,7 +1976,6 @@ fn request_stream_around_validation_and_disabled_error_reach_server_and_clients(
 #[test]
 fn request_stream_around_yields_per_player_and_cleans_up_on_leave_and_rejoin() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     set_request_streaming(&server, true);
     server.start();
     let mut session = Session::new(server, Options::default());
@@ -2098,7 +2051,6 @@ fn request_stream_around_yields_per_player_and_cleans_up_on_leave_and_rejoin() {
 #[test]
 fn request_stream_around_on_client_yields_locally_without_server_state() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     set_request_streaming(&server, true);
     add_local_script(
         &server,
@@ -2152,7 +2104,6 @@ fn a_player_is_loading_until_their_client_has_loaded() {
             print("trust", select(2, pcall(function() p.DeviceTrustLevel = Enum.PlayerDeviceTrustLevel.Full end)))
         end)"#;
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerScriptService", "Presence", setup);
     server.start();
     let mut session = Session::new(server, Options::default());

@@ -6,7 +6,6 @@ use crate::tests::*;
 #[test]
 fn wrap_layer_denials_hold_on_server_and_two_clients() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",

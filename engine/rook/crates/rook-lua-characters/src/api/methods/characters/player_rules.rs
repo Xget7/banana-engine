@@ -5,7 +5,6 @@ use rook_types::Value;
 use super::accessory_rules::AccessoryRules;
 use super::avatar_rules::Collision;
 use super::clothing_rules::ClothingRules;
-use super::rigs::{RigChoice, RigType};
 use super::rule_settings::{self, Category, key_label};
 use super::worn::Slot;
 use super::{appearance, with_world};
@@ -14,28 +13,18 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
 use crate::types::enums::item_name;
 
 const LOAD: &str = "Player::LoadCharacterWithAvatarRulesAsync()";
+const UNSUPPORTED_BODY: &str = "Invalid or unsupported AvatarBodyRules.AvatarType";
 const NOT_RULES: &str =
     "Argument 1 is invalid: expected an 'AvatarRules' instance or a table describing one";
 const CATEGORIES: &str = "AvatarAbilityRules, AvatarAccessoryRules, AvatarAnimationRules, \
      AvatarBodyRules, AvatarClothingRules, AvatarCollisionRules";
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct SpawnRules {
-    pub(super) rig: RigChoice,
+    asks_r6: bool,
     pub(super) collision: Collision,
     pub(super) accessories: AccessoryRules,
     pub(super) clothing: ClothingRules,
-}
-
-impl Default for SpawnRules {
-    fn default() -> Self {
-        Self {
-            rig: RigChoice::Experience,
-            collision: Collision::default(),
-            accessories: AccessoryRules::default(),
-            clothing: ClothingRules::default(),
-        }
-    }
 }
 
 impl SpawnRules {
@@ -68,6 +57,9 @@ pub(super) fn load_character_with_avatar_rules(
         return Err(ScriptError(
             "LoadCharacter can only be called by the backend server".into(),
         ));
+    }
+    if parsed.asks_r6 {
+        return Err(ScriptError(UNSUPPORTED_BODY.into()));
     }
     let rules = with_world(lua, |w| rules_for(w, this, parsed));
     if let Some(outcome) = appearance::fetch_for_load(lua, this, Some(rules))? {
@@ -109,10 +101,7 @@ fn rules_for(
     if loads_appearance(dom, player) {
         asked
     } else {
-        SpawnRules {
-            rig: asked.rig,
-            ..SpawnRules::default()
-        }
+        SpawnRules::default()
     }
 }
 
@@ -128,27 +117,18 @@ pub(super) fn parse_rules(lua: &Lua, a: &Args, method: &str) -> ApiResult<SpawnR
     }
 }
 
-fn body_rig(lua: &Lua, value: &LuaValue) -> Option<RigChoice> {
-    match item_name(lua, value, "GameAvatarType")? {
-        "R6" => Some(RigChoice::Fixed(RigType::R6)),
-        "R15" => Some(RigChoice::Fixed(RigType::R15)),
-        "PlayerChoice" => Some(RigChoice::PlayerChoice),
-        _ => None,
-    }
-}
-
-fn parse_body_table(lua: &Lua, table: &Table, method: &str, errors: &mut Vec<String>) -> RigChoice {
-    let mut rig = RigChoice::Fixed(RigType::R15);
+fn parse_body_table(lua: &Lua, table: &Table, method: &str, errors: &mut Vec<String>) -> bool {
+    let mut asks_r6 = false;
     for pair in table.pairs::<LuaValue, LuaValue>() {
         let Ok((name, value)) = pair else {
             continue;
         };
         let key = key_label(&name);
         if key == "AvatarType" {
-            match body_rig(lua, &value) {
-                Some(choice) => rig = choice,
+            match item_name(lua, &value, "GameAvatarType") {
+                Some(named) => asks_r6 = named == "R6",
                 None => errors.push(value.as_string().map_or_else(
-                    || "Invalid or unsupported AvatarBodyRules.AvatarType".into(),
+                    || UNSUPPORTED_BODY.into(),
                     |name| {
                         format!(
                             "{method}: avatarRules table AvatarBodyRules.AvatarType expects an \
@@ -169,7 +149,7 @@ fn parse_body_table(lua: &Lua, table: &Table, method: &str, errors: &mut Vec<Str
             });
         }
     }
-    rig
+    asks_r6
 }
 
 fn parse_table(lua: &Lua, table: &Table, method: &str) -> ApiResult<SpawnRules> {
@@ -218,7 +198,7 @@ fn parse_table(lua: &Lua, table: &Table, method: &str) -> ApiResult<SpawnRules> 
         match label.as_str() {
             "AvatarBodyRules" => match value {
                 LuaValue::Table(child) => {
-                    rules.rig = parse_body_table(lua, &child, method, &mut errors);
+                    rules.asks_r6 = parse_body_table(lua, &child, method, &mut errors);
                 }
                 _ => errors.push("Expected AvatarBodyRules table".into()),
             },
@@ -306,9 +286,7 @@ fn parse_instance_dom(dom: &Dom, id: InstanceId, method: &str) -> Result<SpawnRu
         }
         match class {
             "AvatarBodyRules" => {
-                if let Some(choice) = body_instance(dom, child, &mut errors) {
-                    rules.rig = choice;
-                }
+                rules.asks_r6 = body_instance(dom, child, &mut errors);
             }
             "AvatarCollisionRules" => {
                 rules.collision = rule_settings::from_dom(dom, child, &mut errors);
@@ -328,16 +306,7 @@ fn parse_instance_dom(dom: &Dom, id: InstanceId, method: &str) -> Result<SpawnRu
     Ok(rules)
 }
 
-fn body_instance(dom: &Dom, id: InstanceId, errors: &mut Vec<String>) -> Option<RigChoice> {
-    let choice = match dom.enum_item_property(id, "AvatarType") {
-        Some("R6") => RigChoice::Fixed(RigType::R6),
-        Some("R15") => RigChoice::Fixed(RigType::R15),
-        Some("PlayerChoice") => RigChoice::PlayerChoice,
-        _ => {
-            errors.push("Invalid or unsupported AvatarBodyRules.AvatarType".into());
-            return None;
-        }
-    };
+fn body_instance(dom: &Dom, id: InstanceId, errors: &mut Vec<String>) -> bool {
     for name in [
         "BuildMode",
         "ScaleMode",
@@ -369,5 +338,5 @@ fn body_instance(dom: &Dom, id: InstanceId, errors: &mut Vec<String>) -> Option<
             errors.push(format!("Invalid or unsupported AvatarBodyRules.{name}"));
         }
     }
-    Some(choice)
+    dom.enum_item_property(id, "AvatarType") == Some("R6")
 }

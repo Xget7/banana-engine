@@ -140,7 +140,6 @@ struct Shown {
 
 fn ride(setup: &str) -> Ride {
     let server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",

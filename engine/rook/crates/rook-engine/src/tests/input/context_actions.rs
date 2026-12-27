@@ -494,7 +494,6 @@ fn context_action_customization_rejects_invalid_arguments() {
 #[test]
 fn context_action_reports_the_local_tools_icon() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let pack = service(&server, "StarterPack");
     let tool = add_under(&server, pack, "Tool", "Sword", "");
     add_under(&server, tool, "Part", "Handle", "");

@@ -4,14 +4,14 @@ use std::sync::Arc;
 use rook_dom::InstanceId;
 use rook_types::Value;
 
-use crate::api::methods::characters::{RigSource, RigType};
+use crate::api::methods::characters::RigSource;
 use crate::tests::*;
 
 fn player_with_a_rig() -> (Runtime, InstanceId) {
     let rt = crate::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let player = {
         let mut w = rt.world_mut();
-        w.area[AT].rigs = Some(RigSource(Arc::new(|dom, _: RigType| {
+        w.area[AT].rigs = Some(RigSource(Arc::new(|dom: &mut Dom| {
             let model = dom.create_by_name("Model").ok()?;
             for (class, name) in [
                 ("Part", "HumanoidRootPart"),

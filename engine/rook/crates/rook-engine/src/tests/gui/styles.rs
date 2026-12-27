@@ -2,7 +2,6 @@ use crate::tests::*;
 
 fn styles_session() -> (Session, usize, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(
         &server,
@@ -109,7 +108,6 @@ fn style_sheet_derives_reflow_and_keep_focus_on_two_viewports() {
 
 fn style_base_session() -> (Session, usize, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(
         &server,
@@ -224,7 +222,6 @@ fn style_base_rules_reflow_and_keep_focus_on_two_viewports() {
 
 fn style_query_session() -> (Session, usize, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(
         &server,
@@ -365,7 +362,6 @@ fn style_query_conditions_reflow_and_keep_focus_on_two_viewports() {
 
 fn style_transition_session() -> (Session, usize, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(
         &server,
@@ -478,7 +474,6 @@ fn style_rule_transitions_reflow_and_keep_focus_on_two_viewports() {
 #[test]
 fn styling_a_property_changes_only_what_layout_reads_from_it() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(
         &server,

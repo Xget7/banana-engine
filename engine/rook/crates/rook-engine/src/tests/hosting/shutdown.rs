@@ -65,7 +65,6 @@ fn the_order_check_fails_on_players_who_left_first_and_on_a_plain_drop() {
 #[test]
 fn deferred_signals_and_functions_run_in_a_close_too() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     server.runtime.world_mut().signal_behavior = rook_lua::SignalBehavior::Deferred;
     add_script(&server, "ServerScriptService", "Setup", HOOKS);
     server.start();
@@ -161,7 +160,6 @@ fn nobody_joins_a_closing_server() {
 #[test]
 fn a_client_hears_close_when_its_game_ends() {
     let server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_local_script(
         &server,
         "Local",

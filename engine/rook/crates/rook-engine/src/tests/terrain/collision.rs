@@ -7,7 +7,6 @@ use crate::tests::*;
 #[test]
 fn terrain_edits_reach_client_rays_and_character_collision() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -56,7 +55,7 @@ fn terrain_edits_reach_client_rays_and_character_collision() {
         [
             "client before nil",
             "client after true Grass 46",
-            "client rest 49.000",
+            "client rest 49.192",
         ]
     );
 }

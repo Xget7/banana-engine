@@ -11,7 +11,6 @@ use std::sync::Arc;
 
 use rook_dom::{Dom, DomError, InstanceId};
 
-use super::RigType;
 use crate::runtime::world::World;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,8 +31,7 @@ impl DefaultScript {
 /// Builds a detached script of that name, with its children (the
 /// StringValues and Animations `Animate` reads), for a rig type; `None`
 /// when Roblox's files for it can't be had.
-pub type BuildDefaultScript =
-    dyn Fn(&mut Dom, DefaultScript, RigType) -> Option<InstanceId> + Send + Sync;
+pub type BuildDefaultScript = dyn Fn(&mut Dom, DefaultScript) -> Option<InstanceId> + Send + Sync;
 
 #[derive(Clone)]
 pub struct DefaultScripts(pub Arc<BuildDefaultScript>);
@@ -51,20 +49,15 @@ pub(super) fn install(w: &mut World, character: InstanceId) -> Result<(), DomErr
     let Some(source) = w.area[AT].default_scripts.clone() else {
         return Ok(());
     };
-    let rig = match (w.dom.find_first_child_of_class(character, "Humanoid"))
-        .and_then(|h| w.dom.enum_item_property(h, "RigType"))
-    {
-        Some("R6") => RigType::R6,
-        _ => RigType::R15,
-    };
+    let r15 = (w.dom.find_first_child_of_class(character, "Humanoid"))
+        .is_none_or(|h| w.dom.enum_item_property(h, "RigType") != Some("R6"));
     for script in [DefaultScript::Animate, DefaultScript::Health] {
-        if w.dom
-            .find_first_child(character, script.name(), false)
-            .is_some()
+        if (script == DefaultScript::Animate && !r15)
+            || (w.dom.find_first_child(character, script.name(), false)).is_some()
         {
             continue;
         }
-        if let Some(built) = (source.0)(&mut w.dom, script, rig) {
+        if let Some(built) = (source.0)(&mut w.dom, script) {
             w.dom.set_parent(built, Some(character))?;
         }
     }

@@ -36,7 +36,6 @@ const STAGE: &str = r#"
 
 fn session_with(local: &str, server_script: Option<&str>) -> (Session, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_local_script(&server, "Stage", &format!("{STAGE}\n{local}"));
     if let Some(source) = server_script {
         add_script(&server, "ServerScriptService", "Watch", source);

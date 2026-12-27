@@ -2,7 +2,6 @@ use crate::tests::*;
 
 fn scrolling_session() -> (Session, usize, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(
         &server,
@@ -153,7 +152,6 @@ fn scroll_velocity_is_zero_on_the_server() {
 #[test]
 fn a_scroll_bar_drags_under_a_frame_that_is_not_active() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(
         &server,

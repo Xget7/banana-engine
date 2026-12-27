@@ -36,7 +36,7 @@
     - [ValueCurve and CompositeValueCurve](behavior/animation/value-curve.md): typed keys, interpolation by value type, and composite component curves
     - [AnimationNodeDefinition input pins](behavior/animation/animation-node-definition.md): ordered pin lists, duplicates, copies, the change event and pinned property denials
   - Characters
-    - [Rigs and looks](behavior/characters/rigs.md): R15 and R6 bodies, StarterCharacter, avatars and HumanoidDescriptions
+    - [Rigs and looks](behavior/characters/rigs.md): R15 characters, R6 models, StarterCharacter, avatars and HumanoidDescriptions
     - [Looks](behavior/characters/looks.md): accessories, faces and heads, body parts and classic clothes from a player's avatar
     - [Spawning and teams](behavior/characters/spawning.md): which spawn, where on it, team assignment, respawning
     - [Overhead names and health](behavior/characters/overhead.md): which show, how far, and how they look

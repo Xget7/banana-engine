@@ -16,7 +16,6 @@ const FLOOR: &str = r#"local b = Instance.new("Part")
 /// there) ran for `seconds`, with `setup` a server Script's source.
 fn play(setup: &str, local: &str, seconds: f64) -> (Vec<String>, Vec<String>) {
     let server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -43,9 +42,6 @@ fn play(setup: &str, local: &str, seconds: f64) -> (Vec<String>, Vec<String>) {
     (lines(session.server()), client)
 }
 
-/// A character that lands on an anchored Seat is welded to it, 2 studs
-/// above its center on an R6 body (measured), and both sides say who sits
-/// where; a jump gets it up and frees the seat.
 #[test]
 fn a_seat_takes_who_touches_it_and_a_jump_leaves_it() {
     let setup = r#"local s = Instance.new("Seat")
@@ -81,7 +77,7 @@ fn a_seat_takes_who_touches_it_and_a_jump_leaves_it() {
         "{server:?}"
     );
     assert!(
-        (server.iter()).any(|l| l == "weld true HumanoidRootPart 0, 0.5, 0 0, -1.5, 0"),
+        (server.iter()).any(|l| l.starts_with("weld true HumanoidRootPart 0, 0.5, 0 0, -1.4863")),
         "{server:?}"
     );
     assert!(server.iter().any(|l| l == "server Seated"), "{server:?}");
@@ -94,7 +90,7 @@ fn a_seat_takes_who_touches_it_and_a_jump_leaves_it() {
         "{client:?}"
     );
     assert!(
-        client.iter().any(|l| l == "sat true true Seated 2.00"),
+        client.iter().any(|l| l == "sat true true Seated 1.99"),
         "{client:?}"
     );
     assert!(client.iter().any(|l| l == "seated false nil"), "{client:?}");
@@ -247,7 +243,7 @@ fn a_vehicle_seat_carries_its_driver() {
     let mut words = rode.split(' ').skip(1);
     let z: f32 = words.next().unwrap().parse().unwrap();
     assert!(z < -10.0, "{rode}");
-    assert_eq!(words.next(), Some("2.00"), "{rode}");
+    assert_eq!(words.next(), Some("1.99"), "{rode}");
     assert!(server.iter().any(|l| l == "throttle 0 0"), "{server:?}");
     assert!(client.iter().any(|l| l == "out nil 0"), "{client:?}");
     let drove = server

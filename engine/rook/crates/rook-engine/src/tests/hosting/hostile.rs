@@ -44,7 +44,6 @@ pub(super) fn host() -> ServerHost {
 
 pub(super) fn host_with(source: &str, options: &Options) -> ServerHost {
     let mut server = Server::new(options).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerScriptService", "Setup", source);
     server.start();
     let mut host = ServerHost::new(server);

@@ -7,7 +7,6 @@ use crate::tests::*;
 #[test]
 fn player_view_service_answers_on_clients_through_removal() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",

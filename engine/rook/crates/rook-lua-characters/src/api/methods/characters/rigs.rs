@@ -12,22 +12,12 @@ use crate::api::properties::content_value;
 use crate::runtime::world::World;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum RigType {
+pub(super) enum RigType {
     R6,
     R15,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum RigChoice {
-    Experience,
-    Fixed(RigType),
-    PlayerChoice,
-}
-
-/// Builds the default body of a rig type, detached in `dom` (the engine's,
-/// from Roblox's `avatar/characterR15DynamicHeadV2.rbxm`), or `None` when its file
-/// can't be had.
-pub type BuildRig = dyn Fn(&mut Dom, RigType) -> Option<InstanceId> + Send + Sync;
+pub type BuildRig = dyn Fn(&mut Dom) -> Option<InstanceId> + Send + Sync;
 
 #[derive(Clone)]
 pub struct RigSource(pub Arc<BuildRig>);
@@ -43,7 +33,7 @@ pub(super) fn build(w: &mut World, rig_type: RigType) -> Result<InstanceId, DomE
         return r6(&mut w.dom);
     }
     let supplied = w.area[AT].rigs.clone();
-    match supplied.and_then(|source| (source.0)(&mut w.dom, rig_type)) {
+    match supplied.and_then(|source| (source.0)(&mut w.dom)) {
         Some(model) => Ok(model),
         None => r15::r15(&mut w.dom),
     }
@@ -54,22 +44,10 @@ pub(super) struct Body {
     pub head_to_quiet: Option<InstanceId>,
 }
 
-/// A new, detached body for `player`, named after it, with its root part at
-/// the origin: StarterPlayer's StarterCharacter as it is (creator-docs
-/// StarterPlayer), else the rig the game's avatar setting picks (the
-/// player's own with PlayerChoice) dressed in the player's look.
 pub(super) fn body(w: &mut World, player: InstanceId) -> Result<Body, DomError> {
-    body_with_rule(w, player, RigChoice::Experience)
-}
-
-pub(super) fn body_with_rule(
-    w: &mut World,
-    player: InstanceId,
-    choice: RigChoice,
-) -> Result<Body, DomError> {
     let avatar = w.area[AT].avatars.get(&player).cloned().unwrap_or_default();
     let wears_head = player_rules::loads_appearance(&w.dom, player);
-    body_with_choice(w, player, &avatar, choice, wears_head)
+    build_body(w, player, &avatar, wears_head)
 }
 
 pub(super) fn body_with(
@@ -77,15 +55,13 @@ pub(super) fn body_with(
     player: InstanceId,
     avatar: &Avatar,
 ) -> Result<Body, DomError> {
-    let wears_head = avatar.worn.singles[4] != 0;
-    body_with_choice(w, player, avatar, RigChoice::Experience, wears_head)
+    build_body(w, player, avatar, avatar.worn.singles[4] != 0)
 }
 
-fn body_with_choice(
+fn build_body(
     w: &mut World,
     player: InstanceId,
     avatar: &Avatar,
-    choice: RigChoice,
     wears_head: bool,
 ) -> Result<Body, DomError> {
     let mut head_to_quiet = None;
@@ -97,9 +73,8 @@ fn body_with_choice(
     let model = match starter.and_then(|c| w.dom.clone_instance(c)) {
         Some(model) => model,
         None => {
-            let rig = rig_type(&w.dom, avatar, choice);
-            let model = build(w, rig)?;
-            if wears_head && rig == RigType::R15 {
+            let model = build(w, RigType::R15)?;
+            if wears_head {
                 head_to_quiet = w.dom.find_first_child(model, "Head", false);
             }
             appearance::dress(&mut w.dom, model, avatar)?;
@@ -116,25 +91,6 @@ fn body_with_choice(
         model,
         head_to_quiet,
     })
-}
-
-/// StarterPlayer's avatar setting (`GameSettingsAvatar`, from the game's
-/// settings on Roblox): R6, R15, or the player's own with PlayerChoice.
-fn rig_type(dom: &Dom, avatar: &Avatar, choice: RigChoice) -> RigType {
-    match choice {
-        RigChoice::Fixed(rig) => rig,
-        RigChoice::PlayerChoice => avatar.rig,
-        RigChoice::Experience => {
-            let setting = dom
-                .find_service("StarterPlayer")
-                .and_then(|sp| dom.enum_item_property(sp, "GameSettingsAvatar"));
-            match setting {
-                Some("R6") => RigType::R6,
-                Some("PlayerChoice") => avatar.rig,
-                _ => RigType::R15,
-            }
-        }
-    }
 }
 
 /// Move `model`'s parts, keeping their places around `root`, so `root`

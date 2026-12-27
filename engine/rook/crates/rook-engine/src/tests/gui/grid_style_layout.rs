@@ -2,7 +2,6 @@ use crate::tests::*;
 
 fn layout_session() -> (Session, usize, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(
         &server,

@@ -2,7 +2,6 @@ use crate::tests::*;
 
 fn localization_session() -> (Session, usize, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let localization = service(&server, "LocalizationService");
     let table = add_under(
         &server,

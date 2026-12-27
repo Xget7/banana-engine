@@ -8,17 +8,14 @@
 use std::sync::{Arc, OnceLock};
 
 use rbx_dom_weak::WeakDom;
-use rook_lua_characters::{RigSource, RigType};
+use rook_lua_characters::RigSource;
 
 const R15: &str = "rbxasset://avatar/characterR15DynamicHeadV2.rbxm";
 
 /// Default bodies for a server and its clients, read through `resolver`.
 pub(crate) fn source(resolver: Arc<rook_content::Resolver>) -> RigSource {
     let file: Arc<OnceLock<Option<WeakDom>>> = Arc::default();
-    RigSource(Arc::new(move |dom, rig| {
-        if rig != RigType::R15 {
-            return None;
-        }
+    RigSource(Arc::new(move |dom| {
         let weak = file
             .get_or_init(|| {
                 let fetched =

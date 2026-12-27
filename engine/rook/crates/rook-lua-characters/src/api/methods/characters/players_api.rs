@@ -8,7 +8,8 @@ use rook_dom::InstanceId;
 use rook_types::{CFrame, Value};
 use serde_json::json;
 
-use super::{RigType, appearance, description_parts, rigs};
+use super::rigs::RigType;
+use super::{appearance, description_parts, rigs};
 use crate::api::instance::push_instance;
 use crate::api::methods::mutate;
 use crate::api::methods::web::pages;
@@ -56,7 +57,7 @@ fn finish_model(dom: &mut rook_dom::Dom, model: InstanceId) -> Result<(), rook_d
 
 fn model_from_avatar(lua: &Lua, avatar: &appearance::Avatar) -> Result<InstanceId, String> {
     let model = with_world(lua, |w| -> Result<InstanceId, rook_dom::DomError> {
-        let model = rigs::build(w, avatar.rig)?;
+        let model = rigs::build(w, RigType::R15)?;
         appearance::dress(&mut w.dom, model, avatar)?;
         finish_model(&mut w.dom, model)?;
         Ok(model)

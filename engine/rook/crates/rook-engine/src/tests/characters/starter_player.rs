@@ -6,7 +6,6 @@ use crate::tests::*;
 #[test]
 fn starter_player_unavailable_members_stay_denied_through_join_and_kick() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",

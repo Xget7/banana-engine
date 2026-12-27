@@ -14,7 +14,7 @@ use crate::tests::content::assets::asset_options_with;
 use crate::tests::*;
 
 /// An R6 avatar painted Bright red (BrickColor 21) all over.
-const RED_R6: &str = r#"{"playerAvatarType":"R6","bodyColors":{"headColorId":21,"torsoColorId":21,"leftArmColorId":21,"rightArmColorId":21,"leftLegColorId":21,"rightLegColorId":21},"scales":{},"assets":[]}"#;
+const RED: &str = r#"{"playerAvatarType":"R15","bodyColors":{"headColorId":21,"torsoColorId":21,"leftArmColorId":21,"rightArmColorId":21,"leftLegColorId":21,"rightLegColorId":21},"scales":{},"assets":[]}"#;
 
 /// A web server on a free local port answering every request with `body`
 /// after `delay` of real time.
@@ -74,7 +74,7 @@ fn brick(number: u16) -> rook_types::Color3 {
 /// the first character wears the look that came, not the default.
 #[test]
 fn lockstep_runs_wait_for_the_avatar() {
-    let base = answer_after(Duration::from_millis(400), RED_R6);
+    let base = answer_after(Duration::from_millis(400), RED);
     let session = session_with("", &["A"], 0.25, &avatar_options(&base));
     assert_eq!(head_color(session.server(), "A"), Some(brick(21)));
 }
@@ -89,7 +89,6 @@ fn a_spawn_never_waits_for_good_on_the_avatar() {
     let base = format!("http://{}", silent.local_addr().unwrap());
     let options = avatar_options(&base);
     let mut server = Server::new(&options).unwrap();
-    use_r6(&server);
     server.start();
     let mut host = ServerHost::new(server);
     host.set_lockstep(false);
@@ -112,7 +111,7 @@ fn a_spawn_never_waits_for_good_on_the_avatar() {
 
 /// An R6 avatar wearing a hat (9001), a shirt (9002), a face (9003) and
 /// pants (9004) that the content loader can't find.
-const DRESSED_R6: &str = r#"{"playerAvatarType":"R6","bodyColors":{},"scales":{},"assets":[
+const DRESSED: &str = r#"{"playerAvatarType":"R15","bodyColors":{},"scales":{},"assets":[
     {"id":9004,"assetType":{"id":12,"name":"Pants"}},
     {"id":9001,"assetType":{"id":8,"name":"Hat"}},
     {"id":9002,"assetType":{"id":11,"name":"Shirt"}},
@@ -173,15 +172,12 @@ pub(super) fn dressed_assets() -> Vec<(u64, Vec<u8>)> {
     vec![(9001, hat), (9002, shirt), (9003, face)]
 }
 
-/// A server and session whose one player, A, wears [`DRESSED_R6`], with a
-/// script printing `loaded` when its look is all on.
 fn dressed_session(name: &str) -> Session {
     dressed_session_with(name, None)
 }
 
-/// [`dressed_session`], with `local` as a LocalScript every client runs.
 fn dressed_session_with(name: &str, local: Option<&str>) -> Session {
-    let base = answer_after(Duration::ZERO, DRESSED_R6);
+    let base = answer_after(Duration::ZERO, DRESSED);
     let options = Options {
         endpoints: Some(Arc::new(Endpoints::new(
             Some("off"),
@@ -191,7 +187,6 @@ fn dressed_session_with(name: &str, local: Option<&str>) -> Session {
         ..asset_options_with(name, dressed_assets())
     };
     let mut server = Server::new(&options).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -295,12 +290,12 @@ fn a_spawned_character_wears_its_avatars_assets() {
     assert_eq!(dom.ref_property(weld, "Part1"), Some(head));
     let head_at = dom.cframe_property(head, "CFrame").unwrap();
     let handle_at = dom.cframe_property(handle, "CFrame").unwrap();
-    // R6's HatAttachment is 0.6 above the head's center.
-    let up = head_at.inverse() * handle_at;
-    assert!(
-        (up.position - glam::Vec3::new(0.0, 0.85, 0.0)).length() < 1e-3,
-        "{up:?}"
-    );
+    let hung = |part, at: rook_types::CFrame| {
+        let attachment = dom.find_first_child(part, "HatAttachment", false).unwrap();
+        (at * dom.cframe_property(attachment, "CFrame").unwrap()).position
+    };
+    let apart = hung(head, head_at) - hung(handle, handle_at);
+    assert!(apart.length() < 1e-3, "{apart:?}");
     let shirt = dom.find_first_child_of_class(model, "Shirt").unwrap();
     assert_eq!(
         dom.content_property(shirt, "ShirtTemplateContent")
@@ -320,7 +315,7 @@ fn a_spawned_character_wears_its_avatars_assets() {
 /// asking for their avatar; their CharacterAppearanceId is their UserId.
 #[test]
 fn load_character_appearance_off_keeps_the_default_look() {
-    let base = answer_after(Duration::ZERO, RED_R6);
+    let base = answer_after(Duration::ZERO, RED);
     let setup = r#"
         game.StarterPlayer.LoadCharacterAppearance = false
         game.Players.PlayerAdded:Connect(function(p)
@@ -373,7 +368,7 @@ fn descriptions_carry_and_apply_what_is_worn() {
         log,
         [
             "from api 9001 9002 9004 9003 0",
-            "info R6 5 Hat",
+            "info R15 5 Hat",
             "bare nil nil",
             "dressed true true",
             "applied 9001",
@@ -388,13 +383,12 @@ const CLEAR_AVATAR_ASSETS: &str = r#"
     {"id":9106,"assetType":{"id":8,"name":"Hat"}},
     {"id":9102,"assetType":{"id":11,"name":"Shirt"}},
     {"id":9103,"assetType":{"id":12,"name":"Pants"}},
-    {"id":9104,"assetType":{"id":2,"name":"TShirt"}},
-    {"id":9105,"assetType":{"id":27,"name":"Torso"}}
+    {"id":9104,"assetType":{"id":2,"name":"TShirt"}}
 "#;
 
-fn r6_avatar(color: u16, assets: &str) -> String {
+fn avatar_json(color: u16, assets: &str) -> String {
     format!(
-        r#"{{"playerAvatarType":"R6","bodyColors":{{"headColorId":{color},"torsoColorId":{color},"leftArmColorId":{color},"rightArmColorId":{color},"leftLegColorId":{color},"rightLegColorId":{color}}},"scales":{{}},"assets":[{assets}]}}"#
+        r#"{{"playerAvatarType":"R15","bodyColors":{{"headColorId":{color},"torsoColorId":{color},"leftArmColorId":{color},"rightArmColorId":{color},"leftLegColorId":{color},"rightLegColorId":{color}}},"scales":{{}},"assets":[{assets}]}}"#
     )
 }
 
@@ -515,7 +509,7 @@ fn count_class(dm: &DataModel, player: &str, class: &str) -> usize {
 
 #[test]
 fn clear_character_appearance_clears_only_that_players_worn_look() {
-    let (base, seen) = serve_avatar(|_, _| r6_avatar(21, CLEAR_AVATAR_ASSETS));
+    let (base, seen) = serve_avatar(|_, _| avatar_json(21, CLEAR_AVATAR_ASSETS));
     let options = Options {
         endpoints: Some(Arc::new(Endpoints::new(
             Some("off"),
@@ -536,7 +530,8 @@ fn clear_character_appearance_clears_only_that_players_worn_look() {
             for _, c in {ac, bc} do
                 local tee = Instance.new("Decal")
                 tee.Name = "Shirt Graphic"
-                tee.Parent = c.Torso
+                tee.Parent = c.UpperTorso
+                Instance.new("CharacterMesh", c)
             end
             local function counts(c)
                 local out = {}
@@ -566,11 +561,9 @@ fn clear_character_appearance_clears_only_that_players_worn_look() {
             print("other", afterB.Accessory or 0, afterB.Shirt or 0,
                 afterB.Pants or 0, afterB.ShirtGraphic or 0,
                 afterB.CharacterMesh or 0, afterB.BodyColors or 0)
-            print("legacy", ac.Torso:FindFirstChild("Shirt Graphic") == nil,
-                ac.Torso:FindFirstChild("roblox") ~= nil,
-                bc.Torso:FindFirstChild("Shirt Graphic") ~= nil)
-            print("face", ac.Head:FindFirstChild("face") ~= nil,
-                a:HasAppearanceLoaded(), ac.Head.Color == ac.Torso.Color)
+            print("legacy", ac.UpperTorso:FindFirstChild("Shirt Graphic") == nil,
+                bc.UpperTorso:FindFirstChild("Shirt Graphic") ~= nil)
+            print("kept", a:HasAppearanceLoaded(), ac.Head.Color == ac.UpperTorso.Color)
             local ok2, err2 = pcall(function() a:ClearCharacterAppearance() end)
             local again = counts(ac)
             print("repeat", ok2, err2, again.Accessory or 0, again.Shirt or 0,
@@ -582,7 +575,7 @@ fn clear_character_appearance_clears_only_that_players_worn_look() {
             print("done")
         end)
     "#;
-    let session = r6_session_with(setup, &["A", "B"], 0.6, &options);
+    let session = session_with(setup, &["A", "B"], 0.6, &options);
     let log = lines(session.server());
     for expected in [
         "before 2 1 1 1 1 1",
@@ -590,8 +583,8 @@ fn clear_character_appearance_clears_only_that_players_worn_look() {
         "after 0 0 0 0 0 0",
         "removed 2 1 1 1 1 1",
         "other 2 1 1 1 1 1",
-        "legacy true true true",
-        "face true true true",
+        "legacy true true",
+        "kept true true",
         "repeat true nil 0 0 0 0 0 0",
         "invalid false true",
         "done",
@@ -632,11 +625,11 @@ fn clear_character_appearance_clears_only_that_players_worn_look() {
         let dom = &w.dom;
         for part in [
             "Head",
-            "Torso",
-            "Left Arm",
-            "Right Arm",
-            "Left Leg",
-            "Right Leg",
+            "UpperTorso",
+            "LeftHand",
+            "RightHand",
+            "LeftFoot",
+            "RightFoot",
         ] {
             let id = dom.find_first_child(a_model, part, false).unwrap();
             assert_eq!(
@@ -645,20 +638,12 @@ fn clear_character_appearance_clears_only_that_players_worn_look() {
                 "A {part}"
             );
         }
-        let head_a = dom.find_first_child(a_model, "Head", false).unwrap();
-        let face = dom.find_first_child(head_a, "face", false).unwrap();
-        assert!(dom.is_a(face, "Decal"));
-        assert_eq!(
-            dom.content_property(face, "TextureContent").as_deref(),
-            Some("rbxasset://textures/face.png")
-        );
-        let torso_a = dom.find_first_child(a_model, "Torso", false).unwrap();
-        let torso_b = dom.find_first_child(b_model, "Torso", false).unwrap();
+        let torso_a = dom.find_first_child(a_model, "UpperTorso", false).unwrap();
+        let torso_b = dom.find_first_child(b_model, "UpperTorso", false).unwrap();
         assert!(
             dom.find_first_child(torso_a, "Shirt Graphic", false)
                 .is_none()
         );
-        assert!(dom.find_first_child(torso_a, "roblox", false).is_some());
         assert!(
             dom.find_first_child(torso_b, "Shirt Graphic", false)
                 .is_some()
@@ -703,11 +688,11 @@ fn clear_character_appearance_without_a_character_is_a_noop() {
 fn clear_cached_avatar_appearance_refetches_only_that_players_look() {
     let (base, seen) = serve_avatar(|path, count| {
         if path.ends_with("/users/1/avatar") {
-            r6_avatar(if count == 0 { 21 } else { 23 }, "")
+            avatar_json(if count == 0 { 21 } else { 23 }, "")
         } else if path.ends_with("/users/2/avatar") {
-            r6_avatar(if count == 0 { 37 } else { 21 }, "")
+            avatar_json(if count == 0 { 37 } else { 21 }, "")
         } else {
-            r6_avatar(24, "")
+            avatar_json(24, "")
         }
     });
     let options = Options {
@@ -855,9 +840,9 @@ fn description_assets() -> Vec<(u64, Vec<u8>)> {
 fn load_character_with_humanoid_description_applies_look_and_repeats() {
     let (base, seen) = serve_avatar(|path, _| {
         if path.ends_with("/users/1/avatar") {
-            r6_avatar(21, "")
+            avatar_json(21, "")
         } else {
-            r6_avatar(37, "")
+            avatar_json(37, "")
         }
     });
     let options = Options {
@@ -868,7 +853,6 @@ fn load_character_with_humanoid_description_applies_look_and_repeats() {
         ..asset_options_with("looks-description", description_assets())
     };
     let mut server = Server::new(&options).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -927,9 +911,9 @@ fn load_character_with_humanoid_description_applies_look_and_repeats() {
             print("first ok", ok1, err1, c1 ~= nil, a:HasAppearanceLoaded())
             if c1 then
                 print("first colors", c1.Head.Color == d1.HeadColor,
-                    c1.Torso.Color == d1.TorsoColor,
-                    c1["Left Arm"].Color == d1.LeftArmColor,
-                    c1["Right Arm"].Color == d1.RightArmColor)
+                    c1.UpperTorso.Color == d1.TorsoColor,
+                    c1.LeftHand.Color == d1.LeftArmColor,
+                    c1.RightHand.Color == d1.RightArmColor)
                 print("first assets", c1:FindFirstChild("DescriptionHat") ~= nil,
                     c1:FindFirstChildOfClass("Shirt") ~= nil,
                     c1:FindFirstChildOfClass("Pants") ~= nil,
@@ -955,7 +939,7 @@ fn load_character_with_humanoid_description_applies_look_and_repeats() {
             if c2 then
                 local ad2 = c2:FindFirstChildOfClass("Humanoid"):GetAppliedDescription()
                 print("second colors", c2.Head.Color == d2.HeadColor,
-                    c2.Torso.Color == d2.TorsoColor)
+                    c2.UpperTorso.Color == d2.TorsoColor)
                 print("second assets", c2:FindFirstChild("DeprecatedHat") ~= nil,
                     c2:FindFirstChild("DescriptionHat") == nil,
                     c2:FindFirstChildOfClass("Shirt") == nil,
@@ -1145,7 +1129,6 @@ fn load_character_with_humanoid_description_denies_clients_and_invalid_inputs() 
         ..Options::default()
     };
     let mut server = Server::new(&options).unwrap();
-    use_r6(&server);
     add_script(
         &server,
         "ServerScriptService",
@@ -1259,9 +1242,9 @@ fn load_character_with_humanoid_description_denies_clients_and_invalid_inputs() 
 fn load_character_with_humanoid_description_preserves_avatar_cache() {
     let (base, seen) = serve_avatar(|path, count| {
         if path.ends_with("/users/1/avatar") {
-            r6_avatar(if count == 0 { 21 } else { 23 }, "")
+            avatar_json(if count == 0 { 21 } else { 23 }, "")
         } else {
-            r6_avatar(37, "")
+            avatar_json(37, "")
         }
     });
     let options = Options {
@@ -1371,7 +1354,6 @@ script:SetAttribute("Trace",table.concat(rows,"\n"))"#;
     let server_session = {
         let options = options();
         let mut server = Server::new(&options).unwrap();
-        use_r6(&server);
         add_script(&server, "ServerScriptService", "AvatarPlay", FIXTURE);
         server.start();
         let mut session = Session::new(server, options);
@@ -1382,7 +1364,6 @@ script:SetAttribute("Trace",table.concat(rows,"\n"))"#;
     let client_session = {
         let options = options();
         let mut server = Server::new(&options).unwrap();
-        use_r6(&server);
         add_local_script(&server, "AvatarPlay", FIXTURE);
         server.start();
         let mut session = Session::new(server, options);

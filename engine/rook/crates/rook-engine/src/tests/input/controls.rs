@@ -142,7 +142,6 @@ fn text(session: &Session, index: usize, name: &str) -> String {
 
 fn setup() -> (Session, usize) {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     add_script(&server, "ServerScriptService", "Setup", SETUP);
     let gui = service(&server, "StarterGui");
     let screen = add_under(&server, gui, "ScreenGui", "Hud", "");

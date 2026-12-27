@@ -3,7 +3,6 @@ use crate::tests::*;
 #[test]
 fn localization_table_contents_replicate_but_service_tables_do_not() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     let replicated = service(&server, "ReplicatedStorage");
     let shared = add_under(&server, replicated, "LocalizationTable", "Shared", "");
     server

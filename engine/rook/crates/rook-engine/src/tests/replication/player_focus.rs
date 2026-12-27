@@ -26,7 +26,6 @@ fn foci(session: &Session, player: InstanceId) -> Vec<InstanceId> {
 #[test]
 fn server_replication_focus_methods_validate_and_track() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     set_streaming(&server, true);
     let ws = service(&server, "Workspace");
     let part_a = add_named_part(&server, ws, "Part", "FocusA");
@@ -201,7 +200,6 @@ const DISABLED_FOCUS_ROWS: [&str; 11] = [
 #[test]
 fn replication_focus_is_refused_on_both_sides_when_streaming_is_disabled() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     set_streaming(&server, false);
     let ws = service(&server, "Workspace");
     add_named_part(&server, ws, "Part", "FocusA");
@@ -219,7 +217,6 @@ fn replication_focus_is_refused_on_both_sides_when_streaming_is_disabled() {
 #[test]
 fn client_replication_focus_calls_are_noops_and_validate_inputs() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     set_streaming(&server, true);
     let ws = service(&server, "Workspace");
     let part_a = add_named_part(&server, ws, "Part", "FocusA");
@@ -296,7 +293,6 @@ fn client_replication_focus_calls_are_noops_and_validate_inputs() {
 #[test]
 fn replication_focus_lifetime_is_per_player_and_cleans_up_on_leave_and_rejoin() {
     let mut server = Server::new(&Options::default()).unwrap();
-    use_r6(&server);
     set_streaming(&server, true);
     let ws = service(&server, "Workspace");
     let part_a = add_named_part(&server, ws, "Part", "FocusA");

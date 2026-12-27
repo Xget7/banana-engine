@@ -58,7 +58,7 @@ pub(crate) use dressing::Looks;
 pub(crate) use dressing::arrived as look_arrived;
 pub(crate) use dressing::replicated as look_replicated;
 pub(crate) use focus::Focuses;
-pub use rigs::{BuildRig, RigSource, RigType};
+pub use rigs::{BuildRig, RigSource};
 pub(crate) use stream::StreamRequests;
 
 fn is_own_character(w: &World, model: InstanceId) -> bool {
@@ -426,10 +426,7 @@ fn load_character_with_humanoid_description(
         ));
     }
     let avatar = with_world(lua, |w| {
-        let mut avatar = appearance::read_description(&w.dom, description);
-        if let Some(cached) = w.area[AT].avatars.get(&this) {
-            avatar.rig = cached.rig;
-        }
+        let avatar = appearance::read_description(&w.dom, description);
         appearance::warn_duplicate_description_assets(w, description);
         avatar
     });
@@ -499,10 +496,7 @@ fn spawn_character_with(
             head_to_quiet,
         } = match look_ref {
             Some((_, avatar)) => rigs::body_with(w, player, avatar)?,
-            None => match rules {
-                Some(rules) => rigs::body_with_rule(w, player, rules.rig)?,
-                None => rigs::body(w, player)?,
-            },
+            None => rigs::body(w, player)?,
         };
         if let Some((description, avatar)) = look_ref {
             appearance::apply_spawn_description(w, character, *description, avatar)?;
