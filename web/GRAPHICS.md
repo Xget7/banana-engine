@@ -1136,3 +1136,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `clip_length_and_roots` leaves the relay comparison: it counts the default animations loaded by that moment, which follows the machine's load and varied from 11 to 23 on the same published version.
   The 16 relay and 31 scoped Studio sets show no row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 81, 2026-12-27: simulation `00b391e65ac48d1a` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch81`.
+  The occlusion grid is built only from the blocks the camera can see: 5.40 to 1.17 ms in Clearview, median of 5 alternating native runs, with the same grid cell for cell over 400 frames.
+  A part looks for a Humanoid beside it only when it can be a body part: 2.52 to 0.38 ms a scene update while textures load, in a synthetic scene of 30,000 parts.
+  No gain over the whole frame shows above the noise, and the simulation step is no cheaper (BE-041).
+  Three diagnostic input probes, two of them with a touch screen, equal Studio in 228 of 228 rows once the emotes binding is there; the startup order, a place without characters and R6 stay open (BE-116).
+  The two-client check accepts any of the spawn's four corners, which the published version also drew at random, and the avatar picture check sets its own shadow values.
+  The 55 relay and 43 scoped Studio sets show no row worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
