@@ -318,6 +318,8 @@ fn get_log_history_async_checks_arguments_and_side() {
         tries("negative", function() return s:GetLogHistoryAsync(-1) end)
         tries("stranger", function() return s:GetLogHistoryAsync(p.UserId + 1) end)
         tries("server", function() return s:GetLogHistoryAsync(0) end)
+        tries("true", function() return s:GetLogHistoryAsync(true) end)
+        tries("false", function() return s:GetLogHistoryAsync(false) end)
         local member = s.GetLogHistoryAsync
         tries("receiver", function() return member(workspace, p) end)
         tries("player", function() return s:GetLogHistoryAsync(p) end)
@@ -342,6 +344,8 @@ fn get_log_history_async_checks_arguments_and_side() {
             "negative false RemoteLogsUnavailable",
             "stranger false RemoteLogsUnavailable",
             "server false RemoteLogsUnavailable",
+            "true false RemoteLogsUnavailable",
+            "false false RemoteLogsUnavailable",
             "receiver false Expected ':' not '.' calling member function GetLogHistoryAsync",
             "player false Unable to cast Instance to User",
             "local false RemoteLogsUnavailable",

@@ -189,6 +189,7 @@ Two local Play sessions in Studio 0.751.0.7511598 on 2026-12-21 returned
 tested numeric ID, including the local ID, zero, a fraction and a negative
 number.
 A Player instance and a string failed conversion to User.
+`true` and `false` returned `RemoteLogsUnavailable` in a later pair of local two-player sessions on both sides.
 Rook
 follows these local denials.
 Local scripts can read their own history with

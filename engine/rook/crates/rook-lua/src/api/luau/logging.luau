@@ -207,7 +207,7 @@ function api.GetLogHistoryAsync(self, user)
 	end
 	if user == nil then fail("Argument 1 missing or nil") end
 	local kind = std.typeof(user)
-	if kind ~= "number" and kind ~= "User" then
+	if kind ~= "number" and kind ~= "boolean" and kind ~= "User" then
 		fail("Unable to cast " .. kind .. " to User")
 	end
 	fail("RemoteLogsUnavailable")
