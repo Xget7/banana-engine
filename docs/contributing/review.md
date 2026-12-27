@@ -1,6 +1,8 @@
 # Review and merge
 
-Check `git remote -v` for a pull request host.
+Use [engine batches](batches.md) for runner integration.
+For pull requests, check `git remote -v` for the host.
+Cite the measured row, test or declaration behind each claim and label inferences separately.
 If no forge is configured, leave the verified changes local and report that limit.
 Upstream Rook submissions require the user's confirmation.
 

@@ -1,12 +1,9 @@
 # Verify Banana Engine
 
-While working, run only the tests of the code you changed, which `npm run fast -- test` [selects](fast-iteration.md).
-Before a merge, compare the area that changed with Roblox Studio once.
-Keep the cases of an area in one world, capture it once and replay it against the engine.
-Capture again only when that world changes.
-To install, build, open the build once in the browser and finish.
-Group the work that is ready into one merge.
-The rest of this page is for a release, or for the one check that covers your change.
+Run only the tests of what changed with the [fast commands](fast-iteration.md) or the matching command below.
+Keep the cases of an area in one Studio world and capture again only when it changes.
+Follow [engine batches](batches.md) for comparison and installation.
+Reserve the full suite for releases.
 
 `npm run check` runs the source checks.
 They include the Rust dependency policy, geometry and graphics feature tests, documentation, bundle integrity tests and editor unit tests.

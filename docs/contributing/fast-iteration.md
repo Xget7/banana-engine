@@ -18,7 +18,7 @@ Without file arguments the selector reads modified and untracked files from Git.
 A Rook module runs its inline tests and the tests under `src/tests/` named after it or its closest parent topic.
 If no test matches, or a manifest or a crate root changed, it runs the library tests of that crate.
 It never runs the crates that depend on the one you changed.
-After changing a public interface or a behavior another crate relies on, run that crate too, such as `cargo test -p rook-lua --lib` for physics.
+For a changed public contract, include the affected consumer path too.
 A path without a known test is reported, and a run that selects nothing fails.
 
 ## Fast simulation build
@@ -31,11 +31,8 @@ The ordinary build keeps its release profile, `-O3` link and gzip level 9.
 
 ## Keep builds incremental
 
-- Leave `CARGO_INCREMENTAL` unset.
-  The selector removes it from its environment because a value of `0` recompiles the whole changed crate.
-  Direct Cargo and `web/build.sh` calls still obey it.
-- Keep the same target directory between edits, on a fast disk.
-  `CARGO_TARGET_DIR` moves it, and each checkout needs its own.
-- Rust already links with its bundled LLD on x86-64 Linux.
-- Development builds carry line tables only.
-  For variables in a debugger, run Cargo with `--config 'profile.dev.debug="full"'`, which compiles the dependencies again.
+On Ubuntu the selector uses `/data/runner/studio/build.sh` to lock a build slot and reuse unchanged sources.
+Run other Cargo commands through that wrapper from `engine/rook`.
+Keep one target per checkout elsewhere.
+Leave `CARGO_INCREMENTAL` unset and keep package and feature selections stable between runs.
+For debugger variables, Cargo's `--config 'profile.dev.debug="full"'` recompiles dependencies in a private target.
