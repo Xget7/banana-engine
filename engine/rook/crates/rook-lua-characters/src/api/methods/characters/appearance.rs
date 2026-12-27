@@ -634,7 +634,7 @@ fn scaled_as(dom: &Dom, part: InstanceId) -> Option<String> {
     if !worn {
         return Some(dom.name(part).to_owned());
     }
-    let held_by = dom.ref_property(accessories::weld(dom, part)?, "Part1")?;
+    let held_by = rook_physics::joints::endpoints(dom, accessories::weld(dom, part)?)[1]?;
     Some(dom.name(held_by).to_owned())
 }
 

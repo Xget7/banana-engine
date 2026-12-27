@@ -26,6 +26,10 @@ pub(super) fn limb_name(dom: &Dom, part: InstanceId) -> &'static str {
     "Unknown"
 }
 
+pub(super) fn upgraded_r15(dom: &Dom, humanoid: InstanceId) -> bool {
+    upgrade::of(dom, humanoid) == Some(upgrade::Upgrade::R15)
+}
+
 pub(super) fn accessory_handles(dom: &Dom, model: InstanceId) -> Vec<InstanceId> {
     dom.children(model)
         .iter()

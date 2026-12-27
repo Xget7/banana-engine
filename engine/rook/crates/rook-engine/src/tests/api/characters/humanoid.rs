@@ -123,10 +123,25 @@ fn breaking_an_upgraded_rig_keeps_its_sockets_for_the_next_build() {
         end
         report("rebuilt")
         print(same)
+        local hat, handle = Instance.new("Accessory"), Instance.new("Part")
+        handle.Name, handle.Parent = "Handle", hat
+        for _, owner in {parts.Head, handle} do
+            local a = Instance.new("Attachment")
+            a.Name, a.Parent = "HatAttachment", owner
+        end
+        h:AddAccessory(hat)
+        m:BreakJoints()
+        local joint = handle:FindFirstChildOfClass("RigidConstraint")
+        print(joint and joint.Name, handle.AssemblyRootPart == parts.Head.AssemblyRootPart)
         "#;
     let rt = joint_upgrade_runtime(Some(2), script);
     assert_eq!(
         finish(&rt, 0),
-        ["broken 0 0 14 19 1", "rebuilt 0 15 14 19 16", "true"]
+        [
+            "broken 0 0 14 19 1",
+            "rebuilt 0 15 14 19 16",
+            "true",
+            "AccessoryRigidConstraint true"
+        ]
     );
 }

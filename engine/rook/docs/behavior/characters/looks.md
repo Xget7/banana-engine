@@ -50,6 +50,7 @@ A run stepped in lockstep (headless runs, tests, screenshots) waits for the answ
 
 `Humanoid:AddAccessory(accessory)` parents it to the character and welds its `Handle` to the body part holding the character's attachment named like one of the Handle's, so the two attachments meet (Confirmed: creator-docs Humanoid:AddAccessory).
 
+- On an R15 Humanoid with `AvatarJointUpgrade` Enabled the joint is a `RigidConstraint` named `AccessoryRigidConstraint`, also for an accessory parented without `AddAccessory`; it is one assembly and stays through death and `BreakJoints` (measured, Studio 0.751.0.7511605, set `be568-accessory`; which attachment is `Attachment0` is inferred).
 - The weld is a Weld named `AccessoryWeld`, a child of the Handle (Confirmed: creator-docs Accessory says a Weld; the name is Observed in Roblox's characters).
   Part0 is the Handle with its attachment's frame as C0, Part1 the body part with its own as C1 (Inference: the frames that make the attachments meet).
 - A userdata that is no Instance raises `AddAccessory should be passed a valid Accessory object.` (measured, set `sweep-03`).

@@ -1283,6 +1283,52 @@ fn joint_upgrade_runtime(rollout: Option<u32>, script: &str) -> Runtime {
 }
 
 #[test]
+fn an_enabled_joint_upgrade_holds_accessories_with_a_rigid_constraint() {
+    let script = r#"
+        h:BuildRigFromAttachments()
+        local function attachment(owner)
+            local a = Instance.new("Attachment")
+            a.Name, a.Parent = "HatAttachment", owner
+        end
+        attachment(parts.Head)
+        local function hat()
+            local accessory = Instance.new("Accessory")
+            local handle = Instance.new("Part")
+            handle.Name, handle.Parent = "Handle", accessory
+            attachment(handle)
+            return accessory, handle
+        end
+        local function held(handle)
+            local joint = handle:FindFirstChildOfClass("RigidConstraint")
+                or handle:FindFirstChildOfClass("Weld")
+            return joint and joint.Name, handle.AssemblyRootPart == parts.Head.AssemblyRootPart
+        end
+        local added, addedHandle = hat()
+        h:AddAccessory(added)
+        print(held(addedHandle))
+        local parented, parentedHandle = hat()
+        parented.Parent = m
+        print(held(parentedHandle))
+    "#;
+    for (rollout, lines) in [
+        (1, ["AccessoryWeld true", "nil false"]),
+        (
+            2,
+            [
+                "AccessoryRigidConstraint true",
+                "AccessoryRigidConstraint true",
+            ],
+        ),
+    ] {
+        assert_eq!(
+            joint_upgrade_place(Some(rollout), script),
+            lines,
+            "rollout={rollout}"
+        );
+    }
+}
+
+#[test]
 fn only_an_enabled_joint_upgrade_builds_animation_constraints() {
     for (rollout, built) in [
         (None, "stripped 15 0 0 0 16"),

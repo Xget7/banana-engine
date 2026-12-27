@@ -1,7 +1,6 @@
 use crate::characters_area::AT;
 use glam::Vec3;
 use rook_dom::{Dom, DomError, InstanceId};
-use rook_physics::joints::held_frame;
 use rook_types::{CFrame, Value, Vector3};
 use rustc_hash::FxHashMap;
 
@@ -248,8 +247,9 @@ fn pivot(dom: &Dom, handle: InstanceId) -> CFrame {
     let at = dom
         .cframe_property(handle, "CFrame")
         .unwrap_or(CFrame::IDENTITY);
-    let own =
-        accessories::weld(dom, handle).map_or(CFrame::IDENTITY, |weld| held_frame(dom, weld, "C0"));
+    let own = accessories::weld(dom, handle).map_or(CFrame::IDENTITY, |joint| {
+        rook_physics::joints::frames(dom, joint)[0]
+    });
     at * own
 }
 
