@@ -35,16 +35,23 @@ if grep -qE '(^|/)CHANGELOG\.md$' <<<"$files"; then
   red "CHANGELOG changes only through its tool"
 fi
 node scripts/hooks/rules.mjs range "$base"
+if grep -qE '(^|/)Cargo\.(toml|lock)$' <<<"$files"; then
+  for workspace in engine/rook web/host; do
+    (cd "$workspace" && cargo metadata --locked --offline --format-version 1 >/dev/null) || red "$workspace/Cargo.lock is out of date"
+  done
+fi
+mapfile -t crates < <(sed -n 's#^engine/rook/\(crates\|apps\)/\([^/]*\)/.*#\2#p' <<<"$files" | sort -u)
+packages=()
+for crate in "${crates[@]}"; do packages+=(-p "$crate"); done
+if (("${#crates[@]}")); then
+  (cd engine/rook && cargo fmt "${packages[@]}" -- --check) || red "format"
+fi
 if [ -z "$quick" ]; then
-  mapfile -t crates < <(sed -n 's#^engine/rook/\(crates\|apps\)/\([^/]*\)/.*#\2#p' <<<"$files" | sort -u)
   if (("${#crates[@]}")); then
-    packages=()
-    for crate in "${crates[@]}"; do packages+=(-p "$crate"); done
     (
       cd engine/rook || exit 1
-      cargo fmt "${packages[@]}" -- --check || exit 1
       /data/runner/studio/build.sh clippy "${packages[@]}" --all-targets --locked --offline -- -D warnings
-    ) || red "format or clippy"
+    ) || red "clippy"
   fi
   if grep -qE '^(engine/rook/(apps/|crates/|Cargo\.)|web/(host/|[^/]+\.rs$|rook-web\.toml$|build\.sh$))' <<<"$files"; then
     /data/runner/studio/wasm.sh "$root" || red "does not compile for the browser"
