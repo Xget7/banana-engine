@@ -10,6 +10,7 @@
 use std::collections::VecDeque;
 
 use super::*;
+use crate::joints::part_joints;
 
 /// How far behind the newest update the client shows a server's assembly.
 /// Measured in Studio: a part the server moved at a steady speed was shown
@@ -250,6 +251,17 @@ impl Track {
     }
 }
 
+fn arrived(dom: &Dom, from: u64) -> FxHashSet<InstanceId> {
+    (dom.journal().since(from).iter())
+        .filter_map(|change| match change {
+            Change::Reparented { subtree, .. } => Some(subtree),
+            _ => None,
+        })
+        .flatten()
+        .copied()
+        .collect()
+}
+
 /// Where a track has its body at `t`.
 fn sample(track: &VecDeque<Snapshot>, t: f64) -> CFrame {
     let Some(i) = track.iter().position(|s| s.time > t) else {
@@ -319,6 +331,7 @@ impl Physics {
         for h in std::mem::take(&mut self.playback.carrying) {
             self.set_surface_velocity(h, glam::Vec3::ZERO);
         }
+        let rejoining = self.rejoining(dom, &placements);
         self.playback.receiving = Some(time);
         self.sync(dom);
         self.playback.receiving = None;
@@ -363,6 +376,12 @@ impl Physics {
         received.dedup();
         if let Some(props) = self.props.take() {
             for (part, at) in placements {
+                if rejoining
+                    .iter()
+                    .any(|&(p, root)| p == part && self.root_of(p) == Some(root))
+                {
+                    continue;
+                }
                 if let Some(h) = self.put_placed(dom, &props, part, at, time) {
                     received.retain(|&(body, _)| body != h);
                 }
@@ -376,6 +395,26 @@ impl Physics {
         received.clear();
         self.playback.received = received;
         self.cursor = dom.journal().end();
+    }
+
+    fn rejoining(
+        &self,
+        dom: &Dom,
+        placements: &[(InstanceId, Written)],
+    ) -> Vec<(InstanceId, InstanceId)> {
+        if placements.is_empty() {
+            return Vec::new();
+        }
+        let joined = arrived(dom, self.cursor);
+        (placements.iter())
+            .filter_map(|&(part, _)| Some((part, self.root_of(part)?)))
+            .filter(|&(part, root)| {
+                part != root
+                    && part_joints(dom, part)
+                        .iter()
+                        .any(|j| joined.contains(&j.id))
+            })
+            .collect()
     }
 
     fn put_placed(

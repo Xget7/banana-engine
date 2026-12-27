@@ -136,7 +136,6 @@ pub struct Dom {
     /// `voxels.rs`), and that property's id.
     voxels: FxHashMap<InstanceId, rook_terrain::Grid>,
     smooth_grid: Option<PropertyId>,
-    cframe: Option<PropertyId>,
     /// Each EditableMesh's offline geometry (`editable_mesh.rs`).
     editable_meshes: FxHashMap<InstanceId, EditableMesh>,
     /// Each EditableImage's size and pixels (`editable_image.rs`).
@@ -194,10 +193,6 @@ impl Dom {
             of_class: FxHashMap::default(),
             services: FxHashMap::default(),
             voxels: FxHashMap::default(),
-            cframe: db
-                .class_by_name("BasePart")
-                .and_then(|c| db.find_canonical_property(c.id, "CFrame"))
-                .map(|p| p.id),
             smooth_grid: db
                 .class_by_name("Terrain")
                 .and_then(|t| db.find_canonical_property(t.id, "SmoothGrid"))
