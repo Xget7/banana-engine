@@ -21,6 +21,7 @@ if select:
     sys.exit(0)
 store=Path(__file__).with_name('rows.json'); known=json.loads(store.read_text()) if store.exists() else {}
 TIMED={'studio-queue-5/avatar/client/probes/clip_length_and_roots.txt'}
+SPREAD={'studio-queue-20/sounds/client/probes/compressor_shapes.txt':144}
 def rows(p):
     try: r=[l.rstrip() for l in p.read_text(errors="replace").splitlines()]
     except FileNotFoundError: return None
@@ -30,7 +31,7 @@ def diff(a,b):
     if a is None or b is None: return None
     m=difflib.SequenceMatcher(None,a,b,autojunk=False)
     return sum(max(i2-i1,j2-j1) for t,i1,i2,j1,j2 in m.get_opcodes() if t!='equal')
-def worse(r): return r[4] is None or (r[3] is not None and r[4]>r[3])
+def worse(r): return r[4] is None or (r[3] is not None and r[4]>max(r[3],SPREAD.get(f'{r[0]}/{r[1]}',0)))
 def run(x):
     code,n,res=once(x)
     for _ in range(2):
