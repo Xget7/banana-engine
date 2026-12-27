@@ -88,6 +88,16 @@ Measured in Studio 0.751.0.7511598 on 2026-12-25, `interface-input/cas-order`.
   Rook sorts that place at the default priority.
   None of these three is measured.
 
+## When the emotes binding appears
+
+- The CoreScripts bind `EmotesMenuToggleAction` some frames after they
+  start, from a React commit, so a probe can't expect it at its first
+  line.
+- It is unbound while the character has no `Animate.PlayEmote`, and bound
+  again when that returns (measured in Studio 0.751.0.7511605 on
+  2026-12-27, probe `emotes_prerequisite`).
+- A probe that reads the bindings waits for it, with a time limit.
+
 ## Customization and local tool icons
 
 Not yet checked against Studio (2026-12-18, implemented from creator-docs
