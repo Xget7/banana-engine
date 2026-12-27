@@ -80,9 +80,6 @@ pub struct Instance {
     replicated: bool,
 }
 
-/// An instance's children in order. They change only through `push` and
-/// `remove`, which count a new version, so a reader keeping a copy can
-/// always tell whether it's current.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Children {
     list: Vec<InstanceId>,
