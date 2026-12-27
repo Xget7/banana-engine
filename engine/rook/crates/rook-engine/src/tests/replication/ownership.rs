@@ -253,6 +253,156 @@ fn an_owner_is_set_for_the_whole_mechanism() {
     );
 }
 
+#[test]
+fn a_new_tie_keeps_only_a_setting_both_sides_share() {
+    let s = session_with(SETUP, &["A", "B"], 0.2, &Options::default());
+    s.server()
+        .run_extra_script(
+            r#"
+            local Players = game:GetService("Players")
+            local who = { A = Players.A, B = Players.B }
+            local function part(x)
+                local p = Instance.new("Part")
+                p.Size, p.Position = Vector3.new(2, 2, 2), Vector3.new(x, 1, -20)
+                p.Parent = workspace
+                return p
+            end
+            local function socket(a, b)
+                local c = Instance.new("BallSocketConstraint")
+                c.Attachment0 = Instance.new("Attachment", a)
+                c.Attachment1 = Instance.new("Attachment", b)
+                c.Parent = a
+                return c
+            end
+            local function set(p, side)
+                if side ~= "unset" then
+                    p:SetNetworkOwner(who[side])
+                end
+            end
+            local function read(p)
+                return tostring(p:GetNetworkOwner()) .. (p:GetNetworkOwnershipAuto() and "*" or "")
+            end
+            local cases = {
+                { "A", "A" }, { "server", "server" }, { "A", "server" },
+                { "A", "unset" }, { "unset", "A" }, { "server", "unset" }, { "A", "B" },
+            }
+            for i, case in cases do
+                local a, b = part(i * 8), part(i * 8 + 4)
+                set(a, case[1])
+                set(b, case[2])
+                local c = socket(a, b)
+                local made = read(a) .. " " .. read(b)
+                c.Enabled = false
+                c.Enabled = true
+                local again = read(a) .. " " .. read(b)
+                socket(a, part(-i * 8))
+                print(made, again, read(a) .. " " .. read(b))
+            end
+            "#,
+        )
+        .unwrap();
+    let kept = |who: &str| format!("{who} {who} {who} {who} nil* nil*");
+    let reset = "nil* nil* nil* nil* nil* nil*".to_owned();
+    assert_eq!(
+        lines(s.server()),
+        [
+            kept("A"),
+            kept("nil"),
+            reset.clone(),
+            reset.clone(),
+            reset.clone(),
+            reset.clone(),
+            reset,
+        ]
+    );
+}
+
+#[test]
+fn separated_parts_and_aligned_ones_keep_their_own_setting() {
+    let s = session_with(SETUP, &["A", "B"], 0.2, &Options::default());
+    s.server()
+        .run_extra_script(
+            r#"
+            local Players = game:GetService("Players")
+            local who = { A = Players.A, B = Players.B }
+            local x = 0
+            local function parts()
+                local out = {}
+                for n = 1, 3 do
+                    x += 4
+                    local p = Instance.new("Part")
+                    p.Size, p.Position = Vector3.new(2, 2, 2), Vector3.new(x, 1, -30)
+                    p.Parent = workspace
+                    out[n] = p
+                end
+                return table.unpack(out)
+            end
+            local function link(class, a, b)
+                local c = Instance.new(class)
+                c.Attachment0 = Instance.new("Attachment", a)
+                c.Attachment1 = Instance.new("Attachment", b)
+                c.Parent = a
+                return c
+            end
+            local function read(...)
+                local out = {}
+                for _, p in { ... } do
+                    table.insert(out, tostring(p:GetNetworkOwner()) .. (p:GetNetworkOwnershipAuto() and "*" or ""))
+                end
+                print(table.concat(out, " "))
+            end
+            for _, cut in { "destroy", "disable" } do
+                for _, calls in { "one", "two" } do
+                    local a, b, c = parts()
+                    local joined
+                    if calls == "one" then
+                        joined = link("BallSocketConstraint", a, b)
+                        a:SetNetworkOwner(who.A)
+                    else
+                        a:SetNetworkOwner(who.A)
+                        b:SetNetworkOwner(who.A)
+                        joined = link("BallSocketConstraint", a, b)
+                    end
+                    c:SetNetworkOwner(who.B)
+                    if cut == "destroy" then
+                        joined:Destroy()
+                    else
+                        joined.Enabled = false
+                    end
+                    read(a, b, c)
+                    link("BallSocketConstraint", c, b)
+                    read(a, b, c)
+                end
+            end
+            for _, auto in { false, true } do
+                local a, b = parts()
+                local joined = link("BallSocketConstraint", a, b)
+                a:SetNetworkOwner(who.A)
+                joined:Destroy()
+                if auto then
+                    b:SetNetworkOwnershipAuto()
+                else
+                    b:SetNetworkOwner(who.B)
+                end
+                read(a, b)
+            end
+            local a, b = parts()
+            a:SetNetworkOwner(who.A)
+            b:SetNetworkOwner(nil)
+            link("AlignPosition", a, b)
+            read(a, b)
+            local c, d = parts()
+            link("AlignPosition", c, d)
+            c:SetNetworkOwner(who.A)
+            read(c, d)
+            "#,
+        )
+        .unwrap();
+    let mut expected = ["A A B", "A nil* nil*"].repeat(4);
+    expected.extend(["A B", "A nil*", "A nil", "A nil*"]);
+    assert_eq!(lines(s.server()), expected);
+}
+
 /// The owner of a mechanism simulates every assembly of it: a client
 /// given a crate moves, with a mover of its own, the trailer roped to it.
 #[test]

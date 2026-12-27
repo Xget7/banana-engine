@@ -1,19 +1,13 @@
 //! Who scripts made simulate a mechanism (`BasePart:SetNetworkOwner`),
 //! kept by physics as the owner of assemblies
-//! (docs/behavior/physics/ownership.md). A setting is for every assembly of
-//! the part's mechanism, and holds the parts as they were when it was made:
-//! a joint made or broken on one of them, a constraint that comes to tie
-//! one, or anchoring a part of a lone assembly, sends them all back to
-//! automatic, as Roblox does (measured). Leaving Workspace and coming back
-//! keeps it (measured).
 
 use rook_dom::{Change, Dom, InstanceId};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::hash_map::Entry;
 
 use crate::Physics;
 use crate::assembly::{Assembly, mechanism};
-use crate::joints::constraints::{attachment, attachments};
+use crate::joints::constraints::{attachment, attachments, ties};
 use crate::joints::{endpoints, is_joint};
 
 /// Who simulates an assembly a script set: a player's client, or the
@@ -50,6 +44,48 @@ impl Ownership {
         }
     }
 
+    fn release(&mut self, dom: &Dom, part: InstanceId, released: &mut FxHashSet<InstanceId>) {
+        if self.by_part.is_empty() || released.contains(&part) {
+            return;
+        }
+        let connected = mechanism(dom, part);
+        if connected.is_empty() {
+            self.clear(part);
+            return;
+        }
+        for p in connected {
+            released.insert(p);
+            self.drop_part(p);
+        }
+    }
+
+    fn tie(
+        &mut self,
+        dom: &Dom,
+        [a, b]: [Option<InstanceId>; 2],
+        released: &mut FxHashSet<InstanceId>,
+    ) {
+        let set_of = |part: Option<InstanceId>| part.and_then(|p| self.by_part.get(&p).copied());
+        let (first, second) = (set_of(a), set_of(b));
+        if first == second {
+            return;
+        }
+        if let (Some(first), Some(second)) = (first, second)
+            && self.sets[&first].owner == self.sets[&second].owner
+            && let Some(joined) = self.sets.remove(&second)
+            && let Some(set) = self.sets.get_mut(&first)
+        {
+            for &p in &joined.parts {
+                self.by_part.insert(p, first);
+            }
+            set.parts.extend(joined.parts);
+            return;
+        }
+        for part in [a, b].into_iter().flatten() {
+            self.release(dom, part, released);
+        }
+    }
+
     fn drop_part(&mut self, part: InstanceId) {
         let Some(id) = self.by_part.remove(&part) else {
             return;
@@ -82,27 +118,31 @@ impl Ownership {
         }
         let db = dom.database();
         let mut reset = Vec::new();
-        // The parts `id` ties now, if it's a constraint between
-        // attachments: one that came to tie them resets them, one that
-        // stopped (removed, disabled) doesn't (measured).
-        let tied = |id: InstanceId, reset: &mut Vec<InstanceId>| {
-            if dom.is_a(id, "Constraint") {
-                let ends = attachments(dom, id).into_iter().flatten();
-                reset.extend(ends.filter_map(|a| Some(attachment(dom, a)?.0)));
+        let mut made = Vec::new();
+        let mut released = FxHashSet::default();
+        let tied = |id: InstanceId, made: &mut Vec<[Option<InstanceId>; 2]>| {
+            if ties(dom, id)
+                && let Some(ends) = attachments(dom, id)
+            {
+                made.push(ends.map(|a| attachment(dom, a).map(|end| end.0)));
             }
         };
         let joins = |id| is_joint(dom, id) && !dom.is_a(id, "Constraint");
         for change in dom.journal().since(self.cursor) {
+            let mut anchored = false;
             match change {
                 Change::Property { id, property } => match db.property(*property).name {
                     // Anchoring one assembly of a mechanism leaves the
                     // setting to the others, and to it once it's
                     // unanchored (creator-docs "Network ownership").
-                    "Anchored" if self.is_lone(dom, *id) => reset.push(*id),
+                    "Anchored" if self.is_lone(dom, *id) => {
+                        anchored = true;
+                        reset.push(*id);
+                    }
                     "Part0" | "Part1" | "Enabled" if joins(*id) => {
                         reset.extend(endpoints(dom, *id).into_iter().flatten());
                     }
-                    "Attachment0" | "Attachment1" | "Enabled" => tied(*id, &mut reset),
+                    "Attachment0" | "Attachment1" | "Enabled" => tied(*id, &mut made),
                     _ => {}
                 },
                 Change::Reparented { subtree, .. } => {
@@ -110,7 +150,7 @@ impl Ownership {
                         if joins(i) {
                             reset.extend(endpoints(dom, i).into_iter().flatten());
                         } else {
-                            tied(i, &mut reset);
+                            tied(i, &mut made);
                         }
                     }
                 }
@@ -118,7 +158,14 @@ impl Ownership {
                 _ => {}
             }
             for part in reset.drain(..) {
-                self.clear(part);
+                if anchored {
+                    self.clear(part);
+                } else {
+                    self.release(dom, part, &mut released);
+                }
+            }
+            for ends in made.drain(..) {
+                self.tie(dom, ends, &mut released);
             }
         }
         self.cursor = end;
@@ -152,7 +199,7 @@ impl Physics {
             parts.push(part);
         }
         for &p in &parts {
-            self.ownership.clear(p);
+            self.ownership.drop_part(p);
         }
         let Some(owner) = setting else {
             return;
