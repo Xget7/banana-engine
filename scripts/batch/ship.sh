@@ -3,6 +3,7 @@ set -eu
 S=${WORK:?} H=${BANANA_RUNNER:?} M=${BANANA_ENGINE:?} I=/data/runner/integrate
 b=$1 n=$2 v=$S/$2 record=$3 B=$M/web/graphics-before-batch$1
 stop(){ echo "NOT PUBLISHED: $1"; exit 1; }
+[[ "$n" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ && "$b" =~ ^[0-9]+$ ]] || stop "invalid batch name or number"
 gate=$(ssh -n "$H" "cat $I/$n-gate"); [ "${gate%% *}" = ok ] || stop "gate is $gate"
 [ -s "$S/$n-page.ok" ] && [ "$(cat "$S/$n-page.ok")" = "$(shasum -a 256 "$v/browser.wasm" | cut -d' ' -f1)" ] || stop "the page of these files did not pass"
 [ -s "$record" ] && [ ! -e "$B" ] || stop "no record, or $B exists"
@@ -30,9 +31,15 @@ BANANA_PUBLISH=$h git push -q origin "${h}:refs/heads/main"
 cd web; mkdir "$B"; files="browser.js browser.wasm browser.wasm.gz draw.js draw_bg.wasm"
 for f in $files worker.js; do cp -p "$f" "$B/"; done
 for f in $files; do cp "$v/$f" "$f.new"; mv "$f.new" "$f"; done
-git show "${h}:web/GRAPHICS.md" > GRAPHICS.md
+draft=$(mktemp GRAPHICS.md.XXXXXX)
+trap 'rm -f "$draft"' EXIT
+git show "${h}:web/GRAPHICS.md" > "$draft"
+[ -s "$draft" ] || { echo "empty graphics record"; exit 1; }
+chmod 644 "$draft"
+mv "$draft" GRAPHICS.md
+trap - EXIT
 for f in browser.js browser.wasm draw_bg.wasm; do cmp <(curl -s --compressed -m 20 "http://127.0.0.1:4197/$f") "$v/$f" || { echo "RED the editor serves another $f"; exit 1; }; done
 echo "main $h installed"
 ROBLOX_PACKAGES=$M/out/asset-verification/complete JOBS=1 perl -e 'alarm 110; exec @ARGV' node check.mjs --tier timed 2>&1 | tail -n 5 | cut -c1-160
-ssh -n "$H" "for i in \$(seq 1 60); do grep -qE '^landed|FAILED|does not hold' $I/$n-landed.log && break; sleep 4; done; tail -n 1 $I/$n-landed.log; sha256sum $I/$n-checked"
+ssh -n "$H" "for i in \$(seq 1 60); do grep -qE '^landed|FAILED|does not hold' $I/$n-landed.log && break; sleep 4; done; tail -n 1 $I/$n-landed.log; sha256sum $I/$n-checked; grep -Fxq 'landed $h' $I/$n-landed.log"
 ssh -n "$H" "bash /data/runner/evidence/tools/full.sh"
