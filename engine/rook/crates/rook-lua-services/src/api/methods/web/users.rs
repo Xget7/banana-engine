@@ -305,7 +305,11 @@ fn in_group<T: mlua::IntoLuaMulti + 'static>(
     ask(lua, "groups", &path, local, move |data| {
         let role = data
             .iter()
-            .find(|r| r["group"]["id"].as_i64() == Some(group))
+            .find(|r| {
+                let rank = r["role"]["rank"].as_i64();
+                r["group"]["id"].as_i64() == Some(group)
+                    && rank.is_some_and(|rank| (1..=255).contains(&rank))
+            })
             .map(|r| &r["role"]);
         decode(role)
     })

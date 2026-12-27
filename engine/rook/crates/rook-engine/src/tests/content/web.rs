@@ -457,3 +457,24 @@ fn a_malformed_ownership_answer_is_refused_and_grants_nothing() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+#[test]
+fn only_a_group_entry_with_a_valid_rank_is_a_membership() {
+    let (base, requests) = serve(|_, _| {
+        br#"{"data":[{"group":{"id":7}},{"group":{"id":8},"role":{"rank":0,"name":"x"}},{"group":{"id":9},"role":{"rank":256,"name":"x"}},{"group":{"id":10},"role":{"rank":-1,"name":"x"}},{"group":{"id":11},"role":{"rank":255,"name":"x"}}]}"#.to_vec()
+    });
+    let mut s = with_ann(Endpoints::new(Some(&base), []));
+    s.run_extra_script(
+        r#"
+        local ann = game:GetService("Players").Ann
+        for id = 7, 11 do
+            print(ann:IsInGroup(id), ann:GetRankInGroup(id), ann:GetRoleInGroup(id))
+        end
+        "#,
+    )
+    .unwrap();
+    let out = step_until(&mut s, |out| out.len() == 5);
+    assert!(requests.try_recv().is_ok());
+    let none = "false 0 Guest";
+    assert_eq!(out, [none, none, none, none, "true 255 x"]);
+}
