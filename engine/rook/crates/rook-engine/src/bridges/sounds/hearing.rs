@@ -11,6 +11,7 @@ use std::sync::{Arc, LazyLock};
 use rook_audio::graph::{Graph, Node, NodeKind, Source, Timeline, Wire};
 use rook_audio::spatial::{attenuation, pan};
 use rook_audio::{Group, Mix, Play};
+use rook_lua::SPACE;
 use rook_lua::audio_api::{self, Hearer};
 use rook_reflection::ClassId;
 use rook_types::CFrame;
@@ -552,7 +553,7 @@ impl DataModel {
         let listener = self.sound_listener();
         let w = self.runtime.world();
         let mut hearing = self.sounds.hearing.borrow_mut();
-        let graph = || w.audio.graph.borrow_mut().all(&w.dom);
+        let graph = || w.area[SPACE].audio.graph.borrow_mut().all(&w.dom);
         hearing.catch_up(&w.dom, &self.sounds, graph);
         let place = |id| audio_api::place(&w, id);
         hearing.place(&w.dom, &self.sounds, &listener, place);
@@ -561,7 +562,7 @@ impl DataModel {
     /// Bring [`Hearing`]'s sounds up to date, without placing them.
     pub(crate) fn catch_up_hearing(&self) {
         let w = self.runtime.world();
-        let graph = || w.audio.graph.borrow_mut().all(&w.dom);
+        let graph = || w.area[SPACE].audio.graph.borrow_mut().all(&w.dom);
         (self.sounds.hearing.borrow_mut()).catch_up(&w.dom, &self.sounds, graph);
     }
 }

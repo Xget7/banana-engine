@@ -9,7 +9,6 @@ use rook_physics::{geometry, joints};
 use rook_reflection::PropertyId;
 use rook_types::{CFrame, PartShape, Value, Vector3};
 
-use crate::api::methods::physics::geometry_offset;
 use crate::runtime::world::World;
 pub fn cframe(w: &World, id: InstanceId) -> CFrame {
     w.dom
@@ -50,13 +49,6 @@ pub(super) fn derived(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     use rook_physics::contacts::materials;
     let dom = &w.dom;
     Some(match name {
-        "ExtentsCFrame" => {
-            let mut frame = cframe(w, id);
-            if let Some(offset) = geometry_offset(dom, id) {
-                frame.position = frame.point_to_world_space(Vector3(offset)).0;
-            }
-            Value::CFrame(frame)
-        }
         "ExtentsSize" => {
             let shape = PartShape::of(dom.class_name(id), dom.enum_property(id, "Shape"));
             let size = dom.vector3_property(id, "Size")?;

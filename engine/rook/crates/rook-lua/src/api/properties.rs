@@ -27,7 +27,6 @@ pub use mouse::copy_icon;
 pub(crate) use part::part_ids;
 pub use part::{cframe, part_cframe, set_cframe};
 use part::{orientation, radians, rotation, saved_fidelity, set_placement, to_three_decimals};
-use sound::set_sound;
 pub use text::{text_bounds_font, text_bounds_size};
 pub use views::referent_class;
 use views::{BRICK_COLOR_OF, SAME_AS, is_text_object, view};
@@ -163,11 +162,6 @@ pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     {
         return Some(v);
     }
-    if dom.is_a(id, "DragDetector")
-        && let Some(v) = super::methods::world_drag::derived_property(w, id, name)
-    {
-        return Some(v);
-    }
     if dom.is_a(id, "Accoutrement")
         && let Some(v) = attachment::point_axis(w, id, name)
     {
@@ -175,21 +169,6 @@ pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     }
     if name == "OrthographicSize" && dom.class_name(id) == "Camera" {
         return Some(Value::Float32(35.0));
-    }
-    if name == "FixedSize" && dom.is_a(id, "EditableMesh") {
-        return Some(Value::Bool(
-            dom.editable_mesh(id)
-                .is_some_and(rook_dom::EditableMesh::fixed_size),
-        ));
-    }
-    if name == "Size"
-        && dom.is_a(id, "EditableImage")
-        && let Some(image) = dom.editable_image(id)
-    {
-        return Some(Value::Vector2(rook_types::Vector2::new(
-            image.width() as f32,
-            image.height() as f32,
-        )));
     }
     if dom.is_a(id, "BasePart")
         && let Some(v) = part::derived(w, id, name)
@@ -278,16 +257,6 @@ pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         "lighting" if id == dom.root() => Some(Value::Ref(
             dom.find_service("Lighting").map(InstanceId::to_ref),
         )),
-        // Observed: a copy's size, and smooth whatever was copied.
-        "SizeInCells" if dom.is_a(id, "TerrainRegion") => {
-            let (_, size) = super::methods::terrain::region_voxels_of(dom, id);
-            Some(Value::Vector3(rook_types::Vector3::new(
-                size.x.max(1) as f32,
-                size.y.max(1) as f32,
-                size.z.max(1) as f32,
-            )))
-        }
-        "IsSmooth" if dom.is_a(id, "TerrainRegion") => Some(Value::Bool(true)),
         "Terrain" if dom.is_a(id, "Workspace") => Some(Value::Ref(
             dom.find_first_child_of_class(id, "Terrain")
                 .map(InstanceId::to_ref),
@@ -376,17 +345,6 @@ pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         "CornerRadius" if dom.class_name(id) == "UICorner" => {
             dom.property_by_name(id, "TopLeftRadius")
         }
-        // Observed: IsPlaying reads Playing, IsPaused the opposite.
-        "IsPlaying" | "IsPaused" if dom.is_a(id, "Sound") => {
-            let playing = dom.bool_property(id, "Playing") == Some(true);
-            Some(Value::Bool(playing == (name == "IsPlaying")))
-        }
-        // Observed: whether the wire carries sound now (crate::audio_api).
-        "Connected" if dom.is_a(id, "Wire") => {
-            let all = crate::audio_api::all_wires(w);
-            let connected = crate::audio_api::connections(dom, &all);
-            Some(Value::Bool(connected.iter().any(|c| c.wire == id)))
-        }
         "RequestQueueSize" if dom.is_a(id, "ContentProvider") => {
             Some(Value::Int32(w.content.queue_size() as i32))
         }
@@ -441,12 +399,6 @@ pub fn set(
     if let Some(done) = crate::runtime::area::property_set(w, id, name, value) {
         return done;
     }
-    if name == "EmptyCutoff" && w.dom.is_a(id, "PathfindingService") {
-        return Some(Ok(()));
-    }
-    if w.dom.is_a(id, "Sound") {
-        return set_sound(w, id, name, value);
-    }
     if w.dom.is_a(id, "Attachment")
         && let Some(done) = attachment::set(w, id, name, value)
     {
@@ -455,14 +407,6 @@ pub fn set(
     if w.dom.is_a(id, "Accoutrement")
         && let Some(done) = attachment::set_point_axis(w, id, name, value)
     {
-        return Some(done);
-    }
-    if w.dom.is_a(id, "DragDetector")
-        && let Some(done) = super::methods::world_drag::handle_property_set(w, id, name, value)
-    {
-        return Some(done);
-    }
-    if let Some(done) = crate::audio_api::clamp(w, id, name, value) {
         return Some(done);
     }
     if matches!(name, "Value" | "ConstrainedValue")

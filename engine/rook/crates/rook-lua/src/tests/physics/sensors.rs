@@ -1,4 +1,5 @@
 use crate::runtime::scheduler::Clock;
+use crate::space_area::SPACE;
 use crate::tests::*;
 use rook_dom::Dom;
 use rook_types::Value;
@@ -403,5 +404,5 @@ fn a_destroyed_sensor_leaves_no_sample() {
     )
     .unwrap();
     assert_eq!(crate::tests::finish(&rt, 0), Vec::<String>::new());
-    assert!(rt.world_mut().sensor_samples.is_empty());
+    assert!(rt.world_mut().area[SPACE].sensor_samples.is_empty());
 }

@@ -6,6 +6,7 @@ use crate::api::methods::RawMethod;
 use crate::audio_api::streams::{channels, join, split};
 use crate::runtime::ctx::args::{Args, cast_error};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::space_area::SPACE;
 
 const SAMPLE: usize = size_of::<f32>();
 const FLAG: &str = "RookAudioStreams";
@@ -46,9 +47,9 @@ fn take(lua: &Lua, this: InstanceId, a: &Args, consume: bool) -> ApiResult<Outco
     let wanted = frames(&buffers);
     let heard = with_world(lua, |w| {
         if consume {
-            w.audio.streams.read(this, wanted)
+            w.area[SPACE].audio.streams.read(this, wanted)
         } else {
-            w.audio.streams.peek(this, wanted)
+            w.area[SPACE].audio.streams.peek(this, wanted)
         }
     });
     for (&channel, buffer) in layout.iter().zip(&buffers) {
@@ -63,13 +64,13 @@ fn space(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     enabled(lua, a.member().0)?;
     Outcome::ret(
         lua,
-        with_world(lua, |w| w.audio.streams.space(&w.dom, this)),
+        with_world(lua, |w| w.area[SPACE].audio.streams.space(&w.dom, this)),
     )
 }
 
 fn write(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (layout, buffers) = arguments(lua, this, a)?;
-    let space = with_world(lua, |w| w.audio.streams.space(&w.dom, this));
+    let space = with_world(lua, |w| w.area[SPACE].audio.streams.space(&w.dom, this));
     let taken = frames(&buffers).min(space);
     let samples = (0..taken).map(|i| {
         join(layout.iter().zip(&buffers).map(|(&channel, buffer)| {
@@ -77,7 +78,7 @@ fn write(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             (channel, sample)
         }))
     });
-    with_world(lua, |w| w.audio.streams.write(this, samples));
+    with_world(lua, |w| w.area[SPACE].audio.streams.write(this, samples));
     Outcome::ret(lua, taken)
 }
 

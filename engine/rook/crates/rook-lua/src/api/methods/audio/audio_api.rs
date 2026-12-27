@@ -12,7 +12,7 @@ use crate::api::methods::{RawMethod, mutate, ret_instances};
 use crate::audio_api;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
-use crate::runtime::world::Scheduled;
+use crate::space_area::{SPACE, Scheduled};
 
 /// `Play(atTime)` and `Stop(atTime)`: at once without a time, from where
 /// `TimePosition` is (`Stop` keeps it; `Play` on a playing player does
@@ -32,14 +32,14 @@ fn play_or_stop(lua: &Lua, this: InstanceId, a: &Args, play: bool) -> ApiResult<
         )));
     }
     let id = with_world(lua, |w| {
-        w.audio.next_action += 1;
-        w.audio.next_action
+        w.area[SPACE].audio.next_action += 1;
+        w.area[SPACE].audio.next_action
     });
     if play && at <= with_world(lua, |w| w.scheduler.now()) {
         mutate(lua, |w| audio_api::set_playing(w, this, true))?;
     } else {
         with_world(lua, |w| {
-            w.audio.scheduled.push(Scheduled {
+            w.area[SPACE].audio.scheduled.push(Scheduled {
                 id,
                 player: this,
                 play,
@@ -62,9 +62,9 @@ pub(super) fn audio_stop(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Out
 pub(super) fn audio_cancel(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let id = a.opt_number(0)?.map(|n| n as i64);
     let canceled = with_world(lua, |w| {
-        let before = w.audio.scheduled.len();
-        w.audio.scheduled.retain(|s| Some(s.id) != id);
-        w.audio.scheduled.len() != before
+        let before = w.area[SPACE].audio.scheduled.len();
+        w.area[SPACE].audio.scheduled.retain(|s| Some(s.id) != id);
+        w.area[SPACE].audio.scheduled.len() != before
     });
     Outcome::ret(lua, canceled)
 }
@@ -231,7 +231,8 @@ pub(super) fn get_interacting_emitters(
 /// `AudioAnalyzer:GetSpectrum`: the engine's last measurement on a client;
 /// empty on a server (creator-docs) or before anything was measured.
 pub(super) fn get_spectrum(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let bins = with_world(lua, |w| w.audio.spectra.get(&this).cloned()).unwrap_or_default();
+    let bins =
+        with_world(lua, |w| w.area[SPACE].audio.spectra.get(&this).cloned()).unwrap_or_default();
     Outcome::ret(
         lua,
         lua.create_sequence_from(bins.into_iter().map(f64::from))?,
@@ -272,7 +273,8 @@ pub(super) fn get_waveform(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
     } else {
         let count = (samples.round() as usize).min(MAX_WAVEFORM_SAMPLES);
         with_world(lua, |w| {
-            w.audio
+            w.area[SPACE]
+                .audio
                 .waveforms
                 .get(&this)
                 .map(|audio| audio.waveform(f64::from(range.min), f64::from(range.max), count))

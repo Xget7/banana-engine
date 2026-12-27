@@ -89,7 +89,7 @@ impl Runtime {
             }
             // A path may still be observed through a signal after its
             // script handle has disappeared.
-            for id in world.navigation.ids() {
+            for id in crate::runtime::area::unused(world) {
                 if !has_handle(id)
                     && !world.signals.instance_has_connections(id)
                     && !world.dom.is_destroyed(id)
@@ -111,8 +111,7 @@ impl Runtime {
                 }
                 false
             });
-            world.navigation.note_changes(&world.dom);
-            world.note_audio_graph();
+            crate::runtime::area::before_trim(world);
             world.note_functional_tests();
             let kept = w.held();
             let held = |id| kept.contains(&id) || has_handle(id);

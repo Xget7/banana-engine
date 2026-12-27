@@ -10,6 +10,7 @@ use rook_reflection::ClassId;
 
 use super::{connections, pins};
 use crate::runtime::world::World;
+use crate::space_area::SPACE;
 
 /// One connected Wire as scripts see it: which pin on each end carries the
 /// stream. Equality includes the pins, so changing a pin from one valid
@@ -121,7 +122,7 @@ pub fn wiring_changes(previous: &[Wiring], current: &[Wiring]) -> Vec<WiringEven
 /// the engine aren't reported when a script first connects to
 /// `WiringChanged`.
 pub fn reset_wiring(w: &World) {
-    *w.audio.wiring.borrow_mut() = Some(wiring_now(&w.dom));
+    *w.area[SPACE].audio.wiring.borrow_mut() = Some(wiring_now(&w.dom));
 }
 
 /// Whether a journal entry can change which Wires connect: a Wire's
@@ -148,7 +149,7 @@ pub fn touches_wiring(dom: &Dom, change: &Change) -> bool {
 /// touched a Wire or a wirable instance (`touches_wiring`).
 pub fn take_wiring_changes(w: &World) -> Vec<WiringEvent> {
     let current = wiring_now(&w.dom);
-    let previous = w
+    let previous = w.area[crate::space_area::SPACE]
         .audio
         .wiring
         .borrow_mut()

@@ -29,7 +29,7 @@ pub(super) fn read(
     if let Some(e) = inactive {
         return Err(ScriptError(e.into()));
     }
-    if let Some(value) = crate::api::methods::physics::sensors::on_read(lua, id, name)? {
+    if let Some(value) = crate::runtime::area::read(lua, id, name)? {
         let lua_value = to_lua(lua, &value, prop.and_then(|(_, e)| e))?;
         return Ok((lua_value, false));
     }
@@ -441,9 +441,7 @@ fn write(
         let parent = r.map(InstanceId::from_ref);
         let result = crate::runtime::removal::set_parent(lua, id, parent);
         if result.is_ok()
-            && let Err(e) = with_world(lua, |w| {
-                crate::api::methods::audio::sound::show_built_in(w, id)
-            })
+            && let Err(e) = with_world(lua, |w| crate::runtime::area::parent_written(w, id))
         {
             return Ok(Err(ScriptError::from(e)));
         }
@@ -456,9 +454,7 @@ fn write(
     }
     let replaced_camera = replaced_camera(lua, id, name, &converted);
     let selection = properties::selection::before(lua, id, name, &converted);
-    let sound_before = matches!(name, "SoundId" | "AudioContent" | "Asset" | "AssetId")
-        .then(|| with_world(lua, |w| w.dom.content_property(id, "AudioContent")));
-    let sensor_before = crate::api::methods::physics::sensors::before_write(lua, id, name);
+    let mut before = crate::runtime::area::before_write(lua, id, name);
     let jump_request = crate::runtime::area::jump_request(lua, id, name, &converted);
     let result = with_world(lua, |w| {
         properties::copy_icon(w, id, name, &converted)?;
@@ -511,15 +507,7 @@ fn write(
             _ => w.dom.set_property(id, prop.id, converted),
         }
     });
-    let mut loaded = None;
-    let result = result.and_then(|()| {
-        if let Some(before) = sound_before {
-            loaded = with_world(lua, |w| {
-                crate::api::methods::audio::sound::show_file(w, id, before.as_deref())
-            })?;
-        }
-        Ok(())
-    });
+    let result = result.and_then(|()| with_world(lua, |w| before.written(w, id)));
     if loadstring_setting && result.is_ok() {
         let enabled = with_world(lua, |w| {
             !w.is_client
@@ -540,15 +528,12 @@ fn write(
         });
     }
     dispatch(lua, start);
-    if let Some(url) = loaded {
-        crate::api::methods::audio::sound::fire_loaded(lua, id, &url).map_err(|e| e.to_string())?;
-    }
     if let Some(property) = unrecorded {
         crate::runtime::threads::fire_change(lua, id, property);
     }
-    if script && let Some(before) = sensor_before {
-        crate::api::methods::physics::sensors::on_write(lua, id, name, &before);
-    }
+    before
+        .heard(lua, id, name, script)
+        .map_err(|e| e.to_string())?;
     if let (Some(selection), Ok(())) = (selection, &result) {
         selection.after(lua);
     }

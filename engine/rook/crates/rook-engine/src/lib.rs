@@ -25,6 +25,7 @@ pub use bridges::camera::{CameraView, MouseLock, SavedCamera};
 pub use bridges::input::{
     CursorLook, GamepadAxis, GamepadKind, InputEvent, ScreenPoint, SystemCursor, pads,
 };
+use rook_lua::SpaceWorld;
 use rook_lua_characters::prelude::*;
 
 pub use bridges::render_changes::{RenderChanges, adorned_part, is_effect_class};
@@ -34,6 +35,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rook_dom::{Change, Dom, InstanceId};
+use rook_lua::SPACE;
 use rook_lua::runtime::scheduler::{Clock, Queue};
 pub use rook_lua::runtime::world::ChatPermissions;
 use rook_lua::{LogEntry, MessageType, Runtime};
@@ -238,7 +240,7 @@ impl DataModel {
             w.user_settings = Some(root);
             dm.user_settings = Some(kept);
         }
-        w.audio.built_in = Some(
+        w.area[SPACE].audio.built_in = Some(
             dm.content
                 .resolver
                 .get_or_insert_with(|| {

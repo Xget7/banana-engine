@@ -14,7 +14,7 @@ impl Runtime {
     /// Start a Script. Returns false if it was already started or didn't compile.
     pub fn run_script(&self, script: InstanceId) -> bool {
         self.guarded(|| {
-            crate::audio_api::reset_wiring(&self.world());
+            crate::runtime::area::before_script(&self.world());
             let started = crate::api::scripts::run_script(&self.lua, script);
             crate::runtime::threads::drain_deferred(&self.lua);
             started
@@ -46,7 +46,7 @@ impl Runtime {
         script: Option<InstanceId>,
     ) -> Result<(), ScriptError> {
         self.guarded(|| {
-            crate::audio_api::reset_wiring(&self.world());
+            crate::runtime::area::before_script(&self.world());
             let r = crate::api::scripts::run_source(&self.lua, chunk_name, source, script);
             crate::runtime::threads::drain_deferred(&self.lua);
             r
@@ -63,7 +63,7 @@ impl Runtime {
         source: &str,
     ) -> Result<(), ScriptError> {
         self.guarded(|| {
-            crate::audio_api::reset_wiring(&self.world());
+            crate::runtime::area::before_script(&self.world());
             let r = crate::api::scripts::run_source_in(&self.lua, name, chunk_name, source);
             crate::runtime::threads::drain_deferred(&self.lua);
             r
@@ -98,14 +98,6 @@ impl Runtime {
             .collect()
     }
 
-    pub fn update_sensor(&self, sensor: InstanceId) {
-        self.guarded(|| crate::api::methods::physics::sensors::update(&self.lua, sensor));
-    }
-
-    pub fn sense_first(&self, sensor: InstanceId) {
-        self.guarded(|| crate::api::methods::physics::sensors::first(&self.lua, sensor));
-    }
-
     /// Fire signals for journal entries recorded since `start` by code
     /// outside Lua (engine systems).
     pub fn dispatch_since(&self, start: u64) {
@@ -130,17 +122,6 @@ impl Runtime {
         let mut told = Default::default();
         self.guarded(|| told = crate::runtime::removal::announce_hidden(&self.lua, id));
         told
-    }
-
-    pub fn dispatch_replicated(&self, start: u64) {
-        let (pending, end) = {
-            let w = self.world();
-            (w.procedural_models.pending(), w.dom.journal().end())
-        };
-        self.dispatch_since(start);
-        let w = &mut *self.world_mut();
-        w.procedural_models
-            .settle_replicated(&w.dom, start..end, &pending);
     }
 
     /// `Instance:Destroy()` from the engine (fallen parts), firing the
@@ -175,7 +156,7 @@ impl Runtime {
 
     pub(crate) fn resume_tasks(&self) {
         profiling::scope!("resume_tasks");
-        self.guarded(|| crate::api::methods::navigation::step(&self.lua));
+        self.guarded(|| crate::runtime::area::before_tasks(&self.lua));
         self.resume_jobs(Queue::Task);
     }
 

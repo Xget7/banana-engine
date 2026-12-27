@@ -18,6 +18,7 @@ use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
 use crate::runtime::world::Listener;
 use crate::runtime::world::World;
+use crate::space_area::SPACE;
 use crate::types::LCFrame;
 
 /// The `soundId` the Sound events pass: the `SoundId` string.
@@ -221,16 +222,16 @@ pub(crate) fn show_file(
         .and_then(rook_content::ContentRef::parse)
         .filter(|_| w.dom.is_ancestor_of(w.dom.root(), id));
     let audio = file.as_ref().and_then(|r| {
-        if let Some(audio) = w.audio.files.get(r) {
+        if let Some(audio) = w.area[SPACE].audio.files.get(r) {
             return Some(audio.clone());
         }
-        let audio = w
+        let audio = w.area[SPACE]
             .audio
             .built_in
             .as_ref()
             .filter(|_| player)?
             .local_sound(r)?;
-        w.audio.files.insert(r.clone(), audio.clone());
+        w.area[SPACE].audio.files.insert(r.clone(), audio.clone());
         Some(audio)
     });
     let length = audio.as_ref().map(|audio| audio.seconds());
@@ -241,20 +242,20 @@ pub(crate) fn show_file(
         .set_property_by_name(id, "TimeLength", Value::Float64(length.unwrap_or(0.0)))?;
     if player {
         match audio {
-            Some(audio) => _ = w.audio.waveforms.insert(id, audio),
-            None => _ = w.audio.waveforms.remove(&id),
+            Some(audio) => _ = w.area[SPACE].audio.waveforms.insert(id, audio),
+            None => _ = w.area[SPACE].audio.waveforms.remove(&id),
         }
         return Ok(None);
     }
     let shown = file.filter(|_| length.is_some());
     Ok(shown.and_then(|r| {
-        w.audio.shown.insert(id, r);
+        w.area[SPACE].audio.shown.insert(id, r);
         url
     }))
 }
 
 pub(crate) fn show_built_in(w: &mut World, id: InstanceId) -> Result<(), DomError> {
-    let built_in = w.audio.built_in.is_some()
+    let built_in = w.area[SPACE].audio.built_in.is_some()
         && w.dom.class_name(id) == "AudioPlayer"
         && w.dom
             .content_property(id, "AudioContent")

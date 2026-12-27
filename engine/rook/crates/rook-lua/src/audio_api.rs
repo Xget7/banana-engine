@@ -31,6 +31,7 @@ use rook_dom::{Change, Dom, InstanceId};
 use rook_types::{CFrame, RollOffMode, Value};
 
 use crate::runtime::world::World;
+use crate::space_area::SPACE;
 
 /// The pins of a class Rook wires: its inputs (what a Wire's
 /// `TargetName` may name) and outputs (`SourceName`), as Studio's
@@ -287,7 +288,11 @@ fn reaches(
 }
 
 pub(crate) fn all_wires(w: &World) -> Vec<InstanceId> {
-    w.audio.graph.borrow_mut().of_class(&w.dom, "Wire")
+    w.area[SPACE]
+        .audio
+        .graph
+        .borrow_mut()
+        .of_class(&w.dom, "Wire")
 }
 
 /// Where an emitter or listener is: its parent's world CFrame, for a
@@ -443,7 +448,7 @@ pub(crate) fn interacting_with(w: &World, id: InstanceId, class: &str) -> Vec<In
     if !in_tree(dom, id) {
         return Vec::new();
     }
-    let mut found = w.audio.graph.borrow_mut().of_class(dom, class);
+    let mut found = w.area[SPACE].audio.graph.borrow_mut().of_class(dom, class);
     found.retain(|&i| interacting(dom, i, id));
     found
 }

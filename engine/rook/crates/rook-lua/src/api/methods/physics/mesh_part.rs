@@ -6,7 +6,8 @@
 //! documented in `docs/behavior/meshes/surface-slots.md`.
 
 use glam::Vec3;
-use mlua::Lua;
+use mlua::{Lua, Value as LuaValue};
+use rook_content::ContentRef;
 use rook_content::decode::mesh::union::physics;
 use rook_dom::{
     Dom, DomError, EditableMesh, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent,
@@ -16,7 +17,7 @@ use rook_physics::{MeshHulls, box_hull, mesh_hulls};
 use rook_types::{Content, Hull, SavedMass, Value, Vector3};
 use rustc_hash::FxHashMap;
 
-use crate::api::methods::{RawMethod, mutate};
+use crate::api::methods::{RawMethod, mutate, ret_instance};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::world::World;
@@ -365,8 +366,43 @@ fn get_surface_slots_async(lua: &Lua, this: InstanceId, _a: &Args) -> ApiResult<
     Outcome::ret(lua, lua.create_table()?)
 }
 
+fn mesh_id_arg(a: &Args, i: usize) -> ApiResult<Content> {
+    match a.get(i) {
+        LuaValue::Nil => Err(a.missing(i)),
+        LuaValue::String(s) => Ok(Content::from_uri(s.to_string_lossy())),
+        _ => Err(a.cast_error(i, "ContentId")),
+    }
+}
+
+fn validate_mesh(content: &Content) -> ApiResult<()> {
+    match content.as_uri() {
+        Some(uri) if !uri.is_empty() => match ContentRef::parse(uri) {
+            Some(_) => Ok(()),
+            None => Err(ScriptError(format!(
+                "Mesh content \"{uri}\" is not a valid content id"
+            ))),
+        },
+        _ => Err(ScriptError("Mesh content must not be empty".into())),
+    }
+}
+
+fn create_mesh_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let content = mesh_id_arg(a, 0)?;
+    let collision = a.enum_value(lua, 1, "CollisionFidelity")?;
+    let render = a.enum_value(lua, 2, "RenderFidelity")?;
+    validate_mesh(&content)?;
+    let fidelities = Fidelities {
+        collision,
+        render,
+        fluid: None,
+    };
+    let id = mutate(lua, |w| create(w, content, &fidelities))?;
+    ret_instance(lua, Some(id))
+}
+
 pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     match (owner, name) {
+        ("InsertService", "CreateMeshPartAsync") => Some(create_mesh_part_async),
         ("MeshPart", "ApplyMesh") => Some(apply_mesh),
         ("MeshPart", "GetSurfaceSlotsAsync") => Some(get_surface_slots_async),
         _ => None,

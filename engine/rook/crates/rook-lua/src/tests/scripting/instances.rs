@@ -1,3 +1,4 @@
+use crate::space_area::SPACE;
 use crate::tests::*;
 
 #[test]
@@ -96,7 +97,7 @@ fn renames_are_seen_by_the_next_read() {
         let w = &mut *w;
         w.gui.note_changes(&w.dom);
         w.note_style_changes();
-        w.navigation.note_changes(&w.dom);
+        w.area[SPACE].navigation.note_changes(&w.dom);
         let end = w.dom.journal().end();
         w.dom.journal_mut().trim(end);
     }

@@ -14,6 +14,7 @@ use rustc_hash::FxHashMap;
 
 use crate::runtime::ctx::args::{Args, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::space_area::SPACE;
 use crate::types::{LColor3, enums};
 
 use super::{enum_id, material_arg};
@@ -165,7 +166,7 @@ fn configurable_slot(a: &Args, verb: &str) -> ApiResult<usize> {
 fn change_slot(lua: &Lua, terrain: InstanceId, index: usize, slot: Option<Slot>) {
     with_world(lua, |w| {
         let replicates = !w.is_client;
-        w.material_slots.change(
+        w.area[SPACE].material_slots.change(
             MaterialSlotChange {
                 terrain,
                 index,
@@ -178,7 +179,9 @@ fn change_slot(lua: &Lua, terrain: InstanceId, index: usize, slot: Option<Slot>)
 
 pub(super) fn get_material_slot(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let index = slot_index(a)?;
-    let Some(slot) = with_world(lua, |w| w.material_slots.current(&w.dom, this, index)) else {
+    let Some(slot) = with_world(lua, |w| {
+        w.area[SPACE].material_slots.current(&w.dom, this, index)
+    }) else {
         // An empty slot returns no values at all: one nil would make
         // `select('#', ...)` report 1 (measured).
         return Outcome::ret(lua, ());

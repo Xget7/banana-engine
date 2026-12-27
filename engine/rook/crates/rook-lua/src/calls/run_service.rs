@@ -14,7 +14,7 @@ impl Runtime {
     /// due this fixed step.
     pub fn step_run_service_simulation(&self, dt: f64) {
         self.guarded(|| {
-            crate::api::methods::procedural_models::step(&self.lua);
+            crate::runtime::area::before_simulation(&self.lua);
             crate::api::methods::run_service::step_simulation(&self.lua, dt);
         });
     }

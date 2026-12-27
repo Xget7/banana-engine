@@ -333,7 +333,7 @@ struct AudioOwner {
 fn get_audio_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let assets = with_world(lua, |w| {
         let mut assets: BTreeMap<String, (u64, Vec<AudioOwner>)> = BTreeMap::new();
-        for (&id, audio) in &w.audio.waveforms {
+        for (id, size) in crate::runtime::area::audio_memory(w) {
             let Some(asset) = audio_asset(w, id) else {
                 continue;
             };
@@ -348,7 +348,7 @@ fn get_audio_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
             };
             assets
                 .entry(asset)
-                .or_insert_with(|| (audio.byte_len() as u64, Vec::new()))
+                .or_insert_with(|| (size, Vec::new()))
                 .1
                 .push(owner);
         }

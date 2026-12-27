@@ -226,42 +226,6 @@ pub struct SoundControl {
     pub loops: u32,
 }
 
-/// The audio API's script state (`api/methods/audio/audio_api.rs`).
-#[derive(Debug, Default)]
-pub struct AudioState {
-    /// The graph's instances. Interior mutability, as `Dom`'s defaults
-    /// cache: property reads, which borrow the world to read, bring it
-    /// up to date.
-    pub graph: std::cell::RefCell<crate::audio_api::GraphNodes>,
-    /// AudioAnalyzers' last spectra, written by the engine on clients.
-    pub spectra: FxHashMap<InstanceId, Vec<f32>>,
-    /// AudioPlayers' loaded audio, written by the engine when a file loads
-    /// or changes (`AudioPlayer:GetWaveformAsync`).
-    pub waveforms: FxHashMap<InstanceId, std::sync::Arc<rook_content::decode::audio::Audio>>,
-    pub files:
-        FxHashMap<rook_content::ContentRef, std::sync::Arc<rook_content::decode::audio::Audio>>,
-    pub shown: FxHashMap<InstanceId, rook_content::ContentRef>,
-    pub built_in: Option<std::sync::Arc<rook_content::Resolver>>,
-    pub streams: crate::audio_api::Streams,
-    /// `AudioPlayer:Play(atTime)` and `Stop(atTime)` calls waiting for
-    /// their time.
-    pub scheduled: Vec<Scheduled>,
-    /// The last id a scheduled call returned.
-    pub next_action: i64,
-    /// The connected Wires as of the last dispatched change, for
-    /// `WiringChanged` (`audio_api::wiring`).
-    pub wiring: std::cell::RefCell<Option<Vec<crate::audio_api::Wiring>>>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Scheduled {
-    pub id: i64,
-    pub player: InstanceId,
-    pub play: bool,
-    /// On the DataModel's clock (`SoundService:GetMixerTime`).
-    pub at: f64,
-}
-
 /// Where 3D sounds are heard from (`SoundService:SetListener`).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub enum Listener {
@@ -298,13 +262,6 @@ pub struct KickRequest {
 
 const LOG_LIMIT: usize = 64 << 20;
 
-#[derive(Debug)]
-pub(crate) struct SensorSample {
-    pub frame: u64,
-    pub pose: Option<rook_types::CFrame>,
-    pub(crate) search: [Option<rook_types::Value>; 2],
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct ChatPermissions {
     pub groups: std::collections::BTreeMap<i64, u64>,
@@ -334,7 +291,6 @@ pub struct World {
     pub signals: Signals<Handler>,
     pub scheduler: Scheduler<Job>,
     pub(crate) written_game_time: Option<(f64, f64)>,
-    pub(crate) sensor_samples: FxHashMap<InstanceId, SensorSample>,
     pub signal_behavior: SignalBehavior,
     /// Whether this DataModel is a client (RunService:IsClient).
     pub is_client: bool,
@@ -370,8 +326,6 @@ pub struct World {
     pub gui: rook_gui::Gui,
     /// UIDragDetector functions and the active drag.
     pub(crate) drag_detectors: crate::api::methods::gui::drag::DragDetectors,
-    /// DragDetector functions and active world drags.
-    pub(crate) world_drags: crate::api::methods::world_drag::WorldDrag,
     /// UIGridStyleLayouts with a custom sort function and the input they
     /// last sorted.
     pub(crate) layout_sorts: crate::api::methods::gui::layouts::LayoutSorts,
@@ -463,7 +417,6 @@ pub struct World {
     /// Sounds given to `SoundService:PlayLocalSound`, for the engine to
     /// play once.
     pub local_sounds: Vec<InstanceId>,
-    pub audio: AudioState,
     /// Effect methods called since the renderer last took them, in order.
     pub effect_calls: Vec<(InstanceId, EffectCall)>,
     pub wire_lines: FxHashMap<InstanceId, Vec<[glam::Vec3; 2]>>,
@@ -483,9 +436,6 @@ pub struct World {
     pub(crate) topbar_transparency: FxHashMap<InstanceId, f32>,
     /// Scriptable cameras' `SetRoll`, in radians, for those a script rolled.
     pub camera_rolls: FxHashMap<InstanceId, f32>,
-    /// Path state for the paths PathfindingService has made.
-    pub(crate) navigation: rook_navigation::Navigation,
-    pub(crate) navigation_waiting: FxHashMap<rook_navigation::Ticket, Job>,
     /// CollectionService collections created in this DataModel.
     pub(crate) collections: crate::api::methods::instances::collections::Collections,
     /// RunService fixed-step bindings and client prediction modes.
@@ -500,17 +450,12 @@ pub struct World {
     pub(crate) gui_service: crate::api::methods::gui::service::State,
     pub chat_permissions: Option<ChatPermissions>,
     pub(crate) direct_chat_requests: rustc_hash::FxHashMap<InstanceId, InstanceId>,
-    /// JointsService's join-after-move preview and created joints.
-    pub(crate) joints_service: crate::api::methods::physics::joints_service::State,
     /// Controller button binds and held-button state.
     pub(crate) controllers: crate::api::methods::controller::Controllers,
     /// Legacy CustomEvent values and receiver Source state.
     pub(crate) custom_events: crate::api::methods::instances::custom_events::CustomEvents,
     /// CustomLog open paths and handles.
     pub(crate) custom_logs: crate::api::methods::custom_logs::CustomLogs,
-    /// ProceduralModel dirty queue, generator depth and generated folder
-    /// primary parts.
-    pub(crate) procedural_models: crate::api::methods::procedural_models::ProceduralModels,
     pub(crate) functional_tests: crate::api::methods::core::functional_test::FunctionalTests,
     pub(crate) model_turns: crate::api::model_bounds::ModelTurns,
     /// Where CustomLog writes its files; set by the host from the data folder.
@@ -529,8 +474,6 @@ pub struct World {
     /// Nonce counter for `NetworkServer:EncryptStringForPlayerId`.
     pub session_nonce: u64,
     pub join_data: FxHashMap<InstanceId, Table>,
-    /// Terrain material slots a script configured, by Terrain.
-    pub(crate) material_slots: crate::api::methods::terrain::MaterialSlots,
     pub(crate) stats: crate::api::methods::core::stats::Stats,
     timed_destroys: FxHashSet<InstanceId>,
 }
@@ -549,18 +492,14 @@ pub fn spawn_class() -> rook_reflection::ClassId {
 impl World {
     pub fn new(mut dom: Dom, clock: Clock) -> Self {
         dom.track_class(spawn_class());
-        dom.track_class(crate::audio_api::wire_class());
         let custom_events = crate::api::methods::instances::custom_events::tracked(&mut dom);
-        let procedural_models = crate::api::methods::procedural_models::tracked(&mut dom);
-        let area = crate::runtime::area::AreaState::new(&dom);
-        let wiring = crate::audio_api::wiring_now(&dom);
+        let area = crate::runtime::area::AreaState::new(&mut dom);
         Self {
             dom,
             area,
             signals: Signals::default(),
             scheduler: Scheduler::new(clock),
             written_game_time: None,
-            sensor_samples: FxHashMap::default(),
             signal_behavior: SignalBehavior::Immediate,
             is_client: false,
             input: InputState::default(),
@@ -582,7 +521,6 @@ impl World {
             physics: rook_physics::Physics::new(),
             gui: rook_gui::Gui::default(),
             drag_detectors: Default::default(),
-            world_drags: Default::default(),
             layout_sorts: Default::default(),
             dialogs: Default::default(),
             paths: Default::default(),
@@ -622,10 +560,6 @@ impl World {
             sounds: FxHashMap::default(),
             listener: Listener::Camera,
             local_sounds: Vec::new(),
-            audio: AudioState {
-                wiring: std::cell::RefCell::new(Some(wiring)),
-                ..AudioState::default()
-            },
             effect_calls: Vec::new(),
             wire_lines: FxHashMap::default(),
             spawned: FxHashSet::default(),
@@ -637,8 +571,6 @@ impl World {
             spawn_random: crate::types::random::LRandom::new(1),
             topbar_transparency: FxHashMap::default(),
             camera_rolls: FxHashMap::default(),
-            navigation: Default::default(),
-            navigation_waiting: Default::default(),
             collections: Default::default(),
             run_service: Default::default(),
             actors: Default::default(),
@@ -647,11 +579,9 @@ impl World {
             gui_service: Default::default(),
             chat_permissions: None,
             direct_chat_requests: Default::default(),
-            joints_service: Default::default(),
             controllers: Default::default(),
             custom_events,
             custom_logs: Default::default(),
-            procedural_models,
             functional_tests: Default::default(),
             model_turns: Default::default(),
             logs_dir: None,
@@ -661,7 +591,6 @@ impl World {
             session_key: None,
             session_nonce: 0,
             join_data: FxHashMap::default(),
-            material_slots: Default::default(),
             stats: Default::default(),
             timed_destroys: FxHashSet::default(),
         }
@@ -769,7 +698,6 @@ impl World {
             .copied()
             .chain(listened)
             .chain(self.input.mouse_object)
-            .chain(self.audio.scheduled.iter().map(|s| s.player))
             .chain(self.local_sounds.iter().copied())
             .chain(self.effect_calls.iter().map(|(id, _)| *id))
             .chain(self.input.tool_mice.iter().map(|&(_, mouse)| mouse))
@@ -819,11 +747,7 @@ impl World {
         self.localization.remove(&id);
         self.translators.remove(&id);
         self.movement_modes.retain(|(m, _), _| *m != id);
-        self.sensor_samples.remove(&id);
         self.sounds.remove(&id);
-        self.audio.spectra.remove(&id);
-        self.audio.waveforms.remove(&id);
-        self.audio.streams.forget(id);
         self.spawned.remove(&id);
         self.reloaded.remove(&id);
         self.avatars_pending.remove(&id);
@@ -832,28 +756,9 @@ impl World {
         self.topbar_transparency.remove(&id);
         self.camera_rolls.remove(&id);
         self.area.forget(id);
+        crate::runtime::area::forgotten(self, id);
         self.styles.forget(id);
         self.drag_detectors.forget(id);
-        let forgotten = self.world_drags.forget(id);
-        for part in forgotten.anchored {
-            if self.dom.get(part).is_some() && !self.dom.is_destroyed(part) {
-                let _ =
-                    self.dom
-                        .set_property_by_name(part, "Anchored", rook_types::Value::Bool(false));
-            }
-        }
-        for part in forgotten.reseat {
-            if self.dom.get(part).is_some() && !self.dom.is_destroyed(part) {
-                let _ = rook_physics::joints::reseat(&mut self.dom, part);
-            }
-        }
-        for joint in forgotten.joints {
-            if self.dom.get(joint).is_some() && !self.dom.is_destroyed(joint) {
-                let _ =
-                    self.dom
-                        .set_property_by_name(joint, "Enabled", rook_types::Value::Bool(true));
-            }
-        }
         self.layout_sorts.forget(id);
         self.paths.forget(id);
         for dialog in self.dialogs.forget(id) {
@@ -864,16 +769,13 @@ impl World {
             }
         }
         self.input.forget(id);
-        self.navigation.forget(id);
         self.actors.forget(id);
         self.coverage.forget(id);
         self.gui_service.forget(id);
         self.direct_chat_requests.remove(&id);
-        self.joints_service.forget(id);
         self.controllers.forget(id);
         self.custom_events.forget(id);
         self.custom_logs.forget(id);
-        self.procedural_models.forget(id);
         self.functional_tests.forget(id);
         self.model_turns.forget(id);
         self.persistent_players.remove(&id);
@@ -883,19 +785,12 @@ impl World {
         });
         self.kick_requests.retain(|r| r.player != id);
         self.join_data.remove(&id);
-        self.material_slots.forget(id);
     }
 
     /// Look at the journal for what StyleSheets must style again, before
     /// it's trimmed.
     pub fn note_style_changes(&mut self) {
         self.styles.note_changes(&self.dom);
-    }
-
-    /// Bring the audio graph's instances up to date, before the journal
-    /// is trimmed.
-    pub fn note_audio_graph(&mut self) {
-        self.audio.graph.get_mut().note_changes(&self.dom);
     }
 
     pub fn note_functional_tests(&mut self) {

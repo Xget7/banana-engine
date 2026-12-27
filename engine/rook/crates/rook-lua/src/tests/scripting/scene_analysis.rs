@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use rook_content::decode::audio::Audio;
 
+use crate::space_area::SPACE;
 use crate::tests::*;
 
 const FIND: &str = r#"
@@ -191,7 +192,10 @@ fn scene_analysis_audio_memory_groups_loaded_assets() {
     };
     for (id, samples) in loaded {
         let audio = Audio::from_pcm(44_100, 1, vec![0; samples]);
-        rt.world_mut().audio.waveforms.insert(id, Arc::new(audio));
+        rt.world_mut().area[SPACE]
+            .audio
+            .waveforms
+            .insert(id, Arc::new(audio));
     }
 
     rt.run_source(

@@ -18,6 +18,7 @@ use crate::api::methods::{RawMethod, mutate};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::world::World;
+use crate::space_area::SPACE;
 
 #[derive(Debug, Default)]
 pub(crate) struct State {
@@ -85,9 +86,9 @@ fn set_target(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     }
     with_world(lua, |w| {
         let live_value = live(w, value);
-        w.joints_service.target = live_value;
-        w.joints_service.visible = false;
-        w.joints_service.permissible.clear();
+        w.area[SPACE].joints_service.target = live_value;
+        w.area[SPACE].joints_service.visible = false;
+        w.area[SPACE].joints_service.permissible.clear();
     });
     Outcome::ret(lua, ())
 }
@@ -99,9 +100,9 @@ fn set_instance(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     }
     with_world(lua, |w| {
         let live_value = live(w, value);
-        w.joints_service.instance = live_value;
-        w.joints_service.visible = false;
-        w.joints_service.permissible.clear();
+        w.area[SPACE].joints_service.instance = live_value;
+        w.area[SPACE].joints_service.visible = false;
+        w.area[SPACE].joints_service.permissible.clear();
     });
     Outcome::ret(lua, ())
 }
@@ -111,14 +112,14 @@ fn show_permissible(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
         return Outcome::ret(lua, ());
     }
     with_world(lua, |w| {
-        let target = live(w, w.joints_service.target);
-        let instance = live(w, w.joints_service.instance);
+        let target = live(w, w.area[SPACE].joints_service.target);
+        let instance = live(w, w.area[SPACE].joints_service.instance);
         let pairs = match (target, instance) {
             (Some(t), Some(i)) => permissible_between(w, t, i),
             _ => Vec::new(),
         };
-        w.joints_service.visible = target.is_some() && instance.is_some();
-        w.joints_service.permissible = pairs;
+        w.area[SPACE].joints_service.visible = target.is_some() && instance.is_some();
+        w.area[SPACE].joints_service.permissible = pairs;
     });
     Outcome::ret(lua, ())
 }
@@ -128,26 +129,26 @@ fn create_after_move(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
         return Outcome::ret(lua, ());
     }
     mutate(lua, |w| {
-        let old = std::mem::take(&mut w.joints_service.created);
+        let old = std::mem::take(&mut w.area[SPACE].joints_service.created);
         for joint in old {
             if w.dom.get(joint).is_some() && !w.dom.is_destroyed(joint) {
                 w.dom.destroy(joint)?;
             }
         }
-        let target = live(w, w.joints_service.target);
-        let instance = live(w, w.joints_service.instance);
+        let target = live(w, w.area[SPACE].joints_service.target);
+        let instance = live(w, w.area[SPACE].joints_service.instance);
         let (Some(t), Some(i)) = (target, instance) else {
-            w.joints_service.permissible.clear();
+            w.area[SPACE].joints_service.permissible.clear();
             return Ok::<(), DomError>(());
         };
-        let pairs = if w.joints_service.visible {
-            w.joints_service.permissible.clone()
+        let pairs = if w.area[SPACE].joints_service.visible {
+            w.area[SPACE].joints_service.permissible.clone()
         } else {
             permissible_between(w, t, i)
         };
         let created = rook_physics::joints::surfaces::join_pairs(&mut w.dom, &pairs)?;
-        w.joints_service.permissible = pairs;
-        w.joints_service.created = created;
+        w.area[SPACE].joints_service.permissible = pairs;
+        w.area[SPACE].joints_service.created = created;
         Ok(())
     })?;
     Outcome::ret(lua, ())
@@ -158,14 +159,14 @@ fn clear_after_move(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
         return Outcome::ret(lua, ());
     }
     mutate(lua, |w| {
-        let old = std::mem::take(&mut w.joints_service.created);
+        let old = std::mem::take(&mut w.area[SPACE].joints_service.created);
         for joint in old {
             if w.dom.get(joint).is_some() && !w.dom.is_destroyed(joint) {
                 w.dom.destroy(joint)?;
             }
         }
-        w.joints_service.visible = false;
-        w.joints_service.permissible.clear();
+        w.area[SPACE].joints_service.visible = false;
+        w.area[SPACE].joints_service.permissible.clear();
         Ok::<(), DomError>(())
     })?;
     Outcome::ret(lua, ())

@@ -18,7 +18,7 @@ use crate::runtime::threads::dispatch;
 use crate::runtime::world::{MessageType, World};
 
 pub(crate) mod actors;
-mod asset_service;
+pub(crate) mod asset_service;
 pub(crate) mod audio;
 mod chat;
 pub mod content;
@@ -29,16 +29,16 @@ pub(crate) mod custom_logs;
 mod data_model;
 pub mod dom_queries;
 pub mod editable_image;
-mod editable_mesh;
+pub(crate) mod editable_mesh;
 pub mod effects;
 mod encoding;
 pub mod gui;
 pub mod input;
 pub(crate) mod input_actions;
 pub mod instances;
-mod lighting;
+pub(crate) mod lighting;
 pub(crate) mod localization;
-mod materials;
+pub(crate) mod materials;
 pub(crate) mod navigation;
 mod network;
 pub mod offline;
@@ -79,21 +79,11 @@ pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             instances::native,
-            asset_service::native,
             custom_logs::native,
             controller::native,
-            physics::native,
             chat::native,
             gui::native,
-            audio::native,
-            effects::native,
-            editable_image::native,
-            editable_mesh::native,
-            materials::native,
-            navigation::native,
             network::native,
-            lighting::native,
-            terrain::native,
             input::native,
             input_actions::native,
             context_actions::native,
@@ -113,9 +103,7 @@ pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
             shared_tables::native,
             serialization::native,
             unique_ids::native,
-            procedural_models::native,
             reflection::native,
-            world_drag::native,
         ],
         owner,
         name,

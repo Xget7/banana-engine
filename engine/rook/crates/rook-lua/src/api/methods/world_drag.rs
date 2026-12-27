@@ -13,6 +13,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::{ConnectionId, SignalKey};
 use crate::runtime::threads::fire;
 use crate::runtime::world::{Handler, MessageType, World};
+use crate::space_area::SPACE;
 use crate::types::{LCFrame, LRay};
 
 #[derive(Debug, Clone)]
@@ -552,8 +553,9 @@ pub(crate) fn start(
         if dom.bool_property(detector, "Enabled") == Some(false) {
             return None;
         }
-        if w.world_drags.active.contains_key(&player)
-            || w.world_drags
+        if w.area[SPACE].world_drags.active.contains_key(&player)
+            || w.area[SPACE]
+                .world_drags
                 .active
                 .values()
                 .any(|a| a.detector == detector)
@@ -565,7 +567,11 @@ pub(crate) fn start(
             return None;
         }
         let permission = if policy == "Scriptable" {
-            w.world_drags.permission_fns.get(&detector).cloned()
+            w.area[SPACE]
+                .world_drags
+                .permission_fns
+                .get(&detector)
+                .cloned()
         } else {
             None
         };
@@ -587,8 +593,9 @@ pub(crate) fn start(
         if !live_instance(dom, detector)
             || !live_instance(dom, target)
             || dom.bool_property(detector, "Enabled") == Some(false)
-            || w.world_drags.active.contains_key(&player)
-            || w.world_drags
+            || w.area[SPACE].world_drags.active.contains_key(&player)
+            || w.area[SPACE]
+                .world_drags
                 .active
                 .values()
                 .any(|a| a.detector == detector)
@@ -629,7 +636,7 @@ pub(crate) fn start(
             anchored,
             physical_target: None,
         };
-        w.world_drags.active.insert(player, active);
+        w.area[SPACE].world_drags.active.insert(player, active);
         let _ = w
             .dom
             .set_property_by_name(detector, "DragFrame", Value::CFrame(drag_frame));
@@ -664,7 +671,7 @@ pub(crate) fn continue_drag(
     mode_switch: bool,
 ) -> bool {
     let snapshot = with_world(lua, |w| {
-        let Some(active) = w
+        let Some(active) = w.area[SPACE]
             .world_drags
             .active
             .get(&player)
@@ -681,7 +688,7 @@ pub(crate) fn continue_drag(
             && dom.bool_property(detector, "Enabled") != Some(false);
         if !alive {
             let mut active = active;
-            w.world_drags.active.remove(&player);
+            w.area[SPACE].world_drags.active.remove(&player);
             for part in active.anchored.drain(..) {
                 let _ = w
                     .dom
@@ -697,11 +704,11 @@ pub(crate) fn continue_drag(
             .filter(|v| v.length() > 1e-6)
             .unwrap_or(basis.x_axis);
         let style_fn = if style == "Scriptable" {
-            w.world_drags.style_fns.get(&detector).cloned()
+            w.area[SPACE].world_drags.style_fns.get(&detector).cloned()
         } else {
             None
         };
-        let mut constraints = w
+        let mut constraints = w.area[SPACE]
             .world_drags
             .constraints
             .get(&detector)
@@ -770,7 +777,7 @@ pub(crate) fn continue_drag(
         apply_limits(config, limits, constrained, style)
     });
     let apply = with_world(lua, |w| {
-        let mut current = w
+        let mut current = w.area[SPACE]
             .world_drags
             .active
             .get(&player)
@@ -798,7 +805,7 @@ pub(crate) fn continue_drag(
                 }
             }
         }
-        w.world_drags.active.insert(player, current);
+        w.area[SPACE].world_drags.active.insert(player, current);
         Some(())
     });
     if apply.is_none() {
@@ -821,15 +828,20 @@ pub(crate) fn continue_drag(
 
 pub(crate) fn end(lua: &Lua, player: InstanceId, detector: Option<InstanceId>) -> bool {
     let active = with_world(lua, |w| {
-        let detector =
-            detector.or_else(|| w.world_drags.active.get(&player).map(|a| a.detector))?;
-        let active = w
+        let detector = detector.or_else(|| {
+            w.area[SPACE]
+                .world_drags
+                .active
+                .get(&player)
+                .map(|a| a.detector)
+        })?;
+        let active = w.area[SPACE]
             .world_drags
             .active
             .get(&player)
             .filter(|a| a.detector == detector)?
             .clone();
-        w.world_drags.active.remove(&player);
+        w.area[SPACE].world_drags.active.remove(&player);
         for part in &active.anchored {
             let _ = w
                 .dom
@@ -854,7 +866,8 @@ pub(crate) fn cancel_player(lua: &Lua, player: InstanceId) -> bool {
 
 pub(crate) fn step_physical(lua: &Lua, dt: f64) {
     let targets = with_world(lua, |w| {
-        w.world_drags
+        w.area[SPACE]
+            .world_drags
             .active
             .iter()
             .filter(|(_, a)| a.physical_target.is_some())
@@ -863,7 +876,7 @@ pub(crate) fn step_physical(lua: &Lua, dt: f64) {
     });
     for player in targets {
         let info = with_world(lua, |w| {
-            let active = w.world_drags.active.get(&player)?.clone();
+            let active = w.area[SPACE].world_drags.active.get(&player)?.clone();
             let target_pivot = active.physical_target?;
             if response_style(&w.dom, active.detector) != "Physical"
                 || target_is_anchored(w, active.target)
@@ -1011,7 +1024,11 @@ fn add_constraint_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
         let connection = w
             .signals
             .connect(key, Handler::Call(function.clone()), false);
-        let list = w.world_drags.constraints.entry(this).or_default();
+        let list = w.area[SPACE]
+            .world_drags
+            .constraints
+            .entry(this)
+            .or_default();
         list.push(Constraint {
             connection,
             priority,
@@ -1031,10 +1048,10 @@ fn set_drag_style_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
     let function = a.nullable_function(0)?;
     with_world(lua, |w| match function {
         Some(function) => {
-            w.world_drags.style_fns.insert(this, function);
+            w.area[SPACE].world_drags.style_fns.insert(this, function);
         }
         None => {
-            w.world_drags.style_fns.remove(&this);
+            w.area[SPACE].world_drags.style_fns.remove(&this);
         }
     });
     Outcome::ret(lua, ())
@@ -1044,10 +1061,13 @@ fn set_permission_policy_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiR
     let function = a.nullable_function(0)?;
     with_world(lua, |w| match function {
         Some(function) => {
-            w.world_drags.permission_fns.insert(this, function);
+            w.area[SPACE]
+                .world_drags
+                .permission_fns
+                .insert(this, function);
         }
         None => {
-            w.world_drags.permission_fns.remove(&this);
+            w.area[SPACE].world_drags.permission_fns.remove(&this);
         }
     });
     Outcome::ret(lua, ())
@@ -1056,7 +1076,7 @@ fn set_permission_policy_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiR
 fn restart_drag(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let start = with_world(lua, |w| w.dom.journal().end());
     with_world(lua, |w| {
-        let Some(player) = w
+        let Some(player) = w.area[SPACE]
             .world_drags
             .active
             .iter()
@@ -1065,7 +1085,7 @@ fn restart_drag(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
         else {
             return;
         };
-        let Some(mut active) = w.world_drags.active.remove(&player) else {
+        let Some(mut active) = w.area[SPACE].world_drags.active.remove(&player) else {
             return;
         };
         if !live_instance(&w.dom, this) || !live_instance(&w.dom, active.target) {
@@ -1101,7 +1121,7 @@ fn restart_drag(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
         let _ = w
             .dom
             .set_property_by_name(this, "DragFrame", Value::CFrame(drag_frame));
-        w.world_drags.active.insert(player, active);
+        w.area[SPACE].world_drags.active.insert(player, active);
     });
     crate::runtime::threads::dispatch(lua, start);
     Outcome::ret(lua, ())
@@ -1577,7 +1597,7 @@ fn dragger_mouse_down(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
     let point = a.vector3(1)?.0;
     let parts = a.instances(2)?;
     with_world(lua, |w| -> Result<(), ScriptError> {
-        if w.world_drags.draggers.contains_key(&this) {
+        if w.area[SPACE].world_drags.draggers.contains_key(&this) {
             return Err(ScriptError(
                 "Call to LuaDragger::mouseDown when already dragging".into(),
             ));
@@ -1609,7 +1629,7 @@ fn dragger_mouse_down(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             .cframe_property(mouse_part, "CFrame")
             .unwrap_or(CFrame::IDENTITY);
         let grab = c.position + c.rotation * point;
-        w.world_drags.draggers.insert(
+        w.area[SPACE].world_drags.draggers.insert(
             this,
             DraggerDrag {
                 mouse_part,
@@ -1636,8 +1656,8 @@ fn dragger_mouse_down(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
 fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let ray = a.userdata::<LRay>(0, "Ray")?.0;
     with_world(lua, |w| -> Result<(), ScriptError> {
-        let Some(mut drag) = w.world_drags.draggers.get(&this).cloned() else {
-            let when = if w.world_drags.released.contains(&this) {
+        let Some(mut drag) = w.area[SPACE].world_drags.draggers.get(&this).cloned() else {
+            let when = if w.area[SPACE].world_drags.released.contains(&this) {
                 "after mouseUp"
             } else {
                 "without mouseDown"
@@ -1648,7 +1668,7 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         drag.base.retain(|(part, _)| live_instance(&w.dom, *part));
         if !live_instance(&w.dom, drag.mouse_part) || drag.parts.is_empty() {
             release_dragger(w, &drag);
-            w.world_drags.draggers.remove(&this);
+            w.area[SPACE].world_drags.draggers.remove(&this);
             return Err(ScriptError(
                 "Dragger:MouseMove() failed: the dragged parts no longer exist".into(),
             ));
@@ -1658,7 +1678,7 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         let direction = rbx_vector(ray.direction);
         let (grid, snap_to_grid) = dragger_grid(w);
         if !drag.active && ray_point_distance(origin, direction, drag.down_point) <= grid * 0.5 {
-            w.world_drags.draggers.insert(this, drag);
+            w.area[SPACE].world_drags.draggers.insert(this, drag);
             return Ok(());
         }
         let hit = dragger_hit(w, ray, &dragged);
@@ -1684,7 +1704,7 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             if !kept && hit.is_some() {
                 place(w, &drag.base);
             }
-            w.world_drags.draggers.insert(this, drag);
+            w.area[SPACE].world_drags.draggers.insert(this, drag);
             return Ok(());
         };
         if !drag.active {
@@ -1702,7 +1722,7 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             .find(|(part, _)| *part == drag.mouse_part)
             .copied()
         else {
-            w.world_drags.draggers.insert(this, drag);
+            w.area[SPACE].world_drags.draggers.insert(this, drag);
             return Ok(());
         };
         let single = drag.base.len() == 1;
@@ -1804,7 +1824,7 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             drag.refused = false;
             drag.placed |= !fell;
         }
-        w.world_drags.draggers.insert(this, drag);
+        w.area[SPACE].world_drags.draggers.insert(this, drag);
         Ok(())
     })?;
     Outcome::ret(lua, ())
@@ -1818,7 +1838,7 @@ fn dragger_axis_rotate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
             .ok_or_else(|| a.cast_error(0, "Axis"))?
     };
     with_world(lua, |w| -> Result<(), ScriptError> {
-        let Some(mut drag) = w.world_drags.draggers.get(&this).cloned() else {
+        let Some(mut drag) = w.area[SPACE].world_drags.draggers.get(&this).cloned() else {
             return Ok(());
         };
         if !drag.active || drag.dropped_at_origin {
@@ -1827,7 +1847,7 @@ fn dragger_axis_rotate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
         drag.base.retain(|(part, _)| live_instance(&w.dom, *part));
         if !live_instance(&w.dom, drag.mouse_part) || drag.base.is_empty() {
             release_dragger(w, &drag);
-            w.world_drags.draggers.remove(&this);
+            w.area[SPACE].world_drags.draggers.remove(&this);
             return Err(ScriptError(
                 "Dragger:AxisRotate() failed: the dragged parts no longer exist".into(),
             ));
@@ -1873,7 +1893,7 @@ fn dragger_axis_rotate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
             place(w, &frames);
             drag.base = frames;
         }
-        w.world_drags.draggers.insert(this, drag);
+        w.area[SPACE].world_drags.draggers.insert(this, drag);
         Ok(())
     })?;
     Outcome::ret(lua, ())
@@ -1881,13 +1901,13 @@ fn dragger_axis_rotate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
 
 fn dragger_mouse_up(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     with_world(lua, |w| -> Result<(), ScriptError> {
-        let Some(drag) = w.world_drags.draggers.remove(&this) else {
+        let Some(drag) = w.area[SPACE].world_drags.draggers.remove(&this) else {
             return Err(ScriptError(
                 "Call to LuaDragger::mouseUp without mouseDown".into(),
             ));
         };
         release_dragger(w, &drag);
-        w.world_drags.released.insert(this);
+        w.area[SPACE].world_drags.released.insert(this);
         Ok(())
     })?;
     Outcome::ret(lua, ())

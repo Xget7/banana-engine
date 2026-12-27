@@ -2,6 +2,7 @@
 //! window shows and hears) loads and plays.
 
 use crate::tests::*;
+use rook_lua::SPACE;
 
 /// Options whose install holds a real 1 s WAV at `sounds/tone.wav`.
 pub(super) fn tone_options(name: &str) -> Options {
@@ -532,5 +533,5 @@ fn a_write_keeps_nothing_for_a_sound_that_is_gone() {
     );
     server.start();
     step_until(&mut server, |log| log.iter().any(|l| l == "done"));
-    assert!(server.runtime.world().audio.shown.is_empty());
+    assert!(server.runtime.world().area[SPACE].audio.shown.is_empty());
 }

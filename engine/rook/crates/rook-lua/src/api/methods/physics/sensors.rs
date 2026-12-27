@@ -18,7 +18,8 @@ use crate::runtime::ctx::convert::{from_lua_vector, vector3_to_lua};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::{dispatch, fire};
-use crate::runtime::world::{SensorSample, World};
+use crate::runtime::world::World;
+use crate::space_area::{SPACE, SensorSample};
 use crate::types::LCFrame;
 
 const AIR: u32 = 1792;
@@ -90,7 +91,7 @@ fn due(w: &World, id: InstanceId) -> bool {
     if w.dom.enum_item_property(id, "UpdateType") == Some("Manual") {
         return false;
     }
-    let sample = w.sensor_samples.get(&id);
+    let sample = w.area[SPACE].sensor_samples.get(&id);
     if w.dom.class_name(id) != "ControllerPartSensor" {
         return sample.is_some();
     }
@@ -116,7 +117,7 @@ fn recompute(lua: &Lua, id: InstanceId) -> ApiResult<bool> {
         let values = computed(w, id);
         let sample = sample(w, id);
         if !w.dom.is_destroyed(id) {
-            w.sensor_samples.insert(id, sample);
+            w.area[SPACE].sensor_samples.insert(id, sample);
         }
         let start = w.dom.journal().end();
         let mut changed = false;
@@ -197,7 +198,7 @@ pub(crate) fn on_write(lua: &Lua, id: InstanceId, name: &str, before: &Value) {
     with_world(lua, |w| {
         if PART_OUTPUTS.contains(&name) && !w.dom.is_destroyed(id) {
             let sample = sample(w, id);
-            w.sensor_samples.insert(id, sample);
+            w.area[SPACE].sensor_samples.insert(id, sample);
         }
     });
     if with_world(lua, |w| stored(w, id, name)).as_ref() != Some(before) {

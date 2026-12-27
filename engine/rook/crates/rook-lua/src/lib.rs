@@ -13,6 +13,7 @@ mod haptics;
 mod net;
 pub mod runtime;
 mod session_crypto;
+mod space_area;
 mod styles;
 pub mod testing;
 pub mod types;
@@ -28,6 +29,7 @@ pub use api::methods::web::requests::{WebAnswer, WebRequest};
 pub use api::model_bounds::pivot_of;
 pub use calls::hosting::Closing;
 pub use calls::input::input_object;
+pub use calls::space::SpaceRuntime;
 pub use net::QueuedEvents;
 pub use net::{MESSAGE_LIMIT, NetValue, RemoteKind, RemoteMessage, UNRELIABLE_LIMIT, size_within};
 pub use runtime::world::{
@@ -35,6 +37,7 @@ pub use runtime::world::{
     SoundControl,
 };
 pub use session_crypto::{decrypt_session_string, encrypt_session_string, new_session_key};
+pub use space_area::{SPACE, SpaceWorld};
 pub use virtual_input::VirtualInputEvent;
 
 use std::cell::{Cell, Ref, RefCell, RefMut};
@@ -64,10 +67,12 @@ pub struct Runtime {
 
 impl Runtime {
     pub fn new(dom: Dom, clock: Clock) -> mlua::Result<Self> {
+        runtime::area::register(&space_area::AREA);
         Self::with_world(World::new(dom, clock))
     }
 
     pub fn new_client(dom: Dom, clock: Clock) -> mlua::Result<Self> {
+        runtime::area::register(&space_area::AREA);
         let mut world = World::new(dom, clock);
         world.is_client = true;
         Self::with_world(world)

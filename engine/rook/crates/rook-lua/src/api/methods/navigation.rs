@@ -12,6 +12,7 @@ use crate::runtime::scheduler::Queue;
 use crate::runtime::signal::{SignalKey, Signals};
 use crate::runtime::threads::{drain_deferred, fire};
 use crate::runtime::world::{Handler, Job, WaitKind, World};
+use crate::space_area::SPACE;
 use crate::types::LPathWaypoint;
 
 /// Once per task step, after physics and Heartbeat. Release the world
@@ -20,18 +21,19 @@ pub(crate) fn step(lua: &Lua) {
     let events = with_world(lua, |w| {
         let now = w.scheduler.now();
         let World {
-            navigation,
+            area,
             dom,
             physics,
             signals,
             ..
         } = w;
+        let navigation = &mut area[SPACE].navigation;
         let mut events = navigation.step(dom, physics, now, |path| observed(signals, path));
         let (prepared, answered) = navigation.advance(dom, physics, |path| observed(signals, path));
         events.extend(prepared);
         for job in answered
             .into_iter()
-            .filter_map(|ticket| w.navigation_waiting.remove(&ticket))
+            .filter_map(|ticket| w.area[SPACE].navigation_waiting.remove(&ticket))
         {
             w.scheduler.schedule(Queue::Task, 0.0, job);
         }
@@ -52,7 +54,7 @@ fn deliver(lua: &Lua, events: Vec<Transition>) {
     }
     for event in events {
         // An immediate handler may have replaced the rest of this route.
-        if with_world(lua, |w| w.navigation.is_current(&w.dom, &event)) {
+        if with_world(lua, |w| w.area[SPACE].navigation.is_current(&w.dom, &event)) {
             fire(
                 lua,
                 &SignalKey::event(event.path, event.name),
@@ -103,7 +105,7 @@ fn create_path(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn new_path(lua: &Lua, agent: Agent) -> ApiResult<InstanceId> {
-    super::mutate(lua, |w| w.navigation.create(&mut w.dom, agent))
+    super::mutate(lua, |w| w.area[SPACE].navigation.create(&mut w.dom, agent))
 }
 
 fn complete(lua: &Lua, waiting: Option<Ticket>, result: impl IntoLuaMulti) -> ApiResult<Outcome> {
@@ -115,7 +117,7 @@ fn complete(lua: &Lua, waiting: Option<Ticket>, result: impl IntoLuaMulti) -> Ap
     };
     with_world(lua, |w| match waiting {
         Some(ticket) => {
-            w.navigation_waiting.insert(ticket, job);
+            w.area[SPACE].navigation_waiting.insert(ticket, job);
         }
         None => {
             w.scheduler.schedule(Queue::Task, 0.0, job);
@@ -169,12 +171,13 @@ fn vector3_arg(a: &Args, i: usize) -> ApiResult<Vec3> {
 fn compute(lua: &Lua, id: InstanceId, start: Vec3, finish: Vec3) -> ApiResult<Option<Ticket>> {
     let (events, waiting) = super::mutate(lua, |w| {
         let World {
-            navigation,
+            area,
             dom,
             physics,
             signals,
             ..
         } = w;
+        let navigation = &mut area[SPACE].navigation;
         navigation.compute(id, start, finish, dom, physics, |path| {
             observed(signals, path)
         })
@@ -185,7 +188,8 @@ fn compute(lua: &Lua, id: InstanceId, start: Vec3, finish: Vec3) -> ApiResult<Op
 
 fn waypoint_data(lua: &Lua, id: InstanceId) -> Vec<LPathWaypoint> {
     with_world(lua, |w| {
-        w.navigation
+        w.area[SPACE]
+            .navigation
             .waypoints(id)
             .into_iter()
             .map(|waypoint| LPathWaypoint {
@@ -212,7 +216,7 @@ fn get_point_coordinates(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Out
 
 fn check_occlusion_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let start = a.number(0)?;
-    let blocked = with_world(lua, |w| w.navigation.first_blocked(this, start))
+    let blocked = with_world(lua, |w| w.area[SPACE].navigation.first_blocked(this, start))
         .map_err(|_| ScriptError("Start point value is invalid".into()))?;
     complete(lua, None, blocked.map_or(-1, |index| index as i32))
 }

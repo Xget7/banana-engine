@@ -1,6 +1,7 @@
 use super::{scene, step};
 use crate::Runtime;
 use crate::runtime::scheduler::Clock;
+use crate::space_area::SPACE;
 use rook_dom::Dom;
 
 const PRELUDE: &str = r#"
@@ -71,7 +72,7 @@ fn collecting_every_path_keeps_the_navigation_snapshot() {
         "#);
         if collecting {
             collect(&rt);
-            assert_eq!(rt.world().navigation.ids().count(), 0);
+            assert_eq!(rt.world().area[SPACE].navigation.ids().count(), 0);
         }
         run("shared.status(0.03125)");
         let log: Vec<_> = rt.take_log().into_iter().map(|e| e.message).collect();
@@ -101,12 +102,12 @@ fn collecting_every_path_keeps_part_changes_noted() {
         step(&rt);
         if collecting {
             collect(&rt);
-            assert_eq!(rt.world().navigation.ids().count(), 0);
+            assert_eq!(rt.world().area[SPACE].navigation.ids().count(), 0);
         }
         run("box(0, 0, 0, 4, 1, 4)");
         step(&rt);
         assert!(
-            rt.world().navigation.contacts_pending(),
+            rt.world().area[SPACE].navigation.contacts_pending(),
             "collecting {collecting}"
         );
     }

@@ -1,3 +1,4 @@
+use crate::space_area::SPACE;
 use crate::tests::*;
 
 const SCENE: &str = r#"
@@ -533,9 +534,9 @@ fn detached_paths_retire_only_when_no_longer_referenced() {
         None,
     )
     .unwrap();
-    assert_eq!(rt.world().navigation.ids().count(), 3);
+    assert_eq!(rt.world().area[SPACE].navigation.ids().count(), 3);
     collect();
-    assert_eq!(rt.world().navigation.ids().count(), 2);
+    assert_eq!(rt.world().area[SPACE].navigation.ids().count(), 2);
     rt.run_source(
         "Script",
         r#"
@@ -546,7 +547,7 @@ fn detached_paths_retire_only_when_no_longer_referenced() {
     )
     .unwrap();
     collect();
-    assert_eq!(rt.world().navigation.ids().count(), 0);
+    assert_eq!(rt.world().area[SPACE].navigation.ids().count(), 0);
     assert!(rt.take_log().is_empty());
 }
 

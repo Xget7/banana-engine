@@ -1,10 +1,7 @@
 use mlua::{Function, Lua, MultiValue, Value as LuaValue};
-use rook_content::ContentRef;
 use rook_dom::InstanceId;
-use rook_types::Content;
 
-use crate::api::methods::physics::mesh_part;
-use crate::api::methods::{RawMethod, mutate, ret_instance};
+use crate::api::methods::{RawMethod, mutate};
 use crate::runtime::ctx::args::{Args, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 
@@ -14,7 +11,6 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     }
     Some(match name {
         "ApproveAssetId" | "ApproveAssetVersionId" => approve,
-        "CreateMeshPartAsync" => create_mesh_part_async,
         "GetBaseCategories" => get_base_categories,
         "GetBaseSets" => get_base_sets,
         "GetCollection" => get_collection,
@@ -63,40 +59,6 @@ fn insert(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         .ok_or_else(|| ScriptError("Workspace is not available".into()))?;
     mutate(lua, |w| w.dom.set_parent(instance, Some(workspace)))?;
     Outcome::ret(lua, ())
-}
-
-fn mesh_id_arg(a: &Args, i: usize) -> ApiResult<Content> {
-    match a.get(i) {
-        LuaValue::Nil => Err(a.missing(i)),
-        LuaValue::String(s) => Ok(Content::from_uri(s.to_string_lossy())),
-        _ => Err(a.cast_error(i, "ContentId")),
-    }
-}
-
-fn validate_mesh(content: &Content) -> ApiResult<()> {
-    match content.as_uri() {
-        Some(uri) if !uri.is_empty() => match ContentRef::parse(uri) {
-            Some(_) => Ok(()),
-            None => Err(ScriptError(format!(
-                "Mesh content \"{uri}\" is not a valid content id"
-            ))),
-        },
-        _ => Err(ScriptError("Mesh content must not be empty".into())),
-    }
-}
-
-fn create_mesh_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let content = mesh_id_arg(a, 0)?;
-    let collision = a.enum_value(lua, 1, "CollisionFidelity")?;
-    let render = a.enum_value(lua, 2, "RenderFidelity")?;
-    validate_mesh(&content)?;
-    let fidelities = mesh_part::Fidelities {
-        collision,
-        render,
-        fluid: None,
-    };
-    let id = mutate(lua, |w| mesh_part::create(w, content, &fidelities))?;
-    ret_instance(lua, Some(id))
 }
 
 fn wait_asset_version(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {

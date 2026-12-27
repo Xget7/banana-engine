@@ -2,6 +2,7 @@ use rook_audio::Region;
 use rook_types::{CFrame, RollOffMode};
 
 use super::*;
+use rook_lua::SPACE;
 
 #[derive(Debug, Clone)]
 pub struct PlayingSound {
@@ -277,7 +278,7 @@ impl DataModel {
             return true;
         }
         let w = self.runtime.world();
-        !w.audio.graph.borrow_mut().is_empty(&w.dom)
+        !w.area[SPACE].audio.graph.borrow_mut().is_empty(&w.dom)
     }
 
     /// The Sounds to hear now: in the DataModel, loaded and `Playing`,

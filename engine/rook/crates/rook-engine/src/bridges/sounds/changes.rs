@@ -2,6 +2,7 @@
 //! changes applied, local sounds played and their events fired.
 
 use super::*;
+use rook_lua::SPACE;
 use rustc_hash::FxHashSet;
 
 impl DataModel {
@@ -72,7 +73,7 @@ impl DataModel {
         if !collected.is_empty() {
             let mut w = self.runtime.world_mut();
             for id in collected {
-                w.audio.waveforms.remove(&id);
+                w.area[SPACE].audio.waveforms.remove(&id);
             }
         }
     }
@@ -93,10 +94,10 @@ impl DataModel {
         }
         let client = self.role == Role::Client;
         let mut w = self.runtime.world_mut();
-        let mut shown = std::mem::take(&mut w.audio.shown);
+        let mut shown = std::mem::take(&mut w.area[SPACE].audio.shown);
         let world = &mut *w;
         let dom = &mut world.dom;
-        let cached = &world.audio.files;
+        let cached = &world.area[SPACE].audio.files;
         let sounds = &mut self.sounds;
         let root = dom.root();
         let mut dirty: Vec<_> = sounds.dirty.drain().collect();
@@ -183,18 +184,18 @@ impl DataModel {
             }
         }
         shown.retain(|&id, _| dom.get(id).is_some() && dom.is_ancestor_of(root, id));
-        w.audio.files.extend(held);
+        w.area[SPACE].audio.files.extend(held);
         if client && !dropped.is_empty() {
             let used: FxHashSet<&ContentRef> = sounds.tracked.values().flatten().collect();
             for r in dropped.iter().filter(|r| !used.contains(r)) {
-                w.audio.files.remove(r);
+                w.area[SPACE].audio.files.remove(r);
             }
         }
-        w.audio.shown.extend(shown);
+        w.area[SPACE].audio.shown.extend(shown);
         for (id, audio) in waveforms {
             match audio {
-                Some(audio) => _ = w.audio.waveforms.insert(id, audio),
-                None => _ = w.audio.waveforms.remove(&id),
+                Some(audio) => _ = w.area[SPACE].audio.waveforms.insert(id, audio),
+                None => _ = w.area[SPACE].audio.waveforms.remove(&id),
             }
         }
         wanted
@@ -220,7 +221,7 @@ impl DataModel {
         };
         let mut w = self.runtime.world_mut();
         if let Load::Loaded(audio) = &load {
-            w.audio.files.insert(r.clone(), audio.clone());
+            w.area[SPACE].audio.files.insert(r.clone(), audio.clone());
             let dom = &w.dom;
             let sounds = &mut self.sounds;
             sounds.local.retain(|(id, wants)| {
@@ -261,8 +262,8 @@ impl DataModel {
         }
         for (id, audio) in waveforms {
             match audio {
-                Some(audio) => _ = w.audio.waveforms.insert(id, audio),
-                None => _ = w.audio.waveforms.remove(&id),
+                Some(audio) => _ = w.area[SPACE].audio.waveforms.insert(id, audio),
+                None => _ = w.area[SPACE].audio.waveforms.remove(&id),
             }
         }
     }

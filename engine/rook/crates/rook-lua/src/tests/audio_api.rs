@@ -2,6 +2,7 @@
 //! pins, Wires, lifecycle and state. No media is fetched or decoded, so
 //! `LoadAsync` cannot load and `Play` never starts.
 
+use crate::space_area::SPACE;
 use crate::tests::*;
 
 /// The player probe captured in Studio 0.751 Edit (harness
@@ -209,7 +210,7 @@ fn wires_changed_during_a_suppressed_restyle_update_the_wiring() {
         crate::runtime::threads::dispatch(rt.lua(), start);
         let mut w = rt.world_mut();
         w.suppress_signals = false;
-        let wiring = w.audio.wiring.borrow().clone().unwrap();
+        let wiring = w.area[SPACE].audio.wiring.borrow().clone().unwrap();
         (wiring.iter())
             .map(|c| (c.wire, c.from, c.to))
             .collect::<Vec<_>>()

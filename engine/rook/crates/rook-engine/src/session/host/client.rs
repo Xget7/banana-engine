@@ -3,6 +3,7 @@
 
 use super::waiting::{Call, Held, Unheard};
 use super::*;
+use rook_lua::SpaceRuntime;
 use rook_lua_characters::prelude::*;
 
 /// A client end: its DataModel and how its instances map to the server's.

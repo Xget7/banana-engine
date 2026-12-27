@@ -10,6 +10,7 @@ use rook_audio::effects::{Effect, Reverb};
 use rook_audio::graph::{Graph, Runner};
 
 use super::*;
+use rook_lua::SPACE;
 
 /// A client's own rendering of the graph, to measure its analyzers.
 #[derive(Debug)]
@@ -134,15 +135,15 @@ impl DataModel {
     fn run_scheduled(&self) {
         let start = {
             let mut w = self.runtime.world_mut();
-            if w.audio.scheduled.is_empty() {
+            if w.area[SPACE].audio.scheduled.is_empty() {
                 return;
             }
             let start = w.dom.journal().end();
             let now = w.scheduler.now();
-            let (due, waiting) = std::mem::take(&mut w.audio.scheduled)
+            let (due, waiting) = std::mem::take(&mut w.area[SPACE].audio.scheduled)
                 .into_iter()
                 .partition(|s| s.at <= now);
-            w.audio.scheduled = waiting;
+            w.area[SPACE].audio.scheduled = waiting;
             for s in due {
                 rook_dom::ignore_stale(rook_lua::audio_api::set_playing(&mut w, s.player, s.play));
             }
@@ -211,7 +212,7 @@ impl DataModel {
     fn render_graph(&mut self, dt: f64) {
         let [analyzers, readers, writers] = {
             let w = self.runtime.world();
-            let mut graph = w.audio.graph.borrow_mut();
+            let mut graph = w.area[SPACE].audio.graph.borrow_mut();
             ["AudioAnalyzer", "AudioStreamReader", "AudioStreamWriter"]
                 .map(|class| graph.of_class(&w.dom, class))
         };
@@ -238,14 +239,14 @@ impl DataModel {
             let n = frames.min(rook_audio::graph::meter::BLOCK);
             block.resize(n, [0.0; 2]);
             for (&id, timeline) in hearing.writers() {
-                w.audio.streams.play(id, &mut block);
+                w.area[SPACE].audio.streams.play(id, &mut block);
                 timeline.push(&block);
             }
             block.fill([0.0; 2]);
             m.runner.render(&mut block);
             for &id in &readers {
                 if let Some(heard) = m.runner.heard_by(id) {
-                    w.audio.streams.hear(&w.dom, id, heard);
+                    w.area[SPACE].audio.streams.hear(&w.dom, id, heard);
                 }
             }
             frames -= n;
@@ -266,7 +267,7 @@ impl DataModel {
                     Some("Large") => 2048,
                     _ => 512,
                 };
-                w.audio.spectra.insert(id, meter.spectrum(bins));
+                w.area[SPACE].audio.spectra.insert(id, meter.spectrum(bins));
             }
         }
     }

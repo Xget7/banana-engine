@@ -74,11 +74,7 @@ pub fn dispatch(lua: &Lua, start: u64) {
 pub fn dispatch_range(lua: &Lua, Range { start, end }: Range<u64>) {
     if with_world(lua, |w| w.suppress_signals) {
         with_world(lua, |w| {
-            let touched = (w.dom.journal().since(start).iter())
-                .any(|change| crate::audio_api::touches_wiring(&w.dom, change));
-            if touched {
-                crate::audio_api::reset_wiring(w);
-            }
+            crate::runtime::area::passed_unheard(w, &(start..end));
         });
         return;
     }
@@ -149,10 +145,10 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
         let mut custom_action = None;
         let mut lost_input = None;
         let steps = with_world(lua, |w| {
+            crate::runtime::area::note_change(w, pos);
             let change = w.dom.journal().get(pos)?;
             custom_action = w.custom_events.note_change(&w.dom, change);
             lost_input = crate::api::methods::input_actions::note_change(w, change);
-            w.procedural_models.note_change(&w.dom, change);
             w.model_turns.note_change(change);
             w.layout_sorts.note_change(&w.dom, change);
             stopped = crate::api::scripts::stopped_by(w, change);
@@ -224,20 +220,7 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
     for base in edited_rule_lists {
         fire(lua, &SignalKey::event(base, "StyleRulesChanged"), &[]);
     }
-    let wiring = with_world(lua, |w| {
-        let touched = positions().any(|pos| {
-            w.dom
-                .journal()
-                .get(pos)
-                .is_some_and(|change| crate::audio_api::touches_wiring(&w.dom, change))
-        });
-        if touched {
-            crate::audio_api::take_wiring_changes(w)
-        } else {
-            Vec::new()
-        }
-    });
-    crate::api::methods::audio::audio_api::fire_wiring_changed(lua, wiring);
+    crate::runtime::area::heard(lua, ranges);
     if !destroyed.is_empty() {
         with_world(lua, |w| {
             for &id in &destroyed {
@@ -248,7 +231,6 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
             for id in destroyed {
                 w.signals.disconnect_instance(id);
                 w.actors.forget(id);
-                w.sensor_samples.remove(&id);
                 crate::runtime::area::destroyed(w, id);
                 w.gripless_tools.remove(&id);
             }

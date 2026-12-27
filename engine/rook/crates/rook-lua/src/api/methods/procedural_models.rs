@@ -25,6 +25,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, api_ret, with
 use crate::runtime::removal;
 use crate::runtime::threads::{cancel, next_epoch, resume};
 use crate::runtime::world::{Job, WaitKind, World};
+use crate::space_area::SPACE;
 
 const MAX_STEP_ROUNDS: usize = 64;
 
@@ -394,7 +395,7 @@ fn place_stand_in(lua: &Lua, model: InstanceId) -> ApiResult<()> {
 }
 
 fn apply_default_attributes(lua: &Lua, model: InstanceId, defaults: &mlua::Table) -> ApiResult<()> {
-    let pending = with_world(lua, |w| w.procedural_models.is_dirty(model));
+    let pending = with_world(lua, |w| w.area[SPACE].procedural_models.is_dirty(model));
     for pair in defaults.clone().pairs::<LuaValue, LuaValue>() {
         let (key, value) = pair?;
         let LuaValue::String(name) = key else {
@@ -412,7 +413,7 @@ fn apply_default_attributes(lua: &Lua, model: InstanceId, defaults: &mlua::Table
         })?;
     }
     if !pending {
-        with_world(lua, |w| w.procedural_models.clear_dirty(model));
+        with_world(lua, |w| w.area[SPACE].procedural_models.clear_dirty(model));
     }
     Ok(())
 }
@@ -463,8 +464,12 @@ fn prepare(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let a = Args::new(args, "prepare");
     let token = a.number(0)? as u64;
     let Some((model, generator)) = with_world(lua, |w| {
-        let model = w.procedural_models.run_of(token)?;
-        let generator = w.procedural_models.running.get(&model)?.generator;
+        let model = w.area[SPACE].procedural_models.run_of(token)?;
+        let generator = w.area[SPACE]
+            .procedural_models
+            .running
+            .get(&model)?
+            .generator;
         w.modules.quiet.remove(&generator);
         Some((model, generator))
     }) else {
@@ -482,7 +487,7 @@ fn prepare(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let params = parameters(lua, model)?;
     let target = with_world(lua, |w| -> ApiResult<InstanceId> {
         let target = w.dom.create_by_name("GeneratedFolder")?;
-        match w.procedural_models.running.get_mut(&model) {
+        match w.area[SPACE].procedural_models.running.get_mut(&model) {
             Some(run) if run.token == token && run.generator == generator => {
                 run.target = Some(target);
                 Ok(target)
@@ -510,12 +515,12 @@ fn finished(lua: &Lua, args: MultiValue) -> ApiResult<()> {
 
 fn settle(lua: &Lua, token: u64, result: Result<(), String>) {
     let Some((model, run, outdated)) = with_world(lua, |w| {
-        let model = w.procedural_models.run_of(token)?;
-        let run = w.procedural_models.running.remove(&model)?;
+        let model = w.area[SPACE].procedural_models.run_of(token)?;
+        let run = w.area[SPACE].procedural_models.running.remove(&model)?;
         w.modules.quiet.remove(&run.generator);
-        let outdated = run.yielded && w.procedural_models.is_dirty(model);
+        let outdated = run.yielded && w.area[SPACE].procedural_models.is_dirty(model);
         if !outdated {
-            w.procedural_models.clear_dirty(model);
+            w.area[SPACE].procedural_models.clear_dirty(model);
         }
         Some((model, run, outdated))
     }) else {
@@ -550,9 +555,9 @@ fn complete(lua: &Lua, model: InstanceId, token: u64, result: Result<(), String>
         tracing::warn!("reporting a generation failed: {}", error.0);
     }
     with_world(lua, |w| {
-        let waiters = w.procedural_models.waiting.remove(&model);
+        let waiters = w.area[SPACE].procedural_models.waiting.remove(&model);
         release(w, waiters.into_iter().flatten(), ok);
-        w.procedural_models.settled = Some((token, ok));
+        w.area[SPACE].procedural_models.settled = Some((token, ok));
     });
 }
 
@@ -584,7 +589,7 @@ fn migrate_target(lua: &Lua, model: InstanceId, target: InstanceId) -> ApiResult
         }
     }
     let primary = with_world(lua, |w| {
-        let part = w.procedural_models.primary.remove(&target)?;
+        let part = w.area[SPACE].procedural_models.primary.remove(&target)?;
         (is_live(w, part) && w.dom.is_ancestor_of(folder, part)).then_some(part)
     });
     if primary.is_some() {
@@ -598,7 +603,7 @@ fn discard(lua: &Lua, target: Option<InstanceId>) {
         return;
     };
     let live = with_world(lua, |w| {
-        w.procedural_models.primary.remove(&target);
+        w.area[SPACE].procedural_models.primary.remove(&target);
         is_live(w, target)
     });
     if live && let Err(error) = removal::destroy(lua, target) {
@@ -618,7 +623,9 @@ fn stop(lua: &Lua, run: &Run) {
 }
 
 fn stop_running(lua: &Lua, model: InstanceId) {
-    if let Some(run) = with_world(lua, |w| w.procedural_models.running.remove(&model)) {
+    if let Some(run) = with_world(lua, |w| {
+        w.area[SPACE].procedural_models.running.remove(&model)
+    }) {
         stop(lua, &run);
     }
 }
@@ -663,7 +670,7 @@ fn generation_thread(lua: &Lua) -> mlua::Result<Thread> {
 fn start(lua: &Lua, model: InstanceId) -> ApiResult<Started> {
     stop_running(lua, model);
     let (token, generator, valid) = with_world(lua, |w| {
-        let state = &mut w.procedural_models;
+        let state = &mut w.area[SPACE].procedural_models;
         state.clear_dirty(model);
         state.next_token += 1;
         let token = state.next_token;
@@ -682,7 +689,7 @@ fn start(lua: &Lua, model: InstanceId) -> ApiResult<Started> {
     let thread = generation_thread(lua)?;
     let module = push_instance(lua, generator)?;
     with_world(lua, |w| {
-        if w.procedural_models.stale.remove(&generator) {
+        if w.area[SPACE].procedural_models.stale.remove(&generator) {
             w.modules.results.remove(&generator);
             w.modules.failed.remove(&generator);
         }
@@ -694,12 +701,12 @@ fn start(lua: &Lua, model: InstanceId) -> ApiResult<Started> {
             target: None,
             yielded: false,
         };
-        w.procedural_models.running.insert(model, run);
-        w.procedural_models.generating += 1;
+        w.area[SPACE].procedural_models.running.insert(model, run);
+        w.area[SPACE].procedural_models.generating += 1;
     });
     resume(lua, &thread, (token as f64, module));
     let yielded = with_world(lua, |w| {
-        let state = &mut w.procedural_models;
+        let state = &mut w.area[SPACE].procedural_models;
         state.generating -= 1;
         let run = state.running.get_mut(&model)?;
         (run.token == token).then(|| {
@@ -709,14 +716,14 @@ fn start(lua: &Lua, model: InstanceId) -> ApiResult<Started> {
     });
     match yielded {
         Some(true) => {
-            with_world(lua, |w| w.procedural_models.clear_dirty(model));
+            with_world(lua, |w| w.area[SPACE].procedural_models.clear_dirty(model));
             return Ok(Started::Yielded);
         }
         Some(false) => settle(lua, token, Err("OnGenerate did not finish".to_owned())),
         None => {}
     }
     Ok(with_world(lua, |w| {
-        match w.procedural_models.settled.take() {
+        match w.area[SPACE].procedural_models.settled.take() {
             Some((settled, ok)) if settled == token => Started::Done(ok),
             _ => Started::Abandoned,
         }
@@ -725,7 +732,7 @@ fn start(lua: &Lua, model: InstanceId) -> ApiResult<Started> {
 
 fn reap(lua: &Lua) {
     let (runs, ended) = with_world(lua, |w| {
-        let state = &mut w.procedural_models;
+        let state = &mut w.area[SPACE].procedural_models;
         let waiters = std::mem::take(&mut state.abandoned_waiters);
         let runs = std::mem::take(&mut state.abandoned_runs);
         let mut ended: Vec<u64> = (state.running.values())
@@ -750,17 +757,17 @@ pub(crate) fn step(lua: &Lua) {
     let mut ran = FxHashSet::default();
     for _ in 0..MAX_STEP_ROUNDS {
         let due = with_world(lua, |w| {
-            let order = std::mem::take(&mut w.procedural_models.order);
+            let order = std::mem::take(&mut w.area[SPACE].procedural_models.order);
             let mut due = Vec::new();
             for id in order {
-                if !w.procedural_models.is_dirty(id) {
+                if !w.area[SPACE].procedural_models.is_dirty(id) {
                     continue;
                 }
                 if ran.contains(&id) {
-                    w.procedural_models.order.push(id);
+                    w.area[SPACE].procedural_models.order.push(id);
                     continue;
                 }
-                w.procedural_models.clear_dirty(id);
+                w.area[SPACE].procedural_models.clear_dirty(id);
                 if is_live(w, id) && in_data_model(&w.dom, id) {
                     due.push(id);
                 }
@@ -789,7 +796,7 @@ fn clear_error(lua: &Lua, model: InstanceId) {
         tracing::warn!("clearing a generation error failed: {}", error.0);
     }
     with_world(lua, |w| {
-        let waiters = w.procedural_models.waiting.remove(&model);
+        let waiters = w.area[SPACE].procedural_models.waiting.remove(&model);
         release(w, waiters.into_iter().flatten(), true);
     });
 }
@@ -797,7 +804,7 @@ fn clear_error(lua: &Lua, model: InstanceId) {
 fn force_generation(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let caller = lua.current_thread();
     let (inside, pending) = with_world(lua, |w| {
-        let state = &w.procedural_models;
+        let state = &w.area[SPACE].procedural_models;
         let inside = state.generating > 0 || state.running.values().any(|r| r.thread == caller);
         let pending = state.is_dirty(this) || state.running.contains_key(&this);
         (inside, pending)
@@ -811,7 +818,7 @@ fn force_generation(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome>
         return Outcome::ret(lua, true);
     }
     if with_world(lua, |w| w.dom.ref_property(this, "Generator").is_none()) {
-        with_world(lua, |w| w.procedural_models.clear_dirty(this));
+        with_world(lua, |w| w.area[SPACE].procedural_models.clear_dirty(this));
         clear_error(lua, this);
         return Outcome::ret(lua, true);
     }
@@ -826,7 +833,7 @@ fn force_generation(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome>
                 && in_data_model(&w.dom, this)
                 && w.dom.ref_property(this, "Generator").is_some()
             {
-                w.procedural_models.mark_dirty(this);
+                w.area[SPACE].procedural_models.mark_dirty(this);
             }
         });
     }
@@ -841,14 +848,18 @@ fn wait_for_generation(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outco
         ));
     }
     let pending = with_world(lua, |w| {
-        let state = &w.procedural_models;
+        let state = &w.area[SPACE].procedural_models;
         state.is_dirty(this) || state.running.contains_key(&this)
     });
     if pending {
         let thread = lua.current_thread();
         let epoch = next_epoch(lua, &thread);
         with_world(lua, |w| {
-            let waiters = w.procedural_models.waiting.entry(this).or_default();
+            let waiters = w.area[SPACE]
+                .procedural_models
+                .waiting
+                .entry(this)
+                .or_default();
             waiters.push(Waiter { thread, epoch });
         });
         return Ok(Outcome::Yield);
@@ -860,7 +871,7 @@ fn set_primary_part(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
     if let Some(part) = a.object_of(lua, 0, "BasePart")? {
         with_world(lua, |w| {
             if w.dom.is_ancestor_of(this, part) {
-                w.procedural_models.primary.insert(this, part);
+                w.area[SPACE].procedural_models.primary.insert(this, part);
             }
         });
     }

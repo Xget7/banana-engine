@@ -127,9 +127,10 @@ pub(crate) static AREA: Area = Area {
     },
     tool_holder: tools::holder,
     animation_memory: crate::animation::memory::clip_reports,
+    ..Area::NONE
 };
 
-fn state(dom: &Dom) -> Option<Box<dyn AreaData>> {
+fn state(dom: &mut Dom) -> Option<Box<dyn AreaData>> {
     let composite_value_curves = CompositeValueCurves::loaded(dom);
     let float_curves = FloatCurves::loaded(dom);
     Some(Box::new(Characters {

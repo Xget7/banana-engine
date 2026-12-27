@@ -9,7 +9,7 @@ use crate::runtime::world::World;
 /// `Volume` is kept within 0 to 10 and `PlaybackSpeed` (and `Pitch`) within
 /// 0 to 20, the roll-off distances at 0 or more; a `TimePosition` a script
 /// sets is where the next `Play` starts.
-pub(super) fn set_sound(
+pub(crate) fn set_sound(
     w: &mut World,
     id: InstanceId,
     name: &str,
