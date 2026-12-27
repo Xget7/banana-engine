@@ -1,13 +1,17 @@
 //! `cargo xtask conformance run`: every case with an expectation in Rook, compared.
 
-use rook_lua_characters::prelude::*;
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::Context;
 use rook_dom::InstanceId;
 use rook_engine::session::Session;
 use rook_engine::{DataModel, GamepadKind, InputEvent, Options, Server};
 use rook_formats::Format;
+use rook_lua_characters::prelude::*;
 use rook_types::Value;
 
 use super::*;
@@ -72,7 +76,9 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     } else {
         rook_lua::SignalBehavior::Immediate
     };
+    let pinned = case.navigation_key.map(PinnedSettings::write).transpose()?;
     let options = Options {
+        user_settings: pinned.as_ref().map(|p| p.file.clone()),
         window: case.input.is_some().then_some((display.0, display.1)),
         ..options()
     };
@@ -214,6 +220,69 @@ fn install_freecam(server: &DataModel, player: InstanceId, source: &str) -> anyh
     dom.set_parent(script, Some(screen))?;
     dom.set_parent(screen, Some(gui))?;
     Ok(())
+}
+
+struct PinnedSettings {
+    folder: PathBuf,
+    file: PathBuf,
+}
+
+impl PinnedSettings {
+    fn write(navigation_key: bool) -> anyhow::Result<Self> {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let nonce =
+            RandomState::new().hash_one((std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let folder = std::env::temp_dir().join(format!("rook-conformance-settings-{nonce:016x}"));
+        let pinned = Self {
+            file: folder.join("GlobalBasicSettings.xml"),
+            folder,
+        };
+        let xml = format!(
+            "<roblox version=\"4\"><Item class=\"UserGameSettings\" referent=\"RBX1\"><Properties><string name=\"Name\">GameSettings</string><bool name=\"UiNavigationKeyBindEnabled\">{navigation_key}</bool></Properties></Item></roblox>"
+        );
+        seal(&pinned, xml.as_bytes())?;
+        Ok(pinned)
+    }
+}
+
+#[cfg(unix)]
+fn seal(pinned: &PinnedSettings, xml: &[u8]) -> anyhow::Result<()> {
+    use std::io::Write as _;
+    use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&pinned.folder)?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o400)
+        .open(&pinned.file)?
+        .write_all(xml)?;
+    let read_only = std::fs::Permissions::from_mode(0o500);
+    std::fs::set_permissions(&pinned.folder, read_only)?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn unseal(folder: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let _ = std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700));
+}
+
+#[cfg(not(unix))]
+fn seal(_: &PinnedSettings, _: &[u8]) -> anyhow::Result<()> {
+    anyhow::bail!("--! user-setting needs a Unix host")
+}
+
+#[cfg(not(unix))]
+fn unseal(_: &std::path::Path) {}
+
+impl Drop for PinnedSettings {
+    fn drop(&mut self) {
+        unseal(&self.folder);
+        let _ = std::fs::remove_file(&self.file);
+        let _ = std::fs::remove_dir(&self.folder);
+    }
 }
 
 fn options() -> Options {
@@ -362,6 +431,18 @@ pub(crate) fn run(
         DEFAULT_VIEWPORT
     };
     let cases = cases(root, filter)?;
+    if let Some(case) = cases.iter().find(|case| case.navigation_key.is_some()) {
+        anyhow::ensure!(
+            cfg!(unix),
+            "{}: --! user-setting needs a Unix host",
+            case.id
+        );
+        anyhow::ensure!(
+            options().core_scripts.is_some(),
+            "{}: --! user-setting needs the core scripts",
+            case.id
+        );
+    }
     let (mut passed, mut failed, mut missing) = (0, 0, 0);
     for case in &cases {
         let Ok(expected) = std::fs::read_to_string(expected_path(root, &case.id)) else {
@@ -718,5 +799,96 @@ fn a_device_line_plugs_the_device_into_the_client() {
     )
     .unwrap();
     assert_eq!(observed(), "true true true");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_client_case_alone_may_pin_the_navigation_key() {
+    let line = "--! user-setting UiNavigationKeyBindEnabled";
+    for (source, value) in [
+        ("log(1)".to_owned(), None),
+        (format!("{line} true"), Some(true)),
+        (format!("  {line} false  "), Some(false)),
+    ] {
+        let parsed = navigation_key("case", "", &source, true).unwrap();
+        assert_eq!(parsed, value, "{source}");
+    }
+    let pinned = format!("{line} false");
+    for (place, source, on_client) in [
+        ("", line.to_owned(), true),
+        ("", format!("{line} off"), true),
+        ("", format!("{line} false extra"), true),
+        ("", "--! user-setting MasterVolume false".to_owned(), true),
+        (
+            "",
+            "--! user-settingUiNavigationKeyBindEnabled false".to_owned(),
+            true,
+        ),
+        ("", format!("{pinned}\n{pinned}"), true),
+        ("", pinned.clone(), false),
+        (pinned.as_str(), "log(1)".to_owned(), true),
+    ] {
+        let parsed = navigation_key("case", place, &source, on_client);
+        assert!(parsed.is_err(), "{place} {source} {on_client}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pinned_setting_reaches_every_client_and_is_never_saved() {
+    let pinned = PinnedSettings::write(false).unwrap();
+    let (folder, file) = (pinned.folder.clone(), pinned.file.clone());
+    let written = std::fs::read(&file).unwrap();
+    let options = Options {
+        user_settings: Some(file.clone()),
+        ..Options::default()
+    };
+    let server = Server::new(&options).unwrap();
+    let mut session = Session::new(server, options);
+    let enabled = |session: &Session, client: usize| {
+        let world = session.client(client).unwrap().runtime().world();
+        let root = world.user_settings.unwrap();
+        let game = rook_lua::user_settings::game_settings(&world.dom, root).unwrap();
+        world.dom.bool_property(game, "UiNavigationKeyBindEnabled")
+    };
+    session.join("First", 1).unwrap();
+    session.join("Second", 2).unwrap();
+    {
+        let mut world = session.client(0).unwrap().runtime().world_mut();
+        let root = world.user_settings.unwrap();
+        let game = rook_lua::user_settings::game_settings(&world.dom, root).unwrap();
+        world
+            .dom
+            .set_property_by_name(game, "UiNavigationKeyBindEnabled", Value::Bool(true))
+            .unwrap();
+    }
+    for _ in 0..180 {
+        session.step();
+    }
+    session.join("Third", 3).unwrap();
+    assert_eq!(enabled(&session, 0), Some(true));
+    assert_eq!(enabled(&session, 1), Some(false));
+    assert_eq!(enabled(&session, 2), Some(false));
+    drop(session);
+    assert_eq!(std::fs::read(&file).unwrap(), written);
+    drop(pinned);
+    assert!(!folder.exists());
+}
+
+#[test]
+fn a_pinned_case_without_the_core_scripts_fails_even_when_observing() {
+    if options().core_scripts.is_some() {
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("rook-unpinnable-{}", std::process::id()));
+    let case = root.join("cases/client/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(
+        &case,
+        "--! client\n--! user-setting UiNavigationKeyBindEnabled false\nlog(1)",
+    )
+    .unwrap();
+    assert!(run(&root, None, true, false).is_err());
+    assert!(!observed_path(&root, "client/probes/check").exists());
     std::fs::remove_dir_all(&root).unwrap();
 }

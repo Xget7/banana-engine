@@ -84,6 +84,7 @@ struct Case {
     character: bool,
     devices: Vec<Device>,
     settings: Vec<Setting>,
+    navigation_key: Option<bool>,
     /// The place file the set was captured in, its scripts included.
     file: Option<Arc<[u8]>>,
 }
@@ -167,6 +168,7 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
         let (players, events, signals) = directives(&id, &with_place)?;
         let settings = settings(&id, &with_place)?;
         let devices = devices(&id, &with_place)?;
+        let navigation_key = navigation_key(&id, &place, &source, input.is_some())?;
         let character = with_place.lines().any(|l| l.trim() == "--! character");
         let server = helper(&dir, &id, &source)?;
         out.push(Case {
@@ -180,6 +182,7 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
             character,
             devices,
             settings,
+            navigation_key,
             file: file.clone(),
         });
     }
@@ -270,6 +273,42 @@ fn devices(id: &str, source: &str) -> anyhow::Result<Vec<Device>> {
             other => anyhow::bail!("{id}: unknown device {other}"),
         })
         .collect()
+}
+
+fn navigation_key(
+    id: &str,
+    place: &str,
+    source: &str,
+    on_client: bool,
+) -> anyhow::Result<Option<bool>> {
+    let lines = |text: &str| {
+        text.lines()
+            .filter_map(|line| line.trim().strip_prefix("--! user-setting"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    anyhow::ensure!(
+        lines(place).is_empty(),
+        "{id}: --! user-setting belongs in a client case, not place.txt"
+    );
+    let lines = lines(source);
+    let Some(rest) = lines.first() else {
+        return Ok(None);
+    };
+    anyhow::ensure!(
+        lines.len() == 1,
+        "{id}: more than one --! user-setting line"
+    );
+    let value = match rest.split_whitespace().collect::<Vec<_>>()[..] {
+        ["UiNavigationKeyBindEnabled", "true"] if rest.starts_with(' ') => true,
+        ["UiNavigationKeyBindEnabled", "false"] if rest.starts_with(' ') => false,
+        _ => anyhow::bail!("{id}: expected --! user-setting UiNavigationKeyBindEnabled true|false"),
+    };
+    anyhow::ensure!(
+        on_client,
+        "{id}: --! user-setting does nothing outside a client case"
+    );
+    Ok(Some(value))
 }
 
 fn settings(id: &str, source: &str) -> anyhow::Result<Vec<Setting>> {

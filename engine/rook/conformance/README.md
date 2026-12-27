@@ -51,6 +51,13 @@ checked against it.
   seconds, 0.2 by default. It stands for a press made by hand in Studio.
 - `--! set Service.Property Item` sets an enum setting of the place before
   anyone joins, such as `--! set Workspace.FluidForces Experimental`.
+- `--! user-setting UiNavigationKeyBindEnabled true` (or `false`) gives each player of a client case that `UserSettings().GameSettings` value, for comparing with a capture from a Studio that had it.
+  Studio keeps its own settings, apart from the player client's, so the value says what that Studio had and not what Roblox ships.
+  Without the line Rook keeps its default.
+  No other setting can be named.
+  The line goes in the client case's own file, not in `place.txt` or a server case, and needs a Unix host and the core scripts (see below); otherwise the run fails.
+  Rook reads the value from a private read-only file, so nothing a script changes reaches another player or a real settings file.
+  `record` does not set the value in Studio.
 - A set's `cases/place.txt` holds the `--!` lines shared by every case in it.
 - A set's `cases/place.rbxl` is the place file its cases play in, scripts included; without one the world is empty and a character falls.
 - `--! signals deferred` (or `immediate`) picks the signal mode for a case
