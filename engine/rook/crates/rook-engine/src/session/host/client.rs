@@ -363,10 +363,8 @@ impl ClientHost {
                     .into_iter()
                     .map(|(player, old)| (player, old, old.and_then(|c| rt.push_instance(c).ok())))
                     .collect();
-                let (local, added, deaths) = {
+                let (mut batch, deaths) = {
                     let mut w = rt.world_mut();
-                    let character =
-                        |dom: &rook_dom::Dom| local.and_then(|p| dom.ref_property(p, "Character"));
                     let mut deaths = Vec::new();
                     for update in updates {
                         if let Update::Property { id, property, .. } = update
@@ -381,7 +379,30 @@ impl ClientHost {
                             deaths.push(h);
                         }
                     }
-                    self.sink.apply(updates, &mut w.dom);
+                    (self.sink.begin(&mut w.dom), deaths)
+                };
+                let mut unheard = start;
+                loop {
+                    let hidden = self
+                        .sink
+                        .resume(&mut batch, updates, &mut rt.world_mut().dom);
+                    let Some(hidden) = hidden else {
+                        break;
+                    };
+                    if connected && rt.hears_removing(hidden) {
+                        self.sink.settle(&mut rt.world_mut().dom);
+                        rt.dispatch_replicated(unheard);
+                        self.sink.record(&mut batch, &rt.world().dom);
+                        let (leaving, told) = rt.announce_hidden(hidden);
+                        self.sink.announced(&mut batch, leaving, told);
+                        unheard = rt.world().dom.journal().end();
+                    }
+                }
+                let (local, added, deaths) = {
+                    let mut w = rt.world_mut();
+                    let mut deaths = deaths;
+                    let character =
+                        |dom: &rook_dom::Dom| local.and_then(|p| dom.ref_property(p, "Character"));
                     deaths.retain(|&h| {
                         w.dom.get(h).is_some()
                             && w.dom
@@ -406,7 +427,7 @@ impl ClientHost {
                 }
                 self.heard = Some(time);
                 self.updated = true;
-                rt.dispatch_replicated(start);
+                rt.dispatch_replicated(unheard);
                 let joined: Vec<InstanceId> = other_characters(rt)
                     .into_iter()
                     .map(|(player, _)| player)

@@ -6,6 +6,7 @@ mod coop_world;
 mod delayed;
 mod generated;
 mod hidden_pose;
+mod hide_removing;
 mod ownership;
 mod player_focus;
 mod remote_parts;

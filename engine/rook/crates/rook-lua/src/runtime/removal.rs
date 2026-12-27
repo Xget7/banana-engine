@@ -73,13 +73,45 @@ fn announce(lua: &Lua, id: InstanceId, parent: Option<InstanceId>) {
     if !heard {
         return;
     }
+    walk(lua, id, &leaving, |_| true);
+}
+
+fn walk(
+    lua: &Lua,
+    id: InstanceId,
+    leaving: &[InstanceId],
+    still: impl Fn(&rook_dom::Dom) -> bool,
+) -> Vec<InstanceId> {
+    let mut told = Vec::new();
     let mut pending = vec![id];
     while let Some(d) = pending.pop() {
-        let inside = with_world(lua, |w| d == id || w.dom.is_ancestor_of(id, d));
+        let inside = with_world(lua, |w| {
+            still(&w.dom) && (d == id || w.dom.is_ancestor_of(id, d))
+        });
         if !inside {
             continue;
         }
-        step(lua, |dom| dom.note_removing(leaving.clone(), d));
+        told.push(d);
+        step(lua, |dom| dom.note_removing(leaving.to_vec(), d));
         with_world(lua, |w| pending.extend(w.dom.children(d).iter().rev()));
     }
+    told
+}
+
+pub fn hears_removing(lua: &Lua, id: InstanceId) -> bool {
+    with_world(lua, |w| {
+        w.dom.leaving_ancestors(id, None).iter().any(|&a| {
+            w.signals
+                .has_connections(&SignalKey::event(a, "DescendantRemoving"))
+        })
+    })
+}
+
+pub fn announce_hidden(lua: &Lua, id: InstanceId) -> (Vec<InstanceId>, Vec<InstanceId>) {
+    let (leaving, parent) =
+        with_world(lua, |w| (w.dom.leaving_ancestors(id, None), w.dom.parent(id)));
+    let told = walk(lua, id, &leaving, |dom| {
+        !dom.is_destroyed(id) && dom.parent(id) == parent
+    });
+    (leaving, told)
 }

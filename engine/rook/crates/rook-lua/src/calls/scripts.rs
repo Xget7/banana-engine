@@ -122,6 +122,16 @@ impl Runtime {
         self.guarded(|| crate::runtime::threads::dispatch_unrecorded(&self.lua, start));
     }
 
+    pub fn hears_removing(&self, id: InstanceId) -> bool {
+        crate::runtime::removal::hears_removing(&self.lua, id)
+    }
+
+    pub fn announce_hidden(&self, id: InstanceId) -> (Vec<InstanceId>, Vec<InstanceId>) {
+        let mut told = Default::default();
+        self.guarded(|| told = crate::runtime::removal::announce_hidden(&self.lua, id));
+        told
+    }
+
     pub fn dispatch_replicated(&self, start: u64) {
         let (pending, end) = {
             let w = self.world();

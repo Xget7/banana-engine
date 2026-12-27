@@ -33,6 +33,22 @@ pub struct Sink {
     cursor: u64,
 }
 
+#[derive(Debug)]
+pub struct Batch {
+    next: usize,
+    awaiting_parent: FxHashSet<InstanceId>,
+    placing: Placing,
+    hiding: Option<Hiding>,
+}
+
+#[derive(Debug)]
+struct Hiding {
+    root: InstanceId,
+    recorded: Vec<(InstanceId, InstanceId)>,
+    leaving: Vec<InstanceId>,
+    announced: FxHashSet<InstanceId>,
+}
+
 #[derive(Debug, Default)]
 struct Placing {
     moves: Vec<(InstanceId, InstanceId)>,
@@ -175,18 +191,76 @@ impl Sink {
         }
     }
 
-    fn hide_subtree(&mut self, client: &Dom, root: InstanceId) {
-        let mut gone = FxHashSet::from_iter(client.descendants(root));
-        gone.insert(root);
-        for &c in &gone {
+    fn hide_instances(&mut self, gone: &FxHashSet<InstanceId>) {
+        for &c in gone {
             if let Some(s) = self.to_server.remove(&c) {
                 self.to_client.remove(&s);
                 self.hidden.insert(s, c);
                 self.hidden_copies.insert(c, s);
             }
         }
-        for &c in &gone {
+        for &c in gone {
             self.refs.drop_holder(c);
+        }
+    }
+
+    fn hide(&mut self, client: &mut Dom, root: InstanceId) {
+        // The client may have destroyed its copy itself.
+        if client.is_destroyed(root) {
+            self.unmap_subtree(client, root);
+            return;
+        }
+        let mut gone = FxHashSet::from_iter(client.descendants(root));
+        gone.insert(root);
+        self.hide_instances(&gone);
+        warn_failed(client.set_parent(root, None), client, root, "detaching");
+    }
+
+    fn hide_heard(&mut self, client: &mut Dom, hiding: Hiding) {
+        let Hiding {
+            root,
+            recorded,
+            leaving,
+            announced,
+        } = hiding;
+        let heard = |client: &mut Dom, id: InstanceId, parent: Option<InstanceId>| {
+            let mut moved = client.descendants(id);
+            moved.insert(0, id);
+            for d in moved {
+                let mut ancestors = client.leaving_ancestors(id, parent);
+                if announced.contains(&d) {
+                    ancestors.retain(|a| !leaving.contains(a));
+                }
+                if !ancestors.is_empty() {
+                    client.note_removing(ancestors, d);
+                }
+            }
+            let result = client.move_announced(id, parent);
+            warn_failed(result, client, id, "detaching");
+        };
+        let destroyed = client.is_destroyed(root);
+        if !destroyed {
+            heard(client, root, None);
+        }
+        let mut gone = FxHashSet::default();
+        for (id, parent) in recorded {
+            if client.is_destroyed(id) {
+                self.unmap_subtree(client, id);
+            } else if destroyed || client.is_destroyed(parent) {
+                heard(client, id, None);
+                self.unmap_subtree(client, id);
+            } else {
+                if client.parent(id) != Some(parent) {
+                    heard(client, id, Some(parent));
+                }
+                gone.insert(id);
+            }
+        }
+        if destroyed {
+            self.unmap_subtree(client, root);
+        } else {
+            gone.insert(root);
+            self.hide_instances(&gone);
         }
     }
 
@@ -301,17 +375,83 @@ impl Sink {
     /// the client journal entries this produces.
     pub fn apply(&mut self, updates: &[Update], client: &mut Dom) {
         profiling::scope!("Sink::apply");
+        let mut batch = self.begin(client);
+        while self.resume(&mut batch, updates, client).is_some() {}
+    }
+
+    fn observe_scripts(&mut self, client: &mut Dom) {
         self.observe_local(client);
         for id in std::mem::take(&mut self.joined) {
             self.orphan(client, id);
         }
+    }
+
+    pub fn begin(&mut self, client: &mut Dom) -> Batch {
+        self.observe_scripts(client);
         self.placed.clear();
-        let mut awaiting_parent = std::mem::take(&mut self.awaiting_parent);
-        let mut placing = Placing {
-            returning: std::mem::take(&mut self.returning),
-            ..Placing::default()
+        Batch {
+            next: 0,
+            awaiting_parent: std::mem::take(&mut self.awaiting_parent),
+            placing: Placing {
+                returning: std::mem::take(&mut self.returning),
+                ..Placing::default()
+            },
+            hiding: None,
+        }
+    }
+
+    pub fn settle(&mut self, client: &mut Dom) {
+        self.resolve_arrived(client, true);
+        self.cursor = client.journal().end();
+    }
+
+    pub fn record(&mut self, batch: &mut Batch, client: &Dom) {
+        let Some(hiding) = &mut batch.hiding else {
+            return;
         };
-        for update in updates {
+        if client.is_destroyed(hiding.root) {
+            return;
+        }
+        hiding.recorded = (client.descendants(hiding.root).into_iter())
+            .filter(|d| self.to_server.contains_key(d))
+            .filter_map(|d| client.parent(d).map(|p| (d, p)))
+            .collect();
+    }
+
+    pub fn announced(
+        &mut self,
+        batch: &mut Batch,
+        leaving: Vec<InstanceId>,
+        announced: Vec<InstanceId>,
+    ) {
+        if let Some(hiding) = &mut batch.hiding {
+            hiding.leaving = leaving;
+            hiding.announced = announced.into_iter().collect();
+        }
+    }
+
+    pub fn resume(
+        &mut self,
+        batch: &mut Batch,
+        updates: &[Update],
+        client: &mut Dom,
+    ) -> Option<InstanceId> {
+        self.observe_scripts(client);
+        if let Some(hiding) = batch.hiding.take() {
+            if hiding.announced.is_empty() {
+                self.hide(client, hiding.root);
+            } else {
+                self.hide_heard(client, hiding);
+            }
+        }
+        let Batch {
+            next,
+            awaiting_parent,
+            placing,
+            hiding,
+        } = batch;
+        while let Some(update) = updates.get(*next) {
+            *next += 1;
             match update {
                 Update::Generated { id, mesh } => {
                     self.releasing.remove(id);
@@ -331,14 +471,14 @@ impl Sink {
                         awaiting_parent.remove(&c);
                     }
                     let c = if let Some(c) = known {
-                        self.send_again(tree, client, c, &mut placing);
+                        self.send_again(tree, client, c, placing);
                         c
                     } else if let Some(c) = self.recall(client, tree.id) {
-                        self.refresh(tree, client, c, &mut placing);
+                        self.refresh(tree, client, c, placing);
                         self.order_as_sent(tree, client, c);
                         c
                     } else {
-                        self.build(tree, client, &mut placing)
+                        self.build(tree, client, placing)
                     };
                     warn_failed(client.set_parent(c, Some(parent)), client, c, "parenting");
                     for (child, parent) in placing.moves.drain(..) {
@@ -370,19 +510,24 @@ impl Sink {
                 }
                 Update::Hide(id) => {
                     if let Some(c) = self.client_id(*id) {
-                        detach_from(client, c, &awaiting_parent);
-                        // The client may have destroyed its copy itself.
+                        detach_from(client, c, awaiting_parent);
                         if client.is_destroyed(c) {
                             self.unmap_subtree(client, c);
                         } else {
-                            self.hide_subtree(client, c);
-                            warn_failed(client.set_parent(c, None), client, c, "detaching");
+                            *hiding = Some(Hiding {
+                                root: c,
+                                recorded: Vec::new(),
+                                leaving: Vec::new(),
+                                announced: FxHashSet::default(),
+                            });
+                            self.cursor = client.journal().end();
+                            return Some(c);
                         }
                     }
                 }
                 Update::Destroying(id) => {
                     if let Some(c) = self.client_id(*id) {
-                        detach_from(client, c, &awaiting_parent);
+                        detach_from(client, c, awaiting_parent);
                         self.unmap_subtree(client, c);
                         if !client.is_destroyed(c) {
                             let mut copies = client.descendants(c);
@@ -445,9 +590,10 @@ impl Sink {
         let mapped = &self.to_server;
         placing.returning.retain(|c| mapped.contains_key(c));
         awaiting_parent.retain(|c| mapped.contains_key(c));
-        self.returning = placing.returning;
-        self.awaiting_parent = awaiting_parent;
+        self.returning = std::mem::take(&mut placing.returning);
+        self.awaiting_parent = std::mem::take(awaiting_parent);
         self.cursor = client.journal().end();
+        None
     }
 
     /// Build a detached copy of a server subtree on the client.

@@ -112,7 +112,7 @@ pub struct Snapshot {
 }
 
 pub use replicator::Replicator;
-pub use sink::Sink;
+pub use sink::{Batch, Sink};
 pub use source::{Audience, Source, audience};
 
 #[cfg(test)]
