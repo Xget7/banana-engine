@@ -74,13 +74,20 @@ It comes before a child named `User`, and `player.user` reads it too ([member lo
 Assigning it raises `The current thread cannot write 'User' (lacking capability RobloxEngine)`, from the pinned reflection's write security.
 The pinned reflection lists that security but not the property itself, so Rook adds the property in `api/instance`.
 
+## Remotes
+
+A User crosses a RemoteEvent or RemoteFunction in both directions, alone or inside a table, and a bindable event passes it too.
+Local two-player Play sessions in Studio delivered it equal, with the same domain; the saved captures do not record the Studio version.
+Rook also keeps the domain ID.
+A User is data: the server's `player` argument, not a User the client sends, says who called.
+Rook counts 18 bytes of a remote's payload for each User (Studio's size was not measured).
+
 ## Not implemented
 
 - A User as the user ID argument of other methods, such as `Players:GetPlayerByUserId(player.User)`.
   The Creator Hub says they accept one, and Rook's still raise an argument error.
-- A User sent through a remote arrives as nil, as a `DateTime` does.
-  Studio's answer was not measured, and the `Id` can be sent instead.
-  A bindable event passes the User itself.
+- A User as a dictionary key of a remote's table: Rook drops the entry.
+  Studio's answer was not measured.
 - `GetPropertyChangedSignal("User")`, which raises `User is not a valid property name.`
 - Hosted domain operations and Group or Global string decoding.
 

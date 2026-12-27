@@ -14,6 +14,7 @@ use crate::api::instance::{instance_id, push_instance};
 use crate::runtime::ctx::convert::{datatype_value, to_lua};
 use crate::runtime::ctx::{ApiResult, ScriptError, with_world};
 use crate::types::enums::{LEnumItem, push_item};
+use crate::types::user::LUser;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum NetValue {
@@ -27,6 +28,11 @@ pub enum NetValue {
     /// An instance, by its id in the DataModel that currently holds the value.
     Instance(InstanceId),
     EnumItem(EnumId, u32),
+    User {
+        id: i64,
+        domain: u8,
+        domain_id: i64,
+    },
     Data(Value),
     Table(Vec<(NetValue, NetValue)>),
 }
@@ -93,6 +99,7 @@ fn own_size(value: &NetValue) -> usize {
         NetValue::Number(_) | NetValue::Instance(_) | NetValue::EnumItem(..) => NUMBER,
         NetValue::String(bytes) | NetValue::Buffer(bytes) => HEADER + bytes.len(),
         NetValue::Vector3(_) => 13,
+        NetValue::User { .. } => 18,
         NetValue::Data(Value::NumberSequence(s)) => HEADER + 12 * s.keypoints.len(),
         NetValue::Data(Value::ColorSequence(s)) => HEADER + 16 * s.keypoints.len(),
         NetValue::Data(_) => 1 + 48,
@@ -189,6 +196,7 @@ fn table(
                     "<Table> (table: 0x{:016x})",
                     key.to_pointer() as usize
                 ))),
+                LuaValue::UserData(u) if u.is::<LUser>() => NetValue::Nil,
                 other => plain(other),
             };
             spend(left, own_size(&k))?;
@@ -217,6 +225,13 @@ fn plain(v: &LuaValue) -> NetValue {
             if let Ok(e) = u.borrow::<LEnumItem>() {
                 return NetValue::EnumItem(e.enum_id, e.value);
             }
+            if let Ok(user) = u.borrow::<LUser>() {
+                return NetValue::User {
+                    id: user.id,
+                    domain: user.domain,
+                    domain_id: user.domain_id,
+                };
+            }
             datatype_value(u).map_or(NetValue::Nil, NetValue::Data)
         }
         _ => NetValue::Nil,
@@ -233,6 +248,15 @@ pub(crate) fn from_net(lua: &Lua, v: &NetValue) -> mlua::Result<LuaValue> {
         NetValue::Buffer(b) => LuaValue::Buffer(lua.create_buffer(b)?),
         NetValue::Instance(id) => LuaValue::UserData(push_instance(lua, *id)?),
         NetValue::EnumItem(e, value) => push_item(lua, *e, *value)?,
+        &NetValue::User {
+            id,
+            domain,
+            domain_id,
+        } => LuaValue::UserData(lua.create_userdata(LUser {
+            id,
+            domain,
+            domain_id,
+        })?),
         NetValue::Data(value) => to_lua(lua, value, None)?,
         NetValue::Table(entries) => {
             let t = lua.create_table()?;

@@ -16,9 +16,9 @@ const INT64_LIMIT: f64 = 9_223_372_036_854_775_808.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LUser {
-    id: i64,
-    domain: u8,
-    domain_id: i64,
+    pub(crate) id: i64,
+    pub(crate) domain: u8,
+    pub(crate) domain_id: i64,
 }
 
 impl LUser {
