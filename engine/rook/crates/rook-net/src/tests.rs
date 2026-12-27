@@ -1188,25 +1188,30 @@ fn a_pose_is_sent_as_placed_unless_every_write_of_it_was_motion() {
     source.snapshot(&server);
     let mut y = 0.0;
     for (id, writes, expected) in [
-        (loose, vec![false], true),
-        (loose, vec![true], false),
-        (loose, vec![true, false], true),
-        (loose, vec![false, true], true),
-        (fixed, vec![false], false),
+        (loose, "s", true),
+        (loose, "m", false),
+        (loose, "ms", true),
+        (loose, "sm", true),
+        (loose, "m=", true),
+        (loose, "m~", false),
+        (loose, "=m", false),
+        (fixed, "s", false),
     ] {
-        for &motion in &writes {
-            y += 1.0;
+        for write in writes.chars() {
+            if "sm".contains(write) {
+                y += 1.0;
+            }
             let start = server.journal().end();
             let at = rook_types::CFrame::from_position([0.0, y, 0.0].into());
             server
                 .set_property_by_name(id, "CFrame", Value::CFrame(at))
                 .unwrap();
-            if motion {
+            if "m~".contains(write) {
                 server.journal_mut().mark_motion(start);
             }
         }
         let placed = source.updates(&server).contains(&Update::Placed(id));
-        assert_eq!(placed, expected, "{writes:?}");
+        assert_eq!(placed, expected, "{writes}");
     }
 }
 

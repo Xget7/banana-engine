@@ -144,6 +144,8 @@ impl Source {
         let count =
             usize::try_from(end - self.cursor).map_or(pending.len(), |n| n.min(pending.len()));
         let mut dying = None;
+        let restated: rustc_hash::FxHashMap<_, _> =
+            (server.journal().restated().iter().map(|&(at, id)| (id, at))).collect();
         rook_types::count!(JournalReadReplication, count);
         for (position, change) in pending[..count].iter().enumerate() {
             match change {
@@ -222,7 +224,11 @@ impl Source {
                         let pose = Pose::get();
                         let moving = *property == pose.cframe
                             && server.property(*id, pose.anchored) == Some(Value::Bool(false));
-                        if moving && !server.journal().is_motion(self.cursor + position as u64) {
+                        let at = self.cursor + position as u64;
+                        if moving
+                            && (!server.journal().is_motion(at)
+                                || restated.get(id).is_some_and(|&again| again > at))
+                        {
                             out.push(Update::Placed(*id));
                         }
                         out.push(Update::Property {

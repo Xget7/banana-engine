@@ -399,7 +399,7 @@ fn a_car_a_script_keeps_rejoining_plays_on() {
     let mut ride = ride(&format!("{SERVED}{REJOIN}"));
     ride.controls(1.0, 0.0);
     ride.frames(90);
-    let steps = steps(&ride.frames(60), |s| s.seat);
+    let steps = steps(&ride.frames(300), |s| s.seat);
     assert!(jolt(&steps) < 0.1, "{} {steps:?}", jolt(&steps));
     assert!(steps.iter().all(|s| s.z < -0.25), "{steps:?}");
 }

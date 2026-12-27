@@ -79,6 +79,7 @@ pub struct Journal {
     entries: Vec<Change>,
     enabled: bool,
     motion: Vec<std::ops::Range<u64>>,
+    restated: Vec<(u64, InstanceId)>,
 }
 
 impl Default for Journal {
@@ -88,6 +89,7 @@ impl Default for Journal {
             entries: Vec::new(),
             enabled: true,
             motion: Vec::new(),
+            restated: Vec::new(),
         }
     }
 }
@@ -134,8 +136,19 @@ impl Journal {
         self.entries.get(usize::try_from(i).ok()?)
     }
 
+    pub(crate) fn restate(&mut self, id: InstanceId) {
+        if self.enabled {
+            self.restated.push((self.end(), id));
+        }
+    }
+
+    pub fn restated(&self) -> &[(u64, InstanceId)] {
+        &self.restated
+    }
+
     pub fn mark_motion(&mut self, start: u64) {
         let end = self.end();
+        while self.restated.pop_if(|(at, _)| *at >= start).is_some() {}
         let mut start = start;
         if start >= end {
             return;
@@ -159,5 +172,7 @@ impl Journal {
         self.base += n as u64;
         let read = self.motion.partition_point(|r| r.end <= self.base);
         self.motion.drain(..read);
+        let read = self.restated.partition_point(|(at, _)| *at <= self.base);
+        self.restated.drain(..read);
     }
 }

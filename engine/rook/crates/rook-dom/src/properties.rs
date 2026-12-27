@@ -139,6 +139,9 @@ impl Dom {
                 None => self.default_is(inst.class, property, &value),
             };
         if unchanged {
+            if Some(property) == self.cframe {
+                self.journal.restate(id);
+            }
             return Ok(());
         }
         self.store(id, property, value)?;
