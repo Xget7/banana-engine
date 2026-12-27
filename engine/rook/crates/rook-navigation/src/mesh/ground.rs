@@ -428,6 +428,11 @@ impl Ground {
         links
     }
 
+    pub(super) fn unlink(&self) {
+        let mut kept = self.linked.lock().unwrap_or_else(PoisonError::into_inner);
+        *kept = Vec::new();
+    }
+
     fn body(&self, agent: &Agent, height: f32, jumps: bool) -> Body<'_> {
         let radius = if agent.radius_explicit {
             agent.radius
