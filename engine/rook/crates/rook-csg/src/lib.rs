@@ -1883,6 +1883,46 @@ fn boolean(
     result
 }
 
+fn joined_block_surface(solids: &[InputSolid], polygons: &[Vec<Polygon>]) -> Option<Vec<Polygon>> {
+    let [first, second] = solids else {
+        return None;
+    };
+    if first.color != second.color
+        || solids.iter().any(|solid| {
+            solid.faces.is_some()
+                || solid.shape != PartShape::Block
+                || solid.frame.rotation != CFrame::IDENTITY.rotation
+        })
+    {
+        return None;
+    }
+    let (lo, hi) = bounds(&polygons[0]);
+    let (other_lo, other_hi) = bounds(&polygons[1]);
+    let axis = (0..3).find(|&axis| {
+        (hi[axis] == other_lo[axis] || lo[axis] == other_hi[axis])
+            && (0..3)
+                .filter(|&side| side != axis)
+                .all(|side| lo[side] == other_lo[side] && hi[side] == other_hi[side])
+    })?;
+    let (seam, outer) = if hi[axis] == other_lo[axis] {
+        (hi[axis], other_hi[axis])
+    } else {
+        (lo[axis], other_lo[axis])
+    };
+    polygons[0]
+        .iter()
+        .map(|polygon| {
+            let mut vertices = polygon.vertices.clone();
+            for vertex in &mut vertices {
+                if vertex[axis] == seam {
+                    vertex[axis] = outer;
+                }
+            }
+            Polygon::new(&vertices, polygon.face, polygon.color)
+        })
+        .collect()
+}
+
 fn combine(
     op: BooleanKind,
     solids: &[InputSolid],
@@ -1903,6 +1943,19 @@ fn combine(
         pieces_by_solid.push(convex_pieces(solid, &polygons, precise));
         polygons_by_solid.push(polygons);
     }
+    let joined_surface = if op == BooleanKind::Union {
+        joined_block_surface(solids, &polygons_by_solid)
+    } else {
+        None
+    };
+    let single_piece = |polygons: &[Polygon], hulls: &[Hull]| {
+        let mut result = piece(polygons, hulls, op.method())?;
+        if let Some(surface) = &joined_surface {
+            result.mesh = encode_mesh(surface);
+            result.triangles = triangle_count(surface);
+        }
+        Ok::<_, String>(vec![result])
+    };
     let mut hulls: Vec<Hull> = (pieces_by_solid.iter().flatten())
         .map(|piece| hull_from(piece))
         .collect();
@@ -1955,13 +2008,13 @@ fn combine(
         }
     }
     if !split_apart {
-        return Ok(vec![piece(&combined, &hulls, op.method())?]);
+        return single_piece(&combined, &hulls);
     }
     let groups =
         split_bodies(combined).map_err(|e| format!("GeometryService:{} {e}", op.method()))?;
     if groups.len() <= 1 {
         let group = groups.into_iter().next().unwrap_or_default();
-        return Ok(vec![piece(&group, &hulls, op.method())?]);
+        return single_piece(&group, &hulls);
     }
     assign_hulls(groups, hulls, op.method())?
         .into_iter()
@@ -2728,6 +2781,34 @@ mod tests {
             }
         }
         balance.values().filter(|&&n| n != 0).count()
+    }
+
+    #[test]
+    fn full_block_face_contact_preserves_color_seams() {
+        let first = solid(Vec3::ZERO, Vec3::splat(4.0));
+        let other = solid(Vec3::new(3.0, 0.0, 0.0), Vec3::new(2.0, 4.0, 4.0));
+        let mut colored = other.clone();
+        colored.color = [0, 0, 255, 255];
+        let inset = solid(Vec3::new(4.0, 0.0, 0.0), Vec3::new(4.0, 2.0, 2.0));
+        for split in [true, false] {
+            for (inputs, triangles, max_x) in [
+                ([first.clone(), other.clone()], 12, 4.0),
+                ([other.clone(), first.clone()], 12, 4.0),
+                ([first.clone(), colored.clone()], 20, 4.0),
+                ([first.clone(), inset.clone()], 28, 6.0),
+            ] {
+                let pieces = union(&inputs, split).unwrap();
+                assert_eq!(pieces.len(), 1);
+                let result = &pieces[0];
+                assert_eq!(result.triangles, triangles);
+                assert_eq!(result.min, DVec3::splat(-2.0));
+                assert_eq!(result.max, DVec3::new(max_x, 2.0, 2.0));
+                if triangles == 12 {
+                    assert_eq!(open_edges(result), 0);
+                    assert_eq!(collision(result).1.volume, 96.0);
+                }
+            }
+        }
     }
 
     #[test]
