@@ -59,8 +59,9 @@ The colors and constants reach it from the program, so Rook takes the slope and 
 Against Studio the sky is within 0.9 to 1.0 levels out of 255 on average at ClockTime 7, 10, 14 and 17.5, looking level (1.6 straight up, at 14 only), and 0.7 to 1.1 on the four arena cameras, where it was 6 to 10 without.
 The same look times the tint is the default sky at every other hour, so Rook applies it all day.
 No sun glow showed.
-Rook applies it to the drawn sky when the place has no Atmosphere and no Sky images of its own (`has_plain_default_sky` in `crates/rook-scene/src/lighting/sky.rs`).
-A default sky under an Atmosphere is not measured and draws as before (Approximation).
+Rook applies it to the drawn sky when the place has no Sky images of its own (`has_plain_default_sky` in `crates/rook-scene/src/lighting/sky.rs`).
+An Atmosphere with `Haze` 0 does not change the drawn sky: at `Density` 0.4, 0.6, 0.8 and 1 it is within 1 level of the sky without one (Observed, Studio 0.751.0.7511605, 2026-12-27, Retro curve, ClockTime 14.5).
+With `Haze` above 0, Rook lays the haze over the same sky (Inference).
 The sky's diffuse light and its reflections still come from the images.
 
 ## A place's own Sky

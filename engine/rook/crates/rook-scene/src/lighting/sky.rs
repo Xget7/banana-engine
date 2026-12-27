@@ -69,9 +69,7 @@ pub(super) fn air(dom: &Dom, lighting: InstanceId) -> Option<Air> {
 }
 
 pub(super) fn has_plain_default_sky(dom: &Dom, lighting: InstanceId) -> bool {
-    let children = dom.children(lighting);
-    let atmosphere = children.iter().any(|&c| dom.class_name(c) == "Atmosphere");
-    !atmosphere && !has_own_sky(dom, lighting)
+    !has_own_sky(dom, lighting)
 }
 
 const DUSK_END: f32 = 18.0 + 1.0 / 3.0;

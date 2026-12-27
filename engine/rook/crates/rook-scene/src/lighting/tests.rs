@@ -117,7 +117,7 @@ fn the_sun_is_colored_by_the_hour_and_gives_way_to_the_moon_as_in_studio() {
 }
 
 #[test]
-fn only_the_default_sky_without_atmosphere_is_hazed() {
+fn only_the_default_sky_is_hazed_with_or_without_an_atmosphere() {
     let haze = |child: Option<(&str, Option<&str>)>| {
         let mut dom = Dom::new();
         let id = dom.get_service("Lighting").unwrap();
@@ -139,7 +139,7 @@ fn only_the_default_sky_without_atmosphere_is_hazed() {
     assert_eq!(haze(None), 1.0);
     assert_eq!(haze(Some(("Sky", None))), 1.0);
     assert_eq!(haze(Some(("Sky", Some("rbxassetid://1")))), 0.0);
-    assert_eq!(haze(Some(("Atmosphere", None))), 0.0);
+    assert_eq!(haze(Some(("Atmosphere", None))), 1.0);
 }
 
 #[test]
