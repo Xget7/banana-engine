@@ -238,7 +238,7 @@ impl DataModel {
         }
     }
 
-    fn swipe(&self, began: &[InstanceId], direction: u32, gui_took: bool) {
+    fn swipe(&self, began: &[InstanceId], direction: u32) {
         for &hit in began {
             if !self.runtime.world().dom.is_destroyed(hit) {
                 self.runtime
@@ -246,6 +246,7 @@ impl DataModel {
             }
         }
         if let Some(uis) = self.uis() {
+            let gui_took = self.any_active(began);
             self.runtime
                 .touch_direction(uis, "TouchSwipe", direction, Some(gui_took));
         }
@@ -339,7 +340,7 @@ impl DataModel {
         }
         let moved = (at.0 - finger.origin.0, at.1 - finger.origin.1);
         if lifted && Vec2::from(moved).length() > SWIPE_SLOP {
-            self.swipe(&finger.began, swipe_direction(moved), gui_took);
+            self.swipe(&finger.began, swipe_direction(moved));
         }
         processed
     }

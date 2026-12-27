@@ -215,6 +215,7 @@ Valid sends and target restrictions below have only offline coverage.
   The one second before a long press, the pan's velocity and the order of its `End` are Inference; Studio's pan totals depend on timing.
   One finger also raises `UserInputService.TouchDrag` while it moves, and `TouchSwipe` on the elements under it and on UserInputService when it lifts, after `TouchEnded` (measured with Studio 0.751.0.7511605 and `SendTouch` over a button).
   Both name one touch and a `SwipeDirection` from the dominant axis, and an 80 by 80 move is `Down`.
+  A swipe that leaves the GUI it started on stays processed.
   Horizontal moves in four steps gave no `TouchDrag` at 12 pixels and one at 16, and no `TouchSwipe` at 20 pixels and one at 25.
   At 32 pixels one of two Studio runs raised no `TouchSwipe`, so Studio's rule is not distance alone.
   A slow 360 pixel move still swiped.

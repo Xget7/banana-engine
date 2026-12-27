@@ -816,6 +816,7 @@ fn a_finger_drags_past_the_slop_and_swipes_when_it_lifts() {
         for _, delta in {
             Vector2.new(12, 0), Vector2.new(16, 0), Vector2.new(20, 0), Vector2.new(25, 0),
             Vector2.new(-45, 0), Vector2.new(0, -45), Vector2.new(45, 45),
+            Vector2.new(0, -85),
         } do
             print("row", delta.X, delta.Y)
             vi:SendTouch(1, Begin, At)
@@ -842,6 +843,7 @@ fn a_finger_drags_past_the_slop_and_swipes_when_it_lifts() {
         row("-45 0", Some("Left"), Some("Left")),
         row("0 -45", Some("Up"), Some("Up")),
         row("45 45", Some("Down"), Some("Down")),
+        row("0 -85", Some("Up"), Some("Up")),
     ];
     assert_eq!(out, expected.concat());
 }
