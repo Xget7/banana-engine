@@ -1067,3 +1067,10 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Four sets that need several clients or a person were not played.
   Two native clients, which share one process, give the same replication and seat traces as before.
   `check.mjs --tier correct` passes 24 of 24, and the test place runs at about 60 fps in five alternating pairs.
+- Studio batch 71, 2026-12-26: simulation `c9fc136b96baf2b9` installed.
+  The renderer stays `861a673154bf0f14`, and the previous files are in `graphics-before-batch71`.
+  A replicated assembly that a script puts at a new pose while it moves stays there until its next update plays, instead of dipping 0.14 to 0.17 studs behind it (BE-030).
+  It is held 9 to 11 frames; Studio holds it 12 or 13.
+  A placement on every frame still stalls more than in Studio, and its rider still slides less.
+  The saved Studio sets of the ticket and of its area show none worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 24 of 24, and nine of ten alternating runs of the test place hold 60 fps, with one of the new version at 48.5 on a busy Mac.
