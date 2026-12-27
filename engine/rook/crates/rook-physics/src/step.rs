@@ -197,9 +197,7 @@ impl Physics {
                 self.sliding.remove(&handle)
             };
             if changed {
-                for c in self.world.bodies[handle].colliders().to_vec() {
-                    self.set_hooks(c);
-                }
+                self.set_body_hooks(handle);
             }
         }
     }
@@ -369,12 +367,7 @@ impl Physics {
             }
         }
         for handle in changed.into_iter().chain(self.landed.clone()) {
-            let Some(rb) = self.world.bodies.get(handle) else {
-                continue;
-            };
-            for c in rb.colliders().to_vec() {
-                self.set_hooks(c);
-            }
+            self.set_body_hooks(handle);
         }
     }
 

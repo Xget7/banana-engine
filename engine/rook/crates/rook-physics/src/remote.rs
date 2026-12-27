@@ -463,10 +463,7 @@ impl Physics {
             return;
         };
         rb.user_data = contacts::pack_velocity(velocity);
-        let colliders: Vec<_> = rb.colliders().to_vec();
-        for c in colliders {
-            self.set_hooks(c);
-        }
+        self.set_body_hooks(h);
     }
 
     pub(crate) fn carry_track(&self, h: RigidBodyHandle, carried: &mut Carried) {

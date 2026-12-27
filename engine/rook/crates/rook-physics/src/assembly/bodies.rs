@@ -433,6 +433,15 @@ impl Physics {
         Some((handle, shape_pose))
     }
 
+    pub(crate) fn set_body_hooks(&mut self, body: RigidBodyHandle) {
+        let Some(rb) = self.world.bodies.get(body) else {
+            return;
+        };
+        for collider in rb.colliders().to_vec() {
+            self.set_hooks(collider);
+        }
+    }
+
     /// Turn [`contacts::Mixer`] on for a collider only where it changes
     /// the result.
     pub(crate) fn set_hooks(&mut self, collider: ColliderHandle) {
