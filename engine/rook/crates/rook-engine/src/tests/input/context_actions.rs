@@ -855,7 +855,9 @@ fn stack_order_is_the_place_among_the_bindings_held_now() {
     session.run_for(0.1);
     assert_eq!(
         lines(session.client(index).unwrap()),
-        ["A 1", "B 2", "A 2", "B 1", "C 1", "D 3", "E 1", "Low 1", "E 2", "High 3"]
+        [
+            "A 1", "B 2", "A 2", "B 1", "C 1", "D 3", "E 1", "Low 1", "E 2", "High 3"
+        ]
     );
 }
 
