@@ -41,7 +41,13 @@ fn can_user_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         )));
     }
     in_server(lua, a, user)?;
-    Err(unavailable(a))
+    let allowed = with_world(lua, |w| {
+        w.chat_permissions
+            .as_ref()
+            .map(|p| p.groups.contains_key(&user))
+    })
+    .ok_or_else(|| unavailable(a))?;
+    Outcome::ret(lua, allowed)
 }
 
 fn can_users_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -54,7 +60,11 @@ fn can_users_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     }
     in_server(lua, a, from)?;
     in_server(lua, a, to)?;
-    Err(unavailable(a))
+    let allowed = with_world(lua, |w| {
+        w.chat_permissions.as_ref().map(|p| p.allows(from, to))
+    })
+    .ok_or_else(|| unavailable(a))?;
+    Outcome::ret(lua, allowed)
 }
 
 fn unavailable(a: &Args) -> ScriptError {

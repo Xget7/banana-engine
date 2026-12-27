@@ -38,6 +38,10 @@ fn run_in(rt: &Runtime, source: &str) -> Vec<String> {
 #[test]
 fn direct_chat_lists_only_users_in_the_server() {
     let (rt, _) = runtime(false, &[("Alice", 1), ("Bob", 2), ("Carol", 3)]);
+    rt.world_mut().chat_permissions = Some(crate::runtime::world::ChatPermissions {
+        groups: [(1, 0), (2, 0), (3, 0)].into(),
+        direct: [(1, 2), (1, 3), (2, 1)].into(),
+    });
     let out = run_in(
         &rt,
         r##"
@@ -48,7 +52,7 @@ fn direct_chat_lists_only_users_in_the_server() {
             print(table.concat(parts, " "))
         end
         show(chat:CanUsersDirectChatAsync(1, {2, 99, 3}))
-        show(chat:CanUsersDirectChatAsync(2, {1, 1}))
+        show(chat:CanUsersDirectChatAsync(2, {1, 3, 1}))
         local function check(f) local ok, err = pcall(f); print(ok, err) end
         check(function() chat:CanUsersDirectChatAsync(99, {1}) end)
         check(function() chat:CanUsersDirectChatAsync(nil, {1}) end)

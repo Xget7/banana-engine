@@ -101,7 +101,7 @@ and returns its `chat` answer.
 
 ## Other Chat members
 
-`CanUserChatAsync` and `CanUsersChatAsync` never answer: Rook has no permission data, so they raise ([chat permission and policy lookups](../scripting/platform-services.md#chat-permission-and-policy-lookups)). `FilterStringAsync` and `FilterStringForBroadcast` share
+`CanUserChatAsync` and `CanUsersChatAsync` use [session permissions](../scripting/platform-services.md#chat-permission-and-policy-lookups). `FilterStringAsync` and `FilterStringForBroadcast` share
 the local pass-through above.
 See [Chat](chat.md) for the chat system.
 

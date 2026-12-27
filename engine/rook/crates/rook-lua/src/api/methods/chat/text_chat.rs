@@ -123,9 +123,21 @@ fn can_users_direct_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
             "TextChatService:CanUsersDirectChatAsync: user {requester} is not in this server"
         )));
     }
+    if with_world(lua, |w| w.chat_permissions.is_none()) {
+        return Err(ScriptError(
+            "CanUsersDirectChatAsync: offline chat permission lookup unavailable".into(),
+        ));
+    }
     let eligible = requested
         .into_iter()
-        .filter(|&id| player_with_id(lua, id).is_some())
+        .filter(|&id| {
+            player_with_id(lua, id).is_some()
+                && with_world(lua, |w| {
+                    w.chat_permissions.as_ref().is_some_and(|p| {
+                        p.allows(requester, id) && p.direct.contains(&(requester, id))
+                    })
+                })
+        })
         .collect::<Vec<_>>();
     Outcome::ret(lua, eligible)
 }

@@ -35,6 +35,7 @@ use std::time::Duration;
 
 use rook_dom::{Change, Dom, InstanceId};
 use rook_lua::runtime::scheduler::{Clock, Queue};
+pub use rook_lua::runtime::world::ChatPermissions;
 use rook_lua::{LogEntry, MessageType, Runtime};
 use rook_types::Value;
 
@@ -88,6 +89,7 @@ const DEFAULT_SERVICES: &[&str] = &[
 
 #[derive(Debug, Clone)]
 pub struct Options {
+    pub chat_permissions: Option<ChatPermissions>,
     /// Frames per second of the fixed clock.
     pub hz: f64,
     /// Script timeout (Roblox Studio's default is 10 seconds).
@@ -123,6 +125,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            chat_permissions: None,
             hz: 60.0,
             script_timeout: rook_lua::DEFAULT_SCRIPT_TIMEOUT,
             memory_limit: 1 << 30,

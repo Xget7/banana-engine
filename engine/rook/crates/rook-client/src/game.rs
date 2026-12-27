@@ -117,6 +117,9 @@ impl Loading {
         let load_start = std::time::Instant::now();
         let bytes = rook_platform::get().files.read(path)?;
         let options = Options {
+            chat_permissions: setup
+                .play
+                .then(|| rook_engine::ChatPermissions::solo(setup.user_id)),
             content: Some(setup.content.clone()),
             wait_for_sounds: setup.wait_for_sounds,
             core_scripts: setup.core_scripts.clone(),

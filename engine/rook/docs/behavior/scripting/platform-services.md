@@ -133,8 +133,17 @@ What either answers for a real asset is unmeasured, and Rook returns `false`.
 
 ## Chat permission and policy lookups
 
-Rook has no chat permission or policy data, and nothing can supply it: no endpoint or setting answers these calls.
-A call that Roblox would let through raises instead of answering:
+[Roblox](https://create.roblox.com/docs/reference/engine/classes/TextChatService) checks communication permissions for a player, a pair and direct chat separately.
+Rook simulates these decisions per session without a player prompt.
+Local Play and `xtask run-headless --join` grant the sole simulated player chat with itself.
+The host supplies `Options.chat_permissions` to both sides.
+Players outside its group map cannot chat.
+Only players in the same simulated group can exchange messages.
+Direct chat also requires a requester-to-recipient grant.
+These grants do not verify Roblox account settings, age or policy and do not filter text.
+Use only for local simulation.
+Without a permission map, chat lookups raise.
+Policy lookups remain unavailable.
 
 | Members | Error |
 |---|---|

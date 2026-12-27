@@ -99,6 +99,7 @@ impl DataModel {
             Role::Client => rook_lua_characters::new_client(dom, clock),
         }
         .map_err(|e| EngineError::Lua(e.to_string()))?;
+        runtime.world_mut().chat_permissions = options.chat_permissions.clone();
         runtime.set_script_timeout(options.script_timeout);
         runtime.world_mut().logs_dir = crate::data_folder::DataDir::locate().map(|data| data.logs);
         runtime.world_mut().signal_behavior = signal_behavior;

@@ -120,11 +120,10 @@ The chat window shows messages sent and received
 through [TextChatService](chat.md), with each speaker's name, and its
 chat bar only when the local player's `ChatAvailabilityStatus` is
 `Enabled` ([setting up](chat.md#setting-up)).
-The CoreScripts also ask `CanUserChatAsync`, which raises because Rook has no
-permission data: the bar reads "Your chat settings prevent you from sending
-and receiving messages." and no message or bubble is drawn, while
-`SendAsync` from a game script still delivers (headless run with
-`--core-scripts`, packages 0.744, compared with the build before the refusal).
+The CoreScripts also ask `CanUserChatAsync`.
+The local Play host supplies
+[session permissions](../scripting/platform-services.md#chat-permission-and-policy-lookups).
+Without permissions, scripts cannot send through `SendAsync` either.
 
 ### Health bar and backpack
 

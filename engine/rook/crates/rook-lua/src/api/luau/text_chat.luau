@@ -1,11 +1,4 @@
 -- TextChatService's messages (creator-docs "In-experience text chat").
--- A client's SendAsync announces the message (SendingMessage) and sends
--- it to the server through TextChatService; the server checks the
--- sender's TextSource may send, fires Player.Chatted, and delivers it to
--- every client (or those ShouldDeliverCallback lets through), where
--- OnIncomingMessage (the service's, then the channel's) may restyle it
--- and MessageReceived fires on the channel and the service. Messages
--- aren't filtered: a local server has no one to filter for.
 local std = ...
 local game, Enum, DateTime = std.game, std.Enum, std.DateTime
 local pcall, ipairs = std.pcall, std.ipairs
@@ -147,6 +140,11 @@ local function requireUnderChat(channel, member)
 	end
 end
 
+local function permitted(method, ...)
+	local ok, allowed = pcall(method, chat, ...)
+	return ok and allowed
+end
+
 function api.sendAsync(channel, text, metadata)
 	requireUnderChat(channel, "SendAsync")
 	if not run:IsClient() then
@@ -155,6 +153,9 @@ function api.sendAsync(channel, text, metadata)
 	local player = players.LocalPlayer
 	local source = player and sourceFor(channel, player.UserId)
 	local id = newId()
+	if not player or not permitted(chat.CanUserChatAsync, player.UserId) then
+		return message(channel, source, "", "", id, Enum.TextChatMessageStatus.InvalidTextChannelPermissions)
+	end
 	if typeof(metadata) == "string" and #metadata > 200 then
 		return message(channel, source, "", "", id, Enum.TextChatMessageStatus.Success)
 	end
@@ -230,6 +231,9 @@ local function canDirectChat(requester, target)
 end
 
 function api.onServer(player, channel, text, metadata, id)
+	if not permitted(chat.CanUserChatAsync, player.UserId) then
+		return
+	end
 	if channel == "chatted" then
 		if typeof(text) == "string" then
 			fire(player, "Chatted", text)
@@ -240,7 +244,8 @@ function api.onServer(player, channel, text, metadata, id)
 		return
 	end
 	local source = sourceFor(channel, player.UserId)
-	if not source or not source.CanSend then
+	local requester = requester_of(channel)
+	if not source or not source.CanSend or not canDirectChat(requester, source) then
 		return
 	end
 	fire(player, "Chatted", text)
@@ -249,16 +254,12 @@ function api.onServer(player, channel, text, metadata, id)
 	end
 	local millis = DateTime.now().UnixTimestampMillis
 	local deliver = get_callback(channel, "ShouldDeliverCallback")
-	local requester = requester_of(channel)
-	if not deliver and not requester then
-		send("all", channel, player.UserId, text, metadata, id, millis)
-		return
-	end
 	local m = message(channel, source, text, metadata, id, Enum.TextChatMessageStatus.Success, millis)
 	for _, target in ipairs(channel:GetChildren()) do
 		if target:IsA("TextSource") then
 			local recipient = players:GetPlayerByUserId(target.UserId)
-			if recipient and canDirectChat(requester, target) then
+			if recipient and permitted(chat.CanUsersChatAsync, player.UserId, target.UserId)
+				and canDirectChat(requester, target) then
 				local yes = true
 				if deliver then
 					local ok, result = pcall(deliver, m, target)
@@ -281,7 +282,6 @@ function api.onClient(channel, userId, text, metadata, id, millis)
 	receive(channel, message(channel, source, text, metadata, id, Enum.TextChatMessageStatus.Success, millis))
 end
 
--- Server: everyone may chat in the default channels.
 function api.playerAdded(player)
 	for _, channel in ipairs(chat:GetDescendants()) do
 		if channel:IsA("TextChannel") and channel.AddPlayersOnJoin then

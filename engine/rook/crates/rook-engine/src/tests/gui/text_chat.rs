@@ -3,6 +3,58 @@
 use crate::tests::*;
 use rook_types::Value;
 
+fn chat_options() -> Options {
+    Options {
+        chat_permissions: Some(crate::ChatPermissions {
+            groups: [(1, 0), (2, 0), (3, 1)].into(),
+            direct: [(1, 2)].into(),
+        }),
+        ..Options::default()
+    }
+}
+
+#[test]
+fn chat_checks_the_sender_and_each_recipient_even_if_the_client_allows_more() {
+    let mut server = text_chat_server();
+    add_local_script(
+        &server,
+        "Talk",
+        r#"
+        local chat = game:GetService("TextChatService")
+        local me = game.Players.LocalPlayer
+        local general = chat:WaitForChild("TextChannels"):WaitForChild("RBXGeneral")
+        general:WaitForChild(me.Name)
+        chat.MessageReceived:Connect(function(m) print("got", m.Text) end)
+        task.wait(0.4)
+        print(general:SendAsync(me.Name).Status.Name)
+    "#,
+    );
+    server.start();
+    let mut options = chat_options();
+    options
+        .chat_permissions
+        .as_mut()
+        .unwrap()
+        .groups
+        .insert(4, 0);
+    let mut session = Session::new(server, options);
+    let clients = (1..=5)
+        .map(|id| session.join(&format!("P{id}"), id).unwrap())
+        .collect::<Vec<_>>();
+    session.run_for(1.0);
+    let output = |index| {
+        let mut log = lines(session.client(index).unwrap());
+        log.sort();
+        log
+    };
+    for &id in &clients[..2] {
+        assert_eq!(output(id), ["Sending", "got P1", "got P2"]);
+    }
+    assert_eq!(output(clients[2]), ["Sending", "got P3"]);
+    assert_eq!(output(clients[3]), ["Sending"]);
+    assert_eq!(output(clients[4]), ["InvalidTextChannelPermissions"]);
+}
+
 fn text_chat_server() -> Server {
     let mut dom = rook_dom::Dom::new();
     let chat = dom.get_service("TextChatService").unwrap();
@@ -12,14 +64,14 @@ fn text_chat_server() -> Server {
     dom.set_property_by_name(chat, "ChatVersion", value)
         .unwrap();
     crate::ensure_terrain(&mut dom);
-    Server::with_dom(dom, &Options::default(), crate::Role::Server).unwrap()
+    Server::with_dom(dom, &chat_options(), crate::Role::Server).unwrap()
 }
 
 #[test]
 fn a_legacy_chat_place_has_no_channels_on_either_side() {
-    let mut server = Server::new(&Options::default()).unwrap();
+    let mut server = Server::new(&chat_options()).unwrap();
     server.start();
-    let mut session = Session::new(server, Options::default());
+    let mut session = Session::new(server, chat_options());
     let index = session.join("Player1", 1).unwrap();
     session.run_for(0.1);
     for data_model in [session.server(), session.client(index).unwrap()] {
@@ -70,7 +122,7 @@ fn the_senders_own_message_is_restyled_before_it_shows() {
     );
     let mut server = server;
     server.start();
-    let mut session = Session::new(server, Options::default());
+    let mut session = Session::new(server, chat_options());
     let index = session.join("Player1", 1).unwrap();
     session.run_for(1.0);
     let colored = "<font color='#ff0000'>Player1:</font>";
@@ -91,9 +143,9 @@ fn the_senders_own_message_is_restyled_before_it_shows() {
 /// replicated, so the client gives its own player that.
 #[test]
 fn the_local_player_may_chat() {
-    let mut server = Server::new(&Options::default()).unwrap();
+    let mut server = Server::new(&chat_options()).unwrap();
     server.start();
-    let mut session = Session::new(server, Options::default());
+    let mut session = Session::new(server, chat_options());
     let index = session.join("Player1", 1).unwrap();
     session.run_for(0.1);
     let client = session.client(index).unwrap();
@@ -158,7 +210,7 @@ fn a_whisper_channel_delivers_only_to_its_sources() {
     );
     let mut server = server;
     server.start();
-    let mut session = Session::new(server, Options::default());
+    let mut session = Session::new(server, chat_options());
     let first = session.join("Player1", 1).unwrap();
     let second = session.join("Player2", 2).unwrap();
     let third = session.join("Player3", 3).unwrap();
@@ -197,7 +249,7 @@ fn add_players_on_join_adds_each_joining_player() {
     );
     let mut server = server;
     server.start();
-    let mut session = Session::new(server, Options::default());
+    let mut session = Session::new(server, chat_options());
     session.join("Player1", 1).unwrap();
     session.run_for(0.2);
     session.join("Player2", 2).unwrap();
@@ -283,7 +335,7 @@ fn say(messages: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
     );
     let mut server = server;
     server.start();
-    let mut session = Session::new(server, Options::default());
+    let mut session = Session::new(server, chat_options());
     let first = session.join("Player1", 1).unwrap();
     let second = session.join("Player2", 2).unwrap();
     session.run_for(1.5);

@@ -41,6 +41,7 @@ pub(crate) struct Run<'a> {
 pub(crate) fn run(file: &Path, how: &Run<'_>) -> anyhow::Result<()> {
     let bytes = fs_err::read(file)?;
     let options = Options {
+        chat_permissions: how.join.then(|| rook_engine::ChatPermissions::solo(1)),
         script_timeout: Duration::from_secs_f64(how.timeout),
         // Headless runs download nothing unless assetDelivery says so, as
         // the place's own content resolves.

@@ -44,10 +44,7 @@ TextChatService and TextChannel members that read the world in
 - Translating needs Roblox's servers, so each client's
   `ChatTranslationEnabled` is off and the chat window's translation tip
   counts as seen.
-- `CanUserChatAsync` (on TextChatService and the legacy Chat) raises for every user: Rook has no permission data ([chat permission and policy lookups](../scripting/platform-services.md#chat-permission-and-policy-lookups)).
-- Each client's own Player has `ChatAvailabilityStatus` `Enabled`: a
-  local player is never region-locked, age-gated or kept from chat by
-  settings.
+- The client sets `ChatAvailabilityStatus` to `Enabled` only for a local player the host allows to chat.
   The property is hidden and not replicated, so the client sets
   it, and only on its own player.
   Roblox's chat window shows its input bar
@@ -59,15 +56,12 @@ TextChatService and TextChannel members that read the world in
   sends to RBXGeneral on a Baseplate (Studio 0.744); the property itself is
   RobloxScriptSecurity, which Studio's tools can't read, so `Enabled` is
   the value that gives the same window (Inference).
-  With the CoreScripts, the failing permission lookup now disables the bar
-  whatever the status reads ([CoreScripts](core-scripts.md)).
 
 ## The legacy chat
 
-Roblox's legacy chat does not work in Rook: its scripts treat a failed [permission lookup](../scripting/platform-services.md#chat-permission-and-policy-lookups) as "may not chat", and Rook's lookups always fail.
-The bar reads "To chat in game, turn on chat in your Privacy Settings.", a sent message is answered with "Your chat settings prevent you from sending messages." and is not delivered (headless run with `--core-scripts`).
-By reading `ServerCoreScripts.rbxm`, delivery between players and whispers are refused too.
-The rest of this section says what Roblox's scripts set up.
+The legacy CoreScripts use the same [permission lookups](../scripting/platform-services.md#chat-permission-and-policy-lookups).
+A failed lookup disables chat.
+Custom remotes in a place are outside TextChatService delivery.
 
 What a server does for a place on `ChatVersion` LegacyChatService with
 `Chat.LoadDefaultChat` on, from Roblox's `ServerStarterScript`,
@@ -117,8 +111,10 @@ Code: `rook-engine`'s `chat/legacy.rs`.
   The server's copy arrives later as a new
   TextChatMessage with the same `MessageId`; the returned one stays
   Sending.
-- The server fires `Player.Chatted`, then delivers it to every client, or
-  to those the channel's `ShouldDeliverCallback` doesn't refuse.
+- A denied or unavailable sender permission returns `InvalidTextChannelPermissions` before the local echo.
+  The server checks the sender independently before firing `Player.Chatted`.
+  Delivery requires a channel source, permission between the players and any additional direct chat grant.
+  A channel's `ShouldDeliverCallback` can restrict delivery further.
 - On each client the message (Status Success, the server's `Timestamp`,
   `PrefixText` the speaker's display name and a colon) passes the
   service's `OnIncomingMessage`, then the channel's, whose returned
@@ -165,12 +161,9 @@ In the harness set `studio-queue-3/newer-members`, `chat_commands` reads the def
 
 - `CanUsersDirectChatAsync(requesterUserId, userIds)` answers on both sides, and an empty list raises `At least one user ID must be provided` (measured).
   The requester must be a player in the server, or it raises; ids not in
-  the server are ignored, and the result is the requested ids that are in
-  it, in the order given.
-  Locally every user in the server can direct chat
-  with every other: there is no age-check or parental-control data, so
-  Rook refuses no one it knows (Inference: Roblox's own answer comes from
-  its servers).
+  the server are ignored.
+  The result keeps the input order and duplicates
+  for eligible users with a direct grant from the requester.
 - `DisplayBubble(partOrCharacter, message)` works on servers and clients (Studio).
   It takes a part, or a Model with a Humanoid, inside Workspace, and refuses other targets and an empty message (Studio; that a character needs a Humanoid is Inference).
   It makes a
@@ -183,7 +176,7 @@ In the harness set `studio-queue-3/newer-members`, `chat_commands` reads the def
   Nothing draws the bubble yet.
 - `GetChatGroupsAsync(players)` raises `TextChatService:GetChatGroupsAsync is disabled.` on both sides, as Studio does without the Chat & Voice Groups setting (measured).
   It invents no group ids.
-- `CanUserChatAsync` and `CanUsersChatAsync` never answer ([chat permission and policy lookups](../scripting/platform-services.md#chat-permission-and-policy-lookups)); TextChannel delivery does not ask them.
+- `CanUserChatAsync` and `CanUsersChatAsync` use [session permissions](../scripting/platform-services.md#chat-permission-and-policy-lookups).
 
 ## TextChannel lifecycle
 

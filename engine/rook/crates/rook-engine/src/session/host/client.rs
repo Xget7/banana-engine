@@ -68,6 +68,14 @@ impl ClientHost {
             if let Some(local) = sink.client_id(joined.player) {
                 w.join_data.insert(local, join_data);
             }
+            let can_chat = sink
+                .client_id(joined.player)
+                .and_then(|id| w.dom.number_property(id, "UserId"))
+                .is_some_and(|id| {
+                    w.chat_permissions
+                        .as_ref()
+                        .is_some_and(|p| p.groups.contains_key(&(id as i64)))
+                });
             let dom = &mut w.dom;
             dom.journal_mut().set_enabled(false);
             if let (Some(local), Some(players)) =
@@ -76,7 +84,9 @@ impl ClientHost {
                 if let Some(pid) = dom.property_id(players, "LocalPlayer") {
                     dom.load_property(players, pid, Value::Ref(Some(local.to_ref())));
                 }
-                crate::chat::set_up_local_player(dom, local);
+                if can_chat {
+                    crate::chat::set_up_local_player(dom, local);
+                }
                 // PlayerScripts exists only on the client.
                 if let Ok(ps) = dom.create_by_name("PlayerScripts") {
                     dom.attach_unchecked(ps, local);

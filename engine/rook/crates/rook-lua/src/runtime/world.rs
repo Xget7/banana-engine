@@ -305,6 +305,27 @@ pub(crate) struct SensorSample {
     pub(crate) search: [Option<rook_types::Value>; 2],
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct ChatPermissions {
+    pub groups: std::collections::BTreeMap<i64, u64>,
+    pub direct: std::collections::BTreeSet<(i64, i64)>,
+}
+
+impl ChatPermissions {
+    pub fn solo(user: i64) -> Self {
+        Self {
+            groups: [(user, 0)].into(),
+            ..Self::default()
+        }
+    }
+
+    pub fn allows(&self, from: i64, to: i64) -> bool {
+        self.groups
+            .get(&from)
+            .is_some_and(|group| self.groups.get(&to) == Some(group))
+    }
+}
+
 /// Everything a DataModel's scripts can reach.
 #[derive(Debug)]
 pub struct World {
@@ -477,6 +498,7 @@ pub struct World {
     pub(crate) coverage: crate::api::methods::script_context::Coverage,
     /// GuiService's native UI state (client DataModels).
     pub(crate) gui_service: crate::api::methods::gui::service::State,
+    pub chat_permissions: Option<ChatPermissions>,
     pub(crate) direct_chat_requests: rustc_hash::FxHashMap<InstanceId, InstanceId>,
     /// JointsService's join-after-move preview and created joints.
     pub(crate) joints_service: crate::api::methods::physics::joints_service::State,
@@ -623,6 +645,7 @@ impl World {
             persistent_players: FxHashMap::default(),
             coverage: Default::default(),
             gui_service: Default::default(),
+            chat_permissions: None,
             direct_chat_requests: Default::default(),
             joints_service: Default::default(),
             controllers: Default::default(),
