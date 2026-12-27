@@ -35,14 +35,16 @@ const MEMBERS_NAMING_THE_CLASS: [(&str, &str); 15] = [
     ("TeleportService", "PromptExperienceDetailsAsync"),
 ];
 
-const MEMBERS_CASTING_THEMSELVES: [(&str, &str); 7] = [
+const MEMBERS_CASTING_THEMSELVES: [(&str, &str); 9] = [
     ("AvatarCreationService", "ValidateUGCAccessoryAsync"),
     ("AvatarCreationService", "ValidateUGCBodyPartAsync"),
     ("AvatarCreationService", "ValidateUGCFullBodyAsync"),
+    ("Chat", "CanUsersChatAsync"),
     ("GamepadService", "EnableGamepadCursor"),
     ("Humanoid", "AddStatus"),
     ("Humanoid", "HasStatus"),
     ("Humanoid", "RemoveStatus"),
+    ("TextChatService", "CanUsersChatAsync"),
 ];
 
 fn declared_function(

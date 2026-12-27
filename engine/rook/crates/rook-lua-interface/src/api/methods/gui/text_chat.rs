@@ -51,7 +51,12 @@ fn can_user_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn can_users_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let (from, to) = (a.user_id(0)?, a.user_id(1)?);
+    let user = |i| match a.member().0 {
+        "Chat" => a.number(i).map(|n| n as i64),
+        _ => a.user_id(i),
+    };
+    let to = user(1)?;
+    let from = user(0)?;
     if with_world(lua, |w| w.is_client) {
         let (class, member) = a.member();
         return Err(ScriptError(format!(
