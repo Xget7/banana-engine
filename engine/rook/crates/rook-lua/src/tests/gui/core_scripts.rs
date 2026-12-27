@@ -72,6 +72,29 @@ fn starter_gui_core_calls() {
 }
 
 #[test]
+fn core_names_are_unknown_until_the_core_scripts_register_theirs() {
+    let rt = crate::Runtime::new(rook_dom::Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    {
+        let mut w = rt.world_mut();
+        let holder = w.dom.create_by_name("Folder").unwrap();
+        w.core_scripts = Some(holder);
+    }
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local sg = game:GetService("StarterGui")
+        print(pcall(sg.GetCore, sg, "PointsNotificationsActive"))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        ["false GetCore: PointsNotificationsActive has not been registered by the CoreScripts"]
+    );
+}
+
+#[test]
 fn tags_teams_and_translators() {
     expect(
         r#"

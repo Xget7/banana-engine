@@ -36,6 +36,12 @@ fn registered(lua: &Lua, which: &str) -> mlua::Result<Table> {
     Ok(t)
 }
 
+fn core_scripts_ready(lua: &Lua) -> mlua::Result<bool> {
+    Ok(with_world(lua, |w| w.core_scripts.is_none())
+        || !registered(lua, "set_core")?.is_empty()
+        || !registered(lua, "get_core")?.is_empty())
+}
+
 fn register(lua: &Lua, which: &str, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
     let f = a.function(1)?;
@@ -66,7 +72,7 @@ fn set_core(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         return Outcome::ret(lua, ());
     };
     let Some(f) = registered(lua, "set_core")?.raw_get::<Option<Function>>(name.as_str())? else {
-        if name == "ResetButtonCallback" {
+        if name == "ResetButtonCallback" && core_scripts_ready(lua)? {
             return Outcome::ret(lua, ());
         }
         return Err(ScriptError(format!(
@@ -84,7 +90,7 @@ fn get_core(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         return Ok(Outcome::Yield);
     };
     let Some(f) = registered(lua, "get_core")?.raw_get::<Option<Function>>(name.as_str())? else {
-        if name == "PointsNotificationsActive" {
+        if name == "PointsNotificationsActive" && core_scripts_ready(lua)? {
             return Outcome::ret(lua, true);
         }
         return Err(ScriptError(format!(

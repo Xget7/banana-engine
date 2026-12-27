@@ -610,6 +610,13 @@ is not drawn.
 With no CoreScript registering them, `SetCore("ResetButtonCallback")` is
 taken and `GetCore("PointsNotificationsActive")` is true, as in a Studio client
 (measured, BE-405).
+Before the CoreScripts register their names, LocalScripts in ReplicatedFirst
+and StarterPlayerScripts get `GetCore: <name> has not been registered by the
+CoreScripts`, or the same with `SetCore`, for `ChatActive`,
+`PointsNotificationsActive`, `AvatarContextMenuEnabled`, `TopbarEnabled` and
+`ChatMakeSystemMessage`; five seconds later every one of them works (measured
+in two plays of Studio 0.751.0.7511605 on 2026-12-27, BE-116).
+`ResetButtonCallback` failing at that moment too is an Inference.
 
 Either inspect call also sets `MenuIsOpen` and fires `MenuOpened` once, until
 `CloseInspectMenu` clears it and fires `MenuClosed`, whether or not the inspect

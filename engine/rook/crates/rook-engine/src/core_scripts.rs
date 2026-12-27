@@ -209,23 +209,21 @@ impl CorePatch {
     }
 
     pub(crate) fn install(&self, dm: &DataModel) -> Option<InstanceId> {
-        {
-            let mut w = dm.runtime().world_mut();
-            let w = &mut *w;
-            w.fast_flags = self.flags.clone();
-            let journaling = w.dom.journal().is_enabled();
-            w.dom.journal_mut().set_enabled(false);
-            let installed = self.build(&mut w.dom, &mut w.bytecode);
-            w.dom.journal_mut().set_enabled(journaling);
-            match installed {
-                Ok((scripts, starter)) => {
-                    w.core_scripts = Some(scripts);
-                    Some(starter)
-                }
-                Err(e) => {
-                    w.push_log(rook_lua::MessageType::Error, format!("CoreScripts: {e}"));
-                    None
-                }
+        let mut w = dm.runtime().world_mut();
+        let w = &mut *w;
+        w.fast_flags = self.flags.clone();
+        let journaling = w.dom.journal().is_enabled();
+        w.dom.journal_mut().set_enabled(false);
+        let installed = self.build(&mut w.dom, &mut w.bytecode);
+        w.dom.journal_mut().set_enabled(journaling);
+        match installed {
+            Ok((scripts, starter)) => {
+                w.core_scripts = Some(scripts);
+                Some(starter)
+            }
+            Err(e) => {
+                w.push_log(rook_lua::MessageType::Error, format!("CoreScripts: {e}"));
+                None
             }
         }
     }
