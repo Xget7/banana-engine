@@ -34,11 +34,7 @@ impl DataModel {
             patch.install_server(self);
         }
         if self.role == Role::Client {
-            let first = self
-                .runtime
-                .world()
-                .dom
-                .find_service("ReplicatedFirst");
+            let first = self.runtime.world().dom.find_service("ReplicatedFirst");
             if let Some(first) = first {
                 self.start_scripts_under(first);
             }
