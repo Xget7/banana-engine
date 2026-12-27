@@ -517,8 +517,11 @@ fn on_a_client(options: &Options, source: &str) -> Vec<String> {
 
 #[test]
 fn a_clients_scripts_stop_at_the_time_and_memory_the_options_allow() {
-    let capped = Options {
+    let short = Options {
         script_timeout: Duration::from_millis(100),
+        ..Options::default()
+    };
+    let small = Options {
         memory_limit: 64 << 20,
         ..Options::default()
     };
@@ -531,7 +534,10 @@ fn a_clients_scripts_stop_at_the_time_and_memory_the_options_allow() {
             print('holds', i)
         end
         print('went on')";
-    for (source, error) in [(spins, "Script timeout"), (holds, "not enough memory")] {
+    for (capped, source, error) in [
+        (short, spins, "Script timeout"),
+        (small, holds, "not enough memory"),
+    ] {
         let said = on_a_client(&Options::default(), source);
         assert!(said.iter().any(|l| l == "went on"), "{said:?}");
         let said = on_a_client(&capped, source);
