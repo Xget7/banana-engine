@@ -232,15 +232,13 @@ Vector2 is `Variant cast failed` (measured, BE-297).
 - **The first virtual release of a key never pressed** (measured
   2026-12-26) is delivered as a release of a held key: `InputEnded` with
   state `End`, the bound action's `End`, processed by a focused box, and
-  focus taken back as above. `Mouse.KeyUp` fires when neither a binding
-  nor a box takes the key.
-  It happens once for each key, whichever
-  `VirtualInput` sends it, and a later press reuses its InputObject.
-  A
-  release of a key already sent and not held does nothing.
-  Rook differs
-  on the legacy Mouse for every key, held or not: Studio fires its event
-  before UserInputService's and not at all for a bound key.
+  focus taken back as above.
+  It happens once for each key, whichever `VirtualInput` sends it, and a later press reuses its InputObject.
+  A release of a key already sent and not held does nothing.
+- **The legacy Mouse and virtual keys** (measured 2026-12-26): `Mouse.KeyDown` and `KeyUp` fire after bound actions run and before UserInputService's event.
+  They do not fire for an event a binding sinks or a box takes.
+  Each event is decided on its own: a handler returning `Pass` lets the Mouse hear it, and a release after unbinding fires `KeyUp`.
+  Hardware keys are unmeasured; Rook fires their Mouse event after UserInputService's, bound or not.
 - **Moving the box** loses focus at once: destroying it or an ancestor,
   unparenting it, or reparenting it or an ancestor anywhere, even to a
   sibling Frame in the same ScreenGui (measured 2026-10-30). Right after

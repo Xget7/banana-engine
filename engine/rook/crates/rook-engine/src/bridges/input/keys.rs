@@ -158,12 +158,48 @@ impl DataModel {
         Some(id)
     }
 
-    pub(super) fn typed_key(&mut self, code: &str, down: bool) -> bool {
-        let processed = self.key(code, down);
+    pub(super) fn typed_key(&mut self, code: &str, down: bool, virtual_input: bool) -> bool {
+        let processed = self.key(code, down, virtual_input);
         if down && code == "Escape" {
             self.drag_cancel();
         }
         processed
+    }
+
+    fn dispatch_key(
+        &self,
+        event: &'static str,
+        object: InstanceId,
+        gui_took: bool,
+        code: &str,
+        virtual_input: bool,
+    ) -> bool {
+        let mouse_event = if event == "InputBegan" {
+            "KeyDown"
+        } else {
+            "KeyUp"
+        };
+        if !virtual_input {
+            let processed = self.deliver(event, object, gui_took);
+            if !gui_took {
+                self.fire_mice_key(mouse_event, code);
+            }
+            return processed;
+        }
+        let processed = gui_took || self.runtime.context_action(object);
+        if !processed {
+            self.fire_mice_key(mouse_event, code);
+        }
+        self.announce(event, object, processed);
+        processed
+    }
+
+    fn fire_mice_key(&self, event: &'static str, code: &str) {
+        if let Some(s) = legacy_key_string(code) {
+            for m in self.mice() {
+                self.fire(m, event, s.clone());
+            }
+        }
     }
 
     pub(super) fn hold_unsent_key(&mut self, code: &str, down: bool) {
@@ -203,14 +239,14 @@ impl DataModel {
         let held =
             key_code_value(code).is_some_and(|key| self.runtime.world().input.keys.contains(&key));
         if held {
-            self.typed_key(code, true);
+            self.typed_key(code, true, true);
         }
     }
 
     pub(super) fn hardware_key(&mut self, code: &str, down: bool) -> bool {
         let turned = key_code_value(code)
             .is_some_and(|key| self.runtime.world().input.keys.contains(&key) != down);
-        let processed = self.typed_key(code, down);
+        let processed = self.typed_key(code, down, false);
         if turned {
             self.runtime.controller_key(code, down);
         }
@@ -219,7 +255,7 @@ impl DataModel {
 
     /// A key going down or up. A focused TextBox takes it first, and then
     /// it reaches scripts as processed, but not the legacy Mouse.
-    fn key(&mut self, code: &str, down: bool) -> bool {
+    fn key(&mut self, code: &str, down: bool, virtual_input: bool) -> bool {
         let Some(value) = key_code_value(code) else {
             return false;
         };
@@ -229,13 +265,6 @@ impl DataModel {
         }
         let pos = self.runtime.world().input.mouse;
         let mut processed = self.focused_text_box().is_some();
-        // Inference: a binding sinking a key doesn't hide it from the
-        // legacy Mice, which hear what GUI, TextBoxes and prompts don't
-        // take.
-        let mouse_hears;
-        if !down && code == "Escape" {
-            processed |= std::mem::take(&mut self.input.escape_ended_box);
-        }
         if down {
             // Auto-repeat doesn't begin the input again, but it repeats
             // a TextBox's editing keys (Inference).
@@ -256,8 +285,7 @@ impl DataModel {
                 processed = self.runtime.prompt_key(value, true);
             }
             self.note_input_type(UserInputType::Keyboard, Some(Preferred::KeyboardAndMouse));
-            mouse_hears = !processed;
-            processed = self.deliver("InputBegan", obj, processed);
+            processed = self.dispatch_key("InputBegan", obj, processed, code, virtual_input);
         } else {
             if !self.runtime.world_mut().input.keys.remove(&value) {
                 return processed;
@@ -280,13 +308,7 @@ impl DataModel {
             processed |= self.runtime.prompt_key(value, false);
             self.set_property(obj, "UserInputState", UserInputState::End.into());
             self.note_input_type(UserInputType::Keyboard, Some(Preferred::KeyboardAndMouse));
-            mouse_hears = !processed;
-            processed = self.deliver("InputEnded", obj, processed);
-        }
-        if mouse_hears && let Some(s) = legacy_key_string(code) {
-            for m in self.mice() {
-                self.fire(m, if down { "KeyDown" } else { "KeyUp" }, s.clone());
-            }
+            processed = self.dispatch_key("InputEnded", obj, processed, code, virtual_input);
         }
         // Measured: the engine drops the held Tool, not the backpack
         // CoreScript. On the press (Inference).

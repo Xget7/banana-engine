@@ -74,6 +74,11 @@ impl DataModel {
     /// offered (Inference).
     pub(super) fn deliver(&self, event: &'static str, object: InstanceId, gui_took: bool) -> bool {
         let processed = gui_took || self.runtime.context_action(object);
+        self.announce(event, object, processed);
+        processed
+    }
+
+    pub(super) fn announce(&self, event: &'static str, object: InstanceId, processed: bool) {
         let uis = self
             .runtime
             .world_mut()
@@ -83,7 +88,6 @@ impl DataModel {
         if let (Some(uis), Ok(obj)) = (uis, self.runtime.push_instance(object)) {
             self.fire(uis, event, (obj, processed));
         }
-        processed
     }
 
     /// Look under the mouse again after a frame; the ClickDetector hovers
@@ -345,7 +349,7 @@ impl DataModel {
                         self.ensure_mouse();
                         self.hold_unsent_key(&code, down);
                         self.refocus_left_text_box(&code, down);
-                        self.input.processed = self.typed_key(&code, down);
+                        self.input.processed = self.typed_key(&code, down, true);
                         Vec::new()
                     }
                     rook_lua::VirtualInputEvent::KeyRepeat { code } => {

@@ -1225,17 +1225,17 @@ fn the_first_virtual_release_of_a_key_never_pressed_is_delivered_once() {
     assert_eq!(
         lines(session.client(index).unwrap()),
         [
-            "ended J false End",
             "mouse j",
+            "ended J false End",
             "action End M",
             "ended M true End",
             "ended L true End",
-            "ended N false End",
             "mouse n",
+            "ended N false End",
             "began N false true",
             "down true false",
-            "ended N false End",
             "mouse n",
+            "ended N false End",
             "hardware",
         ]
     );
@@ -1244,6 +1244,112 @@ fn the_first_virtual_release_of_a_key_never_pressed_is_delivered_once() {
     session.run_for(1.5);
     assert_eq!(
         lines(session.client(index).unwrap()),
-        ["ended H false End", "mouse h"]
+        ["mouse h", "ended H false End"]
+    );
+}
+
+#[test]
+fn legacy_mouse_hears_virtual_keys_that_nothing_takes() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Mice",
+        r#"
+        local uis = game:GetService("UserInputService")
+        local cas = game:GetService("ContextActionService")
+        local mouse = game:GetService("Players").LocalPlayer:GetMouse()
+        local vi = uis:CreateVirtualInput()
+        mouse.KeyDown:Connect(function(key) print("mouse down", key) end)
+        mouse.KeyUp:Connect(function(key) print("mouse up", key) end)
+        uis.InputBegan:Connect(function(_, processed) print("began", processed) end)
+        uis.InputEnded:Connect(function(_, processed) print("ended", processed) end)
+        local Sink, Pass = Enum.ContextActionResult.Sink, Enum.ContextActionResult.Pass
+        local function bind(code, begin, finish)
+            cas:BindAction(code, function(_, state)
+                print("action", state.Name)
+                return if state == Enum.UserInputState.Begin then begin else finish
+            end, false, Enum.KeyCode[code])
+        end
+        local function send(code, down)
+            vi:SendKey(down, Enum.KeyCode[code])
+            task.wait(0.05)
+        end
+        bind("H", Sink, Sink)
+        uis.InputEnded:Wait()
+        task.wait(0.1)
+        print("virtual")
+        local cases = {
+            { "G" },
+            { "H" },
+            { "K", Pass, Pass },
+            { "L", Sink, Pass },
+            { "T", Sink, Sink, unbind = true },
+        }
+        for _, case in cases do
+            local code = case[1]
+            if case[2] then bind(code, case[2], case[3]) end
+            print(code)
+            send(code, true)
+            if case.unbind then
+                cas:UnbindAction(code)
+                task.wait(0.05)
+            end
+            send(code, false)
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Mice", 1).unwrap();
+    session.run_for(1.2);
+    for down in [true, false] {
+        let code = "H".into();
+        session.input(index, InputEvent::Key { code, down });
+    }
+    session.run_for(2.0);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "action Begin",
+            "began true",
+            "mouse down h",
+            "action End",
+            "ended true",
+            "mouse up h",
+            "virtual",
+            "G",
+            "mouse down g",
+            "began false",
+            "mouse up g",
+            "ended false",
+            "H",
+            "action Begin",
+            "began true",
+            "action End",
+            "ended true",
+            "K",
+            "action Begin",
+            "mouse down k",
+            "began false",
+            "action End",
+            "mouse up k",
+            "ended false",
+            "L",
+            "action Begin",
+            "began true",
+            "action End",
+            "mouse up l",
+            "ended false",
+            "T",
+            "action Begin",
+            "began true",
+            "action Cancel",
+            "mouse up t",
+            "ended false",
+        ]
     );
 }
