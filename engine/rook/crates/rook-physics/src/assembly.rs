@@ -337,6 +337,10 @@ pub fn mechanism(dom: &Dom, part: InstanceId) -> Vec<InstanceId> {
     walk(dom, part, crate::joints::constraints::ties)
 }
 
+pub fn automatic_mechanism(dom: &Dom, part: InstanceId) -> Vec<InstanceId> {
+    walk(dom, part, crate::joints::constraints::joins_automatically)
+}
+
 pub(crate) fn setting_mechanism(dom: &Dom, part: InstanceId) -> Vec<InstanceId> {
     walk(dom, part, crate::joints::constraints::passes_settings)
 }

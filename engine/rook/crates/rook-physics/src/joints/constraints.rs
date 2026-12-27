@@ -144,6 +144,15 @@ pub(crate) fn ties(dom: &Dom, id: InstanceId) -> bool {
     dom.is_a(id, "Constraint") && dom.class_name(id) != "NoCollisionConstraint"
 }
 
+pub(crate) fn joins_automatically(dom: &Dom, id: InstanceId) -> bool {
+    let forceless = dom.class_name(id) == "AlignPosition"
+        && dom.enum_item_property(id, "Mode") != Some("OneAttachment")
+        && dom.enum_item_property(id, "ForceLimitMode") != Some("PerAxis")
+        && dom.bool_property(id, "RigidityEnabled") != Some(true)
+        && dom.number_property(id, "MaxForce") == Some(0.0);
+    ties(dom, id) && !forceless
+}
+
 pub(crate) fn passes_settings(dom: &Dom, id: InstanceId) -> bool {
     ties(dom, id) && dom.class_name(id) != "AlignPosition"
 }

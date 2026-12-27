@@ -8,7 +8,7 @@
 use mlua::Lua;
 use rook_dom::InstanceId;
 use rook_physics::Authority;
-use rook_physics::assembly::{Assembly, mechanism};
+use rook_physics::assembly::{Assembly, automatic_mechanism};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::api::methods::ret_instance;
@@ -73,7 +73,7 @@ impl Owners {
             if set.contains_key(&root) || taken.contains(&root) {
                 continue;
             }
-            let mut parts = mechanism(&w.dom, root);
+            let mut parts = automatic_mechanism(&w.dom, root);
             parts.retain(|p| !set.contains_key(p));
             taken.extend(parts.iter().copied());
             joined.push((player, parts));
