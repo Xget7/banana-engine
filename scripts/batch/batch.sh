@@ -4,7 +4,7 @@ I=/data/runner/integrate T=/data/runner/evidence/tools n=${1:?name}; shift
 [[ "$n" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || { echo "invalid batch name"; exit 2; }
 exec 9>"$I/batch.lock" || exit 2
 flock -n 9 || { echo "another batch owns the integration checkout"; exit 2; }
-cd /data/runner/agents/solids || exit 2; start=$SECONDS; rm -f "$I/$n-gate"
+cd /data/runner/agents/solids || exit 2; start=$SECONDS; rm -f "$I/$n"-{gate,checked,handoff.log,check.log,regress.log,window.log,net.log}
 end(){ echo "$1" > "$I/$n-gate"; printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%FT%H:%M)" "$n" "$((SECONDS-start))" "$(grep -oE '^[a-z]+ exit [0-9]+ [0-9]+s' "$I/$n-check.log" 2>/dev/null | awk '{printf "%s=%s ",$1,$4}')" "$1" >> "$I/times.tsv"; [ "${1%% *}" = ok ]; exit; }
 bash $T/handoff.sh --quick "$PWD" > "$I/$n-handoff.log" 2>&1 || end "red handoff"
 head=$(git rev-parse HEAD) || end "red no commit"
