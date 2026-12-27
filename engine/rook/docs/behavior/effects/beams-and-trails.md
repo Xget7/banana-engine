@@ -15,6 +15,11 @@ measurements in Studio 0.743 on 2026-10-19.
   Axis (RightVector) and `CurveSize1` studs back along Attachment1's,
   drawn as `Segments` straight pieces (10 by default). Color and
   transparency change only between pieces.
+  With both curve sizes zero,
+  Studio spaces the pieces evenly.
+  A 12-stud straight beam widening from 0
+  to 4 studs in 10 segments drew a triangle with straight sides viewed from
+  above (2026-12-26).
 - **Its width** runs from `Width0` at Attachment0 to `Width1` at
   Attachment1. Without `FaceCamera` it lies along the Attachments'
   SecondaryAxis, their up (Observed: between two Attachments at their
@@ -27,8 +32,8 @@ measurements in Studio 0.743 on 2026-10-19.
   scrolls `TextureSpeed` times a second from Attachment0 towards
   Attachment1; `SetTextureOffset` moves it the other way. Without an
   image, or while it loads, the beam is its color alone.
-- The image's rows run along the beam, from Attachment1 (its top row)
-  back to Attachment0, and its columns across it (measured below), so a
+- The image's rows run along the beam, from Attachment0 (its top row)
+  to Attachment1, and its columns across it (measured below), so a
   laser image drawn as a horizontal band shows as a line across the beam
   that `TextureSpeed` moves along it.
 - **Light**: as a ParticleEmitter's (docs/behavior/effects/particle-emitters.md),
@@ -76,11 +81,18 @@ along its Axis, its width along the Attachments' up at both ends, green
 to blue. A Size 1.5, Squash 1 particle in the same script drew 41 × 166
 px in both.
 
-Image axes (2026-11-10, Studio, `rbxasset://textures/ArrowCursor.png`,
-whose arrow fills columns 32-48 and rows 32-55 of 64): a 20-stud Stretch
-Beam facing the camera, 6 wide, drew the arrow's tip at its middle and its
-widest row a quarter of the way from Attachment0, in the half towards
-cross(Attachment0 to Attachment1, the camera); a Trail laid 20 studs left
+Image axes (Studio, 2026-12-26).
+On a 12-stud camera-facing Beam, the tip of
+`rbxasset://textures/ArrowCursor.png` appeared in the middle and the wide end
+toward Attachment1.
+A second beam with an opaque-to-transparent gradient
+started bright at Attachment0.
+Swapping both attachments reversed both images.
+Stretch with TextureLength 1 and Wrap with TextureLength 12 agreed.
+Stretch with TextureLength 0.625 sampled the bright end first, which matters
+for faint additive beams that fade out before a full repeat.
+
+In the earlier Trail measurement (2026-11-10), a Trail laid 20 studs left
 to right between Attachments 6 apart drew it in the newest half, columns
 rising towards Attachment1. FloorWires run the image's width (its X) along each
 leg instead ([FloorWire](../rendering/adornments.md#floorwire)).

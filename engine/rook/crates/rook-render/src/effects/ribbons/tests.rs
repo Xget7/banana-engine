@@ -38,6 +38,7 @@ fn beam_width_runs_along_attachment_up() {
     };
     let s = beam(&b, Vec3::new(0.0, 0.0, 30.0), 0.0).unwrap();
     assert_eq!(s.edges.len(), 11);
+    assert!((s.edges[1].sides[1] - Vec3::new(-4.8, 1.4, 0.0)).length() < 1e-5);
     let first = s.edges[0].sides;
     assert_eq!(
         first,
@@ -46,12 +47,8 @@ fn beam_width_runs_along_attachment_up() {
     assert!((s.edges[10].sides[1].y - 0.5).abs() < 1e-5);
 }
 
-/// Measured in Studio with an asymmetric image on a 20-stud Beam facing
-/// the camera: its rows run along the beam from Attachment1 (row 0) to
-/// Attachment0 (row 1), its columns across it, rising towards the
-/// screen's top.
 #[test]
-fn beam_rows_run_back_from_attachment1() {
+fn beam_gradient_starts_at_attachment0_and_scrolls_toward_attachment1() {
     let anchor = |x| Anchor {
         position: Vec3::new(x, 0.0, 0.0),
         rotation: Mat3::IDENTITY,
@@ -62,20 +59,21 @@ fn beam_rows_run_back_from_attachment1() {
         curve: [0.0, 0.0],
         width: [6.0, 6.0],
         segments: 4,
-        texture_speed: 0.0,
+        texture_speed: 1.0,
         texture_offset: 0.0,
         z_offset: 0.0,
         look: RibbonLook {
             face_camera: true,
+            texture_length: 0.625,
             ..look()
         },
     };
     let s = beam(&b, Vec3::new(10.0, 0.0, -18.0), 0.0).unwrap();
     assert_eq!(s.along, ImageAxis::Y);
     let (a0, a1) = (s.edges[0], s.edges[4]);
-    // Rows repeat each 1: Attachment0's is Attachment1's plus one.
-    assert!((a0.u - a1.u - 1.0).abs() < 1e-5, "{} {}", a0.u, a1.u);
-    assert!((s.edges[1].u - a1.u - 0.75).abs() < 1e-5);
+    assert_eq!((a0.u, a1.u), (0.0, 0.625));
+    let moved = beam(&b, Vec3::new(10.0, 0.0, -18.0), 0.15625).unwrap();
+    assert_eq!(moved.edges[1].u, a0.u);
     assert!(a0.sides[1].y > a0.sides[0].y);
 }
 

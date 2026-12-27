@@ -17,6 +17,9 @@ pub(super) fn beam<'a>(b: &'a Beam, camera: Vec3, time: f32) -> Option<Strip<'a>
     let points: Vec<(f32, Vec3, Vec3)> = (0..=n)
         .map(|i| {
             let s = i as f32 / n as f32;
+            if b.curve == [0.0, 0.0] {
+                return (s, p0.lerp(p3, s), p3 - p0);
+            }
             let r = 1.0 - s;
             let at = p0 * (r * r * r)
                 + p1 * (3.0 * r * r * s)
@@ -38,10 +41,7 @@ pub(super) fn beam<'a>(b: &'a Beam, camera: Vec3, time: f32) -> Option<Strip<'a>
     let length = look.texture_length.max(1e-3);
     // One cycle a second at TextureSpeed 1, from Attachment0 towards
     // Attachment1; SetTextureOffset goes the other way (creator-docs).
-    // The image's rows run along the beam from Attachment1 (row 0) back
-    // to Attachment0, its columns across it towards the side `across`
-    // points to (measured in Studio with an asymmetric image).
-    let scroll = time * b.texture_speed - b.texture_offset;
+    let scroll = b.texture_offset - time * b.texture_speed;
     let edges = points
         .iter()
         .zip(&along)
@@ -60,7 +60,7 @@ pub(super) fn beam<'a>(b: &'a Beam, camera: Vec3, time: f32) -> Option<Strip<'a>
             };
             let at = at + to_camera * b.z_offset;
             let u = scroll
-                - match look.texture_mode {
+                + match look.texture_mode {
                     TextureMode::Stretch => s * look.texture_length,
                     TextureMode::Wrap | TextureMode::Static => d / length,
                 };
