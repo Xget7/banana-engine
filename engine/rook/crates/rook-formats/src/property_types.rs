@@ -52,6 +52,8 @@ const READABLE: [&str; 35] = [
     "token",
 ];
 
+pub const INVALID_UTF8: &str = "invalid UTF-8";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkippedProperty {
     pub item_referent: Option<String>,

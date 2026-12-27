@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rook_formats::{CompareOptions, Format, compare_with, load, save};
+use rook_formats::{CompareOptions, Format, INVALID_UTF8, compare_with, load, save};
 
 pub(crate) fn run(file: &Path, to: Option<Format>) -> anyhow::Result<()> {
     let bytes = fs_err::read(file)?;
@@ -28,13 +28,18 @@ pub(crate) fn run(file: &Path, to: Option<Format>) -> anyhow::Result<()> {
     for (side, skip) in skipped.iter().take(50) {
         let item = (skip.item_referent.as_ref())
             .map_or_else(String::new, |referent| format!(" on item {referent:?}"));
+        let outcome = if skip.type_name == INVALID_UTF8 {
+            "held invalid UTF-8 and was read with U+FFFD in its place".to_owned()
+        } else {
+            format!("was not read (stored type {:?})", skip.type_name)
+        };
         println!(
-            "  {side}: {:?} of class {:?}{item} was not read (stored type {:?})",
-            skip.property, skip.class, skip.type_name
+            "  {side}: {:?} of class {:?}{item} {outcome}",
+            skip.property, skip.class
         );
     }
     if skipped.len() > 50 {
-        println!("  ... and {} more not read", skipped.len() - 50);
+        println!("  ... and {} more not read or replaced", skipped.len() - 50);
     }
     if diffs.is_empty() && skipped.is_empty() {
         println!("round trip OK: no differences");
@@ -46,10 +51,13 @@ pub(crate) fn run(file: &Path, to: Option<Format>) -> anyhow::Result<()> {
     if diffs.len() > 50 {
         println!("  ... and {} more", diffs.len() - 50);
     }
+    let replaced = (skipped.iter())
+        .filter(|(_, skip)| skip.type_name == INVALID_UTF8)
+        .count();
     anyhow::bail!(
-        "differences: {}, properties not read: {}",
+        "differences: {}, properties not read: {}, replaced: {replaced}",
         diffs.len(),
-        skipped.len()
+        skipped.len() - replaced
     )
 }
 

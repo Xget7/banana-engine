@@ -3,7 +3,9 @@ use rbx_types::{BinaryString, Ref, Variant, VariantType};
 
 use crate::chunks::{HEADER, Reader, chunks, write_chunk};
 use crate::compiled::BYTECODE;
-use crate::property_types::{CONTENT_MAP_CLASS, CONTENT_MAP_PROPERTY, is_content_map};
+use crate::property_types::{
+    CONTENT_MAP_CLASS, CONTENT_MAP_PROPERTY, INVALID_UTF8, is_content_map,
+};
 use crate::retype::canonical_type;
 use crate::{LoadError, SaveError, SkippedProperty};
 
@@ -71,7 +73,7 @@ pub(crate) fn read_skipped(
                         item_referent: None,
                         class: class.clone(),
                         property: name.clone(),
-                        type_name: "invalid UTF-8".to_owned(),
+                        type_name: INVALID_UTF8.to_owned(),
                         stored: value.to_vec(),
                     });
                 }

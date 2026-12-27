@@ -57,7 +57,7 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   Saving writes bytes held for any property the database types as `SharedString` as a shared string, in both formats.
 
 - **Binary text that is not UTF-8** (`binary_types.rs`): `rbx_binary` 3.0.1 loads a `Name` or string property holding such bytes with U+FFFD in their place.
-  Loading lists each one in `Loaded::skipped` with its stored bytes and the type `invalid UTF-8`, so `xtask roundtrip` fails; the bytes are still not kept.
+  Loading lists each one in `Loaded::skipped` with its stored bytes and the type `invalid UTF-8`, so `xtask roundtrip` fails and says they were read with U+FFFD; the bytes are still not kept.
   `BinaryString` properties, attribute strings and unknown properties keep their bytes and are not listed.
 
 - **Terrain content maps** (`property_types.rs`): Studio 0.751.0.7511598 saves `Terrain.VoxelGridAssetContentMap` in XML as an `AssetContentMap` element, a type `rbx_xml` 3.0.1 skips.
