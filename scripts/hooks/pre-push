@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+check=
+while read -r local_ref commit remote_ref _; do
+  case "$remote_ref" in
+    refs/heads/main)
+      case "$2" in
+        *github.com[:/]*)
+          if [ "${BANANA_PUBLISH:-}" != "$commit" ]; then
+            echo "Use the batch publisher for GitHub main" >&2
+            exit 1
+          fi
+          ;;
+      esac
+      ;;
+    refs/heads/*)
+      if [ "$local_ref" != "(delete)" ] && [ -x /data/runner/studio/build.sh ]; then
+        if [ "$commit" != "$(git rev-parse HEAD)" ]; then
+          echo "Hand off the checked out commit" >&2
+          exit 1
+        fi
+        check=1
+      fi
+      ;;
+  esac
+done
+if [ -n "$check" ]; then
+  exec bash scripts/batch/handoff.sh "$PWD"
+fi

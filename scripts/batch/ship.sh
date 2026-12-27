@@ -25,7 +25,7 @@ git push -q origin HEAD:refs/heads/main
 . /data/runner/env.sh; (setsid nohup bash /data/runner/evidence/tools/check.sh landed > "/data/runner/integrate/$2-landed.log" 2>&1 < /dev/null &)
 Z
 git fetch -q "ssh://$H/data/runner/banana-engine.git" main; h=$(git rev-parse FETCH_HEAD)
-git push -q origin "${h}:refs/heads/main"
+BANANA_PUBLISH=$h git push -q origin "${h}:refs/heads/main"
 [ "$(git ls-remote origin refs/heads/main | cut -c1-40)" = "$h" ] || stop "GitHub does not hold $h"
 cd web; mkdir "$B"; files="browser.js browser.wasm browser.wasm.gz draw.js draw_bg.wasm"
 for f in $files worker.js; do cp -p "$f" "$B/"; done

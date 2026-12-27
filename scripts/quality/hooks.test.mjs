@@ -20,10 +20,10 @@ function repo(t) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
   );
-  function run(args, { input, status = 0 } = {}) {
+  function run(args, { input, status = 0, variables } = {}) {
     const result = spawnSync(args[0], args.slice(1), {
       cwd,
-      env,
+      env: { ...env, ...variables },
       encoding: 'utf8',
       input,
       timeout: 30000,
@@ -200,4 +200,14 @@ test('handoff checks committed changes even when the author skipped local hooks'
   run(handoff);
   commit('AGENTS.md', 'Updated guide\n', 'Update process\n\nReviewed-by: Test');
   run(handoff, { status: 1 });
+});
+
+test('only the batch publisher can send its verified revision to GitHub main', (t) => {
+  const { git, run } = repo(t);
+  const commit = git('rev-parse', 'HEAD').trim();
+  const hook = ['scripts/hooks/pre-push', 'origin', 'git@github.com:Xget7/banana-engine.git'];
+  const input = `HEAD ${commit} refs/heads/main ${'0'.repeat(40)}\n`;
+  run(hook, { input, status: 1 });
+  run(hook, { input, status: 1, variables: { BANANA_PUBLISH: 'other' } });
+  run(hook, { input, variables: { BANANA_PUBLISH: commit } });
 });
