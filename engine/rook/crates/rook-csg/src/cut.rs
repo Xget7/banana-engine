@@ -26,13 +26,17 @@ impl Points {
     }
 
     pub(super) fn weld(&mut self, p: DVec3) -> usize {
-        let cell = (p / (self.tolerance * 10.0)).floor().to_array().map(|c| c as i64);
+        let cell = (p / (self.tolerance * 10.0))
+            .floor()
+            .to_array()
+            .map(|c| c as i64);
         for x in -1..=1 {
             for y in -1..=1 {
                 for z in -1..=1 {
                     let near = [cell[0] + x, cell[1] + y, cell[2] + z];
-                    let found = (self.cells.get(&near).into_iter().flatten())
-                        .find(|&&i| self.at[i].distance_squared(p) <= self.tolerance * self.tolerance);
+                    let found = (self.cells.get(&near).into_iter().flatten()).find(|&&i| {
+                        self.at[i].distance_squared(p) <= self.tolerance * self.tolerance
+                    });
                     if let Some(&i) = found {
                         return i;
                     }

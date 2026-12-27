@@ -2778,12 +2778,36 @@ mod tests {
         let ball = |at, size| shaped(PartShape::Ball, at, Vec3::splat(size));
         for (first, second, pieces) in [
             (ball(Vec3::ZERO, 8.0), ball(Vec3::X * 7.0, 6.0), 2),
-            (cube(Vec3::ZERO, 4.0), cube(Vec3::new(3.0, 3.0, 3.0), 2.0), 2),
-            (cube(Vec3::ZERO, 4.0), cube(Vec3::new(3.0, 3.0, 0.0), 2.0), 2),
-            (cube(Vec3::ZERO, 4.0), cube(Vec3::new(4.0, 4.0, 0.0), 4.0), 2),
-            (cube(Vec3::ZERO, 4.0), cube(Vec3::new(3.0, 0.0, 0.0), 2.0), 1),
-            (cube(Vec3::ZERO, 4.0), cube(Vec3::new(4.0, 1.0, 1.0), 4.0), 1),
-            (cube(Vec3::ZERO, 4.0), cube(Vec3::new(2.0, 2.0, 2.0), 4.0), 1),
+            (
+                cube(Vec3::ZERO, 4.0),
+                cube(Vec3::new(3.0, 3.0, 3.0), 2.0),
+                2,
+            ),
+            (
+                cube(Vec3::ZERO, 4.0),
+                cube(Vec3::new(3.0, 3.0, 0.0), 2.0),
+                2,
+            ),
+            (
+                cube(Vec3::ZERO, 4.0),
+                cube(Vec3::new(4.0, 4.0, 0.0), 4.0),
+                2,
+            ),
+            (
+                cube(Vec3::ZERO, 4.0),
+                cube(Vec3::new(3.0, 0.0, 0.0), 2.0),
+                1,
+            ),
+            (
+                cube(Vec3::ZERO, 4.0),
+                cube(Vec3::new(4.0, 1.0, 1.0), 4.0),
+                1,
+            ),
+            (
+                cube(Vec3::ZERO, 4.0),
+                cube(Vec3::new(2.0, 2.0, 2.0), 4.0),
+                1,
+            ),
         ] {
             let at = second.frame.position;
             let parts = [first, second];

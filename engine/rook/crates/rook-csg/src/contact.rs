@@ -28,7 +28,11 @@ fn inner(points: &[DVec3], sorted: &[Vec<(f64, usize)>; 3], a: usize, b: usize) 
     let mut found: Vec<(f64, usize)> = (narrowest.iter())
         .filter_map(|&(_, i)| {
             let t = (points[i] - from).dot(along) / along.length_squared();
-            (i != a && i != b && t > 0.0 && t < 1.0 && (from + along * t).distance(points[i]) <= TOUCH)
+            (i != a
+                && i != b
+                && t > 0.0
+                && t < 1.0
+                && (from + along * t).distance(points[i]) <= TOUCH)
                 .then_some((t, i))
         })
         .collect();
