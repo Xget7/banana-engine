@@ -416,6 +416,7 @@ impl Ground {
             })
         };
         let links = Arc::new(Links::new(storey, &self.hops(air.sheets), body, fits));
+        kept.retain(|known| known.links.covers(storey));
         if kept.len() >= LINK_SETS {
             kept.remove(0);
         }
@@ -555,9 +556,10 @@ pub(crate) fn find_route(
         ) else {
             return Some(Outcome::Unsupported);
         };
+        let solids = solids(&scene);
         let air = Air {
             sheets: &sheets,
-            blocks: &scene.blocks,
+            blocks: &solids,
             agent,
             height: scene.height,
         };
@@ -675,9 +677,21 @@ pub(crate) fn blocked(
         (low.min(point), high.max(point))
     });
     let window = around(low, high, 1);
-    let Some(ground) = over(cache, &scene, terrain, window, first.y, agent) else {
+    let chunks = reaching(terrain, window.lo.as_vec2(), window.hi.as_vec2());
+    let (Some(ground), Some(sheets)) = (
+        over(cache, &scene, terrain, window, first.y, agent),
+        cache.sheets(&chunks),
+    ) else {
         return open;
     };
+    let solids = solids(&scene);
+    let air = Air {
+        sheets: &sheets,
+        blocks: &solids,
+        agent,
+        height: scene.height,
+    };
+    let cell = |point: Vec3| IVec2::new(point.x.floor() as i32, point.z.floor() as i32);
     let lost = |point: Vec3| {
         ground
             .floor_at(point.xz())
@@ -687,12 +701,19 @@ pub(crate) fn blocked(
     (0..points.len())
         .map(|i| {
             let (from, to) = (points[i.saturating_sub(1)], points[i]);
-            let samples = if actions.get(i) == Some(&Action::Jump) {
-                1
-            } else {
-                (from.distance(to) / SAMPLE).ceil().max(1.0) as usize
+            let lost_along = |samples: usize| {
+                (0..=samples).any(|n| lost(from.lerp(to, n as f32 / samples as f32)))
             };
-            (0..=samples).any(|n| lost(from.lerp(to, n as f32 / samples as f32)))
+            let length = from.distance(to);
+            if actions.get(i) != Some(&Action::Jump) {
+                return lost_along((length / SAMPLE).ceil().max(1.0) as usize);
+            }
+            let fine = (length * 4.0 / SAMPLE).ceil().max(1.0) as usize;
+            lost_along(1)
+                || (0..=fine).any(|n| {
+                    let at = cell(from.lerp(to, n as f32 / fine as f32));
+                    !air.clear(at, at, from.y, to.y)
+                })
         })
         .collect()
 }
@@ -756,6 +777,13 @@ impl Air<'_> {
                     .all(|block| block.surface <= reach && (block.bottom as f32) <= low)
         })
     }
+}
+
+fn solids(scene: &Scene) -> Vec<Block> {
+    (scene.blocks.iter())
+        .chain(&scene.unknown)
+        .copied()
+        .collect()
 }
 
 fn faces(sheets: &[Arc<Sheet>], cell: IVec2) -> impl Iterator<Item = &Face> {

@@ -1,5 +1,5 @@
 use glam::{Affine3A, Quat, Vec3};
-use rook_dom::Dom;
+use rook_dom::{Dom, InstanceId};
 use rook_physics::{Physics, TerrainChunk};
 use rook_terrain::TerrainMaterial;
 use rook_terrain::grid::edit::Shape;
@@ -52,10 +52,37 @@ impl Ground {
     }
 
     fn kept_route(&self, cache: &MeshCache, finish: Vec3, agent: &Agent) -> Option<Route> {
+        self.pinned_route(cache, &mut Pins::default(), finish, agent)
+    }
+
+    fn part(&mut self, center: Vec3, size: Vec3, yaw: f32) -> InstanceId {
+        let workspace = self.dom.get_service("Workspace").unwrap();
+        let part = self.dom.create_by_name("Part").unwrap();
+        let pose = CFrame {
+            position: center,
+            ..CFrame::angles(0.0, yaw, 0.0)
+        };
+        for (name, value) in [
+            ("Size", Value::Vector3(Vector3(size))),
+            ("CFrame", Value::CFrame(pose)),
+            ("Anchored", Value::Bool(true)),
+        ] {
+            self.dom.set_property_by_name(part, name, value).unwrap();
+        }
+        self.dom.set_parent(part, Some(workspace)).unwrap();
+        part
+    }
+
+    fn pinned_route(
+        &self,
+        cache: &MeshCache,
+        pins: &mut Pins,
+        finish: Vec3,
+        agent: &Agent,
+    ) -> Option<Route> {
         let snapshot = NavSnapshot::capture(&self.dom);
-        let mut pins = Pins::default();
         loop {
-            let found = cache.attempt(&mut pins, || {
+            let found = cache.attempt(pins, || {
                 search::find_path_snapshot(
                     &snapshot,
                     Vec3::new(-24.0, 3.0, 0.0),
@@ -68,7 +95,7 @@ impl Ground {
             });
             match found {
                 Ok(route) => return route,
-                Err(mut work) => while !cache.advance(&mut work, &mut pins).0 {},
+                Err(mut work) => while !cache.advance(&mut work, pins).0 {},
             }
         }
     }
@@ -179,25 +206,76 @@ fn kept_jump_links_follow_terrain_parts_and_radius() {
     let near = takeoff(&ground, &agent(true)).expect("a jump");
     assert!(takeoff(&ground, &wide).expect("a jump") < near);
 
-    let workspace = ground.dom.get_service("Workspace").unwrap();
-    let roof = ground.dom.create_by_name("Part").unwrap();
-    for (name, value) in [
-        ("Size", Value::Vector3(Vector3(Vec3::new(28.0, 2.0, 32.0)))),
-        (
-            "CFrame",
-            Value::CFrame(CFrame::from_position(Vec3::new(2.0, 9.0, 0.0))),
-        ),
-        ("Anchored", Value::Bool(true)),
-    ] {
-        ground.dom.set_property_by_name(roof, name, value).unwrap();
-    }
-    ground.dom.set_parent(roof, Some(workspace)).unwrap();
+    let roof = ground.part(Vec3::new(2.0, 9.0, 0.0), Vec3::new(28.0, 2.0, 32.0), 0.0);
     assert_eq!(takeoff(&ground, &agent(true)), None, "under a part");
     ground.dom.destroy(roof).unwrap();
     assert_eq!(takeoff(&ground, &agent(true)), Some(near));
 
     ground.fill(&[trench(16.0)]);
     assert_eq!(takeoff(&ground, &agent(true)), None, "after digging");
+}
+
+#[test]
+fn a_tilted_bar_over_only_the_gap_refuses_the_jump() {
+    let mut ground = Ground::new(&floor(&[trench(4.0)]));
+    let bar = ground.part(Vec3::new(2.0, 9.0, 0.0), Vec3::new(1.0, 2.0, 40.0), 0.0);
+    let tilted = CFrame {
+        position: Vec3::new(2.0, 9.0, 0.0),
+        ..CFrame::angles(0.05, 0.0, 0.0)
+    };
+    ground
+        .dom
+        .set_property_by_name(bar, "CFrame", Value::CFrame(tilted))
+        .unwrap();
+    assert!(ground.route(ACROSS, &agent(true)).is_none());
+}
+
+#[test]
+fn a_jump_path_is_blocked_by_what_rises_into_its_gap() {
+    let rows: [fn(&mut Ground); 2] = [
+        |ground| {
+            ground.fill(&[(
+                block([0.0, -8.0, -16.0], [4.0, 16.0, 16.0]),
+                TerrainMaterial::Rock,
+            )]);
+        },
+        |ground| {
+            ground.part(Vec3::new(2.0, 8.0, 0.0), Vec3::new(2.0, 16.0, 32.0), 0.0);
+        },
+    ];
+    for (row, raise) in rows.into_iter().enumerate() {
+        let mut ground = Ground::new(&floor(&[trench(4.0)]));
+        let route = ground.route(ACROSS, &agent(true)).expect("a route");
+        let landing = (route.actions.iter())
+            .position(|action| *action == Action::Jump)
+            .unwrap();
+        assert!(!ground.blocked(&route, &agent(true)).contains(&true));
+        raise(&mut ground);
+        assert!(ground.blocked(&route, &agent(true))[landing], "row {row}");
+    }
+}
+
+#[test]
+fn a_reused_older_grid_still_refuses_a_jump_under_a_new_part() {
+    let mut ground = Ground::new(&floor(&[trench(4.0)]));
+    let (cache, mut pins) = (MeshCache::default(), Pins::default());
+    let mut found = |ground: &Ground| {
+        let route = ground.pinned_route(&cache, &mut pins, ACROSS, &agent(true));
+        (route.is_some(), cache.rasters())
+    };
+    assert!(found(&ground).0);
+    let aside = Vec3::new(-28.0, 20.0, 10.0);
+    for turn in 0..3 {
+        ground.part(aside + Vec3::Y * 4.0 * turn as f32, Vec3::splat(1.0), 0.0);
+        assert!(found(&ground).0, "turn {turn}");
+    }
+    let rasters = found(&ground).1;
+    let roof = ground.part(Vec3::new(2.0, 9.0, 0.0), Vec3::new(28.0, 2.0, 32.0), 0.0);
+    assert_eq!(found(&ground), (false, rasters), "under a part, older grid");
+    ground.dom.destroy(roof).unwrap();
+    assert_eq!(found(&ground), (true, rasters), "part removed, older grid");
+    ground.fill(&[trench(16.0)]);
+    assert!(!found(&ground).0, "after digging");
 }
 
 #[test]

@@ -107,6 +107,11 @@ impl MeshCache {
         self.store().built
     }
 
+    #[cfg(test)]
+    pub(crate) fn rasters(&self) -> usize {
+        self.store().rasters
+    }
+
     pub(super) fn begin(&self) {
         self.store().round += 1;
     }
