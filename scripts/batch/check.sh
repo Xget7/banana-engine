@@ -5,14 +5,35 @@ case $mode in merge|landed|release) ;; *) echo "merge, landed or release"; exit 
 if [ $# -gt 3 ]; then shift 3; else set --; fi
 cd "$tree" || exit 2
 . /data/runner/env.sh
+export TMPDIR=/build/banana/tmp
+exec 8>/data/runner/integrate/check.lock || exit 2
+flock -n 8 || { echo "another check owns the integration output"; exit 2; }
 [ -e node_modules ] || { ln -s /data/runner/agents/solids/node_modules node_modules; trap 'rm -f "$tree/node_modules"' EXIT; }
 if [ $mode = landed ]; then
+  set -e
   M=/data/runner/integrate/merge; built=$(cat "$M/checked.commit") || exit 2; git fetch -q origin
   git diff --quiet "$built" origin/main -- engine/rook ':!engine/rook/docs' || { echo "main does not hold the engine checked at $built"; exit 1; }
-  python3 /data/runner/evidence/tools/replay.py --record "$M/checked" "$M/landed" $(cat "$M/checked.sets") || exit 1
-  cp "$M/checked" "$M/xtask.new"; git rev-parse origin/main >"$M/xtask.commit"; mv "$M/xtask.new" "$M/xtask"; Q=/data/runner/studio; cp "$M/xtask" "$Q/xtask.new"; cp "$M/xtask.commit" "$Q/xtask.commit"; mv "$Q/xtask.new" "$Q/xtask"; for f in $(git ls-tree --name-only origin/main:scripts/batch); do git show "origin/main:scripts/batch/$f" >"/data/runner/evidence/tools/$f.new" && chmod +x "/data/runner/evidence/tools/$f.new" && mv "/data/runner/evidence/tools/$f.new" "/data/runner/evidence/tools/$f"; done; echo "landed $(cat "$M/xtask.commit")"; exit 0
+  read -r -a sets < "$M/checked.sets"
+  [ "${#sets[@]}" -gt 0 ] || { echo "missing merge filters"; exit 1; }
+  python3 /data/runner/evidence/tools/replay.py --record "$M/checked" "$M/landed" "${sets[@]}" || exit 1
+  Q=/data/runner/studio
+  cp "$M/checked" "$M/xtask.new"
+  git rev-parse origin/main > "$M/xtask.commit"
+  mv "$M/xtask.new" "$M/xtask"
+  cp "$M/xtask" "$Q/xtask.new"
+  mv "$Q/xtask.new" "$Q/xtask"
+  cp "$M/xtask.commit" "$Q/xtask.commit"
+  tools=$(git ls-tree --name-only origin/main:scripts/batch)
+  for f in $tools; do
+    dest=/data/runner/evidence/tools/$f
+    git show "origin/main:scripts/batch/$f" > "$dest.new"
+    chmod +x "$dest.new"
+    mv "$dest.new" "$dest"
+  done
+  echo "landed $(cat "$M/xtask.commit")"
+  exit 0
 fi
-O=/data/runner/integrate/$mode; mkdir -p "$O"; rm -f "$O"/*.exit "$O"/*.log "$O"/*.stacks "$O/done"
+O=/data/runner/integrate/$mode; mkdir -p "$O"; rm -f "$O"/*.exit "$O"/*.log "$O"/*.stacks "$O/done" "$O/checked.commit" "$O/checked.sets"
 T=/data/runner/evidence/tools
 export CARGO_INCREMENTAL=0 CARGO_NET_OFFLINE=true CARGO_PROFILE_DEV_DEBUG=line-tables-only
 export CARGO_TARGET_DIR=${CHECK_TARGET:-/build/banana/check}; mkdir -p "$CARGO_TARGET_DIR"

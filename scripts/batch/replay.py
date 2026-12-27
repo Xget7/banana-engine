@@ -1,16 +1,25 @@
-import sys,subprocess,shutil,os,difflib,json
+import sys,subprocess,shutil,difflib,json
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 R=Path('/data/runner/evidence/relay-coverage')
+select=sys.argv[1:2]==['--select']
 record='--record' in sys.argv; args=[a for a in sys.argv[1:] if a!='--record']
-runner,out=Path(args[0]).resolve(),Path(args[1]); flt=args[2:]
-store=Path(__file__).with_name('rows.json'); known=json.loads(store.read_text()) if store.exists() else {} 
+if select:
+    flt=args[1:]
+else:
+    runner,out=Path(args[0]).resolve(),Path(args[1]); flt=args[2:]
 sets=[]
 for c in R.rglob('cases'):
     d=c.parent
     if c.is_dir() and (d/'studio1').is_dir() and any(d.glob('studio1/*/probes/*.txt')):
         n=str(d.relative_to(R))
         if not flt or any(f in n for f in flt): sets.append((n,d))
+if not sets:
+    sys.exit(f"relay-coverage: no set matches {' '.join(flt)}")
+if select:
+    print(f"relay-coverage: {len(sets)} sets selected")
+    sys.exit(0)
+store=Path(__file__).with_name('rows.json'); known=json.loads(store.read_text()) if store.exists() else {}
 def rows(p):
     try: r=[l.rstrip() for l in p.read_text(errors="replace").splitlines()]
     except FileNotFoundError: return None
@@ -32,7 +41,10 @@ def once(x):
     n,d=x; w=out/n.replace('/','__'); shutil.rmtree(w,ignore_errors=True); w.mkdir(parents=True)
     (w/'cases').symlink_to(d/'cases')
     code='ok'
-    try: subprocess.run([str(runner),'conformance','run','--dir',str(w),'--observe'],stdout=open(w/'run.log','w'),stderr=subprocess.STDOUT,timeout=280)
+    try:
+        with open(w/'run.log','w') as log:
+            subprocess.run([str(runner),'conformance','run','--dir',str(w),'--observe'],stdout=log,stderr=subprocess.STDOUT,timeout=280,check=True)
+    except subprocess.CalledProcessError: code='FAILED'
     except subprocess.TimeoutExpired: code='TIMEOUT'
     res=[]
     for s in sorted(d.glob('studio1/*/probes/*.txt')):
@@ -50,6 +62,6 @@ with ThreadPoolExecutor(6) as ex, open(out.parent/(out.name+'.tsv'),'w') as f:
             if worse(r): print('WORSE',*r); bad+=1
             fresh+=r[3] is None; total+=r[4] or 0
             if record and r[4] is not None: known[f'{r[0]}/{r[1]}']=r[4]
-if record: store.write_text(json.dumps(known,indent=0,sort_keys=True))
-print(len(sets),'sets;',total,'rows differ from Studio;',fresh,'traces without a recorded count;',bad,'worse')
+if record and not bad: store.write_text(json.dumps(known,indent=0,sort_keys=True))
+print("relay-coverage:",len(sets),'sets;',total,'rows differ from Studio;',fresh,'traces without a recorded count;',bad,'worse')
 sys.exit(1 if bad or not sets else 0)
