@@ -377,3 +377,36 @@ fn no_jump_up_a_wedge_rises_more_than_a_jump() {
         }
     }
 }
+
+#[test]
+fn a_jumping_agent_climbs_a_wedge_face_only_up_to_its_steepness_and_room() {
+    let run = |height: f32, degrees: f32| height / degrees.to_radians().tan();
+    let refused = |name: &str| Agent {
+        costs: [(name.to_string(), f32::INFINITY)].into_iter().collect(),
+        ..agent(true)
+    };
+    let wide = Agent {
+        radius: 8.0,
+        radius_explicit: true,
+        ..agent(true)
+    };
+    let rows = [
+        ("run 8", 16.0, 8.0, agent(true), true),
+        ("h16 72 degrees", 16.0, run(16.0, 72.0), agent(true), false),
+        ("h24 60 degrees", 24.0, run(24.0, 60.0), agent(true), false),
+        ("without jumping", 16.0, 8.0, agent(false), false),
+        ("refused jump", 16.0, 8.0, refused(JUMP), false),
+        ("refused material", 16.0, 8.0, refused("Grass"), false),
+        ("too wide", 16.0, 8.0, wide, false),
+    ];
+    for (name, height, run, body, found) in rows {
+        let ground = Ground::new(&wedge(height, run));
+        let top = Vec3::new(24.0, height + 3.0, 0.0);
+        let route = ground.route(top, &body);
+        assert_eq!(route.is_some(), found, "{name}");
+        if let Some(route) = route {
+            assert!(jumps(&route) > 0, "{name}");
+            assert!(!ground.blocked(&route, &body).contains(&true), "{name}");
+        }
+    }
+}

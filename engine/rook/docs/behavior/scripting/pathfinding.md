@@ -112,6 +112,8 @@ It gets `NoPath` across the 4 wide trench under a ceiling 6 studs up, onto refus
 Rook jumps only when it finds no walking route, within the limits it uses between parts.
 It crosses 4 and 6 and answers `NoPath` at 8.
 
-On steep wedges Studio stands and lands on faces Rook takes for walls, mostly along their rounded sides.
-Rook answers `NoPath` on many of them, among them every jumping route from 66 degrees up.
-No slope rule fits the captures.
+On steep wedges Studio stands and lands on faces Rook does not walk, mostly along their rounded sides.
+When walking and the other jumps find no route, Rook's jumping agent also climbs terrain up to about 65 degrees, at most 6 studs from one stud cell to the next.
+On wedges 8, 16 and 24 high at 40 to 72 degrees (Studio 0.751, 2026-12-26) the jumping status matches on 26 of 27 lanes: the 69 degree lane 24 high is `NoPath` in Rook only.
+Walking matches on 20 of them.
+The limit is fitted to these lanes, and the waypoints differ.

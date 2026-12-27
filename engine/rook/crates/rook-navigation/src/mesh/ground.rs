@@ -1,3 +1,5 @@
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use glam::{DVec2, IVec2, Vec2, Vec3, Vec3Swizzles};
@@ -20,6 +22,7 @@ use crate::{Action, Agent, JUMP};
 
 const WALKABLE: f32 = 0.64;
 const RISE: f32 = 1.3;
+const FOOTHOLD: f32 = 0.42;
 const STEP_UP: f32 = 1.0;
 const ABOVE_END: f32 = 1.0;
 const BELOW_END: f32 = 8.0;
@@ -38,6 +41,7 @@ struct Face {
     height: f32,
     up: bool,
     steep: bool,
+    foothold: bool,
     material: &'static str,
 }
 
@@ -131,6 +135,7 @@ fn add(triangle: &TerrainTriangle, mut put: impl FnMut(IVec2, Face)) {
                 height: a.y + s * (b.y - a.y) + t * (c.y - a.y),
                 up: normal.y > 0.0,
                 steep: normal.y < WALKABLE,
+                foothold: normal.y >= FOOTHOLD,
                 material: triangle.material,
             };
             put(IVec2::new(x, z), face);
@@ -198,6 +203,7 @@ fn column(faces: &mut Vec<Face>, blocks: &[(Block, bool)], cell: IVec2, key: &Gr
             height: block.surface,
             up: true,
             steep: !known,
+            foothold: false,
             material: block.material,
         });
     }
@@ -567,6 +573,23 @@ pub(crate) fn find_route(
             return Some(Outcome::Found(route));
         }
     }
+    if agent.can_jump && agent.rate(JUMP).is_finite() {
+        let window = around(start, finish, 3);
+        let chunks = reaching(terrain, window.lo.as_vec2(), window.hi.as_vec2());
+        let Some(sheets) = cache.sheets(&chunks) else {
+            return Some(Outcome::Unsupported);
+        };
+        let solids = solids(&scene);
+        let air = Air {
+            sheets: &sheets,
+            blocks: &solids,
+            agent,
+            height: scene.height,
+        };
+        if let Some(route) = climb(&air, window, [start, finish]) {
+            return Some(Outcome::Found(route));
+        }
+    }
     Some(Outcome::Blocked)
 }
 
@@ -697,6 +720,8 @@ pub(crate) fn blocked(
             .floor_at(point.xz())
             .filter(|&cell| ground.level.walkable(cell))
             .is_none_or(|cell| (ground.heights.get(cell) - point.y).abs() > DRIFT)
+            && !(agent.can_jump
+                && footholds(&air, cell(point)).any(|face| (face.height - point.y).abs() <= DRIFT))
     };
     (0..points.len())
         .map(|i| {
@@ -806,6 +831,164 @@ fn jump(
     let legs = ground.links(&storey, air, body).legs(&storey, ends, body)?;
     let legs: Vec<Vec<Vec2>> = legs.into_iter().map(|leg| leg.corners).collect();
     follow(ground, &storey, &legs, agent)
+}
+
+type Stance = (i32, i32, u32);
+
+fn footholds<'a>(air: &Air<'a>, cell: IVec2) -> impl Iterator<Item = &'a Face> {
+    let (sheets, agent, height) = (air.sheets, air.agent, air.height);
+    faces(sheets, cell).filter(move |face| {
+        face.up
+            && face.foothold
+            && face.material != WATER
+            && agent.rate(face.material).is_finite()
+            && !faces(sheets, cell).any(|other| {
+                other.height > face.height + SKIN && other.height < face.height + height
+            })
+    })
+}
+
+fn roomy(air: &Air, cell: IVec2, stance: f32) -> bool {
+    let radius = if air.agent.radius_explicit {
+        air.agent.radius
+    } else {
+        DEFAULT_RADIUS
+    };
+    let reach = radius.floor() as i32;
+    let ledge = stance + JUMP_RISE as f32;
+    let around = Window {
+        lo: cell - reach,
+        hi: cell + reach + 1,
+    };
+    around
+        .iter()
+        .filter(|&near| (near - cell).as_vec2().length_squared() <= radius * radius)
+        .all(|near| {
+            let terrain = faces(air.sheets, near).all(|face| {
+                !face.up || (face.height <= ledge && air.agent.rate(face.material).is_finite())
+            });
+            let parts = (air.blocks.iter())
+                .filter(|block| block.covers(near))
+                .all(|block| block.surface <= ledge || block.bottom as f32 >= stance + air.height);
+            terrain && parts
+        })
+}
+
+fn climb(air: &Air, window: Window, [start, finish]: [Vec3; 2]) -> Option<Route> {
+    let stance = |point: Vec3| {
+        let cell = IVec2::new(point.x.floor() as i32, point.z.floor() as i32);
+        footholds(air, cell)
+            .filter(|face| face.height >= point.y - BELOW_END && face.height <= point.y + ABOVE_END)
+            .map(|face| face.height)
+            .reduce(f32::max)
+            .map(|height| (cell.x, cell.y, height.to_bits()))
+    };
+    let (first, last) = (stance(start)?, stance(finish)?);
+    let leap = air.agent.rate(JUMP);
+    let mut best: BTreeMap<Stance, (u64, Stance)> = BTreeMap::from([(first, (0, first))]);
+    let mut open = BinaryHeap::from([Reverse((0_u64, first))]);
+    while let Some(Reverse((spent, at))) = open.pop() {
+        if at == last {
+            break;
+        }
+        if best.get(&at).is_some_and(|&(known, _)| known < spent) {
+            continue;
+        }
+        let from = IVec2::new(at.0, at.1);
+        let takeoff = f32::from_bits(at.2);
+        for step in NEIGHBORS {
+            let to = from + step;
+            if to.cmplt(window.lo).any() || to.cmpge(window.hi).any() {
+                continue;
+            }
+            for face in footholds(air, to) {
+                let rise = face.height - takeoff;
+                if rise.abs() > JUMP_RISE as f32
+                    || !air.clear(from, to, takeoff, face.height)
+                    || !roomy(air, to, face.height)
+                {
+                    continue;
+                }
+                let next = (to.x, to.y, face.height.to_bits());
+                let rate = air.agent.rate(face.material);
+                let jumped = if rise > RISE { 4.0 * leap } else { 0.0 };
+                let cost = spent + ((rate + jumped) * 100.0) as u64;
+                if best.get(&next).is_none_or(|&(known, _)| cost < known) {
+                    best.insert(next, (cost, at));
+                    open.push(Reverse((cost, next)));
+                }
+            }
+        }
+    }
+    best.get(&last)?;
+    let mut chain = vec![last];
+    let mut at = last;
+    while at != first {
+        at = best.get(&at)?.1;
+        chain.push(at);
+    }
+    chain.reverse();
+    footing(air, &chain)
+}
+
+fn footing(air: &Air, chain: &[Stance]) -> Option<Route> {
+    let place =
+        |(x, z, height): Stance| Vec3::new(x as f32 + 0.5, f32::from_bits(height), z as f32 + 0.5);
+    let rise = |i: usize| place(chain[i]).y - place(chain[i - 1]).y;
+    let turns = |i: usize| {
+        i + 1 == chain.len()
+            || rise(i).abs() > RISE
+            || rise(i + 1).abs() > RISE
+            || place(chain[i]).xz() * 2.0 != place(chain[i - 1]).xz() + place(chain[i + 1]).xz()
+    };
+    let mut kept = vec![0];
+    kept.extend((1..chain.len()).filter(|&i| turns(i)));
+    let mut points = vec![place(*chain.first()?)];
+    let mut actions = vec![Action::Walk];
+    for pair in kept.windows(2) {
+        let (from, to) = (place(chain[pair[0]]), place(chain[pair[1]]));
+        if rise(pair[1]) > RISE {
+            points.push(to);
+            actions.push(Action::Jump);
+            continue;
+        }
+        let limit = MAX_WAYPOINTS.checked_sub(points.len())?;
+        let walked = corridor::subdivide(
+            &[from.xz(), to.xz()],
+            air.agent.waypoint_spacing,
+            limit,
+            |_| true,
+        )?;
+        for at in walked {
+            if at.distance(from.xz()) < 1e-3 {
+                continue;
+            }
+            let height = (chain[pair[0]..=pair[1]].iter())
+                .map(|&stance| place(stance))
+                .min_by(|a, b| a.xz().distance(at).total_cmp(&b.xz().distance(at)))?
+                .y;
+            points.push(Vec3::new(at.x, height, at.y));
+            actions.push(Action::Walk);
+        }
+    }
+    let supports = (points.iter())
+        .map(|point| {
+            let cell = IVec2::new(point.x.floor() as i32, point.z.floor() as i32);
+            footholds(air, cell)
+                .find(|face| (face.height - point.y).abs() <= RISE)
+                .map(|face| Support {
+                    top: point.y,
+                    material: face.material,
+                })
+        })
+        .collect();
+    let cost = path_length(&points);
+    Some(Route {
+        points,
+        supports,
+        actions,
+        cost,
+    })
 }
 
 fn follow(ground: &Ground, storey: &Storey, legs: &[Vec<Vec2>], agent: &Agent) -> Option<Route> {
