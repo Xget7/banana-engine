@@ -48,4 +48,3 @@ fn expect_holding(class: &str, service: &str, source: &str, frames: u32, lines: 
     rt.run_source("Workspace.Script", source, None).unwrap();
     assert_eq!(finish(&rt, frames), lines, "\nsource:\n{source}");
 }
-

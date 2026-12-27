@@ -399,3 +399,27 @@ fn game_api_unknown_lookups_fail_on_every_creatable_class() {
     }
     assert!(checked > 100, "only {checked} classes");
 }
+
+#[test]
+fn a_method_belongs_to_one_area() {
+    register();
+    let mut twice = Vec::new();
+    let mut found = 0;
+    for class in database().classes() {
+        for (&name, member) in &member_table(class.id, true, Identity::Game) {
+            let Member::Method { owner, .. } = member else {
+                continue;
+            };
+            let homes = usize::from(methods::shared(owner, name).is_some())
+                + rook_lua::runtime::area::all()
+                    .filter(|area| (area.member)(owner, name).is_some())
+                    .count();
+            found += homes;
+            if homes > 1 {
+                twice.push(format!("{owner}:{name}"));
+            }
+        }
+    }
+    assert!(found > 0);
+    assert!(twice.is_empty(), "{twice:#?}");
+}

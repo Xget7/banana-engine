@@ -61,6 +61,10 @@ const INERT: &[(&str, &str)] = &[
 ];
 
 pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
+    shared(owner, name).or_else(|| crate::runtime::area::member(owner, name))
+}
+
+pub fn shared(owner: &str, name: &str) -> Option<RawMethod> {
     if INERT.contains(&(owner, name)) {
         return Some(inert);
     }
@@ -96,7 +100,6 @@ pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
         owner,
         name,
     )
-    .or_else(|| crate::runtime::area::member(owner, name))
 }
 
 /// Methods written in Luau because they yield in ways a single Rust call
@@ -190,10 +193,6 @@ pub fn raw_key(t: &Table, key: &str) -> ApiResult<LuaValue> {
         .map_err(|e| ScriptError(e.to_string()))
 }
 
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "callers build every multi-return through the same ApiResult path"
-)]
 pub fn tuple(values: impl IntoIterator<Item = LuaValue>) -> ApiResult<Outcome> {
     Ok(Outcome::Return(values.into_iter().collect()))
 }

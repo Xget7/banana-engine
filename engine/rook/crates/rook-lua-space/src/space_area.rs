@@ -96,7 +96,7 @@ impl AreaData for Space {
 }
 
 pub(crate) static AREA: Area = Area {
-    state,
+    state: Some(state),
     member,
     property_get,
     property_set,
@@ -114,24 +114,24 @@ pub(crate) static AREA: Area = Area {
     note_change,
     passed_unheard,
     heard,
-    unused: |w| w.area[SPACE].navigation.ids().into_iter().collect(),
+    unused: |w| w.area[SPACE].navigation.ids().collect(),
     before_trim,
     forgotten,
     ..Area::NONE
 };
 
-fn state(dom: &mut Dom) -> Option<Box<dyn AreaData>> {
+fn state(dom: &mut Dom) -> Box<dyn AreaData> {
     dom.track_class(audio_api::wire_class());
     let procedural_models = procedural_models::tracked(dom);
     let wiring = audio_api::wiring_now(dom);
-    Some(Box::new(Space {
+    Box::new(Space {
         audio: AudioState {
             wiring: std::cell::RefCell::new(Some(wiring)),
             ..AudioState::default()
         },
         procedural_models,
         ..Space::default()
-    }))
+    })
 }
 
 fn member(owner: &str, name: &str) -> Option<RawMethod> {

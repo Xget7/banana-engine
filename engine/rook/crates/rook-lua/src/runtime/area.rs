@@ -26,7 +26,12 @@ pub struct AreaState(Vec<Box<dyn AreaData>>);
 
 impl AreaState {
     pub fn new(dom: &mut Dom) -> Self {
-        Self(all().filter_map(|area| (area.state)(dom)).collect())
+        Self(
+            all()
+                .filter_map(|area| area.state)
+                .map(|state| state(dom))
+                .collect(),
+        )
     }
 
     pub fn held(&self, dom: &Dom) -> Vec<InstanceId> {
@@ -84,10 +89,13 @@ pub type PropertyWrite =
 pub type BeforeScaleWrite = fn(&Lua, InstanceId, &str, &mut Value) -> Option<Box<dyn Any>>;
 pub type Moved = fn(&Lua, InstanceId, Box<dyn Any>) -> Result<(), DomError>;
 
+pub type State = fn(&mut Dom) -> Box<dyn AreaData>;
+pub type LookArrived = fn(&Lua, u64, Slot, i64, AssetModel);
+
 #[derive(Debug)]
 pub struct Area {
     pub init: fn(),
-    pub state: fn(&mut Dom) -> Option<Box<dyn AreaData>>,
+    pub state: Option<State>,
     pub member: fn(&str, &str) -> Option<RawMethod>,
     pub only_checks_arguments: fn(&str, &str) -> bool,
     pub property_get: fn(&World, InstanceId, &str) -> Option<Value>,
@@ -116,7 +124,7 @@ pub struct Area {
     pub loaded: fn(&mut World, &[InstanceId]),
     pub created: fn(&mut World, InstanceId),
     pub cloned: fn(&mut World, InstanceId),
-    pub look_arrived: Option<fn(&Lua, u64, Slot, i64, AssetModel)>,
+    pub look_arrived: Option<LookArrived>,
     pub animation_loaded: fn(&mut World, i64, Option<&[u8]>),
     pub tool_holder: fn(&Dom, InstanceId) -> Option<InstanceId>,
     pub animation_memory: fn(&World) -> Vec<AnimationClipReport>,
@@ -141,7 +149,7 @@ pub struct Area {
 impl Area {
     pub const NONE: Self = Self {
         init: || {},
-        state: |_| None,
+        state: None,
         member: |_, _| None,
         only_checks_arguments: |_, _| false,
         property_get: |_, _, _| None,
@@ -207,7 +215,7 @@ pub fn register(area: &'static Area) {
     assert!(slot.is_some(), "no room for another area");
 }
 
-fn all() -> impl Iterator<Item = &'static Area> {
+pub fn all() -> impl Iterator<Item = &'static Area> {
     AREAS.iter().map_while(|slot| slot.get().copied())
 }
 

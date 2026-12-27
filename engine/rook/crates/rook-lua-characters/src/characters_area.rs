@@ -86,7 +86,7 @@ impl AreaData for Characters {
 
 pub(crate) static AREA: Area = Area {
     init: || rook_content::set_animation_reader(crate::animation::read_animation),
-    state,
+    state: Some(state),
     member,
     only_checks_arguments: characters::only_checks_arguments,
     property_get,
@@ -130,10 +130,10 @@ pub(crate) static AREA: Area = Area {
     ..Area::NONE
 };
 
-fn state(dom: &mut Dom) -> Option<Box<dyn AreaData>> {
+fn state(dom: &mut Dom) -> Box<dyn AreaData> {
     let composite_value_curves = CompositeValueCurves::loaded(dom);
     let float_curves = FloatCurves::loaded(dom);
-    Some(Box::new(Characters {
+    Box::new(Characters {
         cage_solves: Default::default(),
         tool_moves: Default::default(),
         tool_activations: Default::default(),
@@ -154,7 +154,7 @@ fn state(dom: &mut Dom) -> Option<Box<dyn AreaData>> {
         digits: Default::default(),
         player_focus: Default::default(),
         stream_requests: Default::default(),
-    }))
+    })
 }
 
 fn member(owner: &str, name: &str) -> Option<RawMethod> {
