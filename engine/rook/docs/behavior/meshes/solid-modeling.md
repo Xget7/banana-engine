@@ -139,6 +139,11 @@ No single rule explains all three.
 `MeshPart` results report `Box` as `Hull`.
 Collision blobs use `CSGPHS` version 7 with that fidelity byte.
 
+A union of unturned blocks is drawn over its true corners: the faces of one color on one plane are one surface, cut only where another face has a corner on it, so the mesh is closed (measured in Studio 0.751 on 2026-12-27: pairs of blocks aligned, offset, overlapping and of two colors).
+Three or more blocks follow the same rule by Inference.
+Turned blocks, other shapes and unions that leave more than 4096 faces keep the faces the clipping left.
+Mass and collision come from those faces in every case.
+
 A `MeshPart` with no mesh counts as a block of its `Size` in `UnionAsync`, `IntersectAsync` and `SubtractAsync`.
 With no other part, each of the three returns that block (measured, probe set `be187-empty-meshpart/attributes`).
 Every result is then a `MeshPart` named `MeshPart`, with the first part's frame, material, `CanCollide` and `Anchored`, `Color` white and the asked `CollisionFidelity` (measured in Studio 0.751 Play, probe set `be187-empty-meshpart`).

@@ -1883,46 +1883,6 @@ fn boolean(
     result
 }
 
-fn joined_block_surface(solids: &[InputSolid], polygons: &[Vec<Polygon>]) -> Option<Vec<Polygon>> {
-    let [first, second] = solids else {
-        return None;
-    };
-    if first.color != second.color
-        || solids.iter().any(|solid| {
-            solid.faces.is_some()
-                || solid.shape != PartShape::Block
-                || solid.frame.rotation != CFrame::IDENTITY.rotation
-        })
-    {
-        return None;
-    }
-    let (lo, hi) = bounds(&polygons[0]);
-    let (other_lo, other_hi) = bounds(&polygons[1]);
-    let axis = (0..3).find(|&axis| {
-        (hi[axis] == other_lo[axis] || lo[axis] == other_hi[axis])
-            && (0..3)
-                .filter(|&side| side != axis)
-                .all(|side| lo[side] == other_lo[side] && hi[side] == other_hi[side])
-    })?;
-    let (seam, outer) = if hi[axis] == other_lo[axis] {
-        (hi[axis], other_hi[axis])
-    } else {
-        (lo[axis], other_lo[axis])
-    };
-    polygons[0]
-        .iter()
-        .map(|polygon| {
-            let mut vertices = polygon.vertices.clone();
-            for vertex in &mut vertices {
-                if vertex[axis] == seam {
-                    vertex[axis] = outer;
-                }
-            }
-            Polygon::new(&vertices, polygon.face, polygon.color)
-        })
-        .collect()
-}
-
 fn combine(
     op: BooleanKind,
     solids: &[InputSolid],
@@ -1943,18 +1903,22 @@ fn combine(
         pieces_by_solid.push(convex_pieces(solid, &polygons, precise));
         polygons_by_solid.push(polygons);
     }
-    let joined_surface = if op == BooleanKind::Union {
-        joined_block_surface(solids, &polygons_by_solid)
-    } else {
-        None
-    };
-    let single_piece = |polygons: &[Polygon], hulls: &[Hull]| {
+    let blocks = op == BooleanKind::Union
+        && solids.iter().all(|solid| {
+            solid.faces.is_none()
+                && solid.shape == PartShape::Block
+                && solid.frame.rotation == CFrame::IDENTITY.rotation
+        });
+    let surfaced = |polygons: &[Polygon], hulls: &[Hull]| {
         let mut result = piece(polygons, hulls, op.method())?;
-        if let Some(surface) = &joined_surface {
-            result.mesh = encode_mesh(surface);
-            result.triangles = triangle_count(surface);
+        if blocks
+            && polygons.len() <= MESH_INPUT_FACES
+            && let Some(surface) = cut::merged(polygons)
+        {
+            result.mesh = encode_mesh(&surface);
+            result.triangles = triangle_count(&surface);
         }
-        Ok::<_, String>(vec![result])
+        Ok::<_, String>(result)
     };
     let mut hulls: Vec<Hull> = (pieces_by_solid.iter().flatten())
         .map(|piece| hull_from(piece))
@@ -2008,17 +1972,17 @@ fn combine(
         }
     }
     if !split_apart {
-        return single_piece(&combined, &hulls);
+        return Ok(vec![surfaced(&combined, &hulls)?]);
     }
     let groups =
         split_bodies(combined).map_err(|e| format!("GeometryService:{} {e}", op.method()))?;
     if groups.len() <= 1 {
         let group = groups.into_iter().next().unwrap_or_default();
-        return single_piece(&group, &hulls);
+        return Ok(vec![surfaced(&group, &hulls)?]);
     }
     assign_hulls(groups, hulls, op.method())?
         .into_iter()
-        .map(|(group, hulls)| piece(&group, &hulls, op.method()))
+        .map(|(group, hulls)| surfaced(&group, &hulls))
         .collect()
 }
 
@@ -2790,12 +2754,14 @@ mod tests {
         let mut colored = other.clone();
         colored.color = [0, 0, 255, 255];
         let inset = solid(Vec3::new(4.0, 0.0, 0.0), Vec3::new(4.0, 2.0, 2.0));
+        let low = solid(Vec3::new(4.0, 0.0, 0.0), Vec3::new(4.0, 2.0, 4.0));
         for split in [true, false] {
             for (inputs, triangles, max_x) in [
                 ([first.clone(), other.clone()], 12, 4.0),
                 ([other.clone(), first.clone()], 12, 4.0),
                 ([first.clone(), colored.clone()], 20, 4.0),
                 ([first.clone(), inset.clone()], 28, 6.0),
+                ([first.clone(), low.clone()], 28, 6.0),
             ] {
                 let pieces = union(&inputs, split).unwrap();
                 assert_eq!(pieces.len(), 1);
@@ -2803,11 +2769,27 @@ mod tests {
                 assert_eq!(result.triangles, triangles);
                 assert_eq!(result.min, DVec3::splat(-2.0));
                 assert_eq!(result.max, DVec3::new(max_x, 2.0, 2.0));
+                assert_eq!(open_edges(result), 0);
                 if triangles == 12 {
-                    assert_eq!(open_edges(result), 0);
                     assert_eq!(collision(result).1.volume, 96.0);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn offset_block_unions_close_over_their_true_corners() {
+        let first = solid(Vec3::ZERO, Vec3::splat(4.0));
+        for (at, split, triangles) in [
+            (Vec3::new(4.0, 1.0, 0.0), true, 28),
+            (Vec3::new(4.0, 1.0, 1.0), true, 32),
+            (Vec3::new(3.999, 1.0, 1.0), true, 36),
+            (Vec3::new(4.0, 4.0, 1.0), false, 24),
+        ] {
+            let pieces = union(&[first.clone(), solid(at, Vec3::splat(4.0))], split).unwrap();
+            assert_eq!(pieces.len(), 1);
+            let piece = &pieces[0];
+            assert_eq!((piece.triangles, open_edges(piece)), (triangles, 0), "{at}");
         }
     }
 

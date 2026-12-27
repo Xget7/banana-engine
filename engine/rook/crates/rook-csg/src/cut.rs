@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use glam::{DVec2, DVec3};
 
-use super::{EPS, Polygon, bounds, point_inside, spend};
+use super::contact::split_components;
+use super::{EPS, Polygon, bounds, point_inside, signed_volume, spend};
 
 const TOLERANCE: f64 = 1e-5;
 
@@ -451,4 +452,163 @@ pub(super) fn union(a: &[Polygon], b: &[Polygon]) -> Option<Vec<Polygon>> {
         }
     }
     (!out.is_empty() && closed(&mut points, &out)).then_some(out)
+}
+
+fn sheets(polygons: &[Polygon]) -> Vec<Vec<&Polygon>> {
+    let mut out: Vec<Vec<&Polygon>> = Vec::new();
+    for polygon in polygons {
+        let found = out.iter_mut().find(|sheet| {
+            let first = sheet[0];
+            first.color == polygon.color
+                && first.face == polygon.face
+                && first.normal.dot(polygon.normal) > 1.0 - 1e-9
+                && (first.w - polygon.w).abs() <= TOLERANCE
+        });
+        match found {
+            Some(sheet) => sheet.push(polygon),
+            None => out.push(vec![polygon]),
+        }
+    }
+    out
+}
+
+struct Sheet<'a> {
+    polygons: Vec<&'a Polygon>,
+    at: BTreeMap<usize, DVec2>,
+    outlines: Vec<Vec<usize>>,
+}
+
+fn outline<'a>(points: &mut Points, polygons: Vec<&'a Polygon>) -> Option<Sheet<'a>> {
+    let normal = polygons[0].normal;
+    let right = normal.any_orthonormal_vector();
+    let up = normal.cross(right);
+    let loops: Vec<Vec<usize>> = (polygons.iter())
+        .map(|polygon| polygon.vertices.iter().map(|&p| points.weld(p)).collect())
+        .collect();
+    let among: Vec<usize> = loops.iter().flatten().copied().collect();
+    let mut sides = BTreeSet::new();
+    for corners in &loops {
+        for i in 0..corners.len() {
+            let (a, b) = (corners[i], corners[(i + 1) % corners.len()]);
+            for side in chain(points, &among, a, b).windows(2) {
+                let (from, to) = (side[0], side[1]);
+                if from != to && !sides.remove(&(to, from)) && !sides.insert((from, to)) {
+                    return None;
+                }
+            }
+        }
+    }
+    let at: BTreeMap<usize, DVec2> = (among.iter())
+        .map(|&i| (i, DVec2::new(right.dot(points.at[i]), up.dot(points.at[i]))))
+        .collect();
+    let edges = sides.into_iter().map(|(a, b)| edge(a, b)).collect();
+    let outlines = rings(&at, &edges)?;
+    Some(Sheet {
+        polygons,
+        at,
+        outlines,
+    })
+}
+
+fn corners_of(points: &Points, ring: &[usize]) -> Vec<usize> {
+    let n = ring.len();
+    (0..n)
+        .filter(|&i| {
+            let (a, b) = (ring[(i + n - 1) % n], ring[(i + 1) % n]);
+            along_segment(points, ring[i], a, b).is_none()
+        })
+        .map(|i| ring[i])
+        .collect()
+}
+
+pub(super) fn merged(polygons: &[Polygon]) -> Option<Vec<Polygon>> {
+    let mut out = Vec::new();
+    for shell in split_components(polygons.to_vec()) {
+        out.extend(merged_shell(&shell)?);
+    }
+    let volume = signed_volume(polygons);
+    let drift = (signed_volume(&out) - volume).abs();
+    (!out.is_empty() && drift <= TOLERANCE * volume.abs().max(1.0)).then_some(out)
+}
+
+fn merged_shell(polygons: &[Polygon]) -> Option<Vec<Polygon>> {
+    let mut points = Points::within(TOLERANCE);
+    let sheets: Vec<Sheet> = (sheets(polygons).into_iter())
+        .map(|sheet| outline(&mut points, sheet))
+        .collect::<Option<_>>()?;
+    let corners: Vec<usize> = (sheets.iter())
+        .flat_map(|sheet| &sheet.outlines)
+        .flat_map(|ring| corners_of(&points, ring))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let mut out = Vec::new();
+    for sheet in &sheets {
+        let mut at = sheet.at.clone();
+        let normal = sheet.polygons[0].normal;
+        let right = normal.any_orthonormal_vector();
+        let up = normal.cross(right);
+        let w = sheet.polygons[0].w;
+        let here: Vec<usize> = (corners.iter().copied())
+            .filter(|&i| (normal.dot(points.at[i]) - w).abs() <= TOLERANCE)
+            .collect();
+        let rings: Vec<Vec<usize>> = (sheet.outlines.iter())
+            .map(|ring| {
+                let kept: Vec<usize> = (ring.iter().copied())
+                    .filter(|v| corners.binary_search(v).is_ok())
+                    .collect();
+                let mut full = Vec::new();
+                for i in 0..kept.len() {
+                    let side = chain(&points, &here, kept[i], kept[(i + 1) % kept.len()]);
+                    full.extend_from_slice(&side[..side.len() - 1]);
+                }
+                full
+            })
+            .collect();
+        for &i in rings.iter().flatten() {
+            at.insert(i, DVec2::new(right.dot(points.at[i]), up.dot(points.at[i])));
+        }
+        let (outlines, holes): (Vec<_>, Vec<_>) =
+            (rings.into_iter()).partition(|ring| signed_area(&at, ring) > 0.0);
+        let mut inner: Vec<Vec<Vec<usize>>> = vec![Vec::new(); outlines.len()];
+        for hole in holes {
+            let holder = (0..outlines.len())
+                .filter(|&i| {
+                    !hole.iter().any(|v| outlines[i].contains(v))
+                        && contains(&at, &outlines[i], at[&hole[0]])
+                })
+                .min_by(|&a, &b| {
+                    signed_area(&at, &outlines[a]).total_cmp(&signed_area(&at, &outlines[b]))
+                });
+            if let Some(i) = holder {
+                inner[i].push(hole);
+            }
+        }
+        for (mut ring, holes) in outlines.into_iter().zip(inner) {
+            bridge(&at, &mut ring, &holes)?;
+            for triangle in clip_ears(&at, ring)? {
+                let [a, b, c] = triangle.map(|i| at[&i]);
+                let sample = (a + b + c) / 3.0;
+                let covered = sheet.polygons.iter().any(|polygon| {
+                    let shape: Vec<DVec2> = (polygon.vertices.iter())
+                        .map(|&p| DVec2::new(right.dot(p), up.dot(p)))
+                        .collect();
+                    (0..shape.len())
+                        .all(|i| turn(shape[i], shape[(i + 1) % shape.len()], sample) >= 0.0)
+                });
+                if !covered {
+                    continue;
+                }
+                let polygon = sheet.polygons[0];
+                out.push(Polygon::with_plane(
+                    &triangle.map(|i| points.at[i]),
+                    polygon.normal,
+                    polygon.w,
+                    polygon.face,
+                    polygon.color,
+                )?);
+            }
+        }
+    }
+    closed(&mut points, &out).then_some(out)
 }
