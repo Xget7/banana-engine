@@ -4,8 +4,9 @@
 //! about 2016 and is a Float32 now. This rewrites such properties' chunks
 //! as the database's type, so the file can be decoded again.
 
+use rbx_dom_weak::{Instance, WeakDom};
 use rbx_reflection::{DataType, PropertyKind, ReflectionDatabase};
-use rbx_types::VariantType;
+use rbx_types::{Color3uint8, Ref, Variant, VariantType};
 
 use crate::LoadError;
 use crate::chunks::{HEADER, Reader, chunks, interleave, interleaved, unzigzag, write_chunk};
@@ -13,13 +14,41 @@ use crate::chunks::{HEADER, Reader, chunks, interleave, interleaved, unzigzag, w
 /// The binary file's property type ids for what can be converted.
 const INT32: u8 = 0x03;
 const FLOAT32: u8 = 0x04;
+const VECTOR3INT16: u8 = 0x14;
+const COLOR3UINT8: u8 = 0x1a;
+
+pub(crate) struct Retyped {
+    pub(crate) bytes: Vec<u8>,
+    colors: Vec<(String, String)>,
+}
+
+impl Retyped {
+    pub(crate) fn restore(&self, dom: &mut WeakDom) {
+        let refs: Vec<Ref> = dom.descendants().map(Instance::referent).collect();
+        for referent in refs {
+            let Some(instance) = dom.get_by_ref_mut(referent) else {
+                continue;
+            };
+            for (class, name) in &self.colors {
+                if instance.class == class.as_str()
+                    && let Some(value) = instance.properties.get_mut(&name.as_str().into())
+                    && let Variant::Vector3int16(v) = *value
+                {
+                    let color = Color3uint8::new(v.x as u8, v.y as u8, v.z as u8);
+                    *value = Variant::Color3uint8(color);
+                }
+            }
+        }
+    }
+}
 
 /// `bytes` with each property stored as a type it converts from rewritten
 /// as the database's type, or `None` when there's none.
-pub(crate) fn retype(bytes: &[u8], db: &ReflectionDatabase) -> Result<Option<Vec<u8>>, LoadError> {
+pub(crate) fn retype(bytes: &[u8], db: &ReflectionDatabase) -> Result<Option<Retyped>, LoadError> {
     let mut out = bytes[..HEADER].to_vec();
     let mut classes: Vec<(u32, String)> = Vec::new();
     let mut changed = false;
+    let mut colors = Vec::new();
     for chunk in chunks(bytes)? {
         if !matches!(chunk.name, b"INST" | b"PROP") {
             out.extend_from_slice(chunk.stored);
@@ -39,6 +68,22 @@ pub(crate) fn retype(bytes: &[u8], db: &ReflectionDatabase) -> Result<Option<Vec
         let wanted = class_name.and_then(|c| canonical_type(db, c, &name));
         let values = r.rest();
         match (stored, wanted) {
+            (COLOR3UINT8, None) if values.len().is_multiple_of(3) => {
+                if let Some(class_name) = class_name {
+                    colors.push((class_name.clone(), name));
+                }
+                let mut prop = data[..data.len() - values.len() - 1].to_vec();
+                prop.push(VECTOR3INT16);
+                let count = values.len() / 3;
+                for i in 0..count {
+                    for plane in 0..3 {
+                        let byte = values[plane * count + i];
+                        prop.extend_from_slice(&i16::from(byte).to_le_bytes());
+                    }
+                }
+                write_chunk(&mut out, b"PROP", &prop);
+                changed = true;
+            }
             (INT32, Some(VariantType::Float32)) => {
                 let floats: Vec<u32> = interleaved(values)
                     .map(|v| (unzigzag(v) as f32).to_bits().rotate_left(1))
@@ -52,7 +97,7 @@ pub(crate) fn retype(bytes: &[u8], db: &ReflectionDatabase) -> Result<Option<Vec
             _ => out.extend_from_slice(chunk.stored),
         }
     }
-    Ok(changed.then_some(out))
+    Ok(changed.then_some(Retyped { bytes: out, colors }))
 }
 
 /// The type `class` (or a class it inherits from) gives `property`.
@@ -121,5 +166,70 @@ mod tests {
             label.properties.get(&"TextSize".into()),
             Some(&rbx_types::Variant::Float32(24.0))
         );
+    }
+
+    #[test]
+    fn newer_color3uint8_properties_keep_their_type_and_bytes() {
+        use rbx_dom_weak::{InstanceBuilder, WeakDom};
+        use rbx_types::{Color3uint8, Variant};
+
+        let colored = |class: &str, r: u8| {
+            InstanceBuilder::new(class).with_property("Tint", Color3uint8::new(r, r + 1, r + 2))
+        };
+        let dom = WeakDom::new(
+            InstanceBuilder::new("DataModel")
+                .with_child(colored("Part", 10).with_property("Color", Color3uint8::new(1, 2, 3)))
+                .with_child(colored("Part", 20))
+                .with_child(colored("FutureGadget", 30))
+                .with_child(colored("FutureGadget", 40)),
+        );
+        let wire = |bytes: &[u8], name: &str| {
+            let mut found: Vec<Vec<u8>> = chunks(bytes)
+                .unwrap()
+                .iter()
+                .filter(|c| c.name == b"PROP")
+                .filter_map(|c| {
+                    let data = c.data().unwrap();
+                    let mut r = Reader::new(&data);
+                    r.u32().unwrap();
+                    (r.string().unwrap() == name.as_bytes()).then(|| r.rest().to_vec())
+                })
+                .collect();
+            found.sort();
+            found
+        };
+        let expected = vec![
+            vec![0x1a, 10, 20, 11, 21, 12, 22],
+            vec![0x1a, 30, 40, 31, 41, 32, 42],
+        ];
+        let first = crate::save(&dom, crate::Format::Binary).unwrap();
+        assert_eq!(wire(&first, "Tint"), expected);
+
+        let loaded = crate::load(&first).unwrap();
+        let direct = crate::save(&loaded.dom, crate::Format::Binary).unwrap();
+        let mut runtime = rook_dom::Dom::new();
+        let root = runtime.root();
+        let tops = crate::copy_into_dom(&loaded.dom, &mut runtime, root).top;
+        let runtime =
+            crate::save(&crate::from_dom(&runtime, &tops), crate::Format::Binary).unwrap();
+
+        for bytes in [direct, runtime] {
+            assert_eq!(wire(&bytes, "Tint"), expected);
+            assert_eq!(
+                wire(&bytes, "Color3uint8"),
+                [vec![0x1a, 1, 163, 2, 162, 3, 165]]
+            );
+            let again = crate::load(&bytes).unwrap();
+            let tints: Vec<_> = again
+                .dom
+                .descendants()
+                .filter_map(|i| i.properties.get(&"Tint".into()))
+                .cloned()
+                .collect();
+            assert_eq!(
+                tints,
+                [10, 20, 30, 40].map(|r| Variant::Color3uint8(Color3uint8::new(r, r + 1, r + 2)))
+            );
+        }
     }
 }

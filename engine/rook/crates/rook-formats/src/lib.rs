@@ -185,7 +185,9 @@ fn load_retyped(bytes: &[u8]) -> Result<Loaded, Option<String>> {
     let retyped = retype::retype(bytes, rook_reflection::rbx_database())
         .map_err(|e| Some(e.to_string()))?
         .ok_or(None)?;
-    let (dom, skipped) = decode(&retyped, Format::Binary).map_err(|e| Some(e.to_string()))?;
+    let (mut dom, skipped) =
+        decode(&retyped.bytes, Format::Binary).map_err(|e| Some(e.to_string()))?;
+    retyped.restore(&mut dom);
     Ok(Loaded {
         format: Format::Binary,
         dom,
