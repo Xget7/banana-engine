@@ -343,6 +343,7 @@ impl DataModel {
                 let clicks = match event {
                     rook_lua::VirtualInputEvent::Key { code, down } => {
                         self.ensure_mouse();
+                        self.hold_unsent_key(&code, down);
                         self.refocus_left_text_box(&code, down);
                         self.input.processed = self.typed_key(&code, down);
                         Vec::new()

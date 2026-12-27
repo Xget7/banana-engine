@@ -166,6 +166,22 @@ impl DataModel {
         processed
     }
 
+    pub(super) fn hold_unsent_key(&mut self, code: &str, down: bool) {
+        let Some(value) = key_code_value(code) else {
+            return;
+        };
+        if down
+            || self.input.keys.contains_key(&value)
+            || self.runtime.world().input.keys.contains(&value)
+        {
+            return;
+        }
+        let pos = self.runtime.world().input.mouse;
+        if self.press_key_object(value, pos).is_some() {
+            self.runtime.world_mut().input.keys.insert(value);
+        }
+    }
+
     pub(super) fn refocus_left_text_box(&self, code: &str, down: bool) {
         let Some(value) = key_code_value(code) else {
             return;

@@ -1106,6 +1106,7 @@ fn a_virtual_key_returns_focus_to_a_box_left_without_input() {
                 leave(a) a.Parent = nil key("K", true)
             end },
             { "key not held", function() leave(a) key("K", false) end },
+            { "first release", function() leave(a) key("L", false) end },
             { "other box last", function() leave(a) leave(b) key("K", true) end },
             { "moved on", function()
                 a:CaptureFocus() leave(b) key("K", true)
@@ -1156,8 +1157,93 @@ fn a_virtual_key_returns_focus_to_a_box_left_without_input() {
             "destroyed nil kept",
             "out of the tree nil kept",
             "key not held nil kept",
+            "first release A kept",
             "other box last B kept",
             "moved on B kept",
         ]
+    );
+}
+
+#[test]
+fn the_first_virtual_release_of_a_key_never_pressed_is_delivered_once() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Virtual",
+        r#"
+        local uis = game:GetService("UserInputService")
+        local cas = game:GetService("ContextActionService")
+        local mouse = game:GetService("Players").LocalPlayer:GetMouse()
+        local first, second = uis:CreateVirtualInput(), uis:CreateVirtualInput()
+        local released
+        uis.InputBegan:Connect(function(input, processed)
+            print("began", input.KeyCode.Name, processed, input == released)
+        end)
+        uis.InputEnded:Connect(function(input, processed)
+            released = input
+            print("ended", input.KeyCode.Name, processed, input.UserInputState.Name)
+        end)
+        mouse.KeyUp:Connect(function(key)
+            if key ~= "m" then print("mouse", key) end
+        end)
+        cas:BindAction("bound", function(_, state, input)
+            print("action", state.Name, input.KeyCode.Name)
+        end, false, Enum.KeyCode.M)
+        local function send(input, code, down)
+            input:SendKey(down, Enum.KeyCode[code])
+            task.wait(0.05)
+        end
+        task.wait(0.05)
+        send(first, "J", false)
+        send(first, "J", false)
+        send(second, "J", false)
+        send(first, "M", false)
+        send(first, "M", false)
+        local box = Instance.new("TextBox")
+        box.Parent = script.Parent
+        box:CaptureFocus()
+        send(first, "L", false)
+        box:ReleaseFocus()
+        send(first, "L", false)
+        send(first, "N", false)
+        send(first, "N", true)
+        print("down", uis:IsKeyDown(Enum.KeyCode.N), uis:IsKeyDown(Enum.KeyCode.J))
+        send(first, "N", false)
+        print("hardware")
+        task.wait(1)
+        send(first, "H", false)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Virtual", 1).unwrap();
+    session.run_for(1.2);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "ended J false End",
+            "mouse j",
+            "action End M",
+            "ended M true End",
+            "ended L true End",
+            "ended N false End",
+            "mouse n",
+            "began N false true",
+            "down true false",
+            "ended N false End",
+            "mouse n",
+            "hardware",
+        ]
+    );
+    let code = "H".into();
+    session.input(index, InputEvent::Key { code, down: false });
+    session.run_for(1.5);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        ["ended H false End", "mouse h"]
     );
 }
