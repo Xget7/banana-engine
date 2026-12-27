@@ -181,6 +181,32 @@ fn serialization_service_round_trips_instances_and_detaches_copies() {
 }
 
 #[test]
+fn serialization_service_keeps_invalid_text_bytes_until_the_text_changes() {
+    let rt = command_bar();
+    let out = command_bar_script(
+        &rt,
+        r##"
+        local service = game:GetService("SerializationService")
+        local value = Instance.new("StringValue")
+        value.Value = "q~z"
+        local data = service:SerializeInstancesAsync({ value })
+        buffer.writeu8(data, string.find(buffer.tostring(data), "q~z", 1, true), 255)
+
+        local loaded = service:DeserializeInstancesAsync(data)[1]
+        local copy = loaded:Clone()
+        local function holds(instance, text)
+            local saved = buffer.tostring(service:SerializeInstancesAsync({ instance }))
+            return string.find(saved, text, 1, true) ~= nil
+        end
+        print("kept", loaded.Value == "q\u{FFFD}z", holds(loaded, "q\255z"), holds(copy, "q\255z"))
+        copy.Value = "new"
+        print("changed", holds(copy, "new"), holds(copy, "q\255z"), holds(loaded, "q\255z"))
+        "##,
+    );
+    assert_eq!(out, ["kept true true true", "changed true false true"]);
+}
+
+#[test]
 fn serialization_service_validates_arguments_buffers_and_classes() {
     let rt = command_bar();
     let out = command_bar_script(

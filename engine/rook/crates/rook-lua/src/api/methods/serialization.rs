@@ -71,9 +71,10 @@ fn serialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome>
         for &id in &roots {
             check_dom_tree(&w.dom, id)?;
         }
-        let mut weak = rook_formats::from_dom(&w.dom, &roots);
+        let (mut weak, kept) = rook_formats::from_dom_keeping(&w.dom, &roots);
         rook_formats::embed_generated_meshes(&mut weak, &w.dom)
-            .and_then(|()| rook_formats::save(&weak, Format::Binary))
+            .and_then(|()| rook_formats::save_keeping(&weak, &kept, Format::Binary))
+            .map(|saved| saved.bytes)
             .map_err(|error| ScriptError(format!("SerializationService: {error}")))
     })?;
     Outcome::ret(lua, LuaValue::Buffer(lua.create_buffer(&data)?))
@@ -117,6 +118,7 @@ fn deserialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
             let converted =
                 rook_formats::copy_serialized_into_dom(&mut loaded.dom, &mut w.dom, root)
                     .map_err(|error| ScriptError(format!("SerializationService: {error}")))?;
+            rook_formats::keep_replaced(&mut w.dom, &converted, &loaded.skipped);
             (crate::runtime::area::current().loaded)(w, &converted.top);
             for &top in &converted.top {
                 w.dom.set_parent(top, None).map_err(ScriptError::from)?;
