@@ -1095,3 +1095,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Binary text that is not UTF-8 keeps its bytes through `Loaded::save` and `xtask roundtrip`, and XML export warns; a running world still loses them (BE-011).
   The 49 relay and 39 scoped Studio sets show none worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 24 of 24, and the new version holds 60 fps in three runs of the test place.
+- Studio batch 75, 2026-12-27: simulation `0adeedef5c6ac735` installed, with the previous files in `graphics-before-batch75`; the renderer stays `33debc4c6278f175`.
+  Characters, animation, cameras, tools, prompts and teleport move from `rook-lua` to the new crate `rook-lua-characters`, with no intended change of behavior (BE-573).
+  A changed line in that area recompiles the library in 3.0 s instead of 10.8 s, and with its tests in 3.8 s instead of 11.7 s (medians on the Ubuntu runner).
+  The compressed simulation grows from 8.36 to 8.54 MB.
+  The whole Studio collection, 412 sets, played on this build before publishing and shows none worse.
+  `check.mjs --tier correct` passes 24 of 24, and the new version holds 60 fps in three runs of the test place.
