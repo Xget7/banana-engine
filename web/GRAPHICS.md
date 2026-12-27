@@ -1196,3 +1196,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 26,809,711 to 27,993,991 bytes, and from 8,906,859 to 9,099,545 compressed.
   The 910 relay sets and the Studio sets of the touched areas show no row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 91, 2026-12-27: simulation `b0b5da7ecc1331bc` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch91`.
+  Every player spawns as R15, and a script that asks for an R6 player gets an error.
+  `PivotTo` reads the floor under the character at once.
+  `browser.wasm` goes from 27,993,991 to 27,995,577 bytes, and from 9,099,545 to 9,104,031 compressed.
+  Ten more rows, in three sets, differ from Studio because they ask for an R6 player, and no other row is worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
