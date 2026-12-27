@@ -35,7 +35,7 @@ top; in a ScreenGui or an always-on-top GUI it has no visible effect.
 properties are stored and read like any other instance's.
 
 `Emit(count)` and `Clear()` are native, and append the same `EffectCall` a
-`ParticleEmitter` does (`crates/rook-lua/src/api/methods/effects.rs`):
+`ParticleEmitter` does (`crates/rook-lua-space/src/api/methods/effects.rs`):
 `Emit(u32)` with 16 by default, fractions rounded down and a negative count
 emitting nothing (Inference, from ParticleEmitter's behavior), and `Clear`.
 A boolean counts as 0 or 1 and any other kind is refused with `Unable to cast string to int`.
@@ -129,9 +129,9 @@ and no binding was fabricated for it.
 
 - Grounded with `node scripts/roblox-docs/app.mjs ground ParticleEmitter2D:Clear ParticleEmitter2D:Emit ParticleEmitter2D.LightInfluence`
   from `engine-api/classes/ParticleEmitter2D.md` (sha256 `4e8e4c70…1a246b8`).
-- The member table came from the `game_api_inventory` test in `rook-lua-characters`
+- The member table came from the `game_api_inventory` test in `rook-engine`
   (reflection `0.744.0.7441077`, identity `game`).
-- Behavior is tested in `rook-lua/src/tests/effects.rs` (calls and argument
+- Behavior is tested in `rook-lua-space/src/tests/effects.rs` (calls and argument
   errors), `rook-engine/src/tests/effects/calls.rs` (replication to a
   client) and `rook-gui/src/tests/emitters.rs` (the draw list: burst,
   lifetime, cleanup, order, placement, motion, sequences and negative

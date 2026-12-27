@@ -86,7 +86,7 @@ and `SensorBase.OnSensorOutputChanged` as firing with no arguments when
 an output changes.
 Rook implements the aerodynamic approximation in
 `rook-physics::fluid` and the script behavior in
-`rook-lua/src/api/methods/physics/sensors.rs`:
+`rook-lua-space/src/api/methods/physics/sensors.rs`:
 
 - Rook splits the surface of a block, wedge, corner wedge or 23-sided cylinder into triangles.
   A rectangle is cut from the second to the fourth corner of its face, and a cylinder cap is a fan from its center.

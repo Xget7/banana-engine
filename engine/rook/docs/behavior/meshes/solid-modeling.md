@@ -19,7 +19,7 @@ offline constraint recommendation slice for `CalculateConstraintsToPreserve`.
 sites for `FragmentAsync`.
 Creator Hub publishes a Luau implementation
 described as nearly identical, and Rook follows it
-(`rook-lua/src/api/methods/physics/geometry_service.rs`):
+(`rook-lua-space/src/api/methods/physics/geometry_service.rs`):
 
 - The sites are a jittered grid over the part's box, centered on the part.
   Each cell is `SiteSpacing` wide; the jitter is half a cell in every

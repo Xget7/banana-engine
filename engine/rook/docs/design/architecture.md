@@ -22,6 +22,8 @@ crates/
   rook-lua          mlua/Luau bridge: Instance & datatype userdata, globals, script environments, require;
                     under it, Lua-agnostic: signals (connections, Immediate + Deferred dispatch, re-entrancy
                     limit) and the scheduler (thread queues, wait/task, resumption points, time source)
+  rook-lua-characters  Script API of characters, animation, tools, prompts and cameras
+  rook-lua-space    Script API of parts, physics, terrain, meshes, navigation, lighting and audio
   rook-content      Content URIs, providers (Rook defaults, local Roblox install, packages, asset delivery), cache, decoders
   rook-physics      Assemblies, joints, constraints, collisions, queries; Roblox semantics over Rapier
   rook-navigation   PathfindingService's planning over the DOM and physics world; no Luau
@@ -61,6 +63,8 @@ rook-types ← rook-reflection ← rook-dom ← rook-formats
       (planned: rook-humanoid, rook-input)
                                   ↑
                               rook-lua
+                                  ↑
+             rook-lua-characters, rook-lua-space
                                   ↑
                              rook-engine ←───────────── rook-cli, rook-server
                                   ↑

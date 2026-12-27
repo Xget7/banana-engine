@@ -38,6 +38,18 @@ Signals, the scheduler and the Luau bridge. Part of the [architecture](../archit
 - Queues: a min-heap of waiting threads by resume time; legacy `wait` (with its own minimum and throttling, behavior to be measured); `task.defer`/`task.spawn`; the deferred-event queue.
 - **Time source abstraction**: real time (player) or fixed-step simulated time (headless runs and tests), so conformance runs are deterministic.
 
+## API areas
+
+The script API is split so that an edit in one topic rebuilds only its crate.
+`rook-lua` holds the VM, signals, the scheduler, datatypes, member lookup and the topics no area has taken.
+An area crate (`rook-lua-characters`, `rook-lua-space`) holds the members, state and host calls of its topics.
+
+- An area registers one static `Area` (`rook-lua/src/runtime/area.rs`): its member table, its property views and the hooks it needs, with `Area::NONE` for the rest.
+- Its state is one private struct, which `World::area` keeps by the area's `Key`.
+- An area depends on `rook-lua` and the crates below it, never on another area, and `rook-lua` never names an area.
+- `rook-engine` registers every area before it makes a `Runtime`; a member of an area that is not registered reads as not implemented.
+- A test that needs one area lives in that area's crate; one that needs two lives in `rook-engine/src/tests/api/`.
+
 ## Luau bridge (`rook-lua`)
 
 - One Luau VM per DataModel (`mlua` with `luau`, `vendored`; `luau-jit` later). Each `Script`/`LocalScript`/`ModuleScript` runs on its own thread with its own environment table, which falls back to the shared globals. Environments are marked `safeenv`, as Roblox's sandbox marks them, so Luau runs builtins natively; `getfenv`/`setfenv` work as in Luau and clear the mark, except that `getfenv` gives the script's environment for level 0, C functions and Rook's own Luau, as a Roblox script's thread does (anti-tamper scripts compare every level's). Scripts compile at optimization level 2, the default in live games (Studio testing uses 1; creator-docs Luau comments), and a script's `--!optimize` comment picks its own. `typeof` is Luau's builtin, as in Roblox: it reads `__type` from datatypes' metatables, and from the vector type's (`Vector3`).

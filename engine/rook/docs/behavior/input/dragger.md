@@ -141,9 +141,9 @@ own wording, and type errors use the shared argument messages
 
 ## Code
 
-`rook-lua/src/api/methods/world_drag.rs` holds the Dragger state, the
+`rook-lua-space/src/api/methods/world_drag.rs` holds the Dragger state, the
 grid and collision helpers, the joint hold and release, and the four
-methods. `rook-lua/src/tests/dragger.rs` holds the regression tests.
+methods. `rook-lua-space/src/tests/dragger.rs` holds the regression tests.
 
 ## Limits
 

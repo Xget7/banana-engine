@@ -111,9 +111,9 @@ verified by Rook tests only.
 
 ## Code
 
-`rook-lua/src/api/methods/world_drag.rs` holds callback registration,
+`rook-lua-space/src/api/methods/world_drag.rs` holds callback registration,
 reference resolution, motion, constraints, limits, responses and active
-drags. `rook-lua/src/calls/world_drag.rs` wraps those operations for the
+drags. `rook-lua-space/src/calls/space.rs` wraps those operations for the
 engine. `rook-engine/src/bridges/input/drag.rs` tracks the client's held
 drag and queues server messages; `bridges/input/world.rs` picks the
 detector; `events.rs` routes press, move, release, focus loss and Escape;

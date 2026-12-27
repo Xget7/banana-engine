@@ -405,7 +405,7 @@ Local GUI image drawing (2026-12-19):
   tests.
   A later rerun of the workspace check after concurrent edits by another
   session hit compile errors in that session's untracked
-  `crates/rook-lua/src/api/methods/world_drag.rs`; the changed crates above
+  `crates/rook-lua-space/src/api/methods/world_drag.rs`; the changed crates above
   had already passed, and `npm run check:docs` passed after the guide edits.
 
 WrapTextureTransfer preparation (2026-12-20):

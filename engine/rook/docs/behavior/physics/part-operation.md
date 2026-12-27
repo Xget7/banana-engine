@@ -67,7 +67,7 @@ An invalid source leaves the receiver's geometry unchanged.
 
 ## Evidence
 
-`crates/rook-lua/src/tests/physics/part_operation.rs` covers:
+`crates/rook-lua-space/src/tests/physics/part_operation.rs` covers:
 
 - a valid cross-subclass call (`IntersectOperation` receiving from `UnionOperation`) that copies every property above, decodes the copied collision as two hulls, flips the ray from a hit to a miss, and keeps the receiver's `Name`, `Parent`, `Size`, `CFrame`, `Color` and child `Attachment`;
 - an invalid `Part` source, an explicit `nil`, a missing argument and a `Part` receiver, each failing and leaving the receiver as it was;

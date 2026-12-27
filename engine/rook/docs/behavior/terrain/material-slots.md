@@ -19,7 +19,7 @@ Declarations come from the Creator Hub snapshot of 2026-12-18 (`engine-api/class
 
 ## What Rook does
 
-Slots live per Terrain in the Lua runtime (`rook-lua/src/api/methods/terrain/slots.rs`), not in the voxel grid or the DOM.
+Slots live per Terrain in the Lua runtime (`rook-lua-space/src/api/methods/terrain/slots.rs`), not in the voxel grid or the DOM.
 
 - Slots 0 to 22 read from what the engine already has: the grid's material list (`TerrainMaterial`) and the Terrain's `MaterialColors` property.
   Slot 2 is Grass with the current Grass color, and `SetMaterialColor` changes what Get reports.

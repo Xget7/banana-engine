@@ -445,7 +445,7 @@ Repeats were identical.
 | Tables, beams and doorways under 5 studs | 90 | 43 | 79 |
 
 A match means the same status and the same waypoints to four decimals.
-The regression tests in `rook-lua/src/tests/navigation/captures.rs` replay recorded Studio routes.
+The regression tests in `rook-lua-space/src/tests/navigation/captures.rs` replay recorded Studio routes.
 
 The mesh replaced four stages of the earlier search: the single grid crossing, the bridged floor search, the straight route between projected endpoints and the route along a shared block face.
 A replay of 95 recorded sets matched 14,555 Studio rows both with those stages and without them.

@@ -34,7 +34,7 @@ The probe's control rows agree with Rook: `SurfaceSlot` starts at `-1`, keeps `-
 
 ## What Rook does
 
-The handler is in `crates/rook-lua/src/api/methods/physics/mesh_part.rs`.
+The handler is in `crates/rook-lua-space/src/api/methods/physics/mesh_part.rs`.
 
 1. Availability comes first, as measured: the feature is off, so every call raises `MeshPart:GetSurfaceSlotsAsync is not yet enabled`, whether the MeshPart is detached or parented, and whether it has mesh content or not.
 2. The checks an enabled build makes are kept after it, for when a measurement finds the feature on.
@@ -49,7 +49,7 @@ The empty array for an empty mesh, in the preserved path, is Inference: a mesh w
 
 ## Tests
 
-`crates/rook-lua/src/tests/mesh_part.rs` replays the exact cycle 7 probe, with the conformance runner's `log` as `print`, and expects Studio's eight captured rows.
+`crates/rook-lua-space/src/tests/mesh_part.rs` replays the exact cycle 7 probe, with the conformance runner's `log` as `print`, and expects Studio's eight captured rows.
 It also calls the method on a parentless MeshPart, on MeshParts in Workspace with and without mesh content, and on a Part receiver, on the server and on a client; every MeshPart call gets the measured message.
 It records that `SurfaceAppearance.SurfaceSlot` reads `-1`, accepts `2`, and does not change the result.
 Before the handler, the tests failed with `MeshPart:GetSurfaceSlotsAsync is not implemented in Rook yet`; with the earlier hierarchy-first handler, the replay differed from Studio on its last two rows.

@@ -427,7 +427,7 @@ After the change:
   changed files passed; `npm run check` passed.
   Strict Clippy is blocked by
   unrelated concurrent edits (`rook-dom/src/opaque.rs` large enum variant and
-  `rook-lua/src/api/methods/procedural_models.rs` single match); no Clippy
+  `rook-lua-space/src/api/methods/procedural_models.rs` single match); no Clippy
   findings remain in the changed style files.
 
 Limits: condition thresholds and behavior are from creator-docs and Rook's

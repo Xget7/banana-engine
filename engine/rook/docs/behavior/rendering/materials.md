@@ -320,7 +320,7 @@ Studio 0.742 recording):
 Code: `rook-lua`'s `api/methods/materials.rs` (the three methods and the
 argument messages), `rook-physics`'s `contacts/materials.rs`
 (`base_material_override`, `find_variant`) and the tests in
-`rook-lua/src/tests/scripting/materials.rs`.
+`rook-lua-space/src/tests/scripting/materials.rs`.
 
 **An uploaded color map is converted to gamma 2.0** (Confirmed for a MaterialVariant, 2026-12-23).
 A white Concrete part with a variant whose only map is the legacy Granite color image (`rbxassetid://7547164400`, `StudsPerTile` 10) was seen straight down from 10 studs at `Brightness` 0, white `Ambient` and `OutdoorAmbient` and both environment scales 0, so the pixels are the filtered color through the tone curve.
