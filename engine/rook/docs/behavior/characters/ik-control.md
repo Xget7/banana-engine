@@ -7,6 +7,8 @@ The solver was compared on an animated four-part arm (harness `out/relay-coverag
 - The nodes of a chain are the joint that holds the `ChainRoot` part, when it has one, and the joints between the parts of `ChainRoot` and `EndEffector`, from the root outwards (measured).
   An upper arm hung from an anchored root by a shoulder gives shoulder, elbow and wrist: `GetChainCount` 2.
   The joints follow `Part0`/`Part1`, shortest path first.
+  Between two parts that an `AnimationConstraint` and a `BallSocketConstraint` both join, the chain takes the `AnimationConstraint`: the arm of an upgraded R15 counts 2 and its hand reaches the target (Studio 0.751.0.7511605, set `ik-upgraded`).
+  A `NoCollisionConstraint` is no link (Inference).
 - `IKControl:GetChainCount()` is the number of nodes minus one, so an arm of three parts joined by two Motor6Ds counts 1 (measured).
   It is 0 when either property is unset or when no joint path connects them.
 - An endpoint is a BasePart itself, the parent part of an Attachment or Bone, or the `Part1` of a joint (measured for a joint as `EndEffector` and an Attachment as `ChainRoot`; Inference for a Bone).
@@ -57,7 +59,7 @@ A part held by an anchor or by no joint keeps its own CFrame.
 - A solve turns a joint about the point its `Transform` translation puts it, and the root joint keeps that translation (measured, set `ik-weight`, probe `ik_written`).
 - Each step, `Weight` takes the end effector that share of the way from where it is to where it is wanted, position in a straight line, so it arrives over several steps (measured, set `ik-weight`).
   Far from the world origin Studio leaves a joint where it is when the step is smaller than about 0.00001 of the coordinate, 0.3 studs at x = 30000, so a low weight stops short there; near the origin it arrives (measured, set `ik-weight3`). Rook has no such step.
-  All joints must be Motor6Ds; longer chains and other joint kinds keep their animated pose.
+  All joints must be Motor6Ds or AnimationConstraints; longer chains and other joint kinds keep their animated pose.
 - The solve is analytic and bounded: both lengths are kept, and the
   distance to the target is clamped between `|l1 - l2|` and `l1 + l2`, so
   an unreachable target extends the chain fully toward it instead of

@@ -299,6 +299,7 @@ Compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-bat
   Measured in Studio 0.751.0.7511598 Play, harness `out/be568-joint-controls`, `out/be568-saved-control`, `out/be568-scale-control` and `out/be568-detail`.
 - With Enabled on an R15 Humanoid, a joint that no existing joint names becomes a kinematic `AnimationConstraint` with `MaxForce` 0 and `MaxTorque` 3000.
   A saved `Motor6D` is kept and gets no ball socket.
+  The R15 bodies the engine makes, for a player's spawn and respawn and for `CreateHumanoidModelFromDescriptionAsync`, get the same build; a `StarterCharacter` keeps its own joints.
 - Each new `AnimationConstraint` but `Root` gets a `<Joint>BallSocket` under the outer part, on the two rig attachments, unless the part already has one.
   The shoulders use a turned `JointRotation` attachment inside each rig attachment.
   `BreakJoints` removes the `AnimationConstraint`s and leaves the sockets and no-collision constraints, which the next build keeps.

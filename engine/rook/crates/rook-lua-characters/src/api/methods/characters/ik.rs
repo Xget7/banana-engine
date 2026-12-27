@@ -338,7 +338,12 @@ fn chain_joints(
 fn joint_path(dom: &Dom, from: InstanceId, to: InstanceId) -> Option<Vec<InstanceId>> {
     let mut links: FxHashMap<InstanceId, Vec<(InstanceId, InstanceId)>> = FxHashMap::default();
     for id in dom.descendants(topmost(dom, from)) {
-        if dom.is_destroyed(id) || dom.class_name(id) == "RigidConstraint" {
+        if dom.is_destroyed(id)
+            || matches!(
+                dom.class_name(id),
+                "RigidConstraint" | "NoCollisionConstraint"
+            )
+        {
             continue;
         }
         let [Some(p0), Some(p1)] = endpoints(dom, id) else {
@@ -349,6 +354,9 @@ fn joint_path(dom: &Dom, from: InstanceId, to: InstanceId) -> Option<Vec<Instanc
         }
         links.entry(p0).or_default().push((p1, id));
         links.entry(p1).or_default().push((p0, id));
+    }
+    for ways in links.values_mut() {
+        ways.sort_by_key(|&(_, joint)| !posable(dom, joint));
     }
     let mut reached: FxHashMap<InstanceId, (InstanceId, InstanceId)> = FxHashMap::default();
     let mut queue = std::collections::VecDeque::from([from]);

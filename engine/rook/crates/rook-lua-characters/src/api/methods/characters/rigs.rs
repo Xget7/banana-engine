@@ -78,6 +78,7 @@ fn build_body(
                 head_to_quiet = w.dom.find_first_child(model, "Head", false);
             }
             appearance::dress(&mut w.dom, model, avatar)?;
+            super::body::upgrade_generated(w, model)?;
             model
         }
     };

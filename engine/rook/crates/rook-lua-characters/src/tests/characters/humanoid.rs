@@ -1486,3 +1486,34 @@ fn replacing_a_part_of_an_upgraded_rig_leaves_no_joint_on_the_old_one() {
         ]
     );
 }
+
+#[test]
+fn an_enabled_joint_upgrade_builds_generated_r15_bodies_with_constraints() {
+    let script = r#"
+        local Players = game:GetService("Players")
+        for _, rig in {"R15", "R6"} do
+            local model = Players:CreateHumanoidModelFromDescription(
+                Instance.new("HumanoidDescription"), Enum.HumanoidRigType[rig])
+            local n = {Motor6D = 0, AnimationConstraint = 0, BallSocketConstraint = 0,
+                NoCollisionConstraint = 0}
+            for _, d in model:GetDescendants() do
+                if n[d.ClassName] then
+                    n[d.ClassName] += 1
+                end
+            end
+            print(rig, n.Motor6D, n.AnimationConstraint, n.BallSocketConstraint,
+                n.NoCollisionConstraint)
+        end
+        "#;
+    for (rollout, built) in [
+        (Some(0), "R15 15 0 0 0"),
+        (Some(1), "R15 15 0 0 0"),
+        (Some(2), "R15 0 15 14 19"),
+    ] {
+        assert_eq!(
+            joint_upgrade_place(rollout, script),
+            [built, "R6 6 0 0 0"],
+            "rollout={rollout:?}"
+        );
+    }
+}

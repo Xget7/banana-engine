@@ -8,6 +8,7 @@ use rook_types::Value;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{ApiResult, Args, Outcome, ScriptError, appearance, mutate, with_world};
+use crate::runtime::world::World;
 use crate::types::enums::{item_name, named_item};
 
 /// The same six groups as BodyColors. The first name is R6's, the
@@ -175,6 +176,36 @@ pub(super) fn build_rig(lua: &Lua, h: InstanceId, _: &Args) -> ApiResult<Outcome
         upgrade::no_collisions(&mut w.dom, model, upgrade)
     })?;
     Outcome::ret(lua, ())
+}
+
+pub(super) fn upgrade_generated(w: &mut World, model: InstanceId) -> Result<(), DomError> {
+    let Some(h) = w.dom.find_first_child_of_class(model, "Humanoid") else {
+        return Ok(());
+    };
+    if upgrade::of(&w.dom, h) != Some(upgrade::Upgrade::R15) {
+        return Ok(());
+    }
+    let Some(root) = super::humanoid_root(&w.dom, h) else {
+        return Ok(());
+    };
+    let dom = &mut w.dom;
+    let mut motors = dom.descendants(model);
+    motors.retain(|&joint| {
+        dom.class_name(joint) == "Motor6D" && {
+            let attachment = format!("{}RigAttachment", dom.name(joint));
+            ["Part0", "Part1"].into_iter().all(|end| {
+                dom.ref_property(joint, end)
+                    .is_some_and(|p| dom.find_first_child(p, &attachment, false).is_some())
+            })
+        }
+    });
+    for motor in motors {
+        dom.destroy(motor)?;
+    }
+    let before = upgrade::animation_joints(dom, model);
+    assemble(dom, model, h, root, true)?;
+    upgrade::sockets(w, model, &before)?;
+    upgrade::no_collisions(&mut w.dom, model, upgrade::Upgrade::R15)
 }
 
 fn has_rig_attachment(dom: &Dom, part: InstanceId) -> bool {

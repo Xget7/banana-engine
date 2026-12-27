@@ -59,6 +59,7 @@ fn model_from_avatar(lua: &Lua, avatar: &appearance::Avatar) -> Result<InstanceI
     let model = with_world(lua, |w| -> Result<InstanceId, rook_dom::DomError> {
         let model = rigs::build(w, RigType::R15)?;
         appearance::dress(&mut w.dom, model, avatar)?;
+        super::body::upgrade_generated(w, model)?;
         finish_model(&mut w.dom, model)?;
         Ok(model)
     })
@@ -102,6 +103,7 @@ pub(super) fn create_from_description(lua: &Lua, _: InstanceId, a: &Args) -> Api
                 true,
             )?;
         }
+        super::body::upgrade_generated(w, model)?;
         finish_model(&mut w.dom, model)?;
         Ok(model)
     })?;

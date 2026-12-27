@@ -508,6 +508,114 @@ fn death_separates_rig_once_unless_disabled() {
 }
 
 #[test]
+fn a_player_with_upgraded_joints_walks_poses_holds_dies_and_returns_like_one_with_motors() {
+    let common = r#"
+        local function joints(c)
+            local n = {Motor6D = 0, AnimationConstraint = 0, BallSocketConstraint = 0,
+                NoCollisionConstraint = 0}
+            for _, d in c:GetDescendants() do
+                if n[d.ClassName] and d.Name ~= "RightGrip" then n[d.ClassName] += 1 end
+            end
+            return n.Motor6D .. " " .. n.AnimationConstraint .. " " .. n.BallSocketConstraint
+                .. " " .. n.NoCollisionConstraint
+        end
+        local function whole(c)
+            local root = c.HumanoidRootPart.AssemblyRootPart
+            for _, d in c:GetChildren() do
+                if d:IsA("BasePart") and d.AssemblyRootPart ~= root then return false end
+            end
+            return true
+        end
+        local function hand(c)
+            return c.HumanoidRootPart.CFrame:PointToObjectSpace(c.RightHand.Position)
+        end
+        local function held(c)
+            local tool = c:FindFirstChildOfClass("Tool")
+            return tool and (tool.Handle.Position - c.RightHand.Position).Magnitude < 1.5
+        end
+    "#;
+    let server_script = r#"
+        local Players = game:GetService("Players")
+        Players.RespawnTime = 0.5
+        local floor = Instance.new("Part")
+        floor.Anchored, floor.Size, floor.Parent = true, Vector3.new(400, 1, 400), workspace
+        local player = Players.PlayerAdded:Wait()
+        local c = player.Character or player.CharacterAdded:Wait()
+        task.wait(0.5)
+        print("built", joints(c), whole(c))
+        local tool, handle = Instance.new("Tool"), Instance.new("Part")
+        handle.Name, handle.Size, handle.Parent = "Handle", Vector3.one, tool
+        tool.Parent = player.Backpack
+        c.Humanoid:EquipTool(tool)
+        task.wait(1.5)
+        print("server", held(c), whole(c), c.HumanoidRootPart.Position.X > 5)
+        player.CharacterAdded:Once(function(new)
+            task.wait(0.5)
+            print("again", joints(new), whole(new))
+        end)
+        c.Humanoid.Health = 0
+        task.wait(0.2)
+        print("dead", whole(c))
+    "#;
+    let client_script = r#"
+        local c = game.Players.LocalPlayer.Character or game.Players.LocalPlayer.CharacterAdded:Wait()
+        if _G.ran then return end
+        _G.ran = true
+        local h = c:WaitForChild("Humanoid")
+        task.wait(0.6)
+        print("client", joints(c), whole(c))
+        h:MoveTo(c.HumanoidRootPart.Position + Vector3.new(12, 0, 0))
+        local ik = Instance.new("IKControl")
+        local target = Instance.new("Part")
+        target.Anchored, target.CanCollide, target.Parent = true, false, workspace
+        ik.Type, ik.SmoothTime = Enum.IKControlType.Position, 0
+        ik.ChainRoot, ik.EndEffector, ik.Target = c.RightUpperArm, c.RightHand, target
+        ik.Parent = h
+        for _ = 1, 60 do
+            target.CFrame = c.HumanoidRootPart.CFrame * CFrame.new(1, 0.5, -1.8)
+            task.wait()
+        end
+        print("client", held(c), whole(c), c.HumanoidRootPart.Position.X > 5, hand(c).Z < -1)
+    "#;
+    for (upgrade, joints) in [(1, "15 0 0 0"), (2, "0 15 14 19")] {
+        let server = Server::new(&Options::default()).unwrap();
+        let starter = service(&server, "StarterPlayer");
+        server
+            .runtime
+            .world_mut()
+            .dom
+            .set_property_by_name(starter, "AvatarJointUpgrade", Value::Enum(upgrade))
+            .unwrap();
+        add_local_script(&server, "Act", &format!("{common}{client_script}"));
+        let session = start_session(
+            server,
+            &format!("{common}{server_script}"),
+            &["A"],
+            4.0,
+            &Options::default(),
+        );
+        assert_eq!(
+            lines(session.server()),
+            [
+                format!("built {joints} true"),
+                "server true true true".to_owned(),
+                "dead false".to_owned(),
+                format!("again {joints} true"),
+            ],
+            "upgrade={upgrade}"
+        );
+        assert_eq!(
+            lines(session.client(0).unwrap()),
+            [
+                format!("client {joints} true"),
+                "client true true true true".to_owned(),
+            ],
+            "upgrade={upgrade}"
+        );
+    }
+}
+
+#[test]
 fn npc_death_respects_anchoring_and_constraint_kind() {
     let session = session_with(
         r#"
