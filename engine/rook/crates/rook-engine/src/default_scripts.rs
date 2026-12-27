@@ -15,6 +15,7 @@ use rook_types::Value;
 
 const R15_SCRIPT: &str = "rbxasset://avatar/scripts/humanoidAnimateR15.lua";
 const R15_CHILDREN: &str = "rbxasset://avatar/animations/humanoidR15AnimateChildren.rbxm";
+const R6_SCRIPT: &str = "rbxasset://avatar/scripts/humanoidAnimatePlayEmote.rbxm";
 const HEALTH: &str = "rbxasset://avatar/scripts/humanoidHealthRegenScript.rbxmx";
 
 struct Animate {
@@ -22,21 +23,26 @@ struct Animate {
     children: WeakDom,
 }
 
-/// The default scripts for a server, read through `resolver`. R6
-/// characters get no `Animate`: the packages hold no R6 script, only its
-/// children.
 pub(crate) fn source(resolver: Arc<rook_content::Resolver>) -> DefaultScripts {
     let animate: Arc<OnceLock<Option<Animate>>> = Arc::default();
+    let r6: Arc<OnceLock<Option<WeakDom>>> = Arc::default();
     let health: Arc<OnceLock<Option<WeakDom>>> = Arc::default();
     DefaultScripts(Arc::new(move |dom, script, rig| match script {
         DefaultScript::Animate if rig == RigType::R15 => build_animate(
             dom,
             animate.get_or_init(|| read_animate(&resolver)).as_ref()?,
         ),
-        DefaultScript::Animate => None,
-        DefaultScript::Health => {
-            build_health(dom, health.get_or_init(|| read_health(&resolver)).as_ref()?)
-        }
+        DefaultScript::Animate => build_script(
+            dom,
+            r6.get_or_init(|| read_model(&resolver, R6_SCRIPT, "characters don't animate"))
+                .as_ref()?,
+        ),
+        DefaultScript::Health => build_script(
+            dom,
+            health
+                .get_or_init(|| read_model(&resolver, HEALTH, "characters don't regenerate health"))
+                .as_ref()?,
+        ),
     }))
 }
 
@@ -62,7 +68,7 @@ fn build_animate(dom: &mut Dom, files: &Animate) -> Option<InstanceId> {
     Some(script)
 }
 
-fn build_health(dom: &mut Dom, file: &WeakDom) -> Option<InstanceId> {
+fn build_script(dom: &mut Dom, file: &WeakDom) -> Option<InstanceId> {
     let holder = dom.create_by_name("Folder").ok()?;
     let top = rook_formats::copy_into_dom(file, dom, holder).top;
     let script = top.first().copied()?;
@@ -90,10 +96,10 @@ fn read_animate(resolver: &rook_content::Resolver) -> Option<Animate> {
     files
 }
 
-fn read_health(resolver: &rook_content::Resolver) -> Option<WeakDom> {
-    let file = fetch(resolver, HEALTH).and_then(|bytes| Some(rook_formats::load(&bytes).ok()?.dom));
+fn read_model(resolver: &rook_content::Resolver, url: &str, without: &str) -> Option<WeakDom> {
+    let file = fetch(resolver, url).and_then(|bytes| Some(rook_formats::load(&bytes).ok()?.dom));
     if file.is_none() {
-        tracing::warn!("{HEALTH} isn't available: characters don't regenerate health");
+        tracing::warn!("{url} isn't available: {without}");
     }
     file
 }

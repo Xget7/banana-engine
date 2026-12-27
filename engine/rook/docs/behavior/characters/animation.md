@@ -14,7 +14,8 @@ Rook ships neither file: both are read from the packages when the first characte
 Without them characters don't animate, and the log says so once.
 
 - A place's own `Animate` in StarterCharacterScripts, or one inside a StarterCharacter, takes the default's place (Inference: as `Health` is replaced, which creator-docs StarterCharacterScripts confirms).
-- R6 characters get no Animate: the packages hold no R6 script.
+- An R6 character gets the LocalScript `Animate` in the packages' `avatar/scripts/humanoidAnimatePlayEmote.rbxm`, with its children and `PlayEmote`: a custom R6 `StarterCharacter` loaded with `LoadCharacter` had `Animate.PlayEmote` and the emotes menu's `EmotesMenuToggleAction` bound (Studio 0.751, 2026-12-27).
+  That Studio's script is this file is Inference; its source was not compared.
 - The script runs on its player's client, as a LocalScript in the character does, so the client's Animator plays the tracks and poses its own copy of the rig.
 
 ## Loading tracks
@@ -167,7 +168,7 @@ The harness probe `studio-queue-3/newer-members/animation_player` asks which mem
 - Tracks aren't replicated: other players see a character in its rest pose, and the server's copy of a client's rig never moves.
 - Inverse kinematics, AnimationConstraints, FaceControls and layered clothing are not implemented.
 - Animation graphs: no graph animation is read, so track parameters have no graph nodes to drive and no defaults.
-- Characters' Animate script on R6 rigs.
+- How an R6 rig moves under its Animate script, against Studio.
 - `Animator:RegisterEvaluationParallelCallback` has no resolved Creator Hub declaration or documented behavior in the local library snapshot, so it stays explicitly unimplemented instead of accepting a callback that never runs.
 - `AnimationClipProvider:GetClipEvaluatorAsync` stays explicitly unimplemented with the dispatch fallback error because the local Creator Hub snapshot and the pinned reflection declare no `ClipEvaluator` datatype, members or pose contract; no evaluator object is invented.
   The local probes in `conformance/cases/animation/` and the required contract are listed in its README.

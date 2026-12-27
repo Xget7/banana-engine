@@ -56,6 +56,16 @@ fn install(name: &str, animate: &str) -> std::path::PathBuf {
         children,
     )
     .unwrap();
+    let r6 = format!(
+        r#"<roblox version="4"><Item class="LocalScript" referent="A"><Properties><string name="Name">Animate</string>
+        <ProtectedString name="Source">{animate}</ProtectedString></Properties>
+        <Item class="StringValue" referent="I"><Properties><string name="Name">idle</string></Properties></Item></Item></roblox>"#
+    );
+    std::fs::write(
+        dir.join("content/avatar/scripts/humanoidAnimatePlayEmote.rbxm"),
+        r6,
+    )
+    .unwrap();
     dir
 }
 
@@ -66,28 +76,39 @@ fn named(dm: &DataModel, model: InstanceId, name: &str) -> Vec<InstanceId> {
         .collect()
 }
 
-/// An R15 character gets a LocalScript `Animate` with the packages'
-/// source and children, which runs on its player's client.
 #[test]
-fn r15_characters_get_the_packages_animate_script() {
+fn characters_of_both_rigs_get_the_packages_animate_script() {
     let source = r#"print("animate", script.Parent.Name, script:FindFirstChild("idle") ~= nil)"#;
-    let dir = install("animate", source);
-    let mut session = session_with("", &["A"], 0.5, &install_options(&dir));
-    let (model, _) = character(session.server(), "A");
-    let scripts = named(session.server(), model, "Animate");
-    assert_eq!(scripts.len(), 1);
-    {
-        let w = session.server().runtime.world();
-        assert_eq!(w.dom.class_name(scripts[0]), "LocalScript");
-        assert_eq!(
-            w.dom.string_property(scripts[0], "Source").as_deref(),
-            Some(source)
-        );
+    let r6 = r#"
+        local starter = Instance.new("Model")
+        starter.Name = "StarterCharacter"
+        local root = Instance.new("Part")
+        root.Name, root.Parent = "HumanoidRootPart", starter
+        starter.PrimaryPart = root
+        local humanoid = Instance.new("Humanoid")
+        humanoid.RigType, humanoid.Parent = Enum.HumanoidRigType.R6, starter
+        starter.Parent = game:GetService("StarterPlayer")
+    "#;
+    for (rig, setup) in [("R15", ""), ("R6", r6)] {
+        let dir = install(&format!("animate-{rig}"), source);
+        let mut session = session_with(setup, &["A"], 0.5, &install_options(&dir));
+        let (model, _) = character(session.server(), "A");
+        let scripts = named(session.server(), model, "Animate");
+        assert_eq!(scripts.len(), 1, "{rig}");
+        {
+            let w = session.server().runtime.world();
+            assert_eq!(w.dom.class_name(scripts[0]), "LocalScript", "{rig}");
+            assert_eq!(
+                w.dom.string_property(scripts[0], "Source").as_deref(),
+                Some(source),
+                "{rig}"
+            );
+        }
+        let client = session.client_mut(0).unwrap();
+        let out = step_until(client, |out| out.iter().any(|l| l.starts_with("animate")));
+        assert!(out.contains(&"animate A true".to_owned()), "{rig} {out:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
-    let client = session.client_mut(0).unwrap();
-    let out = step_until(client, |out| out.iter().any(|l| l.starts_with("animate")));
-    assert!(out.contains(&"animate A true".to_owned()), "{out:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
