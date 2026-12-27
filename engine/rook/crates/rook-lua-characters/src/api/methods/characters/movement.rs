@@ -755,6 +755,11 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
             );
         }
     });
+    let speed = if r.speed.abs() < REST_SPEED {
+        0.0
+    } else {
+        r.speed
+    };
     for &(old, new) in &r.changes {
         let args = [state_item(lua, old)?, state_item(lua, new)?];
         let edges = [(old, false), (new, true)];
@@ -774,18 +779,13 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
             die(lua, id);
         }
         if let Some(event) = speed_event(new) {
-            let speed = if new == r.state { r.speed } else { 0.0 };
+            let speed = if new == r.state { speed } else { 0.0 };
             fire_speed(lua, id, event, speed);
         }
         fire(lua, &SignalKey::event(id, "StateChanged"), &args);
     }
     let Some(event) = speed_event(r.state) else {
         return Ok(());
-    };
-    let speed = if r.speed.abs() < REST_SPEED {
-        0.0
-    } else {
-        r.speed
     };
     let changed = with_world(lua, |w| {
         let last = w.area[AT].movement.speeds.get(&id).copied();
