@@ -90,13 +90,16 @@ pub type BeforeScaleWrite = fn(&Lua, InstanceId, &str, &mut Value) -> Option<Box
 pub type Moved = fn(&Lua, InstanceId, Box<dyn Any>) -> Result<(), DomError>;
 
 pub type State = fn(&mut Dom) -> Box<dyn AreaData>;
+pub type OnceHeard = fn(&mut World, &[Range<u64>]) -> Vec<(InstanceId, &'static str)>;
 pub type LookArrived = fn(&Lua, u64, Slot, i64, AssetModel);
 
 #[derive(Debug)]
 pub struct Area {
     pub init: fn(),
+    pub install: fn(&Lua) -> mlua::Result<()>,
     pub state: Option<State>,
     pub member: fn(&str, &str) -> Option<RawMethod>,
+    pub luau_source: fn(&str, &str) -> Option<&'static str>,
     pub only_checks_arguments: fn(&str, &str) -> bool,
     pub property_get: fn(&World, InstanceId, &str) -> Option<Value>,
     pub property_derived: fn(&World, InstanceId, &str) -> Option<Value>,
@@ -144,13 +147,24 @@ pub struct Area {
     pub unused: fn(&World) -> Vec<InstanceId>,
     pub before_trim: fn(&mut World),
     pub forgotten: fn(&mut World, InstanceId),
+    pub service_made: fn(&mut World, &str, InstanceId) -> Result<(), DomError>,
+    pub before_layout_read: fn(&Lua),
+    pub font_arrived: fn(&Lua, &str),
+    pub script_wrote: fn(&mut World, InstanceId, PropertyId) -> bool,
+    pub quiet: fn(&World, u64) -> bool,
+    pub events_once_heard: OnceHeard,
+    pub losing_input: fn(&World, u64) -> Option<Box<dyn Any>>,
+    pub lost_input: fn(&Lua, Box<dyn Any>),
+    pub focus_moved: fn(&Lua, InstanceId),
 }
 
 impl Area {
     pub const NONE: Self = Self {
         init: || {},
+        install: |_| Ok(()),
         state: None,
         member: |_, _| None,
+        luau_source: |_, _| None,
         only_checks_arguments: |_, _| false,
         property_get: |_, _, _| None,
         property_derived: |_, _, _| None,
@@ -201,6 +215,15 @@ impl Area {
         unused: |_| Vec::new(),
         before_trim: |_| {},
         forgotten: |_, _| {},
+        service_made: |_, _, _| Ok(()),
+        before_layout_read: |_| {},
+        font_arrived: |_, _| {},
+        script_wrote: |_, _, _| false,
+        quiet: |_, _| false,
+        events_once_heard: |_, _| Vec::new(),
+        losing_input: |_, _| None,
+        lost_input: |_, _| {},
+        focus_moved: |_, _| {},
     };
 }
 
@@ -463,4 +486,57 @@ pub(crate) fn before_trim(w: &mut World) {
 
 pub(crate) fn forgotten(w: &mut World, id: InstanceId) {
     all().for_each(|area| (area.forgotten)(w, id));
+}
+
+pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+    all().try_for_each(|area| (area.install)(lua))
+}
+
+pub(crate) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
+    all().find_map(|area| (area.luau_source)(owner, name))
+}
+
+pub(crate) fn service_made(w: &mut World, name: &str, id: InstanceId) -> Result<(), DomError> {
+    all().try_for_each(|area| (area.service_made)(w, name, id))
+}
+
+pub(crate) fn before_layout_read(lua: &Lua) {
+    all().for_each(|area| (area.before_layout_read)(lua));
+}
+
+pub(crate) fn font_arrived(lua: &Lua, url: &str) {
+    all().for_each(|area| (area.font_arrived)(lua, url));
+}
+
+pub(crate) fn script_wrote(w: &mut World, id: InstanceId, property: PropertyId) -> bool {
+    all().fold(false, |styled, area| {
+        (area.script_wrote)(w, id, property) || styled
+    })
+}
+
+pub(crate) fn quiet(w: &World, at: u64) -> bool {
+    all().any(|area| (area.quiet)(w, at))
+}
+
+pub(crate) fn events_once_heard(
+    w: &mut World,
+    entries: &[Range<u64>],
+) -> Vec<(InstanceId, &'static str)> {
+    all()
+        .flat_map(|area| (area.events_once_heard)(w, entries))
+        .collect()
+}
+
+pub(crate) type LostInput = (&'static Area, Box<dyn Any>);
+
+pub(crate) fn losing_input(w: &World, at: u64) -> Option<LostInput> {
+    all().find_map(|area| Some((area, (area.losing_input)(w, at)?)))
+}
+
+pub(crate) fn lost_input(lua: &Lua, (area, lost): LostInput) {
+    (area.lost_input)(lua, lost);
+}
+
+pub(crate) fn focus_moved(lua: &Lua, id: InstanceId) {
+    all().for_each(|area| (area.focus_moved)(lua, id));
 }

@@ -520,7 +520,7 @@ pub(crate) fn get_member(
                 let part = with_world(lua, |w| w.dom.parent(id));
                 settle_joints(lua, if attachment { part.unwrap_or(id) } else { id });
             }
-            if let Some(value) = with_world(lua, |w| w.styles.unstyled(w, id, p.id)) {
+            if let Some(value) = with_world(lua, |w| w.styled.unstyled(w, id, p.id)) {
                 return Ok((to_lua(lua, &value, p.enum_id)?, false, None));
             }
             let (value, plain) = read(lua, &c, id, p.name, Some((p.id, p.enum_id)))?;
@@ -849,7 +849,7 @@ pub(super) fn fast_read(
             ));
         }
         (
-            w.styles
+            w.styled
                 .unstyled(&w, id, pid)
                 .or_else(|| w.dom.property(id, pid)),
             enum_id,

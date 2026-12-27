@@ -1,3 +1,4 @@
+use crate::interface_area::INTERFACE;
 use crate::tests::*;
 
 fn client_core(source: &str, frames: u32) -> Vec<String> {
@@ -117,17 +118,17 @@ fn dialog_state_is_forgotten_with_players_and_dialogs() {
     let mut w = rt.world_mut();
     let dialog = w.dom.create_by_name("Dialog").unwrap();
     let player = w.dom.create_by_name("Player").unwrap();
-    w.dialogs.set(dialog, player, true, false);
-    assert_eq!(w.dialogs.get(dialog), &[player]);
+    w.area[INTERFACE].dialogs.set(dialog, player, true, false);
+    assert_eq!(w.area[INTERFACE].dialogs.get(dialog), &[player]);
     w.dom
         .set_property_by_name(dialog, "InUse", rook_types::Value::Bool(true))
         .unwrap();
     w.forget_keeping_scripts(player);
-    assert!(w.dialogs.get(dialog).is_empty());
+    assert!(w.area[INTERFACE].dialogs.get(dialog).is_empty());
     assert_eq!(w.dom.bool_property(dialog, "InUse"), Some(false));
-    w.dialogs.set(dialog, player, true, false);
+    w.area[INTERFACE].dialogs.set(dialog, player, true, false);
     w.forget_keeping_scripts(dialog);
-    assert!(w.dialogs.get(dialog).is_empty());
+    assert!(w.area[INTERFACE].dialogs.get(dialog).is_empty());
 }
 
 #[test]

@@ -35,7 +35,7 @@ pub(super) fn read(
     }
     let laid_out = rook_gui::is_layout_output(name);
     if laid_out {
-        crate::api::methods::gui::layouts::refresh(lua, None, false);
+        crate::runtime::area::before_layout_read(lua);
         let start = {
             let mut w = c.world.borrow_mut();
             let w = &mut *w;
@@ -523,7 +523,7 @@ fn write(
         // assigned value is identical to the current styled value.
         unrecorded = with_world(lua, |w| {
             let pid = properties::stored_property(w, id, name).unwrap_or(prop.id);
-            let styled = w.styles.script_wrote(id, pid);
+            let styled = crate::runtime::area::script_wrote(w, id, pid);
             (styled && w.dom.journal().end() == start).then_some(pid)
         });
     }

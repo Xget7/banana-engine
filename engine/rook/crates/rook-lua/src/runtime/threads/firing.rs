@@ -117,7 +117,6 @@ pub fn dispatch_unrecorded(lua: &Lua, start: u64) {
 
 fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
     let positions = || ranges.iter().cloned().flatten();
-    let end = ranges.last().map_or(0, |range| range.end);
     rook_types::count!(
         JournalReadSignals,
         ranges
@@ -126,19 +125,12 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
             .sum::<u64>()
     );
     let mut destroyed: Vec<InstanceId> = Vec::new();
-    let (has_collections, edited_rule_lists) = with_world(lua, |w| {
-        let mut edited = Vec::new();
-        for range in ranges {
-            for base in w.styles.edited_rule_lists(&w.dom, range.start, range.end) {
-                if !edited.contains(&base) {
-                    edited.push(base);
-                }
-            }
-        }
-        (!w.collections.states.is_empty(), edited)
+    let (has_collections, once_heard) = with_world(lua, |w| {
+        let once_heard = crate::runtime::area::events_once_heard(w, ranges);
+        (!w.collections.states.is_empty(), once_heard)
     });
     for pos in positions() {
-        let quiet = with_world(lua, |w| w.styles.is_quiet(pos));
+        let quiet = with_world(lua, |w| crate::runtime::area::quiet(w, pos));
         let mut moved_focus = None;
         let mut moved = None;
         let mut stopped = Vec::new();
@@ -148,9 +140,8 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
             crate::runtime::area::note_change(w, pos);
             let change = w.dom.journal().get(pos)?;
             custom_action = w.custom_events.note_change(&w.dom, change);
-            lost_input = crate::api::methods::input_actions::note_change(w, change);
+            lost_input = crate::runtime::area::losing_input(w, pos);
             w.model_turns.note_change(change);
-            w.layout_sorts.note_change(&w.dom, change);
             stopped = crate::api::scripts::stopped_by(w, change);
             match change {
                 Change::Destroyed(id) => destroyed.push(*id),
@@ -192,13 +183,13 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
             crate::api::scripts::stop_script(lua, script);
         }
         if let Some((id, true)) = moved_focus {
-            release_moved(lua, id);
+            crate::runtime::area::focus_moved(lua, id);
         }
         if let Some(action) = custom_action {
             crate::api::methods::instances::custom_events::apply(lua, action);
         }
-        if let Some(pending) = lost_input {
-            crate::api::methods::input_actions::apply(lua, pending);
+        if let Some(lost) = lost_input {
+            crate::runtime::area::lost_input(lua, lost);
         }
         for step in steps.into_iter().flatten() {
             match step {
@@ -213,12 +204,11 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
             }
         }
         if let Some((id, false)) = moved_focus {
-            release_moved(lua, id);
+            crate::runtime::area::focus_moved(lua, id);
         }
     }
-    with_world(lua, |w| w.styles.forget_quiet(end));
-    for base in edited_rule_lists {
-        fire(lua, &SignalKey::event(base, "StyleRulesChanged"), &[]);
+    for (id, event) in once_heard {
+        fire(lua, &SignalKey::event(id, event), &[]);
     }
     crate::runtime::area::heard(lua, ranges);
     if !destroyed.is_empty() {
@@ -294,17 +284,6 @@ fn start_script(lua: &Lua, script: InstanceId) {
     if now {
         crate::api::scripts::start_chosen(lua, script);
         with_world(lua, |w| w.nested_starts -= 1);
-    }
-}
-
-/// Take focus from TextBox `id`, which moved, as `ReleaseFocus()` does.
-fn release_moved(lua: &Lua, id: InstanceId) {
-    // An Immediate handler may have moved focus elsewhere already.
-    if crate::api::methods::gui::textbox::focused(lua) != Some(id) {
-        return;
-    }
-    if let Err(e) = crate::api::methods::gui::textbox::release(lua, false, LuaValue::Nil, false) {
-        with_world(lua, |w| w.push_log(MessageType::Error, e.to_string()));
     }
 }
 

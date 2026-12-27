@@ -2,6 +2,7 @@
 //! and the InputObjects each key's input fires with.
 
 use super::*;
+use rook_lua::InterfaceRuntime;
 use rook_lua_characters::prelude::*;
 
 /// What `Mouse.KeyDown` passes for a key: the character it types, for the

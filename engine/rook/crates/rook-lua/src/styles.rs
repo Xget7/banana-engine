@@ -12,13 +12,13 @@
 mod cascade;
 pub(crate) mod conditions;
 mod observers;
-pub(crate) mod query;
 mod selector;
 pub(crate) mod transition;
 
 pub(crate) use cascade::restyle;
 pub(crate) use observers::tell_observers;
 
+use crate::interface_area::INTERFACE;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::rc::Rc;
 use std::sync::LazyLock;
@@ -29,6 +29,7 @@ use rook_reflection::{ClassId, PropertyId};
 use rook_types::Value;
 
 use crate::runtime::ctx::with_world;
+use crate::runtime::styled::Styled;
 use crate::runtime::world::World;
 use selector::Chain;
 
@@ -76,16 +77,20 @@ pub(crate) fn restyle_now(lua: &Lua) -> mlua::Result<()> {
 
 pub(crate) fn reset_now(lua: &Lua, id: InstanceId, property: PropertyId) -> mlua::Result<()> {
     let start = with_world(lua, |w| {
-        if w.styles.is_modified(&w.dom, id, property) {
-            w.styles.loud = Some((id, property));
+        if w.area[INTERFACE]
+            .styles
+            .is_modified(&w.dom, &w.styled, id, property)
+        {
+            w.area[INTERFACE].styles.loud = Some((id, property));
         }
-        w.styles.reset_property(id, property);
+        w.area[INTERFACE].styles.reset_property(id, property);
+        w.styled.0.entry(id).or_default().insert(property);
         w.dom.journal().end()
     });
     let styled = restyle(lua);
     let unrecorded = with_world(lua, |w| {
-        w.styles.loud.take().is_some()
-            && w.styles.given_value(id, property).is_some()
+        w.area[INTERFACE].styles.loud.take().is_some()
+            && w.area[INTERFACE].styles.given_value(id, property).is_some()
             && !w.dom.journal().since(start).iter().any(|change| {
                 matches!(change, Change::Property { id: i, property: p } if (*i, *p) == (id, property))
             })
@@ -98,7 +103,7 @@ pub(crate) fn reset_now(lua: &Lua, id: InstanceId, property: PropertyId) -> mlua
 }
 
 pub(crate) fn settle_queries(w: &mut World) {
-    let turned: Vec<(InstanceId, bool)> = (w.styles.queries.iter().copied())
+    let turned: Vec<(InstanceId, bool)> = (w.area[INTERFACE].styles.queries.iter().copied())
         .filter(|&query| w.dom.parent(query).is_some() && !w.dom.is_destroyed(query))
         .map(|query| (query, conditions::query_active(w, query)))
         .filter(|&(query, active)| {
@@ -125,8 +130,6 @@ pub(crate) struct Styles {
     all: bool,
     /// Subtrees to style again.
     pending: FxHashSet<InstanceId>,
-    /// Properties styles set on each instance.
-    styled: FxHashMap<InstanceId, FxHashSet<PropertyId>>,
     /// Properties a script explicitly set, which styling leaves alone.
     explicit: FxHashMap<InstanceId, FxHashSet<PropertyId>>,
     /// Pseudo-instances made, by what they're under and their class.
@@ -153,12 +156,10 @@ impl Styles {
     /// A script set property `property` on `id`: the property is its own
     /// from now on, so a rule that stops matching leaves it be rather than
     /// resetting it (the player list sets its own colors when hovered and
-    /// left). Whether a style had set it.
-    pub(crate) fn script_wrote(&mut self, id: InstanceId, property: PropertyId) -> bool {
-        let styled = (self.styled.get_mut(&id)).is_some_and(|names| names.remove(&property));
+    /// left).
+    pub(crate) fn script_wrote(&mut self, id: InstanceId, property: PropertyId) {
         self.running.remove(&(id, property));
         self.explicit.entry(id).or_default().insert(property);
-        styled
     }
 
     fn given_value(&self, id: InstanceId, property: PropertyId) -> Option<&Value> {
@@ -232,7 +233,6 @@ impl Styles {
     pub(crate) fn reset_property(&mut self, id: InstanceId, property: PropertyId) {
         self.clear_explicit(id, property);
         self.running.remove(&(id, property));
-        self.styled.entry(id).or_default().insert(property);
         self.pending.insert(id);
     }
 
@@ -240,34 +240,6 @@ impl Styles {
         if let Some(names) = self.explicit.get_mut(&id) {
             names.remove(&property);
         }
-    }
-
-    /// The DOM serves layout and rendering with the effective value.
-    /// Ordinary Luau reads of an unmodified styled property see the
-    /// code-instantiated default (creator-docs Instance:GetStyled).
-    pub(crate) fn unstyled(
-        &self,
-        w: &crate::runtime::world::World,
-        id: InstanceId,
-        property: PropertyId,
-    ) -> Option<rook_types::Value> {
-        let fields = self.styled.get(&id)?;
-        let dom = &w.dom;
-        if !fields.contains(&property) {
-            let key = dom.database().property(property).name;
-            let stored = crate::api::properties::stored_property(w, id, key)?;
-            if !fields.contains(&stored) {
-                return None;
-            }
-        }
-        dom.default_value(dom.get(id)?.class, property)
-    }
-
-    /// Whether styling currently sets `property` on `id`.
-    pub(crate) fn is_styled(&self, id: InstanceId, property: PropertyId) -> bool {
-        self.styled
-            .get(&id)
-            .is_some_and(|names| names.contains(&property))
     }
 
     /// Whether a script explicitly set `property` on `id`.
@@ -279,11 +251,17 @@ impl Styles {
 
     /// Whether `property` was explicitly written or loaded onto `id`,
     /// unlike a value only styling set.
-    pub(crate) fn is_modified(&self, dom: &Dom, id: InstanceId, property: PropertyId) -> bool {
+    pub(crate) fn is_modified(
+        &self,
+        dom: &Dom,
+        styled: &Styled,
+        id: InstanceId,
+        property: PropertyId,
+    ) -> bool {
         (property == dom.parent_property() && dom.parent(id).is_some())
             || (property == dom.name_property() && dom.name(id) != dom.class_name(id))
             || self.is_explicit(id, property)
-            || (dom.is_set(id, property) && !self.is_styled(id, property))
+            || (dom.is_set(id, property) && !styled.is_styled(id, property))
     }
 
     /// The pseudo-instance of class `class` a rule made under `owner`.
@@ -297,7 +275,6 @@ impl Styles {
         self.parsed.remove(&id);
         self.links.remove(&id);
         self.pending.remove(&id);
-        self.styled.remove(&id);
         self.explicit.remove(&id);
         self.pseudo
             .retain(|(under, _), made| *under != id && *made != id);

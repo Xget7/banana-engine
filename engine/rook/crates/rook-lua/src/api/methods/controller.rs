@@ -9,6 +9,7 @@
 //! server has no local input, so its buttons stay up. Captions are
 //! validated and kept, but no touch or controller UI draws them yet.
 
+use crate::interface_area::INTERFACE;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{DomError, InstanceId};
 use rustc_hash::FxHashSet;
@@ -129,15 +130,17 @@ fn bind_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         LuaValue::Number(n) => format_number(*n),
         v => display_value(lua, v),
     };
-    with_world(lua, |w| w.controllers.bind(this, button, caption));
+    with_world(lua, |w| {
+        w.area[INTERFACE].controllers.bind(this, button, caption)
+    });
     Outcome::ret(lua, ())
 }
 
 fn get_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let button = a.enum_value(lua, 0, "Button")?;
     let pressed = with_world(lua, |w| -> ApiResult<bool> {
-        if w.controllers.is_bound(this, button) {
-            Ok(w.controllers.is_pressed(button))
+        if w.area[INTERFACE].controllers.is_bound(this, button) {
+            Ok(w.area[INTERFACE].controllers.is_pressed(button))
         } else {
             Err(ScriptError(
                 "Button has not been bound. Call BindButton first.".into(),
@@ -149,7 +152,7 @@ fn get_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 fn unbind_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let button = a.enum_value(lua, 0, "Button")?;
-    with_world(lua, |w| w.controllers.unbind(this, button));
+    with_world(lua, |w| w.area[INTERFACE].controllers.unbind(this, button));
     Outcome::ret(lua, ())
 }
 

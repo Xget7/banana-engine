@@ -3,6 +3,7 @@
 
 use crate::Runtime;
 use crate::api::methods::gui::service::{InspectTarget, SelectionGroup};
+use crate::interface_area::INTERFACE;
 use crate::runtime::scheduler::Clock;
 use crate::tests::*;
 use rook_dom::Dom;
@@ -61,15 +62,15 @@ fn inspect_and_selection_state_is_client_local_and_cleans_up() {
     {
         let w = rt.world();
         assert!(matches!(
-            &w.gui_service.inspect_menu,
+            &w.area[INTERFACE].gui_service.inspect_menu,
             Some(InspectTarget::UserId(772462))
         ));
-        assert_eq!(w.gui_service.selection_groups.len(), 2);
-        match &w.gui_service.selection_groups["menu"] {
+        assert_eq!(w.area[INTERFACE].gui_service.selection_groups.len(), 2);
+        match &w.area[INTERFACE].gui_service.selection_groups["menu"] {
             SelectionGroup::Parent(id) => assert_eq!(*id, frame),
             other => panic!("expected parent group, got {other:?}"),
         }
-        match &w.gui_service.selection_groups["row"] {
+        match &w.area[INTERFACE].gui_service.selection_groups["row"] {
             SelectionGroup::Tuple(ids) => assert_eq!(ids, &vec![a, b]),
             other => panic!("expected tuple group, got {other:?}"),
         }
@@ -88,18 +89,22 @@ fn inspect_and_selection_state_is_client_local_and_cleans_up() {
     );
     {
         let w = rt.world();
-        assert!(w.gui_service.emotes_menu_open);
-        assert!(!w.gui_service.inspect_menu_enabled);
-        assert!(!w.gui_service.gameplay_paused_notification_enabled);
+        assert!(w.area[INTERFACE].gui_service.emotes_menu_open);
+        assert!(!w.area[INTERFACE].gui_service.inspect_menu_enabled);
+        assert!(
+            !w.area[INTERFACE]
+                .gui_service
+                .gameplay_paused_notification_enabled
+        );
         assert!(matches!(
-            &w.gui_service.inspect_menu,
+            &w.area[INTERFACE].gui_service.inspect_menu,
             Some(InspectTarget::Description(id)) if *id == desc
         ));
-        match &w.gui_service.selection_groups["menu"] {
+        match &w.area[INTERFACE].gui_service.selection_groups["menu"] {
             SelectionGroup::Parent(id) => assert_eq!(*id, b),
             other => panic!("expected replaced parent group, got {other:?}"),
         }
-        match &w.gui_service.selection_groups["row"] {
+        match &w.area[INTERFACE].gui_service.selection_groups["row"] {
             SelectionGroup::Tuple(ids) => assert_eq!(ids, &vec![a]),
             other => panic!("expected replaced tuple group, got {other:?}"),
         }
@@ -115,9 +120,19 @@ fn inspect_and_selection_state_is_client_local_and_cleans_up() {
     );
     {
         let w = rt.world();
-        assert!(w.gui_service.inspect_menu.is_none());
-        assert!(!w.gui_service.selection_groups.contains_key("menu"));
-        assert!(w.gui_service.selection_groups.contains_key("row"));
+        assert!(w.area[INTERFACE].gui_service.inspect_menu.is_none());
+        assert!(
+            !w.area[INTERFACE]
+                .gui_service
+                .selection_groups
+                .contains_key("menu")
+        );
+        assert!(
+            w.area[INTERFACE]
+                .gui_service
+                .selection_groups
+                .contains_key("row")
+        );
     }
     // Destroying a parent or inspect target drops its state after the
     // instances are collected; a live unparented tuple member is kept.
@@ -139,7 +154,7 @@ fn inspect_and_selection_state_is_client_local_and_cleans_up() {
     );
     let loose = {
         let w = rt.world();
-        match w.gui_service.selection_groups["loose"] {
+        match w.area[INTERFACE].gui_service.selection_groups["loose"] {
             SelectionGroup::Tuple(ref ids) => ids[0],
             ref other => panic!("expected tuple group, got {other:?}"),
         }
@@ -151,10 +166,15 @@ fn inspect_and_selection_state_is_client_local_and_cleans_up() {
     }
     {
         let w = rt.world();
-        assert!(!w.gui_service.selection_groups.contains_key("temp"));
-        assert!(w.gui_service.inspect_menu.is_none());
+        assert!(
+            !w.area[INTERFACE]
+                .gui_service
+                .selection_groups
+                .contains_key("temp")
+        );
+        assert!(w.area[INTERFACE].gui_service.inspect_menu.is_none());
         assert!(matches!(
-            &w.gui_service.selection_groups["loose"],
+            &w.area[INTERFACE].gui_service.selection_groups["loose"],
             SelectionGroup::Tuple(ids) if ids == &vec![loose]
         ));
     }
@@ -166,7 +186,7 @@ fn inspect_and_selection_state_is_client_local_and_cleans_up() {
     let end = rt.world().dom.journal().end();
     rt.trim_journal(end);
     assert!(
-        !rt.world()
+        !rt.world().area[INTERFACE]
             .gui_service
             .selection_groups
             .contains_key("loose")

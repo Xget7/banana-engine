@@ -10,7 +10,7 @@ pub(crate) mod internal_services;
 mod query;
 pub mod scene_analysis;
 mod services;
-mod style;
+pub(crate) mod style;
 pub mod tree;
 
 pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -18,7 +18,6 @@ pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
         &[
             tree::native,
             query::native,
-            style::native,
             attributes::native,
             collections::native,
             custom_events::native,

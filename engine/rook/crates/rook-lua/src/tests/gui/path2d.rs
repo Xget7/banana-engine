@@ -1,3 +1,4 @@
+use crate::interface_area::INTERFACE;
 use crate::tests::*;
 
 #[test]
@@ -159,9 +160,9 @@ fn path2d_state_is_forgotten_with_instance() {
         let ws = w.dom.find_service("Workspace").unwrap();
         w.dom.find_first_child(ws, "Path", false).unwrap()
     };
-    assert_eq!(rt.world().paths.get(id).len(), 2);
+    assert_eq!(rt.world().area[INTERFACE].paths.get(id).len(), 2);
     rt.world_mut().forget_keeping_scripts(id);
-    assert!(rt.world().paths.get(id).is_empty());
+    assert!(rt.world().area[INTERFACE].paths.get(id).is_empty());
 }
 
 #[test]

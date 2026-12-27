@@ -7,6 +7,8 @@
 
 use rook_dom::{Dom, InstanceId};
 
+use crate::query::Combinator;
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Compound {
     pub class: Option<String>,
@@ -14,12 +16,6 @@ pub(crate) struct Compound {
     pub tags: Vec<String>,
     pub(crate) states: Vec<String>,
     pub(crate) queries: Vec<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum Combinator {
-    Child,
-    Descendant,
 }
 
 /// One chain: compounds left to right, each with how it joins the one

@@ -7,10 +7,15 @@ mod parser;
 #[cfg(test)]
 mod tests;
 
-use super::selector::Combinator;
 use crate::runtime::ctx::{ApiResult, ScriptError, with_world};
 use mlua::Lua;
 use rook_dom::InstanceId;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Combinator {
+    Child,
+    Descendant,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Literal {

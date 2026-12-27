@@ -3,6 +3,7 @@
 //! query's parent AbsoluteSize and the client's effective settings, and
 //! drive IsActive and `@Name` selectors.
 
+use crate::interface_area::INTERFACE;
 use mlua::Value as LuaValue;
 use rook_dom::{Dom, InstanceId};
 use rook_reflection::database;
@@ -190,7 +191,8 @@ pub(crate) fn query_active(w: &World, query: InstanceId) -> bool {
         return false;
     }
     let host = w.dom.parent(query).unwrap_or(query);
-    w.styles
+    w.area[INTERFACE]
+        .styles
         .conditions
         .get(&query)
         .is_none_or(|conditions| conditions.values().all(|&c| evaluate(w, host, c)))

@@ -11,5 +11,6 @@ pub(crate) mod log_history;
 pub mod removal;
 pub mod scheduler;
 pub mod signal;
+pub mod styled;
 pub mod threads;
 pub mod world;

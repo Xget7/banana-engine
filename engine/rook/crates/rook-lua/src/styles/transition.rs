@@ -9,6 +9,7 @@
 //! interpolations in Styles until they finish. RepeatCount and Reverses
 //! are ignored as creator-docs say.
 
+use crate::interface_area::INTERFACE;
 use std::f64::consts::PI;
 
 use mlua::{Lua, Value as LuaValue};
@@ -61,7 +62,8 @@ pub(crate) fn rule_transitions(
     rule: InstanceId,
 ) -> mlua::Result<Vec<(String, Option<TransitionSpec>)>> {
     let table: Option<mlua::Table> = with_world(lua, |w| {
-        w.styles
+        w.area[INTERFACE]
+            .styles
             .transitions
             .get(&rule)
             .map(|key| lua.registry_value::<mlua::Table>(key))

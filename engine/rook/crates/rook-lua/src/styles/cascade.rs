@@ -2,6 +2,7 @@
 //! matches, and the values that win.
 
 use super::*;
+use crate::interface_area::INTERFACE;
 use crate::runtime::signal::SignalKey;
 use rook_reflection::PropertyType;
 
@@ -22,7 +23,7 @@ pub(crate) fn restyle(lua: &Lua) -> mlua::Result<()> {
 
 fn restyle_inner(lua: &Lua) -> mlua::Result<()> {
     let work = with_world(lua, |w| {
-        let s = &mut w.styles;
+        let s = &mut w.area[INTERFACE].styles;
         let dom = &w.dom;
         s.note_changes(dom);
         if !s.scanned {
@@ -66,10 +67,10 @@ fn restyle_inner(lua: &Lua) -> mlua::Result<()> {
     // Include pseudo owners with no directly styled properties.
     let unlinked = with_world(lua, |w| {
         let mut ids = FxHashSet::default();
-        ids.extend(w.styles.styled.keys().copied());
-        ids.extend(w.styles.pseudo.keys().map(|(id, _)| *id));
-        ids.extend(w.styles.given.keys().copied());
-        ids.extend(w.styles.reached.iter().copied());
+        ids.extend(w.styled.0.keys().copied());
+        ids.extend(w.area[INTERFACE].styles.pseudo.keys().map(|(id, _)| *id));
+        ids.extend(w.area[INTERFACE].styles.given.keys().copied());
+        ids.extend(w.area[INTERFACE].styles.reached.iter().copied());
         ids.retain(|&id| !w.dom.is_destroyed(id) && nearest_scope(&w.dom, &scopes, id).is_none());
         ids
     });
@@ -158,15 +159,17 @@ fn rules_of(lua: &Lua, sheets: &[InstanceId]) -> Vec<Rule> {
         let mut rules = Vec::new();
         for &sheet in sheets.iter().rev() {
             for &c in w.dom.children(sheet) {
-                if w.dom.class_name(c) != "StyleRule" || w.styles.unlisted.contains(&c) {
+                if w.dom.class_name(c) != "StyleRule"
+                    || w.area[INTERFACE].styles.unlisted.contains(&c)
+                {
                     continue;
                 }
                 let text = w.dom.string_property(c, "Selector").unwrap_or_default();
-                let chains = match w.styles.parsed.get(&c) {
+                let chains = match w.area[INTERFACE].styles.parsed.get(&c) {
                     Some((t, p)) if *t == text => p.clone(),
                     _ => {
                         let p = Rc::new(selector::parse(&text));
-                        w.styles.parsed.insert(c, (text, p.clone()));
+                        w.area[INTERFACE].styles.parsed.insert(c, (text, p.clone()));
                         p
                     }
                 };
@@ -223,7 +226,7 @@ fn style_one(
     let pseudo_child = with_world(lua, |w| {
         w.dom.parent(id).is_some_and(|owner| {
             let key = (owner, w.dom.class_name(id).to_owned());
-            w.styles.pseudo.get(&key) == Some(&id)
+            w.area[INTERFACE].styles.pseudo.get(&key) == Some(&id)
         })
     });
     if pseudo_child {
@@ -235,12 +238,12 @@ fn style_one(
         }
         let arrives_at_no_rules = !reapplied
             && rules.is_empty()
-            && !w.styles.reached.contains(&id)
-            && w.styles.has_moved(&w.dom, id);
+            && !w.area[INTERFACE].styles.reached.contains(&id)
+            && w.area[INTERFACE].styles.has_moved(&w.dom, id);
         if sheets.is_empty() || arrives_at_no_rules {
-            w.styles.reached.remove(&id);
+            w.area[INTERFACE].styles.reached.remove(&id);
         } else {
-            w.styles.reached.insert(id);
+            w.area[INTERFACE].styles.reached.insert(id);
         }
         matching(w, scope, rules, id)
     });
@@ -248,10 +251,10 @@ fn style_one(
     let changed = apply(lua, id, merged_style, false);
     with_world(lua, |w| {
         let key = SignalKey::event(id, "StyledPropertiesChanged");
-        let arrived =
-            w.styles.has_moved(&w.dom, id) && (w.styles.reached.contains(&id) || sheets.is_empty());
+        let arrived = w.area[INTERFACE].styles.has_moved(&w.dom, id)
+            && (w.area[INTERFACE].styles.reached.contains(&id) || sheets.is_empty());
         if w.signals.has_connections(&key) && (changed || reapplied || arrived) {
-            w.styles.restyled.insert(id);
+            w.area[INTERFACE].styles.restyled.insert(id);
         }
     });
     let mut wanted: FxHashMap<String, Vec<InstanceId>> = FxHashMap::default();
@@ -260,7 +263,8 @@ fn style_one(
     }
     // Pseudo-instances no rule asks for any more go.
     let stale: Vec<(String, InstanceId)> = with_world(lua, |w| {
-        w.styles
+        w.area[INTERFACE]
+            .styles
             .pseudo
             .iter()
             .filter(|((owner, class), _)| *owner == id && !wanted.contains_key(class))
@@ -268,14 +272,22 @@ fn style_one(
             .collect()
     });
     for (class, child) in stale {
-        with_world(lua, |w| w.styles.pseudo.remove(&(id, class)));
+        with_world(lua, |w| {
+            w.area[INTERFACE].styles.pseudo.remove(&(id, class))
+        });
         crate::runtime::removal::destroy(lua, child).ok();
     }
     for (class, rule_ids) in wanted {
         if !rook_reflection::database().class_is_a(&class, "UIComponent") {
             continue;
         }
-        let existing = with_world(lua, |w| w.styles.pseudo.get(&(id, class.clone())).copied());
+        let existing = with_world(lua, |w| {
+            w.area[INTERFACE]
+                .styles
+                .pseudo
+                .get(&(id, class.clone()))
+                .copied()
+        });
         let child = match existing {
             Some(c) => c,
             None => {
@@ -288,7 +300,12 @@ fn style_one(
                 let Ok(c) = made else {
                     continue;
                 };
-                with_world(lua, |w| w.styles.pseudo.insert((id, class.clone()), c));
+                with_world(lua, |w| {
+                    w.area[INTERFACE]
+                        .styles
+                        .pseudo
+                        .insert((id, class.clone()), c)
+                });
                 c
             }
         };
@@ -310,7 +327,8 @@ fn merged(lua: &Lua, sheets: &[InstanceId], rules: &[InstanceId]) -> mlua::Resul
     let mut transitions = transition::Transitions::default();
     for &rule in rules {
         let table: Option<Table> = with_world(lua, |w| {
-            w.styles
+            w.area[INTERFACE]
+                .styles
                 .properties
                 .get(&rule)
                 .map(|k| lua.registry_value::<Table>(k))
@@ -364,9 +382,9 @@ fn quietly<R>(lua: &Lua, id: InstanceId, property: PropertyId, write: impl FnOnc
     let start = with_world(lua, |w| w.dom.journal().end());
     let written = write();
     with_world(lua, |w| {
-        if w.styles.loud != Some((id, property)) {
+        if w.area[INTERFACE].styles.loud != Some((id, property)) {
             let end = w.dom.journal().end();
-            w.styles.quiet.extend(start..end);
+            w.area[INTERFACE].styles.quiet.extend(start..end);
         }
     });
     written
@@ -395,7 +413,7 @@ fn apply(lua: &Lua, id: InstanceId, merged: Merged, own: bool) -> bool {
         values,
         transitions,
     } = merged;
-    let before = with_world(lua, |w| w.styles.styled.remove(&id).unwrap_or_default());
+    let before = with_world(lua, |w| w.styled.0.remove(&id).unwrap_or_default());
     let now_time = with_world(lua, |w| w.scheduler.now());
     let mut now = FxHashSet::default();
     let mut given: Vec<(PropertyId, Value)> = Vec::new();
@@ -418,7 +436,7 @@ fn apply(lua: &Lua, id: InstanceId, merged: Merged, own: bool) -> bool {
         given.push((pid, target.clone()));
         let free = with_world(lua, |w| {
             own || before.contains(&pid)
-                || (!w.dom.is_set(id, pid) && !w.styles.is_explicit(id, pid))
+                || (!w.dom.is_set(id, pid) && !w.area[INTERFACE].styles.is_explicit(id, pid))
         });
         if !free {
             continue;
@@ -427,7 +445,7 @@ fn apply(lua: &Lua, id: InstanceId, merged: Merged, own: bool) -> bool {
         let spec = transition::pick(&transitions, name)
             .or_else(|| transition::pick(&transitions, canonical));
         let Some(spec) = spec else {
-            with_world(lua, |w| w.styles.running.remove(&(id, pid)));
+            with_world(lua, |w| w.area[INTERFACE].styles.running.remove(&(id, pid)));
             let written = quietly(lua, id, pid, || {
                 crate::api::instance::write_property(lua, id, name, &value)
             });
@@ -441,7 +459,7 @@ fn apply(lua: &Lua, id: InstanceId, merged: Merged, own: bool) -> bool {
             continue;
         };
         let key = (id, pid);
-        let existing = with_world(lua, |w| w.styles.running.get(&key).cloned());
+        let existing = with_world(lua, |w| w.area[INTERFACE].styles.running.get(&key).cloned());
         if let Some(running) = existing
             && running.to == target
             && running.spec == spec
@@ -451,15 +469,15 @@ fn apply(lua: &Lua, id: InstanceId, merged: Merged, own: bool) -> bool {
                 now.insert(pid);
                 restate(&mut given, sample);
                 if finished {
-                    with_world(lua, |w| w.styles.running.remove(&key));
+                    with_world(lua, |w| w.area[INTERFACE].styles.running.remove(&key));
                 }
             } else {
-                with_world(lua, |w| w.styles.running.remove(&key));
+                with_world(lua, |w| w.area[INTERFACE].styles.running.remove(&key));
             }
             continue;
         }
         if current == target || !transition::animatable(&current, &target) {
-            with_world(lua, |w| w.styles.running.remove(&key));
+            with_world(lua, |w| w.area[INTERFACE].styles.running.remove(&key));
             if quietly(lua, id, pid, || write_converted(lua, id, name, &target, ty)) {
                 now.insert(pid);
             }
@@ -476,32 +494,39 @@ fn apply(lua: &Lua, id: InstanceId, merged: Merged, own: bool) -> bool {
             now.insert(pid);
             restate(&mut given, sample);
             if finished {
-                with_world(lua, |w| w.styles.running.remove(&key));
+                with_world(lua, |w| w.area[INTERFACE].styles.running.remove(&key));
             } else {
-                with_world(lua, |w| w.styles.running.insert(key, running));
+                with_world(lua, |w| {
+                    w.area[INTERFACE].styles.running.insert(key, running)
+                });
             }
         }
     }
     for pid in before.difference(&now) {
         with_world(lua, |w| {
-            w.styles.running.remove(&(id, *pid));
+            w.area[INTERFACE].styles.running.remove(&(id, *pid));
         });
         let _ = quietly(lua, id, *pid, || {
             crate::api::methods::mutate(lua, |w| w.dom.reset_property(id, *pid))
         });
     }
     with_world(lua, |w| {
-        w.styles
+        w.area[INTERFACE]
+            .styles
             .running
             .retain(|&(instance, pid), _| instance != id || now.contains(&pid));
         if !now.is_empty() {
-            w.styles.styled.insert(id, now);
+            w.styled.0.insert(id, now);
         }
-        let last = w.styles.given.remove(&id).unwrap_or_default();
+        let last = w.area[INTERFACE]
+            .styles
+            .given
+            .remove(&id)
+            .unwrap_or_default();
         let changed =
             last.len() != given.len() || given.iter().any(|styled| !last.contains(styled));
         if !given.is_empty() {
-            w.styles.given.insert(id, given);
+            w.area[INTERFACE].styles.given.insert(id, given);
         }
         changed
     })

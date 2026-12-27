@@ -33,7 +33,6 @@ end
 
 fn collect(rt: &Runtime) {
     for _ in 0..3 {
-        rt.restyle();
         rt.lua().gc_collect().unwrap();
         let end = rt.world().dom.journal().end();
         rt.trim_journal(end);

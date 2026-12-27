@@ -1,3 +1,4 @@
+use crate::calls::interface::InterfaceRuntime;
 use crate::runtime::scheduler::Queue;
 use crate::{MessageType, Runtime};
 

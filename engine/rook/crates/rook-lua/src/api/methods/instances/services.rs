@@ -45,9 +45,7 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
     let id = mutate(lua, |w| {
         if at_root {
             let id = w.dom.get_service(&name)?;
-            if name == "ControllerService" {
-                crate::api::methods::controller::ensure_humanoid_controller(w, id)?;
-            }
+            crate::runtime::area::service_made(w, &name, id)?;
             if name == "CoreGuiConfiguration" {
                 for class in CORE_GUI_CONFIGURATIONS {
                     w.dom.provide(id, class, class)?;

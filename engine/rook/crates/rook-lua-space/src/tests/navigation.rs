@@ -14,7 +14,6 @@ use rook_dom::Dom;
 fn step(rt: &Runtime) {
     let dt = rt.world_mut().scheduler.begin_frame();
     rt.render_step(dt);
-    rt.restyle();
     rt.resume_due(Queue::Legacy);
     rt.step_run_service_animation(dt);
     rt.step_run_service_simulation(dt);

@@ -4,6 +4,7 @@
 //! cubic depending on which of its two handles are set. Path2D rendering
 //! is not drawn yet.
 
+use crate::interface_area::INTERFACE;
 use glam::{DVec2, Vec2};
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
@@ -64,7 +65,7 @@ fn get_max_control_points(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outco
 }
 
 fn get_control_points(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let points = with_world(lua, |w| w.paths.get(this).to_vec());
+    let points = with_world(lua, |w| w.area[INTERFACE].paths.get(this).to_vec());
     let table = lua.create_table_with_capacity(points.len(), 0)?;
     for (index, point) in points.into_iter().enumerate() {
         table.raw_set(index + 1, point)?;
@@ -91,7 +92,7 @@ fn index_arg(a: &Args) -> ApiResult<i32> {
 fn get_control_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let index = index_arg(a)?;
     let point = with_world(lua, |w| {
-        let points = w.paths.get(this);
+        let points = w.area[INTERFACE].paths.get(this);
         if index < 1 || index as usize > points.len() {
             return None;
         }
@@ -140,9 +141,9 @@ fn set_control_points(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
     }
     with_world(lua, |w| {
         if points.is_empty() {
-            w.paths.points.remove(&this);
+            w.area[INTERFACE].paths.points.remove(&this);
         } else {
-            w.paths.points.insert(this, points);
+            w.area[INTERFACE].paths.points.insert(this, points);
         }
     });
     control_points_changed(lua, this);
@@ -154,7 +155,7 @@ fn insert_control_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
     let point = point_arg(a, 1)?;
     let mut changed = false;
     with_world(lua, |w| {
-        let len = w.paths.get(this).len();
+        let len = w.area[INTERFACE].paths.get(this).len();
         if len >= MAX_CONTROL_POINTS {
             w.push_log(
                 MessageType::Warning,
@@ -171,7 +172,7 @@ fn insert_control_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
             );
             return;
         }
-        let points = w.paths.points.entry(this).or_default();
+        let points = w.area[INTERFACE].paths.points.entry(this).or_default();
         points.insert(index as usize - 1, point);
         changed = true;
     });
@@ -184,13 +185,17 @@ fn insert_control_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
 fn remove_control_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let index = index_arg(a)?;
     with_world(lua, |w| {
-        if index < 1 || index as usize > w.paths.get(this).len() {
+        if index < 1 || index as usize > w.area[INTERFACE].paths.get(this).len() {
             return Err(out_of_bounds("RemoveControlPoint", index));
         }
-        let points = w.paths.points.get_mut(&this).expect("checked length");
+        let points = w.area[INTERFACE]
+            .paths
+            .points
+            .get_mut(&this)
+            .expect("checked length");
         points.remove(index as usize - 1);
         if points.is_empty() {
-            w.paths.points.remove(&this);
+            w.area[INTERFACE].paths.points.remove(&this);
         }
         Ok(())
     })?;
@@ -202,10 +207,14 @@ fn update_control_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
     let index = index_arg(a)?;
     let point = point_arg(a, 1)?;
     with_world(lua, |w| {
-        if index < 1 || index as usize > w.paths.get(this).len() {
+        if index < 1 || index as usize > w.area[INTERFACE].paths.get(this).len() {
             return Err(out_of_bounds("UpdateControlPoint", index));
         }
-        let points = w.paths.points.get_mut(&this).expect("checked length");
+        let points = w.area[INTERFACE]
+            .paths
+            .points
+            .get_mut(&this)
+            .expect("checked length");
         points[index as usize - 1] = point;
         Ok(())
     })?;
@@ -754,7 +763,7 @@ fn arc_parameter(cubics: &[Cubic], t: f32) -> (usize, f32) {
 fn get_length(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let closed = closed_property(lua, this);
     let (points, size) = with_world(lua, |w| {
-        let points = w.paths.get(this).to_vec();
+        let points = w.area[INTERFACE].paths.get(this).to_vec();
         let size = container_size(w, this);
         (points, size)
     });
@@ -772,7 +781,7 @@ fn get_bounding_rect(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome
     let closed = closed_property(lua, this);
     let thickness = thickness_property(lua, this);
     let (points, size, placement) = with_world(lua, |w| {
-        let points = w.paths.get(this).to_vec();
+        let points = w.area[INTERFACE].paths.get(this).to_vec();
         let mut placement = last_placement(w, this);
         let size = container_size(w, this);
         if placement.half == Vec2::ZERO {
@@ -820,7 +829,7 @@ fn get_position_on_curve(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Out
     let t = t_arg(a)?;
     let closed = closed_property(lua, this);
     let (points, size) = with_world(lua, |w| {
-        let points = w.paths.get(this).to_vec();
+        let points = w.area[INTERFACE].paths.get(this).to_vec();
         let size = container_size(w, this);
         (points, size)
     });
@@ -836,7 +845,7 @@ fn get_position_on_curve_arc_length(lua: &Lua, this: InstanceId, a: &Args) -> Ap
     let t = t_arg(a)?;
     let closed = closed_property(lua, this);
     let (points, size) = with_world(lua, |w| {
-        let points = w.paths.get(this).to_vec();
+        let points = w.area[INTERFACE].paths.get(this).to_vec();
         let size = container_size(w, this);
         (points, size)
     });
@@ -858,7 +867,7 @@ fn get_tangent_on_curve(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
     let t = t_arg(a)?;
     let closed = closed_property(lua, this);
     let (points, size) = with_world(lua, |w| {
-        let points = w.paths.get(this).to_vec();
+        let points = w.area[INTERFACE].paths.get(this).to_vec();
         let size = container_size(w, this);
         (points, size)
     });
@@ -875,7 +884,7 @@ fn get_tangent_on_curve_arc_length(lua: &Lua, this: InstanceId, a: &Args) -> Api
     let t = t_arg(a)?;
     let closed = closed_property(lua, this);
     let (points, size) = with_world(lua, |w| {
-        let points = w.paths.get(this).to_vec();
+        let points = w.area[INTERFACE].paths.get(this).to_vec();
         let size = container_size(w, this);
         (points, size)
     });

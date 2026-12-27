@@ -2,6 +2,7 @@
 //! disconnecting, buttons, thumbsticks and triggers, each through the
 //! slot's own InputObject for the key (docs/behavior/input/gamepads.md).
 
+use rook_lua::InterfaceRuntime;
 use rook_lua::gamepads::GamepadKind;
 use rook_types::{GamepadKey, UserInputState, UserInputType, Value, Vector3};
 

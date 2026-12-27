@@ -324,15 +324,6 @@ pub struct World {
     /// GUI layout. Scripts read it (`AbsoluteSize` and the like), which
     /// lays out again first when GUI changed, so it lives here too.
     pub gui: rook_gui::Gui,
-    /// UIDragDetector functions and the active drag.
-    pub(crate) drag_detectors: crate::api::methods::gui::drag::DragDetectors,
-    /// UIGridStyleLayouts with a custom sort function and the input they
-    /// last sorted.
-    pub(crate) layout_sorts: crate::api::methods::gui::layouts::LayoutSorts,
-    /// Legacy Dialogs' current players, per Dialog.
-    pub(crate) dialogs: crate::api::methods::gui::dialog::Dialogs,
-    /// Path2D control points, by instance.
-    pub(crate) paths: crate::api::methods::gui::path2d::Paths,
     /// Threads waiting for an invoke's reply, by call id.
     pub(crate) pending_calls: FxHashMap<u64, Thread>,
     pub(crate) next_call: u64,
@@ -373,24 +364,12 @@ pub struct World {
     /// Flags scripts defined that Studio has no value for, with their
     /// defaults.
     pub(crate) defined_flags: FxHashMap<String, String>,
-    /// LocalizationTables' entries, parsed from `Contents`, with the JSON
-    /// they were parsed from so a replicated change is noticed.
-    pub(crate) localization: FxHashMap<
-        InstanceId,
-        (
-            String,
-            std::rc::Rc<Vec<crate::api::methods::localization::Entry>>,
-        ),
-    >,
-    /// Each Translator's table (`None`: the game's tables, for one from
-    /// LocalizationService).
-    pub(crate) translators: FxHashMap<InstanceId, Option<InstanceId>>,
     /// `Enum.CoreGuiType`s scripts turned off with `SetCoreGuiEnabled`.
     pub(crate) core_gui_disabled: FxHashSet<&'static str>,
     /// Movement modes registered with each PlayerScripts, by kind
     /// (`player_scripts::KINDS`), as enum values.
     pub movement_modes: FxHashMap<(InstanceId, usize), Vec<u32>>,
-    pub(crate) styles: crate::styles::Styles,
+    pub styled: crate::runtime::styled::Styled,
     /// Set while StyleSheets style a frame: their property writes are
     /// dispatched once when the restyle finishes, not as each writes.
     pub suppress_signals: bool,
@@ -432,8 +411,6 @@ pub struct World {
     pub owned_here: crate::OwnedHere,
     /// Picks spawns and spots on them.
     pub spawn_random: crate::types::random::LRandom,
-    /// PlayerGuis' `SetTopbarTransparency`, for those a script set.
-    pub(crate) topbar_transparency: FxHashMap<InstanceId, f32>,
     /// Scriptable cameras' `SetRoll`, in radians, for those a script rolled.
     pub camera_rolls: FxHashMap<InstanceId, f32>,
     /// CollectionService collections created in this DataModel.
@@ -446,12 +423,8 @@ pub struct World {
     pub persistent_players: FxHashMap<InstanceId, Vec<InstanceId>>,
     /// ScriptContext coverage collection state.
     pub(crate) coverage: crate::api::methods::script_context::Coverage,
-    /// GuiService's native UI state (client DataModels).
-    pub(crate) gui_service: crate::api::methods::gui::service::State,
     pub chat_permissions: Option<ChatPermissions>,
     pub(crate) direct_chat_requests: rustc_hash::FxHashMap<InstanceId, InstanceId>,
-    /// Controller button binds and held-button state.
-    pub(crate) controllers: crate::api::methods::controller::Controllers,
     /// Legacy CustomEvent values and receiver Source state.
     pub(crate) custom_events: crate::api::methods::instances::custom_events::CustomEvents,
     /// CustomLog open paths and handles.
@@ -520,10 +493,6 @@ impl World {
             translated_results: FxHashMap::default(),
             physics: rook_physics::Physics::new(),
             gui: rook_gui::Gui::default(),
-            drag_detectors: Default::default(),
-            layout_sorts: Default::default(),
-            dialogs: Default::default(),
-            paths: Default::default(),
             pending_calls: FxHashMap::default(),
             next_call: 0,
             resume_epoch: 0,
@@ -543,11 +512,9 @@ impl World {
             output_devices: rook_audio::OutputDevices::default(),
             fast_flags: Default::default(),
             defined_flags: FxHashMap::default(),
-            localization: FxHashMap::default(),
-            translators: FxHashMap::default(),
             core_gui_disabled: FxHashSet::default(),
             movement_modes: FxHashMap::default(),
-            styles: Default::default(),
+            styled: Default::default(),
             suppress_signals: false,
             dispatched: None,
             started: FxHashMap::default(),
@@ -569,17 +536,14 @@ impl World {
             owned_here: crate::OwnedHere::default(),
             // A fixed seed: runs repeat exactly.
             spawn_random: crate::types::random::LRandom::new(1),
-            topbar_transparency: FxHashMap::default(),
             camera_rolls: FxHashMap::default(),
             collections: Default::default(),
             run_service: Default::default(),
             actors: Default::default(),
             persistent_players: FxHashMap::default(),
             coverage: Default::default(),
-            gui_service: Default::default(),
             chat_permissions: None,
             direct_chat_requests: Default::default(),
-            controllers: Default::default(),
             custom_events,
             custom_logs: Default::default(),
             functional_tests: Default::default(),
@@ -692,23 +656,14 @@ impl World {
             Listener::ObjectPosition(id) | Listener::ObjectCFrame(id) => Some(id),
             Listener::Camera | Listener::CFrame(_) => None,
         };
-        self.translators
-            .values()
-            .flatten()
-            .copied()
-            .chain(listened)
+        listened
+            .into_iter()
             .chain(self.input.mouse_object)
             .chain(self.local_sounds.iter().copied())
             .chain(self.effect_calls.iter().map(|(id, _)| *id))
             .chain(self.input.tool_mice.iter().map(|&(_, mouse)| mouse))
             .chain(self.translated_results.values().map(|t| t.source))
             .chain(self.area.held(&self.dom))
-            .chain(
-                self.gui_service
-                    .held()
-                    .into_iter()
-                    .filter(|&id| !self.dom.is_destroyed(id)),
-            )
             .collect()
     }
 
@@ -744,8 +699,6 @@ impl World {
         self.modules.waiting.remove(&id);
         self.modules.quiet.remove(&id);
         self.bytecode.remove(&id);
-        self.localization.remove(&id);
-        self.translators.remove(&id);
         self.movement_modes.retain(|(m, _), _| *m != id);
         self.sounds.remove(&id);
         self.spawned.remove(&id);
@@ -753,27 +706,14 @@ impl World {
         self.avatars_pending.remove(&id);
         self.client_players.remove(&id);
         self.physics.forget_network_owner(id);
-        self.topbar_transparency.remove(&id);
         self.camera_rolls.remove(&id);
         self.area.forget(id);
         crate::runtime::area::forgotten(self, id);
-        self.styles.forget(id);
-        self.drag_detectors.forget(id);
-        self.layout_sorts.forget(id);
-        self.paths.forget(id);
-        for dialog in self.dialogs.forget(id) {
-            if dialog != id && self.dom.get(dialog).is_some() && !self.dom.is_destroyed(dialog) {
-                let _ =
-                    self.dom
-                        .set_property_by_name(dialog, "InUse", rook_types::Value::Bool(false));
-            }
-        }
+        self.styled.0.remove(&id);
         self.input.forget(id);
         self.actors.forget(id);
         self.coverage.forget(id);
-        self.gui_service.forget(id);
         self.direct_chat_requests.remove(&id);
-        self.controllers.forget(id);
         self.custom_events.forget(id);
         self.custom_logs.forget(id);
         self.functional_tests.forget(id);
@@ -785,12 +725,6 @@ impl World {
         });
         self.kick_requests.retain(|r| r.player != id);
         self.join_data.remove(&id);
-    }
-
-    /// Look at the journal for what StyleSheets must style again, before
-    /// it's trimmed.
-    pub fn note_style_changes(&mut self) {
-        self.styles.note_changes(&self.dom);
     }
 
     pub fn note_functional_tests(&mut self) {

@@ -1,5 +1,5 @@
 //! Instance:QueryDescendants, backed by the selector grammar in
-//! `crate::styles::query`.
+//! `crate::query`.
 
 use crate::api::methods::{RawMethod, ret_instances};
 use crate::runtime::ctx::args::Args;
@@ -23,6 +23,6 @@ fn query_descendants(lua: &mlua::Lua, this: InstanceId, a: &Args) -> ApiResult<O
             return Err(luau_argument_error(lua, 2, "string", got));
         }
     };
-    let found = crate::styles::query::query_descendants(lua, this, &selector)?;
+    let found = crate::query::query_descendants(lua, this, &selector)?;
     ret_instances(lua, &found)
 }

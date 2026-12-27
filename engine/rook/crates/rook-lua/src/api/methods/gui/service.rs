@@ -4,6 +4,7 @@
 //! front end isn't drawn here; state and the events Roblox's CoreScripts
 //! listen for are kept per client DataModel.
 
+use crate::interface_area::INTERFACE;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
@@ -15,7 +16,6 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
-use crate::runtime::world::World;
 
 pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
@@ -112,14 +112,6 @@ impl State {
     }
 }
 
-impl World {
-    pub fn mouse_freed(&self) -> bool {
-        self.gui_service.emotes_menu_open
-            || self.gui_service.inspect_menu.is_some()
-            || self.gui.modal_shown(&self.dom)
-    }
-}
-
 fn live_instance(lua: &Lua, a: &Args, i: usize, what: &str) -> ApiResult<InstanceId> {
     let id = a.instance(i)?;
     let live = with_world(lua, |w| w.dom.get(id).is_some() && !w.dom.is_destroyed(id));
@@ -140,10 +132,10 @@ fn fire_changed(lua: &Lua, this: InstanceId, event: &'static str, value: bool) {
 fn set_emotes_menu_open(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let open = a.required_bool(0)?;
     let changed = with_world(lua, |w| {
-        if w.gui_service.emotes_menu_open == open {
+        if w.area[INTERFACE].gui_service.emotes_menu_open == open {
             return false;
         }
-        w.gui_service.emotes_menu_open = open;
+        w.area[INTERFACE].gui_service.emotes_menu_open = open;
         w.is_client
     });
     if changed {
@@ -153,7 +145,7 @@ fn set_emotes_menu_open(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
 }
 
 fn get_emotes_menu_open(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let open = with_world(lua, |w| w.gui_service.emotes_menu_open);
+    let open = with_world(lua, |w| w.area[INTERFACE].gui_service.emotes_menu_open);
     Outcome::ret(lua, open)
 }
 
@@ -164,10 +156,16 @@ fn set_gameplay_paused_notification_enabled(
 ) -> ApiResult<Outcome> {
     let enabled = a.required_bool(0)?;
     let changed = with_world(lua, |w| {
-        if w.gui_service.gameplay_paused_notification_enabled == enabled {
+        if w.area[INTERFACE]
+            .gui_service
+            .gameplay_paused_notification_enabled
+            == enabled
+        {
             return false;
         }
-        w.gui_service.gameplay_paused_notification_enabled = enabled;
+        w.area[INTERFACE]
+            .gui_service
+            .gameplay_paused_notification_enabled = enabled;
         w.is_client
     });
     if changed {
@@ -181,17 +179,21 @@ fn get_gameplay_paused_notification_enabled(
     _: InstanceId,
     _: &Args,
 ) -> ApiResult<Outcome> {
-    let enabled = with_world(lua, |w| w.gui_service.gameplay_paused_notification_enabled);
+    let enabled = with_world(lua, |w| {
+        w.area[INTERFACE]
+            .gui_service
+            .gameplay_paused_notification_enabled
+    });
     Outcome::ret(lua, enabled)
 }
 
 fn set_inspect_menu_enabled(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let enabled = a.required_bool(0)?;
     let changed = with_world(lua, |w| {
-        if !w.is_client || w.gui_service.inspect_menu_enabled == enabled {
+        if !w.is_client || w.area[INTERFACE].gui_service.inspect_menu_enabled == enabled {
             return false;
         }
-        w.gui_service.inspect_menu_enabled = enabled;
+        w.area[INTERFACE].gui_service.inspect_menu_enabled = enabled;
         true
     });
     if changed {
@@ -201,7 +203,9 @@ fn set_inspect_menu_enabled(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
 }
 
 fn get_inspect_menu_enabled(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let enabled = with_world(lua, |w| !w.is_client || w.gui_service.inspect_menu_enabled);
+    let enabled = with_world(lua, |w| {
+        !w.is_client || w.area[INTERFACE].gui_service.inspect_menu_enabled
+    });
     Outcome::ret(lua, enabled)
 }
 
@@ -209,7 +213,7 @@ const INSPECT_MENU: &str = "InspectMenu";
 
 fn set_menu_open(lua: &Lua, this: InstanceId, menu: &str, open: bool) -> ApiResult<()> {
     let any = with_world(lua, |w| {
-        let menus = &mut w.gui_service.open_menus;
+        let menus = &mut w.area[INTERFACE].gui_service.open_menus;
         let was = !menus.is_empty();
         if open {
             menus.insert(menu.to_owned());
@@ -245,7 +249,7 @@ fn inspect_from_user_id(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
         if !w.is_client {
             return false;
         }
-        w.gui_service.inspect_menu = Some(InspectTarget::UserId(user_id));
+        w.area[INTERFACE].gui_service.inspect_menu = Some(InspectTarget::UserId(user_id));
         true
     });
     if opened {
@@ -278,7 +282,7 @@ fn inspect_from_description(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
         if !w.is_client {
             return false;
         }
-        w.gui_service.inspect_menu = Some(InspectTarget::Description(description));
+        w.area[INTERFACE].gui_service.inspect_menu = Some(InspectTarget::Description(description));
         true
     });
     if opened {
@@ -299,7 +303,7 @@ fn close_inspect_menu(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcom
         if !w.is_client {
             return false;
         }
-        w.gui_service.inspect_menu = None;
+        w.area[INTERFACE].gui_service.inspect_menu = None;
         true
     });
     if closed {
@@ -320,7 +324,8 @@ fn add_selection_parent(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
     let parent = live_instance(lua, a, 1, "selectionParent")?;
     with_world(lua, |w| {
         if w.is_client {
-            w.gui_service
+            w.area[INTERFACE]
+                .gui_service
                 .selection_groups
                 .insert(name, SelectionGroup::Parent(parent));
         }
@@ -336,7 +341,8 @@ fn add_selection_tuple(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome>
         .collect::<ApiResult<Vec<_>>>()?;
     with_world(lua, |w| {
         if w.is_client {
-            w.gui_service
+            w.area[INTERFACE]
+                .gui_service
                 .selection_groups
                 .insert(name, SelectionGroup::Tuple(selections));
         }
@@ -348,7 +354,7 @@ fn remove_selection_group(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
     let name = a.string(0)?;
     with_world(lua, |w| {
         if w.is_client {
-            w.gui_service.selection_groups.remove(&name);
+            w.area[INTERFACE].gui_service.selection_groups.remove(&name);
         }
     });
     Outcome::ret(lua, ())

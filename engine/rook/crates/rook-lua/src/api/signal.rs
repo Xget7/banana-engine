@@ -212,7 +212,6 @@ fn disconnect(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     with_world(lua, |w| {
         w.signals.disconnect(conn.0);
         w.actors.forget_connection(conn.0);
-        w.drag_detectors.forget_connection(conn.0);
         crate::runtime::area::disconnected(w, conn.0);
         // Deferred mode: disconnecting drops pending invocations
         // (Confirmed: creator-docs "Deferred events"), which are only

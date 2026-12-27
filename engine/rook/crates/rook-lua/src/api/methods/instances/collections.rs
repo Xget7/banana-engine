@@ -19,10 +19,10 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::api::instance::push_instance;
 use crate::api::methods::{RawMethod, mutate, ret_instances};
+use crate::query::{Query, parse_query};
 use crate::runtime::ctx::args::{Args, cast_name, type_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, lua_error_message, with_world};
 use crate::runtime::world::{Job, MessageType};
-use crate::styles::query::{Query, parse_query};
 use crate::types::err;
 use crate::types::members::{Wording, not_a_member};
 

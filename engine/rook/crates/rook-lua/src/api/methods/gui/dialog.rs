@@ -3,6 +3,7 @@
 //! `SetPlayerIsUsing` and `SignalDialogChoiceSelected`
 //! (docs/behavior/gui/dialogs.md).
 
+use crate::interface_area::INTERFACE;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
@@ -90,7 +91,8 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
 
 fn get_current_players(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let players: Vec<InstanceId> = with_world(lua, |w| {
-        w.dialogs
+        w.area[INTERFACE]
+            .dialogs
             .get(this)
             .iter()
             .copied()
@@ -112,8 +114,8 @@ fn set_player_is_using(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     let start = with_world(lua, |w| w.dom.journal().end());
     with_world(lua, |w| {
         let single = w.dom.enum_item_property(this, "BehaviorType") == Some("SinglePlayer");
-        if w.dialogs.set(this, player, using, single) {
-            let in_use = !w.dialogs.get(this).is_empty();
+        if w.area[INTERFACE].dialogs.set(this, player, using, single) {
+            let in_use = !w.area[INTERFACE].dialogs.get(this).is_empty();
             let _ = w
                 .dom
                 .set_property_by_name(this, "InUse", Value::Bool(in_use));

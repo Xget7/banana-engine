@@ -61,7 +61,6 @@ enum Load {
 
 #[derive(Debug, Default)]
 pub struct ContentRequests {
-    pub(crate) fonts: FxHashMap<String, Vec<crate::api::methods::gui::text::Waiting>>,
     /// References to fetch, by request id, since the engine last took them.
     pub(crate) outbox: Vec<(u64, ContentRef, Want)>,
     /// Requests answered without fetching, delivered with the next results.

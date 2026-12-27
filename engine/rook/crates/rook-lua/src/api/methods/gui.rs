@@ -6,6 +6,7 @@ mod adornment_text;
 pub(crate) mod chat_window;
 pub(crate) mod dialog;
 pub(crate) mod drag;
+pub(crate) mod helpers;
 pub(crate) mod layout_nodes;
 pub(crate) mod layouts;
 pub(crate) mod path2d;
@@ -44,6 +45,6 @@ pub fn native(owner: &str, name: &str) -> Option<RawMethod> {
     )
 }
 
-pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
+pub(crate) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
     first(&[screen::luau_source, text_chat::luau_source], owner, name)
 }

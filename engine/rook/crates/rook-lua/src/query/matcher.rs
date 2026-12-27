@@ -102,7 +102,7 @@ impl Matcher<'_> {
                 let (found, enum_id) = with_world(self.lua, |w| {
                     let db = w.dom.database();
                     let found = w
-                        .styles
+                        .styled
                         .unstyled(w, id, pid)
                         .or_else(|| crate::api::properties::get(w, id, property))
                         .or_else(|| w.dom.property(id, pid));

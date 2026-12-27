@@ -20,10 +20,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     methods::web::requests::install(lua)?;
     methods::web::http::install(lua)?;
     methods::remotes::install(lua)?;
-    methods::gui::layouts::install(lua)?;
-    methods::gui::text::install(lua)?;
     methods::wrap_files::install(lua)?;
-    methods::gui::text_chat::install(lua)?;
+    crate::runtime::area::install(lua)?;
     methods::instances::collections::install(lua)?;
     Ok(())
 }

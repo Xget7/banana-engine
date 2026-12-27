@@ -2,13 +2,14 @@
 //! makes: validation here, input queued for the engine's frame loop in
 //! `InputState.virtual_events`.
 
+use crate::interface_area::InterfaceWorld;
 use mlua::{AnyUserData, Function, Lua, Table, UserData, UserDataFields, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::{UserInputState, Vector2};
 
 use crate::api::instance::{Member, find_member, get_member, key_of, write_property};
 use crate::api::methods::RawMethod;
-use crate::api::methods::gui::screen::gui_inset;
+use crate::api::methods::dom_queries::gui_inset;
 use crate::api::signal::LSignal;
 use crate::runtime::ctx::args::{Args, display_value, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, ctx, with_world};

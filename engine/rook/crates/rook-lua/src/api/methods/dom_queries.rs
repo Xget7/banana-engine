@@ -1,5 +1,7 @@
+use mlua::Lua;
 use rook_dom::InstanceId;
 
+use crate::runtime::ctx::with_world;
 use crate::runtime::world::World;
 
 const ROOT_NAMES: [&str; 3] = ["HumanoidRootPart", "Torso", "UpperTorso"];
@@ -35,4 +37,12 @@ pub fn players_of(w: &World, this: InstanceId) -> Vec<InstanceId> {
         .copied()
         .filter(|c| w.dom.is_a(*c, "Player"))
         .collect()
+}
+
+pub fn gui_inset(lua: &Lua) -> f32 {
+    if with_world(lua, |w| w.is_client) {
+        rook_gui::GUI_INSET
+    } else {
+        0.0
+    }
 }

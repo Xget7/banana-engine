@@ -9,7 +9,7 @@ use super::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if owner != "ContextActionService" {
         return None;
     }
@@ -24,7 +24,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     })
 }
 
-pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
+pub(crate) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
     if owner != "ContextActionService" {
         return None;
     }

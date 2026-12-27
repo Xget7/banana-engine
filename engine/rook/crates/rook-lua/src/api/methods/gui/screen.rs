@@ -1,3 +1,5 @@
+use crate::api::methods::dom_queries::gui_inset;
+use crate::interface_area::INTERFACE;
 use mlua::Lua;
 use rook_dom::InstanceId;
 use rook_types::Vector2;
@@ -43,17 +45,6 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
         }
         _ => return None,
     })
-}
-
-/// The top bar's height on this side: a client's has one, a server's
-/// doesn't (measured: a server's `ScreenPointToRay` and
-/// `ViewportPointToRay` agree; conformance case `physics/queries`).
-pub fn gui_inset(lua: &Lua) -> f32 {
-    if with_world(lua, |w| w.is_client) {
-        rook_gui::GUI_INSET
-    } else {
-        0.0
-    }
 }
 
 /// Measured on a client: (0, 58) and (0, 0), the top bar above
@@ -127,7 +118,9 @@ fn get_topbar_transparency(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<O
             "PlayerGui:GetTopbarTransparency should only be accessed from a local script.".into(),
         ));
     }
-    let t = with_world(lua, |w| w.topbar_transparency.get(&this).copied());
+    let t = with_world(lua, |w| {
+        w.area[INTERFACE].topbar_transparency.get(&this).copied()
+    });
     Outcome::ret(lua, t.unwrap_or(0.5))
 }
 
@@ -135,7 +128,9 @@ fn get_topbar_transparency(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<O
 /// on `TopbarTransparencyChangedSignal`. Rook draws no top bar to apply it to.
 fn set_topbar_transparency(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let t = (a.number(0)? as f32).clamp(0.0, 1.0);
-    with_world(lua, |w| w.topbar_transparency.insert(this, t));
+    with_world(lua, |w| {
+        w.area[INTERFACE].topbar_transparency.insert(this, t)
+    });
     let key = SignalKey::event(this, "TopbarTransparencyChangedSignal");
     fire(lua, &key, &[mlua::Value::Number(f64::from(t))]);
     Outcome::ret(lua, ())

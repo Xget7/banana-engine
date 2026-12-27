@@ -451,25 +451,6 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
             Ok(super::instance::describe_property(lua, id, &name).unzip())
         })?,
     )?;
-    std.set(
-        "pages",
-        lua.create_function(|lua, inst: AnyUserData| {
-            let id = super::instance::borrowed_id(&inst)?;
-            super::methods::gui::layouts::refresh(lua, None, false);
-            let pages = with_world(lua, |w| w.gui.pages(&mut w.dom, id));
-            (pages.into_iter())
-                .map(|p| push_instance(lua, p))
-                .collect::<mlua::Result<Vec<_>>>()
-        })?,
-    )?;
-    std.set(
-        "turn_pages",
-        lua.create_function(|lua, (inst, at): (AnyUserData, Option<f32>)| {
-            let id = super::instance::borrowed_id(&inst)?;
-            with_world(lua, |w| w.gui.turn_pages(id, at));
-            Ok(())
-        })?,
-    )?;
     let run_service = with_world(lua, |w| w.dom.get_service("RunService").ok());
     if let Some(rs) = run_service {
         let heartbeat = super::instance::get_member(lua, rs, "Heartbeat")
@@ -486,11 +467,6 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
             .call(std.clone())?;
         lua.set_named_registry_value("rook.tween_step", tween.get::<Function>("step")?)?;
         std.set("tween", tween)?;
-        let pages: Table = lua
-            .load(include_str!("luau/page_layout.luau"))
-            .set_name("=[rook] UIPageLayout")
-            .call(std.clone())?;
-        std.set("page_layout", pages)?;
     }
     let render: Table = lua
         .load(include_str!("luau/render_step.luau"))
@@ -498,12 +474,6 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
         .call(std.clone())?;
     lua.set_named_registry_value("rook.render_step", render.get::<Function>("step")?)?;
     std.set("render_step", render)?;
-    let actions: Table = lua
-        .load(include_str!("luau/context_action.luau"))
-        .set_name("=[rook] ContextActionService")
-        .call(std.clone())?;
-    lua.set_named_registry_value("rook.context_action", actions.get::<Function>("input")?)?;
-    std.set("context_action", actions)?;
     let mem_storage: Table = lua
         .load(include_str!("luau/mem_storage.luau"))
         .set_name("=[rook] MemStorageService")

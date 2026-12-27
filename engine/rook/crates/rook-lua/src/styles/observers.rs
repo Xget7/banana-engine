@@ -1,3 +1,4 @@
+use crate::interface_area::INTERFACE;
 use mlua::Lua;
 use rook_dom::{Dom, InstanceId};
 use rook_reflection::PropertyId;
@@ -56,7 +57,7 @@ impl Styles {
 }
 
 pub(crate) fn tell_observers(lua: &Lua) {
-    let (firings, restyled) = with_world(lua, |w| w.styles.take_news(&w.dom));
+    let (firings, restyled) = with_world(lua, |w| w.area[INTERFACE].styles.take_news(&w.dom));
     for id in restyled {
         fire(lua, &SignalKey::event(id, "StyledPropertiesChanged"), &[]);
     }

@@ -223,11 +223,6 @@ pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         // GuiService.TopbarInset). Approximation: all of it; a server has
         // none.
         // TODO: measure where the CoreScripts' buttons end.
-        "ViewportDisplaySize" | "PreferredTextSize" | "ReducedMotionEnabled"
-            if dom.class_name(id) == "GuiService" =>
-        {
-            crate::styles::conditions::gui_property(w, name)
-        }
         "TopbarInset" if dom.class_name(id) == "GuiService" => {
             let height = if w.is_client {
                 rook_gui::GUI_INSET

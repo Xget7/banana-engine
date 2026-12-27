@@ -149,7 +149,7 @@ fn viewport_point_to_ray(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Out
 
 fn screen_point_to_ray(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let inset = if with_world(lua, |w| is_current(&w.dom, this)) {
-        crate::api::methods::gui::screen::gui_inset(lua)
+        crate::api::methods::dom_queries::gui_inset(lua)
     } else {
         0.0
     };
@@ -173,7 +173,7 @@ fn world_to_screen_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Out
         lua,
         this,
         a,
-        crate::api::methods::gui::screen::gui_inset(lua),
+        crate::api::methods::dom_queries::gui_inset(lua),
     )
 }
 

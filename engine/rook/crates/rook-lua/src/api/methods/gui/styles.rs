@@ -1,5 +1,6 @@
 //! StyleRules' properties (see `crate::styles` for how they apply).
 
+use crate::interface_area::INTERFACE;
 use mlua::{Lua, RegistryKey, Table, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
@@ -44,7 +45,7 @@ fn live_style_rule(lua: &Lua, rule: InstanceId) -> bool {
 }
 
 fn get_style_rules(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let rules = with_world(lua, |w| w.styles.rule_list(&w.dom, this));
+    let rules = with_world(lua, |w| w.area[INTERFACE].styles.rule_list(&w.dom, this));
     crate::api::methods::ret_instances(lua, &rules)
 }
 
@@ -60,7 +61,7 @@ fn insert_style_rule(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
         _ => rook_types::int32(a.number(1)?),
     };
     let kept_unlisted = with_world(lua, |w| {
-        w.styles.is_unlisted(rule) && w.dom.parent(rule) == Some(this)
+        w.area[INTERFACE].styles.is_unlisted(rule) && w.dom.parent(rule) == Some(this)
     });
     if kept_unlisted {
         super::mutate(lua, |w| {
@@ -104,8 +105,8 @@ fn set_style_rules(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
             .collect();
         for &child in &old {
             if rules.contains(&child) {
-                w.styles.unlist(child);
-            } else if !w.styles.is_unlisted(child) {
+                w.area[INTERFACE].styles.unlist(child);
+            } else if !w.area[INTERFACE].styles.is_unlisted(child) {
                 w.dom.set_parent(child, None)?;
             }
         }
@@ -122,7 +123,7 @@ fn set_style_rules(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
         }
         Ok(())
     })?;
-    with_world(lua, |w| w.styles.invalidate());
+    with_world(lua, |w| w.area[INTERFACE].styles.invalidate());
     Outcome::ret(lua, ())
 }
 
@@ -148,12 +149,12 @@ fn set_condition(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         .raw_set(name.as_str(), a.get(1).clone())?;
     let parsed = crate::styles::conditions::parse(&name, a.get(1));
     with_world(lua, |w| {
-        let conditions = w.styles.conditions.entry(this).or_default();
+        let conditions = w.area[INTERFACE].styles.conditions.entry(this).or_default();
         match parsed {
             Some((key, condition)) => conditions.insert(key, condition),
             None => conditions.remove(name.as_str()),
         };
-        w.styles.invalidate();
+        w.area[INTERFACE].styles.invalidate();
     });
     Outcome::ret(lua, ())
 }
@@ -177,9 +178,9 @@ fn set_conditions(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     }
     let kept = lua.create_registry_value(kept)?;
     with_world(lua, |w| {
-        w.styles.given_conditions.insert(this, kept);
-        w.styles.conditions.insert(this, conditions);
-        w.styles.invalidate();
+        w.area[INTERFACE].styles.given_conditions.insert(this, kept);
+        w.area[INTERFACE].styles.conditions.insert(this, conditions);
+        w.area[INTERFACE].styles.invalidate();
     });
     Outcome::ret(lua, ())
 }
@@ -190,7 +191,7 @@ fn kept_table(
     pick: fn(&mut Styles) -> &mut FxHashMap<InstanceId, RegistryKey>,
 ) -> mlua::Result<Table> {
     let found = with_world(lua, |w| {
-        pick(&mut w.styles)
+        pick(&mut w.area[INTERFACE].styles)
             .get(&id)
             .map(|k| lua.registry_value::<Table>(k))
     });
@@ -199,7 +200,7 @@ fn kept_table(
     }
     let t = lua.create_table()?;
     let key = lua.create_registry_value(t.clone())?;
-    with_world(lua, |w| pick(&mut w.styles).insert(id, key));
+    with_world(lua, |w| pick(&mut w.area[INTERFACE].styles).insert(id, key));
     Ok(t)
 }
 
@@ -220,7 +221,9 @@ fn set_properties(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         t.raw_set(k, v)?;
     }
     let key = lua.create_registry_value(t)?;
-    with_world(lua, |w| w.styles.properties.insert(this, key));
+    with_world(lua, |w| {
+        w.area[INTERFACE].styles.properties.insert(this, key)
+    });
     rule_changed(lua, this)
 }
 
@@ -233,7 +236,7 @@ fn set_property(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 fn rule_changed(lua: &Lua, rule: InstanceId) -> ApiResult<Outcome> {
     with_world(lua, |w| {
         if w.dom.parent(rule).is_some() {
-            w.styles.invalidate();
+            w.area[INTERFACE].styles.invalidate();
         }
     });
     Outcome::ret(lua, ())
@@ -355,7 +358,9 @@ fn set_property_transitions(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
         table.raw_set(property, value)?;
     }
     let key = lua.create_registry_value(table)?;
-    with_world(lua, |w| w.styles.transitions.insert(this, key));
+    with_world(lua, |w| {
+        w.area[INTERFACE].styles.transitions.insert(this, key)
+    });
     rule_changed(lua, this)
 }
 
@@ -445,7 +450,7 @@ fn reset_property(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     match canonical {
         "Parent" => crate::runtime::removal::set_parent(lua, this, None)?,
         "Name" => super::mutate(lua, |w| {
-            w.styles.clear_explicit(this, stored);
+            w.area[INTERFACE].styles.clear_explicit(this, stored);
             w.dom.set_name(this, w.dom.class_name(this).to_owned())
         })?,
         _ => {

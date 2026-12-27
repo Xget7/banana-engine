@@ -20,7 +20,7 @@ use crate::runtime::world::{MessageType, World};
 pub(crate) mod actors;
 mod chat;
 pub mod content;
-mod context_actions;
+pub(crate) mod context_actions;
 pub(crate) mod controller;
 pub mod core;
 pub(crate) mod custom_logs;
@@ -72,14 +72,8 @@ pub fn shared(owner: &str, name: &str) -> Option<RawMethod> {
         &[
             instances::native,
             custom_logs::native,
-            controller::native,
             chat::native,
-            gui::native,
             network::native,
-            input::native,
-            input_actions::native,
-            context_actions::native,
-            user_settings::native,
             remotes::native,
             replicated_first::native,
             run_service::native,
@@ -88,7 +82,6 @@ pub fn shared(owner: &str, name: &str) -> Option<RawMethod> {
             content::native,
             web::native,
             offline::native,
-            localization::native,
             core::native,
             data_model::native,
             actors::native,
@@ -111,15 +104,14 @@ pub fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
         &[
             instances::luau_source,
             tweens::luau_source,
-            context_actions::luau_source,
             core::luau_source,
-            gui::luau_source,
             remotes::luau_source,
             web::luau_source,
         ],
         owner,
         name,
     )
+    .or_else(|| crate::runtime::area::luau_source(owner, name))
 }
 
 /// The first of a topic's tables that has the member: each member is in

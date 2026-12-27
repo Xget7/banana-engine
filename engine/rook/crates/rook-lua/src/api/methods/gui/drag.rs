@@ -6,6 +6,7 @@
 //! DragStart/DragContinue/DragEnd. BoundingUI and the third/fourth return
 //! overrides (relativity/space) are not applied yet.
 
+use crate::interface_area::INTERFACE;
 use glam::Vec2;
 use mlua::{Function, IntoLua, Lua, MultiValue, Value as LuaValue};
 use rook_dom::InstanceId;
@@ -92,7 +93,11 @@ fn add_constraint_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
         let connection = w
             .signals
             .connect(key, Handler::Call(function.clone()), false);
-        let list = w.drag_detectors.constraints.entry(this).or_default();
+        let list = w.area[INTERFACE]
+            .drag_detectors
+            .constraints
+            .entry(this)
+            .or_default();
         list.push(Constraint {
             connection,
             priority,
@@ -107,10 +112,13 @@ fn set_drag_style_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
     let function = a.nullable_function(0)?;
     with_world(lua, |w| match function {
         Some(function) => {
-            w.drag_detectors.style_fns.insert(this, function);
+            w.area[INTERFACE]
+                .drag_detectors
+                .style_fns
+                .insert(this, function);
         }
         None => {
-            w.drag_detectors.style_fns.remove(&this);
+            w.area[INTERFACE].drag_detectors.style_fns.remove(&this);
         }
     });
     Outcome::ret(lua, ())
@@ -224,7 +232,7 @@ pub(crate) fn press(lua: &Lua, hits: &[InstanceId], at: (f32, f32)) -> bool {
             w.gui.sync_for(&mut w.dom, hit);
             let start_position = w.dom.udim2_property(hit, "Position").unwrap_or_default();
             let start_rotation = w.dom.float_property(hit, "Rotation").unwrap_or(0.0);
-            w.drag_detectors.drag = Some(ActiveDrag {
+            w.area[INTERFACE].drag_detectors.drag = Some(ActiveDrag {
                 detector,
                 target: hit,
                 start_input: at,
@@ -281,16 +289,16 @@ fn angle(from: (f32, f32), at: (f32, f32), center: (f32, f32)) -> f32 {
 /// Move the active drag to `at`; returns whether a drag is active.
 pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
     let snapshot = with_world(lua, |w| {
-        let active = w.drag_detectors.drag.as_mut()?;
+        let active = w.area[INTERFACE].drag_detectors.drag.as_mut()?;
         let moved = active.last_input != at;
         active.last_input = at;
         let active = active.clone();
         if !live(&w.dom, active.detector) || !live(&w.dom, active.target) {
-            w.drag_detectors.drag = None;
+            w.area[INTERFACE].drag_detectors.drag = None;
             return None;
         }
         if w.dom.bool_property(active.detector, "Enabled") == Some(false) {
-            w.drag_detectors.drag = None;
+            w.area[INTERFACE].drag_detectors.drag = None;
             return None;
         }
         let style = w
@@ -312,8 +320,12 @@ pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
             .dom
             .vector2_property(active.detector, "DragAxis")
             .unwrap_or(Vector2::new(1.0, 0.0));
-        let style_fn = w.drag_detectors.style_fns.get(&active.detector).cloned();
-        let mut constraints: Vec<Constraint> = w
+        let style_fn = w.area[INTERFACE]
+            .drag_detectors
+            .style_fns
+            .get(&active.detector)
+            .cloned();
+        let mut constraints: Vec<Constraint> = w.area[INTERFACE]
             .drag_detectors
             .constraints
             .get(&active.detector)
@@ -509,7 +521,7 @@ pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
 
 /// Release the active drag; returns whether one was active.
 pub(crate) fn release(lua: &Lua, at: (f32, f32)) -> bool {
-    let Some(active) = with_world(lua, |w| w.drag_detectors.drag.take()) else {
+    let Some(active) = with_world(lua, |w| w.area[INTERFACE].drag_detectors.drag.take()) else {
         return false;
     };
     if let Ok(position) = input_value(lua, active.target, at) {

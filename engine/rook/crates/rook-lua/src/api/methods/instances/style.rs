@@ -4,12 +4,13 @@
 use crate::api::instance::{Member, find_member, readable_property};
 use crate::api::methods::RawMethod;
 use crate::api::signal::LSignal;
+use crate::interface_area::INTERFACE;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKind;
 use rook_dom::InstanceId;
 
-pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Instance", "GetStyled") => get_styled,
         ("Instance", "GetStyledPropertyChangedSignal") => styled_property_changed_signal,
@@ -31,7 +32,9 @@ fn pseudo_instance(
     if !rook_reflection::database().class_is_a(class, "UIComponent") {
         return Err(ScriptError(format!("Invalid selector: {selector}")));
     }
-    Ok(with_world(lua, |w| w.styles.pseudo_of(owner, class)))
+    Ok(with_world(lua, |w| {
+        w.area[INTERFACE].styles.pseudo_of(owner, class)
+    }))
 }
 
 fn read_styled_property(lua: &mlua::Lua, id: InstanceId, name: &str) -> ApiResult<Outcome> {
@@ -72,7 +75,7 @@ fn styled_property_changed_signal(
     let name = a.string(0)?;
     let pid = stored_property(lua, this, &name)?
         .ok_or_else(|| ScriptError(format!("{name} is not a valid property name.")))?;
-    with_world(lua, |w| w.styles.watch(&w.dom, this, pid));
+    with_world(lua, |w| w.area[INTERFACE].styles.watch(&w.dom, this, pid));
     Outcome::ret(
         lua,
         LSignal {
@@ -96,7 +99,11 @@ fn is_property_modified(lua: &mlua::Lua, this: InstanceId, a: &Args) -> ApiResul
             )
         })
     })?;
-    let modified = with_world(lua, |w| w.styles.is_modified(&w.dom, this, pid));
+    let modified = with_world(lua, |w| {
+        w.area[INTERFACE]
+            .styles
+            .is_modified(&w.dom, &w.styled, this, pid)
+    });
     Outcome::ret(lua, modified)
 }
 

@@ -1,3 +1,4 @@
+use crate::interface_area::INTERFACE;
 use mlua::{Function, IntoLua, Lua, MultiValue, Thread, Value};
 use rook_dom::InstanceId;
 use rook_gui::FontError;
@@ -149,7 +150,7 @@ fn resolve(lua: &Lua, request: &Request) -> Result<ApiResult<Value>, FontError> 
 
 fn queue(lua: &Lua, url: String, waiter: Waiting) {
     with_world(lua, |w| {
-        w.content.fonts.entry(url).or_default().push(waiter)
+        w.area[INTERFACE].fonts.entry(url).or_default().push(waiter)
     });
 }
 
@@ -203,7 +204,7 @@ fn start(lua: &Lua, request: Request) -> ApiResult<Outcome> {
 }
 
 pub fn deliver(lua: &Lua, url: &str) {
-    let waiting = with_world(lua, |w| w.content.fonts.remove(url)).unwrap_or_default();
+    let waiting = with_world(lua, |w| w.area[INTERFACE].fonts.remove(url)).unwrap_or_default();
     for waiter in waiting {
         if waiter.thread.status() != mlua::prelude::LuaThreadStatus::Resumable {
             continue;

@@ -1,4 +1,5 @@
 use crate::tests::*;
+use rook_lua::InterfaceRuntime;
 
 /// StyleSheets style what scripts change after the frame's restyle (a tag
 /// added on Heartbeat, an object made after `task.wait`), though the

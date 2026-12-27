@@ -3,6 +3,7 @@
 //! by the script's function over the visible GUI children, stored in the
 //! GUI as a custom order before layout.
 
+use crate::interface_area::INTERFACE;
 use mlua::{Function, Lua, Table, Value as LuaValue};
 use rook_dom::{Change, Dom, InstanceId};
 use rook_gui::CustomSortInput;
@@ -141,12 +142,16 @@ fn set_custom_sort_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
     let clears = function.is_none();
     let (cleared, custom) = with_world(lua, |w| {
         let custom = sorts_custom(w, this);
-        let state = w.layout_sorts.layouts.entry(this).or_insert(LayoutSort {
-            function: None,
-            added: false,
-            force: false,
-            kept: Vec::new(),
-        });
+        let state = w.area[INTERFACE]
+            .layout_sorts
+            .layouts
+            .entry(this)
+            .or_insert(LayoutSort {
+                function: None,
+                added: false,
+                force: false,
+                kept: Vec::new(),
+            });
         state.added = false;
         state.force = custom && !clears;
         let before = std::mem::replace(&mut state.function, function);
@@ -172,11 +177,12 @@ fn sort_now(lua: &Lua, layout: InstanceId) -> ApiResult<()> {
 }
 
 fn apply_layout(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    if with_world(lua, |w| w.layout_sorts.busy) {
+    if with_world(lua, |w| w.area[INTERFACE].layout_sorts.busy) {
         return Outcome::ret(lua, ());
     }
     let empty = with_world(lua, |w| {
-        let function = (w.layout_sorts.layouts.get(&this)).and_then(|s| s.function.as_ref());
+        let function =
+            (w.area[INTERFACE].layout_sorts.layouts.get(&this)).and_then(|s| s.function.as_ref());
         function.is_none() && sorts_custom(w, this)
     });
     if empty {
@@ -200,27 +206,32 @@ fn apply_layout(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 /// SortOrder to Custom or changing, hiding or removing a child calls
 /// nothing. Returns the text of an error a sort function raised.
 pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) -> Option<String> {
-    if with_world(lua, |w| w.layout_sorts.busy) {
+    if with_world(lua, |w| w.area[INTERFACE].layout_sorts.busy) {
         return None;
     }
     let ids: Vec<InstanceId> = with_world(lua, |w| match only {
-        Some(id) => (w.layout_sorts.layouts.contains_key(&id))
+        Some(id) => (w.area[INTERFACE].layout_sorts.layouts.contains_key(&id))
             .then_some(vec![id])
             .unwrap_or_default(),
-        None => w.layout_sorts.layouts.keys().copied().collect(),
+        None => w.area[INTERFACE]
+            .layout_sorts
+            .layouts
+            .keys()
+            .copied()
+            .collect(),
     });
     if ids.is_empty() {
         return None;
     }
     let mut failure = None;
-    with_world(lua, |w| w.layout_sorts.busy = true);
+    with_world(lua, |w| w.area[INTERFACE].layout_sorts.busy = true);
     for id in ids {
         let Some((input, function, needs)) = with_world(lua, |w| {
             if w.dom.get(id).is_none() || w.dom.is_destroyed(id) {
                 return None;
             }
             let input = w.gui.custom_sort_input(&w.dom, id);
-            let state = w.layout_sorts.layouts.get_mut(&id)?;
+            let state = w.area[INTERFACE].layout_sorts.layouts.get_mut(&id)?;
             let added = std::mem::take(&mut state.added);
             let function = state.function.clone()?;
             if input.order != Some("Custom") {
@@ -245,13 +256,13 @@ pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) -> Optio
         let order_kept = order.clone();
         with_world(lua, |w| {
             w.gui.set_custom_order(id, Some(order));
-            if let Some(state) = w.layout_sorts.layouts.get_mut(&id) {
+            if let Some(state) = w.area[INTERFACE].layout_sorts.layouts.get_mut(&id) {
                 state.kept = order_kept;
                 state.force = false;
             }
         });
     }
-    with_world(lua, |w| w.layout_sorts.busy = false);
+    with_world(lua, |w| w.area[INTERFACE].layout_sorts.busy = false);
     failure
 }
 
@@ -280,7 +291,8 @@ fn try_sort(
 
 fn kept_order(lua: &Lua, layout: InstanceId, input: &CustomSortInput) -> Vec<InstanceId> {
     let mut order = with_world(lua, |w| {
-        w.layout_sorts
+        w.area[INTERFACE]
+            .layout_sorts
             .layouts
             .get(&layout)
             .map(|state| state.kept.clone())

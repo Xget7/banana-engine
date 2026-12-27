@@ -3,6 +3,7 @@
 //! locale. Rook has no automatic translation; text without an entry stays
 //! as it is.
 
+use crate::interface_area::INTERFACE;
 use rustc_hash::FxHashMap;
 use std::rc::Rc;
 
@@ -137,13 +138,15 @@ fn language_of(locale: &str) -> &str {
 fn entries(lua: &Lua, table: InstanceId) -> Rc<Vec<Entry>> {
     with_world(lua, |w| {
         let contents = w.dom.string_property(table, "Contents").unwrap_or_default();
-        if let Some((raw, parsed)) = w.localization.get(&table)
+        if let Some((raw, parsed)) = w.area[INTERFACE].localization.get(&table)
             && *raw == contents
         {
             return parsed.clone();
         }
         let parsed: Rc<Vec<Entry>> = Rc::new(serde_json::from_str(&contents).unwrap_or_default());
-        w.localization.insert(table, (contents, parsed.clone()));
+        w.area[INTERFACE]
+            .localization
+            .insert(table, (contents, parsed.clone()));
         parsed
     })
 }
@@ -151,7 +154,9 @@ fn entries(lua: &Lua, table: InstanceId) -> Rc<Vec<Entry>> {
 fn store(lua: &Lua, table: InstanceId, list: Vec<Entry>) -> ApiResult<()> {
     let json = serde_json::to_string(&list).map_err(|e| ScriptError(e.to_string()))?;
     with_world(lua, |w| {
-        w.localization.insert(table, (json.clone(), Rc::new(list)))
+        w.area[INTERFACE]
+            .localization
+            .insert(table, (json.clone(), Rc::new(list)))
     });
     mutate(lua, |w| {
         w.dom
@@ -162,19 +167,21 @@ fn store(lua: &Lua, table: InstanceId, list: Vec<Entry>) -> ApiResult<()> {
 /// Every table a translator looks in: its own, or for one from
 /// LocalizationService, the game's tables there.
 fn tables_of(lua: &Lua, translator: InstanceId) -> Vec<InstanceId> {
-    with_world(lua, |w| match w.translators.get(&translator) {
-        Some(Some(table)) => vec![*table],
-        _ => w
-            .dom
-            .find_service("LocalizationService")
-            .map(|s| {
-                w.dom
-                    .descendants(s)
-                    .into_iter()
-                    .filter(|&d| w.dom.class_name(d) == "LocalizationTable")
-                    .collect()
-            })
-            .unwrap_or_default(),
+    with_world(lua, |w| {
+        match w.area[INTERFACE].translators.get(&translator) {
+            Some(Some(table)) => vec![*table],
+            _ => w
+                .dom
+                .find_service("LocalizationService")
+                .map(|s| {
+                    w.dom
+                        .descendants(s)
+                        .into_iter()
+                        .filter(|&d| w.dom.class_name(d) == "LocalizationTable")
+                        .collect()
+                })
+                .unwrap_or_default(),
+        }
     })
 }
 
@@ -183,7 +190,7 @@ fn new_translator(lua: &Lua, table: Option<InstanceId>, locale: &str) -> ApiResu
         let id = w.dom.create_by_name("Translator")?;
         w.dom
             .set_property_by_name(id, "LocaleId", Value::String(locale.to_owned()))?;
-        w.translators.insert(id, table);
+        w.area[INTERFACE].translators.insert(id, table);
         Ok(id)
     })?;
     Outcome::ret(lua, push_instance(lua, id)?)
