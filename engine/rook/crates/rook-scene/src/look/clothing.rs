@@ -109,16 +109,19 @@ impl SceneCache {
         let Some(character) = dom.parent(id) else {
             return Vec::new();
         };
-        if dom
-            .find_first_child_of_class(character, "Humanoid")
-            .is_none()
-        {
-            return Vec::new();
-        }
         let package = match decals {
             Decals::Character(m) => Some(m),
             _ => None,
         };
+        let name = dom.name(id);
+        let body = package.is_some() || r15::region(name).is_some() || r6::limb(name).is_some();
+        if !body
+            || dom
+                .find_first_child_of_class(character, "Humanoid")
+                .is_none()
+        {
+            return Vec::new();
+        }
         let painted = match part.shape {
             DrawShape::File(_) if package.is_some() => r15::package_region(dom.name(id))
                 .and_then(|region| self.mesh_clothing(dom, id, character, region))
