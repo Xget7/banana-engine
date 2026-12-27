@@ -21,7 +21,6 @@ const MAX_HELD_CELLS: usize = 1 << 22;
 const MAX_STOREY_WEIGHT: usize = 1 << 21;
 const MAX_SHEETS: usize = 64;
 const MAX_GROUNDS: usize = 32;
-const MAX_LINKED: usize = 4;
 const MAX_REBUILDS: usize = 2;
 const ELSEWHERE: u32 = regions::BORDER_REGION - 1;
 
@@ -291,9 +290,6 @@ impl MeshCache {
                             store.grounds.remove(0);
                         }
                         store.grounds.push((key, ground));
-                        for (_, old) in store.grounds.iter().rev().skip(MAX_LINKED) {
-                            old.unlink();
-                        }
                     }
                 }
                 (true, true)

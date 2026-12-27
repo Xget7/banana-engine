@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use glam::{DVec2, IVec2, Vec2, Vec3};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -73,6 +73,10 @@ struct Edge {
 
 struct Network {
     storeys: Vec<Arc<Storey>>,
+    jumps: Arc<Jumps>,
+}
+
+struct Jumps {
     leaps: Vec<Leap>,
     exits: FxHashMap<Place, Vec<(usize, bool)>>,
     strides: FxHashMap<Place, Vec<(Place, Link)>>,
@@ -415,7 +419,8 @@ impl Scene {
 }
 
 pub(super) struct Links {
-    network: Network,
+    storey: Weak<Storey>,
+    jumps: Arc<Jumps>,
 }
 
 impl Links {
@@ -460,18 +465,28 @@ impl Links {
             })
             .collect();
         Self {
-            network: Network::new(vec![storey.clone()], leaps),
+            storey: Arc::downgrade(storey),
+            jumps: Network::new(vec![storey.clone()], leaps).jumps,
         }
     }
 
     pub(super) fn covers(&self, storey: &Arc<Storey>) -> bool {
-        (self.network.storeys.iter()).any(|known| Arc::ptr_eq(known, storey))
+        self.storey.as_ptr() == Arc::as_ptr(storey)
     }
 
-    pub(super) fn legs(&self, ends: [Hit; 2], body: Body) -> Option<Vec<Leg>> {
+    pub(super) fn legs(
+        &self,
+        storey: &Arc<Storey>,
+        ends: [Hit; 2],
+        body: Body,
+    ) -> Option<Vec<Leg>> {
+        let network = Network {
+            storeys: vec![storey.clone()],
+            jumps: self.jumps.clone(),
+        };
         let ends = ends.map(|hit| (0, hit));
-        let route = self.network.route(&ends, body)?;
-        self.network
+        let route = network.route(&ends, body)?;
+        network
             .legs(route, &ends, body)
             .filter(|legs| legs.len() > 1)
     }
@@ -550,9 +565,11 @@ impl Network {
         }
         Self {
             storeys,
-            leaps,
-            exits,
-            strides,
+            jumps: Arc::new(Jumps {
+                leaps,
+                exits,
+                strides,
+            }),
         }
     }
 
@@ -565,7 +582,7 @@ impl Network {
     ) -> Vec<Step<Key, Via>> {
         let (place, height) = match key {
             Key::Leap(index, back) => {
-                let leap = &self.leaps[index];
+                let leap = &self.jumps.leaps[index];
                 let end = leap.end(!back);
                 return vec![Step {
                     key: Key::Polygon(end.place, 0),
@@ -583,13 +600,13 @@ impl Network {
             Via::Portal(link) => Some(link),
             _ => None,
         });
-        let exits = self.exits.get(&place).into_iter().flatten();
+        let exits = self.jumps.exits.get(&place).into_iter().flatten();
         let mut steps: Vec<_> = exits
             .filter(|&&(index, back)| came != Some(Key::Leap(index, !back)))
             .map(|&(index, back)| Step {
                 key: Key::Leap(index, back),
                 via: Via::TakeOff,
-                at: self.leaps[index].end(back).at,
+                at: self.jumps.leaps[index].end(back).at,
                 weight,
             })
             .collect();
@@ -614,7 +631,7 @@ impl Network {
                 walk(to, *link, Via::Portal(*link));
             }
         }
-        for &(to, link) in self.strides.get(&place).into_iter().flatten() {
+        for &(to, link) in self.jumps.strides.get(&place).into_iter().flatten() {
             if self.storeys[to.storey].polygons[to.polygon].admits(body.height) {
                 walk(to, link, Via::Stride(link));
             }
@@ -669,7 +686,7 @@ impl Network {
                     portals.push(Portal::from(&link));
                 }
                 (Via::TakeOff, Key::Leap(index, back)) => {
-                    let leap = &self.leaps[index];
+                    let leap = &self.jumps.leaps[index];
                     let facing = leap.end(back).flat();
                     let stop = |end: End, offset: DVec2| Stop {
                         place: end.place,

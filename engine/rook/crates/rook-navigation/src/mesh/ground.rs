@@ -428,11 +428,6 @@ impl Ground {
         links
     }
 
-    pub(super) fn unlink(&self) {
-        let mut kept = self.linked.lock().unwrap_or_else(PoisonError::into_inner);
-        *kept = Vec::new();
-    }
-
     fn body(&self, agent: &Agent, height: f32, jumps: bool) -> Body<'_> {
         let radius = if agent.radius_explicit {
             agent.radius
@@ -808,7 +803,7 @@ fn jump(
         ground.end(&storey, finish, height)?,
     ];
     let body = ground.body(agent, height, true);
-    let legs = ground.links(&storey, air, body).legs(ends, body)?;
+    let legs = ground.links(&storey, air, body).legs(&storey, ends, body)?;
     let legs: Vec<Vec<Vec2>> = legs.into_iter().map(|leg| leg.corners).collect();
     follow(ground, &storey, &legs, agent)
 }
