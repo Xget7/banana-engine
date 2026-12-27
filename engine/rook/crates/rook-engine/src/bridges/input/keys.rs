@@ -265,6 +265,9 @@ impl DataModel {
         }
         let pos = self.runtime.world().input.mouse;
         let mut processed = self.focused_text_box().is_some();
+        if !down && code == "Escape" {
+            processed |= std::mem::take(&mut self.input.escape_ended_box);
+        }
         if down {
             // Auto-repeat doesn't begin the input again, but it repeats
             // a TextBox's editing keys (Inference).

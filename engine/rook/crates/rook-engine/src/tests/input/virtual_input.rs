@@ -1353,3 +1353,66 @@ fn legacy_mouse_hears_virtual_keys_that_nothing_takes() {
         ]
     );
 }
+
+#[test]
+fn escape_that_ends_a_box_keeps_its_release_processed() {
+    for virtual_input in [false, true] {
+        let mut server = Server::new(&Options::default()).unwrap();
+        let starter = service(&server, "StarterGui");
+        let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+        let script = r#"
+            local uis = game:GetService("UserInputService")
+            local cas = game:GetService("ContextActionService")
+            local mouse = game:GetService("Players").LocalPlayer:GetMouse()
+            mouse.KeyDown:Connect(function() print("mouse down") end)
+            mouse.KeyUp:Connect(function() print("mouse up") end)
+            uis.InputBegan:Connect(function(input, processed)
+                if input.KeyCode == Enum.KeyCode.Escape then print("began", processed) end
+            end)
+            uis.InputEnded:Connect(function(input, processed)
+                if input.KeyCode == Enum.KeyCode.Escape then print("ended", processed) end
+            end)
+            cas:BindAction("escape", function(_, state)
+                print("action", state.Name)
+                return Enum.ContextActionResult.Pass
+            end, false, Enum.KeyCode.Escape)
+            local box = Instance.new("TextBox")
+            box.Parent = script.Parent
+            box:CaptureFocus()
+            if VIRTUAL then
+                local vi = uis:CreateVirtualInput(script.Parent)
+                for _ = 1, 2 do
+                    vi:SendKey(true, Enum.KeyCode.Escape)
+                    task.wait(0.05)
+                    vi:SendKey(false, Enum.KeyCode.Escape)
+                    task.wait(0.05)
+                end
+            end
+        "#
+        .replace("VIRTUAL", &virtual_input.to_string());
+        add_under(&server, screen, "LocalScript", "Escape", &script);
+        server.start();
+        let mut session = Session::new(server, Options::default());
+        let index = session.join("Escape", 1).unwrap();
+        session.run_for(1.2);
+        if !virtual_input {
+            for down in [true, false, true, false] {
+                let code = "Escape".into();
+                session.input(index, InputEvent::Key { code, down });
+                session.run_for(0.1);
+            }
+        }
+        assert_eq!(
+            lines(session.client(index).unwrap()),
+            [
+                "began true",
+                "ended true",
+                "action Begin",
+                "began false",
+                "action End",
+                "ended false",
+            ],
+            "virtual {virtual_input}"
+        );
+    }
+}
