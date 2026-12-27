@@ -120,6 +120,7 @@ pub struct Air {
     pub glare: f32,
     pub color: [f32; 3],
     pub decay: [f32; 3],
+    pub start: f32,
 }
 
 impl Air {
@@ -127,6 +128,11 @@ impl Air {
         let denser = 0.000946 * (self.density / 0.3).powf(3.65);
         let offset = 1.0 - 0.48 * ((self.offset - 0.25) / 0.75).clamp(0.0, 1.0);
         (denser * offset).max(1e-9)
+    }
+
+    pub(crate) fn glare_falloff(&self) -> [f32; 3] {
+        self.decay
+            .map(|c| 29.4 * (1.0 - c) / (1.0 + 2.9 * c + 6.3 * c * c))
     }
 
     pub(crate) fn sky_extinction(&self) -> f32 {

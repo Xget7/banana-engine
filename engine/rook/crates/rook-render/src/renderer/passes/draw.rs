@@ -418,7 +418,7 @@ impl Renderer {
                 |air| rgb(air.color.map(|c| c * c), air.extinction()),
             ),
             fog_range: [
-                l.fog_start,
+                l.air.map_or(l.fog_start, |air| air.start),
                 l.fog_end,
                 l.exposure,
                 crate::renderer::passes::viewports::pixel_studs(camera, height),
@@ -442,6 +442,10 @@ impl Renderer {
                     .map(|c| rgb(c, 0.0));
                 light[0][3] = l.air.map_or(0.0, |air| air.sky_extinction());
                 light[1][3] = l.air.map_or(0.0, |air| air.glare);
+                let falloff = l.air.map_or([0.0; 3], |air| air.glare_falloff());
+                for (side, power) in light[2..].iter_mut().zip(falloff) {
+                    side[3] = power;
+                }
                 light
             },
             sky_images,

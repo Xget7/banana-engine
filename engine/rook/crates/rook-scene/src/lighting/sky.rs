@@ -64,6 +64,7 @@ pub(super) fn air(dom: &Dom, lighting: InstanceId) -> Option<Air> {
         glare: number("Glare", 10.0),
         color: color("Color"),
         decay: color("Decay"),
+        start: number("StartDistance", 100_000.0),
     })
 }
 

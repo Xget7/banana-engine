@@ -606,7 +606,7 @@ fn shade_glass(
 fn fog_amount(world: vec3<f32>) -> f32 {
     let dist = distance(world, g.camera_pos.xyz);
     if g.fog_color.w > 0.0 {
-        return 1.0 - exp2(-g.fog_color.w * dist);
+        return 1.0 - exp2(-g.fog_color.w * max(dist - g.fog_range.x, 0.0));
     }
     let t = (dist - g.fog_range.x) / max(g.fog_range.y - g.fog_range.x, 1e-3);
     return 1.0 - clamp(exp2(1.0 - t) - 1.0, 0.0, 1.0);
@@ -616,7 +616,8 @@ fn fog_amount(world: vec3<f32>) -> f32 {
 fn fog_light(world: vec3<f32>) -> vec3<f32> {
     if g.fog_color.w > 0.0 {
         let towards = normalize(world - g.camera_pos.xyz);
-        return hazed_air(towards, sky_reflected(towards, 5.0 * (1.0 - fog_amount(world))));
+        let kept = exp2(-g.fog_color.w * distance(world, g.camera_pos.xyz));
+        return hazed_air(towards, sky_reflected(towards, 5.0 * kept));
     }
     return g.fog_color.rgb * g.fog_color.rgb;
 }
