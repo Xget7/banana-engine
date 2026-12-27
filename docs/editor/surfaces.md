@@ -53,12 +53,16 @@ Treat the **prompt card** as the reference for every floating editor panel.
 Use its shared surface in [planner.css](../../player/planner.css) for the composer, visual picker and model menu.
 Use a solid graphite background, a 20 px radius and a solid 6 px ring around the chat.
 Keep the send button muted while the input is empty.
-Use one composer for the opening idea, questions, errors and follow-ups.
+Use one composer for the opening idea, questions and follow-ups.
+Show failed build checks in **Robots** and keep them out of the conversation.
 Name the robots on a request in its chat row, as in "VFX is on it", with the first one's face on the corner of the planner's.
 Ask one question at a time as a robot message in the chat, with its example answers as buttons in the composer.
 Bring the next question when the creator picks or types an answer, show the step such as 2/3, and let **Back** change the previous answer.
 Send one request with every answer after the last question.
 Show the open question in the composer while the chat is folded.
+**Close question** dismisses the pending request by ID, including any remaining steps.
+Clear the answers and draft when the host confirms that ID.
+Keep the chat history and let other requests continue.
 The field and toolbar sit directly on the prompt card without a second border or fill.
 Keep a 40 px field, a 30 px send button and the toolbar in place as the interview changes state.
 Hide the toolbar only when question details need the room on a short screen.
