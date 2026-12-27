@@ -1,7 +1,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::{Arc, LazyLock};
 
-use crate::Loaded;
+use crate::{INVALID_UTF8, Loaded, SkippedProperty};
 
 use rbx_dom_weak::{InstanceBuilder, UstrMap, WeakDom};
 use rbx_types::{Content, Ref, Variant};
@@ -16,6 +16,19 @@ pub struct Converted {
     /// Two instances were saved under one `UniqueId` (nil ones, which old
     /// files and new instances have, don't count).
     pub duplicate_unique_ids: bool,
+    pub(crate) placed: FxHashMap<Ref, InstanceId>,
+}
+
+pub fn keep_replaced(dom: &mut Dom, converted: &Converted, skipped: &[SkippedProperty]) {
+    keep(dom, &converted.placed, skipped);
+}
+
+fn keep(dom: &mut Dom, placed: &FxHashMap<Ref, InstanceId>, skipped: &[SkippedProperty]) {
+    for text in skipped.iter().filter(|skip| skip.type_name == INVALID_UTF8) {
+        if let Some(&id) = (text.referent).and_then(|referent| placed.get(&referent)) {
+            dom.keep_text(id, text.property.clone(), text.stored.clone());
+        }
+    }
 }
 
 /// Move the top-level instances of `weak` (its root's children) under
@@ -41,6 +54,9 @@ pub trait Tree {
     fn weak(&self) -> &WeakDom;
     /// The properties of the instance `r`, taken or copied.
     fn properties(&mut self, r: Ref) -> UstrMap<Variant>;
+    fn skipped(&self) -> &[SkippedProperty] {
+        &[]
+    }
 }
 
 impl Tree for WeakDom {
@@ -69,6 +85,9 @@ impl Tree for &WeakDom {
 impl Tree for Arc<Loaded> {
     fn weak(&self) -> &WeakDom {
         &self.dom
+    }
+    fn skipped(&self) -> &[SkippedProperty] {
+        &self.skipped
     }
     fn properties(&mut self, r: Ref) -> UstrMap<Variant> {
         match Arc::get_mut(self) {
@@ -150,14 +169,12 @@ impl<T: Tree> Placing<T> {
         let top = (self.tree.weak().root().children().iter())
             .map(|r| self.map[r])
             .collect();
+        keep(dom, &self.map, self.tree.skipped());
         Some(Converted {
             top,
             duplicate_unique_ids: self.duplicate_unique_ids,
+            placed: std::mem::take(&mut self.map),
         })
-    }
-
-    pub(crate) fn placed(&self, source: Ref) -> Option<InstanceId> {
-        self.map.get(&source).copied()
     }
 
     /// Place everything now.
@@ -347,6 +364,28 @@ fn text_size_from_font_size(dom: &mut Dom, id: InstanceId, properties: &UstrMap<
 }
 
 pub fn from_dom(dom: &Dom, roots: &[InstanceId]) -> WeakDom {
+    mapped_from_dom(dom, roots).0
+}
+
+pub fn from_dom_keeping(dom: &Dom, roots: &[InstanceId]) -> (WeakDom, Vec<SkippedProperty>) {
+    let (weak, map) = mapped_from_dom(dom, roots);
+    let kept = (map.iter())
+        .flat_map(|(&id, &referent)| {
+            let class = dom.class_name(id);
+            (dom.kept_text(id).iter()).map(move |(property, stored)| SkippedProperty {
+                referent: Some(referent),
+                item_referent: None,
+                class: class.to_owned(),
+                property: property.clone(),
+                type_name: INVALID_UTF8.to_owned(),
+                stored: stored.clone(),
+            })
+        })
+        .collect();
+    (weak, kept)
+}
+
+fn mapped_from_dom(dom: &Dom, roots: &[InstanceId]) -> (WeakDom, FxHashMap<InstanceId, Ref>) {
     let mut weak = WeakDom::new(InstanceBuilder::new("DataModel"));
     let mut map: FxHashMap<InstanceId, Ref> = FxHashMap::default();
     let mut order = Vec::new();
@@ -406,7 +445,7 @@ pub fn from_dom(dom: &Dom, roots: &[InstanceId]) -> WeakDom {
             w.properties.insert(k.as_str().into(), v);
         }
     }
-    weak
+    (weak, map)
 }
 
 fn map_content_to_file(variant: Variant, map: &FxHashMap<InstanceId, Ref>) -> Variant {

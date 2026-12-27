@@ -30,7 +30,9 @@ mod xml;
 
 pub use compare::{CompareOptions, Difference, compare, compare_with};
 pub use compiled::{CompiledScript, compiled_scripts};
-pub use convert::{Converted, Placing, Tree, copy_into_dom, from_dom, into_dom};
+pub use convert::{
+    Converted, Placing, Tree, copy_into_dom, from_dom, from_dom_keeping, into_dom, keep_replaced,
+};
 pub use generated::{copy_serialized_into_dom, embed_generated_meshes};
 pub use property_types::{INVALID_UTF8, OmittedAttribute, OmittedProperty, SkippedProperty};
 
@@ -113,13 +115,7 @@ pub struct Loaded {
 
 impl Loaded {
     pub fn save(&self, format: Format) -> Result<Saved, SaveError> {
-        let mut saved = refuse_omissions(save_with_report(&self.dom, format)?, format)?;
-        saved.replaced = replaced_text::held(&self.dom, &self.skipped);
-        if format == Format::Binary && !saved.replaced.is_empty() {
-            saved.bytes = replaced_text::restore(&saved.bytes, &self.dom, &mut saved.replaced)
-                .map_err(|e| SaveError::Binary(e.to_string()))?;
-        }
-        Ok(saved)
+        save_keeping(&self.dom, &self.skipped, format)
     }
 
     /// The source of each script in the file (Scripts, LocalScripts and
@@ -266,6 +262,20 @@ fn decode(bytes: &[u8], format: Format) -> Result<(WeakDom, Vec<SkippedProperty>
 /// Save the root's children of `dom` in the given format.
 pub fn save(dom: &WeakDom, format: Format) -> Result<Vec<u8>, SaveError> {
     Ok(refuse_omissions(save_with_report(dom, format)?, format)?.bytes)
+}
+
+pub fn save_keeping(
+    dom: &WeakDom,
+    skipped: &[SkippedProperty],
+    format: Format,
+) -> Result<Saved, SaveError> {
+    let mut saved = refuse_omissions(save_with_report(dom, format)?, format)?;
+    saved.replaced = replaced_text::held(dom, skipped);
+    if format == Format::Binary && !saved.replaced.is_empty() {
+        saved.bytes = replaced_text::restore(&saved.bytes, dom, &mut saved.replaced)
+            .map_err(|e| SaveError::Binary(e.to_string()))?;
+    }
+    Ok(saved)
 }
 
 fn refuse_omissions(saved: Saved, format: Format) -> Result<Saved, SaveError> {

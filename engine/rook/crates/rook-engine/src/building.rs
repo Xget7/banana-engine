@@ -11,6 +11,7 @@ impl DataModel {
         let mut dom = Dom::new();
         let root = dom.root();
         let converted = rook_formats::into_dom(loaded.dom, &mut dom, root);
+        rook_formats::keep_replaced(&mut dom, &converted, &loaded.skipped);
         // Part of loading the place, not changes for anyone to replay.
         let journaling = dom.journal().is_enabled();
         dom.journal_mut().set_enabled(false);

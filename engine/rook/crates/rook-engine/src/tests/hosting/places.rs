@@ -68,3 +68,27 @@ fn an_accepted_edit_reopens_and_a_round_leaves_nothing_behind() {
         assert_eq!(client, ["9, 9, 9 1"]);
     }
 }
+
+#[test]
+fn an_opened_place_keeps_its_invalid_text_bytes() {
+    let mut dom = rook_dom::Dom::new();
+    let workspace = dom.get_service("Workspace").unwrap();
+    let value = dom.create_by_name("StringValue").unwrap();
+    dom.set_parent(value, Some(workspace)).unwrap();
+    dom.set_property_by_name(value, "Value", rook_types::Value::String("q~z".into()))
+        .unwrap();
+    let weak = rook_formats::from_dom(&dom, &[workspace]);
+    let mut place = rook_formats::save(&weak, rook_formats::Format::Binary).unwrap();
+    let at = place.windows(3).position(|w| w == b"q~z").unwrap();
+    place[at + 1] = 0xff;
+
+    let server = open(&place);
+    let world = server.runtime().world();
+    let (weak, kept) =
+        rook_formats::from_dom_keeping(&world.dom, world.dom.children(world.dom.root()));
+    let saved = rook_formats::save_keeping(&weak, &kept, rook_formats::Format::Binary).unwrap();
+    assert_eq!(saved.replaced, []);
+    let again = rook_formats::load(&saved.bytes).unwrap();
+    let stored: Vec<_> = again.skipped.iter().map(|skip| &*skip.stored).collect();
+    assert_eq!(stored, [b"q\xffz"]);
+}

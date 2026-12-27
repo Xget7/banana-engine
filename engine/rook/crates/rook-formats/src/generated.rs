@@ -108,7 +108,9 @@ pub fn copy_serialized_into_dom(
         let Some(mesh) = mesh else {
             continue;
         };
-        let parts: Vec<InstanceId> = parts.iter().filter_map(|&r| placing.placed(r)).collect();
+        let parts: Vec<InstanceId> = (parts.iter())
+            .filter_map(|r| converted.placed.get(r).copied())
+            .collect();
         if parts.is_empty() {
             continue;
         }

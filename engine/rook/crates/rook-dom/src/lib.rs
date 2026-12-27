@@ -14,6 +14,7 @@ mod editable_mesh;
 mod generated;
 mod instance;
 mod journal;
+mod kept_text;
 mod observe;
 mod opaque;
 mod properties;
@@ -138,6 +139,7 @@ pub struct Dom {
     smooth_grid: Option<PropertyId>,
     /// Each EditableMesh's offline geometry (`editable_mesh.rs`).
     editable_meshes: FxHashMap<InstanceId, EditableMesh>,
+    kept_text: FxHashMap<InstanceId, Vec<(String, Vec<u8>)>>,
     /// Each EditableImage's size and pixels (`editable_image.rs`).
     editable_images: FxHashMap<InstanceId, EditableImage>,
     texture_transfers: FxHashMap<InstanceId, texture_transfer::PreparedProjection>,
@@ -198,6 +200,7 @@ impl Dom {
                 .and_then(|t| db.find_canonical_property(t.id, "SmoothGrid"))
                 .map(|p| p.id),
             editable_meshes: FxHashMap::default(),
+            kept_text: FxHashMap::default(),
             editable_images: FxHashMap::default(),
             texture_transfers: FxHashMap::default(),
             asset_meshes: FxHashMap::default(),

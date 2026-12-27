@@ -1,6 +1,10 @@
+use std::sync::Arc;
+
 use rbx_dom_weak::{InstanceBuilder, WeakDom};
 use rbx_types::{Attributes, BinaryString, Variant};
-use rook_formats::{Format, load, save};
+use rook_formats::{
+    Format, Placing, copy_into_dom, from_dom_keeping, keep_replaced, load, save, save_keeping,
+};
 
 const MARKER: &[u8] = b"a~b";
 const INVALID: &[u8] = b"a\xffb";
@@ -148,4 +152,43 @@ fn a_loaded_file_keeps_invalid_text_in_binary_and_says_what_xml_replaces() {
         ]
     );
     assert_eq!(count(&xml.bytes, replaced.as_bytes()), 3);
+}
+
+#[test]
+fn a_running_world_and_its_clones_keep_invalid_text_bytes() {
+    let value = InstanceBuilder::new("StringValue").with_property("Value", "a~b");
+    let dom = WeakDom::new(InstanceBuilder::new("DataModel").with_child(value));
+    let mut file = plain_chunks(&save(&dom, Format::Binary).unwrap());
+    let at = file
+        .windows(MARKER.len())
+        .position(|w| w == MARKER)
+        .unwrap();
+    file[at..at + INVALID.len()].copy_from_slice(INVALID);
+    let loaded = load(&file).unwrap();
+    let mut runtime = rook_dom::Dom::new();
+    let root = runtime.root();
+    let converted = copy_into_dom(&loaded.dom, &mut runtime, root);
+    keep_replaced(&mut runtime, &converted, &loaded.skipped);
+    let original = converted.top[0];
+    let copy = runtime.clone_instance(original).unwrap();
+
+    for (edited, held) in [(None, 2), (Some(copy), 1), (Some(original), 0)] {
+        if let Some(id) = edited {
+            runtime
+                .set_property_by_name(id, "Value", rook_types::Value::String("edited".into()))
+                .unwrap();
+        }
+        let (weak, kept) = from_dom_keeping(&runtime, &[original, copy]);
+        let saved = save_keeping(&weak, &kept, Format::Binary).unwrap();
+        assert_eq!(count(&plain_chunks(&saved.bytes), INVALID), held);
+    }
+
+    let mut later = rook_dom::Dom::new();
+    let root = later.root();
+    let placed = Placing::new(Arc::new(load(&file).unwrap()), root)
+        .place(&mut later, &mut usize::MAX.clone())
+        .unwrap();
+    let (weak, kept) = from_dom_keeping(&later, &placed.top);
+    let saved = save_keeping(&weak, &kept, Format::Binary).unwrap();
+    assert_eq!(count(&plain_chunks(&saved.bytes), INVALID), 1);
 }
