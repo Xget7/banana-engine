@@ -7,7 +7,7 @@ use rook_types::CFrame;
 pub(super) const UV_TOLERANCE: f32 = 1e-4;
 const SAME_PLACE: f32 = 1e-4;
 const SPREAD: f32 = 0.5;
-const REACH: f64 = 15.0;
+const REACH_IN_DIAGONALS: f64 = 5.0;
 const MOST_SOLVED: usize = 1000;
 
 pub(super) fn barycentric(point: Vec2, a: Vec2, b: Vec2, c: Vec2) -> Option<[f32; 3]> {
@@ -95,6 +95,31 @@ pub(super) struct Field {
     points: Vec<(Vec3, Vec3)>,
 }
 
+fn corner_key(position: Vec3, uv: Vec2) -> [u32; 5] {
+    let [x, y, z] = (position + Vec3::ZERO).to_array().map(f32::to_bits);
+    let [u, v] = (uv + Vec2::ZERO).to_array().map(f32::to_bits);
+    [x, y, z, u, v]
+}
+
+fn first_vertices(mesh: &EditableMesh) -> BTreeMap<[u32; 5], i64> {
+    let mut first = BTreeMap::new();
+    for face in mesh.face_ids() {
+        let (Ok(vertices), Ok(uvs)) = (mesh.get_face_vertices(face), mesh.get_face_uvs(face))
+        else {
+            continue;
+        };
+        for (&vertex, &uv) in vertices.iter().zip(&uvs) {
+            let Ok(position) = mesh.get_position(vertex) else {
+                continue;
+            };
+            let key = corner_key(position, mesh.get_uv(uv).unwrap_or(Vec2::ZERO));
+            let known = first.entry(key).or_insert(vertex);
+            *known = vertex.min(*known);
+        }
+    }
+    first
+}
+
 impl Field {
     pub(super) fn new(
         target: &EditableMesh,
@@ -102,6 +127,7 @@ impl Field {
         target_origin: CFrame,
         deformer_origin: CFrame,
     ) -> Result<Self, String> {
+        let order = first_vertices(target);
         let target = target.triangles();
         let deformer = deformer.triangles();
         if deformer.is_empty() {
@@ -113,7 +139,7 @@ impl Field {
                 .iter()
                 .zip(&deformer)
                 .all(|(a, b)| (0..3).all(|i| same_uv(a.uvs[i], b.uvs[i])));
-        let mut points = BTreeMap::new();
+        let mut by_uv = BTreeMap::new();
         for (face, triangle) in target.iter().enumerate() {
             for i in 0..3 {
                 let pair = if same_layout {
@@ -129,11 +155,23 @@ impl Field {
                 let Some(pair) = pair else { continue };
                 let displacement = placed(deformer_origin, pair) - position;
                 if position.is_finite() && displacement.is_finite() {
-                    points
-                        .entry((position + Vec3::ZERO).to_array().map(f32::to_bits))
-                        .or_insert((position, displacement));
+                    let key = corner_key(triangle.positions[i], triangle.uvs[i]);
+                    let vertex = order.get(&key).copied().unwrap_or(i64::MAX);
+                    let found = (vertex, position, displacement);
+                    let first = by_uv.entry([key[3], key[4]]).or_insert(found);
+                    if vertex < first.0 {
+                        *first = found;
+                    }
                 }
             }
+        }
+        let mut by_uv: Vec<_> = by_uv.into_values().collect();
+        by_uv.sort_by_key(|&(vertex, _, _)| vertex);
+        let mut points = BTreeMap::new();
+        for (_, position, displacement) in by_uv {
+            points
+                .entry((position + Vec3::ZERO).to_array().map(f32::to_bits))
+                .or_insert((position, displacement));
         }
         if points.is_empty() {
             return Err(
@@ -174,13 +212,14 @@ impl Field {
         if count == 0 || count > MOST_SOLVED {
             return None;
         }
+        let reach = self.reach();
         let mut rows: Vec<Vec<f64>> = self
             .points
             .iter()
             .map(|&(at, displacement)| {
                 self.points
                     .iter()
-                    .map(|&(other, _)| kernel(at, other))
+                    .map(|&(other, _)| kernel(reach, at, other))
                     .chain(displacement.as_dvec3().to_array())
                     .collect()
             })
@@ -210,19 +249,28 @@ impl Field {
         Some(weights)
     }
 
+    fn reach(&self) -> f64 {
+        let (low, high) = self.points.iter().fold(
+            (Vec3::INFINITY, Vec3::NEG_INFINITY),
+            |(low, high), &(at, _)| (low.min(at), high.max(at)),
+        );
+        REACH_IN_DIAGONALS * low.as_dvec3().distance(high.as_dvec3())
+    }
+
     fn spline(&self, weights: &[DVec3], point: Vec3) -> Option<Vec3> {
+        let reach = self.reach();
         let sum: DVec3 = self
             .points
             .iter()
             .zip(weights)
-            .map(|(&(at, _), &weight)| weight * kernel(point, at))
+            .map(|(&(at, _), &weight)| weight * kernel(reach, point, at))
             .sum();
         sum.is_finite().then(|| sum.as_vec3())
     }
 }
 
-fn kernel(a: Vec3, b: Vec3) -> f64 {
-    REACH - a.as_dvec3().distance(b.as_dvec3())
+fn kernel(reach: f64, a: Vec3, b: Vec3) -> f64 {
+    reach - a.as_dvec3().distance(b.as_dvec3())
 }
 
 #[derive(Debug, Default)]
@@ -248,12 +296,16 @@ impl Solved {
     }
 }
 
-pub(super) fn deform_mesh(mesh: &EditableMesh, field: &Field) -> EditableMesh {
+pub(super) fn deform_mesh(mesh: &EditableMesh, field: &Field, solved: &Solved) -> EditableMesh {
+    let spline = solved.weights.as_deref();
     let mut out = mesh.copy_with_fixed_size(true);
     let vertices: Vec<i64> = out.vertex_ids().collect();
     for vertex in vertices {
         if let Ok(position) = out.get_position(vertex) {
-            let _ = out.set_position(vertex, position + field.displacement(position));
+            let displacement = spline
+                .and_then(|weights| field.spline(weights, position))
+                .unwrap_or_else(|| field.displacement(position));
+            let _ = out.set_position(vertex, position + displacement);
         }
     }
     let center = out.get_center();
@@ -308,7 +360,7 @@ mod tests {
         for (point, moved) in [
             (Vec3::ZERO, 1.0),
             (Vec3::new(1.0, 0.0, 0.0), 1.0),
-            (Vec3::new(1.0, 10.0, 0.0), 0.353_58),
+            (Vec3::new(1.0, 10.0, 0.0), -0.005_54),
         ] {
             let got = field.spline(&field.solve().unwrap(), point).unwrap();
             assert!((got.y - moved).abs() < 1e-4, "{point}: {got}");

@@ -109,7 +109,11 @@ fn create_editable_mesh(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
         return Ok(wait);
     }
     let Cages { source, field } = cages(lua, this, "CreateEditableMeshAsync")?;
-    let mesh = deform_mesh(&source, &field);
+    let mesh = with_world(lua, |w| {
+        let solved = w.area[AT].cage_solves.entry(this).or_default();
+        solved.keep(&field);
+        deform_mesh(&source, &field, solved)
+    });
     let id = mutate(lua, |w| {
         let id = w.dom.create_by_name("EditableMesh")?;
         *w.dom.editable_mesh_mut(id)? = mesh;

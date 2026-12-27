@@ -93,39 +93,40 @@ color IDs; only positions change.
 
 `WrapDeformer:GetDeformedCFrameAsync(originalCFrame)` returns a
 `CFrame` with the same rotation and a displaced position.
-The position moves by a spline of the cage displacements, evaluated at the
-input position itself: with `x_i` the target cage positions and `d_i` their
-displacements, weights `w` solve `sum_j (15 - |x_i - x_j|) w_j = d_i`, and the
-point moves by `sum_i (15 - |p - x_i|) w_i`.
-A cage position moves by its own displacement, and a whole cage lifted by
-`0.25` stud moves a far point by less (measured, Studio 0.751, set
-`wrap-local-place`: all 14 readings on the torso cage within print rounding;
-they fix the constant between `14.95` and `15.16`).
-Only that one cage is measured.
-Above 1,000 cage positions, or where the system has no solution, Rook moves
-the closest point of the parent mesh surface by the field below.
+The position and every vertex of the deformed mesh move by one spline of
+the cage displacements, evaluated at the input point itself: with `x_i` the
+cage positions and `d_i` their displacements, weights `w` solve
+`sum_j (R - |x_i - x_j|) w_j = d_i`, and a point `p` moves by
+`sum_i (R - |p - x_i|) w_i`.
 
-The deformation is an approximation.
+- The cage positions are those of the target cage, one for each distinct
+  cage UV, taken from its first vertex.
+  `headH` has 101 of them, because most of its triangles share the UV `0, 0`.
+- `R` is 5 times the diagonal of the box around those positions: 15 for the
+  torso cage and 10.19 for `headH`.
 
-- A target cage corner pairs with the deformer cage corner of the same face
-  and place in the face when both cages have the same UV layout, and
-  otherwise with the first deformer corner of the same UV, within `1e-4`.
-- Each cage position carries one displacement: the deformer position minus
-  the target position, both in parent MeshPart space after `CageOrigin`.
-- A mesh vertex on a cage position (within `1e-4` stud) takes its
-  displacement.
-- Any other vertex takes the displacements of all cage positions, weighted
-  by `exp(-(d² - n²) / 0.25)`, where `d` is the distance to the position
-  and `n` to the nearest one.
+Measured in Studio 0.751:
 
-Measured against Studio 0.751 (set `wrap-recentre`: cages lifted, grown and
-offset unevenly).
-The torso, right leg and left arm, each its own cage, match within
-`0.001` stud.
-The head under `headH`, whose vertices lie off the mesh, differs by up to
-`0.005` stud when lifted, `0.072` under an uneven offset and `0.064` when
-grown.
-No rule with these inputs that was tried reaches Studio's printed digits.
+- Set `wrap-local-place`: 14 `GetDeformedCFrameAsync` readings on the torso
+  cage within print rounding.
+- All 517 vertices of `head.mesh` under ten deformations of `headH`, within
+  print rounding.
+- A uniform lift of `head.mesh` under `headH`, `headK`, `headG` and `headA`,
+  with `R` from 6.89 to 10.72, within 0.00005 stud in two sessions.
+
+Each cage position carries one displacement: the deformer position minus
+the target position, both in parent MeshPart space after `CageOrigin`.
+A target cage corner pairs with the deformer cage corner of the same face
+and place in the face when both cages have the same UV layout, and
+otherwise with the first deformer corner of the same UV, within `1e-4`.
+
+Not measured: whether `R` follows a rotated `CageOrigin`, and what Studio does
+with more than 1,000 cage positions.
+Above 1,000, or where the system has no solution, Rook moves each vertex by
+the displacements of all cage positions, weighted by
+`exp(-(d² - n²) / 0.25)`, where `d` is the distance to the position and `n`
+to the nearest one, and moves the `GetDeformedCFrameAsync` point by those of
+the closest point of the parent mesh surface.
 
 Target cage corners with no UV match are ignored; if none matches, the call
 raises `WrapDeformer cage mesh has no UVs matching the WrapTarget cage mesh`.
@@ -190,9 +191,6 @@ The torso and left arm still draw fewer pixels than Studio does.
 
 ## Limits
 
-- The deformation is an approximation fitted to Studio (see *WrapDeformer*).
-  Its distances are in studs, so it was only measured on parts of avatar
-  size.
 - Uploaded asset IDs need the network or the cache.
 - Nothing renders the deformed mesh, and no physics or collision changes.
 - Hidden surface removal, layered-clothing simulation and avatar

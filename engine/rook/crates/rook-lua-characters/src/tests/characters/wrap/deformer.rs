@@ -78,13 +78,13 @@ fn deformer_deforms_mesh_and_cframe() {
             "v 2 0.5, -0.5, 0",
             "v 3 0.5, 0.5, 0",
             "v 4 -0.5, 0.5, 0",
-            "cf 0.250 0.250 2.015 true",
+            "cf 0.250 0.250 2.034 true",
             "origin2 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1",
             "w 1 -0.5, -0.5, 0",
             "w 2 0.5, -0.5, 0",
             "w 3 0.5, 0.5, 0",
             "w 4 -0.5, 0.5, 0",
-            "cf2 0.250 0.250 1.007 true",
+            "cf2 0.250 0.250 1.017 true",
         ]
     );
 }
@@ -108,7 +108,7 @@ fn deformer_works_on_a_client() {
     .unwrap();
     assert_eq!(
         finish(&rt, 0),
-        ["client -0.5, -0.5, 0 true", "cf 0.500 0.500 1.010"]
+        ["client -0.5, -0.5, 0 true", "cf 0.500 0.500 1.024"]
     );
 }
 
@@ -254,8 +254,8 @@ fn deformed_avatar_meshes_follow_studio() {
         ("meshes/torso", "meshes/torso", lopsided, torso, 0.0015),
         ("meshes/rightleg", "meshes/rightleg", lopsided, limb, 0.0015),
         ("meshes/leftarm", "meshes/leftarm", lopsided, limb, 0.0015),
-        ("heads/head", "heads/headH", lopsided, head_lopsided, 0.075),
-        ("heads/head", "heads/headH", grown, head_grown, 0.075),
+        ("heads/head", "heads/headH", lopsided, head_lopsided, 0.0015),
+        ("heads/head", "heads/headH", grown, head_grown, 0.0015),
     ];
     let mut wrong = Vec::new();
     for (mesh, cage, moved, samples, tolerance) in cases {
