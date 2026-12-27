@@ -62,15 +62,28 @@ fn run(act: &str, behavior: SignalBehavior) -> Vec<String> {
     add_under(&server, branch, "Folder", "Leaf", "");
     add_script(&server, "ServerScriptService", "Main", SERVER);
     let player = service(&server, "StarterPlayer");
-    let scripts = server
-        .runtime
-        .world()
-        .dom
-        .find_first_child(player, "StarterPlayerScripts", false);
+    let scripts =
+        server
+            .runtime
+            .world()
+            .dom
+            .find_first_child(player, "StarterPlayerScripts", false);
     let scripts = scripts.unwrap_or_else(|| {
-        add_under(&server, player, "StarterPlayerScripts", "StarterPlayerScripts", "")
+        add_under(
+            &server,
+            player,
+            "StarterPlayerScripts",
+            "StarterPlayerScripts",
+            "",
+        )
     });
-    add_under(&server, scripts, "LocalScript", "Watch", &CLIENT.replace("ACT", act));
+    add_under(
+        &server,
+        scripts,
+        "LocalScript",
+        "Watch",
+        &CLIENT.replace("ACT", act),
+    );
     server.runtime.world_mut().signal_behavior = behavior;
     server.start();
     let mut session = Session::new(server, Options::default());
@@ -136,7 +149,16 @@ fn a_hidden_copy_is_still_in_place_while_its_removal_is_heard() {
     let yielding = "task.wait() print('resumed', holder.Parent == nil)";
     assert_eq!(
         run(yielding, SignalBehavior::Immediate),
-        expected(WHOLE, &[], &["resumed true", gone, "added Holder", "shown true Branch Leaf"]),
+        expected(
+            WHOLE,
+            &[],
+            &[
+                "resumed true",
+                gone,
+                "added Holder",
+                "shown true Branch Leaf"
+            ]
+        ),
         "a handler that yields resumes after the whole batch"
     );
 }
@@ -152,7 +174,11 @@ fn a_deferred_hide_is_heard_once_after_the_whole_batch() {
                 "removing Leaf false false",
             ],
             &[],
-            &["hidden true true true true", "added Holder", "shown true Branch Leaf"],
+            &[
+                "hidden true true true true",
+                "added Holder",
+                "shown true Branch Leaf"
+            ],
         )
     );
 }

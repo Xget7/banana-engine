@@ -108,8 +108,9 @@ pub fn hears_removing(lua: &Lua, id: InstanceId) -> bool {
 }
 
 pub fn announce_hidden(lua: &Lua, id: InstanceId) -> (Vec<InstanceId>, Vec<InstanceId>) {
-    let (leaving, parent) =
-        with_world(lua, |w| (w.dom.leaving_ancestors(id, None), w.dom.parent(id)));
+    let (leaving, parent) = with_world(lua, |w| {
+        (w.dom.leaving_ancestors(id, None), w.dom.parent(id))
+    });
     let told = walk(lua, id, &leaving, |dom| {
         !dom.is_destroyed(id) && dom.parent(id) == parent
     });
