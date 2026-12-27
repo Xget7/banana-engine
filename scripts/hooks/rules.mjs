@@ -1,17 +1,13 @@
-// The repository's commit rules, run by the git hooks beside this file (enabled once per clone with
-// `git config core.hooksPath scripts/hooks`):
-//   node rules.mjs staged    what a commit adds: no U+2014 dash, Markdown at one sentence per line,
-//                            Rust formatted, and engine/rook's touched crates clean under clippy
-//   node rules.mjs message F a commit message: no U+2014 dash and no trailers (Co-Authored-By and the like)
-// Each finding names the file and line and what to write instead. Text that is not ours (vendored code,
-// fixtures, generated changelogs) is left alone.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { formatMarkdown } from '../quality/markdown.mjs';
 import { rustEnv } from '../quality/toolchain.mjs';
 
-const DASH = String.fromCharCode(0x2014); // the em dash, written so this file has none
+const mark = /[\u00b7\u2014]/;
+const checkMark = (where, line) => {
+  if (mark.test(line)) find(where, 'remove the middle dot or em dash');
+};
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const git = (...args) =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -22,14 +18,15 @@ const theirs = (path) =>
 const findings = [];
 const find = (where, what) => findings.push(`${where}: ${what}`);
 
-/** Each staged file the commit adds to or changes, with the numbers of its added lines. */
-function added() {
+function added(base) {
   const files = new Map();
   let file = null;
   for (const line of git(
     'diff',
-    '--cached',
+    ...(base ? [base, 'HEAD'] : ['--cached']),
     '--unified=0',
+    '--src-prefix=a/',
+    '--dst-prefix=b/',
     '--no-color',
     '--diff-filter=AMRC',
     '--no-ext-diff',
@@ -60,24 +57,29 @@ function crateOf(path) {
   return null;
 }
 
-function staged() {
-  const files = added(),
+function changes(base) {
+  const files = added(base),
     rust = [];
   for (const [path, lines] of files) {
     if (theirs(path)) continue;
-    const text =
-      spawnSync('git', ['show', ':' + path], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
-        .stdout || '';
-    if (text.includes('\0')) continue; // binary
+    const text = git('show', (base ? 'HEAD:' : ':') + path);
+    if (text.includes('\0')) continue;
     text.split('\n').forEach((line, i) => {
-      if (lines.has(i + 1) && line.includes(DASH))
-        find(`${path}:${i + 1}`, `a U+2014 dash; write a plain hyphen "-" or a comma`);
+      if (!lines.has(i + 1)) return;
+      const where = `${path}:${i + 1}`;
+      checkMark(where, line);
+      if (
+        (/\.(?:rs|[cm]?js|jsx|tsx?|css)$/.test(path) && /^\s*\/(?:\/|\*)/.test(line)) ||
+        (/\.(?:sh|py)$/.test(path) && /^\s*#(?!!)/.test(line)) ||
+        (/\.luau?$/.test(path) && /^\s*--(?!!)/.test(line))
+      )
+        find(where, 'remove the new code comment');
     });
     if (path.endsWith('.md') && formatMarkdown(text, lines) !== text)
       find(path, 'put each sentence on its own line');
     if (path.endsWith('.rs')) rust.push(path);
   }
-  if (rust.length) {
+  if (!base && rust.length) {
     const fmt = spawnSync(
       'rustfmt',
       [
@@ -111,7 +113,7 @@ function staged() {
     ];
     if (crates.length && !findings.length) {
       const clippy = spawnSync(
-        'cargo',
+        existsSync('/data/runner/studio/build.sh') ? '/data/runner/studio/build.sh' : 'cargo',
         [
           'clippy',
           '--quiet',
@@ -134,15 +136,20 @@ function staged() {
   }
 }
 
-function message(file) {
-  const text = readFileSync(file, 'utf8')
+function message(body) {
+  const text = body
     .split('\n')
     .filter((line) => !line.startsWith('#'))
     .join('\n');
   text.split('\n').forEach((line, i) => {
-    if (line.includes(DASH))
-      find(`message line ${i + 1}`, 'a U+2014 dash; write a plain hyphen "-" or a comma');
+    checkMark(`message line ${i + 1}`, line);
   });
+  if (
+    /generated with|not (yet )?(built|compiled|tested)|^(co-authored-by|signed-off-by|claude-session):/im.test(
+      text,
+    )
+  )
+    find('message', 'remove trailers and stale build status');
   const trailers = execFileSync('git', ['interpret-trailers', '--parse'], {
     input: text,
     encoding: 'utf8',
@@ -155,9 +162,15 @@ function message(file) {
 }
 
 const [mode, arg] = process.argv.slice(2);
-if (mode === 'staged') staged();
-else if (mode === 'message') message(arg);
-else throw new Error('rules.mjs staged | message <file>');
+if (mode === 'staged') changes();
+else if (mode === 'message') message(readFileSync(arg, 'utf8'));
+else if (mode === 'range' && arg) {
+  changes(arg);
+  for (const body of git('log', '-z', '--format=%B', arg + '..HEAD')
+    .split('\0')
+    .filter(Boolean))
+    message(body);
+} else throw new Error('rules.mjs staged | message <file> | range <base>');
 if (findings.length) {
   console.error(
     `The commit breaks the repository's rules (scripts/hooks/rules.mjs):\n${findings.map((f) => '- ' + f).join('\n')}`,

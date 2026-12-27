@@ -1,26 +1,53 @@
 #!/bin/bash
-quick=; [ "$1" = --quick ] && { quick=1; shift; }
-. /data/runner/env.sh
-cd "${1:?checkout}" && root=$(git rev-parse --show-toplevel) && cd "$root" || exit 2
-git fetch -q origin main || exit 2
-base=$(git merge-base origin/main HEAD); bad=0
-red(){ echo "RED $1"; [ -z "$2" ] || head -n 5 <<<"$2" | cut -c1-160 | sed 's/^/    /'; bad=1; }
-echo "commits not on main:"; git log --format='  %h %s' "$base..HEAD"
-[ -n "$(git log -1 --format=%h "$base..HEAD")" ] || red "nothing to hand over"
-[ -z "$(git status --porcelain --untracked-files=no)" ] || red "uncommitted changes" "$(git status --short --untracked-files=no)"
-words=$(git log --format=%B "$base..HEAD" | grep -iE '^(co-authored-by|signed-off-by|claude-session):|generated with|not (yet )?(built|compiled|tested)')
-[ -z "$words" ] || red "trailer or stale status in a commit message" "$words"
-git log --format=%B "$base..HEAD" | grep -qE 'BE-[0-9]+' || red "no commit names its ticket"
-logs=$(git diff --name-only "$base" HEAD -- '*CHANGELOG.md'); [ -z "$logs" ] || red "CHANGELOG changes only through its tool" "$logs"
-added=$(git diff -U0 "$base" HEAD | grep '^+' | grep -v '^+++')
-marks=$(grep -P '\x{00B7}|\x{2014}' <<<"$added"); [ -z "$marks" ] || red "middle dot or em dash" "$marks"
-notes=$(git diff -U0 "$base" HEAD -- 'engine/rook/*.rs' | grep -E '^\+[[:space:]]*//' ); [ -z "$notes" ] || red "new code comments" "$notes"
-if [ -z "$quick" ] && [ $bad = 0 ]; then
-  crates=$(git diff --name-only "$base" HEAD | sed -n 's#^engine/rook/\(crates\|apps\)/\([^/]*\)/.*#\2#p' | sort -u | xargs)
-  if [ -n "$crates" ]; then
-    said=$(/data/runner/studio/lint.sh "$root" "handoff-$(basename "$root")" "$crates"); echo "$said"
-    grep -qE '^(fmt|clippy) [1-9]' <<<"$said" && red "format or clippy"
-    said=$(/data/runner/studio/wasm.sh "$root" 2>&1) && echo "browser 0" || red "does not compile for the browser" "$(grep -A6 '^error' <<<"$said")"
+set -eo pipefail
+quick=
+if [ "${1:-}" = --quick ]; then
+  quick=1
+  shift
+fi
+cd "${1:?checkout}"
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+red() {
+  echo "RED $*" >&2
+  exit 1
+}
+if [ -n "$quick" ] && [ -n "${2:-}" ]; then
+  base=$(git rev-parse --verify "$2^{commit}")
+else
+  git fetch -q origin main
+  base=$(git rev-parse FETCH_HEAD)
+fi
+head=$(git rev-parse HEAD)
+git merge-base --is-ancestor "$base" HEAD || red "branch does not contain current main $base"
+[ "$head" != "$base" ] || red "nothing to hand over"
+echo "commits not on main:"
+git log --format='  %h %s' "$base..HEAD"
+git diff --quiet HEAD || red "uncommitted changes"
+files=$(git diff --name-only --no-renames "$base" HEAD)
+[ -n "$files" ] || red "no changes"
+if grep -qvE '^(AGENTS\.md$|docs/contributing/|docs/README\.md$|scripts/(batch/|hooks/|quality/|fast(\.test)?\.mjs$|checkout(\.test)?\.mjs$)|\.github/workflows/)' <<<"$files"; then
+  messages=$(git log --format=%B "$base..HEAD")
+  grep -qE 'BE-[0-9]+' <<<"$messages" || red "no commit names its ticket"
+fi
+if grep -qE '(^|/)CHANGELOG\.md$' <<<"$files"; then
+  red "CHANGELOG changes only through its tool"
+fi
+node scripts/hooks/rules.mjs range "$base"
+if [ -z "$quick" ]; then
+  mapfile -t crates < <(sed -n 's#^engine/rook/\(crates\|apps\)/\([^/]*\)/.*#\2#p' <<<"$files" | sort -u)
+  if (("${#crates[@]}")); then
+    packages=()
+    for crate in "${crates[@]}"; do packages+=(-p "$crate"); done
+    (
+      cd engine/rook || exit 1
+      cargo fmt "${packages[@]}" -- --check || exit 1
+      /data/runner/studio/build.sh clippy "${packages[@]}" --all-targets --locked --offline -- -D warnings
+    ) || red "format or clippy"
+  fi
+  if grep -qE '^(engine/rook/(apps/|crates/|Cargo\.)|web/(host/|[^/]+\.rs$|rook-web\.toml$|build\.sh$))' <<<"$files"; then
+    /data/runner/studio/wasm.sh "$root" || red "does not compile for the browser"
   fi
 fi
-[ $bad = 0 ] && echo "ready $(git rev-parse HEAD)"; exit $bad
+[ "$(git rev-parse HEAD)" = "$head" ] && git diff --quiet HEAD || red "checkout changed during handoff"
+echo "ready $head"

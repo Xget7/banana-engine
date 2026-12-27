@@ -40,7 +40,7 @@ function repo(t) {
   const read = (name) => readFileSync(join(cwd, name), 'utf8');
   git('init', '-q');
   git('config', 'core.hooksPath', 'scripts/hooks');
-  for (const file of ['scripts/quality', 'scripts/hooks', 'biome.json'])
+  for (const file of ['scripts/quality', 'scripts/hooks', 'scripts/batch', 'biome.json'])
     cpSync(file, join(cwd, file), { recursive: true });
   symlinkSync(resolve('node_modules'), join(cwd, 'node_modules'), 'dir');
   mkdirSync(join(cwd, 'player/quests'), { recursive: true });
@@ -72,7 +72,7 @@ test('commits never trigger a post-commit push', () => {
 test('commit hook fixes staged content, preserves unstaged hunks and checks the index', (t) => {
   const { git, put, read, run } = repo(t);
   const file = 'player/quests/types.js';
-  const middle = Array.from({ length: 12 }, (_, i) => '// line ' + i + '\n').join('');
+  const middle = Array.from({ length: 12 }, (_, i) => 'export const line' + i + ' = 1;\n').join('');
   const content = 'export const base=2\n' + middle;
   put(file, content + 'export const tail = 3;\n');
   git('add', file);
@@ -170,4 +170,34 @@ test('the guide hook checks staged links, incoming references and orphans indepe
   git('rm', '--cached', '-q', 'docs/draft.md');
   git('add', 'docs/topic.md');
   run(hook, { status: 1 });
+});
+
+test('handoff checks committed changes even when the author skipped local hooks', (t) => {
+  const { git, put, run } = repo(t);
+  const base = git('rev-parse', 'HEAD').trim();
+  const commit = (file, text, message) => {
+    put(file, text);
+    git('add', file);
+    git(
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '--no-verify',
+      '-qm',
+      message,
+    );
+  };
+  const handoff = ['bash', 'scripts/batch/handoff.sh', '--quick', '.', base];
+  commit('AGENTS.md', 'Guide\n', 'Update process');
+  run(handoff);
+  commit('player/quests/types.js', 'export const base = 2;\n', 'Change behavior');
+  run(handoff, { status: 1 });
+  commit('player/quests/types.js', '// note\n', 'Change behavior (BE-123)');
+  run(handoff, { status: 1 });
+  commit('player/quests/types.js', 'export const base = 3;\n', 'Fix behavior');
+  run(handoff);
+  commit('AGENTS.md', 'Updated guide\n', 'Update process\n\nReviewed-by: Test');
+  run(handoff, { status: 1 });
 });
