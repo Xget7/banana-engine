@@ -1113,3 +1113,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The 104 relay and 67 scoped Studio sets show none worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 24 of 24, and the new version holds 60 fps in three runs of the test place.
   In sixty alternated runs the batch 75 and batch 76 simulations each fell under 58 fps in 4 of 30, so the dips are the machine's.
+- Studio batch 78, 2026-12-27: simulation `ad511e443c0634e9` installed with the unchanged renderer `2a3201c2263bd4c3`, and the previous files in `graphics-before-batch78`.
+  Layered clothing follows Studio's spline over one cage position per UV; the saved rows of `wrap-recentre` differ in 30 of 264 instead of 78 (BE-301, partial).
+  A union splits only where its parts share no area, and a sliver face stays with the solid it touches, which fixes the three SplitApart calls of 1,200 random ones that failed (BE-024, partial).
+  A copy hidden from a player is heard leaving before replication takes it (BE-572, partial).
+  An AlignPosition with no force, or a soft one with two attachments, no longer joins parts for automatic ownership (BE-568).
+  Binding an action cancels the one on top of that input whatever the priorities, and `stackOrder` follows priority (BE-116).
+  One row of `cas-touch` is worse and accepted: `stackOrder` is 8 where Studio gives 9, because Rook binds `EmotesMenuToggleAction` after a player's script starts; the earlier 9 matched by chance.
+  The 83 relay and 35 scoped Studio sets show no other row worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 24 of 24.
