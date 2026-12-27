@@ -468,7 +468,7 @@ fn collect_solids_for(
                     "{context}:{method} does not support {class} geometry offline yet"
                 )));
             };
-            if shape == PartShape::Ball || shape == PartShape::Cylinder && method != "UnionAsync" {
+            if matches!(shape, PartShape::Ball | PartShape::Cylinder) && method != "UnionAsync" {
                 return Err(ScriptError(format!(
                     "{context}:{method} does not support curved {shape:?} geometry offline yet"
                 )));

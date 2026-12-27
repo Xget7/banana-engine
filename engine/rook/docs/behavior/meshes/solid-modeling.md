@@ -164,7 +164,16 @@ A part strictly inside a cylinder adds nothing to the union's surface.
 Parts that cross or touch a cylinder's surface aren't measured.
 A union with a cylinder fails as too complex past the limits above, counting 26 input faces for each cylinder; this refusal is Rook's own.
 
-The slice refuses `Ball` parts, `Cylinder` parts in other operations, other `MeshPart`
+`UnionAsync` also takes `Ball` parts.
+Measured in Studio 0.751 on 2026-12-26: a ball around a part hidden inside it makes a union of 432 triangles, the hull of a cube with six squares along each edge pushed out onto the sphere, turned with the ball.
+Its mass matches that mesh within one step of a 32-bit float at d = 1, 4, 7, 12, 20, 40 and 100, and Studio's rays at `PreciseConvexDecomposition` find the same surface.
+At `Default` Studio collides on another surface, from 0.065 studs inside that hull to 0.049 studs outside it on a ball of 12 studs; Rook uses the hull there too.
+A part strictly inside a ball adds nothing to the union's surface.
+A block apart from a ball leaves the ball's triangles whole: the two make 444.
+Parts that cross or touch a ball's surface aren't measured.
+A union with a ball counts 432 input faces for each ball towards the limit above.
+
+The slice refuses `Ball` and `Cylinder` parts in other operations, other `MeshPart`
 and `PartOperation` inputs, non-`BasePart` inputs, empty part arrays,
 non-finite or non-positive sizes and malformed options with explicit
 errors that name the called method.

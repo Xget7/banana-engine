@@ -1221,7 +1221,6 @@ fn base_part_boolean_async_rejects_bad_input_without_scene_changes() {
         err(function() return a:UnionAsync({}) end)
         err(function() return a:UnionAsync({folder}) end)
         err(function() return a:UnionAsync({mesh}) end)
-        err(function() return a:UnionAsync({ball}) end)
         err(function() return a:UnionAsync({union}) end)
         err(function() return a:UnionAsync({dead}) end)
         err(function() return mesh:UnionAsync({a}) end)
@@ -1252,7 +1251,6 @@ fn base_part_boolean_async_rejects_bad_input_without_scene_changes() {
             "false BasePart:UnionAsync requires at least one part to union",
             "false Parameter 1 must be BasePart in UnionAsync.",
             "false BasePart:UnionAsync does not support MeshPart geometry offline yet",
-            "false BasePart:UnionAsync does not support curved Ball geometry offline yet",
             "false BasePart:UnionAsync does not support UnionOperation geometry offline yet",
             "false Parameter 1 is not an available BasePart in UnionAsync.",
             "false BasePart:UnionAsync does not support MeshPart geometry offline yet",

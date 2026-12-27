@@ -17,6 +17,8 @@ const CELL_VOLUME_EPS: f64 = 1e-8;
 const MESH_INPUT_FACES: usize = 4096;
 const CYLINDER_SIDES: u8 = 24;
 const CYLINDER_FACES: usize = CYLINDER_SIDES as usize + 2;
+const BALL_GRID: u8 = 6;
+const BALL_FACES: usize = 12 * BALL_GRID as usize * BALL_GRID as usize;
 const MESH_OUTPUT_TRIANGLES: u32 = 20_000;
 const MESH_WORK: usize = 4_000_000;
 
@@ -1138,6 +1140,9 @@ fn solid_polygons_named(solid: &InputSolid, method: &str) -> Result<Vec<Polygon>
             .collect();
         return faces_polygons(solid, &prism(&ring), method);
     }
+    if solid.shape == PartShape::Ball && method == BooleanKind::Union.method() {
+        return faces_polygons(solid, &ball(), method);
+    }
     let faces = solid.shape.faces().ok_or_else(|| {
         format!(
             "GeometryService:{method} does not support curved {:?} geometry offline yet",
@@ -1158,6 +1163,43 @@ fn prism(ring: &[Vec3]) -> Vec<Vec<Vec3>> {
     faces.push(ring.iter().map(|&p| end(0.5, p)).collect());
     faces.push(ring.iter().rev().map(|&p| end(-0.5, p)).collect());
     faces
+}
+
+fn ball() -> Vec<[Vec3; 3]> {
+    let step = |i: u8| f32::from(i) / f32::from(BALL_GRID) * 2.0 - 1.0;
+    let mut triangles = Vec::with_capacity(BALL_FACES);
+    for axis in 0..3 {
+        for side in [-1.0_f32, 1.0] {
+            let point = |i: u8, j: u8| {
+                let mut p = Vec3::ZERO;
+                p[axis] = side;
+                p[(axis + 1) % 3] = step(i);
+                p[(axis + 2) % 3] = step(j);
+                p.normalize() * 0.5
+            };
+            for i in 0..BALL_GRID {
+                for j in 0..BALL_GRID {
+                    let mut q = [
+                        point(i, j),
+                        point(i + 1, j),
+                        point(i + 1, j + 1),
+                        point(i, j + 1),
+                    ];
+                    if side < 0.0 {
+                        q.reverse();
+                    }
+                    let [a, b, c, d] = q;
+                    let folds_in = (b - a).cross(c - a).dot(d - a) > 0.0;
+                    triangles.extend(if folds_in {
+                        [[b, c, d], [b, d, a]]
+                    } else {
+                        [[a, b, c], [a, c, d]]
+                    });
+                }
+            }
+        }
+    }
+    triangles
 }
 
 fn faces_polygons<F: AsRef<[Vec3]>>(
@@ -1856,7 +1898,7 @@ fn too_complex(op: BooleanKind) -> String {
 }
 
 fn is_costly(solid: &InputSolid) -> bool {
-    solid.faces.is_some() || is_cylinder(solid)
+    solid.faces.is_some() || is_curved(solid)
 }
 
 fn boolean(
@@ -1872,6 +1914,7 @@ fn boolean(
         .map(|solid| match &solid.faces {
             Some(faces) => faces.len(),
             None if is_cylinder(solid) => CYLINDER_FACES,
+            None if is_curved(solid) => BALL_FACES,
             None => 6,
         })
         .sum();
@@ -1912,6 +1955,7 @@ fn combine(
     if op == BooleanKind::Union {
         polygons_by_solid = without_enclosed(solids, polygons_by_solid);
     }
+    let ball = (solids.iter()).any(|solid| solid.faces.is_none() && solid.shape == PartShape::Ball);
     let mut combined = polygons_by_solid.remove(0);
     if op == BooleanKind::Intersect {
         polygons_by_solid = polygons_by_solid
@@ -1922,6 +1966,9 @@ fn combine(
     }
     for polygons in polygons_by_solid {
         combined = match op {
+            BooleanKind::Union if ball && apart(&combined, &polygons) => {
+                combined.into_iter().chain(polygons).collect()
+            }
             BooleanKind::Union => union_pair(combined, polygons),
             BooleanKind::Intersect => intersect_pair(combined, polygons),
             BooleanKind::Subtract => subtract_pair(combined, polygons),
@@ -1972,6 +2019,16 @@ fn is_cylinder(solid: &InputSolid) -> bool {
     solid.faces.is_none() && solid.shape == PartShape::Cylinder
 }
 
+fn is_curved(solid: &InputSolid) -> bool {
+    solid.faces.is_none() && matches!(solid.shape, PartShape::Cylinder | PartShape::Ball)
+}
+
+fn apart(a: &[Polygon], b: &[Polygon]) -> bool {
+    let ((low_a, high_a), (low_b, high_b)) = (bounds(a), bounds(b));
+    (high_a + DVec3::splat(EPS)).cmplt(low_b).any()
+        || (high_b + DVec3::splat(EPS)).cmplt(low_a).any()
+}
+
 fn strictly_inside(inner: &[Polygon], outer: &[Polygon]) -> bool {
     outer.iter().all(|face| {
         (inner.iter().flat_map(|p| &p.vertices)).all(|v| face.normal.dot(*v) - face.w < -EPS)
@@ -1979,15 +2036,15 @@ fn strictly_inside(inner: &[Polygon], outer: &[Polygon]) -> bool {
 }
 
 fn without_enclosed(solids: &[InputSolid], polygons: Vec<Vec<Polygon>>) -> Vec<Vec<Polygon>> {
-    let cylinders: Vec<usize> = (0..solids.len())
-        .filter(|&i| is_cylinder(&solids[i]))
+    let curved: Vec<usize> = (0..solids.len())
+        .filter(|&i| is_curved(&solids[i]))
         .collect();
-    if cylinders.is_empty() {
+    if curved.is_empty() {
         return polygons;
     }
     let kept: Vec<bool> = (polygons.iter().enumerate())
         .map(|(i, inner)| {
-            !cylinders.iter().any(|&j| {
+            !curved.iter().any(|&j| {
                 j != i
                     && spend(inner.len() + polygons[j].len())
                     && strictly_inside(inner, &polygons[j])
@@ -2369,15 +2426,44 @@ mod tests {
     }
 
     #[test]
-    fn curved_shapes_are_refused() {
-        let ball = InputSolid {
-            shape: PartShape::Ball,
-            frame: CFrame::from_position(Vec3::ZERO),
-            size: Vec3::splat(2.0),
-            color: [255, 255, 255, 255],
-            faces: None,
-        };
-        assert!(union(&[ball], false).is_err());
+    fn a_ball_union_is_the_hull_of_a_six_by_six_cube_sphere() {
+        for diameter in [1.0_f32, 12.0, 100.0] {
+            let parts = [
+                shaped(PartShape::Ball, Vec3::ZERO, Vec3::splat(diameter)),
+                solid(Vec3::ZERO, Vec3::splat(0.2)),
+            ];
+            let piece = &union(&parts, false).unwrap()[0];
+            assert_eq!(piece.triangles, 432);
+            let (hulls, mass) = collision(piece);
+            assert_eq!(hulls[0].positions.len(), 218);
+            let cube = f64::from(diameter).powi(3);
+            assert!((f64::from(mass.volume) / cube - 0.507_284_9).abs() < 3e-7);
+            assert!((hull_volume(&hulls[0]).abs() / cube - 0.507_284_9).abs() < 3e-7);
+            assert!(mass.center.length() < 1e-6 * diameter);
+        }
+    }
+
+    #[test]
+    fn a_part_apart_from_a_ball_leaves_its_surface_whole() {
+        let parts = [
+            shaped(PartShape::Ball, Vec3::ZERO, Vec3::splat(4.0)),
+            solid(Vec3::new(3.5, 1.5, 1.0), Vec3::ONE),
+        ];
+        assert_eq!(union(&parts, false).unwrap()[0].triangles, 444);
+    }
+
+    #[test]
+    fn a_ball_cut_by_a_block_keeps_half_of_its_volume_outside() {
+        let parts = [
+            shaped(PartShape::Ball, Vec3::ZERO, Vec3::splat(4.0)),
+            solid(Vec3::new(2.0, 0.0, 0.0), Vec3::new(4.0, 6.0, 6.0)),
+        ];
+        let piece = &union(&parts, false).unwrap()[0];
+        let volume = f64::from(collision(piece).1.volume);
+        assert!(
+            (volume - (0.507_284_9 * 32.0 + 144.0)).abs() < 1e-3,
+            "{volume}"
+        );
     }
 
     fn shaped(shape: PartShape, position: Vec3, size: Vec3) -> InputSolid {

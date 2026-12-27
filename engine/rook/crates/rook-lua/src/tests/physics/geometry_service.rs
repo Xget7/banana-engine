@@ -265,7 +265,7 @@ fn boolean_operations_keep_the_faces_of_a_generated_mesh() {
 }
 
 #[test]
-fn union_async_takes_a_cylinder_alone_or_around_a_part() {
+fn union_async_takes_a_cylinder_or_ball_alone_or_around_a_part() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
@@ -292,12 +292,21 @@ fn union_async_takes_a_cylinder_alone_or_around_a_part() {
         main.Parent = workspace
         other.Parent = workspace
         report(main:UnionAsync({other}))
+        local ball = Instance.new("Part")
+        ball.Shape = Enum.PartType.Ball
+        ball.Size = Vector3.new(4, 4, 4)
+        ball.CFrame = CFrame.Angles(0, math.rad(90), 0)
+        local turned = gs:UnionAsync(ball, {plug()})[1]
+        report(turned)
+        print(turned.CFrame == ball.CFrame)
         "#,
         None,
     )
     .unwrap();
     let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(out, ["UnionOperation 2, 4, 4 92 0.775461"; 3]);
+    let cylinder = "UnionOperation 2, 4, 4 92 0.775461";
+    let ball = "UnionOperation 4, 4, 4 432 1.014570";
+    assert_eq!(out, [cylinder, cylinder, cylinder, ball, "true"]);
 }
 
 #[test]
@@ -437,9 +446,6 @@ fn union_async_rejects_unsupported_geometry_and_bad_input() {
         err(function() return gs:UnionAsync(part, "x") end)
         err(function() return gs:UnionAsync(part, {part}, "x") end)
         err(function() return gs:UnionAsync(part, {part}, {SplitApart = "x"}) end)
-        local ball = Instance.new("Part")
-        ball.Shape = Enum.PartType.Ball
-        err(function() return gs:UnionAsync(part, {ball}) end)
         err(function()
             return gs:UnionAsync(part, {part}, {Unknown = 1})
         end)
@@ -455,7 +461,6 @@ fn union_async_rejects_unsupported_geometry_and_bad_input() {
             "false Unable to cast string to Array",
             "false Unable to cast string to Dictionary",
             "false Unable to cast string to bool",
-            "false GeometryService:UnionAsync does not support curved Ball geometry offline yet",
             "false Key 'Unknown' is not a valid member of CSGOptions",
             "false GeometryService:UnionAsync does not support UnionOperation geometry offline yet",
         ],
