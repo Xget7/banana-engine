@@ -7,7 +7,8 @@ use rook_formats::{
 
 const PROPERTY: &str = "VoxelGridAssetContentMap";
 const EMPTY_GRID: &str = ">AQU=<";
-const OTHER_GRID: &str = ">AQUA<";
+const FILLED_GRID: &str = ">AQUBAg==<";
+const OTHER_GRID: &str = ">AQY=<";
 const FILLED: &str = r#"[{"probe":1,"text":"a &amp; b &lt;c&gt;"}]"#;
 const FILLED_TEXT: &str = r#"[{"probe":1,"text":"a & b <c>"}]"#;
 
@@ -195,8 +196,14 @@ fn readable_properties_are_not_reported() {
 }
 
 #[test]
-fn an_empty_map_beside_an_empty_grid_converts_to_binary_and_back() {
-    let loaded = load(place(&map_element("[]")).as_bytes()).unwrap();
+fn an_empty_map_converts_to_binary_and_back_beside_empty_and_filled_grids() {
+    for grid in [EMPTY_GRID, FILLED_GRID] {
+        converts_both_ways(&place(&map_element("[]")).replace(EMPTY_GRID, grid));
+    }
+}
+
+fn converts_both_ways(source: &str) {
+    let loaded = load(source.as_bytes()).unwrap();
     for dom in [&loaded.dom, &through_runtime(&loaded.dom)] {
         let saved = save_with_report(dom, Format::Binary).unwrap();
         assert!(saved.omitted.is_empty(), "{:#?}", saved.omitted);
@@ -221,7 +228,7 @@ fn an_empty_map_beside_an_empty_grid_converts_to_binary_and_back() {
 }
 
 #[test]
-fn only_the_observed_empty_text_and_grid_convert() {
+fn only_the_observed_empty_text_and_grid_version_convert() {
     let grid = r#"<BinaryString name="SmoothGrid">AQU=</BinaryString>"#;
     for (text, source) in [
         ("", place(&map_element(""))),
@@ -231,6 +238,10 @@ fn only_the_observed_empty_text_and_grid_convert() {
             "[]",
             place(&map_element("[]")).replace(EMPTY_GRID, OTHER_GRID),
         ),
+        (
+            "[ ]",
+            place(&map_element("[ ]")).replace(EMPTY_GRID, FILLED_GRID),
+        ),
     ] {
         let loaded = load(source.as_bytes()).unwrap();
         assert!(save(&loaded.dom, Format::Binary).is_err(), "{text:?}");
@@ -238,5 +249,57 @@ fn only_the_observed_empty_text_and_grid_convert() {
         assert_eq!(saved.omitted.len(), 1);
         assert_eq!(saved.omitted[0].value, Variant::String(text.to_owned()));
         assert_eq!(map_value(&load(&saved.bytes).unwrap().dom), None);
+    }
+}
+
+fn with_grid(map: &Variant, grid: &[u8]) -> WeakDom {
+    let mut dom = load(place("").as_bytes()).unwrap().dom;
+    let referent = terrain(&dom).referent();
+    let properties = &mut dom.get_by_ref_mut(referent).unwrap().properties;
+    properties.insert(PROPERTY.into(), map.clone());
+    properties.insert("SmoothGrid".into(), Variant::BinaryString(grid.into()));
+    dom
+}
+
+#[test]
+fn conversion_never_changes_grid_bytes() {
+    let header: &[u8] = &[1, 5];
+    let every_byte: Vec<u8> = [1, 5].into_iter().chain(0..=255).collect();
+    let filled: Vec<u8> = [1, 5]
+        .into_iter()
+        .chain([0; 12])
+        .chain([0x82, 255].repeat(128))
+        .collect();
+    let text = Variant::String("[]".to_owned());
+    let bytes = Variant::BinaryString(vec![2, 0, 0, 0, 0, 0, 0, 0, 0].into());
+    for (grid, converts, in_runtime) in [
+        (header, true, header),
+        (&filled, true, &filled),
+        (&[1, 5, 0], true, &[1, 5, 0]),
+        (&[1, 5, 255, 255, 255], true, &[1, 5, 255, 255, 255]),
+        (&every_byte, true, &every_byte),
+        (&[], false, header),
+        (&[1], false, &[1]),
+        (&[2, 5, 0], false, &[2, 5, 0]),
+    ] {
+        for (map, format) in [(&text, Format::Binary), (&bytes, Format::Xml)] {
+            let direct = with_grid(map, grid);
+            let runtime = through_runtime(&direct);
+            let cases = [
+                (&direct, grid, converts),
+                (&runtime, in_runtime, converts || grid.is_empty()),
+            ];
+            for (dom, kept, converts) in cases {
+                let saved = save_with_report(dom, format).unwrap();
+                assert_eq!(saved.omitted.is_empty(), converts, "{format:?} {grid:?}");
+                assert_eq!(save(dom, format).is_ok(), converts, "{format:?} {grid:?}");
+                let again = load(&saved.bytes).unwrap();
+                assert_eq!(
+                    terrain(&again.dom).properties.get(&"SmoothGrid".into()),
+                    Some(&Variant::BinaryString(kept.into())),
+                    "{format:?} {grid:?}"
+                );
+            }
+        }
     }
 }

@@ -197,6 +197,13 @@ fn values_shared_by_several_terrains_are_reported_and_not_split() {
         assert_eq!(saved.omitted.len(), 1);
         assert_eq!(saved.omitted[0].referent, terrain);
     }
+
+    let properties = &mut dom.get_by_ref_mut(terrain).unwrap().properties;
+    properties.insert(PROPERTY.into(), stored(&OBSERVED));
+    let saved = save_with_report(&dom, Format::Xml).unwrap();
+    assert!(!String::from_utf8(saved.bytes).unwrap().contains(PROPERTY));
+    assert_eq!(saved.omitted.len(), 1);
+    assert_eq!(saved.omitted[0].referent, terrain);
 }
 
 #[test]

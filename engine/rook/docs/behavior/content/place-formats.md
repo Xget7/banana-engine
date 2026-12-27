@@ -66,9 +66,9 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   The other 238 binary files in the Studio 0.751.0.7511598 and player installations do not have the property.
   `rbx_binary` 3.0.1 skips type `0x23`.
   Loading now keeps the value bytes as a `BinaryString`, the runtime DOM carries them, and saving binary writes the observed bytes back under type `0x23`.
-  Inference from the installed binary and two Studio XML saves on 2026-12-21: Rook converts the observed bytes and the exact XML text `[]` in either direction only beside `SmoothGrid` bytes `01 05`.
-  Binary output also requires a single Terrain.
-  A paired Studio save of the same place in both formats is still pending.
+  A Studio 0.751.0.7511598 save of one filled place in both formats (2026-12-26) holds the same 1526 `SmoothGrid` bytes in each, the XML text `[]` and those nine binary bytes.
+  Rook converts the observed bytes and the exact XML text `[]` in either direction only with a single Terrain whose `SmoothGrid` starts `01 05`.
+  Non-empty maps have no observed binary form.
 
 - **Binary transforms** (`transforms.rs`): Rook keeps the full matrix when a compact rotation id would change any bit in a CFrame or optional CFrame property.
   On 2026-12-21, an independent decoder found that all 1,146 transforms in the binary round trip of `Mobile.rbxl` matched.

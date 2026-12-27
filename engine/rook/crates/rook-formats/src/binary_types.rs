@@ -8,7 +8,7 @@ use crate::{LoadError, SaveError, SkippedProperty};
 
 const CONTENT_MAP: u8 = 0x23;
 const OBSERVED_CONTENT_MAP: [u8; 9] = [2, 0, 0, 0, 0, 0, 0, 0, 0];
-const OBSERVED_GRID: [u8; 2] = [1, 5];
+const OBSERVED_GRID_VERSION: [u8; 2] = [1, 5];
 
 fn is_readable(type_id: u8) -> bool {
     matches!(type_id, 0x01..=0x0E | 0x10 | 0x12..=0x1C | 0x1E..=0x22)
@@ -18,11 +18,12 @@ pub(crate) fn is_observed_content_map(values: &[u8]) -> bool {
     values == OBSERVED_CONTENT_MAP
 }
 
-pub(crate) fn has_observed_grid(terrain: &Instance) -> bool {
-    matches!(
-        terrain.properties.get(&"SmoothGrid".into()),
-        Some(Variant::BinaryString(grid)) if grid.as_ref() == OBSERVED_GRID
-    )
+pub(crate) fn has_observed_grid_version(terrain: &Instance) -> bool {
+    let Some(Variant::BinaryString(grid)) = terrain.properties.get(&"SmoothGrid".into()) else {
+        return false;
+    };
+    let grid: &[u8] = grid.as_ref();
+    grid.starts_with(&OBSERVED_GRID_VERSION)
 }
 
 pub(crate) fn only_terrain(dom: &WeakDom) -> Option<Ref> {

@@ -22,7 +22,7 @@ use rbx_types::{
 };
 
 use crate::attribute_refs;
-use crate::binary_types::{has_observed_grid, is_observed_content_map, only_terrain};
+use crate::binary_types::{has_observed_grid_version, is_observed_content_map, only_terrain};
 use crate::property_types::{
     OBSERVED_CONTENT_MAP_TEXT, OmittedAttribute, OmittedProperty, is_content_map,
     is_empty_content_map,
@@ -189,7 +189,7 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Prepared, Sav
                     }
                     removed.push(*name);
                     if text == OBSERVED_CONTENT_MAP_TEXT
-                        && has_observed_grid(instance)
+                        && has_observed_grid_version(instance)
                         && only_terrain(dom).is_some()
                     {
                         prepared.observed_content_map = true;
@@ -213,7 +213,10 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Prepared, Sav
                     removed.push(*name);
                     if format == Format::Binary && only_terrain(dom).is_some() {
                         prepared.observed_content_map = true;
-                    } else if format == Format::Xml && has_observed_grid(instance) {
+                    } else if format == Format::Xml
+                        && has_observed_grid_version(instance)
+                        && only_terrain(dom).is_some()
+                    {
                         let text = OBSERVED_CONTENT_MAP_TEXT.to_owned();
                         changed.push((*name, Variant::String(text)));
                     } else {
