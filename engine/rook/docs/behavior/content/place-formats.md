@@ -164,5 +164,5 @@ Studio reopening of all four files, the unknown class behavior and the shared-st
 
 - The empty terrain content map reads `[]` in XML and nine bytes in binary; a round-trip comparison treats the two as equal.
 - An XML `float` holding a whole number on an integer property loads as that integer, so the place saves as binary.
-  What Studio does with such a tag is unmeasured.
+  Studio 0.751.0.7511605 reads a `float` of 7 on `SpawnLocation.Duration` as 7 when it opens the file (measured, `close91/reopen94`).
 - In Play, a reference attribute that pointed into an unknown-class subtree reads as a handle to nil; the saved document keeps the reference.
