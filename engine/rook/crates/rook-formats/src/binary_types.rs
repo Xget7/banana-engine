@@ -1,11 +1,13 @@
 use rbx_dom_weak::{Instance, WeakDom};
-use rbx_types::{BinaryString, Ref, Variant};
+use rbx_types::{BinaryString, Ref, Variant, VariantType};
 
 use crate::chunks::{HEADER, Reader, chunks, write_chunk};
 use crate::compiled::BYTECODE;
 use crate::property_types::{CONTENT_MAP_CLASS, CONTENT_MAP_PROPERTY, is_content_map};
+use crate::retype::canonical_type;
 use crate::{LoadError, SaveError, SkippedProperty};
 
+const STRING: u8 = 0x01;
 const CONTENT_MAP: u8 = 0x23;
 const OBSERVED_CONTENT_MAP: [u8; 9] = [2, 0, 0, 0, 0, 0, 0, 0, 0];
 const OBSERVED_GRID_VERSION: [u8; 2] = [1, 5];
@@ -55,12 +57,30 @@ pub(crate) fn read_skipped(
         let Ok(type_id) = reader.u8() else {
             continue;
         };
-        if is_readable(type_id) || type_id == BYTECODE {
-            continue;
-        }
         let Some((_, class, count)) = classes.iter().find(|(id, _, _)| *id == class_id) else {
             continue;
         };
+        if type_id == STRING && is_text(class, &name) {
+            let mut values = Reader::new(reader.rest());
+            for _ in 0..*count {
+                let Ok(value) = values.string() else {
+                    break;
+                };
+                if std::str::from_utf8(value).is_err() {
+                    skipped.push(SkippedProperty {
+                        item_referent: None,
+                        class: class.clone(),
+                        property: name.clone(),
+                        type_name: "invalid UTF-8".to_owned(),
+                        stored: value.to_vec(),
+                    });
+                }
+            }
+            continue;
+        }
+        if is_readable(type_id) || type_id == BYTECODE {
+            continue;
+        }
         let values = reader.rest();
         if type_id == CONTENT_MAP
             && *count == 1
@@ -78,6 +98,12 @@ pub(crate) fn read_skipped(
         });
     }
     Ok(skipped)
+}
+
+fn is_text(class: &str, property: &str) -> bool {
+    property == "Name"
+        || canonical_type(rook_reflection::rbx_database(), class, property)
+            == Some(VariantType::String)
 }
 
 fn keep_content_map(dom: &mut WeakDom, values: &[u8]) -> bool {

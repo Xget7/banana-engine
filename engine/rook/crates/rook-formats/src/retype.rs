@@ -4,7 +4,7 @@
 //! about 2016 and is a Float32 now. This rewrites such properties' chunks
 //! as the database's type, so the file can be decoded again.
 
-use rbx_reflection::{DataType, ReflectionDatabase};
+use rbx_reflection::{DataType, PropertyKind, ReflectionDatabase};
 use rbx_types::VariantType;
 
 use crate::LoadError;
@@ -56,14 +56,23 @@ pub(crate) fn retype(bytes: &[u8], db: &ReflectionDatabase) -> Result<Option<Vec
 }
 
 /// The type `class` (or a class it inherits from) gives `property`.
-fn canonical_type(db: &ReflectionDatabase, class: &str, property: &str) -> Option<VariantType> {
+pub(crate) fn canonical_type(
+    db: &ReflectionDatabase,
+    class: &str,
+    property: &str,
+) -> Option<VariantType> {
     let descriptor = db.classes.get(class)?;
-    db.superclasses_iter(descriptor)
-        .find_map(|c| c.properties.get(property))
-        .map(|p| match p.data_type {
-            DataType::Value(ty) => ty,
-            _ => VariantType::Enum,
-        })
+    let (owner, found) = db
+        .superclasses_iter(descriptor)
+        .find_map(|c| Some((c, c.properties.get(property)?)))?;
+    let canonical = match found.kind {
+        PropertyKind::Alias { alias_for } => owner.properties.get(alias_for)?,
+        _ => found,
+    };
+    Some(match canonical.data_type {
+        DataType::Value(ty) => ty,
+        _ => VariantType::Enum,
+    })
 }
 
 #[cfg(test)]

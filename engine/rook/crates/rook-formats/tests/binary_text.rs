@@ -1,0 +1,94 @@
+use rbx_dom_weak::{InstanceBuilder, WeakDom};
+use rbx_types::{Attributes, BinaryString, Variant};
+use rook_formats::{Format, load, save};
+
+const MARKER: &[u8] = b"a~b";
+const INVALID: &[u8] = b"a\xffb";
+
+fn plain_chunks(saved: &[u8]) -> Vec<u8> {
+    let number = |at: usize| u32::from_le_bytes(saved[at..at + 4].try_into().unwrap()) as usize;
+    let mut out = saved[..32].to_vec();
+    let mut at = 32;
+    while at < saved.len() {
+        let (compressed, size) = (number(at + 4), number(at + 8));
+        let end = at + 16 + if compressed == 0 { size } else { compressed };
+        let raw = &saved[at + 16..end];
+        let data = match compressed {
+            0 => raw.to_vec(),
+            _ if raw.starts_with(&[0x28, 0xB5, 0x2F, 0xFD]) => {
+                zstd::bulk::decompress(raw, size).unwrap()
+            }
+            _ => lz4_flex::block::decompress(raw, size).unwrap(),
+        };
+        out.extend_from_slice(&saved[at..at + 4]);
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&(size as u32).to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&data);
+        at = end;
+    }
+    out
+}
+
+fn count(bytes: &[u8], needle: &[u8]) -> usize {
+    bytes.windows(needle.len()).filter(|w| *w == needle).count()
+}
+
+#[test]
+fn invalid_text_in_a_binary_file_is_reported() {
+    let text = "a~b";
+    let dom = WeakDom::new(
+        InstanceBuilder::new("DataModel")
+            .with_child(
+                InstanceBuilder::new("StringValue")
+                    .with_name(text)
+                    .with_property("Value", text),
+            )
+            .with_child(InstanceBuilder::new("Script").with_property("Source", text))
+            .with_child(
+                InstanceBuilder::new("BinaryStringValue")
+                    .with_property("Value", BinaryString::from(MARKER.to_vec())),
+            )
+            .with_child(
+                InstanceBuilder::new("Folder")
+                    .with_name("é\u{FFFD}")
+                    .with_property("Unheard", BinaryString::from(MARKER.to_vec()))
+                    .with_property(
+                        "Attributes",
+                        Variant::Attributes(Attributes::new().with("k", text)),
+                    ),
+            ),
+    );
+    let mut file = plain_chunks(&save(&dom, Format::Binary).unwrap());
+    assert_eq!(count(&file, MARKER), 6);
+    assert!(load(&file).unwrap().skipped.is_empty());
+    for at in 0..file.len() - MARKER.len() {
+        if file[at..].starts_with(MARKER) {
+            file[at..at + INVALID.len()].copy_from_slice(INVALID);
+        }
+    }
+
+    let loaded = load(&file).unwrap();
+    let mut reported: Vec<_> = (loaded.skipped.iter())
+        .map(|skip| (&*skip.class, &*skip.property, &*skip.stored))
+        .collect();
+    reported.sort_unstable();
+    assert_eq!(
+        reported,
+        [
+            ("Script", "Source", INVALID),
+            ("StringValue", "Name", INVALID),
+            ("StringValue", "Value", INVALID),
+        ]
+    );
+
+    let emitted = plain_chunks(&save(&loaded.dom, Format::Binary).unwrap());
+    let replaced = "a\u{FFFD}b".as_bytes();
+    assert_eq!(
+        (count(&emitted, replaced), count(&emitted, INVALID)),
+        (3, 3)
+    );
+    let xml = save(&loaded.dom, Format::Xml).unwrap();
+    let source = [b"name=\"Source\">".as_slice(), replaced, b"</string>"].concat();
+    assert_eq!(count(&xml, &source), 1, "{}", String::from_utf8_lossy(&xml));
+}
