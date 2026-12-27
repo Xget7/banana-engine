@@ -314,7 +314,7 @@ R6 steps were measured on a body from
   `Running`,
   `Climbing` and `Swimming` fire their speed on entering and whenever it
   changes by more than 0.1 (Inference from creator-docs' event list; the threshold is Rook's).
-  A speed under 0.01 counts as rest and fires 0 once, however small the last step, so an R6 `Animate`, which walks above 0.01, goes back to idle (Studio 0.751 had it idle 2.5 s after a stop, 2026-12-27; the exact value Studio reports at rest is unmeasured).
+  A speed under 0.01 counts as rest and fires 0 once, however small the last step, so an R6 `Animate`, which walks above 0.01, goes back to idle (`Running` ends at exactly 0 in two plays of Studio 0.751, 2026-12-27; the 0.01 is Inference, and `Climbing` and `Swimming` at rest are not measured).
   `StateEnabledChanged` fires when
   `SetStateEnabled` changes something. `FloorMaterial` follows the floor,
   and reads Air in GettingUp, FallingDown, Ragdoll, Physics,
