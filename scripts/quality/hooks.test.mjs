@@ -202,12 +202,32 @@ test('handoff checks committed changes even when the author skipped local hooks'
   run(handoff, { status: 1 });
 });
 
-test('only the batch publisher can send its verified revision to GitHub main', (t) => {
-  const { git, run } = repo(t);
-  const commit = git('rev-parse', 'HEAD').trim();
+test('only the batch publisher can send engine changes to GitHub main', (t) => {
+  const { cwd, git, put, run } = repo(t);
+  mkdirSync(join(cwd, 'web'));
+  const commit = (file) => {
+    put(file, 'text');
+    git('add', file);
+    git(
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '--no-verify',
+      '-qm',
+      file,
+    );
+    return git('rev-parse', 'HEAD').trim();
+  };
+  const base = git('rev-parse', 'HEAD').trim();
+  const editor = commit('player/note.txt');
+  const engine = commit('web/note.txt');
   const hook = ['scripts/hooks/pre-push', 'origin', 'git@github.com:Xget7/banana-engine.git'];
-  const input = `HEAD ${commit} refs/heads/main ${'0'.repeat(40)}\n`;
-  run(hook, { input, status: 1 });
-  run(hook, { input, status: 1, variables: { BANANA_PUBLISH: 'other' } });
-  run(hook, { input, variables: { BANANA_PUBLISH: commit } });
+  const push = (from, to) => `HEAD ${to} refs/heads/main ${from}\n`;
+  run(hook, { input: push(base, editor) });
+  run(hook, { input: push(editor, engine), status: 1 });
+  run(hook, { input: push('0'.repeat(40), editor), status: 1 });
+  run(hook, { input: push(editor, engine), status: 1, variables: { BANANA_PUBLISH: 'other' } });
+  run(hook, { input: push(editor, engine), variables: { BANANA_PUBLISH: engine } });
 });

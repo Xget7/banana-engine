@@ -7,6 +7,6 @@ The [commit rules](../../scripts/hooks/rules.mjs) check added lines for middle d
 Write one sentence per line and omit commit trailers.
 On the Ubuntu runner, a topic push checks the [handoff](batches.md#author), including format, Clippy and the browser type check for Rook changes.
 Pull requests and batches repeat the quick checks even if local hooks were inactive.
-The push hook reserves GitHub main for the batch publisher.
+The push hook reserves changes to `engine/rook` and `web` on GitHub main for the batch publisher.
 
 Use `npm run fix` only when you own the full set of changes to format.

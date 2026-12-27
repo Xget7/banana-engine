@@ -1,5 +1,6 @@
 #!/bin/bash
 set -e
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
 command=${1:?cargo command}
 shift
 case "$command" in
@@ -74,6 +75,10 @@ clean() {
   fi
 }
 clean "$CARGO_TARGET_DIR"
+for d in "${slots[@]}"; do
+  if [ "$d" = "$CARGO_TARGET_DIR" ] || [ "$(free)" -ge 30 ]; then continue; fi
+  ( flock -n 5 || exit 0; clean "$d" ) 5>"/data/runner/studio/$(basename "$d").lock" 9>&-
+done
 [ "$(free)" -ge 28 ] || rm -rf "$CARGO_TARGET_DIR/debug/incremental"
 [ "$(free)" -ge 27 ] || {
   echo "only $(free) GB free on /build"; exit 1

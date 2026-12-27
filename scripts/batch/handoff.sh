@@ -1,5 +1,6 @@
 #!/bin/bash
 set -eo pipefail
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
 quick=
 if [ "${1:-}" = --quick ]; then
   quick=1

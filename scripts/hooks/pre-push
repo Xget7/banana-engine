@@ -1,13 +1,13 @@
 #!/bin/sh
 set -eu
 check=
-while read -r local_ref commit remote_ref _; do
+while read -r local_ref commit remote_ref remote; do
   case "$remote_ref" in
     refs/heads/main)
       case "$2" in
         *github.com[:/]*)
-          if [ "${BANANA_PUBLISH:-}" != "$commit" ]; then
-            echo "Use the batch publisher for GitHub main" >&2
+          if [ "${BANANA_PUBLISH:-}" != "$commit" ] && ! git diff --quiet "$remote" "$commit" -- engine/rook web; then
+            echo "Use the batch publisher for engine changes on GitHub main" >&2
             exit 1
           fi
           ;;

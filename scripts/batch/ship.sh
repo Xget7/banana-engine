@@ -12,7 +12,7 @@ cd "$M"; git fetch -q origin main; ours=$(git rev-parse FETCH_HEAD)
 git fetch -q "ssh://$H/data/runner/banana-engine.git" main; mirror=$(git rev-parse FETCH_HEAD)
 if [ "$ours" != "$mirror" ]; then
   git merge-base --is-ancestor "$mirror" "$ours" || stop "GitHub and the mirror diverged"
-  git diff --quiet "$mirror" "$ours" -- engine/rook web || stop "GitHub main has engine changes this batch was not checked with"
+  git merge-base --is-ancestor "$ours" "${gate#ok }" || git diff --quiet "$mirror" "$ours" -- engine/rook web || stop "GitHub main has engine changes this batch was not checked with"
   git push -q "ssh://$H/data/runner/banana-engine.git" "${ours}:refs/heads/main"
 fi
 scp -q "$record" "$H:$I/$n-record.md"
