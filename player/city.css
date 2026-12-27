@@ -134,7 +134,6 @@ body:has(#planner) #joining.city:not([hidden]) {
   color: var(--primary-ink);
 }
 
-/* This survives immersive mode. It never captures movement or clicks. */
 #world-progress {
   position: fixed;
   top: 12px;

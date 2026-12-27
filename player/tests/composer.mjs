@@ -206,7 +206,7 @@ try {
   assert.equal((await box('#models')).width, 0);
   await gameCenter('immersive');
   await keep('editor-immersive');
-  await key('Escape', 'Escape', 27);
+  await key('F8', 'F8', 119);
   await until('!document.body.classList.contains("immersive")', 'restore');
   await gameCenter();
   await key('F8', 'F8', 119);

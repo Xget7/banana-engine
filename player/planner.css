@@ -1150,35 +1150,8 @@ body:has(#planner) #hint {
   height: 14px;
 }
 #planner.game-menu :is(form, .game-actions),
-body.immersive :is(#planner, #models, #sync, #hint, #perf) {
+body.immersive > :is(#planner, #models, #sync, #hint, #perf, #out, #load-warning, #world-progress) {
   display: none !important;
-}
-#return-editor {
-  display: none;
-}
-body.immersive #return-editor {
-  display: block;
-  position: fixed;
-  z-index: 20;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--tile);
-  color: #fff;
-  opacity: 0;
-  border: 0;
-  padding: 10px 15px;
-  border-radius: 0 0 10px 10px;
-  cursor: pointer;
-  transition: opacity var(--motion-fast);
-}
-body.immersive #return-editor:is(:hover, :focus-visible) {
-  opacity: 1;
-}
-@media (pointer: coarse) {
-  body.immersive #return-editor {
-    opacity: 0.7;
-  }
 }
 
 /* Placement controls stay in one row as the command bar changes width. */
@@ -1251,9 +1224,6 @@ canvas.pointing {
   width: 100%;
   height: 100%;
   border: 0;
-}
-#return-editor {
-  font: var(--type-label);
 }
 @media (prefers-reduced-motion: no-preference) {
   body:has(#joining[hidden]) #planner form {

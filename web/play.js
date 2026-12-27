@@ -146,6 +146,7 @@ export async function play(worker, result, report, query, user, place, addon = {
     pause = () => {};
   const api = {
     pause: (on) => pause(on),
+    gameKey: (event) => routeKey(event, true),
     worker,
     canvas,
     view,
@@ -358,17 +359,18 @@ export async function play(worker, result, report, query, user, place, addon = {
     flush();
     worker.postMessage({ key: code, down });
   }
-  window.onkeydown = (e) => {
+  function routeKey(e, exclusive) {
     if (!joining.hidden) return;
     // A key pressed in one of the page's own controls (a button, a field, an add-on's panel) is the control's.
     if (e.target instanceof Element && e.target !== document.body && e.target !== canvas) return;
     // Shortcuts stay the browser's. macOS sends no keyup for a key pressed with Command, so it would stick.
     const shortcut = e.metaKey || e.ctrlKey || /^F\d+$/.test(e.code);
-    if (!shortcut) e.preventDefault();
+    if (!shortcut || (exclusive && !e.metaKey)) e.preventDefault();
     wake();
-    if (ready && ask('key', e).includes(true)) return;
+    if (!exclusive && ready && ask('key', e).includes(true)) return;
     if (!e.metaKey || e.code.startsWith('Meta')) key(e.code, true);
-  };
+  }
+  window.onkeydown = (event) => routeKey(event, false);
   window.onkeyup = (e) => key(e.code, false);
   let lastSubmitted = 0,
     frameMs = 0,

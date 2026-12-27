@@ -1572,7 +1572,9 @@ function ProjectRail({
             <button
               type="button"
               className="hide-editor"
-              aria-label="Hide editor"
+              aria-label="Immersive mode"
+              aria-keyshortcuts="F8"
+              title="Immersive mode (F8)"
               onClick={() => document.querySelector('#planner .immerse').click()}
             >
               <Icon name="expand" />
@@ -4039,7 +4041,7 @@ function Composer({
           </div>
           <div className="tools">
             <Placement />
-            <Action className="immerse" name="expand" label="Hide editor (F8)" />
+            <Action className="immerse" name="expand" label="Immersive mode (F8)" />
           </div>
         </div>
       </form>

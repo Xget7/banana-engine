@@ -2,7 +2,7 @@ import { freeCamera, isSite } from './camera/runtime.js';
 import { feedback, slide } from './feedback.js';
 import { queuedTicket } from './ticket-model.js';
 
-function moveComposer(root, canvas, onImmersive) {
+function moveComposer(root, canvas, gameKey, onImmersive) {
   const bar = root.querySelector('form');
   const tools = root.querySelector('.game-actions');
   const handle = tools.querySelector('.toolbar-grip');
@@ -40,11 +40,6 @@ function moveComposer(root, canvas, onImmersive) {
   };
   window.addEventListener('resize', resetTools);
   const handles = '.emblem, .idea-heading, .chat-grip';
-  const restore = document.createElement('button');
-  restore.id = 'return-editor';
-  restore.textContent = 'Show editor / Esc';
-  restore.type = 'button';
-  document.body.append(restore);
   const clamp = (v, lo, hi) => Math.min(Math.max(lo, v), Math.max(lo, hi));
   let xy, drag;
   function historyRoom(top) {
@@ -142,22 +137,20 @@ function moveComposer(root, canvas, onImmersive) {
     if (!on) fit();
   }
   bar.querySelector('.immerse').onclick = () => toggle(true);
-  restore.onclick = () => toggle(false);
+  canvas.addEventListener('touchstart', (event) => {
+    if (immersive() && event.touches.length === 3) toggle(false);
+  });
   window.addEventListener(
     'keydown',
     (e) => {
-      if (
-        e.repeat ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        e.target.closest?.('#design-board,.review-photo')
-      )
-        return;
-      if (e.code === 'F8' || (immersive() && e.key === 'Escape')) {
+      if (e.target.closest?.('#design-board,.review-photo')) return;
+      if (e.code === 'F8' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        toggle(!immersive());
+        if (!e.repeat) toggle(!immersive());
+      } else if (immersive()) {
+        e.stopImmediatePropagation();
+        gameKey(e);
       }
     },
     true,
@@ -259,7 +252,16 @@ export function attach(api, mount) {
   };
 }
 function planner(
-  { worker, ready, fire, canvas, audio, user, viewport = () => [canvas.width, canvas.height] },
+  {
+    worker,
+    ready,
+    fire,
+    canvas,
+    audio,
+    user,
+    gameKey,
+    viewport = () => [canvas.width, canvas.height],
+  },
   camera,
   mount,
 ) {
@@ -272,12 +274,11 @@ function planner(
     output.textContent = '';
     if (mode) setMode(0);
   });
-  moveComposer(root, canvas, (on) => {
-    if (on) {
-      root.querySelector('.freeze[aria-pressed=true]')?.click();
-    }
-    if (on && mode) setMode(0);
-    if (on) setSelecting(false);
+  moveComposer(root, canvas, gameKey, (on) => {
+    if (!on) return;
+    resumePlay();
+    if (mode) setMode(0);
+    setSelecting(false);
   });
   const find = (s) => root.querySelector(s);
   const input = find('form input'),
