@@ -144,7 +144,8 @@ R6 steps were measured on a body from
   It then reads Air until Landed, also coming down within that distance.
 - When a script takes the floor away after the step (unparents it, moves it, turns `CanCollide` off) or moves the root off it or onto another, FloorMaterial changes before the next `PreSimulation`, with the state still Running (measured, `be036-floor-phase-1226`, `be036-floor-controls-1226`, `be036-floor-signal-1226`).
   Writing the root's `CFrame` changes it inside the write, before the script's next line (measured, `be036-floor-signal-1226` and `fall/tie-probe`); the other edits change it later, and Rook does so at the end of the frame.
-  Whether a `Position` write, a `PivotTo` or a write to another part of the assembly does the same is unmeasured, and Rook waits for the end of the frame.
+  One Heartbeat after a client character's `PivotTo`, Studio reads the new floor (set `be036-grace`, `grace_player`), and Rook reads it inside the call, as for the `CFrame` write; that Studio does so inside the call is Inference.
+  Whether a `Position` write or a write to another part of the assembly does the same is unmeasured, and Rook waits for the end of the frame.
   A root in the air moved onto a floor, and a client's own character, are unmeasured.
 - With Jumping disabled by `SetStateEnabled`, `Jump = true` does nothing
   to the player's own character and `Jump` goes back to false. A Humanoid

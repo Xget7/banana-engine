@@ -12,6 +12,11 @@ fn a_moved_root_reads_its_floor_at_once_and_a_floor_edit_before_the_next_step() 
         ),
         ("root.CFrame += Vector3.new(0, 15, 0)", "Air", "Air"),
         ("root.CFrame += Vector3.new(0, 0, 26)", "Wood", "Wood"),
+        (
+            "model:PivotTo(model:GetPivot() + Vector3.new(0, 15, 0))",
+            "Air",
+            "Air",
+        ),
     ];
     for (edit, at_once, material) in cases {
         let source = format!(

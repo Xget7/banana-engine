@@ -36,7 +36,7 @@ pub use views::{
 
 const TERRAIN_LIMIT: i16 = 32000;
 
-fn feel_floor(w: &mut World, root: InstanceId) -> Result<(), DomError> {
+pub fn feel_floor(w: &mut World, root: InstanceId) -> Result<(), DomError> {
     const AIR: u32 = 1792;
     let Some((humanoid, material)) = w.physics.floor_under_moved_root(&mut w.dom, root) else {
         return Ok(());

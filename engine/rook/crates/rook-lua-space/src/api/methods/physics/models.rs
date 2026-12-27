@@ -6,7 +6,7 @@ use rook_types::{CFrame, NumberRange, NumberSequence, NumberSequenceKeypoint, Va
 use crate::api::instance::{settle_joints, settle_joints_within};
 use crate::api::methods::{RawMethod, mutate, ret_instances};
 use crate::api::model_bounds::{bounding_box, parts_of, pivot_of, primary_part};
-use crate::api::properties::{cframe, part_cframe, part_ids, set_cframe};
+use crate::api::properties::{cframe, feel_floor, part_cframe, part_ids, set_cframe};
 use crate::api::scripts::calling_script;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::convert::vector3_to_lua;
@@ -78,7 +78,11 @@ fn store_pivot(w: &mut World, model: InstanceId, pivot: CFrame) -> Result<(), Do
 
 pub(super) fn pivot_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let target: LCFrame = a.userdata(0, "CFrame")?;
-    mutate(lua, |w| set_pivot(w, this, target.0))?;
+    mutate(lua, |w| {
+        set_pivot(w, this, target.0)?;
+        let root = primary_part(w, this).unwrap_or(this);
+        feel_floor(w, root)
+    })?;
     Outcome::ret(lua, ())
 }
 
