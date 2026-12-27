@@ -412,3 +412,45 @@ fn a_returning_reference_does_not_keep_a_copy_nothing_holds() {
         assert_eq!(sizes(&session), empty, "{case}: afterwards");
     }
 }
+
+#[test]
+fn a_held_part_moved_out_of_a_hidden_model_keeps_it_as_parent_until_released() {
+    let mut dm = DataModel::new(&Options::default()).unwrap();
+    dm.start();
+    let mut session = Session::new(dm, Options::default());
+    session.join("First", 1).unwrap();
+
+    run(session.server_mut(), "piece('Gone', 5); piece('Moved', 6)");
+    settle(&mut session);
+    let meshes = ["Gone", "Moved"].map(|name| mesh(session.server(), name));
+    run(
+        session.server_mut(),
+        "local model = Instance.new('Model'); model.Name = 'Model'; model.Parent = workspace
+        workspace.Gone.Parent = model; workspace.Moved.Parent = model",
+    );
+    settle(&mut session);
+    client_lua(
+        &mut session,
+        "_G.kept = workspace:WaitForChild('Model'):WaitForChild('Moved')",
+    );
+    for step in [
+        "_G.model = workspace.Model; _G.model.Parent = game:GetService('ServerStorage')",
+        "_G.moved = _G.model.Moved; _G.moved.Parent = game:GetService('ServerStorage')",
+        "_G.model:Destroy(); _G.model = nil",
+        "_G.moved:Destroy(); _G.moved = nil",
+    ] {
+        run(session.server_mut(), step);
+        sweep(&mut session);
+        client_lua(&mut session, "assert(_G.kept.Parent.Name == 'Model')");
+        assert_eq!(
+            held(session.client(0).unwrap(), meshes),
+            [true; 2],
+            "{step}"
+        );
+    }
+
+    client_lua(&mut session, "_G.kept = nil");
+    sweep(&mut session);
+    sweep(&mut session);
+    assert_eq!(held(session.client(0).unwrap(), meshes), [false; 2]);
+}
