@@ -35,6 +35,7 @@ use crate::characters_area::AT;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{DomError, InstanceId};
 use rook_types::Value;
+use std::ops::Range;
 
 use crate::api::instance::push_instance;
 use crate::api::methods::dom_queries::players_of;
@@ -473,18 +474,7 @@ fn spawn_character_with(
     }
     let old = with_world(lua, |w| w.dom.ref_property(player, "Character"));
     if let Some(old) = old {
-        let ud = push_instance(lua, old)?;
-        fire(
-            lua,
-            &SignalKey::event(player, "CharacterRemoving"),
-            &[LuaValue::UserData(ud)],
-        );
-        mutate(lua, |w| {
-            if w.dom.is_destroyed(old) {
-                return Ok(());
-            }
-            w.dom.set_parent(old, None)
-        })?;
+        remove_character(lua, player, old)?;
     }
     let (character, head_to_quiet) = mutate(lua, |w| {
         let first = w.spawned.insert(player);
@@ -545,19 +535,8 @@ fn spawn_character_with(
         reset_player_gui(dom, player, first)?;
         Ok((character, head_to_quiet))
     })?;
-    let assigned = with_world(lua, |w| -> Result<_, DomError> {
-        let start = w.dom.journal().end();
-        w.dom
-            .set_property_by_name(player, "Character", Value::Ref(Some(character.to_ref())))?;
-        Ok(start..w.dom.journal().end())
-    })
-    .map_err(ScriptError::from)?;
-    let ud = push_instance(lua, character)?;
-    fire(
-        lua,
-        &SignalKey::event(player, "CharacterAdded"),
-        &[LuaValue::UserData(ud)],
-    );
+    let assigned = store_character(lua, player, Value::Ref(Some(character.to_ref())))?;
+    announce_character(lua, player, character)?;
     crate::runtime::threads::dispatch_range(lua, assigned);
     with_world(lua, |w| {
         match head_to_quiet.filter(|&head| !w.dom.is_destroyed(head)) {
@@ -581,6 +560,76 @@ fn spawn_character_with(
         with_world(lua, |w| w.area[AT].looks.retired.insert(player, old));
     }
     Ok((character, done))
+}
+
+fn remove_character(lua: &Lua, player: InstanceId, old: InstanceId) -> ApiResult<()> {
+    let ud = push_instance(lua, old)?;
+    fire(
+        lua,
+        &SignalKey::event(player, "CharacterRemoving"),
+        &[LuaValue::UserData(ud)],
+    );
+    mutate(lua, |w| {
+        if w.dom.is_destroyed(old) {
+            return Ok(());
+        }
+        w.dom.set_parent(old, None)
+    })
+}
+
+fn store_character(lua: &Lua, player: InstanceId, value: Value) -> ApiResult<Range<u64>> {
+    with_world(lua, |w| -> Result<_, DomError> {
+        let start = w.dom.journal().end();
+        w.dom.set_property_by_name(player, "Character", value)?;
+        Ok(start..w.dom.journal().end())
+    })
+    .map_err(ScriptError::from)
+}
+
+fn announce_character(lua: &Lua, player: InstanceId, character: InstanceId) -> ApiResult<()> {
+    let ud = push_instance(lua, character)?;
+    fire(
+        lua,
+        &SignalKey::event(player, "CharacterAdded"),
+        &[LuaValue::UserData(ud)],
+    );
+    Ok(())
+}
+
+pub(crate) fn write_character(
+    lua: &Lua,
+    player: InstanceId,
+    name: &str,
+    value: &Value,
+) -> Option<ApiResult<()>> {
+    let Value::Ref(new) = value else {
+        return None;
+    };
+    let server_player =
+        name == "Character" && with_world(lua, |w| !w.is_client && w.dom.is_a(player, "Player"));
+    server_player.then(|| assign_character(lua, player, new.map(InstanceId::from_ref)))
+}
+
+fn assign_character(lua: &Lua, player: InstanceId, new: Option<InstanceId>) -> ApiResult<()> {
+    let old = with_world(lua, |w| w.dom.ref_property(player, "Character"));
+    if old == new {
+        return Ok(());
+    }
+    if let Some(old) = old {
+        remove_character(lua, player, old)?;
+    }
+    let assigned = store_character(lua, player, Value::Ref(new.map(InstanceId::to_ref)))?;
+    if let Some(new) = new {
+        announce_character(lua, player, new)?;
+    }
+    if assigned.is_empty() {
+        if let Some(property) = with_world(lua, |w| w.dom.property_id(player, "Character")) {
+            crate::runtime::threads::fire_change(lua, player, property);
+        }
+    } else {
+        crate::runtime::threads::dispatch_range(lua, assigned);
+    }
+    Ok(())
 }
 
 /// Copies of `from`'s archivable children under `to`.

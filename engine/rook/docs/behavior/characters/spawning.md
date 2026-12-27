@@ -105,6 +105,8 @@ client changing health locally.
 A load fires `CharacterRemoving` with the old character still in Workspace and unparents it.
 The old character and its Tools are kept until the player's next load, which destroys them before its own `CharacterRemoving`, or until the player leaves (measured in Studio 0.751.0.7511598: `Destroying` does not fire on the replaced character within a second).
 `CharacterAdded` is queued before the `Character` changed signal.
+A server script's write of `Player.Character` runs the same order: `CharacterRemoving` with the old model current and parented, the old model unparented but not destroyed, `CharacterAdded`, then the changed signal, and writing the current model does nothing (measured in Studio 0.751.0.7511605, two sessions, set `be106-assign`).
+A handler that writes `Character` again runs its write in full inside the outer one, which then finishes with its own model.
 
 ### Joint release on death
 

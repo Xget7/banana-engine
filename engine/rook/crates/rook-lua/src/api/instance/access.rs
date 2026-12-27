@@ -433,6 +433,10 @@ fn write(
     } else {
         converted
     };
+    if script && let Some(result) = crate::runtime::area::write_character(lua, id, name, &converted)
+    {
+        return Ok(result);
+    }
     let rescale = script
         .then(|| crate::runtime::area::before_scale_write(lua, id, name, &mut converted))
         .flatten();

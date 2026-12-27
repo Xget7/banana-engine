@@ -101,6 +101,7 @@ pub(crate) static AREA: Area = Area {
             .map(|rescale| Box::new(rescale) as Box<dyn Any>)
     },
     jump_request: movement::jump_request,
+    write_character: characters::write_character,
     after_scale_write: |lua, rescale| match rescale.downcast_ref() {
         Some(rescale) => characters::after_scale_write(lua, rescale),
         None => Ok(()),

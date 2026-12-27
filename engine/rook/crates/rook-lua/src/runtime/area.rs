@@ -87,6 +87,7 @@ pub struct Moving {
 pub type PropertyWrite =
     fn(&mut World, InstanceId, &str, &Value) -> Option<Option<Result<(), DomError>>>;
 pub type BeforeScaleWrite = fn(&Lua, InstanceId, &str, &mut Value) -> Option<Box<dyn Any>>;
+pub type WriteCharacter = fn(&Lua, InstanceId, &str, &Value) -> Option<ApiResult<()>>;
 pub type Moved = fn(&Lua, InstanceId, Box<dyn Any>) -> Result<(), DomError>;
 
 pub type State = fn(&mut Dom) -> Box<dyn AreaData>;
@@ -111,6 +112,7 @@ pub struct Area {
     pub before_scale_write: BeforeScaleWrite,
     pub jump_request: fn(&Lua, InstanceId, &str, &Value) -> Option<InstanceId>,
     pub after_scale_write: fn(&Lua, &dyn Any) -> ApiResult<()>,
+    pub write_character: WriteCharacter,
     pub grip_written: fn(&mut World, InstanceId) -> Result<(), DomError>,
     pub moving: fn(&Lua, InstanceId, Option<InstanceId>) -> Moving,
     pub moved_dom: fn(&mut Dom, InstanceId) -> Result<(), DomError>,
@@ -176,6 +178,7 @@ impl Area {
         before_scale_write: |_, _, _, _| None,
         jump_request: |_, _, _, _| None,
         after_scale_write: |_, _| Ok(()),
+        write_character: |_, _, _, _| None,
         grip_written: |_, _| Ok(()),
         moving: |_, _, _| Moving {
             weld: None,
@@ -307,6 +310,15 @@ pub(crate) fn before_scale_write(
 
 pub(crate) fn after_scale_write(lua: &Lua, rescale: &dyn Any) -> ApiResult<()> {
     all().try_for_each(|area| (area.after_scale_write)(lua, rescale))
+}
+
+pub(crate) fn write_character(
+    lua: &Lua,
+    id: InstanceId,
+    name: &str,
+    value: &Value,
+) -> Option<ApiResult<()>> {
+    all().find_map(|area| (area.write_character)(lua, id, name, value))
 }
 
 pub(crate) fn jump_request(

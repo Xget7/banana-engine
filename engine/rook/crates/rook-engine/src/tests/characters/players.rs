@@ -896,6 +896,95 @@ fn load_character_removing_and_added_reach_the_client_once() {
 }
 
 #[test]
+fn a_scripts_write_of_character_removes_the_old_model_and_announces_the_new() {
+    let setup = r#"local players=game:GetService("Players")
+local p=players:GetPlayers()[1] or players.PlayerAdded:Wait()
+if not p.Character then p.CharacterAdded:Wait() end
+task.wait(1)
+local names,count,trail,hooks={},0,{},{}
+local function name(c)
+ if c==nil then return "nil" end
+ if not names[c] then count+=1 names[c]="x"..count end
+ return names[c]
+end
+local function model(label)
+ local m=Instance.new("Model")
+ local part=Instance.new("Part")
+ part.Name="HumanoidRootPart"
+ part.Anchored=true
+ part.Parent=m
+ m.PrimaryPart=part
+ m.Parent=workspace
+ names[m]=label
+ return m
+end
+local function event(kind,c)
+ table.insert(trail,kind..":"..name(c).."(current="..name(p.Character)..",parented="..tostring(c~=nil and c.Parent~=nil)..")")
+ local hook=hooks[kind]
+ if hook then hooks[kind]=nil hook() end
+end
+p.CharacterAdded:Connect(function(c) event("added",c) end)
+p.CharacterRemoving:Connect(function(c) event("removing",c) end)
+p:GetPropertyChangedSignal("Character"):Connect(function() table.insert(trail,"changed:"..name(p.Character)) end)
+local function set(value)
+ local ok=pcall(function() p.Character=value end)
+ table.insert(trail,(ok and "set:" or "refused:")..name(value))
+end
+local function case(label,start,act)
+ hooks={}
+ set(start)
+ task.wait(0.2)
+ trail={}
+ act()
+ task.wait(0.2)
+ print(label,"order",table.concat(trail," "),"final",name(p.Character),"startParented",start~=nil and start.Parent~=nil)
+end
+local a,b=model("a"),model("b")
+case("replace",a,function() set(b) end)
+a=model("a")
+case("same",a,function() set(a) end)
+a=model("a")
+case("to-nil",a,function() set(nil) end)
+case("nil-nil",nil,function() set(nil) end)
+a=model("a")
+case("from-nil",nil,function() set(a) end)
+a,b=model("a"),model("b")
+local c=model("c")
+case("in-removing-other",a,function() hooks.removing=function() set(c) end set(b) end)
+a,b=model("a"),model("b")
+case("in-removing-nil",a,function() hooks.removing=function() set(nil) end set(b) end)
+a,b=model("a"),model("b")
+case("in-removing-same-target",a,function() hooks.removing=function() set(b) end set(b) end)
+a,b,c=model("a"),model("b"),model("c")
+case("in-added-other",a,function() hooks.added=function() set(c) end set(b) end)
+a,b=model("a"),model("b")
+case("in-added-nil",a,function() hooks.added=function() set(nil) end set(b) end)
+a=model("a")
+local part=Instance.new("Part")
+part.Parent=workspace
+names[part]="part"
+case("part",a,function() set(part) end)
+"#;
+    let session = session_with(setup, &["A"], 8.0, &Options::default());
+    assert_eq!(
+        lines(session.server()),
+        [
+            "replace order removing:a(current=a,parented=true) added:b(current=b,parented=true) changed:b set:b final b startParented false",
+            "same order set:a final a startParented true",
+            "to-nil order removing:a(current=a,parented=true) changed:nil set:nil final nil startParented false",
+            "nil-nil order set:nil final nil startParented false",
+            "from-nil order added:a(current=a,parented=true) changed:a set:a final a startParented false",
+            "in-removing-other order removing:a(current=a,parented=true) removing:a(current=a,parented=true) added:c(current=c,parented=true) changed:c set:c added:b(current=b,parented=true) changed:b set:b final b startParented false",
+            "in-removing-nil order removing:a(current=a,parented=true) removing:a(current=a,parented=true) changed:nil set:nil added:b(current=b,parented=true) changed:b set:b final b startParented false",
+            "in-removing-same-target order removing:a(current=a,parented=true) removing:a(current=a,parented=true) added:b(current=b,parented=true) changed:b set:b added:b(current=b,parented=true) changed:b set:b final b startParented false",
+            "in-added-other order removing:a(current=a,parented=true) added:b(current=b,parented=true) removing:b(current=b,parented=true) added:c(current=c,parented=true) changed:c set:c changed:c set:b final c startParented false",
+            "in-added-nil order removing:a(current=a,parented=true) added:b(current=b,parented=true) removing:b(current=b,parented=true) changed:nil set:nil changed:nil set:b final nil startParented false",
+            "part order refused:part final a startParented true",
+        ]
+    );
+}
+
+#[test]
 fn a_replaced_character_outlives_the_load_that_replaced_it() {
     let mut server = Server::new(&Options::default()).unwrap();
     add_script(
