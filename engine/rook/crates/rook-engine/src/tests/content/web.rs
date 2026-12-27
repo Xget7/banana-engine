@@ -408,3 +408,52 @@ fn stored_thumbnails_are_asked_for_again_once_stale() {
     assert_eq!(requests.try_iter().count(), 0);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_malformed_ownership_answer_is_refused_and_grants_nothing() {
+    let asked = [
+        ("BadgeService", "UserHasBadgeAsync", "5", "badgeId"),
+        ("MarketplaceService", "UserOwnsGamePassAsync", "5", "id"),
+        (
+            "MarketplaceService",
+            "PlayerOwnsAssetAsync",
+            "game.Players.Ann",
+            "id",
+        ),
+    ];
+    let replies = [
+        (r#"{"data":[{"KEY":77}]}"#, "true"),
+        (r#"{"data":[]}"#, "false"),
+        (r#"{"data":[{"KEY":78}]}"#, "false"),
+        ("{}", "refused"),
+        (r#"{"data":null}"#, "refused"),
+        (r#"{"data":{}}"#, "refused"),
+        (r#"{"data":[null]}"#, "refused"),
+        (r#"{"data":[{}]}"#, "refused"),
+        (r#"{"data":[{"KEY":"77"}]}"#, "refused"),
+        (r#"{"data":[{"KEY":77},null]}"#, "refused"),
+    ];
+    let mut wrong = Vec::new();
+    for (service, member, who, key) in asked {
+        for (reply, expected) in replies {
+            let reply = reply.replace("KEY", key);
+            let body = reply.clone().into_bytes();
+            let (base, requests) = host(move |_, _| (200, body.clone()));
+            let mut s = with_ann(Endpoints::new(Some(&base), []));
+            s.run_extra_script(&format!(
+                r#"
+                local service = game:GetService("{service}")
+                local ok, value = pcall(service.{member}, service, {who}, 77)
+                print(if ok then tostring(value) elseif string.find(value, "Malformed") then "refused" else value)
+                "#
+            ))
+            .unwrap();
+            let out = step_until(&mut s, |out| !out.is_empty());
+            assert!(requests.try_recv().is_ok(), "{member} sent no request");
+            if out != [expected] {
+                wrong.push(format!("{member} {reply}: {out:?}, want {expected}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

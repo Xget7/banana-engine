@@ -253,6 +253,33 @@ fn ask<T: mlua::IntoLuaMulti + 'static>(
     )
 }
 
+fn ask_owned(
+    lua: &Lua,
+    domain: &str,
+    path: &str,
+    key: &'static str,
+    item: i64,
+) -> ApiResult<Outcome> {
+    let Some(url) = web::url(lua, domain, path) else {
+        return Outcome::ret(lua, false);
+    };
+    web::call(
+        lua,
+        WebRequest::get(url),
+        Box::new(move |lua, answer| values(lua, owned(&web::json(answer)?, key, item)?)),
+    )
+}
+
+fn owned(json: &Json, key: &str, item: i64) -> Result<bool, String> {
+    let malformed = || "Malformed ownership answer".to_owned();
+    let entries = json["data"].as_array().ok_or_else(malformed)?;
+    let mut found = false;
+    for entry in entries {
+        found |= entry[key].as_i64().ok_or_else(malformed)? == item;
+    }
+    Ok(found)
+}
+
 /// `GET friends/v1/users/{id}/friends/statuses?userIds={other}`.
 fn is_friends_with(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     a.check_declared(lua)?;
@@ -326,14 +353,14 @@ fn user_has_badge(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
                 .into(),
         ));
     }
-    ask(lua, "badges", &path, false, |d| !d.is_empty())
+    ask_owned(lua, "badges", &path, "badgeId", badge)
 }
 
 /// `GET inventory/v1/users/{id}/items/GamePass/{pass}`.
 fn owns_game_pass(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (user, pass) = (id(a, 0)?, id(a, 1)?);
     let path = format!("/v1/users/{user}/items/GamePass/{pass}");
-    ask(lua, "inventory", &path, false, |d| !d.is_empty())
+    ask_owned(lua, "inventory", &path, "id", pass)
 }
 
 /// `GET inventory/v1/users/{id}/items/Asset/{asset}` for a Player.
@@ -346,5 +373,5 @@ fn player_owns_asset(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         ));
     }
     let path = format!("/v1/users/{}/items/Asset/{asset}", player_id(lua, player));
-    ask(lua, "inventory", &path, false, |d| !d.is_empty())
+    ask_owned(lua, "inventory", &path, "id", asset)
 }
