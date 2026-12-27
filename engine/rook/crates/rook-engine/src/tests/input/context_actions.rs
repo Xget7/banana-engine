@@ -50,6 +50,8 @@ fn bindings_take_keys_by_priority_then_newest() {
     assert_eq!(
         lines(session.client(index).unwrap()),
         [
+            "high Cancel",
+            "high Cancel",
             "high Begin",
             "new Begin",
             "high End",
@@ -434,7 +436,7 @@ fn a_binding_cancels_the_action_it_covers_replaces_or_unbinds() {
         [
             "first ",
             "covers one Cancel None",
-            "below ",
+            "below two Cancel None",
             "unbinds one Cancel None",
             "moves two Cancel None",
             "same input two Cancel None, two Cancel None",
@@ -842,6 +844,9 @@ fn stack_order_is_the_place_among_the_bindings_held_now() {
         bind("D") say("D")
         cas:UnbindAllActions()
         bind("E") say("E")
+        cas:BindActionAtPriority("High", none, false, 3000, Enum.KeyCode.H)
+        cas:BindActionAtPriority("Low", none, false, 1000, Enum.KeyCode.J)
+        say("Low") say("E") say("High")
         "#,
     );
     server.start();
@@ -850,7 +855,7 @@ fn stack_order_is_the_place_among_the_bindings_held_now() {
     session.run_for(0.1);
     assert_eq!(
         lines(session.client(index).unwrap()),
-        ["A 1", "B 2", "A 2", "B 1", "C 1", "D 3", "E 1"]
+        ["A 1", "B 2", "A 2", "B 1", "C 1", "D 3", "E 1", "Low 1", "E 2", "High 3"]
     );
 }
 

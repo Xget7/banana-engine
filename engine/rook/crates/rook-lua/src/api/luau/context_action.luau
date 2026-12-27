@@ -291,20 +291,20 @@ end
 local function covered_by(stack, b, over)
   local covered = {}
   local function add(bound)
-    if bound ~= b and (over or outranks(b, bound)) and not table.find(covered, bound) then
+    if not table.find(covered, bound) then
       table.insert(covered, bound)
     end
   end
   for _, want in b.inputs do
     for _, bound in stack do
-      if bound ~= b and takes(bound, want) then
+      if takes(bound, want) then
         add(bound)
         break
       end
     end
   end
   for object, bound in active do
-    if matches_input(b, object) and table.find(stack, bound) then
+    if (over or outranks(b, bound)) and matches_input(b, object) and table.find(stack, bound) then
       add(bound)
     end
   end
@@ -362,7 +362,7 @@ function api.bind_activate(inputType, ...)
   activators[inputType] = keys
   if not activation_places[inputType] then
     count += 1
-    activation_places[inputType] = count
+    activation_places[inputType] = { priority = DEFAULT_PRIORITY, order = count }
   end
 end
 
@@ -392,29 +392,28 @@ function api.activates(inputType, key)
   return keys ~= nil and table.find(keys, key) ~= nil
 end
 
-local function held_orders(kind)
-  local orders = {}
-  for _, b in stacks[kind] do
-    table.insert(orders, b.order)
-  end
+local function held_places(kind)
+  local places = table.clone(stacks[kind])
   if kind == "game" then
-    for _, order in activation_places do
-      table.insert(orders, order)
+    for _, place in activation_places do
+      table.insert(places, place)
     end
   end
-  table.sort(orders)
-  return orders
+  table.sort(places, function(a, b)
+    return outranks(b, a)
+  end)
+  return places
 end
 
 -- What GetAllBoundActionInfo returns: each binding's info by name.
 function api.info(kind)
   local all = {}
-  local orders = held_orders(kind)
+  local places = held_places(kind)
   for _, b in stacks[kind] do
     all[b.name] = {
       inputTypes = table.clone(b.inputs),
       priorityLevel = b.priority,
-      stackOrder = table.find(orders, b.order),
+      stackOrder = table.find(places, b),
       createTouchButton = b.touch or nil,
       description = b.description,
       title = b.title,

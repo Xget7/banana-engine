@@ -32,7 +32,12 @@ script. Earlier rules (priority, the stack, `Pass`) follow creator-docs.
   `UserInputState.Cancel` InputObject (KeyCode Unknown/None, UserInputType
   None, Position zero) when it is unbound or replaced, or when another
   action is bound over the same input (creator-docs ContextActionService:
-  BindAction; Inference for the overlap rule when priorities differ).
+  BindAction).
+- Binding cancels the action on top of that input's stack whatever the two
+  priorities, so a binding at 1000 cancels one at 3000 (measured in Studio
+  0.751.0.7511605 on 2026-12-26, probe `cas_mouse`, on a mouse button).
+  With three or more bindings on one input, which of them are cancelled
+  isn't measured.
 - A core binding covers a game binding of the same input whatever their
   priorities. That is how Roblox's menu cancels game actions: its script
   binds core actions as it opens, and Rook's does too when it runs
@@ -69,13 +74,17 @@ emulator's phone (viewport 801x413), in `interface-input/cas-touch` and
 
 Measured in Studio 0.751.0.7511598 on 2026-12-25, `interface-input/cas-order`.
 
-- `stackOrder` is a binding's place, by the time it was bound, among the
-  ones bound now: 1 to 13 for Roblox's PlayerModule and core ones, so a
-  game's first is 14.
-- Binding a name again moves it to the end, and unbinding closes the gap.
+- `stackOrder` is a binding's place among the ones bound now, from the
+  lowest priority to the highest, and by the time it was bound within one
+  priority (measured in Studio 0.751.0.7511605 on 2026-12-27, probe
+  `stack_priority`). At the default priority a game's first is 14, after
+  13 of Roblox's PlayerModule and core ones.
+- Binding a name again moves it to the end of its priority, and unbinding
+  closes the gap.
 - `BindActivate` takes a place too, and `UnbindAllActions` starts again
   from 1. Binding an activation again keeps its place, and unbinding it
-  gives the place up (neither is measured).
+  gives the place up. Rook sorts that place at the default priority.
+  None of these three is measured.
 
 ## Customization and local tool icons
 
