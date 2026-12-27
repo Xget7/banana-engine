@@ -1074,3 +1074,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A placement on every frame still stalls more than in Studio, and its rider still slides less.
   The saved Studio sets of the ticket and of its area show none worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 24 of 24, and nine of ten alternating runs of the test place hold 60 fps, with one of the new version at 48.5 on a busy Mac.
+- Studio batch 72, 2026-12-27: simulation `2bb68b47e69d9dd5` and renderer `33debc4c6278f175` installed, with the previous files in `graphics-before-batch72`.
+  A loaded wheel axle keeps its spin axis level (BE-577), straight Beams space their segments evenly and start their texture at Attachment0 (BE-578), and UnionAsync takes a ball as Studio's 432-triangle sphere (BE-024).
+  Virtual keys and the Escape that ends a TextBox reach the legacy Mouse and UserInputService in Studio's order, but for two priority `Cancel` callbacks (BE-116).
+  A platform a script places moves on under the character until the next update, and a script writing the pose physics just left counts as a placement; the backward correction still differs from Studio (BE-030).
+  `xtask roundtrip` names binary text that is not UTF-8, whose bytes are still replaced (BE-011).
+  Immersive mode gives the simulation the keyboard and pointer; F8 or a three-finger touch leaves it.
+  The 72 saved Studio sets of these areas show none worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 24 of 24, and six alternating runs of the test place hold 60 fps with either version.
