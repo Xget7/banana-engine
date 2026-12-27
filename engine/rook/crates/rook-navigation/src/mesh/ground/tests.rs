@@ -3,6 +3,7 @@ use rook_dom::Dom;
 use rook_physics::{Physics, TerrainChunk};
 use rook_terrain::TerrainMaterial;
 use rook_terrain::grid::edit::Shape;
+use rook_types::{CFrame, Value, Vector3};
 
 use crate::geometry::NavSnapshot;
 use crate::mesh::{self, MeshCache, Pins};
@@ -11,6 +12,7 @@ use crate::{Action, Agent, JUMP};
 
 struct Ground {
     dom: Dom,
+    physics: Physics,
     chunks: Vec<TerrainChunk>,
 }
 
@@ -21,20 +23,37 @@ impl Ground {
         let terrain = dom.create_by_name("Terrain").unwrap();
         dom.set_name(terrain, "Terrain".to_string()).unwrap();
         dom.set_parent(terrain, Some(workspace)).unwrap();
-        let mut physics = Physics::default();
+        let mut ground = Self {
+            dom,
+            physics: Physics::default(),
+            chunks: Vec::new(),
+        };
+        ground.fill(shapes);
+        ground
+    }
+
+    fn fill(&mut self, shapes: &[(Shape, TerrainMaterial)]) {
+        let workspace = self.dom.get_service("Workspace").unwrap();
+        let terrain = self.dom.children(workspace)[0];
         for (shape, material) in shapes {
-            physics
-                .edit_terrain(&mut dom, terrain, |grid| ((), grid.fill(shape, *material)))
+            (self.physics)
+                .edit_terrain(&mut self.dom, terrain, |grid| {
+                    ((), grid.fill(shape, *material))
+                })
                 .expect("Workspace's Terrain");
         }
-        physics.write_terrain(&mut dom);
-        let chunks = physics.terrain_chunks(&mut dom, Vec3::splat(-64.0), Vec3::splat(64.0));
-        Self { dom, chunks }
+        self.physics.write_terrain(&mut self.dom);
+        let reach = Vec3::splat(64.0);
+        self.chunks = self.physics.terrain_chunks(&mut self.dom, -reach, reach);
     }
 
     fn route(&self, finish: Vec3, agent: &Agent) -> Option<Route> {
+        self.kept_route(&MeshCache::default(), finish, agent)
+    }
+
+    fn kept_route(&self, cache: &MeshCache, finish: Vec3, agent: &Agent) -> Option<Route> {
         let snapshot = NavSnapshot::capture(&self.dom);
-        let (cache, mut pins) = (MeshCache::default(), Pins::default());
+        let mut pins = Pins::default();
         loop {
             let found = cache.attempt(&mut pins, || {
                 search::find_path_snapshot(
@@ -43,7 +62,7 @@ impl Ground {
                     finish,
                     agent,
                     agent.height,
-                    &cache,
+                    cache,
                     &self.chunks,
                 )
             });
@@ -141,6 +160,44 @@ fn a_jumping_agent_crosses_a_terrain_trench_from_behind_its_edge() {
         assert!(route.points[landing].x >= 4.0, "{}", route.points[landing]);
         assert!(!ground.blocked(&route, &body).contains(&true));
     }
+}
+
+#[test]
+fn kept_jump_links_follow_terrain_parts_and_radius() {
+    let mut ground = Ground::new(&floor(&[trench(4.0)]));
+    let cache = MeshCache::default();
+    let wide = Agent {
+        radius: 4.0,
+        radius_explicit: true,
+        ..agent(true)
+    };
+    let takeoff = |ground: &Ground, body: &Agent| {
+        let route = ground.kept_route(&cache, ACROSS, body)?;
+        let landing = (route.actions.iter()).position(|action| *action == Action::Jump)?;
+        Some(route.points[landing - 1].x)
+    };
+    let near = takeoff(&ground, &agent(true)).expect("a jump");
+    assert!(takeoff(&ground, &wide).expect("a jump") < near);
+
+    let workspace = ground.dom.get_service("Workspace").unwrap();
+    let roof = ground.dom.create_by_name("Part").unwrap();
+    for (name, value) in [
+        ("Size", Value::Vector3(Vector3(Vec3::new(28.0, 2.0, 32.0)))),
+        (
+            "CFrame",
+            Value::CFrame(CFrame::from_position(Vec3::new(2.0, 9.0, 0.0))),
+        ),
+        ("Anchored", Value::Bool(true)),
+    ] {
+        ground.dom.set_property_by_name(roof, name, value).unwrap();
+    }
+    ground.dom.set_parent(roof, Some(workspace)).unwrap();
+    assert_eq!(takeoff(&ground, &agent(true)), None, "under a part");
+    ground.dom.destroy(roof).unwrap();
+    assert_eq!(takeoff(&ground, &agent(true)), Some(near));
+
+    ground.fill(&[trench(16.0)]);
+    assert_eq!(takeoff(&ground, &agent(true)), None, "after digging");
 }
 
 #[test]

@@ -1,11 +1,11 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use glam::{DVec2, IVec2, Vec2, Vec3, Vec3Swizzles};
 use rook_physics::{TerrainChunk, TerrainTriangle};
 
 use super::cache::MeshCache;
 use super::corridor::{self, Corner};
-use super::leaps::{self, HOP_GAP, HOP_HEADROOM, HOP_WALL};
+use super::leaps::{HOP_GAP, HOP_HEADROOM, HOP_WALL, Links};
 use super::outline::NEIGHBORS;
 use super::polygons::Hit;
 use super::raster::{self, Area, Block, Grid, Rates, Solid, Window};
@@ -31,6 +31,7 @@ const SAMPLE: f32 = 1.0;
 const DRIFT: f32 = 4.0;
 const WATER: &str = "Water";
 const ROWS: i32 = 16;
+const LINK_SETS: usize = 4;
 
 #[derive(Clone, Copy)]
 struct Face {
@@ -174,6 +175,13 @@ pub(super) struct Ground {
     materials: Grid<u8>,
     names: Vec<&'static str>,
     rates: Rates,
+    linked: Mutex<Vec<Linked>>,
+}
+
+struct Linked {
+    radius: u32,
+    blocks: Vec<Block>,
+    links: Arc<Links>,
 }
 
 struct Column {
@@ -346,6 +354,7 @@ impl Rastering {
             materials: std::mem::replace(&mut self.materials, Grid::new(window)),
             names: std::mem::take(&mut self.names),
             rates: std::mem::take(&mut self.rates),
+            linked: Mutex::default(),
         };
         Some((self.key.clone(), ground))
     }
@@ -384,6 +393,38 @@ impl Ground {
             }
         }
         found
+    }
+
+    fn links(&self, storey: &Arc<Storey>, air: &Air, body: Body) -> Arc<Links> {
+        let window = self.level.floor.window;
+        let radius = body.radius.to_bits();
+        let blocks: Vec<Block> = (air.blocks.iter())
+            .filter(|block| block.lo.cmplt(window.hi).all() && block.hi.cmpgt(window.lo).all())
+            .copied()
+            .collect();
+        let mut kept = self.linked.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(known) = kept.iter().find(|known| {
+            known.radius == radius && known.blocks == blocks && known.links.covers(storey)
+        }) {
+            return known.links.clone();
+        }
+        let fits = |from: IVec2, to: IVec2, spots: [DVec2; 2]| {
+            let [takeoff, landing] = spots.map(|spot| self.support(spot.as_vec2()));
+            takeoff.zip(landing).is_some_and(|(takeoff, landing)| {
+                (landing.top - takeoff.top).abs() <= JUMP_RISE as f32
+                    && air.clear(from, to, takeoff.top, landing.top)
+            })
+        };
+        let links = Arc::new(Links::new(storey, &self.hops(air.sheets), body, fits));
+        if kept.len() >= LINK_SETS {
+            kept.remove(0);
+        }
+        kept.push(Linked {
+            radius,
+            blocks,
+            links: links.clone(),
+        });
+        links
     }
 
     fn body(&self, agent: &Agent, height: f32, jumps: bool) -> Body<'_> {
@@ -734,14 +775,7 @@ fn jump(
         ground.end(&storey, finish, height)?,
     ];
     let body = ground.body(agent, height, true);
-    let fits = |from: IVec2, to: IVec2, spots: [DVec2; 2]| {
-        let [takeoff, landing] = spots.map(|spot| ground.support(spot.as_vec2()));
-        takeoff.zip(landing).is_some_and(|(takeoff, landing)| {
-            (landing.top - takeoff.top).abs() <= JUMP_RISE as f32
-                && air.clear(from, to, takeoff.top, landing.top)
-        })
-    };
-    let legs = leaps::hops(&storey, &ground.hops(air.sheets), ends, body, fits)?;
+    let legs = ground.links(&storey, air, body).legs(ends, body)?;
     let legs: Vec<Vec<Vec2>> = legs.into_iter().map(|leg| leg.corners).collect();
     follow(ground, &storey, &legs, agent)
 }
