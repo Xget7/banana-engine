@@ -3,7 +3,6 @@
 //! and `Stop` calls, and AudioAnalyzers' measurements.
 //!
 //! Which wires connect and how loud a listener hears an emitter are
-//! `rook_lua_space::audio_api`'s rules, so scripts and the mixer agree.
 
 use rook_audio::SAMPLE_RATE;
 use rook_audio::effects::{Effect, Reverb};

@@ -75,9 +75,6 @@ pub fn primary_part(w: &World, model: InstanceId) -> Option<InstanceId> {
     }
 }
 
-/// `PVInstance:GetPivot` for a part is `CFrame * PivotOffset`; a model
-/// with a PrimaryPart pivots on that part, whatever its stored pivot says
-/// (measured in Studio 0.744: `WorldPivot` still reads the stored one).
 pub fn pivot_of(w: &World, id: InstanceId) -> CFrame {
     if w.dom.is_a(id, "BasePart") {
         let offset = w
@@ -95,11 +92,6 @@ pub fn pivot_of(w: &World, id: InstanceId) -> CFrame {
     }
 }
 
-/// Bounds of a model's parts as (center, size), in a box turned to the
-/// primary part's orientation, else to the saved pivot's, else to the world
-/// axes (Confirmed: creator-docs and Studio; the pivot's observed in Studio
-/// 0.742 on an archived spinning light, whose script turns it about
-/// `GetModelCFrame()`'s X axis).
 pub fn bounding_box(w: &World, model: InstanceId) -> (CFrame, Vector3) {
     let turn = match primary_part(w, model) {
         Some(p) => Some(cframe(w, p)),

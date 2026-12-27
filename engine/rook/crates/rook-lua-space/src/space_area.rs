@@ -42,30 +42,18 @@ pub(crate) struct SensorSample {
     pub(crate) search: [Option<rook_types::Value>; 2],
 }
 
-/// The audio API's script state (`api/methods/audio/audio_api.rs`).
 #[derive(Debug, Default)]
 pub struct AudioState {
-    /// The graph's instances. Interior mutability, as `Dom`'s defaults
-    /// cache: property reads, which borrow the world to read, bring it
-    /// up to date.
     pub graph: std::cell::RefCell<crate::audio_api::GraphNodes>,
-    /// AudioAnalyzers' last spectra, written by the engine on clients.
     pub spectra: FxHashMap<InstanceId, Vec<f32>>,
-    /// AudioPlayers' loaded audio, written by the engine when a file loads
-    /// or changes (`AudioPlayer:GetWaveformAsync`).
     pub waveforms: FxHashMap<InstanceId, std::sync::Arc<rook_content::decode::audio::Audio>>,
     pub files:
         FxHashMap<rook_content::ContentRef, std::sync::Arc<rook_content::decode::audio::Audio>>,
     pub shown: FxHashMap<InstanceId, rook_content::ContentRef>,
     pub built_in: Option<std::sync::Arc<rook_content::Resolver>>,
     pub streams: crate::audio_api::Streams,
-    /// `AudioPlayer:Play(atTime)` and `Stop(atTime)` calls waiting for
-    /// their time.
     pub scheduled: Vec<Scheduled>,
-    /// The last id a scheduled call returned.
     pub next_action: i64,
-    /// The connected Wires as of the last dispatched change, for
-    /// `WiringChanged` (`audio_api::wiring`).
     pub wiring: std::cell::RefCell<Option<Vec<crate::audio_api::Wiring>>>,
 }
 
@@ -74,7 +62,6 @@ pub struct Scheduled {
     pub id: i64,
     pub player: InstanceId,
     pub play: bool,
-    /// On the DataModel's clock (`SoundService:GetMixerTime`).
     pub at: f64,
 }
 
@@ -181,7 +168,6 @@ fn property_get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
             }
             Some(Value::CFrame(frame))
         }
-        // Observed: a copy's size, and smooth whatever was copied.
         "SizeInCells" if dom.is_a(id, "TerrainRegion") => {
             let (_, size) = region_voxels_of(dom, id);
             Some(Value::Vector3(rook_types::Vector3::new(
@@ -191,12 +177,10 @@ fn property_get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
             )))
         }
         "IsSmooth" if dom.is_a(id, "TerrainRegion") => Some(Value::Bool(true)),
-        // Observed: IsPlaying reads Playing, IsPaused the opposite.
         "IsPlaying" | "IsPaused" if dom.is_a(id, "Sound") => {
             let playing = dom.bool_property(id, "Playing") == Some(true);
             Some(Value::Bool(playing == (name == "IsPlaying")))
         }
-        // Observed: whether the wire carries sound now (crate::audio_api).
         "Connected" if dom.is_a(id, "Wire") => {
             let all = audio_api::all_wires(w);
             let connected = audio_api::connections(dom, &all);

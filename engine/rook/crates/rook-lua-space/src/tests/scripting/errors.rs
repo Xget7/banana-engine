@@ -2,8 +2,6 @@ use crate::tests::*;
 
 #[test]
 fn engine_calls_pass_results_and_errors_through() {
-    // No results, several results, a callback's results (the shim calls it
-    // from Lua), instance arrays, and string errors from `inst.Key` both ways.
     expect(
         r##"
         local m = Instance.new("Model")
