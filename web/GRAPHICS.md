@@ -1171,3 +1171,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `drop-range` differs in 1 of 48 rows instead of 15, and `walk-drops` in 0 of 24 instead of 1.
   The 51 relay sets and 113 Studio sets of characters, movement and input show no row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 87, 2026-12-27: simulation `77e24489bee6949e` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch87`.
+  A script that writes the root's `CFrame` reads `FloorMaterial` for the new place at once, as in Studio.
+  `fall_states` differs in 47 rows instead of 51, and the fall sets show 6 better and no worse.
+  The hosting tests hold a client's script time and memory, the waiting bytes and the separation of two sessions in one process.
+  The 51 relay sets and the Studio sets of characters, movement and input show no row worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
