@@ -3,6 +3,7 @@
 //! depth, a candidate uses its nearest possible depth. Unknown stays visible.
 //! Rebuild from this frame's poses so doors and camera cuts never lag.
 
+use super::cull::seen_runs;
 use super::*;
 use glam::{Mat4, Vec2};
 
@@ -70,12 +71,14 @@ impl Coverage {
             transform,
             depths: vec![f32::INFINITY; count],
         };
+        let view = Frustum::of(transform);
         for k in (0..seen.len()).filter(|&k| seen[k]) {
-            let (key, slots, ..) = opaque.draw(k);
+            let (key, slots, chunks, _) = opaque.draw(k);
             if key.shape != DrawShape::Part(PartShape::Block) {
                 continue;
             }
-            for instance in &opaque.pool.instances[slots.start as usize..slots.end as usize] {
+            let near = seen_runs(&view, chunks, CULL_SLOTS, 0.0, slots).flatten();
+            for instance in near.map(|at| &opaque.pool.instances[at as usize]) {
                 if let Some(quad) = instance.block_interior() {
                     // If the near plane enters the solid, its front face
                     // can disappear. The interior alone cannot prove coverage.
