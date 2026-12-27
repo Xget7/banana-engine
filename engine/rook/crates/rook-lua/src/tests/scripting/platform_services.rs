@@ -1539,3 +1539,88 @@ fn a_screenshot_asked_before_the_first_frame_waits_for_a_host() {
     let refused = "Enum.ScreenshotCaptureResult.NoDeviceSupport nil".to_owned();
     assert_eq!(asked(false), (0, vec![refused]));
 }
+
+fn server_with_two_players() -> Runtime {
+    let mut dom = Dom::new();
+    let players = dom.get_service("Players").unwrap();
+    for (name, id) in [("Here", 42), ("There", 43)] {
+        let player = dom.create_by_name("Player").unwrap();
+        dom.set_name(player, name.to_owned()).unwrap();
+        dom.set_property_by_name(player, "UserId", Value::Int64(id))
+            .unwrap();
+        dom.set_parent(player, Some(players)).unwrap();
+    }
+    Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap()
+}
+
+#[test]
+fn chat_permission_is_not_granted_for_a_user_outside_the_server() {
+    let rt = server_with_two_players();
+    rt.run_source(
+        "Script",
+        r#"
+        local chat = game:GetService("TextChatService")
+        local here, there = game.Players.Here.User, game.Players.There.User
+        local gone = User.fromId(999)
+        local function ask(label, name, ...)
+            local ok, value = pcall(chat[name], chat, ...)
+            print(label, if ok then typeof(value) else "refused")
+        end
+        ask("one present", "CanUserChatAsync", here)
+        ask("one absent", "CanUserChatAsync", gone)
+        ask("both present", "CanUsersChatAsync", here, there)
+        ask("sender absent", "CanUsersChatAsync", gone, there)
+        ask("receiver absent", "CanUsersChatAsync", here, gone)
+        chat = game:GetService("Chat")
+        ask("legacy present", "CanUsersChatAsync", 42, 43)
+        ask("legacy absent", "CanUserChatAsync", 999)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 1),
+        [
+            "one present boolean",
+            "one absent refused",
+            "both present boolean",
+            "sender absent refused",
+            "receiver absent refused",
+            "legacy present boolean",
+            "legacy absent refused",
+        ]
+    );
+}
+
+#[test]
+fn policy_info_is_refused_for_an_instance_that_is_not_a_player() {
+    let rt = server_with_two_players();
+    rt.run_source(
+        "Script",
+        r#"
+        local policy = game:GetService("PolicyService")
+        for _, row in {
+            { "player", game.Players.Here },
+            { "part", Instance.new("Part") },
+            { "folder", Instance.new("Folder") },
+            { "players", game.Players },
+            { "workspace", workspace },
+        } do
+            local ok, value = pcall(policy.GetPolicyInfoForPlayerAsync, policy, row[2])
+            print(row[1], if ok then typeof(value) else "refused")
+        end
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 1),
+        [
+            "player table",
+            "part refused",
+            "folder refused",
+            "players refused",
+            "workspace refused",
+        ]
+    );
+}

@@ -131,6 +131,13 @@ A script that calls either method without `pcall` for a user who has left stops 
 `PlayerOwnsAsset` and `PlayerOwnsAssetAsync` with asset 0 raise `MarketplaceService:PlayerOwnsAsset() second argument is not a valid assetId (supplied assetId was less than 0)`.
 What either answers for a real asset is unmeasured, and Rook returns `false`.
 
+## Users who must be in the server
+
+`CanUserChatAsync` and `CanUsersChatAsync`, on `TextChatService` and on `Chat`, raise `<method>: the user is not in this server` for a user who is no player of the server, and otherwise return `true`.
+`PolicyService:GetPolicyInfoForPlayerAsync` raises `Instance was not a player` for an instance that is not a `Player`.
+Both refusals follow the Creator Hub (snapshot 2026-12-18) and are not measured in Studio; the chat text is Rook's own wording.
+Unmeasured: what either answers during `PlayerRemoving`, what policy answers for a saved `Player` who has left, and the documented client limits, which Rook does not enforce.
+
 ## Privileged members and service parents
 
 Measured in Studio 0.751.0.7511598, unpublished place, set `be010-access`, two Play sessions.

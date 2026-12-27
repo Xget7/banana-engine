@@ -4,19 +4,51 @@
 //! to that file instead of to scripts. See docs/behavior/gui/chat.md.
 
 use mlua::{Lua, MultiValue, Table, Value as LuaValue};
+use rook_dom::InstanceId;
 
 use super::RawMethod;
+use crate::api::methods::dom_queries::players_of;
 use crate::api::methods::ret_instance;
 use crate::net::{RemoteKind, RemoteMessage, pack};
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, api_fn, with_world};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         // Everyone may chat with everyone in a local server.
-        ("TextChatService" | "Chat", "CanUserChatAsync" | "CanUsersChatAsync") => super::true_,
+        ("TextChatService" | "Chat", "CanUserChatAsync") => can_user_chat,
+        ("TextChatService" | "Chat", "CanUsersChatAsync") => can_users_chat,
         _ => return None,
     })
+}
+
+fn can_user_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    in_server(lua, a, 0)?;
+    Outcome::ret(lua, true)
+}
+
+fn can_users_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    in_server(lua, a, 0)?;
+    in_server(lua, a, 1)?;
+    Outcome::ret(lua, true)
+}
+
+fn in_server(lua: &Lua, a: &Args, i: usize) -> ApiResult<()> {
+    let user = a.user_id(i)?;
+    let present = with_world(lua, |w| {
+        w.dom.find_service("Players").is_some_and(|players| {
+            players_of(w, players)
+                .into_iter()
+                .any(|p| w.dom.number_property(p, "UserId").map(|id| id as i64) == Some(user))
+        })
+    });
+    if present {
+        return Ok(());
+    }
+    Err(ScriptError(format!(
+        "{}: the user is not in this server",
+        a.member().1
+    )))
 }
 
 pub(crate) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {

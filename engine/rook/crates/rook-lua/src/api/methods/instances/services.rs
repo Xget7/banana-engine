@@ -183,10 +183,13 @@ pub(super) fn get_teams(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outc
 /// PolicyService:GetPolicyInfoForPlayerAsync lists the keys): a local
 /// session has no region or age to restrict by.
 pub(super) fn policy_info(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    if a.opt_instance(0).ok().flatten().is_none() {
+    let Some(player) = a.opt_instance(0).ok().flatten() else {
         return Err(ScriptError(
             "Argument 1 is invalid: expected 'Instance' instance type".into(),
         ));
+    };
+    if !with_world(lua, |w| w.dom.is_a(player, "Player")) {
+        return Err(ScriptError("Instance was not a player".into()));
     }
     let t = lua.create_table()?;
     t.set("AreAdsAllowed", true)?;

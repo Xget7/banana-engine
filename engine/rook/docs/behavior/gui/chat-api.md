@@ -101,8 +101,7 @@ and returns its `chat` answer.
 
 ## Other Chat members
 
-`CanUserChatAsync` and `CanUsersChatAsync` are true in a local server: everyone
-may chat with everyone. `FilterStringAsync` and `FilterStringForBroadcast` share
+`CanUserChatAsync` and `CanUsersChatAsync` are true for players of the server, who may all chat with each other, and raise for [a user who is not in it](../scripting/platform-services.md#users-who-must-be-in-the-server). `FilterStringAsync` and `FilterStringForBroadcast` share
 the local pass-through above.
 See [Chat](chat.md) for the chat system.
 
