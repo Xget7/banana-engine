@@ -694,11 +694,12 @@ impl Node {
             return;
         }
         if self.plane.is_none() {
-            let p = &polygons[0];
+            let splitter = polygons.remove(0);
             self.plane = Some(Plane {
-                normal: p.normal,
-                w: p.w,
+                normal: splitter.normal,
+                w: splitter.w,
             });
+            self.polygons.push(splitter);
         }
         let plane = self.plane.unwrap();
         let mut front = Vec::new();
@@ -2791,6 +2792,27 @@ mod tests {
         ] {
             let piece = &union(&[ball(Vec3::ZERO, 8.0), other], false).unwrap()[0];
             assert_eq!((piece.triangles, open_edges(piece)), (triangles, 0));
+        }
+    }
+
+    #[test]
+    fn a_turned_block_far_from_the_main_part_does_not_recurse_forever() {
+        let main = solid(Vec3::ZERO, Vec3::splat(4.0));
+        let mut other = solid(Vec3::new(100.0, 0.0, 0.0), Vec3::splat(4.0));
+        other.frame = other.frame * CFrame::angles(0.5, 0.7, 0.3);
+        let parts = [main, other];
+        for (boolean, volumes) in [
+            (union as fn(&[InputSolid], bool) -> _, &[128.0_f32][..]),
+            (subtract, &[64.0]),
+            (intersect, &[]),
+        ] {
+            let pieces = boolean(&parts, false).unwrap();
+            let found: Vec<f32> = pieces.iter().map(|p| collision(p).1.volume).collect();
+            assert_eq!(found.len(), volumes.len());
+            assert!(
+                found.iter().zip(volumes).all(|(a, b)| (a - b).abs() < 1e-2),
+                "{found:?}"
+            );
         }
     }
 }
