@@ -744,3 +744,68 @@ fn a_velocity_a_server_script_writes_reaches_the_parts_owner() {
         }
     }
 }
+
+#[test]
+fn the_server_reads_an_owners_velocity_as_late_as_its_reports_arrive() {
+    let turn = "p.AssemblyLinearVelocity = Vector3.new(-10, 0, 0)";
+    let kept = format!("p.CFrame = p.CFrame {turn}");
+    let placed = format!("p.CFrame += Vector3.new(0, 20, 0) {turn}");
+    let kick = "p:ApplyImpulse(Vector3.new(-30 * p.AssemblyMass, 0, 0))";
+    let lag = Lag::frames(4, 5);
+    for (name, from_owner, action, lag, stale) in [
+        ("server write, no delay", false, turn, Lag::default(), 0..=0),
+        ("server write", false, turn, lag, 8..=10),
+        ("server write, same CFrame", false, &*kept, lag, 8..=10),
+        ("server write, new CFrame", false, &*placed, lag, 0..=0),
+        ("owner write", true, turn, lag, 4..=6),
+        ("owner impulse", true, kick, lag, 4..=6),
+    ] {
+        let mut server = Server::new(&Options::default()).unwrap();
+        add_script(
+            &server,
+            "ServerScriptService",
+            "Give",
+            r#"workspace.Gravity = 0
+            local player = game.Players.PlayerAdded:Wait()
+            task.wait(1)
+            local p = Instance.new("Part")
+            p.Name = "Turned"
+            p.Position = Vector3.new(0, 60, 8)
+            p.Parent = workspace
+            p:SetNetworkOwner(nil)
+            p.AssemblyLinearVelocity = Vector3.new(20, 0, 0)
+            task.wait(0.5)
+            p:SetNetworkOwner(player)"#,
+        );
+        server.start();
+        let mut session = Delayed::new(server, &[lag]);
+        session.join("A", 1);
+        session.run(180);
+        let model = if from_owner {
+            session.client(0).unwrap()
+        } else {
+            session.server()
+        };
+        model
+            .run_extra_script(&format!("local p = workspace.Turned {action}"))
+            .unwrap();
+        let read: Vec<f32> = (0..30)
+            .map(|_| {
+                session.step();
+                let w = session.server().runtime().world();
+                let ws = w.dom.find_service("Workspace").unwrap();
+                let p = w.dom.find_first_child(ws, "Turned", false).unwrap();
+                w.dom
+                    .vector3_property(p, "AssemblyLinearVelocity")
+                    .unwrap()
+                    .x
+            })
+            .collect();
+        let held = read.iter().take_while(|&&x| (x - 20.0).abs() < 0.5).count();
+        assert!(stale.contains(&held), "{name}: {read:?}");
+        assert!(
+            read[held..].iter().all(|x| (x + 10.0).abs() < 0.5),
+            "{name}: {read:?}"
+        );
+    }
+}
