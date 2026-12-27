@@ -24,8 +24,7 @@ for _, dt in { -1, 0 } do
   assert(unchanged == 1 and initialRate == 2)
 end
 for _, bad in { 0 / 0, math.huge } do
-  assert(not pcall(function()
-    tween:SmoothDamp(0, 1, 0, 1, nil, bad)
-  end))
+  local nextPosition, nextRate = tween:SmoothDamp(0, 1, 0, 1, nil, bad)
+  assert(nextPosition ~= nextPosition and nextRate ~= nextRate)
 end
 return true

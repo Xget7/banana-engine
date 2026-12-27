@@ -39,6 +39,32 @@ function run(t, version, check, serverCheck = server, input = place, env = {}) {
   return result;
 }
 
+function runGameScripts(t, script) {
+  const localScript = `local function check()
+${script}
+end
+script:SetAttribute("Passed", check())
+`;
+  const input = place.toString('utf8').replace('</roblox>', `
+<Item class="StarterPlayer">
+  <Item class="StarterPlayerScripts">
+    <Item class="LocalScript">
+      <Properties>
+        <string name="Name">GameScriptProbe</string>
+        <ProtectedString name="Source"><![CDATA[${localScript}]]></ProtectedString>
+      </Properties>
+    </Item>
+  </Item>
+</Item>
+</roblox>`);
+  const checkClient = `
+    local player = game:GetService("Players").LocalPlayer
+    local probe = player:WaitForChild("PlayerScripts"):WaitForChild("GameScriptProbe")
+    return probe:GetAttribute("Passed") == true
+  `;
+  return run(t, 'banana-probe-v1', checkClient, script, input);
+}
+
 test('a baseplate is readable on both sides of a disposable simulation', (t) => {
   for (const script of [undefined, client]) {
     const out = run(t, 'banana-probe-v1', script);
@@ -54,7 +80,7 @@ test('headless replay mounts local font packages for text measurement on both si
   skip: !existsSync(packages),
 }, (t) => {
   const script = readFileSync(new URL('./fixtures/headless-fonts.luau', import.meta.url), 'utf8');
-  const out = run(t, 'banana-probe-v1', script, script);
+  const out = run(t, 'banana-probe-v1', script, script, place, { ROBLOX_PACKAGES: packages });
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
 });
@@ -113,12 +139,14 @@ test('ClearOutput cannot conceal a structured error from the host', (t) => {
     undefined,
     `
     local s = game:GetService("LogService")
-    pcall(function() s:Error("blocked {code}", {code = 42}) end)
+    task.spawn(function() s:Error("blocked {code}", {code = 42}) end)
     s:ClearOutput()
+    assert(#s:GetLogHistory() == 0)
     return true
   `,
   );
   assert.notEqual(out.status, 0);
+  assert.doesNotMatch(out.stdout, /behavior=passed/);
   assert.match(out.stderr, /server Error blocked 42/);
 });
 
@@ -180,7 +208,9 @@ for (const [fixture, behavior] of [
 ]) {
   test(behavior, (t) => {
     const check = readFileSync(new URL(`./fixtures/${fixture}.luau`, import.meta.url), 'utf8');
-    const out = run(t, 'banana-probe-v1', check, check);
+    const out = fixture === 'animator-tracks'
+      ? runGameScripts(t, check)
+      : run(t, 'banana-probe-v1', check, check);
     assert.equal(out.status, 0, out.stderr);
     assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
   });
@@ -278,7 +308,7 @@ test('server and client game scripts cannot serialize or deserialize instances',
     new URL('./fixtures/serialization-access.luau', import.meta.url),
     'utf8',
   );
-  const out = run(t, 'banana-probe-v1', script, script);
+  const out = runGameScripts(t, script);
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
 });

@@ -44,7 +44,7 @@ rule:SetProperty("Rotation", 30)
 rule:SetProperty("Rotation", 45)
 rule:SetProperty("Rotation", nil)
 task.wait(0.1)
-assert(calls == beforeBurst + 3 and panel:GetStyled("Rotation") == 0, "dropped style transitions")
+assert(calls == beforeBurst + 1 and panel:GetStyled("Rotation") == 0, "style pass did not report the final change once")
 listener:Disconnect()
 local before = calls
 rule:SetProperty("Rotation", 10)

@@ -4,7 +4,7 @@ if game:GetService("RunService"):IsClient() then
     local ok, message = pcall(function()
       return service[method](service, "server")
     end)
-    assert(not ok and string.find(tostring(message), "InvalidClientAccess", 1, true))
+    assert(not ok and string.find(tostring(message), "MemoryStoreService must be called from a Server.", 1, true), tostring(message))
   end
   return true
 end
