@@ -1101,3 +1101,15 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The compressed simulation grows from 8.36 to 8.54 MB.
   The whole Studio collection, 412 sets, played on this build before publishing and shows none worse.
   `check.mjs --tier correct` passes 24 of 24, and the new version holds 60 fps in three runs of the test place.
+- Studio batch 77, 2026-12-27: simulation `551e98283000ff4a` and renderer `2a3201c2263bd4c3` installed, with the previous files in `graphics-before-batch77`; the renderer changes only because it links the file format and DOM crates.
+  There was no separate install of batch 76, whose changes are here.
+  A copy that returns to a player's sight has its children in Studio's order, the client's own first; the saved captures differ in 1610 of 2463 rows instead of 1861 (BE-572, partial).
+  A constraint between parts with the same network owner keeps the setting, a conflicting one resets only what is still tied, and an AlignPosition passes no explicit setting (BE-568).
+  A turned block crossing a long one keeps its whole surface in unions, differences and intersections (BE-024, partial).
+  Text that is not UTF-8 keeps its bytes through an opened place, Clone and SerializationService, and XML keeps U+FFFE and U+FFFF and replaces NUL with a warning (BE-011, partial).
+  Chat and policy questions about absent players, and a client's about other players, raise errors, from the Creator Hub and not measured in Studio (BE-010).
+  A User crosses remotes whole, and a boolean log history request is refused as in Studio (BE-527).
+  A client conformance case can pin Studio's `UiNavigationKeyBindEnabled` (BE-116, test tool only).
+  The 104 relay and 67 scoped Studio sets show none worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 24 of 24, and the new version holds 60 fps in three runs of the test place.
+  In sixty alternated runs the batch 75 and batch 76 simulations each fell under 58 fps in 4 of 30, so the dips are the machine's.
