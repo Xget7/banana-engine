@@ -135,7 +135,10 @@ pub(crate) fn binary_referents(dom: &WeakDom) -> FxHashMap<Ref, i32> {
     out
 }
 
-fn file_referents(bytes: &[u8], dom: &WeakDom) -> Result<FxHashMap<i32, Ref>, LoadError> {
+pub(crate) fn file_referents(
+    bytes: &[u8],
+    dom: &WeakDom,
+) -> Result<FxHashMap<i32, Ref>, LoadError> {
     let mut children: FxHashMap<i32, Vec<i32>> = FxHashMap::default();
     for chunk in chunks(bytes)? {
         if chunk.name != b"PRNT" {
@@ -194,6 +197,7 @@ pub(crate) fn restore(
         };
         let stored: &[u8] = blob.as_ref();
         let report = |property: String, type_name: &str, stored: Vec<u8>| SkippedProperty {
+            referent: None,
             item_referent: None,
             class: class.clone(),
             property,

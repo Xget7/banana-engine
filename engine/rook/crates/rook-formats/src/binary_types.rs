@@ -70,6 +70,7 @@ pub(crate) fn read_skipped(
                 };
                 if std::str::from_utf8(value).is_err() {
                     skipped.push(SkippedProperty {
+                        referent: None,
                         item_referent: None,
                         class: class.clone(),
                         property: name.clone(),
@@ -92,6 +93,7 @@ pub(crate) fn read_skipped(
             continue;
         }
         skipped.push(SkippedProperty {
+            referent: None,
             item_referent: None,
             class: class.clone(),
             property: name,
@@ -102,7 +104,7 @@ pub(crate) fn read_skipped(
     Ok(skipped)
 }
 
-fn is_text(class: &str, property: &str) -> bool {
+pub(crate) fn is_text(class: &str, property: &str) -> bool {
     property == "Name"
         || canonical_type(rook_reflection::rbx_database(), class, property)
             == Some(VariantType::String)

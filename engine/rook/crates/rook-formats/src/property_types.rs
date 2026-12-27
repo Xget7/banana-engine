@@ -56,6 +56,7 @@ pub const INVALID_UTF8: &str = "invalid UTF-8";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkippedProperty {
+    pub referent: Option<Ref>,
     pub item_referent: Option<String>,
     pub class: String,
     pub property: String,
@@ -134,6 +135,7 @@ pub(crate) fn read_content_maps(xml: &[u8]) -> (Option<Vec<u8>>, Vec<SkippedProp
     });
     let skipped = (skipped.into_iter())
         .map(|element| SkippedProperty {
+            referent: None,
             stored: xml[element.inner].to_vec(),
             item_referent: element.item_referent,
             class: element.class,

@@ -1,13 +1,13 @@
 use std::path::Path;
 
-use rook_formats::{CompareOptions, Format, INVALID_UTF8, compare_with, load, save};
+use rook_formats::{CompareOptions, Format, INVALID_UTF8, SkippedProperty, compare_with, load};
 
 pub(crate) fn run(file: &Path, to: Option<Format>) -> anyhow::Result<()> {
     let bytes = fs_err::read(file)?;
     let first = load(&bytes)?;
     let target = to.unwrap_or(first.format);
-    let saved = save(&first.dom, target)?;
-    let second = load(&saved)?;
+    let saved = first.save(target)?;
+    let second = load(&saved.bytes)?;
 
     // Converting to XML loses float digits, so allow a small tolerance then.
     let options = CompareOptions {
@@ -20,28 +20,34 @@ pub(crate) fn run(file: &Path, to: Option<Format>) -> anyhow::Result<()> {
         first.format,
         target,
         bytes.len(),
-        saved.len()
+        saved.bytes.len()
     );
     let skipped: Vec<_> = (first.skipped.iter().map(|skip| ("input", skip)))
         .chain(second.skipped.iter().map(|skip| ("reloaded", skip)))
+        .filter(|(_, skip)| skip.type_name != INVALID_UTF8)
         .collect();
     for (side, skip) in skipped.iter().take(50) {
         let item = (skip.item_referent.as_ref())
             .map_or_else(String::new, |referent| format!(" on item {referent:?}"));
-        let outcome = if skip.type_name == INVALID_UTF8 {
-            "held invalid UTF-8 and was read with U+FFFD in its place".to_owned()
-        } else {
-            format!("was not read (stored type {:?})", skip.type_name)
-        };
         println!(
-            "  {side}: {:?} of class {:?}{item} {outcome}",
-            skip.property, skip.class
+            "  {side}: {:?} of class {:?}{item} was not read (stored type {:?})",
+            skip.property, skip.class, skip.type_name
         );
     }
     if skipped.len() > 50 {
-        println!("  ... and {} more not read or replaced", skipped.len() - 50);
+        println!("  ... and {} more not read", skipped.len() - 50);
     }
-    if diffs.is_empty() && skipped.is_empty() {
+    for text in saved.replaced.iter().take(50) {
+        println!(
+            "  warning: {:?} of class {:?} holds bytes that are not UTF-8, and the export writes U+FFFD in their place",
+            text.property, text.class
+        );
+    }
+    if saved.replaced.len() > 50 {
+        println!("  ... and {} more replaced", saved.replaced.len() - 50);
+    }
+    let lost = bytes_lost(&first.skipped, &saved.replaced, &second.skipped);
+    if diffs.is_empty() && skipped.is_empty() && !lost {
         println!("round trip OK: no differences");
         return Ok(());
     }
@@ -51,14 +57,34 @@ pub(crate) fn run(file: &Path, to: Option<Format>) -> anyhow::Result<()> {
     if diffs.len() > 50 {
         println!("  ... and {} more", diffs.len() - 50);
     }
-    let replaced = (skipped.iter())
-        .filter(|(_, skip)| skip.type_name == INVALID_UTF8)
-        .count();
     anyhow::bail!(
-        "differences: {}, properties not read: {}, replaced: {replaced}",
+        "differences: {}, properties not read: {}, stored bytes lost: {lost}",
         diffs.len(),
-        skipped.len() - replaced
+        skipped.len()
     )
+}
+
+fn bytes_lost(
+    read: &[SkippedProperty],
+    replaced: &[SkippedProperty],
+    reread: &[SkippedProperty],
+) -> bool {
+    fn stored(text: &SkippedProperty) -> (&str, &str, &[u8]) {
+        (&text.class, &text.property, &text.stored)
+    }
+    fn invalid(text: &&SkippedProperty) -> bool {
+        text.type_name == INVALID_UTF8
+    }
+    let mut expected: Vec<_> = read.iter().filter(invalid).map(stored).collect();
+    for text in replaced.iter().map(stored) {
+        if let Some(at) = expected.iter().position(|&kept| kept == text) {
+            expected.swap_remove(at);
+        }
+    }
+    let mut found: Vec<_> = reread.iter().filter(invalid).map(stored).collect();
+    expected.sort_unstable();
+    found.sort_unstable();
+    expected != found
 }
 
 #[cfg(test)]

@@ -173,6 +173,7 @@ fn values_shared_by_several_terrains_are_reported_and_not_split() {
     assert_eq!(
         loaded.skipped,
         [SkippedProperty {
+            referent: None,
             item_referent: None,
             class: "Terrain".to_owned(),
             property: PROPERTY.to_owned(),

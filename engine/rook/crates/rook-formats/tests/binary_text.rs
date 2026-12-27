@@ -92,3 +92,60 @@ fn invalid_text_in_a_binary_file_is_reported() {
     let source = [b"name=\"Source\">".as_slice(), replaced, b"</string>"].concat();
     assert_eq!(count(&xml, &source), 1, "{}", String::from_utf8_lossy(&xml));
 }
+
+#[test]
+fn a_loaded_file_keeps_invalid_text_in_binary_and_says_what_xml_replaces() {
+    let text = "a~b";
+    let replaced = "a\u{FFFD}b";
+    let dom = WeakDom::new(
+        InstanceBuilder::new("DataModel")
+            .with_child(
+                InstanceBuilder::new("StringValue")
+                    .with_name("untouched")
+                    .with_property("Value", replaced),
+            )
+            .with_child(
+                InstanceBuilder::new("StringValue")
+                    .with_name(text)
+                    .with_property("Value", text),
+            )
+            .with_child(InstanceBuilder::new("Script").with_property("Source", text)),
+    );
+    let mut file = plain_chunks(&save(&dom, Format::Binary).unwrap());
+    for at in 0..file.len() - MARKER.len() {
+        if file[at..].starts_with(MARKER) {
+            file[at..at + INVALID.len()].copy_from_slice(INVALID);
+        }
+    }
+    let mut loaded = load(&file).unwrap();
+    let script = (loaded.dom.descendants())
+        .find(|i| i.class == "Script")
+        .unwrap()
+        .referent();
+    let script = loaded.dom.get_by_ref_mut(script).unwrap();
+    script
+        .properties
+        .insert("Source".into(), Variant::String("edited".into()));
+
+    let binary = loaded.save(Format::Binary).unwrap();
+    let emitted = plain_chunks(&binary.bytes);
+    assert_eq!(
+        (count(&emitted, INVALID), count(&emitted, b"edited")),
+        (2, 1)
+    );
+    assert_eq!(binary.replaced, []);
+
+    let xml = loaded.save(Format::Xml).unwrap();
+    let mut warned: Vec<_> = (xml.replaced.iter())
+        .map(|text| (&*text.class, &*text.property, &*text.stored))
+        .collect();
+    warned.sort_unstable();
+    assert_eq!(
+        warned,
+        [
+            ("StringValue", "Name", INVALID),
+            ("StringValue", "Value", INVALID),
+        ]
+    );
+    assert_eq!(count(&xml.bytes, replaced.as_bytes()), 3);
+}

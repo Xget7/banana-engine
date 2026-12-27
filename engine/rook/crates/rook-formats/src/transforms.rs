@@ -159,7 +159,7 @@ fn stored(rotation: &Matrix3) -> [u8; ROTATION] {
     out
 }
 
-fn write_compressed(out: &mut Vec<u8>, name: &[u8], data: &[u8]) {
+pub(crate) fn write_compressed(out: &mut Vec<u8>, name: &[u8], data: &[u8]) {
     let compressed = lz4_flex::block::compress(data);
     out.extend_from_slice(name);
     out.extend_from_slice(&(compressed.len() as u32).to_le_bytes());

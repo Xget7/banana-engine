@@ -23,6 +23,7 @@ mod generated;
 pub mod legacy;
 mod normalize;
 mod property_types;
+mod replaced_text;
 mod retype;
 mod transforms;
 mod xml;
@@ -96,6 +97,7 @@ pub struct Saved {
     pub bytes: Vec<u8>,
     pub omitted: Vec<OmittedProperty>,
     pub omitted_attributes: Vec<OmittedAttribute>,
+    pub replaced: Vec<SkippedProperty>,
 }
 
 #[derive(Debug)]
@@ -110,6 +112,16 @@ pub struct Loaded {
 }
 
 impl Loaded {
+    pub fn save(&self, format: Format) -> Result<Saved, SaveError> {
+        let mut saved = refuse_omissions(save_with_report(&self.dom, format)?, format)?;
+        saved.replaced = replaced_text::held(&self.dom, &self.skipped);
+        if format == Format::Binary && !saved.replaced.is_empty() {
+            saved.bytes = replaced_text::restore(&saved.bytes, &self.dom, &mut saved.replaced)
+                .map_err(|e| SaveError::Binary(e.to_string()))?;
+        }
+        Ok(saved)
+    }
+
     /// The source of each script in the file (Scripts, LocalScripts and
     /// ModuleScripts), for compiling ahead of running them.
     pub fn script_sources(&self) -> impl Iterator<Item = &str> {
@@ -133,6 +145,18 @@ pub fn load(bytes: &[u8]) -> Result<Loaded, LoadError> {
 }
 
 pub fn load_serialized(bytes: &[u8]) -> Result<Loaded, LoadError> {
+    let mut loaded = load_decoded(bytes)?;
+    if loaded.format == Format::Binary
+        && (loaded.skipped.iter()).any(|skip| skip.type_name == INVALID_UTF8)
+    {
+        let located = replaced_text::read(bytes, &loaded.dom)?;
+        loaded.skipped.retain(|skip| skip.type_name != INVALID_UTF8);
+        loaded.skipped.extend(located);
+    }
+    Ok(loaded)
+}
+
+fn load_decoded(bytes: &[u8]) -> Result<Loaded, LoadError> {
     let format = Format::detect(bytes).ok_or(LoadError::UnknownFormat)?;
     match decode(bytes, format) {
         Ok((dom, skipped)) => Ok(Loaded {
@@ -241,7 +265,10 @@ fn decode(bytes: &[u8], format: Format) -> Result<(WeakDom, Vec<SkippedProperty>
 
 /// Save the root's children of `dom` in the given format.
 pub fn save(dom: &WeakDom, format: Format) -> Result<Vec<u8>, SaveError> {
-    let saved = save_with_report(dom, format)?;
+    Ok(refuse_omissions(save_with_report(dom, format)?, format)?.bytes)
+}
+
+fn refuse_omissions(saved: Saved, format: Format) -> Result<Saved, SaveError> {
     if let Some(omitted) = saved.omitted_attributes.first() {
         let reason = omitted.to_string();
         return Err(match format {
@@ -261,7 +288,7 @@ pub fn save(dom: &WeakDom, format: Format) -> Result<Vec<u8>, SaveError> {
             Format::Xml => SaveError::Xml(reason),
         });
     }
-    Ok(saved.bytes)
+    Ok(saved)
 }
 
 pub fn save_with_report(dom: &WeakDom, format: Format) -> Result<Saved, SaveError> {
@@ -304,6 +331,7 @@ pub fn save_with_report(dom: &WeakDom, format: Format) -> Result<Saved, SaveErro
         bytes,
         omitted: prepared.omitted,
         omitted_attributes: prepared.omitted_attributes,
+        replaced: Vec::new(),
     })
 }
 
