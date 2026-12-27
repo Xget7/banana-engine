@@ -19,7 +19,7 @@ impl DataModel {
         self.start_with_core_script(None);
     }
 
-    pub(crate) fn start_with_core_script(&mut self, starter: Option<InstanceId>) {
+    pub(crate) fn start_with_core_script(&self, starter: Option<InstanceId>) {
         {
             let mut w = self.runtime.world_mut();
             let w = &mut *w;
