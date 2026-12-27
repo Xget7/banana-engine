@@ -93,6 +93,7 @@ pub(super) fn closest_on_triangle(p: Vec3, [a, b, c]: [Vec3; 3]) -> Option<(Vec3
 
 pub(super) struct Field {
     points: Vec<(Vec3, Vec3)>,
+    reach: f64,
 }
 
 fn corner_key(position: Vec3, uv: Vec2) -> [u32; 5] {
@@ -178,9 +179,16 @@ impl Field {
                 "WrapDeformer cage mesh has no UVs matching the WrapTarget cage mesh".into(),
             );
         }
-        Ok(Self {
-            points: points.into_values().collect(),
-        })
+        Ok(Self::over(points.into_values().collect()))
+    }
+
+    fn over(points: Vec<(Vec3, Vec3)>) -> Self {
+        let (low, high) = points.iter().fold(
+            (Vec3::INFINITY, Vec3::NEG_INFINITY),
+            |(low, high), &(at, _)| (low.min(at), high.max(at)),
+        );
+        let reach = REACH_IN_DIAGONALS * low.as_dvec3().distance(high.as_dvec3());
+        Self { points, reach }
     }
 
     pub(super) fn displacement(&self, point: Vec3) -> Vec3 {
@@ -212,14 +220,13 @@ impl Field {
         if count == 0 || count > MOST_SOLVED {
             return None;
         }
-        let reach = self.reach();
         let mut rows: Vec<Vec<f64>> = self
             .points
             .iter()
             .map(|&(at, displacement)| {
                 self.points
                     .iter()
-                    .map(|&(other, _)| kernel(reach, at, other))
+                    .map(|&(other, _)| kernel(self.reach, at, other))
                     .chain(displacement.as_dvec3().to_array())
                     .collect()
             })
@@ -249,21 +256,12 @@ impl Field {
         Some(weights)
     }
 
-    fn reach(&self) -> f64 {
-        let (low, high) = self.points.iter().fold(
-            (Vec3::INFINITY, Vec3::NEG_INFINITY),
-            |(low, high), &(at, _)| (low.min(at), high.max(at)),
-        );
-        REACH_IN_DIAGONALS * low.as_dvec3().distance(high.as_dvec3())
-    }
-
     fn spline(&self, weights: &[DVec3], point: Vec3) -> Option<Vec3> {
-        let reach = self.reach();
         let sum: DVec3 = self
             .points
             .iter()
             .zip(weights)
-            .map(|(&(at, _), &weight)| weight * kernel(reach, point, at))
+            .map(|(&(at, _), &weight)| weight * kernel(self.reach, point, at))
             .sum();
         sum.is_finite().then(|| sum.as_vec3())
     }
@@ -354,9 +352,7 @@ mod tests {
     #[test]
     fn a_point_moves_by_the_spline_over_the_cage_positions() {
         let lift = Vec3::Y;
-        let field = Field {
-            points: vec![(Vec3::ZERO, lift), (Vec3::new(2.0, 0.0, 0.0), lift)],
-        };
+        let field = Field::over(vec![(Vec3::ZERO, lift), (Vec3::new(2.0, 0.0, 0.0), lift)]);
         for (point, moved) in [
             (Vec3::ZERO, 1.0),
             (Vec3::new(1.0, 0.0, 0.0), 1.0),
