@@ -564,3 +564,33 @@ test('a pad is sent when it changes, and the one that takes its place is another
     ],
   );
 });
+
+test('a mouse button pressed or released while another is held reaches the game', async () => {
+  const game = await open('play');
+  await game.run(300);
+  const canvas = document.querySelector('canvas');
+  canvas.setPointerCapture = () => {};
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 960, height: 540 });
+  const pointer = (type, button, buttons) =>
+    canvas['onpointer' + type]({
+      pointerId: 1,
+      pointerType: 'mouse',
+      button,
+      buttons,
+      clientX: 10,
+      clientY: 10,
+      movementX: 0,
+      movementY: 0,
+    });
+  pointer('down', 2, 2);
+  pointer('move', 0, 3);
+  pointer('move', -1, 3);
+  pointer('move', 2, 1);
+  pointer('up', 0, 0);
+  const told = game
+    .of('input')
+    .map(({ message }) => message)
+    .filter((message) => 'button' in message)
+    .map(({ button, down }) => `${button} ${down}`);
+  assert.deepEqual(told, ['2 true', '1 true', '2 false', '1 false']);
+});

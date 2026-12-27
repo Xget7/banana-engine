@@ -273,6 +273,10 @@ export async function play(worker, result, report, query, user, place, addon = {
       if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { at: point(e), told: false });
       return;
     }
+    if (e.button >= 0 && e.button <= 2) {
+      const down = (e.buttons & [1, 4, 2][e.button]) !== 0;
+      if (down !== pressed.has([1, 3, 2][e.button])) button(e, down);
+    }
     if (holding() || wanted) {
       const b = canvas.getBoundingClientRect();
       moved[0] += (e.movementX * gui[0]) / b.width;
@@ -280,16 +284,19 @@ export async function play(worker, result, report, query, user, place, addon = {
     } else at = point(e);
   };
   // Roblox counts the buttons left, right, middle; the browser left, middle, right.
+  const pressed = new Set();
   const button = (e, down) => {
     if (!ready || e.button > 2) return;
+    const which = [1, 3, 2][e.button];
     if (down) {
+      pressed.add(which);
       canvas.setPointerCapture(e.pointerId);
       denied = false;
       wake();
-    }
+    } else if (!pressed.delete(which)) return;
     if (!holding()) at = point(e);
     flush();
-    worker.postMessage({ button: [1, 3, 2][e.button], down });
+    worker.postMessage({ button: which, down });
   };
   const lift = (id, at) => {
     if (!fingers.has(id)) return;
