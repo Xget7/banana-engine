@@ -208,9 +208,11 @@ fn property_set(
 }
 
 fn audio_memory(w: &World) -> Vec<(InstanceId, u64)> {
-    (w.area[SPACE].audio.waveforms.iter())
+    let mut sizes: Vec<_> = (w.area[SPACE].audio.waveforms.iter())
         .map(|(&id, audio)| (id, audio.byte_len() as u64))
-        .collect()
+        .collect();
+    sizes.sort_unstable();
+    sizes
 }
 
 #[derive(Default)]
