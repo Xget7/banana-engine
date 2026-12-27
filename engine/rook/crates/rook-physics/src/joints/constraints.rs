@@ -145,12 +145,11 @@ pub(crate) fn ties(dom: &Dom, id: InstanceId) -> bool {
 }
 
 pub(crate) fn joins_automatically(dom: &Dom, id: InstanceId) -> bool {
-    let forceless = dom.class_name(id) == "AlignPosition"
+    let soft_align = dom.class_name(id) == "AlignPosition"
         && dom.enum_item_property(id, "Mode") != Some("OneAttachment")
         && dom.enum_item_property(id, "ForceLimitMode") != Some("PerAxis")
-        && dom.bool_property(id, "RigidityEnabled") != Some(true)
-        && dom.number_property(id, "MaxForce") == Some(0.0);
-    ties(dom, id) && !forceless
+        && dom.bool_property(id, "RigidityEnabled") != Some(true);
+    ties(dom, id) && !soft_align
 }
 
 pub(crate) fn passes_settings(dom: &Dom, id: InstanceId) -> bool {
