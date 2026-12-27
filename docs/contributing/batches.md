@@ -2,14 +2,14 @@
 
 Keep tools on Ubuntu in `scripts/batch/`.
 After publication, `check.sh landed` refreshes `/data/runner/evidence/tools/` from the mirror.
-The runner's `/data/runner/studio/build.sh` points to that directory's `build.sh`.
+Link the runner's `/data/runner/studio/build.sh` and `stop.sh` to their copies in that directory.
 Use temporary copies of `page.sh` and `ship.sh` only where the editor runs.
 
 ## Author
 
 1. Start from the runner mirror's current `main` and enable the [hooks](hooks.md).
    Run only the [affected tests](testing.md) and wait for your builds to end.
-   Stop only your own foreground job and remove only your own scratch files.
+   Cancel a build with `/data/runner/studio/stop.sh "$PWD"` from its checkout and remove only your own scratch files.
 2. For frame, input or property work, report release timings before and after on `/data/runner/integrate/clearview.rbxl`.
    For caches or observers, compare CPU time over 100 frames with 2,000 instances and 2,000 writes per frame.
    Stop for review above a 5% increase.

@@ -27,8 +27,10 @@ export CARGO_PROFILE_DEV_LTO=off
 unset CARGO_PROFILE_DEV_DEBUG CARGO_INCREMENTAL CARGO_BUILD_BUILD_DIR
 export PATH=$HOME/.cargo/bin:$PATH
 root=$(git rev-parse --show-toplevel)
-exec 7>"$(git rev-parse --absolute-git-dir)/studio-build.lock"
+lock=$(git rev-parse --absolute-git-dir)/studio-build.lock
+exec 7>>"$lock"
 flock 7
+: > "$lock"
 queued=$AHEAD
 if [ -n "$AHEAD" ]; then
   exec 6>/data/runner/studio/ahead.lock
@@ -79,7 +81,11 @@ clean "$CARGO_TARGET_DIR"
 python3 /data/runner/studio/sources.py before "$root" "$CARGO_TARGET_DIR"
 echo "$root" >"$CARGO_TARGET_DIR/.checkout"
 status=0
-timeout -k 30 1500 nice -n 10 cargo "$command" -j 4 "$@" || status=$?
+(
+  echo "$BASHPID" > "$lock" || exit 1
+  exec timeout -k 30 1500 nice -n 10 cargo "$command" -j 4 "$@"
+) || status=$?
+: > "$lock"
 if [ "$status" -eq 124 ] || [ "$status" -ge 128 ]; then
   echo "build interrupted, the next build will recheck the checkout" >&2
   exit "$status"
