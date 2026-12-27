@@ -71,7 +71,10 @@ impl Dom {
         if self.generation.due(self.instances.len()) {
             self.retire_generated_meshes();
         }
-        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let mut id = NEXT.fetch_add(1, Ordering::Relaxed);
+        while self.generated_meshes.contains_key(&id) {
+            id = NEXT.fetch_add(1, Ordering::Relaxed);
+        }
         let faces = mesh.face_count();
         self.generation.free_some(faces);
         self.generation.faces.insert(id, faces);

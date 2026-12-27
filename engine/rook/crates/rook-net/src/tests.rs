@@ -1659,3 +1659,156 @@ fn a_copy_returning_to_sight_keeps_local_children_first_across_two_returns() {
         assert_eq!(returned, members);
     }
 }
+
+fn vertices(count: usize) -> rook_dom::EditableMesh {
+    let mut mesh = rook_dom::EditableMesh::new(false);
+    for _ in 0..count {
+        mesh.add_vertex(Default::default()).unwrap();
+    }
+    mesh
+}
+
+fn size(dom: &Dom, mesh: u64) -> Option<usize> {
+    Some(dom.generated_mesh(mesh)?.vertex_ids().count())
+}
+
+fn content(mesh: u64) -> Value {
+    let uri = format!("{}{mesh}", rook_dom::GENERATED_CONTENT_PREFIX);
+    Value::Content(rook_types::Content::from_uri(uri))
+}
+
+fn mesh_part(dom: &mut Dom, mesh: u64) -> InstanceId {
+    let workspace = dom.get_service("Workspace").unwrap();
+    let part = dom.create_by_name("MeshPart").unwrap();
+    let key = dom.mesh_content_key().unwrap();
+    dom.set_property(part, key, content(mesh)).unwrap();
+    dom.set_parent(part, Some(workspace)).unwrap();
+    part
+}
+
+fn drawn(dom: &Dom, part: InstanceId) -> u64 {
+    let key = dom.mesh_content_key().unwrap();
+    let Some(Value::Content(content)) = dom.property(part, key) else {
+        panic!("no mesh");
+    };
+    rook_dom::generated_content_id(content.as_uri().unwrap()).unwrap()
+}
+
+fn renumber_value(value: &mut Value, numbers: &[(u64, u64)]) {
+    if let Some(&(_, to)) = numbers.iter().find(|(from, _)| *value == content(*from)) {
+        *value = content(to);
+    }
+}
+
+fn renumber_node(node: &mut Node, numbers: &[(u64, u64)]) {
+    for (_, value) in &mut node.properties {
+        renumber_value(value, numbers);
+    }
+    for child in &mut node.children {
+        renumber_node(child, numbers);
+    }
+}
+
+fn numbered_snapshot(server: &Dom, source: &mut Source, numbers: &[(u64, u64)]) -> Snapshot {
+    let mut snapshot = source.snapshot(server);
+    for (_, service) in &mut snapshot.services {
+        renumber_node(service, numbers);
+    }
+    for (id, _) in &mut snapshot.generated {
+        if let Some(&(_, to)) = numbers.iter().find(|(from, _)| from == id) {
+            *id = to;
+        }
+    }
+    snapshot
+}
+
+fn renumber_updates(updates: &mut [Update], numbers: &[(u64, u64)]) {
+    let number = |id: &mut u64| {
+        if let Some(&(_, to)) = numbers.iter().find(|(from, _)| from == id) {
+            *id = to;
+        }
+    };
+    for update in updates {
+        match update {
+            Update::Generated { id, .. } | Update::ReleaseGenerated(id) => number(id),
+            Update::Property { value, .. } => renumber_value(value, numbers),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn a_server_mesh_numbered_like_a_client_mesh_leaves_both_in_place() {
+    let (mut server, _, _) = setup();
+    let first = server.store_generated_mesh(vertices(3));
+    let part = mesh_part(&mut server, first);
+    let mut client = Dom::new();
+    let own = client.store_generated_mesh(vertices(4));
+    let own_part = mesh_part(&mut client, own);
+
+    let mut source = Source::new(None);
+    let mut sink = Sink::new();
+    let snapshot = numbered_snapshot(&server, &mut source, &[(first, own)]);
+    sink.snapshot(&snapshot, &mut client);
+    let copy = sink.client_id(part).unwrap();
+    let kept = drawn(&client, copy);
+    assert_eq!(drawn(&client, own_part), own);
+    assert_eq!(
+        [size(&client, own), size(&client, kept)],
+        [Some(4), Some(3)]
+    );
+
+    let second = server.store_generated_mesh(vertices(5));
+    let key = server.mesh_content_key().unwrap();
+    server.set_property(part, key, content(second)).unwrap();
+    let other = client.store_generated_mesh(vertices(6));
+    let other_part = mesh_part(&mut client, other);
+    let numbers = [(first, own), (second, other)];
+    let mut updates = source.updates(&server);
+    renumber_updates(&mut updates, &numbers);
+    sink.apply(&updates, &mut client);
+    let next = drawn(&client, copy);
+    assert_eq!(drawn(&client, other_part), other);
+    assert_eq!(
+        [size(&client, other), size(&client, next)],
+        [Some(6), Some(5)]
+    );
+    assert_eq!([size(&client, own), size(&client, kept)], [Some(4), None]);
+
+    let mut rejoined = Dom::new();
+    let theirs = rejoined.store_generated_mesh(vertices(7));
+    let theirs_part = mesh_part(&mut rejoined, theirs);
+    let mut again = Sink::new();
+    let snapshot = numbered_snapshot(&server, &mut Source::new(None), &[(second, theirs)]);
+    again.snapshot(&snapshot, &mut rejoined);
+    let returned = drawn(&rejoined, again.client_id(part).unwrap());
+    assert_eq!(drawn(&rejoined, theirs_part), theirs);
+    assert_eq!(
+        [size(&rejoined, theirs), size(&rejoined, returned)],
+        [Some(7), Some(5)]
+    );
+
+    server
+        .set_property(part, key, Value::Content(rook_types::Content::none()))
+        .unwrap();
+    let mut updates = source.updates(&server);
+    renumber_updates(&mut updates, &numbers);
+    sink.apply(&updates, &mut client);
+    assert_eq!([size(&client, other), size(&client, next)], [Some(6), None]);
+}
+
+#[test]
+fn a_client_mesh_made_later_does_not_take_a_server_meshs_number() {
+    let (mut server, mut client, _) = setup();
+    let made = server.store_generated_mesh(vertices(3));
+    let part = mesh_part(&mut server, made);
+    let ahead = made + 1000;
+    let mut sink = Sink::new();
+    let snapshot = numbered_snapshot(&server, &mut Source::new(None), &[(made, ahead)]);
+    sink.snapshot(&snapshot, &mut client);
+    let first = client.store_generated_mesh(vertices(4));
+    assert!(first < ahead);
+    while client.store_generated_mesh(vertices(4)) < ahead {}
+    assert_eq!(drawn(&client, sink.client_id(part).unwrap()), ahead);
+    assert_eq!(size(&client, ahead), Some(3));
+}

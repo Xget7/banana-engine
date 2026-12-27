@@ -153,6 +153,11 @@ The DataModel that made it sweeps the meshes no instance has any more when it
 makes new ones, so a dead one can outlast its last instance for a while. A
 destroyed part a script still references keeps its mesh.
 
+A client keeps a server's mesh after its own scripts destroy the copy that draws it, until the server stops drawing the mesh: the server sends it once, so a later clone needs it.
+Each process numbers its meshes from 1, so a client that already holds the server's number stores that mesh under a free one and rewrites the references to it.
+In a `Session` server and clients share one process and their numbers never meet.
+Two processes were checked only with replicated updates passed through a test pipe; Rook has no network transport that carries them.
+
 ## Terrain
 
 Measured 2026-11-03 in a Baseplate playtest (Studio 0.743, streaming on):

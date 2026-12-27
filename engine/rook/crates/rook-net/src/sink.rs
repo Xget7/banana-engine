@@ -1,3 +1,4 @@
+use rook_types::Content;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::refs::Refs;
@@ -24,6 +25,7 @@ pub struct Sink {
     offered: FxHashSet<InstanceId>,
     returning: FxHashSet<InstanceId>,
     awaiting_parent: FxHashSet<InstanceId>,
+    generated: FxHashMap<u64, u64>,
     releasing: FxHashSet<u64>,
     holding: FxHashSet<InstanceId>,
     stale: bool,
@@ -301,7 +303,7 @@ impl Sink {
         let mut placing = Placing::default();
         client.journal_mut().set_enabled(false);
         for (id, mesh) in &snapshot.generated {
-            client.keep_generated_mesh(*id, mesh.clone());
+            self.keep(client, *id, mesh);
         }
         let root = client.root();
         mark_replicated(client, root);
@@ -326,6 +328,21 @@ impl Sink {
         self.cursor = client.journal().end();
     }
 
+    fn keep(&mut self, client: &mut Dom, server: u64, mesh: &GeneratedMesh) {
+        let local = *self.generated.entry(server).or_insert_with(|| {
+            if client.generated_mesh(server).is_none() {
+                return server;
+            }
+            let mut free = u64::MAX;
+            while client.generated_mesh(free).is_some() {
+                free -= 1;
+            }
+            free
+        });
+        self.releasing.remove(&local);
+        client.keep_generated_mesh(local, mesh.clone());
+    }
+
     fn note_holder(&mut self, client: &Dom, holder: InstanceId, property: PropertyId) {
         self.stale |= self.holding.contains(&holder) && client.mesh_content_key() == Some(property);
     }
@@ -337,6 +354,8 @@ impl Sink {
         } else {
             client.release_generated_meshes(&mut self.releasing)
         };
+        self.generated
+            .retain(|_, local| client.generated_mesh(*local).is_some());
     }
 
     pub fn observe_local(&mut self, client: &Dom) {
@@ -452,13 +471,12 @@ impl Sink {
         while let Some(update) = updates.get(*next) {
             *next += 1;
             match update {
-                Update::Generated { id, mesh } => {
-                    self.releasing.remove(id);
-                    client.keep_generated_mesh(*id, mesh.clone());
-                }
+                Update::Generated { id, mesh } => self.keep(client, *id, mesh),
                 Update::ReleaseGenerated(id) => {
-                    self.stale = true;
-                    self.releasing.insert(*id);
+                    if let Some(&local) = self.generated.get(id) {
+                        self.stale = true;
+                        self.releasing.insert(local);
+                    }
                 }
                 Update::Place { parent, tree } => {
                     let known = self.client_id(tree.id);
@@ -780,6 +798,17 @@ impl Sink {
                 self.client_id(InstanceId::from_ref(*target))
                     .map(InstanceId::to_ref),
             ),
+            Value::Content(content) => content
+                .as_uri()
+                .and_then(rook_dom::generated_content_id)
+                .and_then(|id| self.generated.get(&id).filter(|local| **local != id))
+                .map_or_else(
+                    || value.clone(),
+                    |local| {
+                        let uri = format!("{}{local}", rook_dom::GENERATED_CONTENT_PREFIX);
+                        Value::Content(Content::from_uri(uri))
+                    },
+                ),
             other => other.clone(),
         }
     }
