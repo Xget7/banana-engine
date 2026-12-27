@@ -136,6 +136,8 @@ pub(super) fn replace(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> 
         if let Some(collides) = dom.bool_property(old, "CanCollide") {
             dom.set_property_by_name(replacement, "CanCollide", Value::Bool(collides))?;
         }
+        let jointed = !upgrade::animation_joints(dom, model).is_empty();
+        let motor = dom.children(old).iter().any(|&c| dom.is_a(c, "Motor6D"));
         dom.set_parent(replacement, Some(model))?;
         if primary {
             dom.set_property_by_name(model, "PrimaryPart", Value::Ref(Some(replacement.to_ref())))?;
@@ -145,7 +147,13 @@ pub(super) fn replace(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> 
             && let Some(root) = super::humanoid_root(dom, h)
         {
             appearance::fit_replacement(dom, model, replacement)?;
-            assemble(dom, model, h, root, false)?;
+            let upgrade = upgrade::of(dom, h).filter(|_| jointed);
+            let before = upgrade::animation_joints(dom, model);
+            assemble(dom, model, h, root, upgrade.is_some() && !motor)?;
+            if let Some(upgrade) = upgrade {
+                upgrade::sockets(w, model, &before)?;
+                upgrade::no_collisions(&mut w.dom, model, upgrade)?;
+            }
         }
         Ok(true)
     })?;

@@ -1431,3 +1431,58 @@ fn building_a_rig_keeps_the_constraint_that_names_a_joint() {
         &["0 true true 0, 2, 0"],
     );
 }
+
+#[test]
+fn replacing_a_part_of_an_upgraded_rig_leaves_no_joint_on_the_old_one() {
+    let script = r#"
+        local function replace(name)
+            local old, new = parts[name], Instance.new("Part")
+            new.Name, new.Size = name, old.Size
+            for _, a in old:GetChildren() do
+                if a:IsA("Attachment") then
+                    local copy = a:Clone()
+                    copy:ClearAllChildren()
+                    copy.Parent = new
+                end
+            end
+            h:ReplaceBodyPartR15(Enum.BodyPartR15[name], new)
+            parts[name] = new
+            local loose = 0
+            for _, d in all() do
+                local ends = if d:IsA("Constraint") then {d.Attachment0, d.Attachment1}
+                    elseif d:IsA("Attachment") then {}
+                    else {d.Part0, d.Part1}
+                for _, held in ends do
+                    loose += if held:IsDescendantOf(m) then 0 else 1
+                end
+            end
+            report(name)
+            print(name, "loose", loose)
+        end
+        h:BuildRigFromAttachments()
+        for _, name in {"LeftHand", "LeftLowerArm", "UpperTorso"} do
+            replace(name)
+        end
+        for _, d in all() do
+            d:Destroy()
+        end
+        local motor = Instance.new("Motor6D")
+        motor.Name, motor.Part0, motor.Part1 = "LeftWrist", parts.LeftLowerArm, parts.LeftHand
+        motor.Parent = parts.LeftHand
+        h:BuildRigFromAttachments()
+        replace("LeftHand")
+        "#;
+    assert_eq!(
+        joint_upgrade_place(Some(2), script),
+        [
+            "LeftHand 0 15 14 19 16",
+            "LeftHand loose 0",
+            "LeftLowerArm 0 15 14 19 16",
+            "LeftLowerArm loose 0",
+            "UpperTorso 0 15 14 19 16",
+            "UpperTorso loose 0",
+            "LeftHand 1 14 13 19 16",
+            "LeftHand loose 0",
+        ]
+    );
+}

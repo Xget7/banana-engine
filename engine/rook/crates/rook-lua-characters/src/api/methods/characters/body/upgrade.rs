@@ -83,9 +83,6 @@ pub(super) fn sockets(
     before: &FxHashSet<InstanceId>,
 ) -> Result<(), DomError> {
     for joint in in_order(&w.dom, model) {
-        if before.contains(&joint) {
-            continue;
-        }
         let name = w.dom.name(joint).to_owned();
         let side = ["Left", "Right"]
             .into_iter()
@@ -102,8 +99,13 @@ pub(super) fn sockets(
             continue;
         };
         let socket_name = format!("{name}BallSocket");
-        if w.dom.find_first_child(outer, &socket_name, false).is_some() {
-            continue;
+        match w.dom.find_first_child(outer, &socket_name, false) {
+            Some(socket) if lost(&w.dom, socket, ["Attachment0", "Attachment1"]) => {
+                w.dom.destroy(socket)?;
+            }
+            Some(_) => continue,
+            None if before.contains(&joint) => continue,
+            None => {}
         }
         let friction = torque * w.physics.part_mass(&w.dom, outer);
         let dom = &mut w.dom;
@@ -137,6 +139,13 @@ pub(super) fn sockets(
         dom.set_parent(socket, Some(outer))?;
     }
     Ok(())
+}
+
+fn lost(dom: &Dom, joint: InstanceId, ends: [&str; 2]) -> bool {
+    ends.into_iter().any(|end| {
+        dom.ref_property(joint, end)
+            .is_some_and(|held| dom.is_destroyed(held))
+    })
 }
 
 fn rotation(dom: &mut Dom, attachment: InstanceId, turn: [f32; 9]) -> Result<InstanceId, DomError> {
@@ -197,8 +206,15 @@ pub(super) fn no_collisions(
         if held {
             continue;
         }
+        let name = format!("{second}NoCollision");
+        let stale = dom.find_first_child(part0, &name, false).filter(|&c| {
+            dom.class_name(c) == "NoCollisionConstraint" && lost(dom, c, ["Part0", "Part1"])
+        });
+        if let Some(stale) = stale {
+            dom.destroy(stale)?;
+        }
         let constraint = dom.create_by_name("NoCollisionConstraint")?;
-        dom.set_name(constraint, format!("{second}NoCollision"))?;
+        dom.set_name(constraint, name)?;
         dom.set_property_by_name(constraint, "Part0", Value::Ref(Some(part0.to_ref())))?;
         dom.set_property_by_name(constraint, "Part1", Value::Ref(Some(part1.to_ref())))?;
         dom.set_parent(constraint, Some(part0))?;
