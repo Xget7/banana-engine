@@ -362,6 +362,26 @@ fn humanoid_events_come_in_studios_order() {
 }
 
 #[test]
+fn a_walker_that_stops_fires_running_zero() {
+    let local = r#"local last, direction = -1, Vector3.zero
+        h.Running:Connect(function(speed) last = speed end)
+        RunService:BindToRenderStep("Walk", Enum.RenderPriority.Input.Value + 10, function()
+            h:Move(direction)
+        end)
+        for _, walk in { 16, 10, 8, 4, 2, 1, 0.5 } do
+            h.WalkSpeed, direction = walk, Vector3.xAxis
+            task.wait(1)
+            direction = Vector3.zero
+            task.wait(1.5)
+            print("rest", walk, last)
+        end"#;
+    let out = drive("", "CFrame.new(-50, 3, 0)", local, 18.0);
+    let rest: Vec<&String> = out.iter().filter(|l| l.starts_with("rest")).collect();
+    let expected = ["16", "10", "8", "4", "2", "1", "0.5"].map(|w| format!("rest {w} 0"));
+    assert_eq!(rest, expected.iter().collect::<Vec<_>>());
+}
+
+#[test]
 fn standing_up_from_seated_reads_the_floor_again() {
     let local = r#"h.StateChanged:Connect(function(old)
             if old == Enum.HumanoidStateType.Seated then print("floor " .. h.FloorMaterial.Name) end
