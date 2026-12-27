@@ -275,6 +275,7 @@ pub struct Physics {
     reread: Vec<InstanceId>,
     constraints: FxHashMap<InstanceId, BuiltConstraint>,
     stepped: BTreeSet<InstanceId>,
+    changed_links: FxHashSet<RigidBodyHandle>,
     readings: BTreeMap<InstanceId, Reading>,
     parted: Vec<(InstanceId, Reading)>,
     /// Driven revolute joints: RotateV, RotateP and HingeConstraints.
@@ -405,6 +406,7 @@ impl Physics {
             generation: 0,
             constraints: FxHashMap::default(),
             stepped: BTreeSet::new(),
+            changed_links: FxHashSet::default(),
             readings: BTreeMap::new(),
             parted: Vec::new(),
             drives: FxHashMap::default(),
@@ -693,6 +695,7 @@ impl Physics {
         }
         let dirty = std::mem::take(&mut self.dirty);
         self.refresh_constraints(dom, &dirty);
+        self.condition_joint_chains();
         self.refresh_movers(dom, &dirty);
         self.write_active(dom, &props, &dirty);
         self.refresh_seated_vehicle_seats(dom);

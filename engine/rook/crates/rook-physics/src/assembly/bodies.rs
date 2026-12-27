@@ -535,8 +535,16 @@ impl Physics {
         c.user_data = contacts::pack(&material);
         self.set_hooks(collider);
         // Movers read the mass before the next step would recompute it.
-        if let Some(rb) = h.and_then(|h| self.world.bodies.get_mut(h)) {
+        if let Some(h) = h
+            && let Some(rb) = self.world.bodies.get_mut(h)
+        {
             rb.recompute_mass_properties_from_colliders(&self.world.colliders);
+            self.changed_links.extend(
+                self.world
+                    .impulse_joints
+                    .attached_joints(h)
+                    .flat_map(|(a, b, _, _)| [a, b]),
+            );
         }
         let touching: Vec<RigidBodyHandle> = self
             .world

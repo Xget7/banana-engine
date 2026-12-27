@@ -167,13 +167,14 @@ impl Physics {
         c.ends = c.spec.ends(offsets);
         for (piece, &joint) in c.spec.pieces.iter().zip(&c.joints) {
             let sides = piece.sides();
-            let data = piece.joint(
+            let mut data = piece.joint(
                 sides.map(|i| c.ends[i]),
                 sides.map(|i| [b0, b1][i].position()),
             );
             let Some(j) = self.world.impulse_joints.get_mut(joint, true) else {
                 return false;
             };
+            data.softness = j.data.softness;
             j.data = data;
         }
         true
@@ -486,6 +487,7 @@ impl Physics {
         for joint in old.joints {
             self.world.remove_impulse_joint(joint);
         }
+        self.changed_links.extend(old.bodies);
         self.stepped.remove(&id);
         self.note_wheels(id, &[]);
     }
@@ -577,6 +579,7 @@ impl Physics {
             joints,
         };
         self.constraints.insert(id, built);
+        self.changed_links.extend(bodies);
     }
 
     pub(crate) fn step_constraints(&mut self) {

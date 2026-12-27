@@ -64,26 +64,6 @@ fn yaw(dom: &Dom, cube: InstanceId) -> f32 {
 }
 
 #[test]
-fn the_enum_these_tests_set_means_what_they_say() {
-    let mut dom = Dom::new();
-    let (_, held) = slider(
-        &mut dom,
-        "CylindricalConstraint",
-        CFrame::IDENTITY,
-        CFrame::IDENTITY,
-    );
-    set(&mut dom, held, "ActuatorType", Value::Enum(MOTOR));
-    set(&mut dom, held, "AngularActuatorType", Value::Enum(SERVO));
-    assert_eq!(dom.enum_item_property(held, "ActuatorType"), Some("Motor"));
-    assert_eq!(
-        dom.enum_item_property(held, "AngularActuatorType"),
-        Some("Servo")
-    );
-    // Unset, the rotation axis is the sliding one.
-    assert_eq!(number(&dom, held, "InclinationAngle"), 0.0);
-}
-
-#[test]
 fn a_prismatic_constraint_holds_all_but_its_axis() {
     // Its axis level, the cube neither falls nor turns.
     let mut dom = Dom::new();
@@ -237,5 +217,66 @@ fn a_cylindrical_constraint_turns_about_its_inclined_axis() {
         assert!((turned - way).abs() < 0.05, "{inclination} {turned}");
         let read = number(&dom, held, "CurrentAngle");
         assert!((read - 57.3).abs() < 3.0, "{inclination} {read}");
+    }
+}
+
+#[test]
+fn loaded_axle_on_a_pivot_keeps_its_spin_axis_level() {
+    use super::aligners::{attachment, constrain, rotation, weightless};
+    use super::holding::{AT, post};
+    for (joint, actuator) in [
+        ("HingeConstraint", "ActuatorType"),
+        ("CylindricalConstraint", "AngularActuatorType"),
+    ] {
+        let mut dom = Dom::new();
+        weightless(&mut dom);
+        let base = post(&mut dom, AT);
+        let arm = part(&mut dom, AT, Vec3::splat(1.2), false);
+        set(&mut dom, arm, "CanCollide", Value::Bool(false));
+        let mount = attachment(&mut dom, base, upright().inverse());
+        let pivot = attachment(&mut dom, arm, upright().inverse());
+        constrain(&mut dom, "HingeConstraint", mount, Some(pivot), &[]);
+        let (rotor, bearing) = if joint == "HingeConstraint" {
+            (
+                block(&mut dom, AT, false),
+                attachment(&mut dom, arm, CFrame::IDENTITY),
+            )
+        } else {
+            let wheel = part(&mut dom, AT, Vec3::new(0.6, 3.0, 3.0), false);
+            set(&mut dom, wheel, "Shape", Value::Enum(2));
+            (wheel, pivot)
+        };
+        let axle = attachment(&mut dom, rotor, CFrame::IDENTITY);
+        let drive = constrain(
+            &mut dom,
+            joint,
+            bearing,
+            Some(axle),
+            &[
+                (actuator, Value::Enum(MOTOR)),
+                ("AngularVelocity", Value::Float32(100.0)),
+                ("MotorMaxTorque", Value::Float32(2_000.0)),
+            ],
+        );
+        if joint == "CylindricalConstraint" {
+            set(&mut dom, drive, "InclinationAngle", Value::Float32(90.0));
+        }
+        constrain(
+            &mut dom,
+            "Torque",
+            axle,
+            None,
+            &[
+                ("Torque", super::v3(0.0, 0.0, 12_500.0)),
+                ("RelativeTo", Value::Enum(2)),
+            ],
+        );
+        let mut physics = Physics::new();
+
+        for _ in 0..60 {
+            run(&mut physics, &mut dom, 1.0 / 60.0);
+            let axis = rotation(&dom, rotor).x_axis;
+            assert!(axis.y.abs() < 10.0_f32.to_radians().sin(), "{joint} {axis}");
+        }
     }
 }

@@ -8,6 +8,7 @@
 
 pub(crate) mod aims;
 pub(crate) mod attached;
+mod conditioning;
 pub(crate) mod constraints;
 pub(crate) mod drives;
 pub(crate) mod movers;

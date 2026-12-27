@@ -334,3 +334,28 @@ Other denied Motor6D properties such as `EnableSkinning` remain denied, `Name` a
 
 Automated coverage: `rook-lua` test `physics::motor6d`.
 Replay of the exact cycle 17 member probe and cycle 18 motor probe passes after the change; live Play, replication and non-Edit contexts are unmeasured.
+
+## Angular error in joint chains
+
+BE-577 applies to a dynamic link between attachment joints that each lock at least two angular axes.
+Those two sets of locked directions share at least one direction.
+Along a shared direction u, write a, b and c for the inverse inertias of the two ends and the middle link in order, each given by uᵀI⁻¹u.
+A fixed end contributes zero.
+For two independent angular constraints on three bodies, the impulse matrix has diagonal entries a+b and b+c and off-diagonal entries −b.
+Eliminating one velocity at a time leaves a fraction ρ = b² / ((a+b)(b+c)) of the previous error per Gauss-Seidel sweep.
+
+Rook estimates the slowest pair using the middle link's largest principal inverse inertia and each neighbor's smallest.
+It takes the two largest shares b/(b+a) and b/(b+c).
+The requested sweep count is the smallest n ≥ 1 for which ρⁿ ≤ 0.1, capped at eight including the default pass.
+Rapier applies the largest request in the connected component.
+Links needing extra passes use a 5000 Hz critically damped joint response, chosen experimentally.
+An isolated joint keeps its previous response.
+This estimate ignores the coupling of translation and rotation, softness, contact friction and longer loops.
+The cap limits cost and can leave more than 10 percent residual.
+
+In a Rook WASM control, a fixed support held a 1.2 stud cube on a vertical hinge.
+The cube held a 2 stud cube of density 0.7 on a horizontal motorized hinge.
+With gravity disabled and transverse torque 12500, varying only the middle density from 0.7 to 44.8 in seven doublings gave peak tilt below 0.03 degrees in one second.
+BE-576 measured a different mechanism in Studio 0.751.0.7511605.
+With a hinged cylindrical joint under throttle, peak front tilt was 4.28 to 5.06 degrees in Studio and 4.06 to 4.36 in the patched Rook build.
+The turning paths still differed.
