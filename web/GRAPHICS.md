@@ -1149,3 +1149,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The spawn probe of BE-116 differs from Studio in 0 of 37 rows instead of 2; how an R6 rig moves under that script is not compared with Studio, and the startup order stays open.
   The 17 relay sets and 193 Studio sets of characters, movement and input show no row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 83, 2026-12-27: simulation `4046e3b9e500f82a` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch83`.
+  A Humanoid that comes to rest fires `Running` with exactly 0, so an R6 `Animate` goes back to idle after a walk; before, a tiny speed could keep the walk playing.
+  A landing fires that 0 once, as in Studio.
+  A `MoveTo` of 0.4 studs still fires `Running` where Studio fires none, and now ends with one more 0: `fall_states` differs in 59 of 164 rows instead of 58.
+  The 51 relay sets and 115 Studio sets of characters, movement and input show no other row worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
