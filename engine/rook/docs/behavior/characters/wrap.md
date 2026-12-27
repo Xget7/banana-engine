@@ -175,10 +175,22 @@ clamped edges, and keep the input image's size.
 
 These rules are measured (Studio 0.751, set `wrap-pixels`: the torso, right
 leg and left arm meshes as their own cages).
-Where a cage has several UVs at one position, Rook takes the one the most
-cage triangles there use, and on a tie the first in face order.
-Studio's choice at those seams follows a rule the captures do not determine,
-so pixels there differ.
+Where a point lies on the cage and the triangles there give different UVs,
+Studio takes one through a tree over all the cage triangles: a node of more than
+two splits at the middle of its triangle centres along their widest axis, the
+later axis on a tie, and the choice is the first tied triangle in the last leaf
+that holds one.
+Measured in Studio 0.751.0.7511605 Edit, twice, on 12 cages of 8 triangles
+made to tell this from other rules (`out/close91/w18/heldout`): all 24 texture
+results match.
+Inference: the same order for other cage shapes and for a cage that a reference
+cage prunes.
+Some earlier synthetic seam cases, mostly with an off-centre vertex, do not
+follow it.
+Where the point is off the cage and several triangles are equally near, Rook
+takes the UV the most of them use, and on a tie the first in face order.
+Unsupported: Studio's choice there is not measured, and the tree order moves an
+846 triangle head further from the saved Studio texels.
 Rook has no device editable memory budget, so the methods never return
 `nil`; an invalid image size fails instead.
 

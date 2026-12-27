@@ -29,6 +29,7 @@ const FADE_HALF_WIDTH: f32 = 0.05;
 struct Triangle {
     positions: [Vec3; 3],
     uvs: [Vec2; 3],
+    rank: usize,
 }
 
 fn surface(mesh: &EditableMesh, origin: CFrame) -> Vec<Triangle> {
@@ -37,6 +38,7 @@ fn surface(mesh: &EditableMesh, origin: CFrame) -> Vec<Triangle> {
         .map(|t| Triangle {
             positions: t.positions.map(|p| placed(origin, p)),
             uvs: t.uvs,
+            rank: 0,
         })
         .filter(|t| {
             t.positions.iter().all(|p| p.is_finite()) && t.uvs.iter().all(|uv| uv.is_finite())
@@ -59,6 +61,7 @@ fn uv_bounds(triangles: &[Triangle]) -> Option<(Vec2, Vec2)> {
 fn closest_uv(triangles: &[Triangle], point: Vec3) -> Option<Vec2> {
     let mut nearest = f32::INFINITY;
     let mut tied: Vec<(Vec2, usize)> = Vec::new();
+    let mut seam: Option<(usize, Vec2)> = None;
     for triangle in triangles {
         let Some((hit, weights)) = closest_on_triangle(point, triangle.positions) else {
             continue;
@@ -70,17 +73,86 @@ fn closest_uv(triangles: &[Triangle], point: Vec3) -> Option<Vec2> {
         if distance < nearest {
             nearest = distance;
             tied.clear();
+            seam = None;
         }
         let uv = interpolate_uv(triangle.uvs, weights.to_array());
         match tied.iter_mut().find(|(other, _)| *other == uv) {
             Some((_, count)) => *count += 1,
             None => tied.push((uv, 1)),
         }
+        if seam.is_none_or(|(rank, _)| triangle.rank < rank) {
+            seam = Some((triangle.rank, uv));
+        }
+    }
+    if nearest == 0.0 {
+        return seam.map(|(_, uv)| uv);
     }
     tied.into_iter()
         .rev()
         .max_by_key(|&(_, count)| count)
         .map(|(uv, _)| uv)
+}
+
+fn seam_order(centres: &[Vec3], ids: &mut [usize], out: &mut Vec<usize>) {
+    if ids.len() <= 2 {
+        out.extend_from_slice(ids);
+        return;
+    }
+    let (min, max) = ids.iter().fold(
+        (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+        |(min, max), &id| (min.min(centres[id]), max.max(centres[id])),
+    );
+    let extent = max - min;
+    let axis = if extent.z >= extent.x.max(extent.y) {
+        2
+    } else {
+        usize::from(extent.y >= extent.x)
+    };
+    let middle = (min[axis] + max[axis]) * 0.5;
+    let (mut low, mut high) = (0, ids.len());
+    loop {
+        while low < high && centres[ids[low]][axis] < middle {
+            low += 1;
+        }
+        while low < high && centres[ids[high - 1]][axis] >= middle {
+            high -= 1;
+        }
+        if low >= high {
+            break;
+        }
+        ids.swap(low, high - 1);
+        low += 1;
+        high -= 1;
+    }
+    if low == 0 || low == ids.len() {
+        low = ids.len() / 2;
+    }
+    let (first, second) = ids.split_at_mut(low);
+    seam_order(centres, second, out);
+    seam_order(centres, first, out);
+}
+
+fn ranked(mut triangles: Vec<Triangle>) -> Vec<Triangle> {
+    let centres: Vec<Vec3> = triangles
+        .iter()
+        .map(|t| (t.positions[0] + t.positions[1] + t.positions[2]) / 3.0)
+        .collect();
+    let mut ids: Vec<usize> = (0..triangles.len()).collect();
+    let mut order = Vec::with_capacity(triangles.len());
+    seam_order(&centres, &mut ids, &mut order);
+    for (rank, id) in order.into_iter().enumerate() {
+        triangles[id].rank = rank;
+    }
+    triangles
+}
+
+fn cage_triangles(cage: &EditableMesh, origin: CFrame) -> Vec<Triangle> {
+    let mut triangles = ranked(surface(cage, CFrame::IDENTITY));
+    for triangle in &mut triangles {
+        triangle.positions = triangle.positions.map(|p| placed(origin, p));
+    }
+    triangles.retain(|t| t.positions.iter().all(|p| p.is_finite()));
+    triangles
 }
 
 fn source_image(lua: &Lua, id: InstanceId) -> ApiResult<EditableImage> {
@@ -305,7 +377,7 @@ fn create_texture_in_cage_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
     if mesh_surface.is_empty() {
         return Err(ScriptError("MeshPart has no mesh faces".into()));
     }
-    let cage_surface = surface(&cage, origin);
+    let cage_surface = cage_triangles(&cage, origin);
     if cage_surface.is_empty() {
         return Err(ScriptError("WrapTarget cage mesh has no faces".into()));
     }
@@ -350,7 +422,7 @@ fn create_texture_in_target_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiR
     let mesh = file_mesh(lua, parent, "MeshContent", "MeshPart")?;
     let cage = file_mesh(lua, this, "CageMeshContent", "WrapTarget")?;
     let origin = with_world(lua, |w| cage_origin(&w.dom, this));
-    let mut cage_surface = surface(&cage, origin);
+    let mut cage_surface = cage_triangles(&cage, origin);
     let reference = match stored_content(lua, transfer, "ReferenceCageMeshContent").and_then(|c| {
         c.as_uri()
             .and_then(|uri| with_world(lua, |w| w.dom.asset_mesh(uri).cloned()))
@@ -397,4 +469,43 @@ fn create_texture_in_target_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiR
         });
     }
     new_image(lua, &canvas)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_seam_takes_the_uv_studio_takes() {
+        let ring = [
+            (-1.0, -1.0),
+            (0.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, 0.0),
+        ];
+        for (centre, faces, picks, studio) in [
+            ((0.0, 0.0), [4, 6, 7, 3, 5, 0, 1, 2], b"btlrbltr", b'r'),
+            ((0.4, 0.2), [6, 2, 1, 5, 7, 3, 4, 0], b"rrbtbltl", b'b'),
+        ] {
+            let corner = |(x, y): (f32, f32)| Vec3::new(x, y, 0.0);
+            let cage: Vec<Triangle> = faces
+                .into_iter()
+                .map(|side: usize| Triangle {
+                    positions: [
+                        corner(centre),
+                        corner(ring[side]),
+                        corner(ring[(side + 1) % 8]),
+                    ],
+                    uvs: [Vec2::splat(f32::from(picks[side])); 3],
+                    rank: 0,
+                })
+                .collect();
+            let uv = closest_uv(&ranked(cage), corner(centre));
+            assert_eq!(uv, Some(Vec2::splat(f32::from(studio))), "{centre:?}");
+        }
+    }
 }
