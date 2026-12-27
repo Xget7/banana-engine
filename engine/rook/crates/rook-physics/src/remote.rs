@@ -45,6 +45,12 @@ struct Snapshot {
     angular: glam::Vec3,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Placed {
+    sent: Snapshot,
+    shown: Snapshot,
+}
+
 #[derive(Debug, Clone)]
 struct Track {
     snapshots: VecDeque<Snapshot>,
@@ -67,7 +73,7 @@ pub(crate) struct Playback {
     /// wrote.
     received: Vec<(RigidBodyHandle, InstanceId)>,
     placements: Vec<InstanceId>,
-    placed: FxHashMap<RigidBodyHandle, Snapshot>,
+    placed: FxHashMap<RigidBodyHandle, Placed>,
     carrying: Vec<RigidBodyHandle>,
     /// The far ones put somewhere new after the last frame, in handle
     /// order: the only ones to write.
@@ -124,6 +130,12 @@ impl Playback {
 
     pub(crate) fn any(&self) -> bool {
         !self.tracks.is_empty()
+    }
+
+    pub(crate) fn leads(&self, h: RigidBodyHandle) -> bool {
+        self.placed
+            .get(&h)
+            .is_some_and(|p| p.shown.time > p.sent.time)
     }
 
     /// Advance the clock by a step of `h` seconds.
@@ -195,6 +207,15 @@ struct CarriedBody {
 }
 
 impl Snapshot {
+    fn ahead(self, seconds: f32) -> CFrame {
+        let spin = glam::Quat::from_scaled_axis(self.angular * seconds);
+        let turn = spin * glam::Quat::from_mat3(&self.pose.rotation);
+        CFrame {
+            position: self.pose.position + self.linear * seconds,
+            rotation: glam::Mat3::from_quat(turn.normalize()),
+        }
+    }
+
     fn moved(self, to: CFrame) -> bool {
         self.pose.position.distance(to.position) > 1e-3
             || !self.pose.rotation.abs_diff_eq(to.rotation, 1e-3)
@@ -233,13 +254,7 @@ impl Track {
 fn sample(track: &VecDeque<Snapshot>, t: f64) -> CFrame {
     let Some(i) = track.iter().position(|s| s.time > t) else {
         let last = track.back().expect("tracks aren't empty");
-        let ahead = (t - last.time).clamp(0.0, EXTRAPOLATE) as f32;
-        let spin = glam::Quat::from_scaled_axis(last.angular * ahead);
-        let turn = spin * glam::Quat::from_mat3(&last.pose.rotation);
-        return CFrame {
-            position: last.pose.position + last.linear * ahead,
-            rotation: glam::Mat3::from_quat(turn.normalize()),
-        };
+        return last.ahead((t - last.time).clamp(0.0, EXTRAPOLATE) as f32);
     };
     let Some(a) = i.checked_sub(1).map(|i| track[i]) else {
         return track[0].pose;
@@ -307,7 +322,21 @@ impl Physics {
         self.playback.receiving = Some(time);
         self.sync(dom);
         self.playback.receiving = None;
-        self.playback.placed.clear();
+        for (h, p) in std::mem::take(&mut self.playback.placed) {
+            if p.shown.time > p.sent.time {
+                let snapshots = VecDeque::from([Snapshot {
+                    time,
+                    linear: glam::Vec3::ZERO,
+                    angular: glam::Vec3::ZERO,
+                    ..p.sent
+                }]);
+                let track = Track {
+                    snapshots,
+                    lead: 0.0,
+                };
+                self.playback.tracks.insert(h, track);
+            }
+        }
         // An assembly this frame didn't move held still at its last pose:
         // the server sends only changes, and a part coming to rest may
         // last have sent a velocity it no longer has.
@@ -379,7 +408,11 @@ impl Physics {
                 linear: at.linear - at.angular.cross(com),
                 angular: at.angular,
             };
-            self.playback.placed.insert(h, snapshot);
+            let placed = Placed {
+                sent: snapshot,
+                shown: snapshot,
+            };
+            self.playback.placed.insert(h, placed);
         }
         self.set_surface_velocity(h, at.linear);
         self.playback.carrying.push(h);
@@ -505,7 +538,7 @@ impl Physics {
         let com = pose.rotation * rb.local_center_of_mass();
         let linear = linear - angular.cross(com);
         let placed = self.playback.placed.remove(&h);
-        if placed.is_some_and(|s| !s.moved(pose)) {
+        if placed.is_some_and(|p| !p.sent.moved(pose)) {
             return false;
         }
         let previous = self.playback.previous;
@@ -530,7 +563,7 @@ impl Physics {
             lead,
         } = self.playback.tracks.entry(h).or_insert_with(|| {
             // Played on from where it's shown.
-            let (first, lead) = placed.map_or((current, from - clock), |s| (s, 0.0));
+            let (first, lead) = placed.map_or((current, from - clock), |p| (p.shown, 0.0));
             Track {
                 snapshots: VecDeque::from([first]),
                 lead,
@@ -580,6 +613,14 @@ impl Physics {
     }
 
     pub(crate) fn exposed_velocity(&self, h: RigidBodyHandle) -> (glam::Vec3, glam::Vec3) {
+        if self.playback.leads(h)
+            && let Some(p) = self.playback.placed.get(&h)
+            && let Some(rb) = self.world.bodies.get(h)
+        {
+            let center = p.shown.pose.rotation * rb.local_center_of_mass();
+            let linear = p.shown.linear + p.shown.angular.cross(center);
+            return (linear, p.shown.angular);
+        }
         let played = (self.playback.tracks.get(&h))
             .zip(self.playback.clock)
             .zip(self.world.bodies.get(h));
@@ -722,6 +763,7 @@ impl Physics {
     /// Before a step of `h` seconds: move each played assembly near
     /// something simulated to where its updates have it at the step's end.
     pub(crate) fn play_remote(&mut self, h: f32) {
+        self.lead_supports(h);
         if !self.playback.any() {
             return;
         }
@@ -740,6 +782,30 @@ impl Physics {
                 rook_types::count!(PhysicsPlayedMoves, 1);
                 rb.set_next_kinematic_position(pose_of(&track.at(clock)));
             }
+        }
+    }
+
+    fn lead_supports(&mut self, h: f32) {
+        if self.playback.placed.is_empty() {
+            return;
+        }
+        let supports: FxHashSet<_> = (self.supports())
+            .filter_map(|part| self.body_of(part))
+            .collect();
+        for body in supports {
+            let (Some(placed), Some(rb)) = (
+                self.playback.placed.get_mut(&body),
+                self.world.bodies.get_mut(body),
+            ) else {
+                continue;
+            };
+            let time = placed.shown.time + f64::from(h);
+            if time - placed.sent.time > EXTRAPOLATE {
+                continue;
+            }
+            placed.shown.pose = placed.shown.ahead(h);
+            placed.shown.time = time;
+            rb.set_position(pose_of(&placed.shown.pose), true);
         }
     }
 }

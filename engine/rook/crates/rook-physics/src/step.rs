@@ -510,7 +510,7 @@ impl Physics {
                 if root.position.y < self.fallen_height {
                     fallen.extend(body.asm.members.iter().map(|m| m.part));
                 }
-                if !self.playback.plays(handle) {
+                if !self.playback.plays(handle) && !self.playback.leads(handle) {
                     continue;
                 }
             } else {

@@ -69,13 +69,21 @@ impl Physics {
         }
     }
 
-    pub(crate) fn stand_on_floors(&mut self) {
-        let mine = self.controllers.values().filter_map(|c| {
+    fn footings(&self) -> impl Iterator<Item = (InstanceId, InstanceId)> {
+        self.controllers.values().filter_map(|c| {
             let d = &c.drive;
             let floor = c.floor.filter(|_| c.state.grounded())?;
             let root = self.root_pose(&self.rooted(d.root)?).position.y;
             over(root, floor.y, d.standing_height, d.root_size.y).then_some((d.root, floor.part))
-        });
+        })
+    }
+
+    pub(crate) fn supports(&self) -> impl Iterator<Item = InstanceId> {
+        self.footings().map(|(_, floor)| floor)
+    }
+
+    pub(crate) fn stand_on_floors(&mut self) {
+        let mine = self.footings();
         let theirs = self
             .bystanders
             .iter()

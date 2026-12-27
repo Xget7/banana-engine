@@ -1,3 +1,4 @@
+use super::humanoids::{frames, standing};
 use super::joints::weld;
 use super::*;
 
@@ -220,6 +221,143 @@ fn a_placement_alone_does_not_move_on_by_its_velocity() {
             assert!((x - at).abs() < 0.01, "{name}, frame {frame}: {x} for {at}");
         }
     }
+}
+
+#[test]
+fn a_placement_under_the_character_moves_on_until_the_next_update() {
+    for (name, ledge, speed, led) in [
+        ("on it", 0.0, 10.0, true),
+        ("beside it", 12.0, 10.0, false),
+        ("written still", 0.0, 0.0, false),
+    ] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        let drive = standing(&mut dom, &mut physics);
+        let model = dom.get(drive.root).unwrap().parent().unwrap();
+        physics.set_authority(&dom, Authority::Only(vec![model]));
+        let size = Vec3::new(48.0, 1.0, 12.0);
+        let platform = part(&mut dom, Vec3::new(0.0, 20.0, 0.0), size, false);
+        part(
+            &mut dom,
+            Vec3::new(0.0, 20.0, 12.0),
+            Vec3::new(8.0, 1.0, 8.0),
+            true,
+        );
+        let on = CFrame::from_position(Vec3::new(0.0, 23.5, ledge));
+        set(&mut dom, drive.root, "CFrame", Value::CFrame(on));
+        frames(&mut dom, &mut physics, &drive, 60);
+        let from = position(&dom, drive.root).x - position(&dom, platform).x;
+        let mut at = 0.0;
+        for frame in 1..=30 {
+            at += speed / 60.0;
+            let cframe = CFrame::from_position(Vec3::new(at, 20.0, 0.0));
+            set(&mut dom, platform, "CFrame", Value::CFrame(cframe));
+            set(
+                &mut dom,
+                platform,
+                "AssemblyLinearVelocity",
+                v3(speed, 0.0, 0.0),
+            );
+            physics.receive_placements(vec![platform]);
+            physics.receive_updates(&mut dom, f64::from(frame) / 60.0);
+            frames(&mut dom, &mut physics, &drive, 1);
+            let ahead = position(&dom, platform).x - at;
+            let expected = if led { speed / 60.0 } else { 0.0 };
+            assert!((ahead - expected).abs() < 0.01, "{name}, {frame}: {ahead}");
+        }
+        if led {
+            let slip = position(&dom, drive.root).x - position(&dom, platform).x - from;
+            assert!(slip.abs() < 0.5, "{name}: rider slipped {slip}");
+        }
+    }
+}
+
+#[test]
+fn a_platform_led_under_the_character_neither_runs_on_nor_reverses() {
+    for (name, updates, moves) in [
+        ("updates stop", false, true),
+        ("updates go on", true, true),
+        ("updates say it stayed", true, false),
+    ] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        let drive = standing(&mut dom, &mut physics);
+        let model = dom.get(drive.root).unwrap().parent().unwrap();
+        physics.set_authority(&dom, Authority::Only(vec![model]));
+        let size = Vec3::new(48.0, 1.0, 12.0);
+        let platform = part(&mut dom, Vec3::new(0.0, 20.0, 0.0), size, false);
+        let on = CFrame::from_position(Vec3::new(0.0, 23.5, 0.0));
+        set(&mut dom, drive.root, "CFrame", Value::CFrame(on));
+        frames(&mut dom, &mut physics, &drive, 60);
+        let mut shown = Vec::new();
+        for frame in 1..=60 {
+            if frame == 1 || (updates && moves) {
+                let at = Vec3::new(10.0 * frame as f32 / 60.0, 20.0, 0.0);
+                let cframe = Value::CFrame(CFrame::from_position(at));
+                set(&mut dom, platform, "CFrame", cframe);
+                let velocity = v3(10.0, 0.0, 0.0);
+                set(&mut dom, platform, "AssemblyLinearVelocity", velocity);
+                if frame == 1 {
+                    physics.receive_placements(vec![platform]);
+                }
+            }
+            if frame == 1 || updates {
+                physics.receive_updates(&mut dom, f64::from(frame) / 60.0);
+            }
+            frames(&mut dom, &mut physics, &drive, 1);
+            shown.push(position(&dom, platform).x);
+        }
+        let end = shown[shown.len() - 1];
+        if !moves {
+            assert!((end - 10.0 / 60.0).abs() < 0.001, "{name}: {shown:?}");
+            continue;
+        }
+        assert!(
+            shown.windows(2).all(|w| w[1] - w[0] > -0.001),
+            "{name}, reversed: {shown:?}"
+        );
+        if updates {
+            assert!(end - shown[29] > 4.5, "{name}: {shown:?}");
+        } else {
+            assert!(end < 10.0 / 60.0 + 1.7, "{name}: {shown:?}");
+        }
+    }
+}
+
+#[test]
+fn a_placement_nothing_stands_on_is_held_as_long_as_the_playback_delay() {
+    let mut dom = Dom::new();
+    let size = Vec3::new(40.0, 1.0, 12.0);
+    let platform = part(&mut dom, Vec3::new(0.0, 20.0, 0.0), size, false);
+    let mut physics = Physics::with_authority(Authority::Only(Vec::new()));
+    physics.sync(&mut dom);
+    let mut shown = Vec::new();
+    for frame in 1..=120 {
+        let at = Vec3::new(10.0 * frame as f32 / 60.0, 20.0, 0.0);
+        set(
+            &mut dom,
+            platform,
+            "CFrame",
+            Value::CFrame(CFrame::from_position(at)),
+        );
+        set(
+            &mut dom,
+            platform,
+            "AssemblyLinearVelocity",
+            v3(10.0, 0.0, 0.0),
+        );
+        if frame == 60 {
+            physics.receive_placements(vec![platform]);
+        }
+        physics.receive_updates(&mut dom, f64::from(frame) / 60.0);
+        run(&mut physics, &mut dom, 1.0 / 60.0);
+        shown.push(position(&dom, platform).x);
+    }
+    let held = shown[59..]
+        .windows(2)
+        .take_while(|w| (w[1] - w[0]).abs() < 0.001)
+        .count();
+    assert_eq!(held, 9, "held {held}");
 }
 
 /// A played assembly nothing simulated is near sleeps in Rapier and is
