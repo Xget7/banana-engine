@@ -8,7 +8,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const lab = fileURLToPath(new URL('../../', import.meta.url));
-const base = readFileSync(join(lab, 'baseplate.rbxlx'), 'utf8');
+const base = readFileSync(join(lab, 'baseplate.rbxlx'), 'utf8').replace(
+  /<(bool|float) name="(GlobalShadows|PrioritizeLightingQuality|ShadowSoftness)">[^<]*<\/\1>\s*/g,
+  '',
+);
 const out = mkdtempSync(join(tmpdir(), 'graphics-avatar-'));
 console.log(out);
 function render(name, packageMesh, softness) {
