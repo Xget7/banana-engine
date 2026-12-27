@@ -1216,6 +1216,8 @@ fn faces_polygons<F: AsRef<[Vec3]>>(
             "GeometryService:{method} requires finite positive part sizes"
         ));
     }
+    let rotation = solid.frame.rotation.as_dmat3();
+    let position = solid.frame.position.as_dvec3();
     let mut out = Vec::with_capacity(faces.len());
     for face in faces {
         let face = face.as_ref();
@@ -1228,15 +1230,7 @@ fn faces_polygons<F: AsRef<[Vec3]>>(
                 f64::from(p.z) * f64::from(extent.z),
             );
             local.push(l);
-            let world = solid
-                .frame
-                .point_to_world_space(RVector3::new(l.x as f32, l.y as f32, l.z as f32))
-                .0;
-            vertices.push(DVec3::new(
-                f64::from(world.x),
-                f64::from(world.y),
-                f64::from(world.z),
-            ));
+            vertices.push(position + rotation * l.as_vec3().as_dvec3());
         }
         let local_normal = newell_normal(&local).normalize_or_zero();
         let face = face_id(local_normal);
@@ -2796,23 +2790,28 @@ mod tests {
     }
 
     #[test]
-    fn a_turned_block_far_from_the_main_part_does_not_recurse_forever() {
-        let main = solid(Vec3::ZERO, Vec3::splat(4.0));
-        let mut other = solid(Vec3::new(100.0, 0.0, 0.0), Vec3::splat(4.0));
-        other.frame = other.frame * CFrame::angles(0.5, 0.7, 0.3);
-        let parts = [main, other];
-        for (boolean, volumes) in [
-            (union as fn(&[InputSolid], bool) -> _, &[128.0_f32][..]),
-            (subtract, &[64.0]),
-            (intersect, &[]),
+    fn a_turned_block_far_from_the_main_part_keeps_its_volume() {
+        for (length, at, union_volume, difference, overlap) in [
+            (4.0, 100.0, 128.0, 64.0, None),
+            (128.0, 64.0, 2085.2935, 2021.2935, Some(26.7065)),
         ] {
-            let pieces = boolean(&parts, false).unwrap();
-            let found: Vec<f32> = pieces.iter().map(|p| collision(p).1.volume).collect();
-            assert_eq!(found.len(), volumes.len());
-            assert!(
-                found.iter().zip(volumes).all(|(a, b)| (a - b).abs() < 1e-2),
-                "{found:?}"
-            );
+            let main = solid(Vec3::ZERO, Vec3::new(length, 4.0, 4.0));
+            let mut other = solid(Vec3::new(at, 0.0, 0.0), Vec3::splat(4.0));
+            other.frame = other.frame * CFrame::angles(0.5, 0.7, 0.3);
+            let parts = [main, other];
+            for (boolean, volume) in [
+                (union as fn(&[InputSolid], bool) -> _, Some(union_volume)),
+                (subtract, Some(difference)),
+                (intersect, overlap),
+            ] {
+                let pieces = boolean(&parts, false).unwrap();
+                let found: Vec<f32> = pieces.iter().map(|p| collision(p).1.volume).collect();
+                assert_eq!(found.len(), usize::from(volume.is_some()), "{at}");
+                assert!(
+                    found.iter().zip(volume).all(|(a, b)| (a - b).abs() < 1e-2),
+                    "{at} {found:?}"
+                );
+            }
         }
     }
 }
