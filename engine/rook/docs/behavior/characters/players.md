@@ -18,8 +18,8 @@ contracts and the existing web endpoints.
   scales and worn assets, copy the description under the `Humanoid` and
   apply its nested `AccessoryDescription` and `MakeupDescription`
   children ([looks](looks.md#descriptions)).
-  Without an R15 rig file the
-  builder falls back to R6.
+  Without an R15 rig file an R15
+  model is Rook's [stand-in](rigs.md#the-stand-in-r15).
   Asset ids in the description are not fetched
   here, and `UseAvatarSettings` / `AvatarRules` are not applied to a
   newly built model (Inference; a limit of this implementation).

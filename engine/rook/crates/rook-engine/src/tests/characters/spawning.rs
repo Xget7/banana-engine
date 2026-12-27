@@ -146,6 +146,64 @@ fn r15_characters_come_from_the_rig_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn a_missing_rig_file_spawns_a_walking_stand_in_r15() {
+    let dir = std::env::temp_dir()
+        .join("rook-engine-tests")
+        .join(format!("stand-in-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("content")).unwrap();
+    let options = install_options(&dir);
+    let mut server = Server::new(&options).unwrap();
+    let floor = r#"local floor = Instance.new("SpawnLocation")
+        floor.Anchored = true
+        floor.Size = Vector3.new(80, 1, 80)
+        floor.Position = Vector3.new(0, -0.5, 0)
+        floor.Parent = workspace"#;
+    add_script(&server, "ServerScriptService", "Floor", floor);
+    let walk = r#"local player = game.Players.LocalPlayer
+        local character = player.Character or player.CharacterAdded:Wait()
+        local humanoid = character:WaitForChild("Humanoid")
+        local root = character:WaitForChild("HumanoidRootPart")
+        task.wait(1)
+        local from = root.Position
+        humanoid:Move(Vector3.new(1, 0, 0))
+        task.wait(0.5)
+        humanoid:Move(Vector3.zero)
+        print("walked", root.Position.X - from.X > 4, humanoid.RigType.Name)"#;
+    add_local_script(&server, "Walk", walk);
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("A", 1).unwrap();
+    session.run_for(3.0);
+    let log = lines(session.client(0).unwrap());
+    assert!(log.iter().any(|l| l == "walked true R15"), "{log:?}");
+    let server = session.server();
+    let (model, root) = character(server, "A");
+    let at = position(server, root);
+    assert!((at.y - 3.1925).abs() < 0.05, "{at}");
+    let w = server.runtime.world();
+    let dom = &w.dom;
+    let part = |name| dom.find_first_child(model, name, false).unwrap();
+    let size = dom.vector3_property(part("UpperTorso"), "Size").unwrap();
+    assert!(
+        (size - glam::Vec3::new(1.9432, 1.698, 1.004))
+            .abs()
+            .max_element()
+            < 1e-3,
+        "{size}"
+    );
+    let joints = dom
+        .descendants(model)
+        .into_iter()
+        .filter(|&d| dom.class_name(d) == "Motor6D")
+        .count();
+    assert_eq!(joints, 15);
+    assert!(dom.find_first_child(model, "Torso", false).is_none());
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Joining players fill the auto-assignable team with the fewest
 /// players, and spawn on their team's spawns.
 #[test]

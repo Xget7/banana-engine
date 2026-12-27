@@ -196,12 +196,28 @@ fn use_r6(server: &Server) {
 /// `players` joined and `seconds` run. Characters are R6 unless
 /// `options` give content.
 fn session_with(setup: &str, players: &[&str], seconds: f64, options: &Options) -> Session {
-    let mut server = Server::new(options).unwrap();
+    let server = Server::new(options).unwrap();
     // Rigs are R6 unless the rig file is given: tests can't rely on the
     // machine's Roblox content (scripts can't set this).
     if options.content.is_none() {
         use_r6(&server);
     }
+    start_session(server, setup, players, seconds, options)
+}
+
+fn r6_session_with(setup: &str, players: &[&str], seconds: f64, options: &Options) -> Session {
+    let server = Server::new(options).unwrap();
+    use_r6(&server);
+    start_session(server, setup, players, seconds, options)
+}
+
+fn start_session(
+    mut server: Server,
+    setup: &str,
+    players: &[&str],
+    seconds: f64,
+    options: &Options,
+) -> Session {
     add_script(&server, "ServerScriptService", "Setup", setup);
     server.start();
     let mut session = Session::new(server, options.clone());

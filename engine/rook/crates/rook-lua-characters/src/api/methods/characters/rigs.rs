@@ -1,12 +1,10 @@
-//! Characters' bodies: StarterPlayer's StarterCharacter, Roblox's R15 rig
-//! file, or the R6 rig built here from Studio's measurements
-//! (docs/behavior/characters/rigs.md).
-
 use crate::characters_area::AT;
 use std::sync::Arc;
 
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::{CFrame, Color3, Value, Vector3};
+
+mod r15;
 
 use super::appearance::{self, Avatar};
 use super::player_rules;
@@ -40,16 +38,14 @@ impl std::fmt::Debug for RigSource {
     }
 }
 
-/// Build the default body of `rig_type` detached in `dom` (R15 from the
-/// engine's rig source, else R6).
 pub(super) fn build(w: &mut World, rig_type: RigType) -> Result<InstanceId, DomError> {
-    let built = match (rig_type, w.area[AT].rigs.clone()) {
-        (RigType::R15, Some(source)) => (source.0)(&mut w.dom, RigType::R15),
-        _ => None,
-    };
-    match built {
+    if rig_type == RigType::R6 {
+        return r6(&mut w.dom);
+    }
+    let supplied = w.area[AT].rigs.clone();
+    match supplied.and_then(|source| (source.0)(&mut w.dom, rig_type)) {
         Some(model) => Ok(model),
-        None => r6(&mut w.dom),
+        None => r15::r15(&mut w.dom),
     }
 }
 
@@ -102,18 +98,10 @@ fn body_with_choice(
         Some(model) => model,
         None => {
             let rig = rig_type(&w.dom, avatar, choice);
-            let built = match (rig, w.area[AT].rigs.clone()) {
-                (RigType::R15, Some(source)) => (source.0)(&mut w.dom, RigType::R15),
-                _ => None,
-            };
-            if wears_head {
-                head_to_quiet = built.and_then(|m| w.dom.find_first_child(m, "Head", false));
+            let model = build(w, rig)?;
+            if wears_head && rig == RigType::R15 {
+                head_to_quiet = w.dom.find_first_child(model, "Head", false);
             }
-            let model = match built {
-                Some(model) => model,
-                // Without the R15 file the body is R6, which needs no file.
-                None => r6(&mut w.dom)?,
-            };
             appearance::dress(&mut w.dom, model, avatar)?;
             model
         }

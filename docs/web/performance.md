@@ -90,7 +90,8 @@ That is one observation at two sizes, not a scaling curve and not a performance 
   The report command above is expected to fail because that is the only way the fixture can return numbers.
 - Luau heap excludes Rust and wasm allocations and process RSS.
   A native world-memory regression would not appear in this fixture.
-- Every run advances 180 fixed simulation steps and includes a default R6 character at spawn.
+- Every run advances 180 fixed simulation steps and includes the default character at spawn.
+  The bundle measured here built it as R6; current builds spawn R15.
   The world offset keeps that character out of the queries, not out of the run.
 - Two small sizes cannot establish p50 or p95 frame time, load latency or replication cost.
   Do not compare these values across bundles or platforms without repeating both the pass and the report run there.

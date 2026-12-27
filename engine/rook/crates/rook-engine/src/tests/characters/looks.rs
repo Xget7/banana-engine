@@ -582,7 +582,7 @@ fn clear_character_appearance_clears_only_that_players_worn_look() {
             print("done")
         end)
     "#;
-    let session = session_with(setup, &["A", "B"], 0.6, &options);
+    let session = r6_session_with(setup, &["A", "B"], 0.6, &options);
     let log = lines(session.server());
     for expected in [
         "before 2 1 1 1 1 1",

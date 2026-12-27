@@ -25,7 +25,7 @@ pub(crate) fn source(resolver: Arc<rook_content::Resolver>) -> RigSource {
                     rook_content::ContentRef::parse(R15).and_then(|r| resolver.resolve(&r).ok());
                 let loaded = fetched.and_then(|f| rook_formats::load(&f.bytes).ok());
                 if loaded.is_none() {
-                    tracing::warn!("{R15} isn't available: characters are R6");
+                    tracing::warn!("{R15} isn't available: characters get Rook's stand-in R15 rig");
                 }
                 loaded.map(|l| l.dom)
             })

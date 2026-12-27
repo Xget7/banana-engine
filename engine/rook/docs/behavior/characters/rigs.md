@@ -46,7 +46,7 @@ Studio's
 HumanoidDescription builds the same parts, then scales them by the
 description ([Looks](#looks)): a new description has `BodyTypeScale` 0.3
 and `ProportionScale` 1, so the default body is not the file's size.
-Without the file, characters are R6.
+Without the file, R15 bodies are the [stand-in](#the-stand-in-r15).
 (The older `characterR15.rbxm`,
 which Rook read before 2026-10-27, is the 2017 body: `HipHeight` 1.35,
 the head 2.15 above the root.)
@@ -87,6 +87,15 @@ Rook keeps the file's Motor6Ds, which the archive's scripts reach
 for by name (Motor6D is in 1,674 files).
 Body part meshes from other
 descriptions are M11's.
+
+## The stand-in R15
+
+Without the rig file Rook builds its own R15, so a game never turns to R6 by itself.
+It has the R15 part names, the 15 Motor6Ds with their rig attachments, the accessory attachments and a Humanoid with `HipHeight` 2.
+The parts are plain boxes: a grey HumanoidRootPart Part and 15 MeshParts with no mesh.
+Before scaling their sizes are the default body's divided by the default description's factors, so scaled they match the table above; the head is a 1.2 cube.
+The positions of its joints are Rook's own approximation.
+A body is R6 only when the avatar settings, a script, the StarterCharacter or a saved model ask for R6.
 
 ## R6
 
