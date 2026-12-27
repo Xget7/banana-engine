@@ -16,6 +16,7 @@ Start with the [editor](../README.md), [build setup](contributing/setup.md) or [
 | Choose verification by module | [Verification by domain](contributing/testing.md) |
 | Review runtime regressions | [Shared engine verification](tickets/BE-514.md) and [TweenService SmoothDamp](tickets/BE-516.md) |
 | Troubleshoot automatic edits | [Git and agent hooks](contributing/hooks.md) |
+| Check, publish and install an engine batch | [Engine batches](contributing/batches.md) |
 | Review or merge a change | [Review workflow](contributing/review.md) |
 | Interpret grades and choose a cleanup | [Daily audit](contributing/audit.md) |
 | Add or move a guide | [Documentation conventions](contributing/documentation.md) |
