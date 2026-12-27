@@ -205,7 +205,6 @@ impl Sink {
     }
 
     fn hide(&mut self, client: &mut Dom, root: InstanceId) {
-        // The client may have destroyed its copy itself.
         if client.is_destroyed(root) {
             self.unmap_subtree(client, root);
             return;
