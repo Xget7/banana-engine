@@ -95,6 +95,10 @@ fn send_async_checks_metadata_length() {
     channel_with_source(&mut dom);
     let rt = crate::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.world_mut().is_client = true;
+    rt.world_mut().chat_permissions = Some(crate::runtime::world::ChatPermissions {
+        groups: [(1, 0)].into(),
+        direct: Default::default(),
+    });
     let out = run_in(
         &rt,
         r##"
