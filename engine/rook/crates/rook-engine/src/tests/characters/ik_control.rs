@@ -205,6 +205,47 @@ fn a_playing_track_takes_back_the_joints_it_does_not_pose() {
     assert_eq!(out, ["true", "false", "true", "true", "done"]);
 }
 
+#[test]
+fn a_rotation_control_passes_once_over_a_straight_chain_of_three() {
+    let out = arm(r#"
+        for _, weight in { 0.1, 1 } do
+            local rig = Instance.new("Model")
+            local links, motors = {}, {}
+            for i = 0, 3 do
+                local p = Instance.new("Part")
+                p.Anchored, p.CanCollide, p.Position = i == 0, false, V(20, 50 + 2 * i, 0)
+                p.Parent = rig
+                links[i + 1] = p
+            end
+            for i = 1, 3 do
+                local j = Instance.new("Motor6D")
+                j.C0, j.C1 = CFrame.new(0, 1, 0), CFrame.new(0, -1, 0)
+                j.Part0, j.Part1, j.Parent = links[i], links[i + 1], links[i + 1]
+                motors[i] = j
+            end
+            local holder = Instance.new("AnimationController", rig)
+            Instance.new("Animator", holder)
+            rig.Parent = workspace
+            local goal = Instance.new("Part")
+            goal.Anchored, goal.CanCollide = true, false
+            goal.CFrame, goal.Parent = CFrame.new(23, 54, 0) * CFrame.Angles(0, 0, 1), rig
+            local tip = Instance.new("Attachment", links[4])
+            local ik = Instance.new("IKControl")
+            ik.Type, ik.SmoothTime, ik.Weight = Enum.IKControlType.Rotation, 0, weight
+            ik.ChainRoot, ik.EndEffector, ik.Target, ik.Parent = links[1], tip, goal, holder
+            frames(20)
+            local turned = {}
+            for i, j in motors do
+                local _, _, z = j.Transform:ToOrientation()
+                turned[i] = math.round(math.deg(z))
+            end
+            print(table.concat(turned, " "))
+            rig:Destroy()
+        end
+        "#);
+    assert_eq!(out, ["-3 -14 67", "-4 -11 73", "done"]);
+}
+
 fn solving(body: &str) -> Vec<String> {
     arm(&format!(
         r#"

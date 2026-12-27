@@ -861,7 +861,14 @@ fn bend(
     if whole {
         solved.place_wrist(goal);
     } else if kind != LOOK_AT {
-        let passing = runs_passes(dom, control, &solved, poses, weight);
+        let passing = runs_passes(dom, control, &solved, poses, weight).then(|| {
+            let (from, count) = if kind == ROTATION {
+                (limb, 1)
+            } else {
+                (&solved, 10)
+            };
+            ([from.turns_about(dom, 1), from.wrist.position], count)
+        });
         if !reach(dom, control, &mut solved, goal.position, passing) {
             return None;
         }
@@ -896,6 +903,7 @@ fn runs_passes(dom: &Dom, control: InstanceId, limb: &Limb, poses: &Poses, weigh
     let measured = match kind {
         POSITION => weight >= 1.0,
         TRANSFORM => weight > 0.0,
+        ROTATION => true,
         _ => false,
     };
     if !measured
@@ -916,7 +924,7 @@ fn runs_passes(dom: &Dom, control: InstanceId, limb: &Limb, poses: &Poses, weigh
     if !unmoved {
         return false;
     }
-    if kind == TRANSFORM {
+    if kind != POSITION {
         let mut transforms = poses.current.clone();
         if let Some(&last) = limb.joints.last() {
             transforms.insert(last, CFrame::IDENTITY);
@@ -932,25 +940,30 @@ fn ends_straight(dom: &Dom, limb: &Limb) -> bool {
     last.dot(second) > 0.0 && last.cross(second).length() <= 1e-4 * second.length()
 }
 
-fn passes(root: Vec3, middle: Vec3, end: Vec3, goal: Vec3) -> Option<(Vec3, Quat)> {
-    const PASSES: usize = 10;
+fn passes(
+    root: Vec3,
+    [middle, end]: [Vec3; 2],
+    [from_middle, from_end]: [Vec3; 2],
+    goal: Vec3,
+    count: usize,
+) -> Option<(Vec3, Quat)> {
     let (first, second) = ((middle - root).length(), (end - middle).length());
     let line = (goal - root).try_normalize()?;
     let off = |at: Vec3| (at - root).cross(line).length();
-    if off(middle) <= 1e-4 && off(end) <= 1e-4 {
+    if off(from_middle) <= 1e-4 && off(from_end) <= 1e-4 {
         return None;
     }
-    let mut joint_at = middle;
+    let mut joint_at = from_middle;
     let (mut along, mut second_turn) = (end - middle, Quat::IDENTITY);
-    let hinge = [middle - root, goal - root]
+    let hinge = [from_middle - root, goal - root]
         .into_iter()
-        .map(|arm| arm.cross(end - middle))
+        .map(|arm| arm.cross(from_end - from_middle))
         .find_map(Vec3::try_normalize)?;
     let mut follow = |next: Vec3| {
         second_turn = (swing(along, next, hinge) * second_turn).normalize();
         along = next;
     };
-    for _ in 0..PASSES {
+    for _ in 0..count {
         let back = goal + (joint_at - goal).try_normalize()? * second;
         follow(goal - back);
         joint_at = root + (back - root).try_normalize()? * first;
@@ -959,7 +972,13 @@ fn passes(root: Vec3, middle: Vec3, end: Vec3, goal: Vec3) -> Option<(Vec3, Quat
     Some((joint_at, second_turn))
 }
 
-fn reach(dom: &Dom, control: InstanceId, limb: &mut Limb, goal: Vec3, passing: bool) -> bool {
+fn reach(
+    dom: &Dom,
+    control: InstanceId,
+    limb: &mut Limb,
+    goal: Vec3,
+    passing: Option<([Vec3; 2], usize)>,
+) -> bool {
     let at = |limb: &Limb, i: usize| limb.turns_about(dom, i);
     let root = at(limb, 0);
     if limb.joints.len() == 2 {
@@ -976,7 +995,7 @@ fn reach(dom: &Dom, control: InstanceId, limb: &mut Limb, goal: Vec3, passing: b
         .map(|p| (limb.base.inverse() * node_cframe(dom, p)).position);
     let middle = at(limb, 1);
     let end = limb.wrist.position;
-    let passed = passing.then(|| passes(root, middle, end, goal)).flatten();
+    let passed = passing.and_then(|(from, count)| passes(root, [middle, end], from, goal, count));
     if let Some((joint_at, second_turn)) = passed {
         let first_turn = slight_arc(middle - root, joint_at - root);
         limb.turn(dom, 0, first_turn);
