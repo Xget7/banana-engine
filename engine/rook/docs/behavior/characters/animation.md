@@ -16,6 +16,7 @@ Without them characters don't animate, and the log says so once.
 - A place's own `Animate` in StarterCharacterScripts, or one inside a StarterCharacter, takes the default's place (Inference: as `Health` is replaced, which creator-docs StarterCharacterScripts confirms).
 - An R6 character gets the LocalScript `Animate` in the packages' `avatar/scripts/humanoidAnimatePlayEmote.rbxm`, with its children and `PlayEmote`: a custom R6 `StarterCharacter` loaded with `LoadCharacter` had `Animate.PlayEmote` and the emotes menu's `EmotesMenuToggleAction` bound (Studio 0.751, 2026-12-27).
   That Studio's script is this file is Inference; its source was not compared.
+  Its clips are assets the packages don't hold: with a network the tracks have a length and all six joints move, idle and walking; without one the character walks with its limbs still (native player, 2026-12-27).
 - The script runs on its player's client, as a LocalScript in the character does, so the client's Animator plays the tracks and poses its own copy of the rig.
 
 ## Loading tracks

@@ -1145,7 +1145,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The 55 relay and 43 scoped Studio sets show no row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
 - Studio batch 82, 2026-12-27: simulation `1dd89fa1f7aa620a` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch82`.
-  An R6 character, which a place has to ask for, gets the `Animate` script of Roblox's packages and animates; before it stood still.
+  An R6 character, which a place has to ask for, gets the `Animate` script of Roblox's packages; its limbs move once its clips download, and stay still without a network.
   The spawn probe of BE-116 differs from Studio in 0 of 37 rows instead of 2; how an R6 rig moves under that script is not compared with Studio, and the startup order stays open.
   The 17 relay sets and 193 Studio sets of characters, movement and input show no row worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
