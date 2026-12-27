@@ -72,13 +72,18 @@ A player who comes back gets a new Player and a new connection, and their saved 
   Unreliable ones are dropped.
 - Requests that find no room to wait are discarded, with one error until the queue has emptied.
 - Events for a remote nobody listens to wait for a handler, in their order (Creator Hub).
+- Messages over the rate and messages with no handler wait in the same room, so both count against one client's two waiting limits.
+
+The tests set small values for the waiting, script time and heap limits, so they show that each limit is applied, not that its default is reached.
+The client's own waiting room for server messages has no test, and nor does the `InvokeClient` side of the rate.
 
 Not limited:
 
 - Instances, and the memory they use outside Luau.
 - The time all scripts take in one frame.
   A scheduled job has its own 10 seconds.
-- One allocation, which can pass the heap limit by up to 1 GiB before it is noticed.
+- One allocation, which can pass the heap limit by up to 1 GiB before it is noticed, on a server or a client.
+  The heap test makes allocations smaller than its limit and does not bound this overshoot.
 - Messages that are not remote calls: poses, Tool moves, drags and seats.
 
 ## Messages from a hostile client
@@ -99,6 +104,8 @@ One has to limit nesting itself, before it builds a message.
 
 Two sessions share no instance, DataStore, MemoryStore, SharedTable, `_G`, signal, tag, attribute, message topic or log.
 They can share one read-only content resolver.
+The isolation test gives each session its own, so what one session can tell from another's loads through a shared resolver is not tested.
+The test steps two sessions in turn on one thread; `rook-engine/tests/leftovers.rs` covers servers on their own threads, without clients.
 
 ## Fixed scenes
 
@@ -127,5 +134,5 @@ Process memory, the renderer and a network are not measured.
 | Hostile messages | `tests/hosting/hostile.rs` | `the_same_messages_on_what_a_client_may_use_do_have_effects` |
 | Limits | `tests/hosting/bounds.rs`, `tests/hosting/waiting.rs` | `the_limits_follow_the_options` |
 | Fixed scenes | `tests/hosting/scale.rs` | `the_frame_budget_fails_a_server_that_wastes_every_frame` |
-| Sessions apart | `tests/hosting/isolation.rs` | The session that writes must see all of it |
+| Sessions apart | `tests/hosting/isolation.rs` | The session that writes must see all of it, its marker in both logs |
 | Leftovers | `rook-engine/tests/leftovers.rs` | The counts must rise while clients are there |

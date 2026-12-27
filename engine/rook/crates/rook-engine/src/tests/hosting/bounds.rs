@@ -1,7 +1,8 @@
-use rook_lua::NetValue;
+use rook_lua::{NetValue, RemoteKind, RemoteMessage};
 
 use super::hostile::{find, fire, host, step};
 use super::*;
+use crate::session::host::{ServerHost, ToClient, ToServer};
 
 fn nested(depth: usize) -> NetValue {
     (0..depth).fold(NetValue::Bool(true), |inside, _| {
@@ -231,9 +232,9 @@ fn an_invoke_whose_callback_never_ends_is_answered_with_the_error() {
     let ask = find(&host, "ReplicatedStorage", "Ask");
     host.deliver(
         0,
-        crate::session::host::ToServer::Remote(rook_lua::RemoteMessage {
+        ToServer::Remote(RemoteMessage {
             remote: Some(ask),
-            kind: rook_lua::RemoteKind::InvokeServer { call: 5 },
+            kind: RemoteKind::InvokeServer { call: 5 },
             args: Vec::new(),
         }),
     );
@@ -407,4 +408,135 @@ fn a_script_cant_fill_the_frame_or_the_log_without_end() {
     assert!(lines(host.server()).is_empty());
     host.server().run_extra_script("print('goes on')").unwrap();
     assert_eq!(lines(host.server()), ["goes on"]);
+}
+
+#[test]
+fn waiting_bytes_hold_messages_back_apart_from_their_number() {
+    for (rate, bytes, kept) in [
+        (500, 16 << 20, 30..=30),
+        (500, 8000, 6..=8),
+        (5, 8000, 11..=13),
+    ] {
+        let mut options = Options::default();
+        options.network.requests_per_second = rate;
+        options.network.waiting_bytes = bytes;
+        let mut host = super::hostile::host_with(super::hostile::SERVER, &options);
+        let remote = if rate == 5 { "Event" } else { "Unheard" };
+        let remote = find(&host, "ReplicatedStorage", remote);
+        for _ in 0..60 {
+            step(&mut host);
+        }
+        let send = |host: &mut ServerHost| {
+            for i in 0..30 {
+                let filler = NetValue::Buffer(vec![0; 1000]);
+                host.deliver(
+                    0,
+                    fire(remote, vec![NetValue::Number(f64::from(i)), filler]),
+                );
+            }
+        };
+        let heard = |host: &mut ServerHost| {
+            if rate != 5 {
+                host.server().run_extra_script(LATE).unwrap();
+            }
+            let mut said = lines(host.server());
+            for _ in 0..360 {
+                step(host);
+                said.extend(lines(host.server()));
+            }
+            (said.iter())
+                .filter(|l| l.starts_with("late") || l.starts_with("event A"))
+                .count()
+        };
+        send(&mut host);
+        let first = heard(&mut host);
+        assert!(kept.contains(&first), "{rate} {bytes}: {first}");
+        if rate == 5 {
+            send(&mut host);
+            assert_eq!(heard(&mut host), first, "room is freed");
+        }
+    }
+}
+
+#[test]
+fn invokes_over_the_rate_are_answered_later_and_in_order() {
+    let mut options = Options::default();
+    options.network.requests_per_second = 5;
+    let mut host = super::hostile::host_with(
+        "local ask = Instance.new('RemoteFunction', game:GetService('ReplicatedStorage'))
+        ask.Name = 'Ask'
+        ask.OnServerInvoke = function(player, i) print('asked', i) return i end",
+        &options,
+    );
+    let ask = find(&host, "ReplicatedStorage", "Ask");
+    for _ in 0..60 {
+        step(&mut host);
+    }
+    for i in 0..20 {
+        host.deliver(
+            0,
+            ToServer::Remote(RemoteMessage {
+                remote: Some(ask),
+                kind: RemoteKind::InvokeServer { call: i },
+                args: vec![NetValue::Number(i as f64)],
+            }),
+        );
+    }
+    let mut asked = numbers(&lines(host.server()), "asked ");
+    assert_eq!(asked, Vec::from_iter(0..5));
+    let mut answers = Vec::new();
+    for _ in 0..240 {
+        for (_, message) in step(&mut host) {
+            if let ToClient::Remote(RemoteMessage {
+                kind: RemoteKind::Reply { call, ok },
+                ..
+            }) = message
+            {
+                answers.push((call, ok));
+            }
+        }
+        asked.extend(numbers(&lines(host.server()), "asked "));
+    }
+    assert_eq!(asked, Vec::from_iter(0..20));
+    assert_eq!(answers, Vec::from_iter((0..20).map(|call| (call, true))));
+}
+
+fn on_a_client(options: &Options, source: &str) -> Vec<String> {
+    let mut server = Server::new(options).unwrap();
+    use_r6(&server);
+    let source = format!("task.delay(0.05, print, 'still runs')\n{source}");
+    add_local_script(&server, "Hostile", &source);
+    server.start();
+    let mut session = Session::new(server, options.clone());
+    session.join("A", 1).unwrap();
+    session.run_for(0.3);
+    assert_eq!(lines(session.server()), Vec::<String>::new());
+    let log = session.client(0).unwrap().take_log();
+    log.into_iter().map(|e| e.message).collect()
+}
+
+#[test]
+fn a_clients_scripts_stop_at_the_time_and_memory_the_options_allow() {
+    let capped = Options {
+        script_timeout: Duration::from_millis(100),
+        memory_limit: 64 << 20,
+        ..Options::default()
+    };
+    let spins = "local ends = os.clock() + 1
+        while os.clock() < ends do end
+        print('went on')";
+    let holds = "local kept = {}
+        for i = 1, 16 do
+            kept[i] = string.rep(string.char(64 + i), 2 ^ 23)
+            print('holds', i)
+        end
+        print('went on')";
+    for (source, error) in [(spins, "Script timeout"), (holds, "not enough memory")] {
+        let said = on_a_client(&Options::default(), source);
+        assert!(said.iter().any(|l| l == "went on"), "{said:?}");
+        let said = on_a_client(&capped, source);
+        assert!(!said.iter().any(|l| l == "went on"), "{said:?}");
+        assert!(said.iter().any(|l| l.contains(error)), "{said:?}");
+        assert!(said.iter().any(|l| l == "still runs"), "{said:?}");
+    }
 }

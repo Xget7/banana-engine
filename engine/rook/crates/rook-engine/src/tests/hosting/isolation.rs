@@ -21,6 +21,30 @@ const WRITE: &str = r#"
     service("MessagingService"):PublishAsync("topic", "message")
     service("PhysicsService"):RegisterCollisionGroup("Secret")
     service("LocalizationService"):SetAttribute("secret", "service")
+    print("isolation-marker server")
+"#;
+
+const CLIENT_WRITE: &str = r#"
+    _G.client = "g"
+    shared.client = "s"
+    workspace:SetAttribute("client", "attribute")
+    print("isolation-marker client")
+"#;
+
+const CLIENT_READ: &str = r#"
+    local found = {
+        global = _G.client,
+        shared = shared.client,
+        attribute = workspace:GetAttribute("client"),
+        part = workspace:FindFirstChild("Secret"),
+    }
+    for _, entry in game:GetService("LogService"):GetLogHistory() do
+        if string.find(entry.message, "isolation-marker", 1, true) then found.history = true end
+    end
+    local names = {}
+    for name in found do table.insert(names, name) end
+    table.sort(names)
+    print("found", table.concat(names, " "))
 "#;
 
 const LISTEN: &str = r#"
@@ -58,6 +82,9 @@ const READ: &str = r#"
         group = service("PhysicsService"):IsCollisionGroupRegistered("Secret") or nil,
         service = service("LocalizationService"):GetAttribute("secret"),
     }
+    for _, entry in service("LogService"):GetLogHistory() do
+        if string.find(entry.message, "isolation-marker", 1, true) then found.history = true end
+    end
     local names = {}
     for name in found do table.insert(names, name) end
     table.sort(names)
@@ -75,32 +102,65 @@ fn fresh(options: &Options) -> Session {
     session.join("A", 1).unwrap();
     session.server().run_extra_script(LISTEN).unwrap();
     session.run_for(0.1);
+    said(&session);
     session
 }
 
-fn seen(session: &mut Session) -> Vec<String> {
-    session.run_for(0.2);
-    lines(session.server());
-    session.server().run_extra_script(READ).unwrap();
-    lines(session.server())
+fn client(session: &Session) -> &DataModel {
+    session.client(0).unwrap()
 }
 
-const NOTHING: [&str; 2] = ["found ", "heard "];
+fn said(session: &Session) -> [Vec<String>; 2] {
+    let client = client(session).take_log();
+    [
+        lines(session.server()),
+        client.into_iter().map(|e| e.message).collect(),
+    ]
+}
+
+fn seen(session: &Session) -> [Vec<String>; 2] {
+    session.server().run_extra_script(READ).unwrap();
+    client(session).run_extra_script(CLIENT_READ).unwrap();
+    said(session)
+}
+
+fn marked(said: [Vec<String>; 2]) -> [Vec<String>; 2] {
+    said.map(|lines| {
+        (lines.into_iter())
+            .filter(|line| line.contains("isolation-marker"))
+            .collect()
+    })
+}
 
 #[test]
 fn two_sessions_in_one_process_share_nothing() {
+    let nothing = [
+        vec!["found ".to_string(), "heard ".to_string()],
+        vec!["found ".to_string()],
+    ];
     let mut writer = fresh(&Options::default());
     let mut other = fresh(&Options::default());
     writer.server().run_extra_script(WRITE).unwrap();
-    assert_eq!(seen(&mut other), NOTHING);
-    let own = seen(&mut writer);
+    client(&writer).run_extra_script(CLIENT_WRITE).unwrap();
+    writer.run_for(0.2);
+    other.run_for(0.2);
+    assert_eq!(marked(said(&other)), [const { Vec::<String>::new() }; 2]);
     assert_eq!(
-        own,
+        marked(said(&writer)),
+        [["isolation-marker server"], ["isolation-marker client"]]
+    );
+    assert_eq!(seen(&other), nothing);
+    assert_eq!(
+        seen(&writer),
         [
-            "found attribute data everyone global group hash map ordered part service shared shared_table tagged",
-            "heard attribute child message message tag",
+            vec![
+                "found attribute data everyone global group hash history map ordered part service shared shared_table tagged",
+                "heard attribute child message message tag",
+            ],
+            vec!["found attribute global history part shared"],
         ]
     );
     let mut later = fresh(&Options::default());
-    assert_eq!(seen(&mut later), NOTHING);
+    later.run_for(0.2);
+    assert_eq!(seen(&later), nothing);
 }
