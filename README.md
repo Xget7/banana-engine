@@ -135,6 +135,7 @@ The pad area uses USDA National Agriculture Imagery Program aerial imagery from 
 Elevation comes from [USGS 3DEP](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer) and the Earth backdrop uses NASA EOSDIS GIBS imagery.
 The facility layout, terrain heights and descent are approximations.
 The simulation builds on the work of the [Rook contributors](engine/rook/NOTICE).
+The [third-party notices](THIRD_PARTY_NOTICES.txt) list every package in the builds with its license.
 The vendored sources retain their licenses for [Rook](engine/rook/LICENSE), [meshoptimizer](web/vendor/meshoptimizer/LICENSE.md) and [Rapier](web/vendor/rapier3d/LICENSE-APACHE).
 
 Roblox is a trademark of Roblox Corporation.

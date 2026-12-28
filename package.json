@@ -2,7 +2,7 @@
   "name": "banana-engine",
   "private": true,
   "scripts": {
-    "check": "node scripts/quality/run.mjs check && npm run check:docs && npm run test:quality && npm run test:bundle && npm run test:checkout && npm run test:fast && npm run test:editor",
+    "check": "node scripts/quality/run.mjs check && npm run check:docs && npm run test:quality && npm run test:bundle && node scripts/notices.mjs --check && npm run test:checkout && npm run test:fast && npm run test:editor",
     "check:engine": "node scripts/quality/run.mjs check --scope=engine && sh scripts/quality/engine.sh",
     "check:photos": "node --test web/photos/tests/*.test.mjs",
     "check:editor": "node scripts/quality/run.mjs check --scope=editor && npm --prefix player test",
@@ -20,6 +20,7 @@
     "bundle:probe": "node scripts/bundle.mjs create",
     "verify:probe": "node scripts/bundle.mjs verify",
     "start": "WORLD=\"${WORLD:-$PWD/web/baseplate.rbxlx}\" npm --prefix player start",
+    "notices": "node scripts/notices.mjs",
     "audit:quality": "node scripts/quality/audit.mjs",
     "fix": "node scripts/quality/run.mjs fix",
     "hooks": "git config --local core.hooksPath scripts/hooks",
