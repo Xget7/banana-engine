@@ -91,6 +91,7 @@ pub enum ToClient {
         updates: Vec<Update>,
     },
     Died(Vec<InstanceId>),
+    HumanoidStates(Vec<(InstanceId, State)>),
     /// Effect methods the server's scripts called (`ParticleEmitter:Emit`
     /// and the like), which show on every client.
     Effects(Vec<(InstanceId, EffectCall)>),

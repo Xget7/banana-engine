@@ -430,6 +430,7 @@ fn a_client_reports_only_its_own_humanoids_states_and_within_its_budget() {
     for state in [State::Jumping, State::Freefall].repeat(5) {
         host.deliver(0, report(own, state));
     }
+    step(&mut host);
     let at_once = lines(host.server());
     assert_eq!(at_once.len(), 4, "{at_once:?}");
     for _ in 0..180 {

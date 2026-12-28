@@ -344,7 +344,7 @@ R6 steps were measured on a body from
   and reads Air in GettingUp, FallingDown, Ragdoll, Physics,
   PlatformStanding, Seated, Swimming and Dead (measured, `fall/states`).
 - `ChangeState` takes effect at the next step, if the state is enabled.
-  `GetState` on a Humanoid this DataModel doesn't simulate reads Running,
+  `GetState` on a Humanoid this DataModel neither simulates nor was told about reads Running,
   or Dead once it died. A client learns of a death from the server, not from
   `Health`: one born at zero health stays Running there, and a client that
   joins after a death still hears `Died` and `StateChanged(Dead)` (measured
@@ -361,8 +361,10 @@ R6 steps were measured on a body from
   `Heartbeat`. `GetState` reads Running before the event with
   `StreamingEnabled` off (set `arrival-state`); with it on it read None
   (set `avatars/stream-return`), which Rook, having no streaming, does not
-  do. Rook does not yet send the server's other states, such as an anchored
-  NPC's FallingDown. A client's states don't reach the server yet (M10).
+  do.
+  A client reads the state of a Humanoid the server simulates, and hears its `StateChanged` and state events (measured, sets `npcfloor102` and `npcstate103`).
+  Rook sends the state the server's controller shows after each step, without the speed values of `Climbing` and `Swimming`, and does not send another player's states.
+  A state the client that simulates a character reports is applied after the server's next step (measured, set `player-states`).
 - Setting `WalkToPoint` or `WalkToPart` starts a walk as `MoveTo` does,
   so a server's `MoveTo` on a player's character reaches its client
   (Inference), but `MoveToFinished` fires only where the walk is
@@ -394,7 +396,7 @@ The guide records detached Edit observations only; live Play, replication, loade
 The server sees a player's character that replaces another go from `Running` to `FallingDown` at its first step and back 3 to 6 frames later, after a death, `BreakJoints` or `LoadCharacter` (measured, sets `limb-frames` and `limb-respawn`).
 The client that owns a character that respawned after a death does not see it (measured, set `limb-respawn`).
 A new NPC, a reparent, a `PivotTo` and unanchoring do not fall (measured, set `limb-npc`); a player's first character is unmeasured.
-Rook's server does not simulate a client's character or receive its states, so it has no such frames.
+Rook's server does not simulate a client's character, and its client does not fall on arrival, so it has no such frames.
 `HealthChanged` also fires, with the current `Health`, when `MaxHealth` changes, up or down, on a live or a dead Humanoid, and not on a write of the same value (measured 0.751.0.7511598, set `be029-health`).
 On the server, a dead Humanoid takes a write of `Health` until the end of the frame, then reads 0 again, `HealthChanged` firing for both (measured, set `fall/dead-health`).
 On a client the written value stays (measured, set `avatars`).

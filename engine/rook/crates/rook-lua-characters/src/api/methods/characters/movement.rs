@@ -60,6 +60,7 @@ pub(crate) struct Movement {
     necked: rustc_hash::FxHashMap<InstanceId, Option<InstanceId>>,
     own_states: Vec<(InstanceId, State)>,
     reported: rustc_hash::FxHashMap<InstanceId, State>,
+    arriving: Vec<(InstanceId, State)>,
     arrived: rustc_hash::FxHashMap<InstanceId, InstanceId>,
     rising: Vec<(InstanceId, f64)>,
     walks: rustc_hash::FxHashMap<InstanceId, Walk>,
@@ -928,17 +929,32 @@ pub(crate) fn state_on_client(
     h: InstanceId,
     state: State,
 ) -> ApiResult<()> {
-    let owned = with_world(lua, |w| {
+    with_world(lua, |w| {
         let character = w.dom.ref_property(player, "Character");
-        character.is_some()
+        let owned = character.is_some()
             && w.dom.parent(h) == character
-            && w.physics.humanoid_state(h).is_none()
-            && !w.area[AT].movement.died.contains(&h)
+            && w.physics.humanoid_state(h).is_none();
+        let jumps_off_a_seat =
+            state == State::Jumping && w.dom.ref_property(h, "SeatPart").is_some();
+        if owned && !jumps_off_a_seat {
+            w.area[AT].movement.arriving.push((h, state));
+        }
     });
-    if !owned {
-        return Ok(());
-    }
-    if state == State::Dead {
+    Ok(())
+}
+
+pub(crate) fn apply_client_states(lua: &Lua) -> ApiResult<()> {
+    let due = with_world(lua, |w| std::mem::take(&mut w.area[AT].movement.arriving));
+    for (h, state) in due {
+        let gone =
+            with_world(lua, |w| w.dom.is_destroyed(h) || w.area[AT].movement.died.contains(&h));
+        if gone {
+            continue;
+        }
+        if state != State::Dead {
+            report_state(lua, h, state)?;
+            continue;
+        }
         mutate(lua, |w| {
             if w.dom
                 .number_property(h, "Health_XML")
@@ -951,11 +967,18 @@ pub(crate) fn state_on_client(
         if with_world(lua, deaths).contains(&h) {
             die(lua, h);
         }
-        return Ok(());
     }
-    let jumps_off_a_seat =
-        state == State::Jumping && with_world(lua, |w| w.dom.ref_property(h, "SeatPart").is_some());
-    if jumps_off_a_seat {
+    Ok(())
+}
+
+pub(crate) fn state_from_server(lua: &Lua, h: InstanceId, state: State) -> ApiResult<()> {
+    let watched = with_world(lua, |w| {
+        !w.dom.is_destroyed(h)
+            && w.physics.humanoid_state(h).is_none()
+            && w.dom.parent(h) != own_character(&w.dom)
+            && !w.area[AT].movement.died.contains(&h)
+    });
+    if !watched {
         return Ok(());
     }
     report_state(lua, h, state)

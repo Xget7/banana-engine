@@ -579,6 +579,13 @@ impl ClientHost {
                 self.held = Held::default();
                 self.clear_local_player();
             }
+            ToClient::HumanoidStates(states) => {
+                for &(server, state) in states {
+                    if let Some(humanoid) = self.sink.client_id(server) {
+                        rt.state_replicated(humanoid, state);
+                    }
+                }
+            }
             ToClient::Died(humanoids) => {
                 for &server in humanoids {
                     if let Some(humanoid) = self.sink.client_id(server) {

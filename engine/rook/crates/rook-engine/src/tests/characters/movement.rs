@@ -1818,3 +1818,34 @@ fn asking_to_jump_leaves_a_seat_and_a_sit() {
     let left = "Seated>Jumping Jumping>Freefall false Running";
     assert_eq!(out.iter().filter(|l| *l == left).count(), 2, "{out:?}");
 }
+
+#[test]
+fn a_client_hears_the_states_of_an_npc_the_server_simulates() {
+    let setup = r#"
+        local rig = game.Players:CreateHumanoidModelFromDescription(
+            Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+        rig.Name = "Npc"
+        rig:PivotTo(CFrame.new(10, 3, 0))
+        rig.Parent = workspace
+        rig.HumanoidRootPart:SetNetworkOwner(nil)
+        task.wait(2)
+        rig.Humanoid.PlatformStand = true
+        "#;
+    let local = r#"local h = workspace:WaitForChild("Npc"):WaitForChild("Humanoid")
+        h.StateChanged:Connect(function(_, new)
+            if new == Enum.HumanoidStateType.PlatformStanding then
+                print("changed", h:GetState().Name)
+            end
+        end)"#;
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(&server, "ServerScriptService", "Setup", &format!("{FLOOR}\n{setup}"));
+    add_local_script(&server, "Watch", local);
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(3.0);
+    assert_eq!(
+        lines(session.client(0).unwrap()),
+        ["changed PlatformStanding"]
+    );
+}

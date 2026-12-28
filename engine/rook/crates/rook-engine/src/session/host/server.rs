@@ -28,6 +28,7 @@ pub(super) struct Link {
     lanes: Lanes,
     held: Held,
     told_dead: FxHashSet<InstanceId>,
+    told_states: FxHashMap<InstanceId, State>,
 }
 
 const UNSENT: f64 = f64::INFINITY;
@@ -369,6 +370,7 @@ impl ServerHost {
             lanes,
             held: Held::default(),
             told_dead: FxHashSet::default(),
+            told_states: FxHashMap::default(),
         });
         Ok((
             self.clients.len() - 1,
@@ -455,6 +457,7 @@ impl ServerHost {
             }
         }
         self.server.step();
+        self.server.runtime().apply_client_states();
         self.notice_deaths();
         self.drain_kick_requests();
     }
@@ -528,6 +531,7 @@ impl ServerHost {
         };
         out.extend(updates);
         self.tell_deaths(&mut out);
+        self.tell_states(&mut out);
         self.written.clear();
         self.settle_left();
         self.server.trim_journal();
@@ -535,6 +539,35 @@ impl ServerHost {
         // can hear of them from now.
         self.dressed.extend(self.server.runtime().take_dressed());
         out
+    }
+
+    fn tell_states(&mut self, out: &mut Vec<(usize, ToClient)>) {
+        let states = self.server.runtime().simulated_states();
+        if states.is_empty() && self.clients.iter().all(|link| link.told_states.is_empty()) {
+            return;
+        }
+        let w = self.server.runtime().world();
+        for (i, link) in self.clients.iter_mut().enumerate() {
+            if link.player.is_none() {
+                link.told_states.clear();
+                continue;
+            }
+            let mut told = FxHashMap::default();
+            let mut new = Vec::new();
+            for &(h, state) in &states {
+                if !link.source.visible(&w.dom, h) {
+                    continue;
+                }
+                if link.told_states.get(&h).copied().unwrap_or(State::Running) != state {
+                    new.push((h, state));
+                }
+                told.insert(h, state);
+            }
+            link.told_states = told;
+            if !new.is_empty() {
+                out.push((i, ToClient::HumanoidStates(new)));
+            }
+        }
     }
 
     fn tell_deaths(&mut self, out: &mut Vec<(usize, ToClient)>) {

@@ -34,6 +34,12 @@ impl Physics {
         self.controllers.get(&humanoid).map(|c| c.shown)
     }
 
+    pub fn server_states(&self) -> impl Iterator<Item = (InstanceId, State)> + '_ {
+        (self.controllers.values())
+            .filter(|c| !c.drive.client)
+            .map(|c| (c.drive.humanoid, c.shown))
+    }
+
     pub fn server_swimmers(&self) -> impl Iterator<Item = InstanceId> + '_ {
         (self.controllers.values())
             .filter(|c| c.state == State::Swimming && !c.drive.client)

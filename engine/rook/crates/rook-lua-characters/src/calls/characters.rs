@@ -16,6 +16,9 @@ pub trait CharactersRuntime {
     fn dead_humanoids(&self) -> Vec<InstanceId>;
     fn npcs_arrived(&self);
     fn death_replicated(&self, h: InstanceId);
+    fn simulated_states(&self) -> Vec<(InstanceId, rook_physics::humanoid::State)>;
+    fn state_replicated(&self, h: InstanceId, state: rook_physics::humanoid::State);
+    fn apply_client_states(&self);
     fn replace_characters(&self);
     fn process_deaths(&self);
     fn request_kick(&self, player: InstanceId, message: Option<String>);
@@ -82,6 +85,37 @@ impl CharactersRuntime for Runtime {
             .collect();
         dead.sort_unstable();
         dead
+    }
+
+    fn simulated_states(&self) -> Vec<(InstanceId, rook_physics::humanoid::State)> {
+        use rook_physics::humanoid::State;
+        let mut states: Vec<_> = (self.world().physics.server_states())
+            .filter(|&(_, state)| state != State::Dead)
+            .collect();
+        states.sort_unstable_by_key(|&(h, _)| h);
+        states
+    }
+
+    fn state_replicated(&self, h: InstanceId, state: rook_physics::humanoid::State) {
+        use crate::api::methods::characters::movement;
+        self.guarded(|| {
+            if let Err(e) = movement::state_from_server(self.lua(), h, state) {
+                self.world_mut()
+                    .push_log(MessageType::Error, format!("HumanoidState: {e}"));
+            }
+            crate::runtime::threads::drain_deferred(self.lua());
+        });
+    }
+
+    fn apply_client_states(&self) {
+        use crate::api::methods::characters::movement;
+        self.guarded(|| {
+            if let Err(e) = movement::apply_client_states(self.lua()) {
+                self.world_mut()
+                    .push_log(MessageType::Error, format!("HumanoidState: {e}"));
+            }
+            crate::runtime::threads::drain_deferred(self.lua());
+        });
     }
 
     fn npcs_arrived(&self) {
