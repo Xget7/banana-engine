@@ -41,7 +41,6 @@ const AVATARS: &str = r#"
     show("GenerateAvatar2DPreviewAsync", { SessionId = "a", FileId = "b" })
     show("GenerateAvatarAsync", { SessionId = "a", PreviewId = "b" })
     show("GetBatchTokenDetailsAsync", { "a" })
-    show("GetValidationRules")
     show("LoadAvatar2DPreviewAsync", "a")
     show("LoadGeneratedAvatarAsync", "a")
     show("PrepareAvatarForPreviewAsync", model)
@@ -65,7 +64,6 @@ fn avatar_creation_fails_instead_of_inventing_an_avatar() {
             ("GenerateAvatar2DPreviewAsync", "server"),
             ("GenerateAvatarAsync", "server"),
             ("GetBatchTokenDetailsAsync", ""),
-            ("GetValidationRules", ""),
             ("LoadAvatar2DPreviewAsync", "client"),
             ("LoadGeneratedAvatarAsync", ""),
             ("PrepareAvatarForPreviewAsync", "prepared"),
@@ -93,6 +91,20 @@ fn avatar_creation_fails_instead_of_inventing_an_avatar() {
     };
     assert_eq!(run_as(false, AVATARS), rows(false));
     assert_eq!(run_as(true, AVATARS), rows(true));
+}
+
+#[test]
+fn each_reader_of_the_avatar_rules_gets_its_own_copy() {
+    let source = r#"
+        local service = game:GetService("AvatarCreationService")
+        local mine = service:GetValidationRules()
+        mine.AccessoryRules[Enum.AssetType.Hat].Attachments[1].Size = nil
+        local rules = service:GetValidationRules()
+        print(rules.AccessoryRules[Enum.AssetType.Hat].Attachments[1].Size)
+    "#;
+    for client in [false, true] {
+        assert_eq!(run_as(client, source), ["3, 4, 3"]);
+    }
 }
 
 #[test]

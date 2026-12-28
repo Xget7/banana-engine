@@ -1,4 +1,4 @@
-use mlua::{Lua, Value as LuaValue};
+use mlua::{Function, Lua, Value as LuaValue};
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::Value;
 
@@ -7,7 +7,7 @@ use super::{RawMethod, mutate};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
-const METHODS: [(&str, &str, Side); 16] = [
+const METHODS: [(&str, &str, Side); 15] = [
     (
         "AvatarCreationService",
         "AutoSetupAvatarAsync",
@@ -24,7 +24,6 @@ const METHODS: [(&str, &str, Side); 16] = [
         "GetBatchTokenDetailsAsync",
         Side::Either,
     ),
-    ("AvatarCreationService", "GetValidationRules", Side::Either),
     (
         "AvatarCreationService",
         "LoadAvatar2DPreviewAsync",
@@ -82,6 +81,9 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if (owner, name) == ("AvatarCreationService", "PrepareAvatarForPreviewAsync") {
         return Some(prepare_avatar);
     }
+    if (owner, name) == ("AvatarCreationService", "GetValidationRules") {
+        return Some(validation_rules);
+    }
     if (owner, name) == ("VoiceChatService", "IsVoiceEnabledForUserIdAsync") {
         return Some(is_voice_enabled);
     }
@@ -117,6 +119,23 @@ fn web_service(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         "LoadGeneratedAvatarAsync" => ScriptError("Unable to find id.".into()),
         _ => unavailable(&member),
     })
+}
+
+fn validation_rules(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    const KEY: &str = "rook.avatar_rules";
+    a.check_declared(lua)?;
+    let rules = match lua.named_registry_value::<Option<Function>>(KEY)? {
+        Some(rules) => rules,
+        None => {
+            let rules = lua
+                .load(include_str!("../luau/avatar_rules.luau"))
+                .set_name("=[rook] avatar rules")
+                .into_function()?;
+            lua.set_named_registry_value(KEY, &rules)?;
+            rules
+        }
+    };
+    Outcome::ret(lua, rules.call::<LuaValue>(())?)
 }
 
 fn chat_groups(_: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {

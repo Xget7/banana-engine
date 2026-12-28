@@ -15,9 +15,10 @@ The code is `api/methods/offline.rs`.
 ## AvatarCreationService
 
 `GenerateAvatar2DPreviewAsync`, `GenerateAvatarAsync`, `PromptCreateMakeupAsync`, `PromptSelectAvatarGenerationImageAsync` and `RequestAvatarGenerationSessionAsync` belong to the server, `LoadAvatar2DPreviewAsync` to a client.
-The remaining ones raise the refusal on both sides: `AutoSetupAvatarAsync`, `GetBatchTokenDetailsAsync`, `GetValidationRules`, `LoadGeneratedAvatarAsync`, `PromptCreateAvatarAssetAsync`, `PromptCreateAvatarAsync` and the three `ValidateUGC` methods.
-Studio 0.751 returns a table from `GetValidationRules` on both sides (set `sweep-rules-services`, rows `BE-146`).
-Rook has no rules to return and raises.
+The remaining ones raise the refusal on both sides: `AutoSetupAvatarAsync`, `GetBatchTokenDetailsAsync`, `LoadGeneratedAvatarAsync`, `PromptCreateAvatarAssetAsync`, `PromptCreateAvatarAsync` and the three `ValidateUGC` methods.
+`GetValidationRules` returns the table Studio 0.751.0.7511605 gave on 2026-12-28, equal on both sides in two Play sessions (590 rows, `close91/rules99` of the Studio evidence).
+The values are data of that version, in `api/luau/avatar_rules.luau`, and Roblox may change them.
+Each call returns a new table, nested tables included, so a script's change does not reach the next reader (measured on both sides, `rules99/fresh.json`).
 With nothing passed, the three `ValidateUGC` methods raise `Argument 2 missing or nil`, and a server's `LoadAvatar2DPreviewAsync` raises `AvatarCreationService:LoadAvatarPreviewImageAsync should only be called on the client.` (measured in Studio 0.751 Play).
 Given an id it cannot load, `LoadGeneratedAvatarAsync` raises `Unable to find id.` on a server and `Unexpected Error.` on a client, and a client's `LoadAvatar2DPreviewAsync` raises `Unexpected Error.` (measured, `sweep-rules-services`, `rules_hosted`, with `true` as the id).
 
