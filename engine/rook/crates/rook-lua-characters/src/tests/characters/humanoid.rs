@@ -1306,6 +1306,12 @@ fn an_enabled_joint_upgrade_holds_accessories_with_a_rigid_constraint() {
         local added, addedHandle = hat()
         h:AddAccessory(added)
         print(held(addedHandle))
+        m.Parent = nil
+        local loose, looseHandle = hat()
+        h:AddAccessory(loose)
+        assert(loose.Parent == m and not looseHandle:FindFirstChildOfClass("RigidConstraint"))
+        m.Parent = workspace
+        assert(held(looseHandle) == held(addedHandle))
         local parented, parentedHandle = hat()
         parented.Parent = m
         print(held(parentedHandle))

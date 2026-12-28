@@ -77,6 +77,11 @@ pub(crate) fn weld_loose(dom: &mut Dom, moved: InstanceId) -> Result<(), DomErro
         {
             if let Some(character) = dom.parent(accessory)
                 && upgraded(dom, character)
+                && (moved == accessory
+                    || ["HumanoidRootPart", "UpperTorso"].iter().any(|name| {
+                        dom.find_first_child(character, name, false)
+                            .is_some_and(|part| dom.is_a(part, "BasePart"))
+                    }))
                 && matching_attachments(dom, character, handle).is_some()
             {
                 attach(dom, character, accessory)?;
@@ -203,6 +208,11 @@ pub(super) fn add_accessory(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
     }
     let accessory = a.instance(0)?;
     mutate(lua, |w| match w.dom.parent(this) {
+        Some(character)
+            if upgraded(&w.dom, character) && !w.dom.is_ancestor_of(w.dom.root(), character) =>
+        {
+            w.dom.set_parent(accessory, Some(character))
+        }
         Some(character) => attach(&mut w.dom, character, accessory).map(drop),
         None => Ok(()),
     })?;
