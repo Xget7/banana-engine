@@ -29,12 +29,10 @@ Behavior without a set is unverified, and [BE-500](#open-tickets) tracks the rev
 | BE-527 | `LogService:GetLogHistoryAsync` for another participant has not been checked with two people. |
 | [BE-591](https://github.com/Xget7/banana-engine/issues/4) | Path waypoints over smooth terrain take other heights near costed patches, and some routes go around the other side. |
 | [BE-594](https://github.com/Xget7/banana-engine/issues/5) | The cost of a `PathfindingLink` and of a material patch changes the route at other values. |
-| BE-605 | Some vertices of layered clothing around a recentered head cage differ in the third decimal. |
-| BE-607 | Overlapping parts under load sink deeper, and a freed socket joint drifts further. |
+| [BE-607](https://github.com/Xget7/banana-engine/issues/14) | A light part under a stack 100 times its weight sinks 0.13 to 0.19 studs into the floor where Studio's sinks 0.005 to 0.05, and a freed socket joint drifts further. |
 | [BE-608](https://github.com/Xget7/banana-engine/issues/6) | Contact points at the edge of a floor can fall on the other side, and a tied `Blockcast` can report another face. |
-| BE-611 | A car's turn radius and wheel spin have no repeatable reference yet. |
+| [BE-611](https://github.com/Xget7/banana-engine/issues/15) | A car whose sides turn at different speeds follows another curve, and at high torque a `VehicleSeat` turns about twice as tight. |
 | [BE-614](https://github.com/Xget7/banana-engine/issues/7) | A curved or concave mesh is cut into other collision hulls. |
-| BE-618 | A client receives the whole world, whatever `StreamingEnabled` says. |
 | [BE-626](https://github.com/Xget7/banana-engine/issues/8) | A resting character fires `Touched` for fewer limbs. |
 | [BE-631](https://github.com/Xget7/banana-engine/issues/12) | A ball socket with friction settles at another angle in some cases, and the default rig keeps Motor6D joints when `AvatarJointUpgrade` is Default. |
 | BE-633 | A loose part stays with the server until a script gives it to a player. |
@@ -43,12 +41,23 @@ Behavior without a set is unverified, and [BE-500](#open-tickets) tracks the rev
 | [BE-649](https://github.com/Xget7/banana-engine/issues/9) | Some replicated animation tracks report other values when they start. |
 | [BE-650](https://github.com/Xget7/banana-engine/issues/10) | A wrapped coroutine that registered a finalizer ends without the error Studio raises. |
 
+## Streaming
+
+With `StreamingEnabled`, terrain is still sent whole.
+At a target radius of 200 studs Studio keeps one 64-stud cube less than the engine.
+A client's own `RequestStreamAroundAsync` returns only when it has a timeout.
+[Instance streaming](../engine/rook/docs/behavior/replication.md#instance-streaming) has the rules.
+
 ## Physics
 
 A dropped part, a stack under load and a free spinning part follow Studio closely and not exactly.
 [Landing and resting](../engine/rook/docs/behavior/physics/landing.md#open-differences-in-resting-and-bouncing-parts) has the measurements.
 Long traces of a tumbling or colliding body drift apart after the first contacts, in Studio between two sessions as well.
 Rapier carries [local patches](../web/vendor/rapier3d/VENDORED.md).
+
+## Layered clothing
+
+Clothing around a recentered head cage differs from Studio by at most 0.000122 studs.
 
 ## Not included
 

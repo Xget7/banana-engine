@@ -15,6 +15,8 @@
   "BE-607/physics-split2": 76,
   "BE-608/floor-sensor-edge": 53,
   "BE-608/floor-sensor-edge103": 82,
+  "BE-611/vehicle-friction103": 23,
+  "BE-611/vehicle-turn103": 59,
   "BE-614/meshes-concave": 4,
   "BE-614/meshes-decomposition": 102,
   "BE-614/precise-probe": 54,

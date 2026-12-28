@@ -1,0 +1,59 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "server/probes/vehicle_friction103": [
+   [
+    "BE-611 sides 1.875 0 | speed 0.15 yaw 0.021",
+    "BE-611 axles 1.875 0 | speed 0.07 yaw -0.001",
+    "BE-611 sides 3.75 0 | speed 1.94 yaw 0.206",
+    "BE-611 axles 3.75 0 | speed 0.10 yaw -0.002",
+    "BE-611 sides 7.5 0 | speed 4.34 yaw 0.441",
+    "BE-611 axles 7.5 0 | speed 2.09 yaw 0.074",
+    "BE-611 sides 15 0 | speed 12.33 yaw 1.128",
+    "BE-611 axles 15 0 | speed 1.49 yaw -0.170",
+    "BE-611 sides 7.5 3.75 | speed 7.58 yaw 0.027",
+    "BE-611 axles 7.5 3.75 | speed 7.50 yaw -0.018",
+    "BE-611 sides 15 7.5 | speed 20.56 yaw 0.545",
+    "BE-611 axles 15 7.5 | speed 21.72 yaw -0.376",
+    "BE-611 sides 7.5 5.625 | speed 11.24 yaw 0.022",
+    "BE-611 axles 7.5 5.625 | speed 11.17 yaw -0.015",
+    "BE-611 locked forward 10 | stop time 0.22 distance 0.83",
+    "BE-611 locked sideways 10 | stop time 0.22 distance 0.83",
+    "BE-611 free sideways 10 | stop time 0.22 distance 0.83",
+    "BE-611 locked forward 20 | stop time 0.35 distance 3.33",
+    "BE-611 locked sideways 20 | stop time 0.35 distance 3.33",
+    "BE-611 free sideways 20 | stop time 0.35 distance 3.33",
+    "BE-611 locked forward 40 | stop time 0.74 distance 13.58",
+    "BE-611 locked sideways 40 | stop time 0.74 distance 13.51",
+    "BE-611 free sideways 40 | stop time 0.74 distance 13.43",
+    "done"
+   ],
+   [
+    "BE-611 sides 1.875 0 | speed 0.16 yaw 0.021",
+    "BE-611 axles 1.875 0 | speed 0.07 yaw -0.001",
+    "BE-611 sides 3.75 0 | speed 0.01 yaw 0.001",
+    "BE-611 axles 3.75 0 | speed 0.27 yaw 0.042",
+    "BE-611 sides 7.5 0 | speed 4.85 yaw 0.469",
+    "BE-611 axles 7.5 0 | speed 2.04 yaw 0.062",
+    "BE-611 sides 15 0 | speed 11.60 yaw 1.108",
+    "BE-611 axles 15 0 | speed 4.75 yaw 0.289",
+    "BE-611 sides 7.5 3.75 | speed 7.60 yaw 0.030",
+    "BE-611 axles 7.5 3.75 | speed 7.50 yaw -0.026",
+    "BE-611 sides 15 7.5 | speed 21.92 yaw 0.588",
+    "BE-611 axles 15 7.5 | speed 17.77 yaw 0.446",
+    "BE-611 sides 7.5 5.625 | speed 11.24 yaw 0.021",
+    "BE-611 axles 7.5 5.625 | speed 11.15 yaw -0.009",
+    "BE-611 locked forward 10 | stop time 0.20 distance 0.83",
+    "BE-611 locked sideways 10 | stop time 0.20 distance 0.83",
+    "BE-611 free sideways 10 | stop time 0.20 distance 0.83",
+    "BE-611 locked forward 20 | stop time 0.36 distance 3.33",
+    "BE-611 locked sideways 20 | stop time 0.36 distance 3.33",
+    "BE-611 free sideways 20 | stop time 0.36 distance 3.33",
+    "BE-611 locked forward 40 | stop time 0.73 distance 13.43",
+    "BE-611 locked sideways 40 | stop time 0.73 distance 13.43",
+    "BE-611 free sideways 40 | stop time 0.73 distance 13.51",
+    "done"
+   ]
+  ]
+ }
+}
