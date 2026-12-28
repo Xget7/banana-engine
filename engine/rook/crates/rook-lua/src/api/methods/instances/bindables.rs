@@ -100,6 +100,18 @@ fn callback_entry(lua: &Lua, id: InstanceId, name: &str) -> mlua::Result<Option<
     }
 }
 
+pub(crate) fn registers_callback(lua: &Lua, env: &Table) -> mlua::Result<bool> {
+    for callbacks in callbacks_table(lua)?.pairs::<LuaValue, Table>() {
+        let entry = callbacks?.1.raw_get::<Option<Table>>("OnInvoke")?;
+        if let Some(entry) = entry
+            && entry.raw_get::<Function>(1)?.environment().as_ref() == Some(env)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub(crate) struct Registered {
     pub function: Function,
     pub outlives: bool,
@@ -127,8 +139,14 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
             r#"
             local std = ...
             local wait_for_callback, copy = std.wait_for_callback, std.copy_bindable
+            local function surviving(callback, ...)
+                return callback(...)
+            end
             local function call(self, ...)
-                local callback = wait_for_callback(self, "OnInvoke")
+                local callback, outlives = wait_for_callback(self, "OnInvoke")
+                if outlives then
+                    return surviving(callback, ...)
+                end
                 return callback(...)
             end
             return function(self, ...)

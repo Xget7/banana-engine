@@ -50,7 +50,8 @@ They cover `OnInvoke`, `OnServerInvoke`, `OnClientInvoke` and `BindToRenderStep`
   The message is the same for a destroyed script, one moved out and one that another script removes.
 - When the script stops while its callback waits, the caller is never answered.
 
-Rook differs in one row: `BindableFunction:Invoke` runs the callback on the caller's thread, so a callback that was waiting still answers.
+Rook gives the same 34 rows.
+`BindableFunction:Invoke` runs the callback on the caller's thread there, and that thread stops when the script that set the callback does.
 
 Not measured: other callbacks, such as `OnIncomingMessage`.
 

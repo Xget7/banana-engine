@@ -825,20 +825,20 @@ fn callbacks_and_render_steps_end_with_their_script_unless_a_surviving_thread_se
         "",
     );
     for case in ["old", "new", "yields", "during"] {
+        add_under(
+            &server,
+            rs,
+            "BindableFunction",
+            &format!("Bindable_{case}"),
+            "",
+        );
+        add_script(
+            &server,
+            "ServerScriptService",
+            &format!("Bindable_{case}"),
+            BODY,
+        );
         if case != "during" {
-            add_under(
-                &server,
-                rs,
-                "BindableFunction",
-                &format!("Bindable_{case}"),
-                "",
-            );
-            add_script(
-                &server,
-                "ServerScriptService",
-                &format!("Bindable_{case}"),
-                BODY,
-            );
             add_under(
                 &server,
                 locals,
@@ -871,6 +871,7 @@ fn callbacks_and_render_steps_end_with_their_script_unless_a_surviving_thread_se
             r#"{ASK}
             local player = game.Players.PlayerAdded:Wait()
             task.wait(0.4)
+            task.spawn(ask, "Bindable_during", "Invoke")
             task.spawn(ask, "Client_during", "InvokeClient", player)
             task.wait(0.6)
             for _, case in {{ "old", "new", "yields" }} do

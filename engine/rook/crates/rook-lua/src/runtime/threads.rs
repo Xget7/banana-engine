@@ -45,10 +45,10 @@ pub fn resume(lua: &Lua, thread: &Thread, args: impl IntoLuaMulti) {
     if thread.status() != ThreadStatus::Resumable {
         return;
     }
-    let outliving = of_stopped_script(lua, thread);
-    if outliving && !outlives(lua, thread) {
+    if stopped_thread(lua, thread) {
         return;
     }
+    let outliving = of_stopped_script(lua, thread);
     let (stops, outer) = with_world(lua, |w| {
         let outer = std::mem::replace(&mut w.turn_outlives, outliving);
         (w.scripts_stopped, outer)
@@ -277,7 +277,33 @@ pub(crate) fn claim_epoch(lua: &Lua, thread: &Thread, epoch: Option<u64>) -> boo
 /// Whether `thread` belongs to a stopped script: the one that made it with
 /// `task.*`, or else the one of the function at the bottom of its stack.
 pub(crate) fn stopped_thread(lua: &Lua, thread: &Thread) -> bool {
-    of_stopped_script(lua, thread) && !outlives(lua, thread)
+    (of_stopped_script(lua, thread) && !outlives(lua, thread)) || runs_stopped_callback(lua, thread)
+}
+
+fn runs_stopped_callback(lua: &Lua, thread: &Thread) -> bool {
+    with_world(lua, |w| w.invoked_stopped)
+        && luau_helper(
+            lua,
+            "thread_callbacks",
+            r#"
+            local info, insert = debug.info, table.insert
+            return function(co)
+                local found, called = {}, nil
+                for level = 0, 1000 do
+                    local f = info(co, level, "f")
+                    if f == nil then break end
+                    local source, name = info(co, level, "sn")
+                    if called and source == "[rook] BindableFunction.Invoke" and name == "call" then
+                        insert(found, called)
+                    end
+                    called = f
+                end
+                return found
+            end
+            "#,
+        )
+        .and_then(|f| f.call::<Vec<Function>>(thread.clone()))
+        .is_ok_and(|found| found.iter().any(|f| stopped_function(lua, f)))
 }
 
 fn of_stopped_script(lua: &Lua, thread: &Thread) -> bool {

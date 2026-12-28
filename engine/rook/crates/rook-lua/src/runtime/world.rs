@@ -378,6 +378,7 @@ pub struct World {
     /// Whether any script has been stopped, so threads are only checked for
     /// a stopped owner once there can be one.
     pub(crate) scripts_stopped: u64,
+    pub(crate) invoked_stopped: bool,
     pub(crate) turn_outlives: bool,
     pub(crate) any_sandboxed: bool,
     /// Sounds' and AudioPlayers' script state, for those a script has
@@ -509,6 +510,7 @@ impl World {
             starting: FxHashSet::default(),
             nested_starts: 0,
             scripts_stopped: 0,
+            invoked_stopped: false,
             turn_outlives: false,
             any_sandboxed: false,
             sounds: FxHashMap::default(),

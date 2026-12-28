@@ -174,11 +174,13 @@ pub(crate) fn stop_script(lua: &Lua, id: InstanceId) -> bool {
     let Some(env) = with_world(lua, |w| w.started.remove(&id)) else {
         return false;
     };
+    let invoked = crate::api::methods::instances::bindables::registers_callback(lua, &env);
     let stopped = lua
         .named_registry_value::<Table>("rook.stopped_envs")
         .and_then(|t| t.raw_set(env, true));
     with_world(lua, |w| {
         w.scripts_stopped += 1;
+        w.invoked_stopped |= invoked.unwrap_or(true);
         w.turn_outlives = true;
     });
     stopped.is_ok()
