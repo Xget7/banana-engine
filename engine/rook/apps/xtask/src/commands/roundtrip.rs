@@ -10,6 +10,15 @@ pub(crate) fn run(file: &Path, to: Option<Format>) -> anyhow::Result<()> {
     let first = load(&bytes)?;
     let target = to.unwrap_or(first.format);
     let saved = first.save(target)?;
+    for value in saved.unwritten.iter().take(50) {
+        println!(
+            "  warning: {target:?} output omitted {:?} of class {:?} (stored type {:?})",
+            value.property, value.class, value.type_name
+        );
+    }
+    if saved.unwritten.len() > 50 {
+        println!("  ... and {} more omitted", saved.unwritten.len() - 50);
+    }
     let second = load(&saved.bytes)?;
 
     // Converting to XML loses float digits, so allow a small tolerance then.
@@ -52,7 +61,8 @@ pub(crate) fn run(file: &Path, to: Option<Format>) -> anyhow::Result<()> {
     if saved.replaced.len() > 50 {
         println!("  ... and {} more replaced", saved.replaced.len() - 50);
     }
-    let lost = bytes_lost(&first.skipped, &saved.replaced, &second.skipped);
+    let lost =
+        !saved.unwritten.is_empty() || bytes_lost(&first.skipped, &saved.replaced, &second.skipped);
     if diffs.is_empty() && skipped.is_empty() && !lost {
         println!("round trip OK: no differences");
         return Ok(());
