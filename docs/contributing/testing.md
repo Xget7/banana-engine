@@ -48,6 +48,15 @@ env -u ROBLOX_OPEN_CLOUD_API_KEY -u VIDEO node check.mjs --tier timed
 ```
 
 Omit `--tier` to run the whole suite.
+
+Play a map for a long time before a release, one after another on a quiet machine.
+The report has the frame rate, the longest frame and the memory of each sample, and the command fails when the page crashes or the picture stops changing.
+
+```sh
+cd web
+WORLD=<place> node soak.mjs 30 <report>.json
+```
+
 Follow the [publishing agreement](../../web/GRAPHICS.md#publishing) when replacing shared builds.
 
 ## GitHub Actions

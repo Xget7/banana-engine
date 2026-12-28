@@ -50,6 +50,7 @@ const modules = {
       'manual.mjs',
       'sync.tab.mjs',
       'check.mjs',
+      'soak.mjs',
       'fixture.mjs',
       'sizes.mjs',
     ],
