@@ -180,6 +180,7 @@ Rook sends what is done to a track, with the track's settings at that moment, an
 - An id registered at run time loads on the other side too, played there or not, and `GetKeyframeSequenceAsync` reads it: the server's ids on a client and a client's on the server (measured in Studio Play, set `npc-tracks-reg`; a live game, where they are separate machines, is unmeasured).
 - The clip crosses once to each client, when it is registered, ahead of the tracks and remote events that follow.
 - From one player the server holds at most 64 registered clips and 4 MiB, none over 1 MiB or 4096 instances, and drops them when the player leaves (Rook's limits).
+  It refuses one that holds anything but keyframes, poses, markers, curves and folders.
 - A server's `AdjustSpeed` or `Stop` on a track the player's own client started changes the server's copy and not the client's (measured, set `npc-tracks-reg`).
 
 ## Not done yet

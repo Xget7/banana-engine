@@ -8,9 +8,24 @@ use crate::characters_area::AT;
 use crate::runtime::world::World;
 
 const MOST_PARTS: usize = 4096;
+const MOST_DEPTH: usize = 256;
 const MOST_BYTES: usize = 1 << 20;
 const PLAYER_CLIPS: usize = 64;
 const PLAYER_BYTES: usize = 4 << 20;
+
+const CLIPS: [&str; 2] = ["KeyframeSequence", "CurveAnimation"];
+const INSIDE: [&str; 10] = [
+    "Keyframe",
+    "KeyframeMarker",
+    "Pose",
+    "NumberPose",
+    "Folder",
+    "FloatCurve",
+    "Vector3Curve",
+    "RotationCurve",
+    "EulerRotationCurve",
+    "MarkerCurve",
+];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SharedClip {
@@ -42,8 +57,35 @@ impl SharedClip {
         self.id.len() + self.parts.iter().map(part).sum::<usize>()
     }
 
-    pub fn is_bounded(&self) -> bool {
-        !self.parts.is_empty() && self.parts.len() <= MOST_PARTS && self.bytes() <= MOST_BYTES
+    pub fn is_valid(&self) -> bool {
+        let Some((root, inside)) = self.parts.split_first() else {
+            return false;
+        };
+        self.parts.len() <= MOST_PARTS
+            && CLIPS.contains(&root.class.as_str())
+            && inside.iter().all(|p| INSIDE.contains(&p.class.as_str()))
+            && self.is_shallow_tree()
+            && !self.parts.iter().any(ClipPart::refers)
+            && self.bytes() <= MOST_BYTES
+    }
+
+    fn is_shallow_tree(&self) -> bool {
+        let mut depths = vec![0];
+        for part in &self.parts[1..] {
+            match depths.get(part.parent) {
+                Some(&depth) if depth < MOST_DEPTH => depths.push(depth + 1),
+                _ => return false,
+            }
+        }
+        true
+    }
+}
+
+impl ClipPart {
+    fn refers(&self) -> bool {
+        let is_ref = |value: &Value| matches!(value, Value::Ref(_));
+        self.properties.iter().any(|(_, value)| is_ref(value))
+            || self.attributes.iter().any(|(_, value)| is_ref(value))
     }
 }
 
@@ -82,8 +124,24 @@ pub(crate) fn pack(dom: &Dom, root: InstanceId) -> Vec<ClipPart> {
 
 pub(crate) fn build(dom: &mut Dom, parts: &[ClipPart]) -> Result<InstanceId, DomError> {
     let mut made: Vec<InstanceId> = Vec::with_capacity(parts.len());
-    for (at, part) in parts.iter().enumerate() {
+    let filled = fill(dom, parts, &mut made);
+    if filled.is_err() {
+        for id in made {
+            dom.destroy(id).ok();
+        }
+    }
+    filled
+}
+
+fn fill(
+    dom: &mut Dom,
+    parts: &[ClipPart],
+    made: &mut Vec<InstanceId>,
+) -> Result<InstanceId, DomError> {
+    for part in parts {
+        let parent = made.get(part.parent).copied();
         let id = dom.create_by_name(&part.class)?;
+        made.push(id);
         dom.set_name(id, part.name.clone())?;
         for (property, value) in &part.properties {
             dom.set_property(id, *property, value.clone())?;
@@ -92,11 +150,7 @@ pub(crate) fn build(dom: &mut Dom, parts: &[ClipPart]) -> Result<InstanceId, Dom
             dom.set_attribute(id, name, Some(value.clone()))?;
         }
         dom.set_tags(id, part.tags.clone())?;
-        if at > 0 {
-            let parent = made.get(part.parent).copied();
-            dom.set_parent(id, parent)?;
-        }
-        made.push(id);
+        dom.set_parent(id, parent)?;
     }
     Ok(made[0])
 }
@@ -142,7 +196,7 @@ pub(crate) fn receive(
     from: Option<InstanceId>,
     clip: &SharedClip,
 ) -> Option<InstanceId> {
-    if !clip.is_bounded() {
+    if !clip.is_valid() {
         return None;
     }
     let bytes = clip.bytes();
@@ -159,10 +213,6 @@ pub(crate) fn receive(
         }
     }
     if w.area[AT].animation.registered_clips.contains_key(&clip.id) {
-        return None;
-    }
-    let root = &clip.parts[0].class;
-    if root != "KeyframeSequence" && root != "CurveAnimation" {
         return None;
     }
     let built = build(&mut w.dom, &clip.parts).ok()?;
@@ -201,4 +251,65 @@ pub(crate) fn release(w: &mut World, player: InstanceId) -> Vec<String> {
         w.area[AT].animation.clips.remove(&key);
     }
     gone
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn part(parent: usize, class: &str) -> ClipPart {
+        ClipPart {
+            parent,
+            class: class.to_owned(),
+            name: class.to_owned(),
+            properties: Vec::new(),
+            attributes: Vec::new(),
+            tags: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_player_can_only_send_a_clip_of_poses_and_curves() {
+        let chain = |depth: usize| {
+            let mut parts = vec![part(0, "KeyframeSequence")];
+            parts.extend((0..depth).map(|at| part(at, "Pose")));
+            parts
+        };
+        let mut pointing = part(0, "Pose");
+        pointing.attributes = vec![("At".to_owned(), Value::Ref(None))];
+        let mut long = part(0, "Pose");
+        long.name = "a".repeat(MOST_BYTES);
+        for (name, parts, expected) in [
+            ("a clip", chain(8), true),
+            ("nothing", Vec::new(), false),
+            ("another root", vec![part(0, "Model")], false),
+            (
+                "a script",
+                vec![part(0, "KeyframeSequence"), part(0, "Script")],
+                false,
+            ),
+            (
+                "a part with no parent",
+                vec![part(0, "KeyframeSequence"), part(1, "Pose")],
+                false,
+            ),
+            ("a deep chain", chain(MOST_DEPTH + 1), false),
+            (
+                "a reference",
+                vec![part(0, "KeyframeSequence"), pointing],
+                false,
+            ),
+            (
+                "a long name",
+                vec![part(0, "KeyframeSequence"), long],
+                false,
+            ),
+        ] {
+            let clip = SharedClip {
+                id: String::new(),
+                parts,
+            };
+            assert_eq!(clip.is_valid(), expected, "{name}");
+        }
+    }
 }

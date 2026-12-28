@@ -52,7 +52,7 @@ pub(super) fn admit(
         ToServer::Clip(clip) => {
             kind = Some(Kind::Track);
             bytes = clip.bytes();
-            clip.is_bounded()
+            clip.is_valid()
         }
         ToServer::Click { detector, event } => {
             kind = Some(Kind::Action);
