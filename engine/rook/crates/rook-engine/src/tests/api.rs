@@ -11,6 +11,7 @@ mod inventory;
 mod mesh_part;
 mod scripting;
 mod text_chat;
+mod wrap;
 
 fn register() {
     rook_lua_space::register();
