@@ -22,6 +22,7 @@ pub struct ClientHost {
     /// The pose last sent for each assembly the client owns, by the
     /// server's id of its root, so a still one sends nothing.
     pub(super) last_poses: FxHashMap<InstanceId, ToServer>,
+    rested: rustc_hash::FxHashSet<InstanceId>,
     /// The VehicleSeat driven and its controls, as last sent.
     last_driving: Option<(InstanceId, [f32; 2])>,
     /// What the server last said this client owns, by the server's ids.
@@ -153,6 +154,7 @@ impl ClientHost {
             next_call: 0,
             early_effects: Vec::new(),
             last_poses: FxHashMap::default(),
+            rested: Default::default(),
             last_driving: None,
             owned: rook_lua::OwnedHere::default(),
             hover_out: Vec::new(),
@@ -573,6 +575,7 @@ impl ClientHost {
                 self.owned = rook_lua::OwnedHere::default();
                 self.hover_out.clear();
                 self.last_poses.clear();
+                self.rested.clear();
                 self.early_effects.clear();
                 self.calls.clear();
                 self.unheard.clear();
@@ -795,7 +798,7 @@ impl ClientHost {
 
     /// Where the client's simulation has each assembly it owns, by the
     /// server's ids: its root part's CFrame and its velocities.
-    pub(super) fn owned_poses(&self) -> Vec<ToServer> {
+    pub(crate) fn owned_poses(&mut self) -> (Vec<InstanceId>, Vec<ToServer>) {
         let w = self.client.runtime().world();
         let character = (w.dom.local_player()).and_then(|p| rook_lua::character_root(&w.dom, p));
         let mut roots: Vec<InstanceId> = (character.into_iter())
@@ -809,8 +812,16 @@ impl ClientHost {
             .collect();
         roots.sort_unstable();
         roots.dedup();
-        roots
-            .into_iter()
+        self.rested.retain(|root| roots.binary_search(root).is_ok());
+        let poses = (roots.iter().copied())
+            .filter(|&root| {
+                if w.physics.sleeps(root) {
+                    self.rested.insert(root)
+                } else {
+                    self.rested.remove(&root);
+                    true
+                }
+            })
             .filter_map(|root| {
                 let velocity = |name| w.dom.vector3_property(root, name).unwrap_or_default();
                 Some(ToServer::Pose {
@@ -820,7 +831,11 @@ impl ClientHost {
                     angular: velocity("AssemblyAngularVelocity"),
                 })
             })
-            .collect()
+            .collect();
+        let sent = roots.iter().filter_map(|&root| self.sink.server_id(root));
+        let mut sent: Vec<InstanceId> = sent.collect();
+        sent.sort_unstable();
+        (sent, poses)
     }
 
     /// Remote calls, Tool moves and the character's pose since the last
@@ -849,12 +864,9 @@ impl ClientHost {
                 }));
             }
         }
-        let poses = self.owned_poses();
-        self.last_poses.retain(|root, _| {
-            poses
-                .iter()
-                .any(|p| matches!(p, ToServer::Pose { part, .. } if part == root))
-        });
+        let (owned, poses) = self.owned_poses();
+        self.last_poses
+            .retain(|root, _| owned.binary_search(root).is_ok());
         for pose in poses {
             let ToServer::Pose { part, .. } = pose else {
                 continue;

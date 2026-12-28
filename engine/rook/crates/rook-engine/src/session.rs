@@ -69,6 +69,11 @@ impl Session {
         self.clients.get(index).map(ClientHost::client)
     }
 
+    #[cfg(test)]
+    pub(crate) fn client_host_mut(&mut self, index: usize) -> &mut ClientHost {
+        &mut self.clients[index]
+    }
+
     pub fn client_mut(&mut self, index: usize) -> Option<&mut DataModel> {
         self.clients.get_mut(index).map(ClientHost::client_mut)
     }

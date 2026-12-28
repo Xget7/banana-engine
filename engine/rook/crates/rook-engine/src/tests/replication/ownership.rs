@@ -74,6 +74,24 @@ fn the_owner_simulates_what_it_was_given() {
     );
 }
 
+#[test]
+fn a_resting_owned_part_is_read_no_more_until_it_moves() {
+    let mut s = session_with(SETUP, &["A"], 1.0, &Options::default());
+    s.server()
+        .run_extra_script("workspace.Crate:SetNetworkOwner(game.Players.A)")
+        .unwrap();
+    s.run_for(4.0);
+    let read = s.client_host_mut(0).owned_poses().1.len();
+    assert_eq!(read, 0, "a resting assembly was read again");
+    s.client(0)
+        .unwrap()
+        .run_extra_script("workspace.Crate.CFrame = CFrame.new(20, 1, 30)")
+        .unwrap();
+    s.run_for(0.5);
+    let at = position(s.server(), crate_of(s.server()));
+    assert!(at.distance(glam::Vec3::new(20.0, 1.0, 30.0)) < 0.1, "{at}");
+}
+
 /// Nobody's mover but the owner's moves an assembly: a client's own
 /// BodyPosition on a part the server simulates does nothing anywhere.
 #[test]

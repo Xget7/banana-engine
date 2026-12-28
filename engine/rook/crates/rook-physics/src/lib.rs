@@ -633,6 +633,12 @@ impl Physics {
         members.iter().map(|m| m.part)
     }
 
+    pub fn sleeps(&self, part: InstanceId) -> bool {
+        self.body_of(part)
+            .and_then(|h| self.world.bodies.get(h))
+            .is_some_and(RigidBody::is_sleeping)
+    }
+
     /// The root part of the assembly `part` is simulated in.
     pub fn root_of(&self, part: InstanceId) -> Option<InstanceId> {
         match self.parts.get(&part)? {
