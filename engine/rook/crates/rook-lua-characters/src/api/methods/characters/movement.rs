@@ -481,6 +481,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             face: facing.filter(|&(c, _)| c == model).map(|(_, way)| way),
             platform_stand: b("PlatformStand", false),
             sit: b("Sit", false),
+            seated,
             dead: dom
                 .number_property(humanoid, "Health_XML")
                 .is_some_and(|h| h <= 0.0)

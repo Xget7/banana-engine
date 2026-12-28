@@ -34,6 +34,7 @@ A seat holds a character by a `Weld` named `SeatWeld`, parented to the seat, wit
 ## Getting up
 
 - The Humanoid leaves the seat when it leaves the Seated state: a jump, `Sit` turned off, or death.
+  A jump off a seat, by `Jump` or `ChangeState(Jumping)`, goes through `Jumping` and `Freefall` (measured, set `npcstate103`), while `Jump` from a sit with no seat goes straight to `Running`.
   Whoever simulates the Humanoid ends the sitting: a client destroys its copy of the weld and tells the server, as Roblox's client does.
 - `Occupant` and `Sit` clear at once.
 - A script that turned `Sit` off can seat the Humanoid on another seat at once, before it has left the first (measured in Studio 0.751 Play, probe `behavior-tools`).

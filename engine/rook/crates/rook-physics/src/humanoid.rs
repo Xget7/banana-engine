@@ -152,6 +152,7 @@ pub struct Drive {
     pub face: Option<glam::Vec3>,
     pub platform_stand: bool,
     pub sit: bool,
+    pub seated: bool,
     /// Health is 0.
     pub dead: bool,
     pub anchored: bool,

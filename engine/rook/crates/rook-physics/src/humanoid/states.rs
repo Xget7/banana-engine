@@ -146,15 +146,20 @@ impl Controller {
     }
 
     fn jump_off_seat(&mut self) -> bool {
-        if self.state != State::Seated || self.requested != Some(State::Jumping) || self.drive.dead
-        {
+        let asked = self.requested == Some(State::Jumping);
+        let jumps = self.drive.jump && self.drive.seated;
+        if self.state != State::Seated || !(asked || jumps) || self.drive.dead {
             return false;
         }
-        self.requested = None;
-        if self.enter(State::Jumping) {
-            self.launch = true;
-            self.clear_sit = true;
+        if asked {
+            self.requested = None;
         }
+        if !self.enter(State::Jumping) {
+            return asked;
+        }
+        self.launch = true;
+        self.clear_sit = true;
+        self.clear_jump |= self.drive.jump;
         true
     }
 

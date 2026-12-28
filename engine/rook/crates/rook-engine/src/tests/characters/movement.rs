@@ -663,6 +663,32 @@ fn an_early_death_ends_as_studio_does() {
 }
 
 #[test]
+fn a_jump_off_a_seat_goes_through_jumping() {
+    let source = r#"
+        local seat = Instance.new("Seat")
+        seat.Anchored, seat.Position, seat.Parent = true, Vector3.new(0, 1, 0), workspace
+        local model = Instance.new("Model")
+        local root = Instance.new("Part")
+        root.Name, root.Size, root.Position, root.Parent = "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(0, 3, 0), model
+        local humanoid = Instance.new("Humanoid")
+        humanoid.RequiresNeck = false
+        humanoid.Parent = model
+        model.Parent = workspace
+        task.wait(0.4)
+        local seen = {}
+        humanoid.StateChanged:Connect(function(_, new) table.insert(seen, new.Name) end)
+        humanoid.Jump = true
+        task.wait(0.1)
+        print(seen[1], seen[2], seat.Occupant)
+    "#;
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(&s, "ServerScriptService", "Script", source);
+    s.start();
+    s.run_for(1.0);
+    assert_eq!(lines(&s), ["Jumping Freefall nil"]);
+}
+
+#[test]
 fn a_jump_the_controls_overwrite_in_the_render_step_never_happens() {
     let local = r#"local jumped = 0
         h.Jumping:Connect(function(on) if on then jumped += 1 end end)
