@@ -1,0 +1,57 @@
+{
+ "version": "0.751.0.7511598",
+ "scripts": {
+  "client/probes/ends": [
+   [
+    "BE-002 turn from the end Success 4 -30.00,0.00,0.50:Walk:Plastic 33.23,0.00,13.82:Walk:Plastic 37.66,0.00,20.49:Walk:Plastic 40.00,0.00,24.00:Walk:Plastic",
+    "BE-002 turn from near the end Success 7 -32.00,0.00,0.50:Walk:Plastic -30.00,0.00,0.50:Walk:Plastic 30.00,0.00,0.50:Custom:Boat 31.89,0.00,8.27:Walk:Plastic 33.23,0.00,13.82:Walk:Plastic 37.66,0.00,20.49:Walk:Plastic 40.00,0.00,24.00:Walk:Plastic",
+    "BE-002 turn from the start Success 9 -50.00,0.00,0.50:Walk:Plastic -42.00,0.00,0.50:Walk:Plastic -34.00,0.00,0.50:Walk:Plastic -30.00,0.00,0.50:Walk:Plastic 30.00,0.00,0.50:Custom:Boat 31.89,0.00,8.27:Walk:Plastic 33.23,0.00,13.82:Walk:Plastic 37.66,0.00,20.49:Walk:Plastic 40.00,0.00,24.00:Walk:Plastic",
+    "BE-002 turn to the end Success 8 40.00,0.00,24.00:Walk:Plastic 33.36,0.00,19.53:Walk:Plastic 29.76,0.00,17.10:Walk:Plastic 29.87,0.00,9.10:Walk:Plastic 29.99,0.00,1.10:Walk:Plastic 30.00,0.00,0.50:Walk:Plastic -30.00,0.00,0.50:Custom:Boat -30.00,0.00,0.50:Walk:Plastic",
+    "BE-002 over floor Success 6 -20.00,0.00,-10.00:Walk:Plastic -12.00,0.00,-10.00:Walk:Plastic -8.00,0.00,-10.00:Walk:Plastic 8.00,0.00,-10.00:Custom:Door 16.00,0.00,-10.00:Walk:Plastic 20.00,0.00,-10.00:Walk:Plastic",
+    "BE-002 over floor open occlusion 4",
+    "BE-002 over floor open occlusion from 4 true -1",
+    "BE-002 over floor open occlusion from 5 true -1",
+    "BE-002 over floor open occlusion from 6 true -1",
+    "done"
+   ],
+   [
+    "BE-002 turn from the end Success 4 -30.00,0.00,0.50:Walk:Plastic 33.23,0.00,13.82:Walk:Plastic 37.66,0.00,20.49:Walk:Plastic 40.00,0.00,24.00:Walk:Plastic",
+    "BE-002 turn from near the end Success 7 -32.00,0.00,0.50:Walk:Plastic -30.00,0.00,0.50:Walk:Plastic 30.00,0.00,0.50:Custom:Boat 31.89,0.00,8.27:Walk:Plastic 33.23,0.00,13.82:Walk:Plastic 37.66,0.00,20.49:Walk:Plastic 40.00,0.00,24.00:Walk:Plastic",
+    "BE-002 turn from the start Success 9 -50.00,0.00,0.50:Walk:Plastic -42.00,0.00,0.50:Walk:Plastic -34.00,0.00,0.50:Walk:Plastic -30.00,0.00,0.50:Walk:Plastic 30.00,0.00,0.50:Custom:Boat 31.89,0.00,8.27:Walk:Plastic 33.23,0.00,13.82:Walk:Plastic 37.66,0.00,20.49:Walk:Plastic 40.00,0.00,24.00:Walk:Plastic",
+    "BE-002 turn to the end Success 8 40.00,0.00,24.00:Walk:Plastic 33.36,0.00,19.53:Walk:Plastic 29.76,0.00,17.10:Walk:Plastic 29.87,0.00,9.10:Walk:Plastic 29.99,0.00,1.10:Walk:Plastic 30.00,0.00,0.50:Walk:Plastic -30.00,0.00,0.50:Custom:Boat -30.00,0.00,0.50:Walk:Plastic",
+    "BE-002 over floor Success 6 -20.00,0.00,-10.00:Walk:Plastic -12.00,0.00,-10.00:Walk:Plastic -8.00,0.00,-10.00:Walk:Plastic 8.00,0.00,-10.00:Custom:Door 16.00,0.00,-10.00:Walk:Plastic 20.00,0.00,-10.00:Walk:Plastic",
+    "BE-002 over floor open occlusion 4",
+    "BE-002 over floor open occlusion from 4 true -1",
+    "BE-002 over floor open occlusion from 5 true -1",
+    "BE-002 over floor open occlusion from 6 true -1",
+    "done"
+   ]
+  ],
+  "server/probes/ends": [
+   [
+    "BE-002 turn from the end Success 4 -30.00,0.00,0.50:Walk:Plastic 34.00,0.00,10.00:Walk:Plastic 37.15,0.00,17.35:Walk:Plastic 40.00,0.00,24.00:Walk:Plastic",
+    "BE-002 turn from near the end Success 7 -32.00,0.00,0.50:Walk:Plastic -30.00,0.00,0.50:Walk:Plastic 30.00,0.00,0.50:Custom:Boat 33.10,0.00,7.87:Walk:Plastic 34.00,0.00,10.00:Walk:Plastic 37.15,0.00,17.35:Walk:Plastic 40.00,0.00,24.00:Walk:Plastic",
+    "BE-002 turn from the start Success 9 -50.00,0.00,0.50:Walk:Plastic -42.00,0.00,0.50:Walk:Plastic -34.00,0.00,0.50:Walk:Plastic -30.00,0.00,0.50:Walk:Plastic 30.00,0.00,0.50:Custom:Boat 33.10,0.00,7.87:Walk:Plastic 34.00,0.00,10.00:Walk:Plastic 37.15,0.00,17.35:Walk:Plastic 40.00,0.00,24.00:Walk:Plastic",
+    "BE-002 turn to the end Success 7 40.00,0.00,24.00:Walk:Plastic 35.70,0.00,17.25:Walk:Plastic 31.70,0.00,10.98:Walk:Plastic 30.42,0.00,3.08:Walk:Plastic 30.00,0.00,0.50:Walk:Plastic -30.00,0.00,0.50:Custom:Boat -30.00,0.00,0.50:Walk:Plastic",
+    "BE-002 over floor Success 6 -20.00,0.00,-10.00:Walk:Plastic -12.00,0.00,-10.00:Walk:Plastic -8.00,0.00,-10.00:Walk:Plastic 8.00,0.00,-10.00:Custom:Door 16.00,0.00,-10.00:Walk:Plastic 20.00,0.00,-10.00:Walk:Plastic",
+    "BE-002 over floor open occlusion 4",
+    "BE-002 over floor open occlusion from 4 true -1",
+    "BE-002 over floor open occlusion from 5 true -1",
+    "BE-002 over floor open occlusion from 6 true -1",
+    "done"
+   ],
+   [
+    "BE-002 turn from the end Success 4 -30.00,0.00,0.50:Walk:Plastic 34.00,0.00,10.00:Walk:Plastic 37.15,0.00,17.35:Walk:Plastic 40.00,0.00,24.00:Walk:Plastic",
+    "BE-002 turn from near the end Success 7 -32.00,0.00,0.50:Walk:Plastic -30.00,0.00,0.50:Walk:Plastic 30.00,0.00,0.50:Custom:Boat 33.10,0.00,7.87:Walk:Plastic 34.00,0.00,10.00:Walk:Plastic 37.15,0.00,17.35:Walk:Plastic 40.00,0.00,24.00:Walk:Plastic",
+    "BE-002 turn from the start Success 9 -50.00,0.00,0.50:Walk:Plastic -42.00,0.00,0.50:Walk:Plastic -34.00,0.00,0.50:Walk:Plastic -30.00,0.00,0.50:Walk:Plastic 30.00,0.00,0.50:Custom:Boat 33.10,0.00,7.87:Walk:Plastic 34.00,0.00,10.00:Walk:Plastic 37.15,0.00,17.35:Walk:Plastic 40.00,0.00,24.00:Walk:Plastic",
+    "BE-002 turn to the end Success 7 40.00,0.00,24.00:Walk:Plastic 35.70,0.00,17.25:Walk:Plastic 31.70,0.00,10.98:Walk:Plastic 30.42,0.00,3.08:Walk:Plastic 30.00,0.00,0.50:Walk:Plastic -30.00,0.00,0.50:Custom:Boat -30.00,0.00,0.50:Walk:Plastic",
+    "BE-002 over floor Success 6 -20.00,0.00,-10.00:Walk:Plastic -12.00,0.00,-10.00:Walk:Plastic -8.00,0.00,-10.00:Walk:Plastic 8.00,0.00,-10.00:Custom:Door 16.00,0.00,-10.00:Walk:Plastic 20.00,0.00,-10.00:Walk:Plastic",
+    "BE-002 over floor open occlusion 4",
+    "BE-002 over floor open occlusion from 4 true -1",
+    "BE-002 over floor open occlusion from 5 true -1",
+    "BE-002 over floor open occlusion from 6 true -1",
+    "done"
+   ]
+  ]
+ }
+}

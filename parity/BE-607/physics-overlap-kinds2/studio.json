@@ -1,0 +1,61 @@
+{
+ "version": "0.751.0.7511598",
+ "scripts": {
+  "server/kinds2/kinds2": [
+   [
+    "BE-407 kinds2 0.02 union bar arm a 0.000 0.000 0.000 | 0.000 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.02 union ell arm a 0.000 0.020 0.000 | 0.000 0.020 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.02 union ell end a 0.000 0.000 0.000 | 0.000 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.02 character wall a 0.000 0.000 0.000 | 0.000 0.000 0.000 | v 0.0 mass 5.00",
+    "BE-407 kinds2 0.04 union bar arm a 0.000 0.000 0.000 | 0.000 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.04 union ell arm a 0.000 0.041 0.000 | 0.000 0.041 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.04 union ell end a 0.000 0.000 0.000 | 0.000 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.04 character wall a 0.000 0.000 0.000 | 0.000 0.000 0.000 | v 0.0 mass 5.00",
+    "BE-407 kinds2 0.06 union bar arm a 0.010 0.000 0.000 | 0.010 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.06 union ell arm a 0.000 0.061 0.000 | 0.000 0.061 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.06 union ell end a 0.010 0.000 0.000 | 0.010 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.06 character wall a 0.010 0.000 0.000 | 0.010 0.000 0.000 | v 0.0 mass 5.00",
+    "BE-407 kinds2 0.5 union bar arm a 0.480 -0.029 0.029 | 0.481 -0.030 0.029 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.5 union ell arm a 0.000 0.500 0.000 | 0.000 0.500 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.5 union ell end a 0.450 0.000 0.000 | 0.451 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.5 character wall a 0.450 0.000 0.000 | 0.450 0.000 0.000 | v 0.0 mass 5.00",
+    "BE-407 kinds2 0.2 union ell freepair a 0.001 0.115 0.000 | 0.001 0.115 0.000 | v 0.0 mass 8.00 other 24.00",
+    "BE-407 kinds2 0.2 union ell freepair b 0.000 -0.083 0.000 | 0.000 -0.083 0.000",
+    "BE-407 kinds2 0.2 character freepair a 0.108 0.000 0.000 | 0.108 0.000 0.000 | v 0.0 mass 5.00 other 128.00",
+    "BE-407 kinds2 0.2 character freepair b -0.042 0.000 0.000 | -0.042 0.000 0.000",
+    "BE-407 kinds2 1 union ell freepair a 0.007 0.575 0.000 | 0.007 0.575 0.000 | v 0.0 mass 8.00 other 24.00",
+    "BE-407 kinds2 1 union ell freepair b -0.002 -0.416 0.000 | -0.002 -0.416 0.000",
+    "BE-407 kinds2 1 character freepair a 0.690 0.000 0.000 | 0.690 0.000 0.000 | v 0.0 mass 5.00 other 128.00",
+    "BE-407 kinds2 1 character freepair b -0.260 0.000 0.000 | -0.260 0.000 0.000",
+    "done"
+   ],
+   [
+    "BE-407 kinds2 0.02 union bar arm a 0.000 0.000 0.000 | 0.000 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.02 union ell arm a 0.000 0.020 0.000 | 0.000 0.020 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.02 union ell end a 0.000 0.000 0.000 | 0.000 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.02 character wall a 0.000 0.000 0.000 | 0.000 0.000 0.000 | v 0.0 mass 5.00",
+    "BE-407 kinds2 0.04 union bar arm a 0.000 0.000 0.000 | 0.000 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.04 union ell arm a 0.000 0.041 0.000 | 0.000 0.041 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.04 union ell end a 0.000 0.000 0.000 | 0.000 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.04 character wall a 0.000 0.000 0.000 | 0.000 0.000 0.000 | v 0.0 mass 5.00",
+    "BE-407 kinds2 0.06 union bar arm a 0.010 0.000 0.000 | 0.010 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.06 union ell arm a 0.000 0.061 0.000 | 0.000 0.061 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.06 union ell end a 0.010 0.000 0.000 | 0.010 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.06 character wall a 0.010 0.000 0.000 | 0.010 0.000 0.000 | v 0.0 mass 5.00",
+    "BE-407 kinds2 0.5 union bar arm a 0.479 -0.028 0.028 | 0.481 -0.030 0.029 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.5 union ell arm a 0.000 0.499 0.000 | 0.000 0.500 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.5 union ell end a 0.450 0.000 0.000 | 0.450 0.000 0.000 | v 0.0 mass 8.00",
+    "BE-407 kinds2 0.5 character wall a 0.450 0.000 0.000 | 0.450 0.000 0.000 | v 0.0 mass 5.00",
+    "BE-407 kinds2 0.2 union ell freepair a 0.001 0.115 0.000 | 0.001 0.115 0.000 | v 0.0 mass 8.00 other 24.00",
+    "BE-407 kinds2 0.2 union ell freepair b 0.000 -0.083 0.000 | -0.001 -0.083 0.000",
+    "BE-407 kinds2 0.2 character freepair a 0.108 0.000 0.000 | 0.108 0.000 0.000 | v 0.0 mass 5.00 other 128.00",
+    "BE-407 kinds2 0.2 character freepair b -0.042 0.000 0.000 | -0.042 0.000 0.000",
+    "BE-407 kinds2 1 union ell freepair a 0.007 0.574 0.000 | 0.007 0.575 0.000 | v 0.0 mass 8.00 other 24.00",
+    "BE-407 kinds2 1 union ell freepair b -0.003 -0.416 0.000 | -0.003 -0.417 0.000",
+    "BE-407 kinds2 1 character freepair a 0.690 0.000 0.000 | 0.690 0.000 0.000 | v 0.0 mass 5.00 other 128.00",
+    "BE-407 kinds2 1 character freepair b -0.260 0.000 0.000 | -0.260 0.000 0.000",
+    "done"
+   ]
+  ]
+ }
+}

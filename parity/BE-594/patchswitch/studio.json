@@ -1,0 +1,41 @@
+{
+ "version": "0.751.0.7511598",
+ "scripts": {
+  "server/probes/patchswitch": [
+   [
+    "BE-002 patchswitch 2 16 walks over up to 25.18 around 44.53",
+    "BE-002 patchswitch 4 16 walks over up to 15.89 around 44.77",
+    "BE-002 patchswitch 6 16 walks over up to 7.71 around 45.03",
+    "BE-002 patchswitch 8 16 walks over up to 8.08 around 45.30",
+    "BE-002 patchswitch 10 16 walks over up to 5.74 around 45.59",
+    "BE-002 patchswitch 12 16 walks over up to 4.75 around 45.93",
+    "BE-002 patchswitch 2 32 walks over up to 34.16 around 53.83",
+    "BE-002 patchswitch 4 32 walks over up to 12.38 around 54.40",
+    "BE-002 patchswitch 6 32 walks over up to 11.89 around 55.00",
+    "BE-002 patchswitch 8 32 walks over up to 7.71 around 55.66",
+    "BE-002 patchswitch 10 32 walks over up to 6.48 around 56.36",
+    "BE-002 patchswitch 12 32 walks over up to 6.17 around 57.10",
+    "BE-002 jumpswitch 12 jumps up to 1.37 around 62.83",
+    "BE-002 jumpswitch 20 jumps up to 7.09 around 69.57",
+    "done"
+   ],
+   [
+    "BE-002 patchswitch 2 16 walks over up to 25.18 around 44.53",
+    "BE-002 patchswitch 4 16 walks over up to 15.89 around 44.77",
+    "BE-002 patchswitch 6 16 walks over up to 7.71 around 45.03",
+    "BE-002 patchswitch 8 16 walks over up to 8.08 around 45.30",
+    "BE-002 patchswitch 10 16 walks over up to 5.74 around 45.59",
+    "BE-002 patchswitch 12 16 walks over up to 4.75 around 45.93",
+    "BE-002 patchswitch 2 32 walks over up to 34.16 around 53.83",
+    "BE-002 patchswitch 4 32 walks over up to 12.38 around 54.40",
+    "BE-002 patchswitch 6 32 walks over up to 11.89 around 55.00",
+    "BE-002 patchswitch 8 32 walks over up to 7.71 around 55.66",
+    "BE-002 patchswitch 10 32 walks over up to 6.48 around 56.36",
+    "BE-002 patchswitch 12 32 walks over up to 6.17 around 57.10",
+    "BE-002 jumpswitch 12 jumps up to 1.37 around 62.83",
+    "BE-002 jumpswitch 20 jumps up to 7.09 around 69.57",
+    "done"
+   ]
+  ]
+ }
+}

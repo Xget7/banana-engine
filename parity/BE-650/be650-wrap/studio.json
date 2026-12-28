@@ -1,0 +1,23 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "server/probes/wrap_finalizer": [
+   [
+    "BE-650 plain wrap true | 1",
+    "BE-650 wrap with a finalizer true | false | cannot run finalizers from a wrapped coroutine | callback ran | false",
+    "BE-650 wrap that yields first true | first | false | cannot run finalizers from a wrapped coroutine",
+    "BE-650 wrap that raises true | false | cannot run finalizers from a wrapped coroutine",
+    "BE-650 resumed thread true | true | 1 | callback ran | true",
+    "done"
+   ],
+   [
+    "BE-650 plain wrap true | 1",
+    "BE-650 wrap with a finalizer true | false | cannot run finalizers from a wrapped coroutine | callback ran | false",
+    "BE-650 wrap that yields first true | first | false | cannot run finalizers from a wrapped coroutine",
+    "BE-650 wrap that raises true | false | cannot run finalizers from a wrapped coroutine",
+    "BE-650 resumed thread true | true | 1 | callback ran | true",
+    "done"
+   ]
+  ]
+ }
+}

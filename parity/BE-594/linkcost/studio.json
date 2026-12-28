@@ -1,0 +1,81 @@
+{
+ "version": "0.751.0.7511598",
+ "scripts": {
+  "server/probes/linkcost": [
+   [
+    "BE-002 link cost length 8 last used 4.25 first walked 4.5 walk 77 Success",
+    "BE-002 link cost length 16 last used 2.25 first walked 2.5 walk 77 Success",
+    "BE-002 link cost length 32 last used 1.25 first walked 1.5 walk 77 Success",
+    "BE-002 link cost straight 8 0.1 false",
+    "BE-002 link cost straight 8 0.25 false",
+    "BE-002 link cost straight 8 0.5 false",
+    "BE-002 link cost straight 8 0.75 false",
+    "BE-002 link cost straight 8 0.9 false",
+    "BE-002 link cost straight 8 1 false",
+    "BE-002 link cost straight 16 0.1 false",
+    "BE-002 link cost straight 16 0.25 false",
+    "BE-002 link cost straight 16 0.5 false",
+    "BE-002 link cost straight 16 0.75 false",
+    "BE-002 link cost straight 16 0.9 false",
+    "BE-002 link cost straight 16 1 false",
+    "BE-002 link cost straight 32 0.1 false",
+    "BE-002 link cost straight 32 0.25 false",
+    "BE-002 link cost straight 32 0.5 false",
+    "BE-002 link cost straight 32 0.75 false",
+    "BE-002 link cost straight 32 0.9 false",
+    "BE-002 link cost straight 32 1 false",
+    "done"
+   ],
+   [
+    "BE-002 link cost length 8 last used 4.25 first walked 4.5 walk 77 Success",
+    "BE-002 link cost length 16 last used 2.25 first walked 2.5 walk 77 Success",
+    "BE-002 link cost length 32 last used 1.25 first walked 1.5 walk 77 Success",
+    "BE-002 link cost straight 8 0.1 false",
+    "BE-002 link cost straight 8 0.25 false",
+    "BE-002 link cost straight 8 0.5 false",
+    "BE-002 link cost straight 8 0.75 false",
+    "BE-002 link cost straight 8 0.9 false",
+    "BE-002 link cost straight 8 1 false",
+    "BE-002 link cost straight 16 0.1 false",
+    "BE-002 link cost straight 16 0.25 false",
+    "BE-002 link cost straight 16 0.5 false",
+    "BE-002 link cost straight 16 0.75 false",
+    "BE-002 link cost straight 16 0.9 false",
+    "BE-002 link cost straight 16 1 false",
+    "BE-002 link cost straight 32 0.1 false",
+    "BE-002 link cost straight 32 0.25 false",
+    "BE-002 link cost straight 32 0.5 false",
+    "BE-002 link cost straight 32 0.75 false",
+    "BE-002 link cost straight 32 0.9 false",
+    "BE-002 link cost straight 32 1 false",
+    "done"
+   ]
+  ],
+  "server/probes/linkthreshold": [
+   [
+    "BE-002 threshold edge 0 length 8 at 4.84 cheapest true dearest false walk 60.32 -20.00,-20.00 -2.61,1.37 2.61,1.37 20.00,-20.00",
+    "BE-002 threshold edge 0 length 16 at 2.67 cheapest true dearest false walk 60.32 -20.00,-20.00 -2.61,1.37 2.61,1.37 20.00,-20.00",
+    "BE-002 threshold edge 0 length 32 at 1.55 cheapest true dearest false walk 60.32 -20.00,-20.00 -2.61,1.37 2.61,1.37 20.00,-20.00",
+    "BE-002 threshold edge 20 length 8 at 7.22 cheapest true dearest false walk 95.02 -20.00,-20.00 -2.81,21.26 2.81,21.26 20.00,-20.00",
+    "BE-002 threshold edge 20 length 16 at 3.85 cheapest true dearest false walk 95.02 -20.00,-20.00 -2.81,21.26 2.81,21.26 20.00,-20.00",
+    "BE-002 threshold edge 20 length 32 at 2.10 cheapest true dearest false walk 95.02 -20.00,-20.00 -2.81,21.26 2.81,21.26 20.00,-20.00",
+    "BE-002 threshold edge 40 length 8 at 16.25 cheapest true dearest false walk 132.89 -20.00,-20.00 -2.90,41.20 2.90,41.20 20.00,-20.00",
+    "BE-002 threshold edge 40 length 16 at 8.54 cheapest true dearest false walk 132.89 -20.00,-20.00 -2.90,41.20 2.90,41.20 20.00,-20.00",
+    "BE-002 threshold edge 40 length 32 at 4.59 cheapest true dearest false walk 132.89 -20.00,-20.00 -2.90,41.20 2.90,41.20 20.00,-20.00",
+    "done"
+   ],
+   [
+    "BE-002 threshold edge 0 length 8 at 4.84 cheapest true dearest false walk 60.32 -20.00,-20.00 -2.61,1.37 2.61,1.37 20.00,-20.00",
+    "BE-002 threshold edge 0 length 16 at 2.67 cheapest true dearest false walk 60.32 -20.00,-20.00 -2.61,1.37 2.61,1.37 20.00,-20.00",
+    "BE-002 threshold edge 0 length 32 at 1.55 cheapest true dearest false walk 60.32 -20.00,-20.00 -2.61,1.37 2.61,1.37 20.00,-20.00",
+    "BE-002 threshold edge 20 length 8 at 7.22 cheapest true dearest false walk 95.02 -20.00,-20.00 -2.81,21.26 2.81,21.26 20.00,-20.00",
+    "BE-002 threshold edge 20 length 16 at 3.85 cheapest true dearest false walk 95.02 -20.00,-20.00 -2.81,21.26 2.81,21.26 20.00,-20.00",
+    "BE-002 threshold edge 20 length 32 at 2.10 cheapest true dearest false walk 95.02 -20.00,-20.00 -2.81,21.26 2.81,21.26 20.00,-20.00",
+    "BE-002 threshold edge 40 length 8 at 16.25 cheapest true dearest false walk 132.89 -20.00,-20.00 -2.90,41.20 2.90,41.20 20.00,-20.00",
+    "BE-002 threshold edge 40 length 16 at 8.54 cheapest true dearest false walk 132.89 -20.00,-20.00 -2.90,41.20 2.90,41.20 20.00,-20.00",
+    "BE-002 threshold edge 40 length 32 at 4.59 cheapest true dearest false walk 132.89 -20.00,-20.00 -2.90,41.20 2.90,41.20 20.00,-20.00",
+    "done"
+   ]
+  ]
+ }
+}

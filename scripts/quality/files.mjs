@@ -19,7 +19,7 @@ export function checkScope(args) {
 
 export function source(path) {
   return (
-    !/^(engine\/rook|web\/vendor|\.claude\/worktrees)\//.test(path) &&
+    !/^(engine\/rook|web\/vendor|parity\/[^/]+|\.claude\/worktrees)\//.test(path) &&
     !path.endsWith('package-lock.json') &&
     (/\.(?:[cm]?js|tsx?|jsx|css|html|json|md|luau|rs|py|sh|toml)$/.test(path) ||
       path.startsWith('scripts/hooks/'))

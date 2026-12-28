@@ -1,0 +1,217 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "client/probes/client": [
+   [
+    "BE-647 server played character Animation Action false 0.0",
+    "BE-647 server free 0 []",
+    "BE-647 server owned 0 []",
+    "BE-647 server own 0 []",
+    "BE-647 server own adjusted 0 []",
+    "BE-647 server stopped",
+    "BE-647 server ended",
+    "BE-647 server own stopped 0 []",
+    "BE-647 server played character Animation Core false 0.0",
+    "BE-647 server played character Animation Core true 1.0",
+    "BE-647 server remade 2 [Animation playing true w 1.0>1.0 speed 1.0 at - length 0.0 looped false Core | Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped true Action]",
+    "BE-647 server selfmade no animator",
+    "done"
+   ],
+   [
+    "BE-647 server played character Animation Action false 0.0",
+    "BE-647 server free 0 []",
+    "BE-647 server owned 0 []",
+    "BE-647 server own 0 []",
+    "BE-647 server own adjusted 0 []",
+    "BE-647 server stopped",
+    "BE-647 server ended",
+    "BE-647 server own stopped 0 []",
+    "BE-647 server played character Animation Core false 0.0",
+    "BE-647 server played character Animation Core true 1.0",
+    "BE-647 server remade 2 [Animation playing true w 1.0>1.0 speed 1.0 at - length 0.0 looped false Core | Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped true Action]",
+    "BE-647 server selfmade no animator",
+    "done"
+   ]
+  ],
+  "client/probes/ends": [
+   [
+    "BE-647 npc played Animation Animation true true 0.0 1.0 Action false",
+    "BE-647 npc played Animation Animation true true 0.0 1.0 Action false",
+    "BE-647 npc marker half",
+    "BE-647 npc keyframe Mid",
+    "BE-647 npc short 1 [Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped false Core] moving true",
+    "BE-647 npc marker half",
+    "BE-647 npc keyframe Mid",
+    "BE-647 npc stopped",
+    "BE-647 npc looped once",
+    "BE-647 npc ended",
+    "BE-647 npc looped once",
+    "BE-647 bare played Animation Animation true true 0.0 1.0 Core true",
+    "BE-647 npc two 1 [Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped true Action] moving true",
+    "BE-647 bare marker half",
+    "BE-647 bare keyframe Mid",
+    "BE-647 bare looped once",
+    "BE-647 bare stopped",
+    "BE-647 bare ended",
+    "BE-647 bare controller 1 [Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped true Core] moving true",
+    "BE-647 bare instant 0 [] moving false",
+    "BE-647 bare played Animation Animation true true 0.0 1.0 Core true",
+    "BE-647 bare stopped",
+    "BE-647 bare ended",
+    "BE-647 bare blink 0 [] moving false",
+    "done"
+   ],
+   [
+    "BE-647 npc played Animation Animation true true 0.0 1.0 Action false",
+    "BE-647 npc played Animation Animation true true 0.0 1.0 Action false",
+    "BE-647 npc marker half",
+    "BE-647 npc keyframe Mid",
+    "BE-647 npc short 1 [Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped false Core] moving true",
+    "BE-647 npc marker half",
+    "BE-647 npc keyframe Mid",
+    "BE-647 npc stopped",
+    "BE-647 npc looped once",
+    "BE-647 npc ended",
+    "BE-647 npc looped once",
+    "BE-647 bare played Animation Animation true true 0.0 1.0 Core true",
+    "BE-647 npc two 1 [Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped true Action] moving true",
+    "BE-647 bare marker half",
+    "BE-647 bare keyframe Mid",
+    "BE-647 bare looped once",
+    "BE-647 bare stopped",
+    "BE-647 bare ended",
+    "BE-647 bare controller 1 [Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped true Core] moving true",
+    "BE-647 bare instant 0 [] moving false",
+    "BE-647 bare played Animation Animation true true 0.0 1.0 Core true",
+    "BE-647 bare stopped",
+    "BE-647 bare ended",
+    "BE-647 bare blink 0 [] moving false",
+    "done"
+   ]
+  ],
+  "client/probes/events": [
+   [
+    "BE-647 npc played Animation Animation true true 0.0 1.5 Core true",
+    "BE-647 npc marker half",
+    "BE-647 npc keyframe Mid",
+    "BE-647 npc looped once",
+    "BE-647 npc play 1 [Animation playing true w 0.4>0.8 speed 1.5 at - length 1.0 looped true Core] moving true",
+    "BE-647 npc weight 1 [Animation playing true w 0.3>0.3 speed 1.5 at - length 1.0 looped true Core] moving true",
+    "BE-647 npc seek 1 [Animation playing true w 0.3>0.3 speed 0.0 at 0.3 length 1.0 looped true Core] moving false",
+    "BE-647 npc written 1 [Animation playing true w 0.3>0.3 speed 0.0 at 0.3 length 1.0 looped false Action4] moving false",
+    "BE-647 npc stopped",
+    "BE-647 npc stop 1 [Animation playing false w 0.1>0.0 speed 1.0 at - length 1.0 looped true Action4] moving false",
+    "BE-647 npc ended",
+    "BE-647 npc after 0 []",
+    "done"
+   ],
+   [
+    "BE-647 npc played Animation Animation true true 0.0 1.5 Core true",
+    "BE-647 npc marker half",
+    "BE-647 npc keyframe Mid",
+    "BE-647 npc looped once",
+    "BE-647 npc play 1 [Animation playing true w 0.4>0.8 speed 1.5 at - length 1.0 looped true Core] moving true",
+    "BE-647 npc weight 1 [Animation playing true w 0.3>0.3 speed 1.5 at - length 1.0 looped true Core] moving true",
+    "BE-647 npc seek 1 [Animation playing true w 0.3>0.3 speed 0.0 at 0.3 length 1.0 looped true Core] moving false",
+    "BE-647 npc written 1 [Animation playing true w 0.3>0.3 speed 0.0 at 0.3 length 1.0 looped false Action4] moving false",
+    "BE-647 npc stopped",
+    "BE-647 npc stop 1 [Animation playing false w 0.1>0.0 speed 1.0 at - length 1.0 looped true Action4] moving true",
+    "BE-647 npc ended",
+    "BE-647 npc after 0 []",
+    "done"
+   ]
+  ],
+  "client/probes/late": [
+   [
+    "BE-647 early at start 2 [Animation playing true w 0.5>0.5 speed 0.2 at - length 1.0 looped true Action | Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped true Core]",
+    "BE-647 early early 2 [Animation playing true w 0.5>0.5 speed 0.2 at - length 1.0 looped true Action | Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped true Core] moving true",
+    "BE-647 held back 1 [Animation playing true w 1.0>1.0 speed 0.2 at - length 1.0 looped true Core] moving true",
+    "done"
+   ],
+   [
+    "BE-647 early at start 2 [Animation playing true w 0.5>0.5 speed 0.2 at - length 1.0 looped true Action | Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped true Core]",
+    "BE-647 early early 2 [Animation playing true w 0.5>0.5 speed 0.2 at - length 1.0 looped true Action | Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped true Core] moving true",
+    "BE-647 held back 1 [Animation playing true w 1.0>1.0 speed 0.2 at - length 1.0 looped true Core] moving true",
+    "done"
+   ]
+  ],
+  "client/probes/registered": [
+   [
+    "BE-647 reg played Animation Animation true true 0.0 1.0 Action false",
+    "BE-647 reg marker half",
+    "BE-647 reg keyframe Mid",
+    "BE-647 reg looped once",
+    "BE-647 reg play 1 [Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped true Movement] moving true",
+    "BE-647 reg stopped",
+    "BE-647 reg ended",
+    "BE-647 reg stop 0 [] moving false",
+    "BE-647 reg played Animation Animation true true 0.0 1.0 Action false",
+    "BE-647 reg marker half",
+    "BE-647 reg keyframe Mid",
+    "BE-647 reg stopped",
+    "BE-647 reg looped once",
+    "BE-647 reg ended",
+    "BE-647 reg once 0 [] moving false",
+    "done"
+   ],
+   [
+    "BE-647 reg played Animation Animation true true 0.0 1.0 Action false",
+    "BE-647 reg marker half",
+    "BE-647 reg keyframe Mid",
+    "BE-647 reg looped once",
+    "BE-647 reg play 1 [Animation playing true w 1.0>1.0 speed 1.0 at - length 1.0 looped true Movement] moving true",
+    "BE-647 reg stopped",
+    "BE-647 reg ended",
+    "BE-647 reg stop 0 [] moving false",
+    "BE-647 reg played Animation Animation true true 0.0 1.0 Action false",
+    "BE-647 reg marker half",
+    "BE-647 reg keyframe Mid",
+    "BE-647 reg stopped",
+    "BE-647 reg looped once",
+    "BE-647 reg ended",
+    "BE-647 reg once 0 [] moving false",
+    "done"
+   ]
+  ],
+  "server/probes/client": [
+   [
+    "done"
+   ],
+   [
+    "done"
+   ]
+  ],
+  "server/probes/ends": [
+   [
+    "done"
+   ],
+   [
+    "done"
+   ]
+  ],
+  "server/probes/events": [
+   [
+    "done"
+   ],
+   [
+    "done"
+   ]
+  ],
+  "server/probes/late": [
+   [
+    "done"
+   ],
+   [
+    "done"
+   ]
+  ],
+  "server/probes/registered": [
+   [
+    "done"
+   ],
+   [
+    "done"
+   ]
+  ]
+ }
+}

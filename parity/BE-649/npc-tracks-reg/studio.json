@@ -1,0 +1,253 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "client/probes/again": [
+   [
+    "BE-647 played 1 new true false Action",
+    "BE-647 track1 looped",
+    "BE-647 track1 stopped",
+    "BE-647 track1 ended",
+    "BE-647 played 2 new true true Action",
+    "BE-647 track2 looped",
+    "BE-647 track2 stopped",
+    "BE-647 track2 ended",
+    "BE-647 played 3 new true false Action",
+    "BE-647 track3 stopped",
+    "BE-647 track3 looped",
+    "BE-647 track3 ended",
+    "BE-647 played 4 new true false Action",
+    "BE-647 track4 stopped",
+    "BE-647 track4 looped",
+    "BE-647 track4 ended",
+    "done"
+   ],
+   [
+    "BE-647 played 1 new true false Action",
+    "BE-647 track1 looped",
+    "BE-647 track1 stopped",
+    "BE-647 track1 ended",
+    "BE-647 played 2 new true true Action",
+    "BE-647 track2 looped",
+    "BE-647 track2 stopped",
+    "BE-647 track2 ended",
+    "BE-647 played 3 new true false Action",
+    "BE-647 track3 stopped",
+    "BE-647 track3 looped",
+    "BE-647 track3 ended",
+    "BE-647 played 4 new true false Action",
+    "BE-647 track4 stopped",
+    "BE-647 track4 looped",
+    "BE-647 track4 ended",
+    "done"
+   ]
+  ],
+  "client/probes/fade": [
+   [
+    "BE-647 Done 0 0.0>0.8",
+    "BE-647 Done 0.5 0.1>0.8",
+    "BE-647 Done 1.5 0.4>0.8",
+    "BE-647 Fading 0 0.0>0.8",
+    "BE-647 Fading 0.5 0.1>0.8",
+    "BE-647 Fading 1.5 0.4>0.8",
+    "done"
+   ],
+   [
+    "BE-647 Done 0 0.0>0.8",
+    "BE-647 Done 0.5 0.1>0.8",
+    "BE-647 Done 1.5 0.4>0.8",
+    "BE-647 Fading 0 0.0>0.8",
+    "BE-647 Fading 0.5 0.1>0.8",
+    "BE-647 Fading 1.5 0.4>0.8",
+    "done"
+   ]
+  ],
+  "client/probes/loaded": [
+   [
+    "BE-647 client loaded true Action 1.0 false",
+    "BE-647 client playing true Action 1.0 true",
+    "BE-647 client next true Action 1.0 true",
+    "BE-647 client later true Action 1.0 true",
+    "BE-647 client written true Movement 1.0 false",
+    "BE-647 client heard true Movement 1.0 true",
+    "BE-647 client written later true Movement 1.0 true",
+    "BE-647 client fresh Movement true Movement 1.0 false",
+    "BE-647 client fresh playing Movement true Movement 1.0 true",
+    "BE-647 client fresh later Movement true Movement 1.0 true",
+    "BE-647 client fresh Idle true Idle 1.0 false",
+    "BE-647 client fresh playing Idle true Idle 1.0 true",
+    "BE-647 client fresh later Idle true Idle 1.0 true",
+    "BE-647 client fresh Action3 true Action3 1.0 false",
+    "BE-647 client fresh playing Action3 true Action3 1.0 true",
+    "BE-647 client fresh later Action3 true Action3 1.0 true",
+    "BE-647 client missing false Action 0.0 false",
+    "BE-647 client missing later false Action 0.0 false",
+    "done"
+   ],
+   [
+    "BE-647 client loaded true Action 1.0 false",
+    "BE-647 client playing true Action 1.0 true",
+    "BE-647 client next true Action 1.0 true",
+    "BE-647 client later true Action 1.0 true",
+    "BE-647 client written true Movement 1.0 false",
+    "BE-647 client heard true Movement 1.0 true",
+    "BE-647 client written later true Movement 1.0 true",
+    "BE-647 client fresh Movement true Movement 1.0 false",
+    "BE-647 client fresh playing Movement true Movement 1.0 true",
+    "BE-647 client fresh later Movement true Movement 1.0 true",
+    "BE-647 client fresh Idle true Idle 1.0 false",
+    "BE-647 client fresh playing Idle true Idle 1.0 true",
+    "BE-647 client fresh later Idle true Idle 1.0 true",
+    "BE-647 client fresh Action3 true Action3 1.0 false",
+    "BE-647 client fresh playing Action3 true Action3 1.0 true",
+    "BE-647 client fresh later Action3 true Action3 1.0 true",
+    "BE-647 client missing false Action 0.0 false",
+    "BE-647 client missing later false Action 0.0 false",
+    "done"
+   ]
+  ],
+  "client/probes/registry": [
+   [
+    "BE-647 client length of server id 1.0 read KeyframeSequence 3 loop true Action",
+    "BE-647 client after AdjustSpeed true 1.0 1.0",
+    "BE-647 client after AdjustWeight true 1.0 1.0",
+    "BE-647 client after Stop true 1.0 1.0",
+    "BE-647 server length of client id 0.0",
+    "BE-647 server later length of client id 1.0 read KeyframeSequence 3 loop true Action",
+    "BE-647 server theirs true 1.0 1.0 true Action",
+    "BE-647 server theirs after AdjustSpeed true 3.0",
+    "BE-647 server theirs stopped",
+    "BE-647 server theirs after Stop false",
+    "done"
+   ],
+   [
+    "BE-647 client length of server id 1.0 read KeyframeSequence 3 loop true Action",
+    "BE-647 client after AdjustSpeed true 1.0 1.0",
+    "BE-647 client after AdjustWeight true 1.0 1.0",
+    "BE-647 client after Stop true 1.0 1.0",
+    "BE-647 server length of client id 0.0",
+    "BE-647 server later length of client id 1.0 read KeyframeSequence 3 loop true Action",
+    "BE-647 server theirs true 1.0 1.0 true Action",
+    "BE-647 server theirs after AdjustSpeed true 3.0",
+    "BE-647 server theirs stopped",
+    "BE-647 server theirs after Stop false",
+    "done"
+   ]
+  ],
+  "server/probes/again": [
+   [
+    "BE-647 own stopped",
+    "BE-647 own looped",
+    "BE-647 own ended",
+    "BE-647 own stopped",
+    "BE-647 own looped",
+    "BE-647 own ended",
+    "done"
+   ],
+   [
+    "BE-647 own stopped",
+    "BE-647 own looped",
+    "BE-647 own ended",
+    "BE-647 own stopped",
+    "BE-647 own looped",
+    "BE-647 own ended",
+    "done"
+   ]
+  ],
+  "server/probes/fade": [
+   [
+    "done"
+   ],
+   [
+    "done"
+   ]
+  ],
+  "server/probes/finish": [
+   [
+    "BE-647 fade 0 speed 1 stopped looped ended",
+    "BE-647 fade 0 speed 2 stopped looped ended",
+    "BE-647 fade 0 speed 4 stopped ended",
+    "BE-647 fade 0 speed 8 stopped looped ended",
+    "BE-647 fade 0.1 speed 1",
+    "BE-647 fade 0.1 speed 2 stopped looped ended",
+    "BE-647 fade 0.1 speed 4 stopped ended",
+    "BE-647 fade 0.1 speed 8 stopped looped ended",
+    "BE-647 fade 0.5 speed 1 stopped looped ended",
+    "BE-647 fade 0.5 speed 2 stopped looped ended",
+    "BE-647 fade 0.5 speed 4 stopped looped ended",
+    "BE-647 fade 0.5 speed 8 stopped looped ended",
+    "BE-647 adjusted 4 stopped looped ended",
+    "BE-647 sought stopped looped ended",
+    "done"
+   ],
+   [
+    "BE-647 fade 0 speed 1 stopped looped ended",
+    "BE-647 fade 0 speed 2 stopped looped ended",
+    "BE-647 fade 0 speed 4 stopped looped ended",
+    "BE-647 fade 0 speed 8 stopped looped ended",
+    "BE-647 fade 0.1 speed 1 stopped looped ended",
+    "BE-647 fade 0.1 speed 2 stopped looped ended",
+    "BE-647 fade 0.1 speed 4 stopped looped ended",
+    "BE-647 fade 0.1 speed 8 stopped looped ended",
+    "BE-647 fade 0.5 speed 1 stopped looped ended",
+    "BE-647 fade 0.5 speed 2 stopped looped ended",
+    "BE-647 fade 0.5 speed 4 stopped looped ended",
+    "BE-647 fade 0.5 speed 8 stopped ended",
+    "BE-647 adjusted 4 stopped looped ended",
+    "BE-647 sought stopped looped ended",
+    "done"
+   ]
+  ],
+  "server/probes/loaded": [
+   [
+    "BE-647 server loaded false Action 0.0 false",
+    "BE-647 server playing false Action 0.0 true",
+    "BE-647 server next true Action 1.0 true",
+    "BE-647 server later true Action 1.0 true",
+    "BE-647 server written true Movement 0.0 false",
+    "BE-647 server heard true Movement 0.0 true",
+    "BE-647 server written later true Movement 1.0 true",
+    "BE-647 server fresh Movement false Action 0.0 false",
+    "BE-647 server fresh playing Movement false Action 0.0 true",
+    "BE-647 server fresh later Movement true Movement 1.0 true",
+    "BE-647 server fresh Idle false Action 0.0 false",
+    "BE-647 server fresh playing Idle false Action 0.0 true",
+    "BE-647 server fresh later Idle true Idle 1.0 true",
+    "BE-647 server fresh Action3 false Action 0.0 false",
+    "BE-647 server fresh playing Action3 false Action 0.0 true",
+    "BE-647 server fresh later Action3 true Action3 1.0 true",
+    "BE-647 server missing false Action 0.0 false",
+    "BE-647 server missing later false Action 0.0 false",
+    "done"
+   ],
+   [
+    "BE-647 server loaded false Action 0.0 false",
+    "BE-647 server playing false Action 0.0 true",
+    "BE-647 server next true Action 1.0 true",
+    "BE-647 server later true Action 1.0 true",
+    "BE-647 server written true Movement 0.0 false",
+    "BE-647 server heard true Movement 0.0 true",
+    "BE-647 server written later true Movement 1.0 true",
+    "BE-647 server fresh Movement false Action 0.0 false",
+    "BE-647 server fresh playing Movement false Action 0.0 true",
+    "BE-647 server fresh later Movement true Movement 1.0 true",
+    "BE-647 server fresh Idle false Action 0.0 false",
+    "BE-647 server fresh playing Idle false Action 0.0 true",
+    "BE-647 server fresh later Idle true Idle 1.0 true",
+    "BE-647 server fresh Action3 false Action 0.0 false",
+    "BE-647 server fresh playing Action3 false Action 0.0 true",
+    "BE-647 server fresh later Action3 true Action3 1.0 true",
+    "BE-647 server missing false Action 0.0 false",
+    "BE-647 server missing later false Action 0.0 false",
+    "done"
+   ]
+  ],
+  "server/probes/registry": [
+   [
+    "done"
+   ],
+   [
+    "done"
+   ]
+  ]
+ }
+}
