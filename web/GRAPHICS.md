@@ -1310,3 +1310,15 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 28,307,618 to 28,322,256 bytes.
   Of 182 sets compared with Studio none counts more rows, and the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 105, 2026-12-28: simulation `40678ebd26bd6848` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch105`.
+  Touch pan, pinch, tap, long press and swipe follow the times and distances measured in Studio, two fingers share one gesture of each kind, and `TouchRotate` fires.
+  A server ignores the Humanoid states and jumps it has disabled when a client reports them.
+  `Running` fires again past 5% of change and counts under 0.5 studs a second as rest.
+  A standing root rests exactly at standing height, `Ragdoll` lasts one frame, the hold of a placed assembly ends in one step, and a `MoveTo` to a point already reached finishes when it is called.
+  A light rocket keeps its nose near level, and projected clothing no longer paints pixels outside its triangles.
+  `browser.wasm` goes from 28,322,256 to 28,346,513 bytes.
+  186 sets of the changed areas against Studio: 15 count fewer rows, among them `be625-rest` (156 to 0), `be645-refused` (42 to 0), `wrap-local-place` (26 to 0) and `twofinger643` (852 to 247).
+  One counts more, `joints-touched` (65 to 67 of 118): the legs of an R6 rig with `HipHeight` 0 graze the floor while it walks.
+  The whole collection of batch 104 played after it was published: of 472 sets, two count more rows.
+  They are `edgerest103` (33 to 39 of 48) and `wide-faces` (36 to 39 of 102), blocks balanced on the edge of a mesh that Studio drops after striking one point.
+  `check.mjs --tier correct` passes 25 of 25.
