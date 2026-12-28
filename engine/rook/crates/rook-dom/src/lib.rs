@@ -37,7 +37,7 @@ pub use journal::Change;
 pub use observe::Observed;
 pub use opaque::{OPAQUE_CONTENT_PREFIX, OpaqueContent, content_object_id, object_ref};
 pub use properties::zero_value;
-pub use texture_transfer::TextureTransferError;
+pub use texture_transfer::{TextureTransferError, cage_seam_ranks};
 
 use instance::Instance;
 use journal::Journal;

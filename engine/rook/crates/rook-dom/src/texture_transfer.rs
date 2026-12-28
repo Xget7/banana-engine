@@ -142,9 +142,59 @@ fn closest_on_triangle(point: Vec3, [a, b, c]: [Vec3; 3]) -> Option<(Vec3, [f32;
     Some((a + ab * v + ac * w, [1.0 - v - w, v, w]))
 }
 
-fn nearest_cage_uv(point: Vec3, cage: &[MeshTriangle]) -> Option<Vec2> {
-    let mut best: Option<(f32, Vec2)> = None;
-    for triangle in cage {
+fn seam_order(centres: &[Vec3], ids: &mut [usize], out: &mut Vec<usize>) {
+    if ids.len() <= 2 {
+        out.extend_from_slice(ids);
+        return;
+    }
+    let (min, max) = ids.iter().fold(
+        (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+        |(min, max), &id| (min.min(centres[id]), max.max(centres[id])),
+    );
+    let extent = max - min;
+    let axis = if extent.z >= extent.x.max(extent.y) {
+        2
+    } else {
+        usize::from(extent.y >= extent.x)
+    };
+    let middle = (min[axis] + max[axis]) * 0.5;
+    let (mut low, mut high) = (0, ids.len());
+    loop {
+        while low < high && centres[ids[low]][axis] < middle {
+            low += 1;
+        }
+        while low < high && centres[ids[high - 1]][axis] >= middle {
+            high -= 1;
+        }
+        if low >= high {
+            break;
+        }
+        ids.swap(low, high - 1);
+        low += 1;
+        high -= 1;
+    }
+    if low == 0 || low == ids.len() {
+        low = ids.len() / 2;
+    }
+    let (first, second) = ids.split_at_mut(low);
+    seam_order(centres, second, out);
+    seam_order(centres, first, out);
+}
+
+pub fn cage_seam_ranks(centres: &[Vec3]) -> Vec<usize> {
+    let mut ids: Vec<usize> = (0..centres.len()).collect();
+    let mut order = Vec::with_capacity(centres.len());
+    seam_order(centres, &mut ids, &mut order);
+    let mut ranks = vec![0; centres.len()];
+    for (rank, id) in order.into_iter().enumerate() {
+        ranks[id] = rank;
+    }
+    ranks
+}
+
+fn nearest_cage_uv(point: Vec3, cage: &[MeshTriangle], ranks: &[usize]) -> Option<Vec2> {
+    let mut best: Option<(f32, usize, Vec2)> = None;
+    for (triangle, &rank) in cage.iter().zip(ranks) {
         let Some((hit, weights)) = closest_on_triangle(point, triangle.positions) else {
             continue;
         };
@@ -152,16 +202,18 @@ fn nearest_cage_uv(point: Vec3, cage: &[MeshTriangle]) -> Option<Vec2> {
         if !distance.is_finite() {
             continue;
         }
-        if best.is_none_or(|(closest, _)| distance < closest) {
+        if best.is_none_or(|(closest, held, _)| {
+            distance < closest || (distance == 0.0 && closest == 0.0 && rank < held)
+        }) {
             let uv = triangle.uvs[0] * weights[0]
                 + triangle.uvs[1] * weights[1]
                 + triangle.uvs[2] * weights[2];
             if uv.is_finite() {
-                best = Some((distance, uv));
+                best = Some((distance, rank, uv));
             }
         }
     }
-    best.map(|(_, uv)| uv)
+    best.map(|(_, _, uv)| uv)
 }
 
 fn triangle_weights(point: Vec2, [a, b, c]: [Vec2; 3]) -> Option<[f32; 3]> {
@@ -316,6 +368,12 @@ fn build_projection(inputs: &TransferInputs) -> Result<EditableMesh, TextureTran
         },
     );
 
+    let centres: Vec<Vec3> = cage
+        .iter()
+        .map(|t| (t.positions[0] + t.positions[1] + t.positions[2]) / 3.0)
+        .collect();
+    let ranks = cage_seam_ranks(&centres);
+    let unbounded = !inputs.uv_min.is_finite() && !inputs.uv_max.is_finite();
     let mut prepared = EditableMesh::new(false);
     for triangle in &inputs.target_triangles {
         if !triangle.positions.iter().all(|p| p.is_finite()) {
@@ -324,13 +382,16 @@ fn build_projection(inputs: &TransferInputs) -> Result<EditableMesh, TextureTran
         let mut uvs = [Vec2::ZERO; 3];
         let mut covered = true;
         for (index, position) in triangle.positions.iter().enumerate() {
-            let Some(uv) = nearest_cage_uv(*position, &cage) else {
+            let Some(uv) = nearest_cage_uv(*position, &cage, &ranks) else {
                 covered = false;
                 break;
             };
             uvs[index] = (uv - window) / span;
         }
-        if !covered {
+        let outside = |uv: &Vec2| {
+            uv.cmplt(Vec2::splat(-1e-4)).any() || uv.cmpgt(Vec2::splat(1.0 + 1e-4)).any()
+        };
+        if !covered || (unbounded && uvs.iter().any(outside)) {
             continue;
         }
         let vertices = triangle.positions.map(|p| p * scale);

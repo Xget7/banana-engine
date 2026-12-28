@@ -782,6 +782,39 @@ fn projection_depth_is_centred_on_the_position() {
 }
 
 #[test]
+fn a_drawn_surface_is_cut_at_the_near_limit_only() {
+    let mut mesh = EditableMesh::new(false);
+    let positions = [
+        Vec3::new(-0.5, -0.5, 0.5),
+        Vec3::new(0.5, -0.5, -0.5),
+        Vec3::new(0.5, 0.5, -0.5),
+        Vec3::new(-0.5, 0.5, 0.5),
+    ];
+    let uvs = [
+        Vec2::new(0.0, 1.0),
+        Vec2::new(1.0, 1.0),
+        Vec2::new(1.0, 0.0),
+        Vec2::new(0.0, 0.0),
+    ];
+    add_quad(&mut mesh, positions, uvs);
+    let projector =
+        Projector::new(Vec3::ZERO, Vec3::NEG_Z, Vec3::Y, Vec3::new(4.0, 4.0, 0.5)).unwrap();
+    let mut drawn = EditableImage::blank(64, 64).unwrap();
+    drawn
+        .draw_image_projected(
+            &mesh,
+            projector,
+            draw_brush(),
+            &solid(2, 2, [255, 0, 0, 255]),
+        )
+        .unwrap();
+    let painted = (0..64 * 64)
+        .filter(|i| drawn.pixel(i % 64, i / 64)[3] > 0)
+        .count();
+    assert_eq!(painted, 3072);
+}
+
+#[test]
 fn projected_draw_maps_decal_through_mesh_uv() {
     let decal = pattern4();
     let projected = pattern4();

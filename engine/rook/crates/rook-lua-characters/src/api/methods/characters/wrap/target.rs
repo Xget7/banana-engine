@@ -1,6 +1,6 @@
 use glam::{Vec2, Vec3};
 use mlua::{Lua, Table, Value as LuaValue};
-use rook_dom::{EditableImage, EditableMesh, InstanceId};
+use rook_dom::{EditableImage, EditableMesh, InstanceId, cage_seam_ranks};
 use rook_types::CFrame;
 
 use super::field::{
@@ -93,55 +93,13 @@ fn closest_uv(triangles: &[Triangle], point: Vec3) -> Option<Vec2> {
         .map(|(uv, _)| uv)
 }
 
-fn seam_order(centres: &[Vec3], ids: &mut [usize], out: &mut Vec<usize>) {
-    if ids.len() <= 2 {
-        out.extend_from_slice(ids);
-        return;
-    }
-    let (min, max) = ids.iter().fold(
-        (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
-        |(min, max), &id| (min.min(centres[id]), max.max(centres[id])),
-    );
-    let extent = max - min;
-    let axis = if extent.z >= extent.x.max(extent.y) {
-        2
-    } else {
-        usize::from(extent.y >= extent.x)
-    };
-    let middle = (min[axis] + max[axis]) * 0.5;
-    let (mut low, mut high) = (0, ids.len());
-    loop {
-        while low < high && centres[ids[low]][axis] < middle {
-            low += 1;
-        }
-        while low < high && centres[ids[high - 1]][axis] >= middle {
-            high -= 1;
-        }
-        if low >= high {
-            break;
-        }
-        ids.swap(low, high - 1);
-        low += 1;
-        high -= 1;
-    }
-    if low == 0 || low == ids.len() {
-        low = ids.len() / 2;
-    }
-    let (first, second) = ids.split_at_mut(low);
-    seam_order(centres, second, out);
-    seam_order(centres, first, out);
-}
-
 fn ranked(mut triangles: Vec<Triangle>) -> Vec<Triangle> {
     let centres: Vec<Vec3> = triangles
         .iter()
         .map(|t| (t.positions[0] + t.positions[1] + t.positions[2]) / 3.0)
         .collect();
-    let mut ids: Vec<usize> = (0..triangles.len()).collect();
-    let mut order = Vec::with_capacity(triangles.len());
-    seam_order(&centres, &mut ids, &mut order);
-    for (rank, id) in order.into_iter().enumerate() {
-        triangles[id].rank = rank;
+    for (triangle, rank) in triangles.iter_mut().zip(cage_seam_ranks(&centres)) {
+        triangle.rank = rank;
     }
     triangles
 }

@@ -197,9 +197,9 @@ Rook has no device editable memory budget, so the methods never return
 `WrapTextureTransfer:PrepareProjectionMeshDataAsync` gives the projection
 mesh the cage UVs seen through the same mirrored window, so
 `DrawImageProjected` paints cage space as the texture methods read it
-(measured: with mesh and cage equal, the right leg's projected pixels are the
-same set as Studio's).
-The torso and left arm still draw fewer pixels than Studio does.
+With neither bound set, a target face with a corner outside the window is left out of that mesh, and a seam takes the same tree order as the texture methods.
+Measured with mesh and cage equal (set `wrap-pixels`): every projected texel of the head, torso, right leg and left arm equals Studio's.
+Unsupported: what Studio does with such a face under explicit bounds is not measured, and Rook clips it at the canvas edge.
 
 ## Limits
 

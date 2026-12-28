@@ -319,6 +319,14 @@ impl EditableImage {
                 continue;
             }
 
+            if projected
+                .plane
+                .iter()
+                .all(|corner| corner.2 > projector.size.z * 0.5 + epsilon)
+            {
+                continue;
+            }
+
             let facing = triangle
                 .normals
                 .map(|normal| -normal.dot(projector.direction));
@@ -363,7 +371,7 @@ impl EditableImage {
                     if !h.is_finite() || !v.is_finite() || !depth.is_finite() {
                         continue;
                     }
-                    if !projector.covers_depth(depth)
+                    if depth <= epsilon - projector.size.z * 0.5
                         || h.abs() > half.x + epsilon
                         || v.abs() > half.y + epsilon
                     {

@@ -319,3 +319,94 @@ fn cage_without_uvs_is_rejected() {
         Err(TextureTransferError::NoUVs)
     );
 }
+
+fn ring_mesh(dom: &mut Dom, centre: (f32, f32), faces: [usize; 8], picks: &[u8; 8]) -> InstanceId {
+    let ring = [
+        (-1.0, -1.0),
+        (0.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (0.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, 0.0),
+    ];
+    let id = dom.create_by_name("EditableMesh").unwrap();
+    let mesh = dom.editable_mesh_mut(id).unwrap();
+    let middle = mesh.add_vertex(Vec3::new(centre.0, centre.1, 0.0)).unwrap();
+    let outer = ring.map(|(x, y)| mesh.add_vertex(Vec3::new(x, y, 0.0)).unwrap());
+    let uvs = ring.map(|(x, y): (f32, f32)| {
+        mesh.add_uv(Vec2::new(0.5 + 0.4 * x, 0.5 - 0.4 * y))
+            .unwrap()
+    });
+    for side in faces {
+        let next = (side + 1) % 8;
+        let face = mesh.add_face(&[middle, outer[side], outer[next]]).unwrap();
+        let seam = match picks[side] {
+            b'b' => Vec2::new(0.5, 0.65),
+            b'r' => Vec2::new(0.65, 0.5),
+            b't' => Vec2::new(0.5, 0.35),
+            _ => Vec2::new(0.35, 0.5),
+        };
+        let seam = mesh.add_uv(seam).unwrap();
+        mesh.set_face_uvs(face, &[seam, uvs[side], uvs[next]])
+            .unwrap();
+    }
+    id
+}
+
+#[test]
+fn a_projected_seam_takes_the_uv_studio_takes() {
+    for (centre, faces, picks, studio) in [
+        (
+            (0.0, 0.0),
+            [4, 6, 7, 3, 5, 0, 1, 2],
+            b"btlrbltr",
+            Vec2::new(0.6875, 0.5),
+        ),
+        (
+            (0.4, 0.2),
+            [1, 7, 3, 2, 6, 4, 0, 5],
+            b"tbltlrbr",
+            Vec2::new(0.5, 0.3125),
+        ),
+    ] {
+        let mut f = fixture();
+        let mesh = ring_mesh(&mut f.dom, centre, faces, picks);
+        f.dom
+            .set_property_by_name(f.part, "MeshContent", content(mesh))
+            .unwrap();
+        f.dom
+            .set_property_by_name(f.wrap_target, "CageMeshContent", content(mesh))
+            .unwrap();
+        f.dom.prepare_texture_transfer(f.transfer).unwrap();
+        for triangle in f.dom.texture_transfer_mesh(f.transfer).unwrap().triangles() {
+            assert!((triangle.uvs[0] - studio).length() < 1e-5, "{centre:?}");
+        }
+    }
+}
+
+#[test]
+fn a_face_that_leaves_the_cage_bounds_is_not_projected() {
+    let mut f = fixture();
+    let mesh = quad_mesh(&mut f.dom, Vec2::ZERO, 0.0);
+    let editable = f.dom.editable_mesh_mut(mesh).unwrap();
+    let vertices = [2.0, 3.0, 4.0].map(|x| {
+        editable
+            .add_vertex(Vec3::new(x, (x - 2.0) * (4.0 - x), 0.0))
+            .unwrap()
+    });
+    let face = editable.add_face(&vertices).unwrap();
+    let uvs = [(0.0, 1.25), (1.0, 1.25), (0.5, 1.5)]
+        .map(|(u, v)| editable.add_uv(Vec2::new(u, v)).unwrap());
+    editable.set_face_uvs(face, &uvs).unwrap();
+    f.dom
+        .set_property_by_name(f.part, "MeshContent", content(mesh))
+        .unwrap();
+    f.dom
+        .set_property_by_name(f.wrap_target, "CageMeshContent", content(mesh))
+        .unwrap();
+    f.dom.prepare_texture_transfer(f.transfer).unwrap();
+    let prepared = f.dom.texture_transfer_mesh(f.transfer).unwrap();
+    assert_eq!(prepared.triangles().len(), 2);
+}

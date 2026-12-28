@@ -117,6 +117,8 @@ Rook treats the projector as an orthographic box whose image plane is
 centered at `Position`, spans `Size.X` by `Size.Y` along `right` and `up`,
 and reaches half of `Size.Z` to each side of that plane along `Direction`; `Up` points to the image's top.
 A surface exactly half of `Size.Z` past `Position` is painted and one exactly half before it is not, for both methods (measured, `studio-queue-8/meshes`, `image_projection_depth`).
+`DrawImageProjected` cuts a surface at the near limit pixel by pixel, but leaves out a triangle past the far limit only when all its corners are past it (measured in Studio 0.751 Edit, twice, on sloped quads of a plain mesh and of a wrap transfer, `out/close91/reopen94/coverage`).
+Unsupported: the far limit of `SampleImageProjected` on a sloped surface is not measured, and Rook keeps it per pixel.
 The `Size.X` and `Size.Y` bounds, the top-left decal mapping and the exact Studio projector basis are Inference because the Creator Hub only names the keys.
 Both methods read the nearest texel: normalized coordinate `t` reads texel
 `floor(t * size)`, clamped to the image, without filtering (measured,
