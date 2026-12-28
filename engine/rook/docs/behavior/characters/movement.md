@@ -348,6 +348,7 @@ R6 steps were measured on a body from
 - A server-owned Humanoid reads `Jump` false from the physics step that takes the jump, and keeps it true through `Freefall` until it lands (measured, set `be634-jump`).
   An NPC near a player is owned by that player in Studio, so its server reads `Jump` true and no state change until the client's answer arrives, two frames later.
   Rook hands no NPC to a nearby player, so those rows of `noop-consume` differ.
+- `MoveTo` to a point the root has already reached is finished when it is called, so a teleport in the same frame does not set off a walk back (sets `be402-step-same`, `be402-step-edge`).
 - `ChangeState` takes effect at the next step, if the state is enabled.
   `GetState` on a Humanoid this DataModel neither simulates nor was told about reads Running,
   or Dead once it died. A client learns of a death from the server, not from

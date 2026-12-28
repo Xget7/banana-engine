@@ -47,6 +47,7 @@ pub(crate) struct Walk {
     part: Option<InstanceId>,
     started: f64,
     active: bool,
+    reached: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -201,11 +202,16 @@ fn move_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             Some(cf) => cf.point_to_object_space(Vector3(location)).0,
             None => location,
         };
+        let reached = (w.dom.parent(this))
+            .and_then(|model| root_part(&w.dom, model))
+            .and_then(|root| w.dom.cframe_property(root, "CFrame"))
+            .is_some_and(|root| arrived(location - root.position));
         let walk = Walk {
             point,
             part,
             started: w.scheduler.now(),
             active: true,
+            reached,
         };
         w.area[AT].movement.walks.insert(this, walk);
         set(
@@ -347,7 +353,7 @@ fn intended_direction(
 ) -> glam::Vec3 {
     if let (Some(at), Some(walk)) = (origin, walk.filter(|w| w.active)) {
         let d = walk_target(dom, walk) - at;
-        if arrived(d) {
+        if walk.reached || arrived(d) {
             return glam::Vec3::ZERO;
         }
         glam::Vec3::new(d.x, 0.0, d.z).normalize_or_zero()
@@ -453,6 +459,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             part,
             started: now,
             active: false,
+            reached: false,
         });
         if walk.point != point || walk.part != part {
             *walk = Walk {
@@ -460,6 +467,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
                 part,
                 started: now,
                 active: true,
+                reached: false,
             };
         }
         let dir = intended_direction(dom, humanoid, Some(root_cf.position), Some(walk));
@@ -773,7 +781,7 @@ fn walk_finished(w: &mut World, humanoid: InstanceId) -> Option<bool> {
         .cframe_property(root_part(dom, model)?, "CFrame")?
         .position;
     let d = walk_target(dom, walk) - root;
-    let reached = arrived(d);
+    let reached = walk.reached || arrived(d);
     if reached || now - walk.started >= WALK_TIMEOUT {
         walk.active = false;
         return Some(reached);

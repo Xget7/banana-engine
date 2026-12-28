@@ -416,6 +416,10 @@ fn a_move_to_a_point_already_reached_never_sets_off() {
     let local = r#"local ran = false
         h.Running:Connect(function(speed) if speed > 0 then ran = true end end)
         h.MoveToFinished:Connect(function(reached) print("finished", reached) end)
+        h:MoveTo(r.Position)
+        c:PivotTo(CFrame.new(20, 3, 0))
+        task.wait(0.5)
+        print("stayed", math.abs(r.Position.X - 20) < 0.05)
         for _, wait in { function() task.wait() end, function() RunService.PreSimulation:Wait() end } do
             for _, away in { 0.1, 0.95 } do
                 wait()
@@ -428,9 +432,13 @@ fn a_move_to_a_point_already_reached_never_sets_off() {
     let out = drive("", "CFrame.new(0, 3, 0)", local, 3.0);
     let said: Vec<&String> = out
         .iter()
-        .filter(|l| l.starts_with("finished") || l.starts_with("still"))
+        .filter(|l| l.starts_with("finished") || l.starts_with("st"))
         .collect();
-    assert_eq!(said, ["finished true", "still true false"].repeat(4));
+    let expected = ["finished true", "still true false"].repeat(4);
+    assert_eq!(
+        said,
+        [&["finished true", "stayed true"][..], &expected].concat()
+    );
 }
 
 #[test]
