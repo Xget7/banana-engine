@@ -468,3 +468,144 @@ fn a_connection_cut_during_a_firing_does_not_run_in_it() {
         ],
     );
 }
+
+#[test]
+fn immediate_nesting_is_limited_per_connection() {
+    let out = run(
+        r#"
+        local same = Instance.new("BindableEvent")
+        local n = 0
+        same.Event:Connect(function() n += 1 same:Fire() end)
+        same:Fire()
+        local first = n
+        n = 0
+        same:Fire()
+        print("same", first, n)
+
+        local chain = {}
+        for i = 1, 128 do chain[i] = Instance.new("BindableEvent") end
+        n = 0
+        for i, event in chain do
+            event.Event:Connect(function()
+                n += 1
+                if chain[i + 1] then chain[i + 1]:Fire() end
+            end)
+        end
+        chain[1]:Fire()
+        print("distinct", n)
+
+        local once = Instance.new("BindableEvent")
+        n = 0
+        local function again()
+            n += 1
+            if n < 18 then once.Event:Once(again) once:Fire() end
+        end
+        once.Event:Once(again)
+        once:Fire()
+        print("reconnect", n)
+
+        local two = Instance.new("BindableEvent")
+        local a, b = 0, 0
+        two.Event:Connect(function(i)
+            if i % 2 == 0 and i < 18 then a += 1 two:Fire(i + 1) end
+        end)
+        two.Event:Connect(function(i)
+            if i % 2 == 1 and i < 18 then b += 1 two:Fire(i + 1) end
+        end)
+        two:Fire(0)
+        print("alternating", a, b)
+
+        local swap = Instance.new("BindableEvent")
+        local link
+        n = 0
+        local function turn()
+            n += 1
+            if n == 3 then
+                link:Disconnect()
+                link = swap.Event:Connect(turn)
+            end
+            swap:Fire()
+        end
+        link = swap.Event:Connect(turn)
+        swap:Fire()
+        print("replaced", n)
+
+        local held = Instance.new("BindableEvent")
+        n = 0
+        held.Event:Connect(function() n += 1 task.wait() end)
+        for _ = 1, 20 do held:Fire() end
+        print("yielding", n)
+
+        local hostile = Instance.new("BindableEvent")
+        n = 0
+        local function forever()
+            n += 1
+            hostile.Event:Once(forever)
+            hostile:Fire()
+        end
+        hostile.Event:Once(forever)
+        hostile:Fire()
+        print("endless", n >= 128)
+        "#,
+        2,
+    );
+    let printed: Vec<&str> = (out.iter().map(String::as_str))
+        .filter(|line| !line.starts_with("Maximum") && !line.starts_with("ERR "))
+        .collect();
+    assert_eq!(
+        printed,
+        [
+            "same 6 6",
+            "distinct 128",
+            "reconnect 18",
+            "alternating 6 6",
+            "replaced 9",
+            "yielding 20",
+            "endless true",
+        ]
+    );
+}
+
+#[test]
+fn immediate_fan_out_stops_at_the_script_timeout() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.set_script_timeout(std::time::Duration::from_millis(200));
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local wide = Instance.new("BindableEvent")
+        for _ = 1, 4 do
+            wide.Event:Connect(function() wide:Fire() end)
+        end
+        local rest = Instance.new("BindableEvent")
+        rest.Name = "Rest"
+        rest.Parent = workspace
+        local fanned = false
+        rest.Event:Once(function() print("once") end)
+        rest.Event:Connect(function() print("listener") end)
+        rest.Event:Connect(function()
+            if not fanned then fanned = true wide:Fire() end
+        end)
+        rest:Fire()
+        "#,
+        None,
+    )
+    .unwrap();
+    let log = rt.take_log();
+    assert!(
+        log.iter()
+            .any(|entry| entry.message.contains("Script timeout"))
+    );
+    assert!(!log.iter().any(|entry| entry.message == "once"));
+    rt.run_source(
+        "Workspace.Later",
+        "workspace.Rest:Fire() workspace.Rest:Fire()",
+        None,
+    )
+    .unwrap();
+    let mut later: Vec<String> = (rt.take_log().into_iter())
+        .map(|entry| entry.message)
+        .collect();
+    later.sort();
+    assert_eq!(later, ["listener", "listener", "once"]);
+}

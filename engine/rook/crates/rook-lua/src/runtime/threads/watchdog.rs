@@ -112,6 +112,7 @@ thread_local! {
     static TURN: Cell<Turn> = const { Cell::new(Turn::NONE) };
     static LAST_TURN: Cell<u64> = const { Cell::new(0) };
     static IN_TURN: Cell<bool> = const { Cell::new(false) };
+    static OUTERMOST_DEADLINE: Cell<Option<Instant>> = const { Cell::new(None) };
     static TIMEOUTS: Cell<u64> = const { Cell::new(0) };
     static COLLECTIONS: Cell<Collections> = const { Cell::new(Collections::NONE) };
     /// Interrupts until the clock is next read.
@@ -151,7 +152,12 @@ pub(crate) fn turn<R>(f: impl FnOnce() -> R) -> R {
     };
     let outer = TURN.replace(Turn::lasting(timeout));
     let nested = IN_TURN.replace(true);
+    let outermost = OUTERMOST_DEADLINE.get();
+    if !nested {
+        OUTERMOST_DEADLINE.set(TURN.get().deadline);
+    }
     let r = f();
+    OUTERMOST_DEADLINE.set(outermost);
     if TURN.get().expired {
         TIMEOUTS.set(TIMEOUTS.get() + 1);
     }
@@ -169,6 +175,20 @@ fn resume_turn(turn: Turn) {
     if turn.expired {
         COUNTDOWN.set(1);
     }
+}
+
+pub(crate) fn overran() -> bool {
+    let overran = IN_TURN.get()
+        && OUTERMOST_DEADLINE
+            .get()
+            .is_some_and(|deadline| Instant::now() > deadline);
+    if overran {
+        let mut turn = TURN.get();
+        turn.expired = true;
+        TURN.set(turn);
+        COUNTDOWN.set(1);
+    }
+    overran
 }
 
 pub(crate) fn timeouts() -> u64 {

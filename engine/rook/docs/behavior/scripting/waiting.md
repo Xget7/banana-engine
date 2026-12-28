@@ -68,6 +68,21 @@ running it immediately as `task.spawn` does (creator-docs `task.defer`).
   itself runs 80 handlers (Studio 0.751, probe `runtime-deferred`, deferred
   signals). Studio's warning for that case is unmeasured.
 
+## Immediate signals
+
+With `Immediate` signal behavior a handler runs inside the call that fired it.
+
+- One connection runs at most 6 nested calls.
+  The limit is per connection, so a chain through different events or `Once` reconnections goes further (Studio 0.751, client and server, rows `BE-409`, sets `depth87`, `cycles87` and `keys87`).
+- A chain through distinct events reaches 128 calls in Studio 0.751 (set `chain87`).
+  Its limit beyond 128 is unmeasured.
+- Rook has no total depth limit of its own.
+  Luau's C call limit ends a native chain at 199 `BindableEvent` calls, or 99 when each link writes a property.
+  Studio past 16 such writes is unmeasured, and so is its error text.
+- The release build completes 128 calls and ends longer chains with Luau's own error, without exhausting the engine's stack, in a Chrome Worker, in Node with a 450 KB stack and in a native thread with a 1 MB stack.
+- Once the outermost resumption passes the script timeout, later handlers in the chain don't run and the timeout error is raised.
+  This is Rook's own guard against connections that branch without end.
+
 ## Cancellation
 
 `task.cancel(thread)` closes the thread and drops its queued resumptions,

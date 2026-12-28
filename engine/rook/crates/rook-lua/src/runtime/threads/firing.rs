@@ -45,16 +45,19 @@ pub fn fire_with(lua: &Lua, key: &SignalKey, args: impl Fn() -> Vec<LuaValue>) {
                 }
             }),
             SignalBehavior::Immediate => {
+                if watchdog::overran() {
+                    break;
+                }
                 if !with_world(lua, |w| w.signals.claim(connection)) {
                     continue;
                 }
-                let entered = with_world(lua, |w| w.signals.enter());
+                let entered = with_world(lua, |w| w.signals.enter(connection));
                 if let Err(e) = entered {
                     with_world(lua, |w| w.push_log(MessageType::Error, e.to_string()));
                     continue;
                 }
                 run_handler(lua, handler, args());
-                with_world(lua, |w| w.signals.leave());
+                with_world(lua, |w| w.signals.leave(connection));
             }
         }
     }

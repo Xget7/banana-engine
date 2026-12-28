@@ -15,12 +15,10 @@ struct Connection<H> {
     key: SignalKey,
     handler: H,
     once: bool,
+    active: u32,
 }
 
-/// Maximum nesting of Immediate signal handlers. Firing a signal from inside
-/// handlers nested this deep raises an error instead (Confirmed: creator-docs,
-/// "Event behavior").
-pub(crate) const MAX_REENTRANCY: u32 = 10;
+pub(crate) const MAX_REENTRANCY: u32 = 6;
 
 #[derive(Debug)]
 pub struct Signals<H> {
@@ -29,7 +27,6 @@ pub struct Signals<H> {
     by_key: FxHashMap<SignalKey, Vec<ConnectionId>>,
     /// Signals per instance with live connections, for `Destroy`.
     by_instance: FxHashMap<InstanceId, Vec<SignalKey>>,
-    depth: u32,
     teams: RefCell<FxHashMap<InstanceId, InstanceId>>,
 }
 
@@ -39,7 +36,6 @@ impl<H> Default for Signals<H> {
             connections: SlotMap::with_key(),
             by_key: FxHashMap::default(),
             by_instance: FxHashMap::default(),
-            depth: 0,
             teams: RefCell::default(),
         }
     }
@@ -51,6 +47,7 @@ impl<H: Clone> Signals<H> {
             key: key.clone(),
             handler,
             once,
+            active: 0,
         });
         let list = self.by_key.entry(key.clone()).or_default();
         if list.is_empty() {
@@ -167,21 +164,20 @@ impl<H: Clone> Signals<H> {
         true
     }
 
-    /// Enter an Immediate handler. Fails when already [`MAX_REENTRANCY`] deep.
-    pub fn enter(&mut self) -> Result<(), ReentrancyError> {
-        if self.depth >= MAX_REENTRANCY {
-            return Err(ReentrancyError);
+    pub fn enter(&mut self, id: ConnectionId) -> Result<(), ReentrancyError> {
+        if let Some(conn) = self.connections.get_mut(id) {
+            if conn.active >= MAX_REENTRANCY {
+                return Err(ReentrancyError);
+            }
+            conn.active += 1;
         }
-        self.depth += 1;
         Ok(())
     }
 
-    pub fn leave(&mut self) {
-        self.depth = self.depth.saturating_sub(1);
-    }
-
-    pub fn depth(&self) -> u32 {
-        self.depth
+    pub fn leave(&mut self, id: ConnectionId) {
+        if let Some(conn) = self.connections.get_mut(id) {
+            conn.active = conn.active.saturating_sub(1);
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -261,16 +257,5 @@ mod tests {
         s.connect(SignalKey::event(a, "ChildAdded"), 2, false);
         assert_eq!(s.disconnect_instance(a).len(), 2);
         assert!(s.is_empty());
-    }
-
-    #[test]
-    fn reentrancy_limit() {
-        let mut s: Signals<()> = Signals::default();
-        for _ in 0..MAX_REENTRANCY {
-            s.enter().unwrap();
-        }
-        assert!(s.enter().is_err());
-        s.leave();
-        assert!(s.enter().is_ok());
     }
 }
