@@ -923,12 +923,7 @@ pub(super) fn seated(lua: &Lua, h: InstanceId) -> ApiResult<()> {
     Ok(())
 }
 
-pub(crate) fn state_on_client(
-    lua: &Lua,
-    player: InstanceId,
-    h: InstanceId,
-    state: State,
-) -> ApiResult<()> {
+pub(crate) fn state_on_client(lua: &Lua, player: InstanceId, h: InstanceId, state: State) {
     with_world(lua, |w| {
         let character = w.dom.ref_property(player, "Character");
         let owned = character.is_some()
@@ -940,7 +935,6 @@ pub(crate) fn state_on_client(
             w.area[AT].movement.arriving.push((h, state));
         }
     });
-    Ok(())
 }
 
 pub(crate) fn apply_client_states(lua: &Lua) -> ApiResult<()> {

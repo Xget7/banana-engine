@@ -413,11 +413,12 @@ impl CharactersRuntime for Runtime {
         state: rook_physics::humanoid::State,
     ) {
         self.guarded(|| {
-            use crate::api::methods::characters::movement;
-            if let Err(e) = movement::state_on_client(self.lua(), player, humanoid, state) {
-                self.world_mut()
-                    .push_log(MessageType::Error, format!("HumanoidState: {e}"));
-            }
+            crate::api::methods::characters::movement::state_on_client(
+                self.lua(),
+                player,
+                humanoid,
+                state,
+            );
             crate::runtime::threads::drain_deferred(self.lua());
         });
     }
