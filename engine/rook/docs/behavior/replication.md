@@ -96,7 +96,7 @@ It holds there for 0.185 s and then goes back to its playback.
 At 60 frames a second an assembly placed by 8 separate writes holds for 12 to 14 frames after each, and a character standing on it ends 14.97 studs behind.
 Studio 0.751.0.7511605 held for 12.8 to 14.0 frames on average in three sessions with no added lag, and the character ended 14.33 to 15.16 studs behind (`be030-sim-carry/latency` and `be030-sim-carry/drift-holds` of the Studio evidence).
 When a script writes on every frame, Studio also holds and the character falls behind, while Rook follows every write.
-Studio jumps forward as the hold ends, where Rook closes on its playback over about a second.
+As the hold ends the assembly goes to its playback in one step, as Studio does (`be030-sim-carry/latency`).
 Studio does so for server script writes, server `TweenService` and server teleports, and glides a teleport its owner makes (measured 2026-12-26, two sessions each with two players).
 An owner's teleport still sweeps physically on the other clients here; what Studio's glide pushes is not measured.
 With a server platform moving at 10 studs/s, a Studio 0.751.0.7511605 client's standing character moved at 10 and 10 in two sessions when physics moved the platform, at 8 and 9 when a server script wrote its CFrame and velocity 10 (off it at the end in the first, on it in the second), and at 0 and 0 when the script wrote velocity 0 (measured 2026-12-26).

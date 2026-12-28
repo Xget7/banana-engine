@@ -813,6 +813,7 @@ impl Physics {
             let holding = track.lead < 0.0
                 && (track.snapshots.front()).is_some_and(|s| clock + track.lead < s.time);
             if !holding {
+                track.lead = track.lead.max(0.0);
                 track.lead -= track.lead * (f64::from(h) / CATCH_UP).min(1.0);
             }
             let shown = clock + track.lead;

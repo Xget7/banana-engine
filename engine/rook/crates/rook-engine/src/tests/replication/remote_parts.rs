@@ -577,6 +577,49 @@ fn a_part_a_server_script_moves_shows_only_where_the_server_put_it() {
 }
 
 #[test]
+fn a_placed_assembly_goes_to_its_playback_in_one_step_when_its_hold_ends() {
+    let server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Mover",
+        r#"workspace.Gravity = 0
+        local p = Instance.new("Part")
+        p.Name, p.CanCollide, p.Position = "Mover", false, Vector3.new(0, 50, 0)
+        p.Parent = workspace
+        p:SetNetworkOwner(nil)
+        task.wait(0.5)
+        p.AssemblyLinearVelocity = Vector3.new(40, 0, 0)
+        task.wait(1)
+        p.CFrame += Vector3.new(100, 0, 0)"#,
+    );
+    let mut server = server;
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    let x = |dm: &DataModel| {
+        let w = dm.runtime().world();
+        let ws = w.dom.find_service("Workspace").unwrap();
+        let part = w.dom.find_first_child(ws, "Mover", false)?;
+        Some(w.dom.cframe_property(part, "CFrame")?.position.x)
+    };
+    let mut behind = Vec::new();
+    for _ in 0..180 {
+        session.step();
+        if let (Some(server), Some(client)) = (x(session.server()), x(session.client(0).unwrap()))
+            && server > 100.0
+        {
+            behind.push(server - client);
+        }
+    }
+    let after_the_hold = &behind[18..40];
+    assert!(
+        after_the_hold.iter().all(|b| (b - 5.84).abs() < 0.8),
+        "{behind:?}"
+    );
+}
+
+#[test]
 fn a_joint_a_server_script_turns_leaves_a_clients_copy_playing_behind() {
     for read in [false, true] {
         let server = Server::new(&Options::default()).unwrap();
