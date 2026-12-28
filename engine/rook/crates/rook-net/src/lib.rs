@@ -12,6 +12,7 @@ mod refs;
 mod replicator;
 mod sink;
 mod source;
+mod streaming;
 
 use rustc_hash::FxHashMap;
 
@@ -32,6 +33,15 @@ pub struct Node {
     pub attributes: Attributes,
     pub tags: Vec<String>,
     pub children: Vec<Node>,
+}
+
+impl Node {
+    fn ids(&self, into: &mut rustc_hash::FxHashSet<InstanceId>) {
+        into.insert(self.id);
+        for child in &self.children {
+            child.ids(into);
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -114,6 +124,7 @@ pub struct Snapshot {
 pub use replicator::Replicator;
 pub use sink::{Batch, Sink};
 pub use source::{Audience, Source, audience};
+pub use streaming::{Changes, Foci, Index, Radii};
 
 #[cfg(test)]
 mod tests;

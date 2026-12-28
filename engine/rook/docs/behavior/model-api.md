@@ -28,11 +28,8 @@ Rook implements the player list on each DataModel:
 - Destroying a Player or Model drops its stored entries; cloning a Model
   doesn't copy the list.
 
-Limits: Rook has no instance streaming, so adding or removing a
-persistent player does not change what is streamed, doesn't depend on
-`ModelStreamingMode`, doesn't replicate the list to clients and doesn't
-fire `Workspace.PersistentLoaded`.
-Those are next comparison cases.
+A player on the list of a `PersistentPerPlayer` model is sent it whole and keeps it ([instance streaming](replication.md#instance-streaming)).
+Limits: the list doesn't replicate to clients, `Workspace.PersistentLoaded` doesn't fire, and on a `Model` in another mode the list changes nothing.
 What the list holds for a Model in the DataModel is not measured either.
 A server probe that adds a Player to a parented Model, once with the `Default` streaming mode and once with `PersistentPerPlayer`, would settle it.
 

@@ -1,5 +1,5 @@
 use crate::characters_area::AT;
-use mlua::{Lua, Value as LuaValue};
+use mlua::{Lua, Thread, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Vector3;
 use rustc_hash::FxHashMap;
@@ -10,10 +10,12 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::scheduler::Queue;
 use crate::runtime::world::{Job, WaitKind};
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug)]
 struct Request {
     position: Vector3,
     timeout: f64,
+    thread: Thread,
+    epoch: Option<u64>,
 }
 
 #[derive(Debug, Default)]
@@ -23,13 +25,16 @@ pub(crate) struct StreamRequests {
 }
 
 impl StreamRequests {
-    fn add(&mut self, player: InstanceId, position: Vector3, timeout: f64) -> u64 {
+    pub(crate) fn waiting(&self, player: InstanceId) -> Vec<(u64, Thread, Option<u64>)> {
+        (self.pending.get(&player).into_iter().flatten())
+            .map(|(id, request)| (*id, request.thread.clone(), request.epoch))
+            .collect()
+    }
+
+    fn add(&mut self, player: InstanceId, request: Request) -> u64 {
         let id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1);
-        self.pending
-            .entry(player)
-            .or_default()
-            .push((id, Request { position, timeout }));
+        self.pending.entry(player).or_default().push((id, request));
         id
     }
 
@@ -74,6 +79,14 @@ pub(super) fn request_stream_around_async(
         LuaValue::Boolean(b) => f64::from(u8::from(*b)),
         v => number_of(v).ok_or_else(|| a.cast_error(1, "double"))?,
     };
+    let thread = lua.current_thread();
+    let epoch = crate::runtime::threads::next_epoch(lua, &thread);
+    let request = Request {
+        position,
+        timeout,
+        thread: thread.clone(),
+        epoch,
+    };
     let id = with_world(lua, |w| -> Result<Option<u64>, ScriptError> {
         if w.dom.is_destroyed(this) || w.dom.parent(this).is_none() {
             return Ok(None);
@@ -88,16 +101,12 @@ pub(super) fn request_stream_around_async(
                 "Workspace.StreamingEnabled is false, cannot RequestStreamAroundAsync".into(),
             ));
         }
-        Ok(Some(
-            w.area[AT].stream_requests.add(this, position, timeout),
-        ))
+        Ok(Some(w.area[AT].stream_requests.add(this, request)))
     })?;
     let Some(id) = id else {
         return Outcome::ret(lua, ());
     };
     if timeout > 0.0 && timeout.is_finite() {
-        let thread = lua.current_thread();
-        let epoch = crate::runtime::threads::next_epoch(lua, &thread);
         with_world(lua, |w| {
             w.scheduler.schedule(
                 Queue::Task,

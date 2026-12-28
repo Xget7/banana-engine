@@ -193,12 +193,8 @@ live `BasePart` is accepted because only destruction is checked
 Calling either method on a non-`Player` receiver raises the
 usual invalid-member error.
 
-Rook has no instance streaming, so even with `StreamingEnabled` true
-these calls do not stream parts or terrain, change network ownership,
-change update rates or replicate anything to clients; the per-player
-list is offline bookkeeping only. `RequestStreamAroundAsync`,
-`Player.ReplicationFocus` semantics and streaming radii are outside this
-slice and still have no streaming behavior in Rook.
+With `StreamingEnabled` true, each recorded part is one more focus of the player's [instance streaming](../replication.md#instance-streaming), and `Player.ReplicationFocus` replaces the character as the main one.
+These calls don't stream terrain or change network ownership or update rates.
 
 ## Camera state
 

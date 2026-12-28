@@ -9,6 +9,8 @@ use rook_lua_services::{ServicesRuntime, StudioTestRuntime};
 use rook_lua_space::SpaceRuntime;
 use rustc_hash::FxHashSet;
 
+mod streaming;
+
 #[derive(Debug)]
 pub(super) struct Link {
     pub(super) source: Source,
@@ -31,6 +33,7 @@ pub(super) struct Link {
     held: Held,
     told_dead: FxHashSet<InstanceId>,
     told_states: FxHashMap<InstanceId, State>,
+    focus: Option<rook_types::Vector3>,
 }
 
 const UNSENT: f64 = f64::INFINITY;
@@ -89,6 +92,7 @@ pub struct ServerHost {
     written: FxHashSet<InstanceId>,
     left: FxHashMap<InstanceId, (rook_net::Audience, f64)>,
     unheard: Unheard,
+    streaming: Option<rook_net::Index>,
     pub(super) shutdown: Option<shutdown::Shutdown>,
 }
 
@@ -123,6 +127,7 @@ impl ServerHost {
             written: FxHashSet::default(),
             left: FxHashMap::default(),
             unheard,
+            streaming: None,
             shutdown: None,
         }
     }
@@ -356,6 +361,7 @@ impl ServerHost {
         let mut lanes = Lanes::default();
         lanes.refill(self.server.now(), &self.server.network);
         let mut source = Source::new(Some(player));
+        self.start_streaming(&mut source);
         let (snapshot, signal_behavior) = {
             let w = self.server.runtime().world();
             (source.snapshot(&w.dom), w.signal_behavior)
@@ -375,6 +381,7 @@ impl ServerHost {
             held: Held::default(),
             told_dead: FxHashSet::default(),
             told_states: FxHashMap::default(),
+            focus: None,
             told_tracks: FxHashMap::default(),
             told_clips: FxHashSet::default(),
         });
@@ -510,6 +517,7 @@ impl ServerHost {
         self.route_outbox(&self.active(), &mut out);
         self.server.read_journal();
         self.note_changes();
+        self.restream(0..self.clients.len());
         let updates = {
             let w = self.server.runtime().world();
             let time = w.scheduler.now();
@@ -721,7 +729,12 @@ impl ServerHost {
             let Some(player) = self.clients[i].player else {
                 continue;
             };
-            let owned = rook_lua::owned_by(&mut self.server.runtime().world_mut(), player);
+            let mut owned = rook_lua::owned_by(&mut self.server.runtime().world_mut(), player);
+            if self.streaming.is_some() {
+                let w = self.server.runtime().world();
+                let source = &self.clients[i].source;
+                owned.parts.retain(|&part| source.visible(&w.dom, part));
+            }
             if owned != self.clients[i].owned {
                 let link = &mut self.clients[i];
                 let had = &link.owned.parts;
@@ -793,6 +806,7 @@ impl ServerHost {
     }
 
     fn replicate_until(&mut self, index: usize, at: u64, out: &mut Vec<(usize, ToClient)>) {
+        self.restream(index..index + 1);
         let w = self.server.runtime().world();
         let link = &mut self.clients[index];
         if link.player.is_none() {

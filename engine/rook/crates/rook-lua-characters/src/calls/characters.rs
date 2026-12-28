@@ -7,7 +7,8 @@ use rook_dom::InstanceId;
 use rook_types::Value;
 
 use crate::runtime::ctx::ScriptError;
-use crate::runtime::world::KickRequest;
+use crate::runtime::scheduler::Queue;
+use crate::runtime::world::{Job, KickRequest, WaitKind};
 use crate::{MessageType, Runtime};
 
 pub trait CharactersRuntime {
@@ -30,6 +31,7 @@ pub trait CharactersRuntime {
     fn welcome_player(&self, player: InstanceId) -> bool;
     fn player_loaded(&self, player: InstanceId);
     fn looks_loading(&self) -> bool;
+    fn answer_stream_requests(&self, player: InstanceId);
     fn take_dressed(&self) -> Vec<crate::Dressed>;
     fn dressed(&self) -> Vec<InstanceId>;
     fn look_replicated(&self, dressed: crate::Dressed);
@@ -52,6 +54,22 @@ pub trait CharactersRuntime {
 }
 
 impl CharactersRuntime for Runtime {
+    fn answer_stream_requests(&self, player: InstanceId) {
+        let mut w = self.world_mut();
+        for (id, thread, epoch) in w.area[AT].stream_requests.waiting(player) {
+            w.scheduler.schedule(
+                Queue::Task,
+                0.0,
+                Job::Resume {
+                    thread,
+                    args: Vec::new(),
+                    wait: WaitKind::StreamTimeout(player, id),
+                    epoch,
+                },
+            );
+        }
+    }
+
     fn step_cameras(&self) {
         self.guarded(|| {
             crate::api::methods::camera::moves::step(self.lua());

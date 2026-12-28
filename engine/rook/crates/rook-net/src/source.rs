@@ -1,4 +1,5 @@
 use super::generated::Generated;
+use super::streaming::View;
 use super::*;
 
 /// The server half: what one client should see.
@@ -17,6 +18,9 @@ pub struct Source {
     generated: Generated,
     owned: Owned,
     known_owned: Owned,
+    view: Option<Box<View>>,
+    entering: Vec<InstanceId>,
+    leaving: Vec<InstanceId>,
 }
 
 #[derive(Debug, Default)]
@@ -42,6 +46,65 @@ impl Source {
             generated: Generated::default(),
             owned: Owned::default(),
             known_owned: Owned::default(),
+            view: None,
+            entering: Vec::new(),
+            leaving: Vec::new(),
+        }
+    }
+
+    pub fn stream(&mut self, radii: Radii, index: &Index) {
+        self.view = Some(Box::new(View::new(radii, index)));
+    }
+
+    pub fn note(&mut self, index: &Index, changes: &Changes) {
+        if let Some(view) = &mut self.view {
+            view.note(index, changes);
+        }
+    }
+
+    pub fn restream(
+        &mut self,
+        server: &Dom,
+        index: &Index,
+        foci: &Foci<'_>,
+        companions: &mut dyn FnMut(InstanceId) -> Vec<InstanceId>,
+    ) {
+        let Some(view) = &mut self.view else {
+            return;
+        };
+        let (entered, left) = view.update(server, index, foci, companions);
+        self.entering.extend(entered);
+        self.leaving.extend(left);
+    }
+
+    pub fn holds(&self, id: InstanceId) -> bool {
+        (self.view.as_ref()).is_none_or(|view| !view.withheld.contains(&id))
+    }
+
+    fn stream_updates(&mut self, server: &Dom, out: &mut Vec<Update>) {
+        if self.entering.is_empty() && self.leaving.is_empty() {
+            return;
+        }
+        for id in std::mem::take(&mut self.leaving) {
+            if !self.holds(id) && server.get(id).is_some() {
+                out.push(Update::Hide(id));
+            }
+        }
+        let mut sent: rustc_hash::FxHashSet<InstanceId> = rustc_hash::FxHashSet::default();
+        for update in out.iter() {
+            if let Update::Place { tree, .. } = update {
+                tree.ids(&mut sent);
+            }
+        }
+        for id in std::mem::take(&mut self.entering) {
+            if sent.contains(&id) || !self.visible(server, id) {
+                continue;
+            }
+            if let Some(parent) = server.parent(id) {
+                let tree = self.node(server, id);
+                tree.ids(&mut sent);
+                out.push(Update::Place { parent, tree });
+            }
         }
     }
 
@@ -99,6 +162,9 @@ impl Source {
     }
 
     fn admits(&self, server: &Dom, id: InstanceId, parent: Option<InstanceId>) -> bool {
+        if !self.holds(id) {
+            return false;
+        }
         match shown_to(server, id, parent) {
             Audience::Nobody => false,
             Audience::Player(player) => Some(player) == self.player,
@@ -337,6 +403,7 @@ impl Source {
             self.adopted.retain(|id, _| !destroyed.contains(id));
         }
         self.cursor = end;
+        self.stream_updates(server, &mut out);
         self.owned.parts.clone_into(&mut self.known_owned.parts);
         self.known_owned.character = self.owned.character;
         if !self.generated.idle(server) {

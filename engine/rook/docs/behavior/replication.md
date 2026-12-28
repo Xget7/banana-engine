@@ -262,9 +262,26 @@ reference tests.
 - A client message naming an instance the server collected while it was on its way is dropped; in a remote's arguments that instance arrives as nil, and an `InvokeServer` on a collected remote fails (Inference).
 - `tests/replication/delayed.rs` holds each message for a fixed number of 60 Hz frames per link and direction, in order, with spikes.
   It loses and reorders nothing, and `Session` itself still delivers without delay.
-- Instance streaming (`Workspace.StreamingEnabled`, `ModelStreamingMode`,
-  `Player:RequestStreamAroundAsync`, `Player:AddReplicationFocus`,
-  `Player:RemoveReplicationFocus`, and streaming radii) is not
-  implemented yet; the out-of-scope cases above are replication
-  visibility through containers and removal, not streaming by distance.
+- The out-of-scope cases above are replication visibility through containers and removal; streaming by distance is in "Instance streaming".
   The Studio comparison for the cases not marked measured remains open.
+
+## Instance streaming
+
+Measured in Studio 0.751 with the sets `stream618-*` (2026-12-28), two sessions each, with `StreamingEnabled` set in the place file.
+
+- Space is cut into cubes of 64 studs aligned to the world, and a client wants the parts whose world box touches a cube within `floor(StreamingTargetRadius / 64)` of the focus cube on every axis (`stream618-grid96`, `-grid200`, `-grid256`, held-back positions included).
+- The focus is the character's root part, or `Player.ReplicationFocus` when it is set (`stream618-focus`).
+- A wanted part brings its ancestors, and everything under it except parts that aren't wanted themselves (`stream618-parts`).
+- An assembly with no anchored part is wanted whole when any of its parts is.
+  In an assembly with an anchored part, the anchored parts come with any wanted part and the others only by their own boxes (`stream618-parts`).
+- Folders, values and models are always sent.
+  An `Atomic` model is sent whole or not at all, a `Persistent` one is always sent, and a `PersistentPerPlayer` one is `Persistent` for the players added to it and `Atomic` for the others (`stream618-join`, `-walk`).
+- With `StreamOutBehavior.Default` nothing is taken back (`stream618-walk`).
+- With `Opportunistic`, what left the cubes within `floor(1.5 * StreamingTargetRadius / 64)` of the focus is taken back about 5 s later: its `Parent` becomes nil on the client, and the same instance comes back (`stream618-hyst`, `-hyst96`, `-hyst448`, `-held96`, `-held200`).
+  That distance fits target radii 96, 256 and 448; at 200 Studio keeps one cube less, which no rule here explains.
+- `RequestStreamAroundAsync` adds the cubes within `floor(StreamingMinRadius / 64)` of its point and returns once they are sent.
+  Rook answers a call made on the server this way; a call made on a client yields until its timeout.
+- A part the client made is never taken back, and a part a server script makes streams like any other.
+
+Rook does not stream Terrain voxels by distance, and reads the properties when the first player joins.
+Not measured: `Default` under memory pressure, other players' characters, and `AddReplicationFocus`, which Rook treats as one more focus with the target radius.

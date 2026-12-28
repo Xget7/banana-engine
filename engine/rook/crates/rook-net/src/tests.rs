@@ -1938,3 +1938,150 @@ fn an_owner_is_not_sent_the_motion_of_what_it_simulates() {
         assert_eq!(heard, expected, "{} {motion} {given}", server.name(id));
     }
 }
+
+#[test]
+fn a_streamed_client_holds_what_studio_keeps_around_its_focus() {
+    use rook_types::Vector3;
+    let (mut server, mut client, _) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    server
+        .set_property_by_name(ws, "StreamingTargetRadius", Value::Int32(256))
+        .unwrap();
+    server
+        .set_property_by_name(ws, "StreamingEnabled", Value::Bool(true))
+        .unwrap();
+    server
+        .set_property_by_name(ws, "StreamOutBehavior", Value::Enum(2))
+        .unwrap();
+    let model = |server: &mut Dom, name: &str, mode: u32| {
+        let m = server.create_by_name("Model").unwrap();
+        server.set_name(m, name.into()).unwrap();
+        server
+            .set_property_by_name(m, "ModelStreamingMode", Value::Enum(mode))
+            .unwrap();
+        server.set_parent(m, Some(ws)).unwrap();
+        m
+    };
+    let at = |server: &mut Dom, name: &str, parent: InstanceId, x: f32, anchored: bool| {
+        let p = part(server, name, parent);
+        let frame = rook_types::CFrame::from_position((x, 0.0, 0.0).into());
+        server
+            .set_property_by_name(p, "CFrame", Value::CFrame(frame))
+            .unwrap();
+        server
+            .set_property_by_name(p, "Anchored", Value::Bool(anchored))
+            .unwrap();
+        p
+    };
+    let near = at(&mut server, "Near", ws, 40.0, true);
+    at(&mut server, "Edge", ws, 320.0, true);
+    at(&mut server, "Past", ws, 390.0, true);
+    at(&mut server, "Far", ws, 900.0, true);
+    let parent = at(&mut server, "Parent", ws, 900.0, true);
+    at(&mut server, "Child", parent, 40.0, true);
+    let holder = at(&mut server, "Holder", ws, 40.0, true);
+    at(&mut server, "Left", holder, 900.0, true);
+    let atomic = model(&mut server, "Atomic", 1);
+    at(&mut server, "A1", atomic, 40.0, true);
+    at(&mut server, "A2", atomic, 900.0, true);
+    let plain = model(&mut server, "Plain", 0);
+    at(&mut server, "P2", plain, 900.0, true);
+    let whole = model(&mut server, "Persistent", 2);
+    at(&mut server, "K", whole, 900.0, true);
+    let (loose, tail) = (
+        at(&mut server, "Loose", ws, 40.0, false),
+        at(&mut server, "Tail", ws, 900.0, false),
+    );
+    let (root, hung) = (
+        at(&mut server, "Root", ws, 40.0, true),
+        at(&mut server, "Hung", ws, 900.0, false),
+    );
+    for (a, b) in [(loose, tail), (root, hung)] {
+        let weld = server.create_by_name("WeldConstraint").unwrap();
+        server
+            .set_property_by_name(weld, "Part0", Value::Ref(Some(a.to_ref())))
+            .unwrap();
+        server
+            .set_property_by_name(weld, "Part1", Value::Ref(Some(b.to_ref())))
+            .unwrap();
+        server.set_parent(weld, Some(a)).unwrap();
+    }
+
+    let mut index = Index::new(&server);
+    let mut source = Source::new(None);
+    source.stream(Radii::read(&server).unwrap(), &index);
+    let mut sink = Sink::new();
+    sink.snapshot(&source.snapshot(&server), &mut client);
+    let nobody = rustc_hash::FxHashSet::default();
+    let mut step = |server: &Dom, client: &mut Dom, source: &mut Source, x: f32, now: f64| {
+        let changes = index.ingest(server);
+        source.note(&index, &changes);
+        let foci = Foci {
+            focus: &[Vector3::new(x, 0.0, 0.0)],
+            around: &[],
+            persistent: &nobody,
+            now,
+        };
+        let mut joined = |part| match part {
+            p if p == loose => vec![loose, tail],
+            p if p == tail => vec![loose, tail],
+            p if p == root || p == hung => vec![root],
+            _ => Vec::new(),
+        };
+        source.restream(server, &index, &foci, &mut joined);
+        sink.apply(&source.updates(server), client);
+        let ws = client.find_service("Workspace").unwrap();
+        let mut held: Vec<String> = (client.descendants(ws).into_iter())
+            .filter(|&id| client.class_name(id) != "WeldConstraint")
+            .map(|id| client.name(id).to_owned())
+            .collect();
+        held.sort();
+        (held, sink.client_id(near))
+    };
+
+    let (held, first) = step(&server, &mut client, &mut source, 0.0, 0.0);
+    assert_eq!(
+        held,
+        [
+            "A1",
+            "A2",
+            "Atomic",
+            "Child",
+            "Edge",
+            "Holder",
+            "K",
+            "Loose",
+            "Near",
+            "Parent",
+            "Persistent",
+            "Plain",
+            "Root",
+            "Tail"
+        ]
+    );
+    let (held, _) = step(&server, &mut client, &mut source, 900.0, 1.0);
+    assert!(held.contains(&"Near".to_owned()), "{held:?}");
+    let (held, _) = step(&server, &mut client, &mut source, 900.0, 7.0);
+    assert_eq!(
+        held,
+        [
+            "A1",
+            "A2",
+            "Atomic",
+            "Far",
+            "Holder",
+            "Hung",
+            "K",
+            "Left",
+            "Loose",
+            "P2",
+            "Parent",
+            "Persistent",
+            "Plain",
+            "Root",
+            "Tail"
+        ]
+    );
+    let (_, back) = step(&server, &mut client, &mut source, 0.0, 8.0);
+    assert_eq!(back, first);
+}

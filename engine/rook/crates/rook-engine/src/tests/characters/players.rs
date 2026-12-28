@@ -2063,7 +2063,7 @@ fn request_stream_around_validation_and_disabled_error_reach_server_and_clients(
 }
 
 #[test]
-fn request_stream_around_yields_per_player_and_cleans_up_on_leave_and_rejoin() {
+fn request_stream_around_is_answered_for_each_player_and_dropped_on_leave() {
     let mut server = Server::new(&Options::default()).unwrap();
     set_request_streaming(&server, true);
     server.start();
@@ -2100,29 +2100,23 @@ fn request_stream_around_yields_per_player_and_cleans_up_on_leave_and_rejoin() {
             "#,
         )
         .unwrap();
-    session.run_for(0.05);
-    assert_eq!(lines(session.server()), ["A start", "B start"]);
+    session.run_for(0.1);
     assert_eq!(
-        pending_streams(&session, a),
-        [(rook_types::Vector3::new(1.0, 2.0, 3.0), 0.0)]
+        lines(session.server()),
+        ["A start", "B start", "A done true true", "B done true true"]
     );
-    assert_eq!(
-        pending_streams(&session, b),
-        [(rook_types::Vector3::new(4.0, 5.0, 6.0), 0.2)]
-    );
-
-    session.run_for(0.25);
-    assert_eq!(lines(session.server()), ["B done true true"]);
-    assert_eq!(
-        pending_streams(&session, a),
-        [(rook_types::Vector3::new(1.0, 2.0, 3.0), 0.0)]
-    );
+    assert!(pending_streams(&session, a).is_empty());
     assert!(pending_streams(&session, b).is_empty());
 
+    session
+        .server()
+        .run_extra_script(
+            r#"game:GetService("Players").A:RequestStreamAroundAsync(Vector3.new(1, 2, 3))"#,
+        )
+        .unwrap();
     assert!(session.leave(0));
     session.run_for(0.05);
     assert!(pending_streams(&session, a).is_empty());
-    assert!(pending_streams(&session, b).is_empty());
 
     let a2 = session.join("A", 1).unwrap();
     session.run_for(0.05);

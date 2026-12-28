@@ -385,3 +385,38 @@ fn replication_focus_lifetime_is_per_player_and_cleans_up_on_leave_and_rejoin() 
         assert!(w.replication_foci(local).is_empty());
     }
 }
+
+#[test]
+fn a_streamed_player_receives_what_is_around_its_character_or_replication_focus() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    set_streaming(&server, true);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "World",
+        r#"
+        for name, x in { Near = 40, Far = 4000 } do
+            local part = Instance.new("Part")
+            part.Name, part.Anchored, part.Position = name, true, Vector3.new(x, 0, 0)
+            part.Parent = workspace
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(1.0);
+    let held = |session: &Session| {
+        let client = session.client(0).unwrap();
+        let w = client.runtime().world();
+        let ws = w.dom.find_service("Workspace").unwrap();
+        ["Near", "Far"].map(|name| w.dom.find_first_child(ws, name, false).is_some())
+    };
+    assert_eq!(held(&session), [true, false]);
+    session
+        .server()
+        .run_extra_script(r#"game.Players.A.ReplicationFocus = workspace.Far"#)
+        .unwrap();
+    session.run_for(0.1);
+    assert_eq!(held(&session), [true, true]);
+}
