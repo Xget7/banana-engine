@@ -694,8 +694,6 @@ const RIGID_SPEED: f32 = 400.0;
 
 const FLIPPING_HZ: f32 = 120.0;
 
-/// The speed above which Studio steps an assembly `extent` studs wide at
-/// 120 Hz, then at 240 (docs/behavior/physics/timestepping.md).
 fn steps_per_rocket_step(speed: f32, extent: f32) -> u32 {
     if speed > 87.0 * extent + 56.0 {
         1
