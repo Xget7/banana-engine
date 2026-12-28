@@ -1081,7 +1081,11 @@ fn status_prop() -> PropertyId {
 fn displayed(point: Vec3, support: Option<Support>) -> (Vec3, String) {
     match support {
         Some(support) => (
-            Vec3::new(point.x, support.top.ceil(), point.z),
+            Vec3::new(
+                point.x,
+                support.shaped.unwrap_or(support.top.ceil()),
+                point.z,
+            ),
             support.material.to_owned(),
         ),
         None => (point, String::new()),

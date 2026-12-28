@@ -211,6 +211,79 @@ impl Polygon {
     }
 }
 
+fn ears(corners: &[IVec2]) -> Vec<[IVec2; 3]> {
+    let mut left = corners.to_vec();
+    let mut ears = Vec::new();
+    let around = |left: &[IVec2], at: usize| {
+        let n = left.len();
+        [left[(at + n - 1) % n], left[at], left[(at + 1) % n]]
+    };
+    let shortest = |left: &[IVec2], at: usize| {
+        let [a, _, c] = around(left, at);
+        a.as_vec2().distance(c.as_vec2())
+    };
+    while left.len() > 3 {
+        let Some(at) = (0..left.len())
+            .filter(|&at| {
+                let [a, b, c] = around(&left, at);
+                cross(a, b, c) < 0
+            })
+            .min_by(|&a, &b| shortest(&left, a).total_cmp(&shortest(&left, b)))
+        else {
+            break;
+        };
+        ears.push(around(&left, at));
+        left.remove(at);
+    }
+    if let [a, b, c] = left[..] {
+        ears.push([a, b, c]);
+    }
+    ears
+}
+
+pub(super) fn height(
+    polygons: &[Polygon],
+    point: Vec2,
+    corner: impl Fn(IVec2) -> i32,
+) -> Option<f32> {
+    let polygon = polygons
+        .iter()
+        .filter(|polygon| polygon.within(point))
+        .filter_map(|polygon| {
+            let inside = polygon.contains(point);
+            let distance = if inside {
+                0.0
+            } else {
+                polygon.boundary(point)?.0
+            };
+            (distance < SLIDE_SLACK).then_some((distance, polygon))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))?
+        .1;
+    let heights: Vec<i32> = polygon.corners.iter().map(|&at| corner(at)).collect();
+    if heights.iter().all(|&height| height == 0) {
+        return None;
+    }
+    let inward = |[a, b, c]: [IVec2; 3]| {
+        let [a, b, c] = [a, b, c].map(|at| at.as_vec2());
+        let area = (b - a).perp_dot(c - a);
+        let second = (point - a).perp_dot(c - a) / area;
+        let third = (b - a).perp_dot(point - a) / area;
+        [1.0 - second - third, second, third]
+    };
+    let least = |weights: [f32; 3]| weights.into_iter().fold(f32::INFINITY, f32::min);
+    let ear = ears(&polygon.corners)
+        .into_iter()
+        .max_by(|&a, &b| least(inward(a)).total_cmp(&least(inward(b))))?;
+    let weights = inward(ear);
+    Some(
+        ear.into_iter()
+            .zip(weights)
+            .map(|(at, weight)| corner(at) as f32 * weight)
+            .sum(),
+    )
+}
+
 pub(super) fn above(rise: f32) -> f32 {
     let excess = (rise.abs() - CLIMB).max(0.0);
     excess * excess

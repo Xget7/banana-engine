@@ -478,6 +478,7 @@ impl Ground {
         Some(Support {
             top: self.heights.get(cell),
             material: self.names.get(usize::from(self.materials.get(cell)))?,
+            shaped: None,
         })
     }
 
@@ -1243,6 +1244,7 @@ fn footing(air: &Air, chain: &[Stance]) -> Option<Route> {
                 .map(|face| Support {
                     top: point.y,
                     material: face.material,
+                    shaped: None,
                 })
         })
         .collect();

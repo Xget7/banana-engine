@@ -233,7 +233,9 @@ fn material_costs_survive_route_simplification() {
         snow.Material = Enum.Material.Snow
         for _, cost in {100, math.huge} do
             local p = service:CreatePath({Costs = {Snow = cost}})
-            local points = route(p, start, goal)
+            p:ComputeAsync(start, goal)
+            assert(p.Status == Enum.PathStatus.Success)
+            local points = p:GetWaypoints()
             for i = 2, #points do
                 local a, b = points[i-1].Position, points[i].Position
                 if a.X <= 0 and b.X > 0 then
@@ -3384,7 +3386,8 @@ fn a_walk_around_a_refused_material_turns_at_its_far_corner() {
                 local points = p:GetWaypoints()
                 assert(p.Status == Enum.PathStatus.Success and #points == 4, #points)
                 local at = points[ends[3]].Position
-                assert(math.abs(at.X - r) < 0.05 and math.abs(math.abs(at.Z) - 12 - r) < 0.05, radius .. " " .. tostring(at))
+                local out = Vector2.new(at.X, math.abs(at.Z) - 12)
+                assert(at.X > 0 and out.Y > 0 and math.abs(out.Magnitude - r - 0.5) < 0.05, radius .. " " .. tostring(at))
             end
         end
     "#,
@@ -3404,7 +3407,7 @@ fn a_tall_part_elsewhere_does_not_open_a_refused_material() {
             p:ComputeAsync(inside, goal)
             local out = {}
             for _, point in p:GetWaypoints() do
-                table.insert(out, tostring(point.Position))
+                table.insert(out, string.format("%.2f %.2f", point.Position.X, point.Position.Z))
             end
             return p.Status.Name .. " " .. table.concat(out, "; ")
         end

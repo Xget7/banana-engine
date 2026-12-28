@@ -86,14 +86,6 @@ pub(super) fn find_path_snapshot(
         }
         let by_parts = || {
             let by_grid = || grid_route(snapshot, &walled, from, to, agent, tallest, cache);
-            if snapshot.is_plain() && !agent.costs.is_empty() && !agent.costs.contains_key(JUMP) {
-                return by_grid().or_else(|| {
-                    match mesh::find_route(snapshot, from, to, agent, tallest, cache) {
-                        mesh::Outcome::Found(route) => Some(route),
-                        mesh::Outcome::Blocked | mesh::Outcome::Unsupported => None,
-                    }
-                });
-            }
             match mesh::find_route(snapshot, from, to, agent, tallest, cache) {
                 mesh::Outcome::Found(route) => Some(route),
                 mesh::Outcome::Blocked => None,
@@ -122,8 +114,12 @@ pub(super) fn find_path_snapshot(
         links::find_route(snapshot, start, finish, agent, walk)
     }?;
     if moved {
-        for point in &mut route.points {
-            point.y = (point.y - 1e-3).ceil();
+        for (point, support) in route.points.iter_mut().zip(&route.supports) {
+            if support.as_ref().is_some_and(|support| {
+                support.shaped.is_none() && (support.top - point.y).abs() < 1e-3
+            }) {
+                point.y = (point.y - 1e-3).ceil();
+            }
         }
     }
     let ends = [0, route.points.len().saturating_sub(1)];
@@ -134,6 +130,7 @@ pub(super) fn find_path_snapshot(
         *route.points.get_mut(index)? = edge;
         if let Some(Some(support)) = route.supports.get_mut(index) {
             support.top = edge.y;
+            support.shaped = None;
         }
     }
     route

@@ -38,22 +38,28 @@ When 79 walls were added in one step, Studio did report walls 1.25 to 1.75 studs
 
 ## The shape of a walk around costly material
 
-Rook joins the corners of such a walk with straight segments where both the segment and the corners it replaces stay 0.5 studs clear of every material or modifier whose cost is not 1.
-The rest of the route is left as searched, so a walk that crosses costly material keeps its corners.
-The 0.5 stud margin is Rook's own choice: it was not measured in Studio.
+A walk that goes around a material patch turns 0.5 studs further than the agent's radius from each corner of the patch, along the bisector of the turn (sets `terrain-navigation/startpatch`, `raisedpatch`, `buriedpatch` and `snap`).
+An end inside a patch leaves from the nearest point of the patch's edge, and the first turn is measured from that point.
 
-On the core probe's Grass patch, Studio and Rook now give 4 waypoints at costs 100 and infinite, at different positions.
-At cost 4 Studio gives 4 waypoints to the client and 2 to the server, and Rook gives 4 to both.
+At cost 4 Studio gives 4 waypoints to the client and 2 to the server on the core probe's Grass patch, and Rook gives 4 to both.
 Studio goes +z at costs 4 and 100, and at infinite cost goes -z for the client and +z for the server.
 Rook goes -z in all of them, and no tie is changed to match.
+
+## The height of a waypoint
+
+Beside a patch or a step no more than half a stud high, or a costed patch, a waypoint's height is not the surface under it.
+Each corner of the navigation polygon takes the top of the parts that touch it, rounded up to a whole stud, and the waypoint takes the height of the plane between the corners (the same four sets, and `terrain-navigation/core`).
+A patch 0.1 thick therefore gives 1 at its edge and less further out.
+
+On smooth terrain Studio gives heights from 0 to 1 stud where the surface is 2 studs up, and Rook gives 2 (set `navheight103`).
+A flat floor gives planes across each 64 stud tile with corners at 0, 0.5 and 1, and which value a corner takes is not explained: the two opposite edges of the same floor differ.
 
 ## The radius around a refused material
 
 With no `AgentRadius`, Studio kept the same waypoints around a Wood patch 16 by 24, 1 and 8 tall, as with `AgentRadius` 1, in 10 of 10 paths, and different ones from `AgentRadius` 2.
 Rook keeps 1 around a part refused for its material when no radius is given.
 Other walls of its grid search, and parts refused by a modifier's label, keep 2, and those were not measured.
-A walk around such a part turns at the corners of the area Rook keeps clear around it where that shortens the walk on the side already chosen.
-That shape is Rook's own: Studio's corners lie a little further out, and it can take the other side.
+A walk around such a part that falls back to Rook's grid search turns at the corners of the area kept clear around it.
 
 ## The cost at which a patch of material is left
 

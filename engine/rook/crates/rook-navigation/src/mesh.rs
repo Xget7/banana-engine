@@ -36,6 +36,7 @@ const REACH: f32 = 64.0;
 pub(super) const DEFAULT_RADIUS: f32 = 1.0;
 const CORNER_MARGIN: f64 = 0.5;
 const STEP: i32 = 1;
+const THIN: f32 = 0.5;
 const OPEN: u8 = u8::MAX;
 const LEAST_CLEARANCE: f32 = 1.0;
 const LOW_PORTAL: f32 = 2.0;
@@ -556,9 +557,17 @@ impl Scene {
             .any(|block| beside(block) && self.touching(reached, block))
             || self.blocks.iter().any(|block| match block.top - top {
                 -1 => self.touching(reached, block),
-                1 => self.touching(reached, block) && self.climbs(reached, level, block),
+                1 => {
+                    !self.painted(block, top)
+                        && self.touching(reached, block)
+                        && self.climbs(reached, level, block)
+                }
                 _ => false,
             })
+    }
+
+    fn painted(&self, block: &Block, top: i32) -> bool {
+        self.materials.contains_key(block.material) || block.surface - top as f32 <= THIN
     }
 
     fn climbs(&self, reached: &Grid<bool>, level: &Level, step: &Block) -> bool {
@@ -578,7 +587,7 @@ impl Scene {
         let steps: Vec<&Block> = self
             .blocks
             .iter()
-            .filter(|block| block.top - top == STEP)
+            .filter(|block| block.top - top == STEP && !self.painted(block, top))
             .collect();
         !steps.is_empty()
             && polygons
@@ -638,7 +647,18 @@ impl Scene {
             .map(|block| Support {
                 top: block.surface,
                 material: block.material,
+                shaped: None,
             })
+    }
+
+    fn raised_at(&self, corner: IVec2, top: i32) -> i32 {
+        self.blocks
+            .iter()
+            .filter(|block| (0..=STEP).contains(&(block.top - top)))
+            .filter(|block| corner.cmpge(block.lo).all() && corner.cmple(block.hi).all())
+            .map(|block| block.top - top)
+            .max()
+            .unwrap_or(0)
     }
 
     fn route(
@@ -675,9 +695,9 @@ impl Scene {
             }
         }
         let world = Geometry::read_snapshot(snapshot, &points, agent, REACH);
-        let supports = points
+        let mut supports: Vec<Option<Support>> = points
             .iter()
-            .zip(tops)
+            .zip(tops.iter().copied())
             .map(|(&point, top)| {
                 world
                     .support(point)
@@ -686,6 +706,22 @@ impl Scene {
             })
             .collect();
         let cost = super::search::path_length(&points);
+        for (index, point) in points.iter_mut().enumerate() {
+            let top = tops[index];
+            let storey = storeys
+                .iter()
+                .find(|storey| storey.level.top == top)
+                .unwrap_or(&storeys[legs[0].storeys[0]]);
+            let spot = Vec2::new(point.x, point.z);
+            if let Some(rise) =
+                polygons::height(&storey.polygons, spot, |at| self.raised_at(at, top))
+            {
+                point.y = top as f32 + rise;
+                if let Some(Some(support)) = supports.get_mut(index) {
+                    support.shaped = Some(point.y);
+                }
+            }
+        }
         Some(Route {
             points,
             supports,
@@ -842,6 +878,49 @@ mod tests {
         assert!(first.iter().any(|point| point.z < -10.0));
         assert!(after.iter().any(|point| point.z > 10.0));
         assert!(cache.built_tiles() > built && cache.built_tiles() < 2 * built);
+    }
+
+    #[test]
+    fn waypoints_beside_a_refused_patch_take_their_height_from_the_polygon_corners() {
+        let base = Vec3::new(-2400.0, 700.0, 4880.0);
+        let at = |x, y, z| base + Vec3::new(x, y, z);
+        let mut dom = Dom::new();
+        block(&mut dom, at(0.0, -0.5, 0.0), Vec3::new(90.0, 1.0, 60.0));
+        block(&mut dom, at(-20.0, 0.05, 0.0), Vec3::new(16.0, 0.1, 24.0));
+        let workspace = dom.get_service("Workspace").unwrap();
+        let patch = *dom.children(workspace).last().unwrap();
+        let material = rook_reflection::database()
+            .enum_by_name("Material")
+            .unwrap();
+        let grass = Value::Enum(material.item_value("Grass").unwrap());
+        dom.set_property_by_name(patch, "Material", grass).unwrap();
+        let agent = Agent {
+            radius: 1.0,
+            radius_explicit: true,
+            waypoint_spacing: f32::INFINITY,
+            costs: [("Grass".to_string(), f32::INFINITY)].into(),
+            ..Agent::default()
+        };
+
+        let route = search::find_path(
+            &dom,
+            &mut Physics::new(),
+            at(-20.0, 0.0, 0.0),
+            at(20.0, 0.0, 0.0),
+            &agent,
+        )
+        .expect("a route");
+
+        let studio = [
+            (-28.0, 1.0, 0.0),
+            (-29.06, 0.73, -13.06),
+            (-11.73, 0.63, -13.48),
+            (20.0, 0.27, 0.0),
+        ];
+        assert_eq!(route.points.len(), studio.len());
+        for (point, (x, y, z)) in route.points.iter().zip(studio) {
+            assert!(point.distance(at(x, y, z)) < 0.01, "{}", *point - base);
+        }
     }
 
     #[test]

@@ -470,6 +470,7 @@ fn build_route(
             supports.push(Some(Support {
                 top: block.top,
                 material: block.material,
+                shaped: None,
             }));
         } else {
             let point = Vec3::new(position.x, ground, position.z);
@@ -1187,6 +1188,7 @@ impl Crossing<'_> {
         let mut top = Support {
             top: self.ground.max(first.lo.y),
             material: first.material,
+            shaped: None,
         };
         let mut rate = first.rate;
         for part in stack {
@@ -1202,6 +1204,7 @@ impl Crossing<'_> {
                 top = Support {
                     top: part.hi.y,
                     material: part.material,
+                    shaped: None,
                 };
                 rate = part.rate;
             }

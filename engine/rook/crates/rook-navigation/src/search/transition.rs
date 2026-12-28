@@ -573,7 +573,11 @@ pub(super) fn find_route(
             }
         }
         let (top_route, jump_start2, extra_cost) = if shallow {
-            let support = Support { top, material };
+            let support = Support {
+                top,
+                material,
+                shaped: None,
+            };
             let top_route = Route {
                 points: vec![raised_top, raised_top],
                 supports: vec![Some(support), Some(support)],

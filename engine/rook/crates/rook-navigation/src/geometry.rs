@@ -139,7 +139,7 @@ impl Wall {
 
 const WHOLE_STUD_SLACK: f32 = 1e-3;
 const KEPT_STEP: f32 = 1.0 + 1e-3;
-const CLEAR_OF_PATCH: f32 = 0.1;
+const OFF_EDGE: f32 = 1e-3;
 const EDGE_TIE: f64 = 1e-3;
 const CELL_SLACK: f32 = 1e-3;
 const PULL_MARGIN: f32 = 0.5;
@@ -415,6 +415,7 @@ fn merge_coverage_axis(rects: &mut Vec<CoverageRect>, axis: usize) -> bool {
 pub(super) struct Support {
     pub(super) top: f32,
     pub(super) material: &'static str,
+    pub(super) shaped: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -867,10 +868,6 @@ impl NavSnapshot {
         }
     }
 
-    pub(super) fn is_plain(&self) -> bool {
-        self.modifiers.is_empty() && self.links.is_empty()
-    }
-
     pub(super) fn parts(&self) -> &[SnapshotPart] {
         &self.parts
     }
@@ -915,16 +912,10 @@ impl NavSnapshot {
         if agent.costs.is_empty() {
             return None;
         }
-        let surfaces: Vec<(Surface, bool, f32)> = self
+        let surfaces: Vec<(Surface, bool)> = self
             .parts
             .iter()
-            .filter_map(|part| {
-                Some((
-                    part.surface?,
-                    self.part_rate(part.id, agent).is_finite(),
-                    self.patch_radius(part.id, agent),
-                ))
-            })
+            .filter_map(|part| Some((part.surface?, self.part_rate(part.id, agent).is_finite())))
             .collect();
         let under = |at: Vec2, height: f32| {
             surfaces
@@ -940,16 +931,16 @@ impl NavSnapshot {
         let [start, finish] = ends.map(|end| {
             let index = side;
             side += 1;
-            let Some(&(ground, false, radius)) = under(end.xz(), end.y) else {
+            let Some(&(ground, false)) = under(end.xz(), end.y) else {
                 return Some(end);
             };
             refused = Some(ground.top);
             let floor = surfaces
                 .iter()
-                .filter(|(below, allowed, _)| {
+                .filter(|(below, allowed)| {
                     *allowed && below.top < ground.top - FLAT_EPSILON && below.contains(end.xz())
                 })
-                .map(|(below, ..)| below.top)
+                .map(|(below, _)| below.top)
                 .max_by(f32::total_cmp);
             if let Some(floor) = floor {
                 let level = if ground.top - floor <= KEPT_STEP {
@@ -959,8 +950,8 @@ impl NavSnapshot {
                 };
                 let mut nearest: Option<(f64, Vec2, Vec2)> = None;
                 for (depth, edge, out) in ground.edges(end.xz()) {
-                    let beyond = edge + out * (radius + CLEAR_OF_PATCH);
-                    if under(beyond, end.y).is_some_and(|&(_, allowed, _)| allowed)
+                    let beyond = edge + out * OFF_EDGE;
+                    if under(beyond, end.y).is_some_and(|&(_, allowed)| allowed)
                         && nearest.is_none_or(|(best, ..)| depth < best - EDGE_TIE)
                     {
                         nearest = Some((depth, edge, beyond));
@@ -968,15 +959,16 @@ impl NavSnapshot {
                 }
                 let (_, edge, beyond) = nearest?;
                 left[index] = Some(Vec3::new(edge.x, level.ceil(), edge.y));
-                return Some(Vec3::new(beyond.x, end.y, beyond.y));
+                let height = if level == floor { floor } else { end.y };
+                return Some(Vec3::new(beyond.x, height, beyond.y));
             }
             surfaces
                 .iter()
-                .filter(|(surface, allowed, _)| {
+                .filter(|(surface, allowed)| {
                     *allowed && (surface.top.ceil() - ground.top.ceil()).abs() <= 1.0
                 })
-                .map(|(surface, ..)| surface.nearest(end.xz()))
-                .filter(|&at| under(at, end.y).is_some_and(|&(_, allowed, _)| allowed))
+                .map(|(surface, _)| surface.nearest(end.xz()))
+                .filter(|&at| under(at, end.y).is_some_and(|&(_, allowed)| allowed))
                 .min_by(|a, b| {
                     a.distance_squared(end.xz())
                         .total_cmp(&b.distance_squared(end.xz()))
@@ -988,8 +980,8 @@ impl NavSnapshot {
         let stood = moved
             .iter()
             .filter_map(|end| under(end.xz(), end.y))
-            .filter(|(_, allowed, _)| *allowed)
-            .map(|(surface, ..)| surface.top)
+            .filter(|(_, allowed)| *allowed)
+            .map(|(surface, _)| surface.top)
             .max_by(f32::total_cmp);
         let mut view = self.clone();
         view.parts.retain(|part| {
@@ -1808,6 +1800,7 @@ impl Geometry {
         Some(Support {
             top: surface.top,
             material: chosen,
+            shaped: None,
         })
     }
 }
