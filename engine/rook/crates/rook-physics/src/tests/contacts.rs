@@ -476,6 +476,42 @@ fn a_box_dropped_flat_lands_flat() {
     }
 }
 
+#[test]
+fn a_part_that_bounces_while_sliding_stays_level_as_in_studio() {
+    for (size, height, speed, elasticity, left, turn) in [
+        (Vec3::new(4.0, 1.0, 4.0), 6.0, 30.0, 0.5, 8.2, 0.0),
+        (Vec3::new(4.0, 1.0, 4.0), 6.0, 30.0, 1.0, 1.1, 0.0),
+        (Vec3::new(2.0, 2.0, 1.0), 1.0, 16.0, 0.5, 5.5, 0.0),
+        (Vec3::new(2.0, 6.0, 1.0), 6.0, 20.0, 0.5, 5.3, 1.8),
+    ] {
+        let mut dom = Dom::new();
+        let ground = floor(&mut dom);
+        let start = Vec3::new(0.0, 0.5 + size.y / 2.0 + height, 5.0);
+        let b = part(&mut dom, start, size, false);
+        for p in [ground, b] {
+            custom(&mut dom, p, 1.0, 0.3, elasticity, 1.0, 1.0);
+        }
+        set(&mut dom, b, "AssemblyLinearVelocity", v3(0.0, 0.0, -speed));
+        let mut physics = Physics::new();
+        let mut rose = false;
+        for _ in 0..60 {
+            run(&mut physics, &mut dom, 1.0 / 60.0);
+            rose = dom
+                .vector3_property(b, "AssemblyLinearVelocity")
+                .is_some_and(|v| v.y > 1.0);
+            if rose {
+                break;
+            }
+        }
+        let v = dom.vector3_property(b, "AssemblyLinearVelocity").unwrap();
+        let w = dom.vector3_property(b, "AssemblyAngularVelocity").unwrap();
+        assert!(
+            rose && (-v.z - left).abs() < 1.5 && (w.length() - turn).abs() < 0.5,
+            "{size} at {speed}, elasticity {elasticity}: {v} {w}"
+        );
+    }
+}
+
 fn drop_on_the_floor() -> (Vec<f32>, usize) {
     let mut dom = Dom::new();
     floor(&mut dom);

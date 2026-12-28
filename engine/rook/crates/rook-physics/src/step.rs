@@ -127,7 +127,14 @@ impl Physics {
             let before = clock.map(|t| t.elapsed());
             self.world.step_with_events(&mixer, &events);
             let gravity = self.world.gravity;
-            contacts::leave_bounces(&mut self.bounced, &mut self.world.bodies, gravity, h);
+            contacts::leave_bounces(
+                &mut self.bounced,
+                &mut self.world.bodies,
+                &self.world.impulse_joints,
+                &self.before_step,
+                gravity,
+                h,
+            );
             self.notice_quarantine();
             self.part_sunk_bodies(&placed);
             let clock = staged.then(Instant::now);

@@ -128,9 +128,52 @@ pub(crate) struct Bounce {
     out: Vector,
     depth: f32,
     approach: f32,
+    friction: f32,
+    patch: [Vector; 4],
+    corners: usize,
 }
 
+const IMPACT_ROUNDS: usize = 64;
+
 impl Bounce {
+    fn strike(&self, rb: &RigidBody, mut v: Vector, mut w: Vector, kept: f32) -> (Vector, Vector) {
+        let inverse_mass = 1.0 / rb.mass();
+        let inverse_inertia = rb.mass_properties().effective_world_inv_inertia;
+        let com = rb.center_of_mass();
+        let n = self.out;
+        let arms = self.patch.map(|p| p - com);
+        let arms = &arms[..self.corners];
+        let closing = -v.dot(n);
+        let targets: Vec<f32> = arms
+            .iter()
+            .map(|&r| (-(v + w.cross(r)).dot(n)).max(0.0) * kept / closing)
+            .collect();
+        let mut given = [(0.0, Vector::ZERO); 4];
+        let along = n.any_orthonormal_pair();
+        for _ in 0..IMPACT_ROUNDS {
+            for ((&r, &target), (pushed, rubbed)) in arms.iter().zip(&targets).zip(&mut given) {
+                let give =
+                    |d: Vector| inverse_mass + d.dot((inverse_inertia * r.cross(d)).cross(r));
+                let push = |j: Vector, v: &mut Vector, w: &mut Vector| {
+                    *v += j * inverse_mass;
+                    *w += inverse_inertia * r.cross(j);
+                };
+                let now = (v + w.cross(r)).dot(n);
+                let total = (*pushed + (target - now) / give(n)).max(0.0);
+                push(n * (total - *pushed), &mut v, &mut w);
+                *pushed = total;
+                let mut wanted = *rubbed;
+                for d in [along.0, along.1] {
+                    wanted -= d * ((v + w.cross(r)).dot(d) / give(d));
+                }
+                let wanted = wanted.clamp_length_max(self.friction * *pushed);
+                push(wanted - *rubbed, &mut v, &mut w);
+                *rubbed = wanted;
+            }
+        }
+        (v, w)
+    }
+
     fn outranks(&self, other: &Self) -> bool {
         let key = |b: &Self| [b.depth, b.out.y, b.out.x, b.out.z, b.approach];
         let (a, b) = (key(self), key(other));
@@ -149,21 +192,21 @@ pub(crate) type Deadened = Mutex<Vec<[ColliderHandle; 2]>>;
 pub(crate) fn leave_bounces(
     bounced: &mut Bounced,
     bodies: &mut RigidBodySet,
+    joints: &ImpulseJointSet,
+    before: &[(RigidBodyHandle, Vector, Vector)],
     gravity: Vector,
     h: f32,
 ) {
     let Ok(bounced) = bounced.get_mut() else {
         return;
     };
-    for (
-        handle,
-        Bounce {
+    for (handle, bounce) in bounced.drain() {
+        let Bounce {
             out,
             depth,
             approach,
-        },
-    ) in bounced.drain()
-    {
+            ..
+        } = bounce;
         let Some(rb) = bodies.get_mut(handle) else {
             continue;
         };
@@ -176,7 +219,16 @@ pub(crate) fn leave_bounces(
             continue;
         }
         let kept = speed.min((approach * approach - cost).max(0.0).sqrt());
-        rb.set_linvel(rb.linvel() + out * (kept - speed), false);
+        let alone = bounce.corners > 0 && joints.attached_joints(handle).next().is_none();
+        match before.iter().find(|(b, ..)| alone && *b == handle) {
+            Some(&(_, v, w)) => {
+                let falling = v + gravity * rb.gravity_scale() * h;
+                let (v, w) = bounce.strike(rb, falling, w, kept);
+                rb.set_linvel(v, false);
+                rb.set_angvel(w, false);
+            }
+            None => rb.set_linvel(rb.linvel() + out * (kept - speed), false),
+        }
         rb.set_translation(rb.translation() + out * (lift + kept * time), false);
     }
 }
@@ -220,10 +272,15 @@ impl Mixer<'_> {
         let Ok(mut bounced) = self.bounced.lock() else {
             return;
         };
-        let known = bounced.entry(body).or_insert(bounce);
-        if bounce.outranks(known) {
-            *known = bounce;
-        }
+        bounced
+            .entry(body)
+            .and_modify(|known| {
+                if bounce.outranks(known) {
+                    *known = bounce;
+                }
+                known.corners = 0;
+            })
+            .or_insert(bounce);
     }
 
     fn is_sliding(&self, body: Option<RigidBodyHandle>) -> bool {
@@ -318,6 +375,13 @@ impl PhysicsHooks for Mixer<'_> {
         }
         if let Some(m) = context.rigid_mut() {
             *m.friction = mix(f1, fw1, f2, fw2);
+            let friction = *m.friction;
+            let mut patch = [Vector::ZERO; 4];
+            let corners = m.solver_contacts.len().min(patch.len());
+            for (corner, c) in patch.iter_mut().zip(m.solver_contacts.iter()) {
+                *corner = (c.anchor1 + c.anchor2) * 0.5;
+            }
+            let corners = if belt == Vector::ZERO { corners } else { 0 };
             *m.restitution = restitution;
             if *m.restitution > 0.0 {
                 land_as_one(m.solver_contacts);
@@ -329,6 +393,9 @@ impl PhysicsHooks for Mixer<'_> {
                             out,
                             depth,
                             approach,
+                            friction,
+                            patch,
+                            corners,
                         };
                         self.note_bounce(body, bounce);
                     }
