@@ -26,6 +26,7 @@ Once every asset has come or failed, they go on together, in this order: body pa
 Then `Player.CharacterAppearanceLoaded` fires with the character, and `Player:HasAppearanceLoaded()` is true (Confirmed: creator-docs Player.CharacterAppearanceLoaded).
 It doesn't fire for a StarterCharacter, which is used as it is (Confirmed: same page).
 A spawn fires it after `CharacterAdded` and before the character is parented, and a `LoadCharacter` with `CanLoadCharacterAppearance` false doesn't fire it (measured, set `limb-frames`). A look whose assets are still downloading goes on after the parenting.
+A body part that goes on before the parenting keeps its own `CanCollide`, so the arms and legs collide when `CharacterAppearanceLoaded` fires and the Humanoid turns them off once the character enters (measured, sets `limb-frames` and `limb-parts103`).
 Each client hears the same once the look has replicated to it: `CharacterAppearanceLoaded` fires there after the changes that put the look on have arrived, and `HasAppearanceLoaded()` is true from then (Inference: creator-docs list neither as server-only, and LocalScripts wait on them; not checked against Studio).
 A client that joins later finds the looks already on as loaded, and hears nothing for them (Inference: nothing fires for what happened before a join).
 

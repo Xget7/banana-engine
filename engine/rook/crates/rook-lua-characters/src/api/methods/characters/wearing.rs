@@ -312,7 +312,10 @@ pub(super) fn replace_part(
     old: InstanceId,
     new: InstanceId,
 ) -> Result<(), DomError> {
-    for name in KEPT {
+    let entered = dom
+        .find_service("Workspace")
+        .is_some_and(|workspace| dom.is_ancestor_of(workspace, character));
+    for name in KEPT.iter().filter(|&&name| entered || name != "CanCollide") {
         #[expect(
             clippy::disallowed_methods,
             reason = "each kept property is copied as it is, whatever its type"
@@ -494,6 +497,21 @@ mod tests {
         let drop = dom.cframe_property(root, "CFrame").unwrap().position.y
             - dom.cframe_property(leg, "CFrame").unwrap().position.y;
         assert!((drop - 2.25).abs() < 1e-5, "{drop}");
+    }
+
+    #[test]
+    fn a_body_part_put_on_before_the_character_enters_keeps_its_own_collision() {
+        let (mut dom, character, asset) = body_and_leg();
+        let old = dom
+            .find_first_child(character, "LeftUpperLeg", false)
+            .unwrap();
+        dom.set_property_by_name(old, "CanCollide", Value::Bool(false))
+            .unwrap();
+        put_on(&mut dom, character, Slot::Single(8), asset).unwrap();
+        let leg = dom
+            .find_first_child(character, "LeftUpperLeg", false)
+            .unwrap();
+        assert_eq!(dom.bool_property(leg, "CanCollide"), Some(true));
     }
 
     #[test]
