@@ -91,6 +91,17 @@ impl Animations {
         self.clip(self.tracks.get(&track)?.clip)
     }
 
+    pub(crate) fn traits_clip(
+        &self,
+        track: InstanceId,
+        frame: u64,
+        is_client: bool,
+    ) -> Option<&Arc<Clip>> {
+        let from = (self.tracks.get(&track)?.clip).and_then(|key| self.length_from.get(&key));
+        self.track_clip(track)
+            .filter(|_| is_client || from.is_none_or(|&first| frame >= first))
+    }
+
     pub(crate) fn arrived_clip(
         &self,
         track: InstanceId,

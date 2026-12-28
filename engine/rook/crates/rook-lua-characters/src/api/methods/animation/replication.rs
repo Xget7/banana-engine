@@ -51,8 +51,9 @@ pub(crate) fn apply(lua: &Lua, from: Option<InstanceId>, message: &TrackMessage)
             }
             let same = local.filter(|&track| {
                 with_world(lua, |w| {
-                    (w.area[AT].animation.tracks.get(&track))
-                        .is_some_and(|t| t.animator == animator && t.animation_id == *animation)
+                    (w.area[AT].animation.tracks.get(&track)).is_some_and(|t| {
+                        t.playing && t.animator == animator && t.animation_id == *animation
+                    })
                 })
             });
             let Some(track) = (match same {
@@ -129,7 +130,12 @@ fn load(
             .set_property_by_name(holder, "AnimationContent", content)?;
         Ok(holder)
     })?;
-    if let Some(old) = with_world(lua, |w| w.area[AT].animation.replicas.remove(&key)) {
+    let playing = with_world(lua, |w| {
+        let a = &mut w.area[AT].animation;
+        let old = a.replicas.remove(&key)?;
+        a.tracks.get(&old).is_some_and(|t| t.playing).then_some(old)
+    });
+    if let Some(old) = playing {
         tracks::halt(lua, old, 0.0);
         with_world(lua, |w| {
             w.area[AT].animation.forget(old);

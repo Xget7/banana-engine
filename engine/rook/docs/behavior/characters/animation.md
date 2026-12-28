@@ -61,9 +61,11 @@ Without them characters don't animate, and the log says so once.
 - Destroying a track or its Animator, or unparenting the rig, stops nothing: `IsPlaying` stays true (measured, probe `anim_tracks`).
 - `Stopped` fires at once when `Stop` is called on a playing track, and `Ended` once its weight has faded to 0 and it moves nothing (Confirmed: creator-docs AnimationTrack.Stopped and AnimationTrack.Ended).
 - A track that isn't looped stops at its end: `Stopped` fires and its weight fades out over its `Play` fade time, then `Ended` fires (Inference).
+  `DidLoop` fires once, right after that `Stopped` (measured in Studio 0.751 Play, set `npc-tracks-reg`).
   Set to its end at speed 0 it fires `Stopped` alone and keeps its pose (measured).
   Studio also fired `DidLoop` between `Stopped` and `Ended` in two of three measured ends; Rook doesn't, no rule being known.
 - `Looped` and `Priority` start as the sequence's, and setting them on the track overrides it.
+  A track that has no clip, because the id names none or a registered one has not been read yet on the server, reads `Looped` false and `Priority` Action (measured in Studio 0.751 Play, set `npc-tracks-reg`).
 - `TimePosition` can be set; it is kept within the clip (Inference), and a track with no length keeps what is written (measured).
 - `GetTimeOfKeyframe(name)` returns the earliest keyframe of that name, and errors with `Could not find a keyframe by that name!` otherwise (measured).
   While the clip has not arrived, as in the frame a registered sequence is loaded, it raises `Invalid operation for this animation format.` (measured).
@@ -169,6 +171,8 @@ Rook sends what is done to a track, with the track's settings at that moment, an
 - A server track plays on every client that sees its Animator, on a character or an NPC, under a Humanoid or an AnimationController.
 - `Play`, `Stop` with its fade, `AdjustSpeed`, `AdjustWeight` and writes of `TimePosition`, `Looped` and `Priority` cross, and the receiver's track fires its own events (measured).
 - The receiver's track is named `Animation` and its Animation has no parent (measured).
+  A `Play` of a track that was not playing gives the receiver a new track (measured, set `npc-tracks-reg`).
+  In `AnimationPlayed` Studio's receiver reads some new tracks with `Looped` false and `Priority` Action and others with the clip's values; the cause is unknown and Rook reads the clip's values (measured, set `npc-tracks-rep`).
 - A client that joins, or that a rig reaches later, starts a running track at `TimePosition` 0 with its current weight, speed, priority and looping (measured).
 - A client's tracks reach the server only from an Animator the server made in that player's own character: not from an NPC, even one the client owns, and not from an Animator the client made (measured).
 - The server passes them on to the other clients and never back to their player (Inference: Studio runs one player here).

@@ -11,12 +11,13 @@ use crate::runtime::world::World;
 pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     let a = &w.area[AT].animation;
     let track = a.tracks.get(&id)?;
-    let clip = a.track_clip(id).map(|c| &**c);
+    let frame = w.scheduler.frame();
+    let clip = a.traits_clip(id, frame, w.is_client).map(|c| &**c);
     Some(match name {
         "Animation" => Value::Ref(Some(track.animation.to_ref())),
         "IsPlaying" => Value::Bool(track.playing),
         "Length" => {
-            let arrived = a.arrived_clip(id, w.scheduler.frame(), w.is_client);
+            let arrived = a.arrived_clip(id, frame, w.is_client);
             Value::Float32(arrived.map_or(0.0, |c| c.length) as f32)
         }
         "Looped" => Value::Bool(track.looped(clip)),

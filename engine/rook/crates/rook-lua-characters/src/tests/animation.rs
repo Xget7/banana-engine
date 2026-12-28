@@ -96,7 +96,7 @@ fn humanoid_load_animation_makes_an_animator_and_a_track() {
         &[
             "nil",
             "Animator AnimationTrack Ramp nil",
-            "Ramp false 0 true Enum.AnimationPriority.Movement",
+            "Ramp false 0 false Enum.AnimationPriority.Action",
         ],
     );
 }

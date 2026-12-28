@@ -226,7 +226,10 @@ fn an_unlooped_track_stops_at_its_end_and_ends_once_faded() {
     let clip = clip(&mut Dom::new(), false);
     let mut t = track();
     t.play(0.2, 1.0, 1.0);
-    assert_eq!(t.advance(1.5, Some(&clip)), [Event::Stopped]);
+    assert_eq!(
+        t.advance(1.5, Some(&clip)),
+        [Event::Stopped, Event::DidLoop]
+    );
     assert_eq!(t.time, 1.0);
     assert!(!t.playing);
     assert!(t.advance(0.1, Some(&clip)).is_empty());

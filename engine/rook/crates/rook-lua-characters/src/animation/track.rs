@@ -11,6 +11,8 @@ use rustc_hash::FxHashMap;
 use super::ClipKey;
 use super::clip::Clip;
 
+const ACTION: u32 = 2;
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum ParameterKey {
     Name(String),
@@ -177,7 +179,7 @@ impl Track {
     pub(crate) fn priority(&self, clip: Option<&Clip>) -> u32 {
         (self.priority)
             .or(clip.map(|c| c.priority))
-            .unwrap_or(super::CORE)
+            .unwrap_or(ACTION)
     }
 
     fn fade_to(&mut self, to: f64, time: f64) {
@@ -378,6 +380,7 @@ impl Track {
         let fade = self.play_fade;
         self.fade_to(0.0, fade);
         events.push(Event::Stopped);
+        events.push(Event::DidLoop);
     }
 }
 
