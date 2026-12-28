@@ -1820,19 +1820,20 @@ fn a_present_and_a_late_client_read_death_from_the_server_not_from_health() {
     session.run_for(1.5);
     let late = session.join("B", 2).unwrap();
     session.run_for(1.5);
-    for client in [present, late] {
+    for (client, watched_alive) in [(present, true), (late, false)] {
         let mut seen = lines(session.client(client).unwrap());
         seen.sort();
-        assert_eq!(
-            seen,
-            [
-                "atonce reads Running",
-                "born reads Running",
-                "slain Dead",
-                "slain died",
-                "slain reads Dead",
-            ]
-        );
+        let mut expected = vec![
+            "atonce reads Running",
+            "born reads Running",
+            "slain Dead",
+            "slain died",
+            "slain reads Dead",
+        ];
+        if watched_alive {
+            expected.insert(3, "slain FallingDown");
+        }
+        assert_eq!(seen, expected);
     }
 }
 
@@ -1973,7 +1974,7 @@ fn a_client_hears_running_from_each_npc_that_arrives_alive() {
             local model = Instance.new("Model")
             model.Name = name
             local root = Instance.new("Part")
-            root.Name, root.Position, root.Parent = "HumanoidRootPart", Vector3.new(i * 10, 4, 0), model
+            root.Name, root.Position, root.Parent = "HumanoidRootPart", Vector3.new(i * 10, 1.5, 0), model
             root.Size = Vector3.new(2, 2, 1)
             root.Anchored = name == "fixed"
             local humanoid = Instance.new("Humanoid")
@@ -2028,6 +2029,7 @@ fn a_client_hears_running_from_each_npc_that_arrives_alive() {
             living,
             [
                 "born RunningNoPhysics Running",
+                "fixed Running FallingDown",
                 "living RunningNoPhysics Running"
             ]
         );

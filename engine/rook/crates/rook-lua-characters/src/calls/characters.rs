@@ -89,8 +89,12 @@ impl CharactersRuntime for Runtime {
 
     fn simulated_states(&self) -> Vec<(InstanceId, rook_physics::humanoid::State)> {
         use rook_physics::humanoid::State;
-        let mut states: Vec<_> = (self.world().physics.server_states())
-            .filter(|&(_, state)| state != State::Dead)
+        let w = self.world();
+        let mut states: Vec<_> = (w.physics.server_states())
+            .filter(|&(h, state)| {
+                state != State::Dead
+                    && (w.dom.number_property(h, "Health_XML")).is_none_or(|health| health > 0.0)
+            })
             .collect();
         states.sort_unstable_by_key(|&(h, _)| h);
         states

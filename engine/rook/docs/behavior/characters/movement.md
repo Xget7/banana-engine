@@ -364,6 +364,7 @@ R6 steps were measured on a body from
   do.
   A client reads the state of a Humanoid the server simulates, and hears its `StateChanged` and state events (measured, sets `npcfloor102` and `npcstate103`).
   Rook sends the state the server's controller shows after each step, without the speed values of `Climbing` and `Swimming`, and does not send another player's states.
+  It sends none for a Humanoid at zero health, so a client reads Running for an NPC born dead (measured, the arrival-state probe).
   A state the client that simulates a character reports is applied after the server's next step (measured, set `player-states`).
 - Setting `WalkToPoint` or `WalkToPart` starts a walk as `MoveTo` does,
   so a server's `MoveTo` on a player's character reaches its client
