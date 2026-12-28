@@ -215,8 +215,14 @@ fn only_a_content_object_keeps_a_left_out_instance_readable() {
             .unwrap();
         let lines = lines(session.server());
         assert_eq!(lines.last().unwrap(), expected, "{class} {script} {held:?}");
-        let ran = lines.iter().any(|line| line == "a hidden script ran");
-        assert_eq!(ran, class == "Model", "{class} {held:?}");
+        let ran = |lines: &[String]| lines.iter().any(|line| line == "a hidden script ran");
+        assert_eq!(ran(&lines), class == "Model", "{class} {held:?}");
+        if target == Some(hidden) && script == "Script" {
+            let returns = "workspace.Decal.TextureContent.Object.Parent = workspace";
+            session.server().run_extra_script(returns).unwrap();
+            session.run_for(0.5);
+            assert!(ran(&self::lines(session.server())));
+        }
     }
 }
 

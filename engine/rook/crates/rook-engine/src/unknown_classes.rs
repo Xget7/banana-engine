@@ -49,7 +49,11 @@ impl DataModel {
                             ignore_stale(dom.set_attribute(holder, &name, nil));
                         }
                     }
-                    ignore_stale(dom.destroy(id));
+                    if kept.contains(&id) {
+                        ignore_stale(dom.set_parent(id, None));
+                    } else {
+                        ignore_stale(dom.destroy(id));
+                    }
                 }
             }
             building::ensure_camera(dom, self.role);
