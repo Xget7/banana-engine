@@ -1295,3 +1295,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 28,250,557 to 28,258,044 bytes.
   Of 161 sets compared with Studio one counts four more rows, `limb-frames`, because its floor now changes from `Air` to the `Plastic` that Studio reads; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 103, 2026-12-28: simulation `3f193e94cc4f7ffa` installed with renderer `ed9ed95071033a28`, and the previous files in `graphics-before-batch103`.
+  Atmosphere, haze and the sky without a tone curve follow the laws measured in Studio, and lamp cones, dark levels, the night sky and particles match its pictures.
+  Meshes made by `GeometryService` collide with their openings, paths cross grass patches, thin steps and steep terrain as in Studio, and an IK chain far from the origin no longer bends.
+  Clients read the state of an NPC, a translation falls back to the related region, and a stopped script no longer answers its `OnInvoke`.
+  A load of ten times rests 0.015 studs into the part below instead of 0.060.
+  `browser.wasm` goes from 28,258,044 to 28,307,618 bytes.
+  Of 107 sets compared with Studio three count more rows, `physics-moved` 57 to 62, `physics-overlap` 34 to 35 and `physics-overlap-load` 126 to 127, because the stiffer contact leaves 0.01 to 0.02 studs a second between parts that overlap; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
