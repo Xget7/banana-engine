@@ -33,13 +33,16 @@ pub struct InvalidStart;
 #[derive(Clone, Copy, Debug, Default)]
 struct Standing {
     near: bool,
+    ahead: bool,
     covered: bool,
 }
 
 impl Standing {
-    fn read(world: &Geometry, point: Vec3) -> Self {
+    fn read(world: &Geometry, point: Vec3, next: Option<Vec3>) -> Self {
+        let (near, ahead) = world.occupied_cells(point, next);
         Self {
-            near: world.occupied_cell(point),
+            near,
+            ahead,
             covered: world.covered(point),
         }
     }
@@ -197,7 +200,7 @@ impl PathState {
             costs: BTreeMap::new(),
         };
         for run in self.walked_runs() {
-            let first = run.start;
+            let (first, end) = (run.start, run.end);
             let world = Geometry::read(
                 dom,
                 physics,
@@ -209,9 +212,11 @@ impl PathState {
             .with_occlusion_coverage(self.agent.radius);
             for i in run {
                 let from = self.points[i.saturating_sub(1).max(first)];
-                let mut standing = Standing::read(&world, self.points[i]);
+                let next = self.points[..end].get(i + 1).copied();
+                let mut standing = Standing::read(&world, self.points[i], next);
                 if !reshaped {
                     standing.near |= self.at_waypoint[i].near;
+                    standing.ahead |= self.at_waypoint[i].ahead;
                     standing.covered |= self.at_waypoint[i].covered;
                 }
                 self.at_waypoint[i] = standing;
@@ -273,7 +278,7 @@ impl PathState {
             ..Agent::default()
         };
         for run in self.walked_runs() {
-            let first = run.start;
+            let (first, end) = (run.start, run.end);
             let world = Geometry::read(
                 dom,
                 physics,
@@ -285,7 +290,8 @@ impl PathState {
             .with_occlusion_coverage(self.agent.radius);
             for i in run {
                 let from = self.points[i.saturating_sub(1).max(first)];
-                self.at_waypoint[i] = Standing::read(&world, self.points[i]);
+                let next = self.points[..end].get(i + 1).copied();
+                self.at_waypoint[i] = Standing::read(&world, self.points[i], next);
                 self.blocked[i] = world.initial_contact(from, self.points[i]);
             }
         }
@@ -1047,7 +1053,11 @@ impl Navigation {
                 if behind {
                     return at.covered;
                 }
-                blocked || at.near || (matches!(action, Action::Custom(_)) && i >= start as usize)
+                let left = i > from && state.at_waypoint[i - 1].ahead;
+                blocked
+                    || at.near
+                    || left
+                    || (matches!(action, Action::Custom(_)) && i >= start as usize)
             })
             .map(|(i, _)| i + 1))
     }

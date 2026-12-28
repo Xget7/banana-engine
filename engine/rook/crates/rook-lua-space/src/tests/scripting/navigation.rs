@@ -442,6 +442,29 @@ fn invalid_inputs_and_tiny_spacing_are_bounded() {
 }
 
 #[test]
+fn a_walk_from_a_waypoint_counts_the_cell_ahead_of_it() {
+    scene_for(
+        r#"
+        floor()
+        local p = service:CreatePath({WaypointSpacing = 4})
+        p:ComputeAsync(Vector3.new(-9, 40, 0.5), Vector3.new(11, 40, 0.5))
+        listen(p)
+        assert(p:GetWaypoints()[2].Position.X == -5)
+        task.wait(0.5)
+        for x, next in {[-4.5] = 3, [-5.5] = -1} do
+            local pole = box(x, 44, 0.85, 0.05, 8, 0.05)
+            task.wait(0.5)
+            assert(p:CheckOcclusionAsync(1) == 2)
+            assert(p:CheckOcclusionAsync(2) == next)
+            pole:Destroy()
+            task.wait(0.5)
+        end
+    "#,
+        200,
+    );
+}
+
+#[test]
 fn compute_and_check_yield_to_other_tasks() {
     scene(
         r#"

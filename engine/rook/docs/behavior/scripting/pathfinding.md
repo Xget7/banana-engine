@@ -31,8 +31,15 @@ A wall 0.2 thick was added across it at each x, and `CheckOcclusionAsync` was ca
 
 With a door 2 thick at x = 0, Studio answers 7 from 1 to 6 and 8 from 7, and fires `Blocked` with 8 only.
 
+A walk that starts at a waypoint also counts the next segment when something covers a cell at the waypoint whose centre lies ahead of it.
+This was measured with thin posts beside waypoints, walking both ways, in the set `occsolo103`.
+A cell behind a waypoint does not count, and a waypoint on a cell border touches the cells on both sides.
+
 Studio does not report the walls in the middle of a segment in this table, and Rook does.
-The rule Studio follows there is not known.
+Whether Studio reports such a wall without another computation depends on where the path lies in the world (Studio 0.751, 2026-12-28).
+With the same parts it was reported for paths at z = 96, 1248, 1280 and 3232, and not for paths at z = 1600, 2048, 2560, 3072, 3200 and 4224.
+The rule behind that is not known, so Rook reports the wall everywhere.
+A path with two waypoints computed with an infinite `WaypointSpacing` was never reported at z = 3200, even after another computation.
 Waiting 2 seconds before the call does not change the answers.
 When 79 walls were added in one step, Studio did report walls 1.25 to 1.75 studs past a waypoint.
 

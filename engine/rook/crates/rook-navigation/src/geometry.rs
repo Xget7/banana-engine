@@ -1600,9 +1600,21 @@ impl Geometry {
         self.walls.iter().any(|wall| wall.covers(point.xz()))
     }
 
-    pub(super) fn occupied_cell(&self, point: Vec3) -> bool {
-        let lo = (point.xz() + Vec2::splat(CELL_SLACK)).floor();
-        self.walls.iter().any(|wall| wall.overlaps_cell(lo))
+    pub(super) fn occupied_cells(&self, point: Vec3, next: Option<Vec3>) -> (bool, bool) {
+        let at = point.xz();
+        let heading = next.map_or(Vec2::ZERO, |next| (next.xz() - at).normalize_or_zero());
+        let own = (at + Vec2::splat(CELL_SLACK)).floor();
+        let low = (at - Vec2::splat(CELL_SLACK)).floor();
+        let (mut here, mut ahead) = (false, false);
+        for cell in [own, low, Vec2::new(own.x, low.y), Vec2::new(low.x, own.y)] {
+            if !self.walls.iter().any(|wall| wall.overlaps_cell(cell)) {
+                continue;
+            }
+            let leads = (cell + Vec2::splat(0.5) - at).dot(heading) > CELL_SLACK;
+            here |= cell == own || !leads;
+            ahead |= leads;
+        }
+        (here, ahead)
     }
 
     pub(super) fn clear(&self, a: Vec3, b: Vec3) -> bool {
