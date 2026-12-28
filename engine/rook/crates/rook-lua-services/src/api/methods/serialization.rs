@@ -19,6 +19,7 @@ use rook_formats::Format;
 use super::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::runtime::world::MessageType;
 
 const CAPABILITY: &str = "PluginOrOpenCloud";
 
@@ -119,6 +120,9 @@ fn deserialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
                 rook_formats::copy_serialized_into_dom(&mut loaded.dom, &mut w.dom, root)
                     .map_err(|error| ScriptError(format!("SerializationService: {error}")))?;
             rook_formats::keep_replaced(&mut w.dom, &converted, &loaded.skipped);
+            if let Some(warning) = rook_formats::unread_warning(&loaded.skipped) {
+                w.push_log(MessageType::Warning, warning);
+            }
             crate::runtime::area::loaded(w, &converted.top);
             for &top in &converted.top {
                 w.dom.set_parent(top, None).map_err(ScriptError::from)?;

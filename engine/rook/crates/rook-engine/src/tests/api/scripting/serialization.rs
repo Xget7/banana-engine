@@ -125,3 +125,20 @@ fn a_buffer_carries_the_generated_meshes_its_parts_draw() {
         );
     }
 }
+
+#[test]
+fn deserializing_warns_about_values_a_save_would_lose() {
+    let reader = command_bar();
+    let data: &[u8] =
+        include_bytes!("../../../../../rook-formats/tests/fixtures/attribute_refs/inside.rbxmx");
+    let buffer = reader.lua().create_buffer(data).unwrap();
+    reader.lua().globals().set("DATA", buffer).unwrap();
+    let lines = command_bar_script(
+        &reader,
+        r#"game:GetService("SerializationService"):DeserializeInstancesAsync(DATA)"#,
+    );
+    assert_eq!(
+        lines,
+        ["1 value couldn't be read and would be lost on save: Part.Attributes.MRef"]
+    );
+}

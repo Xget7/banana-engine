@@ -3,6 +3,7 @@ use rbx_types::{Attributes, Ref, Variant};
 use rustc_hash::FxHashMap;
 
 use crate::chunks::{Reader, chunks};
+use crate::property_types::UNREADABLE_ATTRIBUTES;
 use crate::transforms::exact_attributes;
 use crate::{LoadError, SkippedProperty};
 
@@ -208,7 +209,7 @@ pub(crate) fn restore(
             if !stored.is_empty() {
                 skipped.push(report(
                     "Attributes".to_owned(),
-                    "unreadable attributes",
+                    UNREADABLE_ATTRIBUTES,
                     stored.to_vec(),
                 ));
             }

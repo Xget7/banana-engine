@@ -244,3 +244,13 @@ mod replication;
 mod scripting;
 mod terrain;
 mod unions;
+
+#[test]
+fn opening_a_place_warns_about_values_a_save_would_lose() {
+    let place = include_bytes!("../../rook-formats/tests/fixtures/attribute_refs/inside.rbxmx");
+    let server = Server::load_place(place, &Options::default()).unwrap();
+    assert_eq!(
+        lines(&server),
+        ["1 value couldn't be read and would be lost on save: Part.Attributes.MRef"]
+    );
+}

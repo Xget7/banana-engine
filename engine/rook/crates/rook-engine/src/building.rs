@@ -27,6 +27,12 @@ impl DataModel {
         }
         dom.journal_mut().set_enabled(journaling);
         let engine = Self::with_dom(dom, options, Role::Server)?;
+        if let Some(warning) = rook_formats::unread_warning(&loaded.skipped) {
+            engine
+                .runtime
+                .world_mut()
+                .push_log(MessageType::Warning, warning);
+        }
         if converted.duplicate_unique_ids {
             // Studio's Output, word for word (observed in Studio 0.743 on a
             // place with two instances saved under one UniqueId).

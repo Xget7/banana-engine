@@ -123,6 +123,7 @@ The synthetic suite reports these differences instead of hiding them.
   | The observed binary bytes | Converted beside the observed empty grid, otherwise omitted and reported | Kept, or left out and reported when the tree has several `Terrain` instances |
   | Any other binary bytes | `SaveError::Xml` | `SaveError::Binary` |
 - A property whose stored type the decoder cannot read is left out of the tree and listed in `Loaded::skipped` with its class, property, type and stored bytes.
+  Opening a place and `DeserializeInstancesAsync` log one warning that names up to five of these values, because a later save loses them.
   XML entries also have the item referent.
   A binary entry holds the values of every instance of the class, and its type is the id, such as `0x24`.
   A binary content map is listed there too when the file has several `Terrain` instances or repeats the property.

@@ -35,7 +35,9 @@ pub use convert::{
     Converted, Placing, Tree, copy_into_dom, from_dom, from_dom_keeping, into_dom, keep_replaced,
 };
 pub use generated::{copy_serialized_into_dom, embed_generated_meshes};
-pub use property_types::{INVALID_UTF8, OmittedAttribute, OmittedProperty, SkippedProperty};
+pub use property_types::{
+    INVALID_UTF8, OmittedAttribute, OmittedProperty, SkippedProperty, unread_warning,
+};
 pub use xml_text::XML_FORBIDDEN;
 
 use std::io::Cursor;

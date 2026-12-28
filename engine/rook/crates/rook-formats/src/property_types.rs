@@ -53,6 +53,7 @@ const READABLE: [&str; 35] = [
 ];
 
 pub const INVALID_UTF8: &str = "invalid UTF-8";
+pub(crate) const UNREADABLE_ATTRIBUTES: &str = "unreadable attributes";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkippedProperty {
@@ -62,6 +63,28 @@ pub struct SkippedProperty {
     pub property: String,
     pub type_name: String,
     pub stored: Vec<u8>,
+}
+
+pub fn unread_warning(skipped: &[SkippedProperty]) -> Option<String> {
+    let lost: Vec<_> = (skipped.iter())
+        .filter(|skip| ![INVALID_UTF8, UNREADABLE_ATTRIBUTES].contains(&skip.type_name.as_str()))
+        .collect();
+    let names: Vec<_> = (lost.iter().take(5))
+        .map(|skip| format!("{}.{}", skip.class, skip.property))
+        .collect();
+    let more = if lost.len() > names.len() {
+        format!(" and {} more", lost.len() - names.len())
+    } else {
+        String::new()
+    };
+    let noun = if lost.len() == 1 { "value" } else { "values" };
+    (!lost.is_empty()).then(|| {
+        format!(
+            "{} {noun} couldn't be read and would be lost on save: {}{more}",
+            lost.len(),
+            names.join(", ")
+        )
+    })
 }
 
 struct Element {
