@@ -798,6 +798,9 @@ impl Sink {
                 self.client_id(InstanceId::from_ref(*target))
                     .map(InstanceId::to_ref),
             ),
+            Value::Content(content) if content.as_object().is_some() => {
+                Value::Content(Content::none())
+            }
             Value::Content(content) => content
                 .as_uri()
                 .and_then(rook_dom::generated_content_id)

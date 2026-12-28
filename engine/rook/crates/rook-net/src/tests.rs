@@ -21,6 +21,39 @@ fn setup() -> (Dom, Dom, Replicator) {
 }
 
 #[test]
+fn object_content_stays_on_the_server_even_when_its_target_replicates() {
+    use rook_types::Content;
+    let (mut server, mut client, _) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let target = part(&mut server, "Inside", ws);
+    let decal = server.create_by_name("Decal").unwrap();
+    server.set_parent(decal, Some(target)).unwrap();
+    let key = server.property_id(decal, "TextureContent").unwrap();
+    let object = Value::Content(Content::from_referent(rook_dom::object_ref(target)));
+    server.set_property(decal, key, object.clone()).unwrap();
+
+    let mut source = Source::new(None);
+    let mut sink = Sink::new();
+    sink.snapshot(&source.snapshot(&server), &mut client);
+    let copy = sink.client_id(decal).unwrap();
+    let none = Value::Content(Content::none());
+    assert_eq!(
+        client.property_by_name(copy, "TextureContent"),
+        Some(none.clone())
+    );
+
+    let uri = Value::Content(Content::from_uri("rbxassetid://123"));
+    for (value, expected) in [(uri.clone(), uri), (object, none)] {
+        server.set_property(decal, key, value).unwrap();
+        sink.apply(&source.updates(&server), &mut client);
+        assert_eq!(
+            client.property_by_name(copy, "TextureContent"),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
 fn initial_copy_skips_server_only_containers() {
     let (mut server, mut client, mut r) = setup();
     let ws = server.find_service("Workspace").unwrap();
