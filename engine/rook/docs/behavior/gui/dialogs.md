@@ -28,8 +28,11 @@ own, so without the CoreScripts there is no bubble.
   script.
 - The client script waits for `RobloxGui.ControlFrame.BottomLeftControl`,
   which neither it nor the CoreScript files make, so Rook makes both as
-  empty transparent frames (Inference: the engine makes them in Roblox;
-  their size and place are unmeasured).
+  empty transparent frames (Inference: the engine makes them in Roblox).
+  `BottomLeftControl` is 130 x 46 in Studio and sits 46 pixels above the bottom left corner.
+  Measured in Studio 0.751.0.7511605 with a mouse and an inset of 58, at 812 x 663, 692 x 562 and 912 x 622: the first choice is 206 pixels above the bottom edge.
+  Rook gives the frame no size.
+  Unmeasured: touch layouts.
 - It learns of dialogs from `CollectionService.ItemAdded`
   ([tags](../scripting/tags.md#collections)).
 

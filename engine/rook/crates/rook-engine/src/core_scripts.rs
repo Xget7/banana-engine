@@ -133,7 +133,7 @@ impl CorePatch {
         };
         let full = UDim2::from_scale(1.0, 1.0);
         let control = frame(robloxgui, "ControlFrame", UDim2::default(), full)?;
-        let corner = UDim2::from_scale(0.0, 1.0);
+        let corner = UDim2::new(0.0, 0, 1.0, -46);
         frame(control, "BottomLeftControl", corner, UDim2::default())?;
         Ok(())
     }
