@@ -259,10 +259,12 @@ fn change_state(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     }
     let state = state_arg(lua, a, 0)?;
     with_world(lua, |w| {
-        if state == State::Dead && w.physics.humanoid_state(this).is_some() {
+        if state == State::Dead {
             w.area[AT].movement.stillborn.insert(this, false);
         }
-        w.physics.change_humanoid_state(this, state);
+        if w.physics.humanoid_state(this).is_some() || in_workspace(&w.dom, this) {
+            w.physics.change_humanoid_state(this, state);
+        }
     });
     Outcome::ret(lua, ())
 }
@@ -1191,7 +1193,7 @@ pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
         .collect()
 }
 
-pub(crate) fn keep_dead(lua: &Lua) -> ApiResult<()> {
+pub(crate) fn zero_dead_health(lua: &Lua) -> ApiResult<()> {
     let healed: Vec<InstanceId> = with_world(lua, |w| {
         if w.is_client {
             return Vec::new();
@@ -1210,6 +1212,11 @@ pub(crate) fn keep_dead(lua: &Lua) -> ApiResult<()> {
             set(&mut w.dom, h, "Health_XML", Value::Float32(0.0))
         })?;
     }
+    Ok(())
+}
+
+pub(crate) fn keep_dead(lua: &Lua) -> ApiResult<()> {
+    zero_dead_health(lua)?;
     for model in with_world(lua, |w| dead_players_bodies(w)) {
         mutate(lua, |w| {
             for part in w.dom.descendants(model) {

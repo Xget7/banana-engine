@@ -21,6 +21,7 @@ pub trait CharactersRuntime {
     fn apply_client_states(&self);
     fn replace_characters(&self);
     fn process_deaths(&self);
+    fn zero_dead_health(&self);
     fn request_kick(&self, player: InstanceId, message: Option<String>);
     fn take_kick_requests(&self) -> Vec<KickRequest>;
     fn load_character(&self, player: InstanceId) -> Result<InstanceId, ScriptError>;
@@ -145,6 +146,14 @@ impl CharactersRuntime for Runtime {
         if let Err(e) = self.guarded(|| movement::replace_characters(self.lua())) {
             self.world_mut()
                 .push_log(MessageType::Error, format!("HumanoidState: {e}"));
+        }
+    }
+
+    fn zero_dead_health(&self) {
+        use crate::api::methods::characters::movement;
+        if let Err(e) = self.guarded(|| movement::zero_dead_health(self.lua())) {
+            self.world_mut()
+                .push_log(MessageType::Error, format!("Health: {e}"));
         }
     }
 

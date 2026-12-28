@@ -304,6 +304,7 @@ pub struct Physics {
     generation: u64,
     /// Humanoids seen in Workspace (some may have left it since).
     humanoid_ids: FxHashSet<InstanceId>,
+    early_deaths: FxHashSet<InstanceId>,
     /// TrussParts seen in Workspace, which Humanoids climb.
     trusses: FxHashSet<InstanceId>,
     /// The Humanoids this world drives, in id order.
@@ -431,6 +432,7 @@ impl Physics {
             terrain: terrain::Terrain::default(),
             terrain_placed: false,
             humanoid_ids: FxHashSet::default(),
+            early_deaths: FxHashSet::default(),
             trusses: FxHashSet::default(),
             controllers: BTreeMap::new(),
             bystanders: Vec::new(),

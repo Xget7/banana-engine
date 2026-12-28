@@ -400,6 +400,7 @@ A new NPC, a reparent, a `PivotTo` and unanchoring do not fall (measured, set `l
 Rook's server does not simulate a client's character, and its client does not fall on arrival, so it has no such frames.
 `HealthChanged` also fires, with the current `Health`, when `MaxHealth` changes, up or down, on a live or a dead Humanoid, and not on a write of the same value (measured 0.751.0.7511598, set `be029-health`).
 On the server, a dead Humanoid takes a write of `Health` until the end of the frame, then reads 0 again, `HealthChanged` firing for both (measured, set `fall/dead-health`).
+A write made before the frame's physics step reads 0 again after it, so a `Heartbeat` handler reads 0 (measured, set `be029-earlydeath`, where the writer is the regeneration script).
 On a client the written value stays (measured, set `avatars`).
 
 A Humanoid whose root part is anchored from the start goes from `Running` to `FallingDown` at its first step and stays there, ignoring `ChangeState` (Observed: Studio play sessions, `studio-queue-5/avatar` `limb_collision_states` and `studio-queue/avatar-audio` `avatar_reset_flags`; anchoring a Humanoid that is already moving is not measured).

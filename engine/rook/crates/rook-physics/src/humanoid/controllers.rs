@@ -62,6 +62,8 @@ impl Physics {
                 State::RunningNoPhysics | State::StrafingNoPhysics => State::Running,
                 other => other,
             });
+        } else if state == State::Dead {
+            self.early_deaths.insert(humanoid);
         }
     }
 
@@ -89,7 +91,11 @@ impl Physics {
                     }
                     c
                 }
-                None => Controller::new(drive),
+                None => {
+                    let mut c = Controller::new(drive);
+                    c.requested = self.early_deaths.contains(&id).then_some(State::Dead);
+                    c
+                }
             };
             if !c.drive.evaluate {
                 (c.floor, c.climb, c.water) = (None, None, None);
@@ -104,6 +110,7 @@ impl Physics {
             }
             self.controllers.insert(id, c);
         }
+        self.early_deaths.clear();
         for c in old.values() {
             if let Some(r) = self.rooted(c.drive.root) {
                 self.hold(r.body, None, false);

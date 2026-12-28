@@ -633,6 +633,36 @@ fn an_anchored_death_is_told_before_a_heartbeat_waiter_of_the_next_frame_resumes
 }
 
 #[test]
+fn an_early_death_ends_as_studio_does() {
+    let source = r#"
+        local RunService = game:GetService("RunService")
+        local function npc()
+            local model = Instance.new("Model")
+            local root = Instance.new("Part")
+            root.Name, root.Position, root.Parent = "HumanoidRootPart", Vector3.new(0, 600, 0), model
+            local humanoid = Instance.new("Humanoid")
+            humanoid.RequiresNeck = false
+            humanoid.Parent = model
+            model.Parent = workspace
+            return humanoid
+        end
+        local asked = npc()
+        asked:ChangeState(Enum.HumanoidStateType.Dead)
+        for _ = 1, 3 do RunService.Heartbeat:Wait() end
+        print("asked", asked.Health, asked:GetState().Name)
+        RunService.Stepped:Wait()
+        asked.Health = 1
+        RunService.Heartbeat:Wait()
+        print("healed", asked.Health)
+    "#;
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(&s, "ServerScriptService", "Script", source);
+    s.start();
+    s.run_for(1.0);
+    assert_eq!(lines(&s), ["asked 0 Dead", "healed 0"]);
+}
+
+#[test]
 fn a_jump_the_controls_overwrite_in_the_render_step_never_happens() {
     let local = r#"local jumped = 0
         h.Jumping:Connect(function(on) if on then jumped += 1 end end)

@@ -80,6 +80,7 @@ impl DataModel {
         self.runtime.lose_jumps(&swimmers);
         self.runtime.step_world_drags(dt);
         let stepped = self.simulate(dt);
+        self.runtime.zero_dead_health();
         self.fire(rs, "PostSimulation", simulated);
         if std::mem::take(&mut self.greet_npcs) {
             self.runtime.npcs_arrived();

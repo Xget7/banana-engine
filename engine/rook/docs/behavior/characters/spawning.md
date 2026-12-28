@@ -163,7 +163,7 @@ kills it (measured 0.751.0.7511598, sets `be029-npcdeath` and
 `TakeDamage` does not clamp a Humanoid that has not been alive at a physics
 step: before its first step it reads -900 after `TakeDamage(1000)`, and one born
 at zero goes further below with each later call. In Studio `ChangeState(Dead)` called in
-the frame of parenting kills a moment later; Rook ignores it. Whether such a
+the frame of parenting kills a moment later, and so does Rook (set `be029-earlydeath`). Whether such a
 Humanoid can walk or jump is unmeasured.
 
 ## Health regeneration
