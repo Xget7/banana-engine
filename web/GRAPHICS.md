@@ -1349,3 +1349,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   146 sets of the changed areas against Studio: none counts more rows, and `npc-tracks-reg` goes from 50 to 7 of 88, `npc-tracks-rep` from 52 to 13 of 66 and `media-animation` from 5 to 3 of 162.
   The whole collection of batch 107 played after it was published: 494 sets, none worse.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 109, 2026-12-28: simulation `506426be67134c44` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch109`.
+  A joint holds a load on its arm up to its torque limit, as Studio does, instead of giving way below it.
+  The page and the native build now use one Rapier with the engine's own changes, kept as patch files in `web/vendor/rapier3d`.
+  `browser.wasm` goes from 28,414,140 to 28,417,053 bytes.
+  65 sets of the changed areas against Studio: `be631-friction` goes from 48 to 22 of 56, `physics` and `fixed-physics` from 296 to 294 and `vehicle-turn103` from 60 to 59.
+  Three sets count more rows for reasons named with the batch: `joints-touched`, `physics-overlap-load` and one row of `physics-player`.
+  The whole collection of batch 108 played after it was published: 494 sets, none worse.
+  `check.mjs --tier correct` passes 25 of 25.
