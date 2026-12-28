@@ -419,7 +419,7 @@ impl Renderer {
             ),
             fog_range: [
                 l.air.map_or(l.fog_start, |air| air.start),
-                l.fog_end,
+                l.air.map_or(l.fog_end, |air| air.offset.max(0.0)),
                 l.exposure,
                 crate::renderer::passes::viewports::pixel_studs(camera, height),
             ],
@@ -433,7 +433,13 @@ impl Renderer {
             sky_top: rgb(l.sky_top, l.environment_diffuse),
             sky_horizon: rgb(l.sky_horizon, l.environment_specular),
             sky_bottom: rgb(l.sky_bottom, f32::from(u8::from(l.own_sky))),
-            sky_tint: rgb(l.sky_tint.low, l.sky_haze),
+            sky_tint: rgb(
+                l.sky_tint.low,
+                match l.tonemapper {
+                    Tonemapper::Default => l.sky_haze,
+                    Tonemapper::Retro => -1.0,
+                },
+            ),
             sky_tint_high: rgb(l.sky_tint.high, 0.0),
             sky_irradiance: {
                 let mut light = l
@@ -446,6 +452,7 @@ impl Renderer {
                 for (side, power) in light[2..].iter_mut().zip(falloff) {
                     side[3] = power;
                 }
+                light[5][3] = l.air.map_or(1.0, |air| air.sky_falloff());
                 light
             },
             sky_images,

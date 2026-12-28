@@ -14,7 +14,7 @@ struct Globals {
     outdoor_ambient: vec4<f32>,
     // rgb fog color (sRGB)
     fog_color: vec4<f32>,
-    // x = fog start, y = fog end, z = exposure (a multiplier on linear
+    // x = fog start, y = fog end (an Atmosphere's Offset), z = exposure (a multiplier on linear
     // light, `Lighting::exposure`), w = studs a pixel spans 1 stud away
     fog_range: vec4<f32>,
     // World to the shadow map's clip space (reverse Z).
@@ -52,8 +52,16 @@ struct Globals {
 
 @group(0) @binding(0) var<uniform> g: Globals;
 
+fn sky_height(height: f32) -> f32 {
+    return saturate(0.966 * height + 0.304);
+}
+
 fn sky_gradient(height: f32) -> vec3<f32> {
-    return mix(g.sky_tint.rgb, g.sky_tint_high.rgb, saturate(0.966 * height + 0.304));
+    return mix(g.sky_tint.rgb, g.sky_tint_high.rgb, sky_height(height));
+}
+
+fn sky_cast(height: f32) -> vec3<f32> {
+    return mix(vec3(1.0065, 1.0422, 1.0282), vec3(0.9868, 1.002, 1.0275), sky_height(height));
 }
 
 // The surface patterns (studs, lattice, inlet, universal): a layer of

@@ -5,7 +5,7 @@
 // them (`tone.wgsl`).
 
 import package::atmosphere::hazed_air;
-import package::common::{sky_gradient, g, sky_cube, brdf_table, image_sampler, FADE_STUDS};
+import package::common::{sky_cast, sky_gradient, g, sky_cube, brdf_table, image_sampler, FADE_STUDS};
 
 import package::voxels::lights::{Light, VOXEL};
 
@@ -611,7 +611,9 @@ fn fog_light(world: vec3<f32>) -> vec3<f32> {
     if g.fog_color.w > 0.0 {
         let towards = normalize(world - g.camera_pos.xyz);
         let kept = exp2(-g.fog_color.w * distance(world, g.camera_pos.xyz));
-        return hazed_air(towards, sky_reflected(towards, 5.0 * kept));
+        let level = 5.0 * max(kept, g.fog_range.y);
+        let day = mix(sky_cast(towards.y), vec3(1.0), saturate(level));
+        return hazed_air(towards, sky_reflected(towards, level) * day);
     }
     return g.fog_color.rgb * g.fog_color.rgb;
 }

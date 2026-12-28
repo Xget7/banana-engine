@@ -2,7 +2,7 @@
 // at the far plane.
 
 import package::atmosphere::hazed_air;
-import package::common::{g, sky_gradient};
+import package::common::{g, sky_cast, sky_gradient};
 import package::tone::{albedo_units, frame, light_units3, linear_to_srgb, srgb_to_linear};
 import package::images::{sample_sky, sky_uv};
 
@@ -72,7 +72,9 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         discard;
     }
     var units = albedo_units(texel.rgb);
-    if g.sky_bottom.w == 0.0 {
+    if g.sky_bottom.w == 0.0 && g.sky_tint.w < 0.0 {
+        units *= sky_cast(d.y);
+    } else if g.sky_bottom.w == 0.0 {
         var light = texel.rgb;
         if g.sky_tint.w > 0.0 {
             let day = srgb_to_linear(hazed(linear_to_srgb(texel.rgb), d.y));

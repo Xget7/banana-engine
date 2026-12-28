@@ -57,11 +57,13 @@ Against Studio, the night sky with its moon and stars is within 2 levels of 255 
 
 ## The default sky
 
-The default sky without an Atmosphere does not draw as its images.
+Under the Default curve the default sky does not draw as its images.
 By day each drawn pixel's sRGB value squared is a line of the image's squared value, per channel, whose slope and offset change with the height of the view direction.
 Studio's sky shader (`AdvSkyFS` in `shaders_glsl3.pack`) has that form: it blends a horizon color with the squared skybox by a factor of the direction's height, tints the skybox by a color that also goes by height, and adds a glow around the sun.
 The colors and constants reach it from the program, so Rook takes the slope and offset at nine heights from −0.6 to 1, linear between them, fitted to pictures of the empty sky at ClockTime 14, level and straight up (2026-12-23, Fitted).
 Against Studio the sky is within 0.9 to 1.0 levels out of 255 on average at ClockTime 7, 10, 14 and 17.5, looking level (1.6 straight up, at 14 only), and 0.7 to 1.1 on the four arena cameras, where it was 6 to 10 without.
+Without a tone curve (Retro) the drawn pixel is the image itself, times 1.0065, 1.0422 and 1.0282 in light units towards the low end of the tint's height ramp and 0.9868, 1.002 and 1.0275 towards the high end (Fitted on 2026-12-28 to ten Studio pictures at ClockTime 14.5, within a level).
+So the slopes and offsets above stand for what Studio's curve and the color matrix after it do to that light, and Rook uses them only under the Default curve.
 The same look times the tint is the default sky at every other hour, so Rook applies it all day.
 No sun glow showed.
 Rook applies it to the drawn sky when the place has no Sky images of its own (`has_plain_default_sky` in `crates/rook-scene/src/lighting/sky.rs`).

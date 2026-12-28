@@ -13,16 +13,20 @@ The shaders get these constants from the engine, so how the properties become th
 
 ## Surfaces
 
-- A surface keeps `2^(−k × distance)` of its light (the form is the shader's).
-- `k` is `0.000946 × (Density / 0.3)^3.65` (Inference: fitted to the pictures at `Density` 0.1, 0.3 and 0.8).
-- `Offset` 0 and 0.25 drew the same pixels, and `Offset` 1 thins `k` to 0.52 of it (Inference: fitted to one picture, linear in between).
-- The rest is Rook's reflection cube of the sky towards the surface, at mip level five times the kept share, with the time of day's tint and the haze below.
+- A surface keeps `e^(−0.1 × Density⁴ × max(distance − StartDistance, 0))` of its light (Fitted on 2026-12-28 to 27 Studio pictures with 324 white and black cards, without a tone curve: the kept share is within 0.0045 on average and 0.012 at most).
+- `Offset` does not change that share.
+- The rest is Rook's reflection cube of the sky towards the surface, at mip level five times the larger of `Offset` and the share kept over the whole distance, with the time of day's tint and the haze below.
+  At `Offset` 1 every direction draws nearly one color, and at 0 a far surface draws the sharp sky behind it.
+- At `Offset` 0.5 to 1 the blurred sky is 2 to 5 levels brighter in Rook on average, and the cause is not found.
 - While there is an Atmosphere, `FogStart`, `FogEnd` and `FogColor` do nothing (Creator Hub).
 
 ## Haze
 
-- The sky keeps `2^(−x / (0.001 + up^1.6))` of its picture.
-- `x` is `0.0018 × Haze^4` (Inference: 0.029 is fitted at `Haze` 2, and `Haze` 8 hides the whole sky, which only asks for 3 or more).
+- The sky keeps `2^(−x / (0.001 + up^y))` of its picture.
+- `y` is `0.626 + 0.509 × Haze`.
+- `x` is 0.0267 up to `Haze` 2, rises in a line to 1.465 at `Haze` 3 and stays there.
+- Both are fitted on 2026-12-28 to 25 Studio pictures at sixteen values of `Haze`, within 0.16 levels on average and 0.93 at most.
+- `Density` does not change the sky.
 - The hidden part is the sky's light by direction, the same six values that light surfaces, times `Color` squared (the pictures agree within 2% for gray and for red).
 - With `Haze` 0, `Color` moves no pixel by more than one level.
 
@@ -44,7 +48,6 @@ The probe is kept in the engine evidence as `be027-decay`.
 
 ## Not drawn
 
-- Near the ground in a haze Studio's color is darker than Rook's, and the step that darkens it is not found.
 - `Haze` does not change how far surfaces show.
 
 ## Properties
@@ -55,8 +58,7 @@ A negative number becomes 0.
 Creator Hub says values above 100000 look like 100000.
 Rook keeps the larger number as written (Inference).
 With `Density` 0.6 and `StartDistance` 100, 300, 600 and 2000, every surface nearer than that draws as without an Atmosphere, and the sky does not change (measured in Studio 0.751.0.7511605 on 2026-12-27).
-Beyond it Rook keeps `2^(−k × (distance − StartDistance))` of a surface's light (Inference).
-Studio's haze comes in more gently at first and then catches up with the haze of `StartDistance` 0, so the share Rook keeps is off by up to 0.13 at `Density` 0.6.
+Beyond it the kept share is the one above, measured from `StartDistance`.
 The mip level of the sky it fades into still comes from the whole distance, `StartDistance` included (Inference: one ground point at `StartDistance` 100 then draws 173, as in Studio, instead of 141).
 
 The harness probe `studio-queue-3/newer-members/atmosphere` asks what Studio reads back after each of these writes.

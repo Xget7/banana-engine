@@ -125,9 +125,7 @@ pub struct Air {
 
 impl Air {
     pub(crate) fn extinction(&self) -> f32 {
-        let denser = 0.000946 * (self.density / 0.3).powf(3.65);
-        let offset = 1.0 - 0.48 * ((self.offset - 0.25) / 0.75).clamp(0.0, 1.0);
-        (denser * offset).max(1e-9)
+        (0.144_27 * self.density.powi(4)).max(1e-9)
     }
 
     pub(crate) fn glare_falloff(&self) -> [f32; 3] {
@@ -136,7 +134,15 @@ impl Air {
     }
 
     pub(crate) fn sky_extinction(&self) -> f32 {
-        0.0018 * self.haze.powi(4)
+        if self.haze > 0.0 {
+            0.0267 + 1.438 * (self.haze - 2.0).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+
+    pub(crate) fn sky_falloff(&self) -> f32 {
+        0.626 + 0.509 * self.haze
     }
 }
 
