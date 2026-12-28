@@ -761,10 +761,30 @@ body:has(canvas.pointing) #planner .chat-history {
   font: var(--type-item);
   padding-block: 4px;
 }
+#planner .chat-turn .reply-message[data-asking] {
+  border-color: color-mix(in srgb, var(--state-asks) 70%, transparent);
+}
+#planner .reply-message[data-asking] .chat-author::after,
+#planner .question-author .robot::after {
+  content: "?" / "";
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--state-asks);
+  color: var(--graphite);
+  box-shadow: 0 0 0 2px var(--tile);
+  font: var(--type-tag);
+  line-height: 1;
+}
 #planner .question-author {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 11px;
   min-width: 0;
   color: var(--dim);
   font: var(--type-body);
@@ -774,6 +794,7 @@ body:has(canvas.pointing) #planner .chat-history {
   font: var(--type-label);
 }
 #planner .question-author .robot {
+  position: relative;
   width: 22px;
   height: 22px;
   border-radius: 50%;

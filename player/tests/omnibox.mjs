@@ -936,6 +936,7 @@ try {
     'the whole exchange moves from the pointer into chat',
   );
   const gateQuestion = await read('host.pending.id');
+  assert.equal(await read("els('.reply-message[data-asking]').length"), 1);
   await click('.lift');
   await until(
     "el('.idea-card .question-author .robot')?.dataset.role==='models'",
@@ -950,6 +951,7 @@ try {
   assert.equal((await last()).target, 'Workspace/B1a2b3c_Gate');
   assert.equal((await last()).chip, 'visuals');
   assert.equal((await last()).replyTo, gateQuestion);
+  assert.equal(await read("els('.reply-message[data-asking]').length"), 0);
   assert.equal(await named(), null);
   await decide('Reject');
   await until("rows()[0].startsWith('Removed')", 'discarded');

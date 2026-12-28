@@ -2486,19 +2486,25 @@ function QuestionText({ text }) {
   ));
 }
 
-function Reply({ turn, answers, player, now, nameOf }) {
+function Reply({ turn, answers, player, now, nameOf, pending }) {
   const { reply, description } = turn.response;
   const steps = turn.question ? questions(reply) : [{ text: reply }];
   const given = turn.answers ?? answers[turn.question] ?? [];
   const asked = turn.whole ? steps : steps.slice(0, given.length + 1);
   return asked.map(({ text }, index) => (
     <Fragment key={index + text}>
-      <article className="reply-message" aria-label={nameOf(turn.asker) ?? 'Banana'}>
+      <article
+        className="reply-message"
+        data-asking={(pending && index === given.length) || undefined}
+        aria-label={nameOf(turn.asker) ?? 'Banana'}
+      >
         <span className="chat-author">
           <Robot role={turn.asker} />
         </span>
         <div>
-          {turn.question && !given[index] && <QuestionAuthor role={turn.asker} nameOf={nameOf} />}
+          {pending && index === given.length && (
+            <QuestionAuthor role={turn.asker} nameOf={nameOf} />
+          )}
           <p dir="auto">{turn.question ? <QuestionText text={text} /> : text}</p>
           {description && <p dir="auto">{description}</p>}
         </div>
@@ -2511,6 +2517,7 @@ function Reply({ turn, answers, player, now, nameOf }) {
 }
 
 function Conversation({
+  pendingId,
   turns,
   current,
   outgoing,
@@ -2665,7 +2672,14 @@ function Conversation({
                 </Outcome>
               )}
               {turn.response?.reply && turn.response !== current && (
-                <Reply turn={turn} answers={answers} player={player} now={now} nameOf={nameOf} />
+                <Reply
+                  pending={!!pendingId && pendingId === turn.question}
+                  turn={turn}
+                  answers={answers}
+                  player={player}
+                  now={now}
+                  nameOf={nameOf}
+                />
               )}
             </motion.div>
           ))}
@@ -3741,6 +3755,7 @@ function Composer({
       >
         <CameraBadge />
         <Conversation
+          pendingId={omnibox.hud?.omnibox?.pendingClarification?.id}
           turns={turns}
           player={player}
           outgoing={outgoing}
