@@ -75,7 +75,6 @@ The sidebar shows **Creator** until the session reports a matching player, then 
 ### Sign in with Roblox
 
 The control adapter owns accounts, sessions and tokens.
-Follow its [sign-in setup](https://github.com/Xget7/banana-harness/blob/main/control/README.md#sign-in-with-roblox).
 Without a configured adapter, the editor opens without sign-in.
 With one, a signed-out visitor gets the [start screen](start.html) and the editor and game stay unloaded.
 
@@ -126,8 +125,8 @@ The editor reads `status` every two seconds while a robot works.
 A draft may carry `photos`, each with a local `url`, `width` and `height`, and the editor shows them over the building robot.
 A unit may carry `at`, the time it was accepted in milliseconds, and the sidebar shows its age.
 
-The [Harness adapter](https://github.com/Xget7/banana-harness/blob/main/control/README.md#run-a-local-interview) owns routing, model calls and credentials.
-Worker controls require a separate [coordinator connection](https://github.com/Xget7/banana-harness/blob/main/control/README.md#attach-a-workflow).
+The adapter owns routing, model calls and credentials.
+Worker controls require a separate coordinator connection.
 The host chooses which jobs to release and retains approval authority.
 An interview never starts a job.
 

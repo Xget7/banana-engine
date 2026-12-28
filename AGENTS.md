@@ -6,7 +6,7 @@ Do not add code comments, including documentation comments.
 Commit only your own work and inspect each commit with `git show --stat`.
 Create an agent's checkout with [the checkout tool](docs/contributing/checkouts.md), which removes it when the work ends.
 
-Follow the [delegation rules](https://github.com/Xget7/banana-harness/blob/main/AGENTS.md#working-together) for scope, staffing and decisions.
+The project owner decides scope, architecture and publication.
 Assign a single owner to each changed file and agree on packet or protocol changes before parallel edits.
 Keep inference, provider credentials, MCP tools and offline edit transactions in the harness repository.
 

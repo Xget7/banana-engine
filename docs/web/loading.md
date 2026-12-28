@@ -28,4 +28,3 @@ Validate pixel content and orientation before changing compression, resolution o
 
 A color-only edit should reuse unchanged meshes and textures.
 Test that a stale decode cannot resurrect an object after undo.
-See the [harness specification](https://github.com/Xget7/banana-harness/blob/d619fccdae17eea7aa22c708dce49c99b46c7387/docs/banana-harness.md) for the proposed transaction boundaries.

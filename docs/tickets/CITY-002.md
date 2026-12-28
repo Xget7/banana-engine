@@ -12,7 +12,7 @@ A classification that conflicts with the object named in the order rejects the b
 The simulation accepts four build types from the planner, `bench`, `tree`, `lights` and `path`.
 Changes remain local to this game session.
 
-See the [control API input and output specification](https://github.com/Xget7/banana-harness/blob/d619fccdae17eea7aa22c708dce49c99b46c7387/docs/banana-harness.md#2-implemented-control-api) for field types, validation rules and HTTP responses.
+The control API specification belongs to the private harness repository.
 
 The expandable activity panel reports actual orders, choices, latency and failures.
 It does not display private reasoning.
