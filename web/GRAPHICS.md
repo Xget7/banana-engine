@@ -1232,3 +1232,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 28,081,295 to 28,127,039 bytes.
   Of 77 sets compared with Studio none is worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 95, 2026-12-27: simulation `b83ae789096357b5` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch95`.
+  Layered clothing is projected onto the same faces and seams of a cage as in Studio.
+  A curved open sheet collides as four hulls: 123 of 315 new rays differ from Studio against 154 before, and none that agreed changed.
+  An instance of an unknown class stays readable while a Content object holds it, and such an object stays on the server.
+  Opening a file warns about the values a later save would lose.
+  `browser.wasm` goes from 28,127,039 to 28,121,987 bytes.
+  Of 26 sets compared with Studio none is worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
