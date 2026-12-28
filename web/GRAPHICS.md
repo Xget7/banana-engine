@@ -1322,3 +1322,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The whole collection of batch 104 played after it was published: of 472 sets, two count more rows.
   They are `edgerest103` (33 to 39 of 48) and `wide-faces` (36 to 39 of 102), blocks balanced on the edge of a mesh that Studio drops after striking one point.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 106, 2026-12-28: simulation `635bb0224f1e3ec8` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch106`.
+  A walking Humanoid turns by a torque, so a wall it clips turns it and it slides off instead of catching.
+  A part of elasticity 0 lands flat without turning.
+  A closed mesh built at run time collides as pieces halved six deep, up to 60 hulls, which stay closer to Studio's solid; a small mesh is cut in a twentieth of the time, and 60 piled bowls cost 31 ms a frame instead of 14.
+  `browser.wasm` goes from 28,346,513 to 28,356,924 bytes.
+  129 sets of the changed areas against Studio: six count fewer rows, among them `lfill105` (56 to 26 of 77) and `meshes-decomposition` (115 to 102 of 400).
+  One counts more, `physics-overlap-load` (127 to 128 of 174): a block of 100 times the mass now stays on the light one where it fell through it, so its tilt of 0.9 degrees counts.
+  The whole collection of batch 105 played after it was published: of 485 sets, only `joints-touched` counts more rows, as its own record says.
+  `check.mjs --tier correct` passes 25 of 25.
