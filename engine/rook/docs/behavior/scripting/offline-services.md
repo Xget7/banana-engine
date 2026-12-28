@@ -16,6 +16,8 @@ The code is `api/methods/offline.rs`.
 
 `GenerateAvatar2DPreviewAsync`, `GenerateAvatarAsync`, `PromptCreateMakeupAsync`, `PromptSelectAvatarGenerationImageAsync` and `RequestAvatarGenerationSessionAsync` belong to the server, `LoadAvatar2DPreviewAsync` to a client.
 The remaining ones raise the refusal on both sides: `AutoSetupAvatarAsync`, `GetBatchTokenDetailsAsync`, `GetValidationRules`, `LoadGeneratedAvatarAsync`, `PromptCreateAvatarAssetAsync`, `PromptCreateAvatarAsync` and the three `ValidateUGC` methods.
+Studio 0.751 returns a table from `GetValidationRules` on both sides (set `sweep-rules-services`, rows `BE-146`).
+Rook has no rules to return and raises.
 With nothing passed, the three `ValidateUGC` methods raise `Argument 2 missing or nil`, and a server's `LoadAvatar2DPreviewAsync` raises `AvatarCreationService:LoadAvatarPreviewImageAsync should only be called on the client.` (measured in Studio 0.751 Play).
 Given an id it cannot load, `LoadGeneratedAvatarAsync` raises `Unable to find id.` on a server and `Unexpected Error.` on a client, and a client's `LoadAvatar2DPreviewAsync` raises `Unexpected Error.` (measured, `sweep-rules-services`, `rules_hosted`, with `true` as the id).
 

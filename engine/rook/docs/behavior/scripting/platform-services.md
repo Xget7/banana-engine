@@ -129,7 +129,9 @@ Without a `badges` endpoint, Rook cannot verify a positive id that is no player 
 This differs from Studio on purpose: Rook claims neither that the user is invalid nor that they lack the badge.
 A script that calls either method without `pcall` for a user who has left stops at that line.
 `PlayerOwnsAsset` and `PlayerOwnsAssetAsync` with asset 0 raise `MarketplaceService:PlayerOwnsAsset() second argument is not a valid assetId (supplied assetId was less than 0)`.
-What either answers for a real asset is unmeasured, and Rook returns `false`.
+What either answers for a real asset is unmeasured.
+Without an `inventory` endpoint, both and `UserOwnsGamePassAsync` answer `false` for every id they accept, a user outside the session included.
+That `false` grants nothing and is not a lookup: the unavailable error above covers badges only.
 
 ## Chat permission and policy lookups
 
@@ -168,6 +170,11 @@ The other refusals follow the Creator Hub (snapshot 2026-12-18) and are not meas
 A saved `Player` who has left raises `lookup unavailable` for policy and `not in this server` for chat.
 What Studio answers there, and during `PlayerRemoving`, is unmeasured.
 
+`PolicyService:GetPolicyInfoForPlayerAsync` refuses a `newproxy()` value with `Argument 1 is invalid: expected 'Instance' instance type` (rows `BE-410`), and a number with `Unable to cast value to Object` (Studio 0.751.0.7511605).
+`CanUsersChatAsync`, on `TextChatService` and `Chat`, checks the second user before the first.
+When both are invalid the error is the second one's, so with no argument it raises `Argument 2 missing or nil`.
+`TextChatService` casts each to `User` and `Chat` to `int64` (measured, server and client, Studio 0.751.0.7511605, `close91/policy93/control`).
+
 ## Privileged members and service parents
 
 Measured in Studio 0.751.0.7511598, unpublished place, set `be010-access`, two Play sessions.
@@ -176,6 +183,13 @@ Measured in Studio 0.751.0.7511598, unpublished place, set `be010-access`, two P
 `RunService:IsEdit` is refused to a game script by capability.
 Assigning the `Parent` of `BadgeService`, `DataStoreService`, `HttpService`, `Lighting`, `MarketplaceService`, `MessagingService`, `ReplicatedStorage`, `ServerScriptService`, `ServerStorage`, `SoundService` or `Teams` raises `Cannot change Parent of type` and the class.
 `CollectionService`, `Debris`, `MemoryStoreService`, `Players`, `RunService`, `StarterGui`, `TweenService` and `Workspace` raise the locked-Parent error, and other services are unmeasured.
+
+## ConfigService
+
+`GetConfigAsync`, `GetConfigForPlayerAsync` and the snapshots are a local simulation for one server, and a client is refused with `ConfigService is only available in the game server.`
+It starts with no published values, a script adds them with `SetTestingValue`, and nothing is read from or sent to Roblox.
+Studio 0.751 in an unpublished place did not return from `GetConfigForPlayerAsync` and gave no snapshot (set `hosted`, rows `BE-158` and `BE-159`).
+Rook returns one.
 
 ## HTTP secrets, streams and requests
 
@@ -193,10 +207,6 @@ Studio may open one for a server that answers; Rook does not.
 
 `RequestAsync` shares the option and private address checks.
 It refuses permission as `GetAsync` and `PostAsync` do: `Http requests can only be executed by game server` on a client, and `HTTP requests are not enabled. Enable via Experience Settings` on a server.
-`PolicyService:GetPolicyInfoForPlayerAsync` refuses a `newproxy()` value with `Argument 1 is invalid: expected 'Instance' instance type` (rows `BE-410`), and a number with `Unable to cast value to Object` (Studio 0.751.0.7511605).
-`CanUsersChatAsync`, on `TextChatService` and `Chat`, checks the second user before the first: with no argument it raises `Argument 2 missing or nil`, and with a wrong type or nil in either place the error names the second one's.
-`TextChatService` casts each to `User` and `Chat` to `int64` (measured, server and client, Studio 0.751.0.7511605, `close91/policy93/control`).
-
 Unmeasured, so Inference: private addresses other than `127.0.0.1`, header values that are numbers, and a `Body` with no `Method`.
 
 ## Members scripts cannot reach
@@ -220,4 +230,5 @@ Its one member Rook has is the `EvaluatePlayerDeviceTrust` callback (measured, s
 - The offline texts: Studio reaches Roblox for those calls.
 - The message `Error` carries, and whether `Close` fires `Closed` on an open stream.
 - Whether `RegisterAdOpportunityAsync` raises for an instance that is not a GuiButton.
-- What an ownership lookup answers when Roblox cannot be reached: Creator Hub says a failed query throws, and Rook answers `false`.
+- What Studio answers to an ownership lookup when Roblox cannot be reached: Creator Hub says a failed query throws.
+  Rook raises when a configured endpoint does not answer, and without one answers as under [ownership lookups](#ownership-lookups).
