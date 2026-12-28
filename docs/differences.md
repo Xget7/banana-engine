@@ -36,10 +36,10 @@ Behavior without a set is unverified, and [BE-500](#open-tickets) tracks the rev
 | BE-614 | A curved or concave mesh is cut into other collision hulls. |
 | BE-618 | A client receives the whole world, whatever `StreamingEnabled` says. |
 | BE-626 | A resting character fires `Touched` for fewer limbs. |
-| BE-631 | The default rig keeps Motor6D joints when `AvatarJointUpgrade` is Default. |
+| BE-631 | A ball socket with friction settles at another angle in some cases, and the default rig keeps Motor6D joints when `AvatarJointUpgrade` is Default. |
 | BE-633 | A loose part stays with the server until a script gives it to a player. |
 | BE-636 | The current Studio templates have not been opened. |
-| BE-646 | A character walking diagonally into a rough wall, 45 to 75 degrees from head-on, slides slower along it. |
+| BE-646 | A character held against a wall stays upright where Studio's leans back about 2 degrees, so it stops 0.05 studs further out and slides slower along a rough wall. |
 | BE-649 | Some replicated animation tracks report other values when they start. |
 | BE-650 | A wrapped coroutine that registered a finalizer ends without the error Studio raises. |
 
