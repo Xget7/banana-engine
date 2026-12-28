@@ -467,7 +467,15 @@ Rook's table, Decal's URL rewrite, and assets that need an account.
 
 ## Without a network
 
-Engine behaviour, tested on 2026-12-22 with synthetic files and a server on localhost; none of it was compared with Studio.
+In the browser, the relay serves a cached mesh and texture with no network.
+With a 40-day-old location entry, the relay tries to refresh it, then falls back to the cached data when DNS fails.
+With an empty cache the same assets fail and the mesh is invisible.
+An offline miss alone cannot distinguish an asset that does not exist from one the player cannot access.
+All three runs left the cache files unchanged.
+Measured on Ubuntu on 2026-12-27 with synthetic assets in a network namespace limited to loopback.
+
+The native tests ran on 2026-12-22 with synthetic files and a server on localhost.
+Neither suite compares against Studio.
 
 - A place whose files are cached loads as it did with the network, and asks no host for anything.
 - A cached file never waits for one that needs the network, even when the host accepts and never answers.
