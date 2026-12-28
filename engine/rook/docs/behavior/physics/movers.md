@@ -29,17 +29,20 @@ Observed in Studio unless marked otherwise:
   A drag of MaxThrust times (speed/MaxSpeed)² against the velocity comes off the thrust before each axis is clamped to MaxThrust, so the top speed is MaxSpeed times the square root of the share left toward the target: 20.7 of 30 studs/s for a 4 stud plastic cube with MaxThrust 10000.
   ThrustP and ThrustD made no difference.
   It turns toward a direction between the target's (CartoonFactor 1) and its thrust's (0): the angular acceleration is `TurnP` times the sine of the angle left, less `TurnD` times the angular velocity, at one sixteenth strength, times 0.8425, the same at any size, TurnP, TurnD and thrust tried (Studio 0.751, at 240 Hz and at 60 Hz).
-  Rook applies the 0.8425 only where the saved place has `PhysicsSteppingMethod` Fixed, and only up to TurnP 12000 and TurnD 2000, the largest measured. Elsewhere it keeps its own turn: at 240 Hz under Default the factor moves Rook's spin away from Studio's (mean error in `rocket-rules`, on rows both sessions repeat, 0.088 to 0.124 rad/s), because Studio steps those parts at 60 Hz. Closing that needs adaptive stepping, or the server telling a rocket its assembly's step.
+  Rook applies the 0.8425 up to TurnP 12000 and TurnD 2000, the largest measured, and keeps its own turn outside them.
+  In `rocket-rules` under Default, a 60 Hz step with this factor predicts each turn row from the one before within 0.015 rad/s and 0.07 degrees.
   `TurnD` counts as written, unlike a BodyGyro's `D`, and a `MaxTorque` of 4000 changed nothing (Studio 0.751).
   Within TargetRadius it fires ReachedTarget and holds still until Abort.
   Studio works the thrust and the turn out once in each step of the part's assembly, from the state at its start, adds them to the velocity and moves the part by the new velocity over the whole step.
-  The step length is the assembly's [adaptive bucket](timestepping.md): 1/60, 1/120 or 1/240 s by its speed against its extent. Rook steps every assembly at 240 Hz and moves it in Rapier's substeps.
+  The step length is the assembly's [adaptive bucket](timestepping.md): 1/60, 1/120 or 1/240 s by its speed against its extent.
+  Rook gives each rocket its own step from those thresholds (spin, contacts and acceleration don't move it), applies the thrust and turn of a 60 or 120 Hz step at once and holds the weight through it, while gravity and every other force still run at 240 Hz.
+  The same thrust law predicts each `rocket-rules` speed from the one before within 0.001 studs/s once the step is known.
   With `PhysicsSteppingMethod` Fixed (sets `fixed-fix-rocket-trace`, `-turn`, `fixed-rocket-rules`), an offline model of these rules at 240 Hz, which moves parts by the end velocity as Rook does not, gives 1605 of 1810 Studio rows within 0.003 studs, 0.01 studs/s, 0.012 rad/s and 0.14 degrees, and 1701 within 0.01 studs and 0.02 rad/s.
   The three early steps of 240 Hz seen under Default are not there under Fixed.
   Where 1/120 s of thrust passes MaxSpeed, the thrust flips between full toward the target and full back, and the nose follows the middle of the two: a 1 stud part with the default MaxThrust flies level.
   This is a 120 Hz step overshooting: under Fixed the same part holds MaxSpeed without flipping.
   Rook holds such a part's thrust for two steps of 1/240 s, after the first, so it gains little ground, as in a place left at Default (`fix-rocket-trace`).
-  Open: under Default the first frame after `Fire` covers up to three quarters of a frame more in Studio than the later ones.
+  Open: under Default the first frame after `Fire` covers up to three quarters of a frame more in Studio than the later ones, and the two sessions of `rocket-rules` differ by one frame there, so its rows stay different.
   Open: a 4 stud cube too heavy to hover pitches up and falls about a tenth of a second sooner in Studio.
 - A BodyPosition fires ReachedTarget when its Parent comes within 0.1 studs of Position, and not again until Position changes (creator-docs, not measured).
   An anchored Parent never fires it, writing the same Position again doesn't rearm it, and a Parent already at its target counts as arriving on the next step (Inference).

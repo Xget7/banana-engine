@@ -476,6 +476,7 @@ pub(crate) struct State {
     inertia: AngularInertia,
     inv_inertia: AngularInertia,
     dynamic: bool,
+    extents: Vec3,
     /// Awake and moving fast enough to wake what a mover joins it to.
     wakes: bool,
 }
@@ -504,6 +505,7 @@ impl State {
             inertia: rb.mass_properties().effective_angular_inertia(),
             inv_inertia: rb.mass_properties().effective_world_inv_inertia,
             dynamic: rb.is_dynamic(),
+            extents: Vec3::ZERO,
             wakes: rb.is_dynamic()
                 && !rb.is_sleeping()
                 && (rb.linvel().length() > NEIGHBOR_SPEED
@@ -692,13 +694,36 @@ const RIGID_SPEED: f32 = 400.0;
 
 const FLIPPING_HZ: f32 = 120.0;
 
+/// The speed above which Studio steps an assembly `extent` studs wide at
+/// 120 Hz, then at 240 (docs/behavior/physics/timestepping.md).
+fn steps_per_rocket_step(speed: f32, extent: f32) -> u32 {
+    if speed > 87.0 * extent + 56.0 {
+        1
+    } else if speed > 29.0 * extent + 14.0 {
+        2
+    } else {
+        4
+    }
+}
+
 const FIXED_STEPPING: u32 = 1;
 
 const FIXED_ROCKET_TURN: f32 = 0.8425;
 const MEASURED_TURN_P: f32 = 12000.0;
 const MEASURED_TURN_D: f32 = 2000.0;
 
-pub(crate) type Held = FxHashMap<InstanceId, Option<Vec3>>;
+#[derive(Default)]
+pub(crate) struct Held {
+    flips: FxHashMap<InstanceId, Option<Vec3>>,
+    waits: FxHashMap<InstanceId, u32>,
+}
+
+impl Held {
+    pub(crate) fn remove(&mut self, id: &InstanceId) {
+        self.flips.remove(id);
+        self.waits.remove(id);
+    }
+}
 
 /// What a mover adds to a body this step.
 #[derive(Default)]
@@ -713,6 +738,7 @@ struct Push {
     /// less than the velocity asked.
     sudden: Vec3,
     sudden_turn: Vec3,
+    kick: Vec3,
     /// Whether the push wakes the body: holding still doesn't.
     wake: bool,
 }
@@ -805,6 +831,14 @@ pub(crate) fn apply<'a>(
             states.insert(b, State::of(rb));
         }
     }
+    for m in movers.clone() {
+        if matches!(m.kind, Kind::Rocket { .. })
+            && let Some(rb) = world.bodies.get(m.at.0)
+            && let Some(s) = states.get_mut(&m.at.0)
+        {
+            s.extents = extents(rb, &world.colliders);
+        }
+    }
     let pushes = pushes(movers, &states, h, gravity, held);
     for (b, push) in pushes {
         if !states.get(&b).is_some_and(|s| s.dynamic) {
@@ -829,9 +863,25 @@ pub(crate) fn apply<'a>(
             if rigid && rb.linvel().length() > fastest {
                 rb.set_linvel(rb.linvel().normalize() * fastest, false);
             }
+            rb.apply_impulse(push.kick, wake);
         }
         forced.push(b);
     }
+}
+
+fn extents(rb: &RigidBody, colliders: &ColliderSet) -> Vec3 {
+    rb.colliders()
+        .iter()
+        .filter_map(|&c| colliders.get(c))
+        .map(|co| {
+            co.shape()
+                .compute_aabb(&co.position_wrt_parent().copied().unwrap_or_default())
+        })
+        .reduce(|mut all, one| {
+            all.merge(&one);
+            all
+        })
+        .map_or(Vec3::ZERO, |b| b.maxs - b.mins)
 }
 
 /// What every mover asks of its bodies this step, from the bodies' state
@@ -945,21 +995,48 @@ fn pushes<'a>(
                 let dir = if dist > 1e-6 { to / dist } else { look };
                 let flips =
                     dist > *radius && max_thrust.abs() / s.mass / FLIPPING_HZ > max_speed.max(1e-3);
+                let steps = if *fixed_step {
+                    1
+                } else if flips {
+                    2
+                } else {
+                    let along = world_frame.rotation.transpose() * s.v.normalize_or_zero();
+                    steps_per_rocket_step(s.v.length(), along.abs().dot(s.extents))
+                };
+                let waits = held.waits.entry(m.id).or_default();
+                let acts = *waits == 0;
+                *waits = if acts { steps - 1 } else { *waits - 1 };
+                let span = steps as f32 * h;
+                let weight = s.mass * -gravity;
                 let fly = || rocket_thrust(s, dir, *max_speed, max_thrust.abs(), gravity);
+                let still = |over: f32| {
+                    (s.mass * (-s.v / over - gravity)).clamp_length_max(max_thrust.abs())
+                };
                 let thrust = if flips {
-                    hold_for_two_steps(held, m.id, fly)
+                    hold_for_two_steps(&mut held.flips, m.id, fly)
                 } else if dist > *radius {
                     fly()
                 } else {
-                    (s.mass * (-s.v / h - gravity)).clamp_length_max(max_thrust.abs())
+                    still(span)
                 };
-                pushes.entry(body).or_default().force += thrust;
+                let push = pushes.entry(body).or_default();
+                if flips || steps == 1 {
+                    push.force += thrust;
+                } else {
+                    push.force += weight;
+                    if acts {
+                        push.kick += (thrust - weight) * span;
+                    }
+                }
+                if !acts {
+                    continue;
+                }
                 let toward = |thrust: Vec3| {
                     (*cartoon * dir + (1.0 - *cartoon) * thrust.normalize_or(dir)).normalize_or(dir)
                 };
-                let aim = match rocket_drive(s.mass * -gravity, dir, max_thrust.abs()) {
+                let aim = match rocket_drive(weight, dir, max_thrust.abs()) {
                     Some(drive) if flips => {
-                        let back = 2.0 * s.mass * -gravity - drive;
+                        let back = 2.0 * weight - drive;
                         (toward(drive) + toward(back)).normalize_or(dir)
                     }
                     _ => toward(thrust),
@@ -968,13 +1045,18 @@ fn pushes<'a>(
                 // roll free, so it limits the rocket's own axes.
                 let err = look.cross(aim);
                 let measured = turn_p.abs() <= MEASURED_TURN_P && *turn_d <= MEASURED_TURN_D;
-                let alpha = if *fixed_step && measured {
+                let alpha = if measured {
                     fixed_rocket_turn(err, s.w, *turn_p, *turn_d)
                 } else {
-                    gyro_accel(err, s.w, *turn_p / 4.0, *turn_d / 4.0, h)
+                    gyro_accel(err, s.w, *turn_p / 4.0, *turn_d / 4.0, span)
                 };
                 let local = clamp_axes(r.transpose() * alpha, *max_accel);
-                pushes.entry(body).or_default().torque += s.torque_for(r * local);
+                let torque = s.torque_for(r * local);
+                if steps == 1 {
+                    push.torque += torque;
+                } else {
+                    push.sudden_turn += torque * span;
+                }
             }
             Kind::AlignPosition {
                 goal,
@@ -1278,7 +1360,11 @@ fn rocket_drive(weight: Vec3, dir: Vec3, max_thrust: f32) -> Option<Vec3> {
     (reach >= 0.0).then(|| weight + dir * (reach.sqrt() - along))
 }
 
-fn hold_for_two_steps(held: &mut Held, id: InstanceId, thrust: impl FnOnce() -> Vec3) -> Vec3 {
+fn hold_for_two_steps(
+    held: &mut FxHashMap<InstanceId, Option<Vec3>>,
+    id: InstanceId,
+    thrust: impl FnOnce() -> Vec3,
+) -> Vec3 {
     match held.get_mut(&id) {
         Some(kept) => kept.take().unwrap_or_else(|| *kept.insert(thrust())),
         None => {
