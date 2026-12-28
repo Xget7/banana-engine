@@ -1,28 +1,33 @@
 # Starbase credits
 
-## Starship
+## Starship and Super Heavy
 
-The place and its film use [SpaceX Starship Block 3](https://sketchfab.com/3d-models/spacex-starship-block-3-6f6c6f88a3eb4b4d822fdca66733fbb2) by [Clarence365](https://sketchfab.com/clarence365), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The world and the film adapt [SpaceX Starship Block 3](https://sketchfab.com/3d-models/spacex-starship-block-3-6f6c6f88a3eb4b4d822fdca66733fbb2) by [Clarence365](https://sketchfab.com/clarence365), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-The adaptation retains both stages, the grid fins, flaps, cargo door and engine bells.
-It separates the booster, simplifies engine geometry, remaps the heat shield texture, replaces materials and adds two load-bearing fittings.
-The Ship and Heavy meshes and the tile texture in this directory carry the model attribution.
+The adaptation separates the stages and retains the hulls, flaps, grid fins and cargo door.
+It replaces the engine bays, adds the booster’s two catch fittings and remaps the steel and heat shield surfaces.
+The Ship and Heavy assets in [the mesh library](packages/avatar/) include geometry from that model.
+
+The tower, moving carriage, catch arms, launch mount and engine hardware are artistic reconstructions.
+The scene combines details from different flights with the Block 3 model.
 
 ## Boca Chica
 
-The coastline contains modified Copernicus Sentinel data 2026 from [Sentinel-2 on March 13](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_14RPP_20260313_0_L2A).
-The inner terrain uses USDA [National Agriculture Imagery Program](https://planetarycomputer.microsoft.com/dataset/naip) aerial photography from October 14, 2024.
-Both layers were cropped, resampled and color adjusted for the scene.
-Terrain relief, launch facilities and the catch mechanism are artistic approximations.
+The terrain contains modified Copernicus Sentinel data 2026 from [Sentinel-2 on March 13](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_14RPP_20260313_0_L2A).
+The inner terrain uses USDA Farm Service Agency [National Agriculture Imagery Program](https://planetarycomputer.microsoft.com/dataset/naip) aerial photography from October 14, 2024.
+The dune and wetland elevations use the U.S. Geological Survey [3D Elevation Program](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer).
+The Earth seen behind the stages uses [Suomi NPP VIIRS corrected reflectance](https://worldview.earthdata.nasa.gov/?v=-103.5,20.25,-90,33.75&t=2024-10-13&l=VIIRS_SNPP_CorrectedReflectance_TrueColor) from October 13, 2024, provided by NASA EOSDIS GIBS.
 
-## Audio
+These layers were cropped, resampled and color matched.
+The simulation compresses distances and adds procedural skies, cloud cover and wave crests.
 
-OpenAI Sound generated the original score, engine and metal impact recordings for this example.
-They are mixed with synthesized combustion noise, turbine pitch, wind, hydraulic pumps, surf and bird calls.
-The client triggers the latch, impact and settling sounds from the simulated motion.
+## Sound and picture
 
-## Film
+OpenAI Sound generated the original score, engine roar and metal impacts.
+The mix adds synthesized combustion, turbine whine, wind, hydraulics, surf, bird calls and crowd reactions.
+Live engine state controls the sound and light of each burn.
+The catch and settling sounds follow contact with the tower.
 
-Banana Engine rendered the flight in WebGPU.
-The film slows the separation and catch to half speed.
-Its audio comes from a separate run of the same simulation with the same step sequence.
+Banana Engine rendered the film in WebGPU.
+The edit uses sound from the same simulation run, retimed with the pictures and mixed with the full-length score.
+The repository film includes no broadcast commentary.

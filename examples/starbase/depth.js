@@ -1,0 +1,109 @@
+import { optics } from './optics.js';
+
+const vertex = `
+@vertex
+fn mask(@location(0) local:vec4f)->@builtin(position) vec4f{
+  let ship=local.w>0.5;
+  let y=select(f.axis,f.nose,ship);
+  let x=select(f.lateral,f.transverse,ship);
+  let base=select(f.booster,f.ship,ship);
+  let p=base+x*local.x+y*local.y+cross(x,y)*local.z-f.eye;
+  return vec4f(dot(p,f.right)/(f.lens*f.aspect),dot(p,f.up)/f.lens,0.06,dot(p,f.forward));
+}`;
+
+function hulls() {
+  const points = [];
+  function face(a, b, c, d) {
+    points.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  function lathe(stage, profile) {
+    const slices = 96;
+    function point(i, j) {
+      const [y, r] = profile[j];
+      const angle = (2 * Math.PI * i) / slices;
+      return [r * Math.cos(angle), y, r * Math.sin(angle), stage];
+    }
+    for (let j = 1; j < profile.length; j++) {
+      for (let i = 0; i < slices; i++) {
+        face(point(i, j - 1), point(i + 1, j - 1), point(i + 1, j), point(i, j));
+      }
+    }
+  }
+  lathe(0, [
+    [-32.44, 0],
+    [-32.44, 4.47],
+    [32.74, 4.48],
+    [34.12, 3.88],
+    [35.05, 2.34],
+    [35.46, 0],
+  ]);
+  lathe(1, [
+    [-25.96, 4.47],
+    [13.93, 4.47],
+    [15.5, 4.36],
+    [16.95, 4.15],
+    [18.42, 3.79],
+    [19.9, 3.31],
+    [21.12, 2.8],
+    [23.14, 2.01],
+    [24.33, 1.42],
+    [25.21, 0.9],
+    [25.8, 0.43],
+    [26.17, 0],
+  ]);
+  for (const sign of [-1, 1]) {
+    const wing = (x, y, z) => [sign * x, y, z, 1];
+    face(wing(4.4, -25.93, 0), wing(8.08, -25.93, 0), wing(8.08, -18.45, 0), wing(4.4, -12.65, 0));
+    face(
+      wing(4, 13.7, -1.81),
+      wing(7.32, 15.64, -2.94),
+      wing(7.19, 17.83, -3.27),
+      wing(2.5, 22.7, -1.9),
+    );
+  }
+  return new Float32Array(points);
+}
+
+export function depthPass(device, uniform) {
+  const vertices = hulls();
+  const mesh = device.createBuffer({
+    size: vertices.byteLength,
+    usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+  });
+  device.queue.writeBuffer(mesh, 0, vertices);
+  const module = device.createShaderModule({
+    code: optics + vertex,
+    label: 'Starbase silhouettes',
+  });
+  const pipeline = device.createRenderPipeline({
+    layout: 'auto',
+    vertex: {
+      module,
+      entryPoint: 'mask',
+      buffers: [
+        { arrayStride: 16, attributes: [{ shaderLocation: 0, format: 'float32x4', offset: 0 }] },
+      ],
+    },
+    depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' },
+  });
+  const input = device.createBindGroup({
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [{ binding: 0, resource: { buffer: uniform } }],
+  });
+  return (encoder, view) => {
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [],
+      depthStencilAttachment: {
+        view,
+        depthLoadOp: 'clear',
+        depthStoreOp: 'store',
+        depthClearValue: 0,
+      },
+    });
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, input);
+    pass.setVertexBuffer(0, mesh);
+    pass.draw(vertices.length / 4);
+    pass.end();
+  };
+}

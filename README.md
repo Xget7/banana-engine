@@ -1,36 +1,43 @@
 # Banana Engine
 
-Simulate Roblox physics and run client and server Luau in your browser.
-Banana Engine loads place files and renders them with WebGPU.
-Its Rust simulation runs [Rook](https://github.com/AsyncFinn/rook) as WebAssembly in a web worker.
+Simulate Roblox physics in your browser.
+Banana Engine opens `.rbxl` and `.rbxlx` places, runs server and client Luau, and renders the world with WebGPU.
+[Rook](https://github.com/AsyncFinn/rook), a Rust simulation compiled to WebAssembly, runs in a web worker.
 
-[![Super Heavy returning to the catch tower at Boca Chica in Banana Engine](docs/media/catch.jpg)](docs/media/catch.mp4)
+[![Super Heavy between the catch arms at Boca Chica in Banana Engine](docs/media/catch.jpg)](docs/media/catch.mp4)
 
-[Watch the flight](docs/media/catch.mp4) | [Open the world](examples/catch.rbxlx) | [Read the physics test](examples/catch.test.mjs)
+[Watch the one-minute flight](docs/media/catch.mp4) | [Run the world](#run-the-world) | [Inspect the flight](examples/catch.rbxlx)
 
 ## Can the tower catch Super Heavy?
 
-Two stages lift off together from Boca Chica.
-Six seconds into the flight, a Luau script releases the weld between them.
-Starship keeps climbing as Super Heavy turns back toward the coast.
-The booster has to spend its remaining propellant to slow down and meet two moving arms.
+At Boca Chica, 33 engines lift the stack off the pad.
+Starship lights its six engines while the stages are still joined.
+The weld releases, the ship keeps climbing and Super Heavy turns back toward the coast.
 
-The engines shut down just before contact.
-Gravity carries the booster the last few studs.
-A crossbar welded to the booster lands on two steel supports.
-Disable their collisions after the catch and the booster falls again.
+The booster lights 13 engines to brake, then three carry it through the final approach.
+All three shut down just above the tower arms.
+Gravity closes the last gap.
+Two steel fittings land on the rails, the carriage gives under the load, and the crowd reacts once both supports hold.
 
-The [place file](examples/catch.rbxlx) contains both the server and client scripts.
-The server models drag, throttle response, separate methane and oxygen inventories and a changing effective mass.
-It applies impulses along each stage’s axis and controls pitch through angular velocity.
-The client follows those bodies with nine camera shots and drives the exhaust and sound from the simulation.
-The simulation runs for 30 seconds.
-The 36.3-second film shows the separation and the catch at half speed.
-A [WebGPU add-on](examples/starbase/film.js) softens bright highlights and grades the image.
+**The catch can fail.**
+Press **F** to start short on methane or **M** to miss the tower.
+The [flight test](examples/catch.test.mjs) goes further and removes the supports one at a time.
+Losing one clears the catch signal.
+Losing both drops the booster.
 
-This is a scaled game experiment.
-It uses compressed flight times, three engine groups, simplified collision shapes and scripted tower motion.
-Its parameters are illustrative and do not predict real flight performance.
+The [server script](examples/catch.rbxlx) tracks methane, liquid oxygen and stage mass, applies impulses for thrust and drag, and steers by changing angular velocity.
+The cameras and [WebGPU effects](examples/starbase/film.js) follow the same simulation.
+Banana captured each frame at 3840 × 2160 with 4× MSAA.
+The 1080p film stretches 39.5 seconds of simulation to a minute by slowing the launch, separation, landing burn and catch.
+
+In two 40-second runs at native 1920 × 1080, the player averaged 59.4 fps after loading.
+Both ran in headless Chrome 159 on Ubuntu with a Ryzen 5 2600 and a 6 GB RTX 2060.
+With other builds competing for CPU time, one run on the same machine averaged 10.3 fps.
+
+This is a game simulation.
+Distances and times are compressed, guidance follows a scripted approach and the arms close on a timer.
+The collision shapes simplify the hardware.
+The model cannot predict real flight performance.
 
 ## Run the world
 
@@ -51,29 +58,27 @@ npm run build
 node examples/starbase/run.mjs
 ```
 
-Open [the local player](http://127.0.0.1:4173/?play&nocore) in a WebGPU-capable browser.
+Open [Starbase](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on) in a WebGPU-capable browser.
 
 | Key | Flight experiment |
 | --- | --- |
 | **R** | Launch both stages and follow Super Heavy back to the tower. |
 | **F** | Start with less methane and watch the landing burn cut out early. |
-| **X** | Lose one engine group during braking and let the other two compensate. |
+| **X** | Lose four engines during the landing burn and brake longer on the remaining nine. |
 | **M** | Aim 18 studs beyond the catch point. |
 | **C** | Switch between the flight cameras and a walking view with **WASD**. |
 
 The launcher waits for assets to load before liftoff.
 It serves the [local meshes, textures and audio](examples/starbase/packages/) alongside the place.
-The [ungraded view](http://127.0.0.1:4173/?play&nocore&raw) skips the film shader.
+The [cinema setting](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema) takes more samples through the vapor.
+The [raw view](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&raw) skips the exhaust, vapor and color grade.
 The player uses a fallback avatar when the standard character packages are absent.
 
-With [Chrome configured](web/chrome.mjs), run the catch test in a browser worker.
+With [Chrome configured](web/chrome.mjs), the flight test runs the physics in a worker and the [exhaust test](examples/raptors.test.mjs) counts the lit nozzles in WebGPU frames.
 
 ```sh
-node --test examples/catch.test.mjs
+node --test examples/catch.test.mjs examples/raptors.test.mjs
 ```
-
-The test checks separation, fuel exhaustion, engine loss, a missed approach and a second catch.
-It then removes support under the stationary booster and checks that it falls.
 
 ## Open another place
 
@@ -120,6 +125,7 @@ Both stages adapt [SpaceX Starship Block 3](https://sketchfab.com/3d-models/spac
 See [Starbase credits](examples/starbase/CREDITS.md) for the model changes and imagery sources.
 The Starbase terrain contains modified Copernicus Sentinel data 2026 from [Sentinel-2](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_14RPP_20260313_0_L2A).
 The pad area uses USDA National Agriculture Imagery Program aerial imagery from October 14, 2024, via [Planetary Computer](https://planetarycomputer.microsoft.com/dataset/naip).
+Elevation comes from [USGS 3DEP](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer) and the Earth backdrop uses NASA EOSDIS GIBS imagery.
 The facility layout, terrain heights and descent are approximations.
 The simulation builds on the work of the [Rook contributors](engine/rook/NOTICE).
 The vendored sources retain their licenses for [Rook](engine/rook/LICENSE), [meshoptimizer](web/vendor/meshoptimizer/LICENSE.md) and [Rapier](web/vendor/rapier3d/LICENSE-APACHE).

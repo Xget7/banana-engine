@@ -1,0 +1,67 @@
+local RunService = game:GetService("RunService")
+local vehicle = workspace:WaitForChild("Vehicle")
+local booster = workspace:WaitForChild("Booster"):WaitForChild("Origin")
+local ship = workspace:WaitForChild("Orbiter"):WaitForChild("Origin")
+local last, relight, trim, hotStage = -1, -10, -10, -10
+local function basis(part)
+  local cf = part.CFrame
+  local p, u, x = cf.Position, cf.UpVector, cf.RightVector
+  return string.format(
+    "%.5f %.5f %.5f %.7f %.7f %.7f %.7f %.7f %.7f",
+    p.X,
+    p.Y,
+    p.Z,
+    u.X,
+    u.Y,
+    u.Z,
+    x.X,
+    x.Y,
+    x.Z
+  )
+end
+RunService:BindToRenderStep("StarbaseLens", 1200, function()
+  local camera = workspace.CurrentCamera
+  local t = vehicle:GetAttribute("Time") or 0
+  local p = vehicle:GetAttribute("Power") or 0
+  local count = vehicle:GetAttribute("ActiveRaptors") or 0
+  local thrust = vehicle:GetAttribute("ShipPower") or 0
+  local center = vehicle:GetAttribute("Ring1") or 0
+  local middle = vehicle:GetAttribute("Ring2") or 0
+  local outer = vehicle:GetAttribute("Ring3") or 0
+  local failure = vehicle:GetAttribute("Mode") == "out" and t >= 21.6 and 1 or 0
+  if t < last then
+    relight, trim, hotStage = -10, -10, -10
+  end
+  last = t
+  if thrust > 0 and hotStage < 0 then
+    hotStage = t
+  end
+  if t > 18 and count >= 9 and relight < 0 then
+    relight = t
+  end
+  if relight > 0 and count > 0 and count <= 3 and trim < 0 then
+    trim = t
+  end
+  local stop = vehicle:GetAttribute("Cutoff") or -10
+  print(
+    string.format(
+      "StarbaseLens %.5f %.4f %.4f %d %.4f %s %s %s %.4f %.4f %.4f %d %.5f %.5f %.5f %.5f",
+      t,
+      p,
+      thrust,
+      count,
+      camera.FieldOfView,
+      basis(camera),
+      basis(booster),
+      basis(ship),
+      center,
+      middle,
+      outer,
+      failure,
+      relight,
+      trim,
+      hotStage,
+      stop
+    )
+  )
+end)

@@ -1,108 +1,223 @@
-const shader = `
-@group(0) @binding(0) var scene: texture_2d<f32>;
-@group(0) @binding(1) var linearSampler: sampler;
+import { depthPass } from './depth.js';
+import { exhaust } from './exhaust.js';
+import { optics, readLens } from './optics.js';
+import { ports } from './ports.js';
+import { steam } from './steam.js';
 
-@vertex
-fn vertex(@builtin(vertex_index) i:u32) -> @builtin(position) vec4f {
-  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
-  return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
-}
+const composite = `
+@group(1) @binding(0) var scene: texture_2d<f32>;
+@group(1) @binding(1) var smoke: texture_2d<f32>;
+@group(1) @binding(2) var fire: texture_2d<f32>;
+@group(1) @binding(3) var bilinear: sampler;
 
-fn bright(uv: vec2f) -> vec3f {
-  let s = textureSampleLevel(scene, linearSampler, uv, 0.0).rgb;
-  return s * smoothstep(0.74, 1.0, dot(s, vec3f(0.27,0.65,0.08)));
+fn hot(uv:vec2f)->vec3f {
+  return textureSampleLevel(fire,bilinear,uv,0.0).rgb;
 }
 
 @fragment
-fn film(@builtin(position) p: vec4f) -> @location(0) vec4f {
-  let size = vec2f(textureDimensions(scene));
-  let uv = p.xy / size;
-  let c = textureLoad(scene, vec2i(p.xy), 0).rgb;
-  let edge = uv - vec2f(0.5);
-  let radius = vec2f(1.0, 0.72) * size.y / size;
-  var glow = vec3f(0);
-  for (var i = 0; i < 12; i++) {
-    let a = f32(i) * 2.399963;
-    let v = vec2f(cos(a), sin(a));
-    glow += bright(uv + radius * v * (0.002 + f32(i) * 0.0015));
+fn finish(in:Screen)->@location(0) vec4f{
+  let uv=in.uv;
+  let pixelSize=1.0/vec2f(f.width,f.height);
+  let emission=textureSampleLevel(fire,bilinear,uv,0.0);
+  let gas=emission.rgb;
+  let vapor=textureSampleLevel(smoke,bilinear,uv,0.0)*(1.0-0.87*min(1.0,emission.a));
+  var aura=vec3f(0);
+  let delta=vec2f(1.0/f.aspect,1.0);
+  for(var i=0;i<13;i++){
+    let a=f32(i)*2.399963;
+    let p=uv+delta*vec2f(cos(a),sin(a))*(0.002+0.00021*f32(i*i));
+    aura+=min(hot(p),vec3f(1.7));
   }
-  let luma = dot(c, vec3f(0.2126,0.7152,0.0722));
-  let lift = mix(vec3f(0.022,0.034,0.046), vec3f(0.06,0.025,-0.012), smoothstep(0.09,0.88,luma));
-  let tone = (c - 0.42) * 1.11 + 0.42 + lift;
-  let shaded = tone * (1.0 - 0.34 * dot(edge,edge));
-  let light = glow * vec3f(0.018,0.012,0.008) * (1.0 - luma);
-  return vec4f(saturate(shaded + light), 1.0);
-}`;
+  aura*=0.033;
+  let intensity=dot(gas+aura,vec3f(0.42,0.44,0.14));
+  let heat=field(vec3f(uv*vec2f(230.0*f.aspect,64.0),f.time*23.0)).xy-0.5;
+  let offset=heat*delta*(0.00145*min(0.77,intensity));
+  let screenColor=textureSampleLevel(scene,bilinear,uv+offset,0.0).rgb;
+  let average=(textureSampleLevel(scene,bilinear,uv+pixelSize*vec2f(1.0,0.0),0.0).rgb+
+               textureSampleLevel(scene,bilinear,uv-pixelSize*vec2f(1.0,0.0),0.0).rgb+
+               textureSampleLevel(scene,bilinear,uv+pixelSize*vec2f(0.0,1.0),0.0).rgb+
+               textureSampleLevel(scene,bilinear,uv-pixelSize*vec2f(0.0,1.0),0.0).rgb)*0.25;
+  let clarity=clamp((screenColor-average)*0.22,vec3f(-0.015),vec3f(0.015));
+  var color=screenColor+clarity*(1.0-min(1.0,intensity*6.0));
+  let flare=gas+aura*vec3f(0.45,0.416,0.4);
+  color=vec3f(1.0)-(1.0-color)*exp(-flare);
+  color=color*(1.0-vapor.a)+vapor.rgb;
+  let luma=dot(color,vec3f(0.2126,0.7152,0.0722));
+  let shade=smoothstep(0.05,0.85,luma);
+  let lift=mix(vec3f(0.012,0.022,0.039),vec3f(0.026,0.016,-0.003),shade);
+  let edge=uv-vec2f(0.5);
+  let grain=(hash(in.position.xy+floor(f.time*48.0))-0.5)*0.0065;
+  let graded=(color-0.36)*1.065+0.36+lift;
+  let outColor=graded*(1.0-0.19*dot(edge,edge))+grain;
+  return vec4f(saturate(outColor),1.0);
+}
+`;
 
 export function attach({ canvas, query, fire }) {
   let started = false;
   function progress({ state }) {
     if (started || state === 'loading') return;
     started = true;
-    fire('Launch');
+    fire('Launch', options.has('cinema'));
   }
-  return { progress, ...grade(canvas, query) };
-}
-
-function grade(canvas, query) {
-  if (new URLSearchParams(query).has('raw')) return {};
+  const options = new URLSearchParams(query);
   const context = canvas.getContext('webgpu');
   const config = context?.getConfiguration?.();
-  if (!config) return {};
+  if (!config || options.has('raw')) return { progress };
   const { device, format } = config;
-  const module = device.createShaderModule({ code: shader, label: 'Starbase film' });
-  const pipeline = device.createRenderPipeline({
-    layout: 'auto',
-    vertex: { module, entryPoint: 'vertex' },
-    fragment: { module, entryPoint: 'film', targets: [{ format }] },
+  const full = options.has('cinema');
+  const values = new Float32Array(48 + ports.length * 4);
+  values.set(ports.flat(), 48);
+  values[27] = Number(full);
+  const uniform = device.createBuffer({
+    size: values.byteLength,
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
+  const noise = device.createTexture({
+    size: [64, 64, 64],
+    dimension: '3d',
+    format: 'rgba8unorm',
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+  });
+  const data = new Uint8Array(64 * 64 * 64 * 4);
+  let random = 43219;
+  for (let i = 0; i < data.length; i++) {
+    random ^= random << 13;
+    random ^= random >>> 17;
+    random ^= random << 5;
+    data[i] = random >>> 24;
+  }
+  device.queue.writeTexture(
+    { texture: noise },
+    data,
+    { bytesPerRow: 256, rowsPerImage: 64 },
+    [64, 64, 64],
+  );
   const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+  const repeat = device.createSampler({
+    magFilter: 'linear',
+    minFilter: 'linear',
+    addressModeU: 'repeat',
+    addressModeV: 'repeat',
+    addressModeW: 'repeat',
+  });
+  const fs = GPUShaderStage.FRAGMENT,
+    both = fs | GPUShaderStage.VERTEX;
+  const inputs = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: both, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: fs, texture: { viewDimension: '3d' } },
+      { binding: 2, visibility: fs, sampler: {} },
+      { binding: 3, visibility: fs, texture: { sampleType: 'depth' } },
+    ],
+  });
+  function group(layout, resources) {
+    return device.createBindGroup({
+      layout,
+      entries: resources.map((resource, binding) => ({ resource, binding })),
+    });
+  }
+  const cover = depthPass(device, uniform);
+  let shared, depth, mask;
+  const layers = device.createBindGroupLayout({
+    entries: [
+      ...[0, 1, 2].map((binding) => ({ binding, visibility: fs, texture: {} })),
+      { binding: 3, visibility: fs, sampler: {} },
+    ],
+  });
+  const add = { srcFactor: 'one', dstFactor: 'one', operation: 'add' };
+  function pipeline(src, fragment, target, vertex = 'screen') {
+    const module = device.createShaderModule({ code: optics + src, label: `Starbase ${fragment}` });
+    const layout = device.createPipelineLayout({
+      bindGroupLayouts: fragment === 'finish' ? [inputs, layers] : [inputs],
+    });
+    return device.createRenderPipeline({
+      label: fragment,
+      layout,
+      vertex: { module, entryPoint: vertex },
+      fragment: { module, entryPoint: fragment, targets: [target] },
+    });
+  }
+  const mist = pipeline(steam, 'vapor', { format: 'rgba16float' });
+  const jets = pipeline(
+    exhaust,
+    'gases',
+    { format: 'rgba16float', blend: { color: add, alpha: add } },
+    'nozzle',
+  );
+  const grade = pipeline(composite, 'finish', { format });
   let source,
-    bindings,
-    frames = 0;
+    cloud,
+    glow,
+    images,
+    frames = 0,
+    valid = false;
+  function resize(width, height) {
+    for (const image of [source, cloud, glow, depth]) image?.destroy();
+    depth = device.createTexture({
+      size: [width, height],
+      format: 'depth32float',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    mask = depth.createView();
+    shared = group(inputs, [{ buffer: uniform }, noise.createView(), repeat, mask]);
+    source = device.createTexture({
+      size: [width, height],
+      format,
+      usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    function layer(scale) {
+      return device.createTexture({
+        size: [Math.ceil(width / scale), Math.ceil(height / scale)],
+        format: 'rgba16float',
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      });
+    }
+    cloud = layer(full ? 2 : 3);
+    glow = layer(1);
+    images = group(layers, [source.createView(), cloud.createView(), glow.createView(), sampler]);
+  }
   return {
+    progress,
     frame() {
       const state = context.getConfiguration();
       if (state && !(state.usage & GPUTextureUsage.COPY_SRC)) {
         context.configure({ ...state, usage: state.usage | GPUTextureUsage.COPY_SRC });
       }
     },
-    read() {
-      if (window.rookLoad.frames === frames) return;
+    read(lines) {
+      valid = readLens(lines, values, canvas.width, canvas.height) || valid;
+      if (window.rookLoad.frames === frames || !valid) return;
       frames = window.rookLoad.frames;
       const target = context.getCurrentTexture();
       const { width, height } = target;
-      if (!source || source.width !== width || source.height !== height) {
-        source?.destroy();
-        source = device.createTexture({
-          size: [width, height],
-          format,
-          usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING,
-        });
-        bindings = device.createBindGroup({
-          layout: pipeline.getBindGroupLayout(0),
-          entries: [
-            { binding: 0, resource: source.createView() },
-            { binding: 1, resource: sampler },
-          ],
-        });
-      }
+      if (!source || source.width !== width || source.height !== height) resize(width, height);
+      device.queue.writeBuffer(uniform, 0, values);
       const encoder = device.createCommandEncoder();
       encoder.copyTextureToTexture({ texture: target }, { texture: source }, [width, height]);
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: target.createView(),
-            loadOp: 'clear',
-            clearValue: [0, 0, 0, 1],
-            storeOp: 'store',
-          },
-        ],
-      });
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(0, bindings);
-      pass.draw(3);
-      pass.end();
+      function draw(output, program, count, instances = 1, material = null) {
+        const pass = encoder.beginRenderPass({
+          colorAttachments: [
+            {
+              view: output.createView(),
+              loadOp: 'clear',
+              clearValue: [0, 0, 0, 0],
+              storeOp: 'store',
+            },
+          ],
+        });
+        if (instances) {
+          pass.setPipeline(program);
+          pass.setBindGroup(0, shared);
+          if (material) pass.setBindGroup(1, material);
+          pass.draw(count, instances);
+        }
+        pass.end();
+      }
+      cover(encoder, mask);
+      draw(cloud, mist, 3);
+      draw(glow, jets, 6, values[15] > 0 || values[19] > 0 ? 39 : 0);
+      draw(target, grade, 3, 1, images);
       device.queue.submit([encoder.finish()]);
     },
   };
