@@ -116,7 +116,7 @@ The [optional control adapter](player/README.md#optional-ai-control-adapter) con
 
 Banana Engine is an independent project with partial Roblox compatibility.
 Some services, physics behaviors and assets differ from Studio.
-See [measured differences](docs/probe.md#studio-physics-measurements-on-2026-12-18) and [renderer limitations](web/GRAPHICS.md#known-gaps).
+See the [known differences](docs/differences.md) and the ticket that tracks each one.
 Use trusted places and scripts.
 The local runner executes code and provides no security sandbox.
 

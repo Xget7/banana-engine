@@ -1,0 +1,62 @@
+# Known differences from Roblox Studio
+
+Banana Engine plays part of Roblox, and this page names what is known to differ.
+Each open item carries the ticket that tracks it.
+
+## How the engine is compared
+
+A set is a small world with scripts that run in Studio and in Banana Engine, on the server and on the client.
+Every value a script prints is one row, and a row is different when the two values disagree beyond the tolerance of its set.
+
+On 2026-12-28 the whole collection ran on engine commit `8e7044ee` against saved captures of Studio 0.751.
+
+| Measure | Count |
+| --- | --- |
+| Sets | 494 |
+| Sets with every row equal | 201 |
+| Rows | 94,080 |
+| Different rows | 17,584 |
+
+The count is not a compatibility percentage.
+Sets were written where a difference was suspected, some repeat a world with fixed time steps, and one early difference in a frame by frame trace marks every later row.
+Behavior without a set is unverified, and [BE-500](#open-tickets) tracks the review of the whole API.
+
+## Open tickets
+
+| Ticket | What differs |
+| --- | --- |
+| BE-500 | The declared API has no complete count of matched, restricted, hosted and untested members. |
+| BE-527 | `LogService:GetLogHistoryAsync` for another participant has not been checked with two people. |
+| BE-591 | Path waypoints over smooth terrain take other heights near costed patches, and some routes go around the other side. |
+| BE-594 | The cost of a `PathfindingLink` and of a material patch changes the route at other values. |
+| BE-605 | Some vertices of layered clothing around a recentered head cage differ in the third decimal. |
+| BE-607 | Overlapping parts under load sink deeper, and a freed socket joint drifts further. |
+| BE-608 | Contact points at the edge of a floor can fall on the other side, and a tied `Blockcast` can report another face. |
+| BE-611 | A car's turn radius and wheel spin have no repeatable reference yet. |
+| BE-614 | A curved or concave mesh is cut into other collision hulls. |
+| BE-618 | A client receives the whole world, whatever `StreamingEnabled` says. |
+| BE-626 | A resting character fires `Touched` for fewer limbs. |
+| BE-631 | The default rig keeps Motor6D joints when `AvatarJointUpgrade` is Default. |
+| BE-633 | A loose part stays with the server until a script gives it to a player. |
+| BE-636 | The current Studio templates have not been opened. |
+| BE-646 | A character walking into a rough wall almost head-on sticks where Studio's slides. |
+| BE-649 | Some replicated animation tracks report other values when they start. |
+| BE-650 | A wrapped coroutine that registered a finalizer ends without the error Studio raises. |
+
+## Physics
+
+A dropped part, a stack under load and a free spinning part follow Studio closely and not exactly.
+[Landing and resting](../engine/rook/docs/behavior/physics/landing.md#open-differences-in-resting-and-bouncing-parts) has the measurements.
+Long traces of a tumbling or colliding body drift apart after the first contacts, in Studio between two sessions as well.
+Rapier carries [local patches](../web/vendor/rapier3d/VENDORED.md).
+
+## Not included
+
+- Roblox accounts, published places, matchmaking, purchases and moderation need Roblox's own servers.
+- Roblox's avatar packages, fonts and default sounds are not in this repository.
+- Speech synthesis and speech to text have no offline service.
+- A VehicleSeat shows no speed display.
+- The native client lays its GUI out in physical pixels, so it looks small on a dense display.
+- R15 is the only supported body.
+
+The page of each feature in [the behavior reference](../engine/rook/docs/README.md) states its own limits.

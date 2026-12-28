@@ -56,13 +56,7 @@ Check its working directory before reporting a live update.
 
 ## Known gaps
 
-- Not simulated: AnimationConstraint and ControllerManager.
-  A model with one loads, and it does nothing.
-- Rapier caps a body at 400 studs a second.
-- A VehicleSeat does not turn hinges or legacy motors by itself (`MaxSpeed`, `Torque`, `TurnSpeed`), and there is no VehicleSeat speed HUD.
-- web/vendor/rapier3d is crates.io's Rapier 0.36.1 with one change, a `PARENT_POSE` flag (VENDORED.md).
-  It goes once a Rapier release carries the fix.
-- The native rook-client lays its GUI out in physical pixels, so on a dense display its GUI is small.
+- [Known differences](../docs/differences.md) lists what the engine does unlike Studio.
 - Measured for a faster start, not acted on: in 300 steps xget.rbxl reads 105 package files, the baseplate 102 and Clearview 135, 99 of them common to all three.
   A bundle, if any, should come from a measured list.
 
@@ -74,8 +68,6 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
 3. A player who sits within those two seconds gets the gauges and no dashboard, which is the model's own race.
 4. Move the model before its children are parented to Workspace (models.luau does), since its scripts weld and unanchor it where they find it.
 5. A ScreenGui inside a model belongs to the model's scripts, which clone it to PlayerGui; only a ScreenGui at the file's top level is the importer's to parent.
-
-Send Fable any model that loads and then misbehaves (its path here, never its contents): it becomes a test, and the engine side gets fixed.
 
 ## Log
 

@@ -37,6 +37,7 @@ Start with the [editor](../README.md), [build setup](contributing/setup.md) or [
 | --- | --- |
 | Follow a key press through physics, rendering and the FPS meter | [BananaEngine map](web/bananaengine-map.md) |
 | Edit web or Rook, publish or roll back | [Owners and live builds](../web/GRAPHICS.md) |
+| See what differs from Roblox Studio | [Known differences](differences.md) |
 | Build or serve a tab | [Web lab setup](web/setup.md) |
 | Photograph pending work in a running copy of a place | [Work photos](web/photos.md) |
 | Understand rendering, detail and frame timing | [Graphics behavior](web-graphics.md) |
