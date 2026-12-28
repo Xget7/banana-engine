@@ -1,4 +1,6 @@
+use crate::session::host::{ServerHost, ToServer};
 use crate::tests::*;
+use rook_lua_characters::{TrackChange, TrackMessage};
 
 const NPC: &str = r#"
     local npc = Instance.new("Model")
@@ -33,6 +35,10 @@ const PLAY: &str = r#"
 "#;
 
 const NPC_ANIMATOR: &str = "workspace.NPC.AnimationController.Animator";
+
+fn own(player: &str) -> String {
+    format!("game.Players.{player}.Character.Humanoid.Animator")
+}
 
 fn playing(dm: &DataModel, animator: &str) -> String {
     dm.run_extra_script(&format!(
@@ -84,4 +90,157 @@ fn a_server_track_poses_the_npc_for_clients_there_and_late() {
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn only_a_players_own_character_tracks_reach_the_others() {
+    let mut session = session_with(NPC, &["A", "B"], 1.0, &Options::default());
+    let play = format!(
+        r#"
+        local animation = Instance.new("Animation")
+        animation.AnimationId = "rbxassetid://5"
+        _G.track = {}:LoadAnimation(animation)
+        _G.track:Play(0)
+        {NPC_ANIMATOR}:LoadAnimation(animation):Play(0)
+        "#,
+        own("A")
+    );
+    session.client(0).unwrap().run_extra_script(&play).unwrap();
+    for (change, expected) in [
+        ("", "1"),
+        ("_G.track:AdjustSpeed(3)", "3"),
+        ("_G.track:Stop(0)", ""),
+    ] {
+        session.client(0).unwrap().run_extra_script(change).unwrap();
+        session.run_for(0.3);
+        let seen = [
+            session.server(),
+            session.client(0).unwrap(),
+            session.client(1).unwrap(),
+        ];
+        for (i, dm) in seen.into_iter().enumerate() {
+            assert_eq!(playing(dm, &own("A")), expected, "{change} {i}");
+        }
+        assert_eq!(playing(session.server(), NPC_ANIMATOR), "", "{change}");
+        assert_eq!(
+            playing(session.client(1).unwrap(), NPC_ANIMATOR),
+            "",
+            "{change}"
+        );
+    }
+}
+
+#[test]
+fn the_server_bounds_what_a_client_says_about_tracks() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(&server, "ServerScriptService", "Setup", NPC);
+    server.start();
+    let mut host = ServerHost::new(server);
+    let (a, _) = host.join("A", 1).unwrap();
+    let (b, _) = host.join("B", 2).unwrap();
+    for _ in 0..60 {
+        host.step();
+        let _ = host.updates();
+    }
+    let animator = |path: &str| {
+        let w = host.server().runtime.world();
+        let mut names = path.split('.');
+        let first = w.dom.find_service(names.next().unwrap()).unwrap();
+        names.fold(first, |at, name| {
+            let child = w.dom.find_first_child(at, name, false);
+            child
+                .or_else(|| w.dom.ref_property(at, name))
+                .unwrap_or_else(|| panic!("{path}"))
+        })
+    };
+    let of_a = animator("Players.A.Character.Humanoid.Animator");
+    let of_b = animator("Players.B.Character.Humanoid.Animator");
+    let npc = animator("Workspace.NPC.AnimationController.Animator");
+    let id = |n: u64| InstanceId::from_ref(rook_types::InstanceRef((1 << 32) | n));
+    let play = |track: u64, animator, asset: String, weight: f32, speed: f32, time: f32| {
+        ToServer::Track(TrackMessage {
+            track: id(track),
+            change: TrackChange::Play {
+                animator,
+                animation: asset,
+                looped: Some(true),
+                priority: None,
+                fade: 0.0,
+                weight,
+                speed,
+                time,
+            },
+        })
+    };
+    let change = |track: u64, change| {
+        ToServer::Track(TrackMessage {
+            track: id(track),
+            change,
+        })
+    };
+    let asset = || "rbxassetid://5".to_owned();
+    for (name, message) in [
+        ("an NPC", play(1, npc, asset(), 1.0, 1.0, 0.0)),
+        ("another player's", play(1, of_b, asset(), 1.0, 1.0, 0.0)),
+        (
+            "endless weight",
+            play(1, of_a, asset(), f32::INFINITY, 1.0, 0.0),
+        ),
+        ("no speed", play(1, of_a, asset(), 1.0, f32::NAN, 0.0)),
+        ("negative time", play(1, of_a, asset(), 1.0, 1.0, -1.0)),
+        ("huge id", play(1, of_a, "x".repeat(600), 1.0, 1.0, 0.0)),
+    ] {
+        host.deliver(a, message);
+        for animator_path in [own("A"), own("B"), NPC_ANIMATOR.to_owned()] {
+            assert_eq!(playing(host.server(), &animator_path), "", "{name}");
+        }
+    }
+    host.deliver(a, play(1, of_a, asset(), 1.0, 1.0, 0.0));
+    host.deliver(b, change(1, TrackChange::Stop { fade: 0.0 }));
+    host.deliver(a, change(1, TrackChange::Speed(f32::NAN)));
+    assert_eq!(playing(host.server(), &own("A")), "1");
+
+    for n in 0..300 {
+        host.deliver(b, play(100 + n, of_b, asset(), 1.0, 1.0, 0.0));
+    }
+    let held = playing(host.server(), &own("B"));
+    assert_eq!(held.split(' ').count(), 256, "tracks of one client");
+
+    for n in 0..150 {
+        host.deliver(
+            a,
+            play(1, of_a, format!("rbxassetid://{}", 100 + n), 1.0, 1.0, 0.0),
+        );
+    }
+    assert_eq!(playing(host.server(), &own("A")), "1", "one track per id");
+    for _ in 0..60 {
+        host.step();
+        let _ = host.updates();
+    }
+    for n in 0..150 {
+        host.deliver(
+            a,
+            play(1, of_a, format!("rbxassetid://{}", 1000 + n), 1.0, 1.0, 0.0),
+        );
+    }
+    host.deliver(a, play(2, of_a, asset(), 1.0, 7.0, 0.0));
+    assert_eq!(
+        playing(host.server(), &own("A")).split(' ').count(),
+        2,
+        "a known id still plays past the limit"
+    );
+    host.deliver(
+        a,
+        play(3, of_a, "rbxassetid://9999".to_owned(), 1.0, 9.0, 0.0),
+    );
+    assert!(
+        !playing(host.server(), &own("A")).contains('9'),
+        "too many ids"
+    );
+
+    for n in 1..=600 {
+        host.deliver(a, change(2, TrackChange::Speed(n as f32)));
+    }
+    let speeds = playing(host.server(), &own("A"));
+    assert!(!speeds.split(' ').any(|s| s == "600"), "rate: {speeds}");
 }

@@ -170,12 +170,15 @@ Rook sends what is done to a track, with the track's settings at that moment, an
 - `Play`, `Stop` with its fade, `AdjustSpeed`, `AdjustWeight` and writes of `TimePosition`, `Looped` and `Priority` cross, and the receiver's track fires its own events (measured).
 - The receiver's track is named `Animation` and its Animation has no parent (measured).
 - A client that joins, or that a rig reaches later, starts a running track at `TimePosition` 0 with its current weight, speed, priority and looping (measured).
+- A client's tracks reach the server only from an Animator the server made in that player's own character: not from an NPC, even one the client owns, and not from an Animator the client made (measured).
+- The server passes them on to the other clients and never back to their player (Inference: Studio runs one player here).
+- The server drops a change holding a number that is not finite or is out of range, or an id over 512 bytes, keeps at most 256 tracks and 256 animation ids for one player, and takes 500 track messages a second from it (Rook's limits; Studio's are unmeasured).
+- What the server does to a client's own track does not reach that client (Inference).
 - An id registered at run time does not load on the other side.
   Studio's Play solo did load it, likely because its server and client share a process (Inference); a live game is unmeasured.
 
 ## Not done yet
 
-- A client's tracks don't reach the server, so other players don't see them.
 - Inverse kinematics, AnimationConstraints, FaceControls and layered clothing are not implemented.
 - Animation graphs: no graph animation is read, so track parameters have no graph nodes to drive and no defaults.
 - `Animator:RegisterEvaluationParallelCallback` has no resolved Creator Hub declaration or documented behavior in the local library snapshot, so it stays explicitly unimplemented instead of accepting a callback that never runs.

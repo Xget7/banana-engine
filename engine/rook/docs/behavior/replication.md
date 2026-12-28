@@ -199,7 +199,7 @@ clients: the moves of a player's own character, which its client
 simulates (network ownership; see
 [who simulates a character](physics/ownership.md)), and the Tools it
 equips.
-Remote events and ClickDetector clicks also reach the server.
+Remote events and ClickDetector clicks also reach the server, and so do the [animation tracks](characters/animation.md#replication) of the player's own character.
 
 ## Remote arguments
 

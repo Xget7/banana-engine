@@ -61,6 +61,7 @@ pub(super) enum Kind {
     Invoke,
     Unreliable,
     Action,
+    Track,
 }
 
 #[derive(Debug, Default)]
@@ -71,7 +72,7 @@ struct Lane {
 
 #[derive(Debug, Default)]
 pub(super) struct Lanes {
-    lanes: [Lane; 4],
+    lanes: [Lane; 5],
     filled: Option<f64>,
 }
 

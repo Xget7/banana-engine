@@ -21,6 +21,7 @@ pub(super) struct Admitted {
 pub(super) fn admit(
     dom: &rook_dom::Dom,
     limits: &NetworkLimits,
+    player: InstanceId,
     sees: &dyn Fn(InstanceId) -> bool,
     message: &mut ToServer,
 ) -> Result<Admitted, &'static str> {
@@ -30,6 +31,24 @@ pub(super) fn admit(
     let good = match message {
         ToServer::Heard { time } => time.is_finite(),
         ToServer::Kick { .. } => true,
+        ToServer::Track(track) => {
+            kind = Some(Kind::Track);
+            bytes = size_of::<ToServer>();
+            if let TrackChange::Play {
+                animator,
+                ref animation,
+                ..
+            } = track.change
+            {
+                bytes += animation.len();
+                let character = dom.ref_property(player, "Character");
+                track.is_valid()
+                    && is(animator, "Animator")
+                    && character.is_some_and(|c| dom.is_ancestor_of(c, animator))
+            } else {
+                track.is_valid()
+            }
+        }
         ToServer::Click { detector, event } => {
             kind = Some(Kind::Action);
             is(*detector, "ClickDetector") && CLICKS.contains(event)

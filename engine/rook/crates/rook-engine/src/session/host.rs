@@ -116,6 +116,7 @@ pub enum ToServer {
         time: f64,
     },
     Remote(RemoteMessage),
+    Track(TrackMessage),
     /// The player clicked a ClickDetector: its events fire on the server
     /// too, with the server's Player (creator-docs ClickDetector).
     Click {

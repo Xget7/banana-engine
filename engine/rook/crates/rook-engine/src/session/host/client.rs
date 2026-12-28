@@ -863,6 +863,31 @@ impl ClientHost {
                 out.push(pose);
             }
         }
+        for changed in self.client.runtime().take_track_changes() {
+            if changed.from.is_some() {
+                continue;
+            }
+            let own = {
+                let w = self.client.runtime().world();
+                (w.dom.local_player())
+                    .and_then(|p| w.dom.ref_property(p, "Character"))
+                    .is_some_and(|c| w.dom.is_ancestor_of(c, changed.animator))
+            };
+            let mut message = changed.message;
+            if !own || self.sink.server_id(changed.animator).is_none() {
+                continue;
+            }
+            if let TrackChange::Play {
+                ref mut animator, ..
+            } = message.change
+            {
+                let Some(server) = self.sink.server_id(*animator) else {
+                    continue;
+                };
+                *animator = server;
+            }
+            out.push(ToServer::Track(message));
+        }
         for seat in self.client.runtime().take_seats_left() {
             if let Some(seat) = self.sink.server_id(seat) {
                 out.push(ToServer::LeaveSeat { seat });

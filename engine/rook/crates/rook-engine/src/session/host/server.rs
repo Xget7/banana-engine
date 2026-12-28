@@ -948,7 +948,7 @@ impl ServerHost {
                         || source.visible(&w.dom, id)
                         || (self.left.get(&id)).is_some_and(|(to, _)| to.includes(player)))
             };
-            admission::admit(&w.dom, &self.server.network, &sees, message)
+            admission::admit(&w.dom, &self.server.network, player, &sees, message)
         };
         match admitted {
             Ok(admitted) => Some(admitted),
@@ -1116,6 +1116,7 @@ impl ServerHost {
                 angular,
             } => self.apply_pose(index, player, part, cframe, [linear, angular]),
             ToServer::Kick { message } => rt.request_kick(player, message),
+            ToServer::Track(track) => rt.apply_track(Some(player), &track),
             ToServer::DragStart {
                 detector,
                 clicked_part,
