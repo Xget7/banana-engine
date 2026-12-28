@@ -1280,3 +1280,10 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 28,246,113 to 28,255,408 bytes.
   Of 42 sets compared with Studio none is worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 101, 2026-12-28: simulation `cea085f5ed8eb4f5` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch101`.
+  With `Immediate` signals each connection runs at most 6 nested calls, and a chain through different events goes as far as 128 calls, as in Studio.
+  Before, any chain ended after 10.
+  Handlers that branch without end stop at the script timeout.
+  `browser.wasm` goes from 28,255,408 to 28,250,557 bytes.
+  Of 65 sets compared with Studio none is worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
