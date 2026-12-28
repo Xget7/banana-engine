@@ -1221,3 +1221,14 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 28,004,799 to 28,081,295 bytes.
   Of 112 sets compared with Studio none is worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 94, 2026-12-27: simulation `913a0a34fd3dc15c` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch94`.
+  Layered clothing takes the texture coordinate of a cage seam in Studio's order.
+  The default sky is tinted under an Atmosphere.
+  A path climbs steep terrain by jumping where nothing else reaches: 17 of 48 new lanes against 9 before and 43 in Studio, with other waypoint counts.
+  A Rotation IKControl solves a straight chain of three in one pass.
+  A cancelled mouse press or touch is released without a click.
+  An R15 body with the joint upgrade enabled holds its accessories with a rigid constraint.
+  Meshes made by the server and by the client no longer share a number.
+  `browser.wasm` goes from 28,081,295 to 28,127,039 bytes.
+  Of 77 sets compared with Studio none is worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
