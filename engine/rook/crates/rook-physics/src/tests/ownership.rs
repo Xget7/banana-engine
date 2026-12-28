@@ -325,7 +325,7 @@ fn a_platform_led_under_the_character_neither_runs_on_nor_reverses() {
 }
 
 #[test]
-fn a_placement_nothing_stands_on_is_held_as_long_as_the_playback_delay() {
+fn a_placement_nothing_stands_on_is_held_longer_than_the_playback_delay() {
     let mut dom = Dom::new();
     let size = Vec3::new(40.0, 1.0, 12.0);
     let platform = part(&mut dom, Vec3::new(0.0, 20.0, 0.0), size, false);
@@ -357,7 +357,7 @@ fn a_placement_nothing_stands_on_is_held_as_long_as_the_playback_delay() {
         .windows(2)
         .take_while(|w| (w[1] - w[0]).abs() < 0.001)
         .count();
-    assert_eq!(held, 9, "held {held}");
+    assert_eq!(held, 11, "held {held}");
 }
 
 /// A played assembly nothing simulated is near sleeps in Rapier and is

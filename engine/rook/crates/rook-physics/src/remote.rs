@@ -18,6 +18,8 @@ use crate::joints::part_joints;
 /// client had, which arrived about 30 times a second.
 const DELAY: f64 = 0.146;
 
+const PLACED_HOLD: f64 = 0.185;
+
 /// Past the server's newest frame (its updates are late), a track goes on
 /// at its velocity for at most this long, then waits (Inference: the delay
 /// is there to cover late updates, so a gap longer than it is a stop).
@@ -599,7 +601,8 @@ impl Physics {
             lead,
         } = self.playback.tracks.entry(h).or_insert_with(|| {
             // Played on from where it's shown.
-            let (first, lead) = placed.map_or((current, from - clock), |p| (p.shown, 0.0));
+            let (first, lead) =
+                placed.map_or((current, from - clock), |p| (p.shown, DELAY - PLACED_HOLD));
             Track {
                 snapshots: VecDeque::from([first]),
                 lead,
@@ -807,7 +810,11 @@ impl Physics {
         let Playback { tracks, near, .. } = &mut self.playback;
         for (handle, track) in tracks {
             // Keep the update before the clock, for the span it's in.
-            track.lead -= track.lead * (f64::from(h) / CATCH_UP).min(1.0);
+            let holding = track.lead < 0.0
+                && (track.snapshots.front()).is_some_and(|s| clock + track.lead < s.time);
+            if !holding {
+                track.lead -= track.lead * (f64::from(h) / CATCH_UP).min(1.0);
+            }
             let shown = clock + track.lead;
             while track.snapshots.len() > 1 && track.snapshots[1].time <= shown {
                 track.snapshots.pop_front();
