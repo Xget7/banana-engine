@@ -227,14 +227,20 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
         .load(
             r#"
             local std = ...
-            local get_callback, wait = std.get_callback, std.task.wait
+            local registered_callback, wait, error = std.registered_callback, std.task.wait, std.error
             return function(object, name)
-                local callback = get_callback(object, name)
+                local callback, outlives, abandoned = registered_callback(object, name)
                 while not callback do
                     wait()
-                    callback = get_callback(object, name)
+                    callback, outlives, abandoned = registered_callback(object, name)
                 end
-                return callback
+                if abandoned then
+                    error(
+                        "Script that implemented this callback has been destroyed while calling async callback",
+                        0
+                    )
+                end
+                return callback, outlives
             end
             "#,
         )
@@ -249,8 +255,14 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
             local std = ...
             local wait_for_callback, reply, pcall, pack, unpack =
                 std.wait_for_callback, std.reply, std.pcall, std.table.pack, std.table.unpack
+            local continue_as = std.continue_as
             return function(remote, name, call, ...)
-                local callback = wait_for_callback(remote, name)
+                local found, callback, outlives = pcall(wait_for_callback, remote, name)
+                if not found then
+                    reply(call, false, callback)
+                    return
+                end
+                continue_as(callback, outlives)
                 local results = pack(pcall(callback, ...))
                 reply(call, unpack(results, 1, results.n))
             end

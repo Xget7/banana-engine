@@ -15,7 +15,7 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::args::{display_value, type_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
 use crate::runtime::signal::SignalKey;
-use crate::runtime::threads::{fire_with, watchdog};
+use crate::runtime::threads::{fire_with, set_by_outliving, stopped_function, watchdog};
 
 /// Each listener gets its own copy, made now, not when it runs.
 pub(super) fn bindable_fire(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -75,15 +75,49 @@ pub(crate) fn set_callback(
             t
         }
     };
-    t.raw_set(name, f)
+    let entry = match f {
+        Some(f) => {
+            let outlives = set_by_outliving(lua, &f);
+            Some(lua.create_sequence_from([LuaValue::Function(f), LuaValue::Boolean(outlives)])?)
+        }
+        None => None,
+    };
+    t.raw_set(name, entry)
 }
 
 pub fn get_callback(lua: &Lua, id: InstanceId, name: &str) -> mlua::Result<Option<Function>> {
+    Ok(callback_entry(lua, id, name)?.map(|(f, _)| f))
+}
+
+fn callback_entry(lua: &Lua, id: InstanceId, name: &str) -> mlua::Result<Option<(Function, bool)>> {
     let key = crate::api::instance::key_of(id);
-    match callbacks_table(lua)?.raw_get::<Option<mlua::Table>>(key)? {
-        Some(t) => t.raw_get(name),
+    let Some(t) = callbacks_table(lua)?.raw_get::<Option<mlua::Table>>(key)? else {
+        return Ok(None);
+    };
+    match t.raw_get::<Option<mlua::Table>>(name)? {
+        Some(entry) => Ok(Some((entry.raw_get(1)?, entry.raw_get(2)?))),
         None => Ok(None),
     }
+}
+
+pub(crate) struct Registered {
+    pub function: Function,
+    pub outlives: bool,
+    pub abandoned: bool,
+}
+
+pub(crate) fn registered_callback(
+    lua: &Lua,
+    id: InstanceId,
+    name: &str,
+) -> mlua::Result<Option<Registered>> {
+    Ok(
+        callback_entry(lua, id, name)?.map(|(function, outlives)| Registered {
+            abandoned: !outlives && stopped_function(lua, &function),
+            function,
+            outlives,
+        }),
+    )
 }
 
 /// `Invoke`, written in Luau: it waits until a callback is set.
@@ -94,7 +128,8 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
             local std = ...
             local wait_for_callback, copy = std.wait_for_callback, std.copy_bindable
             local function call(self, ...)
-                return wait_for_callback(self, "OnInvoke")(...)
+                local callback = wait_for_callback(self, "OnInvoke")
+                return callback(...)
             end
             return function(self, ...)
                 return copy(call(self, copy(...)))

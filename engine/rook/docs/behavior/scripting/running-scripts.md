@@ -39,8 +39,20 @@ They are in `close91/life99` with its `fire`, `between` and `yield` folders, and
 
 Rook ends what is pending at the removal and keeps what running code registers afterwards.
 
-Not measured: `BindToRenderStep` and callbacks such as `OnServerInvoke` set by the surviving thread.
-Rook does not run them.
+### Callbacks and render steps
+
+Two Play sessions on the same Studio gave the same 34 rows, in `close91/callbacks100` of the Studio evidence.
+They cover `OnInvoke`, `OnServerInvoke`, `OnClientInvoke` and `BindToRenderStep`.
+
+- Those the surviving thread sets work, at once or after a wait, and may yield.
+- A render step bound before the removal no longer runs.
+- Invoking a callback set before the removal fails with `Script that implemented this callback has been destroyed while calling async callback`.
+  The message is the same for a destroyed script, one moved out and one that another script removes.
+- When the script stops while its callback waits, the caller is never answered.
+
+Rook differs in one row: `BindableFunction:Invoke` runs the callback on the caller's thread, so a callback that was waiting still answers.
+
+Not measured: other callbacks, such as `OnIncomingMessage`.
 
 ## When a script starts
 

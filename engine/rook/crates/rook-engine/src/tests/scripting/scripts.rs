@@ -773,3 +773,155 @@ fn a_client_runs_replicated_first_before_its_player_scripts() {
         ["replicated first", "player scripts"]
     );
 }
+
+#[test]
+fn callbacks_and_render_steps_end_with_their_script_unless_a_surviving_thread_set_them() {
+    const BODY: &str = r#"
+        local rs = game:GetService("ReplicatedStorage")
+        local kind, case = script.Name:match("(%a+)_(%a+)")
+        local target = rs:FindFirstChild(script.Name)
+        local function set(result)
+            local function answer()
+                if case == "during" then task.wait(0.6) end
+                if case == "yields" then task.wait(0.1) end
+                return result
+            end
+            if kind == "Bindable" then
+                target.OnInvoke = answer
+            elseif kind == "Server" then
+                target.OnServerInvoke = answer
+            elseif kind == "Client" then
+                target.OnClientInvoke = answer
+            else
+                game:GetService("RunService"):BindToRenderStep(script.Name, 200, function()
+                    if rs:GetAttribute(script.Name) then
+                        rs:SetAttribute(script.Name, nil)
+                        print(script.Name, answer())
+                    end
+                end)
+            end
+        end
+        if case == "old" or case == "during" then set("old") end
+        task.wait(0.5)
+        script.Parent = nil
+        if case == "new" then set("new") end
+        task.wait(0.1)
+        if case == "yields" then set("new") end
+    "#;
+    const ASK: &str = r#"
+        local rs = game:GetService("ReplicatedStorage")
+        local function ask(name, method, ...)
+            print(name, pcall(rs[name][method], rs[name], ...))
+        end
+    "#;
+    let mut server = Server::new(&Options::default()).unwrap();
+    let rs = service(&server, "ReplicatedStorage");
+    let player = service(&server, "StarterPlayer");
+    let locals = add_under(
+        &server,
+        player,
+        "StarterPlayerScripts",
+        "StarterPlayerScripts",
+        "",
+    );
+    for case in ["old", "new", "yields", "during"] {
+        if case != "during" {
+            add_under(
+                &server,
+                rs,
+                "BindableFunction",
+                &format!("Bindable_{case}"),
+                "",
+            );
+            add_script(
+                &server,
+                "ServerScriptService",
+                &format!("Bindable_{case}"),
+                BODY,
+            );
+            add_under(
+                &server,
+                locals,
+                "LocalScript",
+                &format!("Render_{case}"),
+                BODY,
+            );
+        }
+        add_under(&server, rs, "RemoteFunction", &format!("Server_{case}"), "");
+        add_script(
+            &server,
+            "ServerScriptService",
+            &format!("Server_{case}"),
+            BODY,
+        );
+        add_under(&server, rs, "RemoteFunction", &format!("Client_{case}"), "");
+        add_under(
+            &server,
+            locals,
+            "LocalScript",
+            &format!("Client_{case}"),
+            BODY,
+        );
+    }
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Asks",
+        &format!(
+            r#"{ASK}
+            local player = game.Players.PlayerAdded:Wait()
+            task.wait(0.4)
+            task.spawn(ask, "Client_during", "InvokeClient", player)
+            task.wait(0.6)
+            for _, case in {{ "old", "new", "yields" }} do
+                ask("Bindable_" .. case, "Invoke")
+                ask("Client_" .. case, "InvokeClient", player)
+            end
+            "#
+        ),
+    );
+    add_under(
+        &server,
+        locals,
+        "LocalScript",
+        "Asks",
+        &format!(
+            r#"{ASK}
+            task.spawn(ask, "Server_during", "InvokeServer")
+            task.wait(1)
+            for _, case in {{ "old", "new", "yields" }} do
+                ask("Server_" .. case, "InvokeServer")
+            end
+            for _, case in {{ "old", "new", "yields" }} do
+                rs:SetAttribute("Render_" .. case, true)
+            end
+            "#
+        ),
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(2.5);
+    const GONE: &str = "false Script that implemented this callback has been destroyed while calling async callback";
+    assert_eq!(
+        lines(session.server()),
+        [
+            format!("Bindable_old {GONE}"),
+            format!("Client_old {GONE}"),
+            "Bindable_new true new".into(),
+            "Client_new true new".into(),
+            "Bindable_yields true new".into(),
+            "Client_yields true new".into(),
+        ]
+    );
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            format!("Server_old {GONE}"),
+            "Server_new true new".into(),
+            "Server_yields true new".into(),
+            "Render_new new".into(),
+            "Render_yields new".into(),
+        ]
+    );
+}

@@ -3,7 +3,8 @@
 -- one failing doesn't stop the rest (creator-docs
 -- RunService:BindToRenderStep). Binding a name again replaces it.
 local std = ...
-local task, table = std.task, std.table
+local table = std.table
+local set_by_outliving, run_registered = std.set_by_outliving, std.run_registered
 
 local bindings = {}
 local count = 0
@@ -22,7 +23,7 @@ end
 function api.bind(name, priority, fn)
 	api.unbind(name)
 	count += 1
-	table.insert(bindings, { name = name, priority = priority, fn = fn, order = count })
+	table.insert(bindings, { name = name, priority = priority, fn = fn, order = count, outlives = set_by_outliving(fn) })
 	-- Equal priorities keep the order they were bound in.
 	table.sort(bindings, function(a, b)
 		if a.priority ~= b.priority then
@@ -37,7 +38,7 @@ function api.step(dt)
 		return
 	end
 	for _, b in table.clone(bindings) do
-		task.spawn(b.fn, dt)
+		run_registered(b.fn, b.outlives, dt)
 	end
 end
 

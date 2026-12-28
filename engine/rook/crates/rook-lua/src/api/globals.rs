@@ -103,6 +103,35 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
     std.set(
+        "registered_callback",
+        lua.create_function(|lua, (inst, name): (mlua::AnyUserData, String)| {
+            let id = super::instance::borrowed_id(&inst)?;
+            let found = super::methods::instances::bindables::registered_callback(lua, id, &name)?;
+            Ok(found.map_or((None, false, false), |r| {
+                (Some(r.function), r.outlives, r.abandoned)
+            }))
+        })?,
+    )?;
+    std.set(
+        "set_by_outliving",
+        lua.create_function(|lua, f: Function| {
+            Ok(crate::runtime::threads::set_by_outliving(lua, &f))
+        })?,
+    )?;
+    std.set(
+        "run_registered",
+        lua.create_function(|lua, (f, outlives, args): (Function, bool, MultiValue)| {
+            crate::runtime::threads::run_registered(lua, f, outlives, args);
+            Ok(())
+        })?,
+    )?;
+    std.set(
+        "continue_as",
+        lua.create_function(|lua, (f, outlives): (Function, bool)| {
+            crate::runtime::threads::continue_as(lua, &f, outlives)
+        })?,
+    )?;
+    std.set(
         "string_argument",
         lua.create_function(|_, v: LuaValue| Ok(string_text(&v)))?,
     )?;

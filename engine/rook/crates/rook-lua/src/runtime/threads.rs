@@ -101,12 +101,34 @@ fn outliving_thread(lua: &Lua, func: Function) -> mlua::Result<Thread> {
 }
 
 pub(crate) fn handler_for(lua: &Lua, func: Function) -> Handler {
-    let outlives = stopped_function(lua, &func) && of_stopped_script(lua, &lua.current_thread());
-    if outlives {
+    if set_by_outliving(lua, &func) {
         Handler::Outliving(func)
     } else {
         Handler::Call(func)
     }
+}
+
+pub(crate) fn set_by_outliving(lua: &Lua, func: &Function) -> bool {
+    stopped_function(lua, func) && of_stopped_script(lua, &lua.current_thread())
+}
+
+pub(crate) fn run_registered(lua: &Lua, func: Function, outlives: bool, args: MultiValue) {
+    let handler = if outlives {
+        Handler::Outliving(func)
+    } else {
+        Handler::Call(func)
+    };
+    run_handler(lua, handler, args.into_vec());
+}
+
+pub(crate) fn continue_as(lua: &Lua, func: &Function, outlives: bool) -> mlua::Result<()> {
+    let thread = lua.current_thread();
+    lua.named_registry_value::<Table>("rook.thread_owners")?
+        .raw_set(thread.clone(), func.environment())?;
+    if outlives {
+        outlive(lua, &thread);
+    }
+    Ok(())
 }
 
 fn finalize(lua: &Lua, thread: &Thread, state: &str, mut values: MultiValue) {
