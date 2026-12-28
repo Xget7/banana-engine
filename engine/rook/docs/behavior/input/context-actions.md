@@ -100,10 +100,16 @@ Measured in Studio 0.751.0.7511598 on 2026-12-25, `interface-input/cas-order`.
   `desktop-fixed` wait for it, with a time limit; the shared `cas-touch`
   set is unchanged and doesn't wait.
 
+Two fresh iPhone XR simulations in Studio 0.751.0.7511605 placed `One` at 8 when it bound before `EmotesMenuToggleAction`.
+The emotes action then took 9 and the thumbstick moved to 10.
+Waiting for the emotes action before binding `One` gave 9 for `One`.
+Rook matched both orders.
+
 ## Customization and local tool icons
 
-Not yet checked against Studio (2026-12-18, implemented from creator-docs
-ContextActionService and verified by Rook tests only).
+Measured in Studio 0.751.0.7511605 on 2026-12-27 with `touch_button` and `tool_icon`.
+With one tool, the local icon changed from an empty string to the tool's texture when equipped and back to an empty string when unequipped.
+The argument checks below also have native tests.
 
 - `SetDescription`, `SetImage` and `SetTitle` keep their values on a bound
   action, and `GetBoundActionInfo` / `GetAllBoundActionInfo` include
