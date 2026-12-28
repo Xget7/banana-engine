@@ -315,12 +315,13 @@ then disabling and enabling collision, produced the sequence
 `Blocked(4), Unblocked(4), Blocked(4), Unblocked(4), Blocked(4)`.
 
 An anchored part that is moved onto a path fires `Blocked` without another computation (measured, `core` probe row `moving on path` and `links` probe row `wall on the floor`).
-A part that is inserted there does not.
-
-Later Studio 0.751.0.7511605 runs show that the time between the computation and the insertion matters (2026-12-28).
-A wall inserted 0.1 seconds or less after the first check gave no `Blocked`.
-The same wall inserted one second later fired `Blocked` for waypoints 5 and 6, with 1 or 20 routes and with 1 or 20 walls.
-The moment between 0.1 and 1 second at which this changes is not measured, and Rook does not reproduce it.
+A part inserted there fires `Blocked` only when the path is old enough (Studio 0.751.0.7511605, 2026-12-28).
+In 40 insertions over four Play sessions, a path at least 0.4 seconds old always fired.
+Between 0.25 and 0.35 seconds the same delay fired in some sessions and not in others, so Studio shows no exact limit.
+Checking the path before the insertion is not needed.
+Rook fires from 0.3 seconds, a value chosen inside that range.
+Below it, the wall is recorded without an event, and removing it fires `Unblocked`.
+Walls that stay for less than 0.1 seconds are not reproduced.
 
 Rook approximates this by tracking frame changes once an overlapping
 computation detects an obstruction.

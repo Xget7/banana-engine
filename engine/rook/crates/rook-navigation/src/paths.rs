@@ -79,6 +79,7 @@ struct PathState {
     retained: bool,
     grounded: bool,
     seen: u64,
+    computed_at: f64,
 }
 
 #[derive(Debug)]
@@ -294,6 +295,7 @@ impl PathState {
 
 const REFRESH_THRESHOLD: f32 = 0.2;
 const CONTACT_DELAY: f64 = 0.25;
+const INSERTION_AGE: f64 = 0.3;
 const ABOVE_FLOOR: f32 = 0.05;
 const BUDGET: Duration = Duration::from_millis(4);
 const REACH_AROUND: f32 = 128.0;
@@ -387,6 +389,8 @@ pub struct Navigation {
     moved: FxHashSet<InstanceId>,
     joined: FxHashSet<InstanceId>,
     shifted: FxHashSet<InstanceId>,
+    inserted: FxHashSet<InstanceId>,
+    now: f64,
     tallest: f32,
     remembered: Remembered,
     queue: VecDeque<Job>,
@@ -413,6 +417,7 @@ impl Navigation {
                 retained: false,
                 grounded: false,
                 seen: 0,
+                computed_at: self.now,
             },
         );
     }
@@ -424,6 +429,7 @@ impl Navigation {
     pub fn forget(&mut self, path: InstanceId) {
         self.moved.remove(&path);
         self.shifted.remove(&path);
+        self.inserted.remove(&path);
         self.paths.remove(&path);
     }
 
@@ -452,6 +458,7 @@ impl Navigation {
                     for id in subtree {
                         self.moved.remove(id);
                         self.shifted.remove(id);
+                        self.inserted.insert(*id);
                         self.joined.insert(*id);
                     }
                 }
@@ -572,12 +579,17 @@ impl Navigation {
         observed: impl Fn(InstanceId) -> bool,
     ) -> Vec<Transition> {
         let mut events = Vec::new();
+        self.now = now;
         self.note_changes(dom);
         self.admit_joined();
-        let shifted: Vec<Bounds> = (self.shifted.drain())
-            .filter(|&id| dom.bool_property(id, "Anchored") == Some(true))
-            .filter_map(|id| Bounds::of_part(dom, id))
-            .collect();
+        let anchored = |id: InstanceId| {
+            (dom.bool_property(id, "Anchored") == Some(true))
+                .then(|| Bounds::of_part(dom, id))
+                .flatten()
+        };
+        let mut arrivals: Vec<Bounds> = self.shifted.drain().filter_map(anchored).collect();
+        let shifted = arrivals.len();
+        arrivals.extend(self.inserted.drain().filter_map(anchored));
         let reshaped = std::mem::take(&mut self.reshaped);
         let dug = std::mem::take(&mut self.dug);
         if std::mem::take(&mut self.dirty) {
@@ -587,8 +599,10 @@ impl Navigation {
                 if state.retained || dom.is_destroyed(id) || !observed(id) {
                     continue;
                 }
+                let settled = now - state.computed_at >= INSERTION_AGE;
+                let arrivals = &arrivals[..if settled { arrivals.len() } else { shifted }];
                 if state.grounded {
-                    if state.tracked || dug || !state.segments_reached(&shifted).is_empty() {
+                    if state.tracked || dug || !state.segments_reached(arrivals).is_empty() {
                         checks.push(id);
                     }
                     continue;
@@ -597,7 +611,7 @@ impl Navigation {
                     state.refresh(id, dom, physics, &openings, reshaped, &mut events);
                     continue;
                 }
-                let reached = state.segments_reached(&shifted);
+                let reached = state.segments_reached(arrivals);
                 if reached.is_empty() {
                     continue;
                 }
@@ -737,6 +751,7 @@ impl Navigation {
             moved,
             tallest,
             altered,
+            now,
             ..
         } = self;
         let snapshot = {
@@ -798,6 +813,7 @@ impl Navigation {
             }
             state.grounded = grounded == Some(true);
             state.seen = *seen;
+            state.computed_at = *now;
             state.blocked = vec![false; state.points.len()];
             state.buried = vec![false; state.points.len()];
             state.at_waypoint = vec![Standing::default(); state.points.len()];
@@ -1132,6 +1148,41 @@ mod tests {
         let moved = Value::CFrame(CFrame::from_position(base + Vec3::new(2.0, 3.0, 0.0)));
         dom.set_property_by_name(wall, "CFrame", moved).unwrap();
         assert_eq!(blocked(&mut dom, 2.0), [("Blocked", 7)]);
+    }
+
+    #[test]
+    fn a_wall_inserted_on_a_path_blocks_it_only_after_the_path_settles() {
+        let base = Vec3::new(-4400.0, 900.0, -4000.0);
+        for (age, expected) in [(0.1, vec![]), (0.5, vec![("Blocked", 7)])] {
+            let mut dom = Dom::new();
+            part(
+                &mut dom,
+                base + Vec3::new(0.0, -0.5, 0.0),
+                Vec3::new(60.0, 1.0, 40.0),
+            );
+            let mut navigation = Navigation::default();
+            let agent = Agent {
+                waypoint_spacing: 4.0,
+                ..Agent::default()
+            };
+            let path = navigation.create(&mut dom, agent).unwrap();
+            let mut physics = Physics::new();
+            navigation.step(&mut dom, &mut physics, 5.0, |_| true);
+            let ends = [-20.0, 20.0].map(|x| base + Vec3::X * x);
+            navigation
+                .compute(path, ends[0], ends[1], &mut dom, &mut physics, |_| true)
+                .unwrap();
+            part(
+                &mut dom,
+                base + Vec3::new(2.0, 3.0, 0.0),
+                Vec3::new(2.0, 6.0, 10.0),
+            );
+            let events = navigation.step(&mut dom, &mut physics, 5.0 + age, |_| true);
+            let events: Vec<_> = (events.iter())
+                .map(|event| (event.name, event.index))
+                .collect();
+            assert_eq!(events, expected, "{age}");
+        }
     }
 
     #[test]
