@@ -303,6 +303,7 @@ fn a_group_snaps_across_x_and_z_from_the_hit_toward_where_it_was() {
             local d = Instance.new("Dragger")
             d:MouseDown(a, Vector3.new(0.2, 0, 0.3), { a, b })
             local from = Vector3.new(-10, 5, 0)
+            workspace:Raycast(Vector3.new(0, 900, 0), Vector3.yAxis)
             for _ = 1, 2 do
                 d:MouseMove(Ray.new(base + from, (Vector3.new(9.5, 1.3, 2.5) - from) * 2))
                 print(string.format("%.2f %.2f", a.Position.X - base.X, a.Position.Z - base.Z))
@@ -446,6 +447,41 @@ fn a_group_dropped_at_the_origin_rises_to_the_top_of_what_it_would_overlap() {
         "#,
         1,
         &["0.70 0.70", "3.00 3.70 -2.30"],
+    );
+}
+
+#[test]
+fn a_group_misses_a_floor_made_this_frame_until_a_query_sees_it() {
+    expect(
+        r#"
+        local function block(size, position)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.Position = true, size, position
+            part.Parent = workspace
+            return part
+        end
+        local slab, two = Vector3.new(60, 2, 60), Vector3.new(2, 1, 4)
+        block(slab, Vector3.new(150, 19, 150))
+        local one = block(two, Vector3.new(160, 61, 170))
+        local group = { block(two, Vector3.new(160, 61, 180)), block(two, Vector3.new(165, 61, 180)) }
+        local down = Ray.new(Vector3.new(150, 90, 150), Vector3.new(0, -100, 0))
+        for _, dragged in { group, { one } } do
+            workspace:Raycast(Vector3.new(0, 900, 0), Vector3.yAxis)
+            local top = block(slab, Vector3.new(150, 39, 150))
+            local dragger = Instance.new("Dragger")
+            dragger:MouseDown(dragged[1], Vector3.zero, dragged)
+            dragger:MouseMove(down)
+            local first = dragged[1].Position.Y
+            workspace:Raycast(Vector3.new(0, 900, 0), Vector3.yAxis)
+            dragger:MouseMove(down)
+            print(first, dragged[1].Position.Y)
+            dragger:MouseUp()
+            top:Destroy()
+            dragged[1].Position += Vector3.new(500, 0, 0)
+        end
+        "#,
+        3,
+        &["20.5 40.5", "40.5 40.5"],
     );
 }
 
@@ -796,6 +832,7 @@ fn a_group_comes_to_rest_on_top_of_a_wall_under_the_ray() {
             local b = block(Vector3.new(2, 2, 2), Vector3.new(12, height + 1, 8))
             local d = Instance.new("Dragger")
             d:MouseDown(a, Vector3.zero, { a, b })
+            workspace:Raycast(Vector3.new(0, 900, 0), Vector3.yAxis)
             for _, at in { Vector3.new(-10, 40, -10), Vector3.new(-12, 40, -6) } do
                 d:MouseMove(Ray.new(at + Vector3.new(0, height, 0), Vector3.new(0, -100, 0)))
                 print(a.Position.X, a.Position.Y, a.Position.Z, b.Position.X, b.Position.Y)
@@ -876,6 +913,7 @@ fn a_falling_miss_takes_a_single_part_to_the_origin_only_from_above_the_last_hit
             end
             local d = Instance.new("Dragger")
             d:MouseDown(parts[1], Vector3.zero, parts)
+            workspace:Raycast(Vector3.new(0, 900, 0), Vector3.yAxis)
             local moved = {}
             for _, step in steps do
                 local before = parts[1].Position
@@ -1210,6 +1248,7 @@ fn a_group_on_a_slope_snaps_across_x_and_z_and_every_part_clears_the_surface() {
             local d = Instance.new("Dragger")
             d:MouseDown(a, Vector3.zero, { a, b })
             local from = target - forward * 20 + Vector3.new(0, 10, 0)
+            workspace:Raycast(Vector3.new(0, 900, 0), Vector3.yAxis)
             d:MouseMove(Ray.new(from, (target - from) * 2))
             local at, other = a.Position, b.Position
             print(string.format("%.3f %.3f %.3f %.3f %.3f %.3f", at.X, at.Y, at.Z, other.X, other.Y, other.Z))

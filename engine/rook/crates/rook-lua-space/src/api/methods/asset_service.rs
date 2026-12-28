@@ -420,6 +420,13 @@ fn create_mesh_part_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
     if let Some(wait) = wait_for_mesh_file(lua, this, "CreateMeshPartAsync", a, &content)? {
         return Ok(wait);
     }
+    let lost = content
+        .0
+        .as_uri()
+        .is_some_and(|uri| with_world(lua, |w| w.content.lost_mesh(uri)));
+    if lost {
+        return Err(ScriptError("Failed to load mesh asset.".into()));
+    }
     let collision = option_enum(
         lua,
         options.as_ref(),

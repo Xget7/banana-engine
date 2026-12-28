@@ -252,6 +252,14 @@ Up to w = 10 a motored wheel rests 0.05 deep and rolls at its radius less half t
 Rook does the same for a cylinder that a motored `HingeConstraint` turns about its axis, against anchored parts; a parked wheel is as before.
 Above w = 10 Studio's depth shrinks, and Rook does not follow it.
 
+## Mass of an animated assembly
+
+An assembly weighs as if every joint were at rest: with each `Transform` at identity and each motor angle at 0.
+An arm that a Motor6D or an AnimationConstraint swings 3 studs aside leaves `AssemblyCenterOfMass` where it was, and a column that would tip under that arm stays up.
+A new `C0` or `C1` moves the center, and so does a new density, still at rest.
+Measured in Studio 0.751 with and without a Humanoid (set `com102`), and on a player's R15 character while it sits (set `sitcom102`).
+The inertia follows the same pose (Inference).
+
 ## Constraint outputs
 
 Added 2026-12-22 from the Creator Hub class references; not compared in Studio.
@@ -267,6 +275,7 @@ Added 2026-12-22 from the Creator Hub class references; not compared in Studio.
 - `WeldConstraint.Active` is worked out when it is read: true while the constraint holds its parts together.
   It fires no Changed signal.
 - Measured in Studio (`rigid`): of two WeldConstraints between the same parts only the newer reads true, and a RigidConstraint between two anchored parts reads false.
+  A WeldConstraint between two anchored parts reads false too (measured, set `joints102`).
 
 Automated coverage: `rook-physics` tests `holding`, `limits`, `readings` and `places`.
 `places` runs one scene of each kind as a server, as a client that owns the part and through a change of owner.

@@ -46,6 +46,7 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   After a `MouseUp` the text is `Call to LuaDragger::mouseMove after mouseUp` (measured).
 - The ray is cast against Workspace parts outside the drag, whatever its length (measured).
   Rook stops at 15,000 studs (Inference).
+  With a group of parts the ray misses what was added to Workspace in the same frame, until a frame ends or a query such as `Raycast` runs; with one part it hits it (measured, set `drag102`).
   A ray that hits nothing and is level or points up leaves the parts where the last move put them, for one part and for a group; before any move they stay where they are (measured, `be175-group-1226`, `verify-175-next`).
   A ray that hits nothing and points down from Y 0 or above takes the drag to X 0 and Z 0, whatever the grab point, and rests it on Y 0 (measured, `verify-175-next`, `next3`, `next4`, `be175-plane2`).
   After a ray has hit, one part takes that drop only if the ray starts no lower than the plane of the last hit surface, continued under the start of the ray; a hit on a wall sets no such height (measured, `be175-plane`, `be175-plane2`).

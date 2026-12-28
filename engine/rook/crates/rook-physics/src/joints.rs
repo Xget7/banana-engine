@@ -193,7 +193,10 @@ pub fn reported_active(dom: &Dom, id: InstanceId) -> Option<bool> {
                 other.kind == JointKind::WeldConstraint
                     && (pair == [other.part0, other.part1] || pair == [other.part1, other.part0])
             });
-            newest.is_some_and(|newest| newest.id == id)
+            let held = pair
+                .iter()
+                .all(|&part| dom.bool_property(part, "Anchored") == Some(true));
+            !held && newest.is_some_and(|newest| newest.id == id)
         })),
         "RigidConstraint" => {
             let held = endpoints(dom, id)
@@ -302,6 +305,19 @@ pub fn offset(dom: &Dom, j: &Joint) -> CFrame {
         return f0 * pose * f1.inverse();
     }
     placing_frame(dom, j.id, "C0") * middle(dom, j) * placing_frame(dom, j.id, "C1").inverse()
+}
+
+pub(crate) fn rest_offset(dom: &Dom, j: &Joint) -> Option<CFrame> {
+    match j.kind {
+        JointKind::Animation | JointKind::Soft => {
+            let [f0, f1] = held_by(dom, j.id).map(|h| h.map_or(CFrame::IDENTITY, |(_, f)| f));
+            Some(f0 * f1.inverse())
+        }
+        JointKind::Motor | JointKind::Motor6D => {
+            Some(placing_frame(dom, j.id, "C0") * placing_frame(dom, j.id, "C1").inverse())
+        }
+        _ => None,
+    }
 }
 
 pub(crate) fn posed_frame(dom: &Dom, joint: InstanceId) -> CFrame {

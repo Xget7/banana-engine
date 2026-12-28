@@ -382,6 +382,7 @@ or any listed part; detached operands fail with
 `CSG API requires at least one object to be linked to a DataModel`.
 An empty intersection or subtraction returns `nil` without creating an
 instance.
+A destroyed operand is cut like any other, by both APIs (measured, set `geom102`).
 `GeometryService` keeps its separate behavior: operands need not be linked,
 and results are returned as an array, empty when the result is empty.
 The result keeps the main part's coordinate space and copies

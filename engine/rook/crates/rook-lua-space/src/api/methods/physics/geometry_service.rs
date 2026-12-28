@@ -434,7 +434,7 @@ fn collect_solids_for(
         let inverse = main_cframe.inverse();
         let mut solids = Vec::with_capacity(ids.len());
         for (index, &id) in ids.iter().enumerate() {
-            if dom.get(id).is_none() || dom.is_destroyed(id) {
+            if dom.get(id).is_none() {
                 let message = if base_part {
                     if index == 0 {
                         format!("The calling part is not an available BasePart in {method}.")
@@ -578,7 +578,7 @@ fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiRe
     let others = a.instances(1)?;
     for (index, &id) in others.iter().enumerate() {
         let (alive, base_part) = with_world(lua, |w| {
-            let alive = w.dom.get(id).is_some() && !w.dom.is_destroyed(id);
+            let alive = w.dom.get(id).is_some();
             (alive, alive && w.dom.is_a(id, "BasePart"))
         });
         if !alive {

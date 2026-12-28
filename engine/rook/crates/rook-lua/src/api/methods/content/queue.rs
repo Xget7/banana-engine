@@ -23,7 +23,7 @@ impl ContentQueue {
         request
     }
 
-    pub(crate) fn lost_mesh(&self, uri: &str) -> bool {
+    pub fn lost_mesh(&self, uri: &str) -> bool {
         self.lost_meshes.contains(uri)
     }
 

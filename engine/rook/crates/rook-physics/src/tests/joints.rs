@@ -5,7 +5,7 @@ use glam::Vec3;
 use rook_dom::{Dom, InstanceId};
 use rook_types::{CFrame, Value};
 
-use super::{block, part, position, run, set};
+use super::{block, floor, part, position, run, set};
 use crate::{Physics, assembly, joints};
 
 fn joint(
@@ -54,6 +54,43 @@ fn welded_parts_fall_as_one_body() {
     let (pa, pb) = (position(&dom, a), position(&dom, b));
     assert!(pa.y < 15.0);
     assert!(close(pb - pa, Vec3::new(2.0, 0.0, 0.0)), "{pa} {pb}");
+}
+
+#[test]
+fn an_animated_arm_weighs_where_it_rests_and_a_moved_joint_where_it_is() {
+    for (class, moved, tips) in [
+        ("Motor6D", "Transform", false),
+        ("Motor6D", "C0", true),
+        ("Weld", "C0", true),
+    ] {
+        let mut dom = Dom::new();
+        floor(&mut dom);
+        let column = part(
+            &mut dom,
+            Vec3::new(0.0, 2.5, 0.0),
+            Vec3::new(1.0, 4.0, 1.0),
+            false,
+        );
+        let arm = part(
+            &mut dom,
+            Vec3::new(0.0, 5.1, 0.0),
+            Vec3::new(3.0, 1.0, 1.0),
+            false,
+        );
+        let j = joint(&mut dom, class, column, arm, at(0.0, 2.6, 0.0));
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.5);
+        let aside = at(4.0, 0.0, 0.0);
+        let to = if moved == "C0" {
+            at(4.0, 2.6, 0.0)
+        } else {
+            aside
+        };
+        set(&mut dom, j, moved, Value::CFrame(to));
+        run(&mut physics, &mut dom, 1.5);
+        let up = dom.cframe_property(column, "CFrame").unwrap().rotation * Vec3::Y;
+        assert_eq!(up.y < 0.9, tips, "{class} {moved}: {up}");
+    }
 }
 
 #[test]

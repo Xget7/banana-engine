@@ -141,6 +141,9 @@ R6 steps were measured on a body from
   `StateChanged` tells of it (measured, set `fall/states`).
 - FloorMaterial keeps the floor's material for the first frames of a jump, until the root is above standing height by 1.0 to 1.2 studs at HipHeight 1, 1.9 to 1.95 at 2 and 3.4 to 3.6 at 4 (Studio 0.751, two sessions of server rigs with no leg parts, 2026-12-27).
   It then reads Air until Landed, also coming down within that distance.
+- A machine reads `FloorMaterial` of a character that another one simulates from the floor under its own copy, and fires its changed signal: the server of a player's character, a client of an NPC (measured, sets `floor102` and `npcfloor102`).
+  It keeps the material while the character sits, and the server reads Air while it lies in FallingDown.
+  The server reads the material for about 0.1 s more after a jump than Rook does.
 - When a script takes the floor away after the step (unparents it, moves it, turns `CanCollide` off) or moves the root off it or onto another, FloorMaterial changes before the next `PreSimulation`, with the state still Running (measured, `be036-floor-phase-1226`, `be036-floor-controls-1226`, `be036-floor-signal-1226`).
   Writing the root's `CFrame` changes it inside the write, before the script's next line (measured, `be036-floor-signal-1226` and `fall/tie-probe`); the other edits change it later, and Rook does so at the end of the frame.
   One Heartbeat after a client character's `PivotTo`, Studio reads the new floor (set `be036-grace`, `grace_player`), and Rook reads it inside the call, as for the `CFrame` write; that Studio does so inside the call is Inference.
@@ -216,6 +219,8 @@ R6 steps were measured on a body from
   Left alone it stays up only because that box sits flat:
   leaned 20 degrees it rocks back, and from 40 to 100 degrees R6 ends on
   its side at 90, staying Seated.
+  An R15 character that sits while it stands still stays level and stands up again, as its legs weigh where they rest and not where the animation holds them (measured, sets `sit102` and `sitcom102`).
+  One that slides forward at 16 studs a second also stays level in Studio and tips over in Rook, whose solver turns the friction of the landing into spin (measured, set `sitwalk102`).
   Set 80 degrees in the air, R15 landed
   upside down and stayed there.
   Measured 2026-11-06.

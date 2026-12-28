@@ -1451,8 +1451,12 @@ fn dragger_hit(
     dragged: &FxHashSet<InstanceId>,
 ) -> Option<(InstanceId, Vec3, Vec3)> {
     let direction = unit_axis(rbx_vector(ray.direction))?;
+    let mut instances = dragged.clone();
+    if dragged.len() > 1 {
+        instances.extend(w.physics.unseen_parts(&w.dom));
+    }
     let filter = rook_physics::Filter {
-        instances: dragged.clone(),
+        instances,
         ..Default::default()
     };
     w.physics

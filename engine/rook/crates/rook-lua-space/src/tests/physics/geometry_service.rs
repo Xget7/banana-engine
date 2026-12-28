@@ -197,7 +197,7 @@ fn boolean_operations_take_an_empty_mesh_part_as_its_box() {
             "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
             "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
             "GeometryService:UnionAsync does not support MeshPart geometry offline yet",
-            "Parameter 2 is not an available BasePart in UnionAsync.",
+            "MeshPart 15, 4, 4 true true Metal true",
         ],
     );
 }
@@ -1965,7 +1965,7 @@ fn sweep_part_async_rejects_bad_input_and_unsupported_geometry() {
             "part-operation false GeometryService:SweepPartAsync does not support UnionOperation geometry offline yet",
             "ball false GeometryService:SweepPartAsync does not support curved Ball geometry offline yet",
             "cylinder false GeometryService:SweepPartAsync does not support curved Cylinder geometry offline yet",
-            "destroyed-part false Parameter 1 is not an available BasePart in SweepPartAsync.",
+            "destroyed-part true MeshPart",
             "zero-size false GeometryService:SweepPartAsync produced no measurable convex hull volume",
             "unchanged true true true",
         ],

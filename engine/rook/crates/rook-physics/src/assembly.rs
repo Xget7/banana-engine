@@ -36,6 +36,7 @@ pub struct Member {
     pub part: InstanceId,
     /// The part's pose relative to the root.
     pub offset: CFrame,
+    pub(crate) rest: CFrame,
     /// The joint placing it, and the index of the member on its other side
     /// (`None` for the root).
     link: Option<(Joint, usize)>,
@@ -102,6 +103,7 @@ impl Assembly {
         let mut members = vec![Member {
             part: root,
             offset: CFrame::IDENTITY,
+            rest: CFrame::IDENTITY,
             link: None,
         }];
         let mut placed = FxHashMap::from_iter([(root, 0)]);
@@ -124,6 +126,7 @@ impl Assembly {
                 members.push(Member {
                     part: other,
                     offset: CFrame::IDENTITY,
+                    rest: CFrame::IDENTITY,
                     link: Some((j, from)),
                 });
                 queue.push_back(other);
@@ -189,13 +192,12 @@ impl Assembly {
             let Some((j, from)) = self.members[i].link else {
                 continue;
             };
-            let rel = crate::joints::offset(dom, &j);
-            let rel = if j.part0 == self.members[from].part {
-                rel
-            } else {
-                rel.inverse()
-            };
-            self.members[i].offset = self.members[from].offset * rel;
+            let onward = j.part0 == self.members[from].part;
+            let toward = |rel: CFrame| if onward { rel } else { rel.inverse() };
+            let held = toward(crate::joints::offset(dom, &j));
+            let still = crate::joints::rest_offset(dom, &j).map_or(held, toward);
+            self.members[i].offset = self.members[from].offset * held;
+            self.members[i].rest = self.members[from].rest * still;
         }
     }
 
@@ -267,7 +269,7 @@ impl Assembly {
         for (i, m) in self.members.iter().enumerate() {
             if i == 0 || !is_massless(dom, m.part) {
                 let w = physics.part_mass(dom, m.part);
-                sum += physics.part_center(dom, m.part, root * m.offset) * w;
+                sum += physics.part_center(dom, m.part, root * m.rest) * w;
                 mass += w;
             }
         }

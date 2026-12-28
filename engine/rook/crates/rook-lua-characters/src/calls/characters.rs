@@ -400,9 +400,6 @@ impl CharactersRuntime for Runtime {
 
     /// The Humanoid controller stepped: its reports' property changes.
     fn humanoids_stepped(&self, reports: &[rook_physics::humanoid::Report]) {
-        if reports.is_empty() {
-            return;
-        }
         let result = self
             .guarded(|| crate::api::methods::characters::movement::stepped(self.lua(), reports));
         if let Err(e) = result {

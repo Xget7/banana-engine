@@ -28,7 +28,7 @@ fn boolean(lua: &Lua, this: InstanceId, a: &Args, kind: BooleanKind) -> ApiResul
     }
     for &id in &others {
         let (alive, base_part) = with_world(lua, |w| {
-            let alive = w.dom.get(id).is_some() && !w.dom.is_destroyed(id);
+            let alive = w.dom.get(id).is_some();
             (alive, alive && w.dom.is_a(id, "BasePart"))
         });
         if !alive {

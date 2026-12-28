@@ -20,6 +20,20 @@ impl Physics {
         self.generation += 1;
     }
 
+    pub fn unseen_parts(&self, dom: &Dom) -> Vec<InstanceId> {
+        if !self.built {
+            return Vec::new();
+        }
+        let entered = |change: &Change| match change {
+            Change::Reparented { subtree, .. } => subtree.to_vec(),
+            _ => Vec::new(),
+        };
+        (dom.journal().since(self.cursor).iter())
+            .flat_map(entered)
+            .filter(|id| !self.parts.contains_key(id) && is_part(dom, *id))
+            .collect()
+    }
+
     pub(crate) fn apply_changes(&mut self, dom: &mut Dom, props: &Props) {
         profiling::scope!("Physics::apply_changes");
         let mut structural: Vec<InstanceId> = Vec::new();

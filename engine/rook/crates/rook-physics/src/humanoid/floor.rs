@@ -98,13 +98,24 @@ impl Physics {
         let theirs = self
             .bystanders
             .iter()
-            .filter_map(|&b| Some((b.root, self.floor_of_remote(b)?)));
+            .filter_map(|&b| Some((b.root, self.floor_of_remote(b)?.part)));
         let pairs: Vec<_> = mine.chain(theirs).collect();
         let parts = &self.parts;
         self.touch.stand(pairs, |p| parts.contains_key(&p));
     }
 
-    fn floor_of_remote(&self, of: Bystander) -> Option<InstanceId> {
+    pub fn bystander_floors(&self, dom: &Dom) -> Vec<(InstanceId, Option<u32>)> {
+        self.bystanders
+            .iter()
+            .map(|&b| {
+                let floor = self.floor_of_remote(b);
+                let material = floor.map(|f| self.material_of(dom, f.collider, f.part));
+                (b.humanoid, material)
+            })
+            .collect()
+    }
+
+    fn floor_of_remote(&self, of: Bystander) -> Option<Floor> {
         let body = self.body_of(of.root)?;
         let b = self.bodies.get(&body)?;
         if !b.remote || b.asm.anchored {
@@ -122,7 +133,7 @@ impl Physics {
             length: of.standing_height - start + reach,
         };
         let floor = self.floor_under(Feeler::Body(body), &foot)?;
-        over(root.position.y, floor.y, of.standing_height, of.root_size.y).then_some(floor.part)
+        over(root.position.y, floor.y, of.standing_height, of.root_size.y).then_some(floor)
     }
 }
 

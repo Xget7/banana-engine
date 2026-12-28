@@ -5,11 +5,37 @@ pub(crate) struct Body {
     pub(crate) asm: Assembly,
     /// Per member: its collider and the collider's pose in the part.
     pub(crate) colliders: Vec<Option<(ColliderHandle, Pose)>>,
+    weights: Vec<Option<MassProperties>>,
     /// Motors inside the assembly, stepped every frame.
     pub(crate) motors: Vec<Joint>,
     /// Another machine simulates it: the body follows where the DOM puts
     /// it ([`Authority`]).
     pub(crate) remote: bool,
+}
+
+impl Body {
+    fn weigh_at_rest(&mut self, colliders: &mut ColliderSet) {
+        self.weights.resize(self.asm.members.len(), None);
+        for ((m, c), weight) in (self.asm.members.iter())
+            .zip(&self.colliders)
+            .zip(&mut self.weights)
+        {
+            let posed = m.rest != m.offset;
+            if !posed && weight.is_none() || !m.offset.is_finite() || !m.rest.is_finite() {
+                continue;
+            }
+            let Some((handle, shape_pose)) = c else {
+                continue;
+            };
+            let Some(collider) = colliders.get_mut(*handle) else {
+                continue;
+            };
+            let own = *weight.get_or_insert_with(|| collider.mass_properties());
+            let here = pose_of(&m.offset) * *shape_pose;
+            let still = pose_of(&m.rest) * *shape_pose;
+            collider.set_mass_properties(own.transform_by(&(here.inverse() * still)));
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -327,15 +353,15 @@ impl Physics {
         } else {
             self.moving[usize::from(remote)] += 1;
         }
-        self.bodies.insert(
-            handle,
-            Body {
-                asm,
-                colliders,
-                motors,
-                remote,
-            },
-        );
+        let mut body = Body {
+            asm,
+            colliders,
+            weights: Vec::new(),
+            motors,
+            remote,
+        };
+        body.weigh_at_rest(&mut self.world.colliders);
+        self.bodies.insert(handle, body);
         Some(handle)
     }
 
@@ -543,6 +569,12 @@ impl Physics {
         c.set_restitution(material.elasticity);
         c.user_data = contacts::pack(&material);
         self.set_hooks(collider);
+        if let Some(body) = h.and_then(|h| self.bodies.get_mut(&h)) {
+            if let Some(weight) = body.weights.get_mut(i) {
+                *weight = None;
+            }
+            body.weigh_at_rest(&mut self.world.colliders);
+        }
         // Movers read the mass before the next step would recompute it.
         if let Some(h) = h
             && let Some(rb) = self.world.bodies.get_mut(h)
@@ -627,6 +659,7 @@ impl Physics {
         let root = cframe_of(self.world.bodies[h].position());
         let start = dom.journal().end();
         rook_dom::ignore_stale(body.asm.place(dom, root));
+        body.weigh_at_rest(&mut self.world.colliders);
         dom.journal_mut().mark_motion(start);
         self.world.wake_up(h, true);
         self.body_moved(h);

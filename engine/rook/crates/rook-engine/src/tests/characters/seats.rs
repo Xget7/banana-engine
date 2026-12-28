@@ -508,3 +508,37 @@ fn a_client_cannot_sit_on_a_seat_it_made() {
         assert!(client.iter().any(|l| l == line), "{line}: {client:?}");
     }
 }
+
+#[test]
+fn a_character_sat_on_the_floor_stays_level_and_stands_up_again_as_the_server_reads_its_floor() {
+    let setup = r#"b.Material = Enum.Material.Grass
+        local p = game.Players:GetPlayers()[1] or game.Players.PlayerAdded:Wait()
+        local h = (p.Character or p.CharacterAdded:Wait()):WaitForChild("Humanoid")
+        h:GetPropertyChangedSignal("FloorMaterial"):Connect(function()
+            print(h.FloorMaterial.Name, h.RootPart.Position.Y > 20)
+        end)"#;
+    let local = r#"
+        local function say(name)
+            print(name, h:GetState().Name, r.CFrame.UpVector.Y > 0.95, math.round(r.Position.Y * 2) / 2)
+        end
+        c:PivotTo(CFrame.new(0, 3, 0))
+        task.wait(0.5)
+        say("standing")
+        h.Sit = true
+        task.wait(1)
+        say("sat")
+        h.Sit = false
+        task.wait(1)
+        say("stood")
+        c:PivotTo(r.CFrame + Vector3.new(0, 60, 0))"#;
+    let (server, client) = play(setup, local, 4.5);
+    assert_eq!(server, ["Grass false", "Air true", "Grass false"]);
+    assert_eq!(
+        client,
+        [
+            "standing Running true 3",
+            "sat Seated true 1",
+            "stood Running true 3",
+        ]
+    );
+}

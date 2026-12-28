@@ -423,6 +423,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
         if bystander {
             if let Some(root_size) = dom.vector3_property(root, "Size") {
                 bystanders.push(Bystander {
+                    humanoid,
                     root,
                     root_size,
                     standing_height: standing_height(dom, humanoid, model, root_size),
@@ -599,6 +600,23 @@ pub(crate) fn stepped(lua: &Lua, reports: &[Report]) -> ApiResult<()> {
                 &SignalKey::event(id, "MoveToFinished"),
                 &[LuaValue::Boolean(reached)],
             );
+        }
+    }
+    mutate(lua, show_bystander_floors)
+}
+
+fn show_bystander_floors(w: &mut World) -> Result<(), DomError> {
+    for (humanoid, material) in w.physics.bystander_floors(&w.dom) {
+        let lies = !w.is_client
+            && matches!(
+                w.area[AT].movement.reported.get(&humanoid),
+                Some(State::FallingDown | State::Dead)
+            );
+        let material = material.filter(|_| !lies).unwrap_or(AIR);
+        if w.dom.get(humanoid).is_some()
+            && w.dom.enum_property(humanoid, "FloorMaterial") != Some(material)
+        {
+            set(&mut w.dom, humanoid, "FloorMaterial", Value::Enum(material))?;
         }
     }
     Ok(())

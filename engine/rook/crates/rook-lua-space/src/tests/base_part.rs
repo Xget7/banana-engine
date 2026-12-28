@@ -1252,7 +1252,7 @@ fn base_part_boolean_async_rejects_bad_input_without_scene_changes() {
             "false Parameter 1 must be BasePart in UnionAsync.",
             "false BasePart:UnionAsync does not support MeshPart geometry offline yet",
             "false BasePart:UnionAsync does not support UnionOperation geometry offline yet",
-            "false Parameter 1 is not an available BasePart in UnionAsync.",
+            "true Union",
             "false BasePart:UnionAsync does not support MeshPart geometry offline yet",
             "false BasePart:UnionAsync does not support Terrain geometry offline yet",
             "false Unable to cast string to CollisionFidelity",
@@ -1272,7 +1272,7 @@ fn base_part_boolean_async_rejects_bad_input_without_scene_changes() {
         "\nout: {out:?}"
     );
     let dom = &rt.world().dom;
-    assert_eq!(dom.ids().count(), before_ids + 10);
+    assert_eq!(dom.ids().count(), before_ids + 11);
     let mut after_children: Vec<String> = dom
         .children(workspace)
         .iter()

@@ -187,6 +187,7 @@ pub struct Report {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Bystander {
+    pub humanoid: InstanceId,
     pub root: InstanceId,
     pub root_size: glam::Vec3,
     pub standing_height: f32,
