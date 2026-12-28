@@ -29,14 +29,20 @@ impl std::fmt::Debug for RigSource {
 }
 
 pub(super) fn build(w: &mut World, rig_type: RigType) -> Result<InstanceId, DomError> {
-    if rig_type == RigType::R6 {
-        return r6(&mut w.dom);
-    }
     let supplied = w.area[AT].rigs.clone();
-    match supplied.and_then(|source| (source.0)(&mut w.dom)) {
-        Some(model) => Ok(model),
-        None => r15::r15(&mut w.dom),
+    let model = match rig_type {
+        RigType::R6 => r6(&mut w.dom)?,
+        _ => match supplied.and_then(|source| (source.0)(&mut w.dom)) {
+            Some(model) => model,
+            None => r15::r15(&mut w.dom)?,
+        },
+    };
+    if let Some(humanoid) = w.dom.find_first_child_of_class(model, "Humanoid")
+        && (w.dom.find_first_child_of_class(humanoid, "Animator")).is_none()
+    {
+        add(&mut w.dom, "Animator", "Animator", humanoid, &[])?;
     }
+    Ok(model)
 }
 
 pub(super) struct Body {

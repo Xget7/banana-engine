@@ -25,6 +25,7 @@ use rustc_hash::FxHashMap;
 use rook_dom::InstanceId;
 use rook_lua::{EffectCall, NetValue, RemoteKind, RemoteMessage};
 use rook_lua_characters::{OwnState, ToolActivation, ToolMove};
+use rook_lua_characters::{TrackChange, TrackMessage};
 use rook_net::{Sink, Snapshot, Source, Update};
 use rook_physics::humanoid::State;
 use rook_types::Value;
@@ -105,6 +106,7 @@ pub enum ToClient {
     /// ids: sent after the updates that carry what it wears.
     Dressed(rook_lua_characters::Dressed),
     MaterialSlots(Vec<rook_lua_space::MaterialSlotChange>),
+    Tracks(Vec<TrackMessage>),
 }
 
 /// From a client to the server, with the server's instance ids.

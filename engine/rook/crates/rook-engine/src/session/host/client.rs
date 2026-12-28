@@ -606,6 +606,20 @@ impl ClientHost {
                     });
                 }
             }
+            ToClient::Tracks(tracks) => {
+                for mut message in tracks.iter().cloned() {
+                    if let TrackChange::Play {
+                        ref mut animator, ..
+                    } = message.change
+                    {
+                        let Some(local) = self.sink.client_id(*animator) else {
+                            continue;
+                        };
+                        *animator = local;
+                    }
+                    rt.apply_track(None, &message);
+                }
+            }
             ToClient::MaterialSlots(changes) => {
                 replicate_slots(&self.client, &self.sink, changes);
             }

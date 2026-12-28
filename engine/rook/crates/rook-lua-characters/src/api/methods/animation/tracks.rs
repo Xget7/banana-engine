@@ -6,6 +6,7 @@ use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
 
+use crate::animation::replication::TrackChange;
 use crate::animation::track::{DEFAULT_FADE, Event, ParameterKey, Track};
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
@@ -63,9 +64,15 @@ pub(super) fn start(
     weight: f64,
     speed: f64,
 ) -> ApiResult<bool> {
-    let started = with_track(lua, this, |t| {
-        t.play(fade, weight, speed);
-        t.animator
+    let started = with_world(lua, |w| {
+        let a = &mut w.area[AT].animation;
+        let track = a.tracks.get_mut(&this)?;
+        track.play(fade, weight, speed);
+        let animator = track.animator;
+        if let Some(play) = a.play_of(this, 0.0) {
+            a.record(this, play);
+        }
+        Some(animator)
     });
     if let Some(animator) = started {
         let holder = with_world(lua, |w| w.dom.parent(animator));
@@ -85,22 +92,46 @@ pub(super) fn start(
 /// faded out (creator-docs AnimationTrack.Stopped and Ended).
 fn stop(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let fade = a.number_or(0, DEFAULT_FADE)?;
-    if with_track(lua, this, |t| t.stop(fade)) == Some(true) {
+    halt(lua, this, fade);
+    Outcome::ret(lua, ())
+}
+
+pub(super) fn halt(lua: &Lua, this: InstanceId, fade: f64) {
+    let change = TrackChange::Stop { fade: fade as f32 };
+    if changed(lua, this, change, |t| t.stop(fade)) == Some(true) {
         fire(lua, &SignalKey::event(this, "Stopped"), &[]);
     }
-    Outcome::ret(lua, ())
+}
+
+pub(super) fn changed<R>(
+    lua: &Lua,
+    this: InstanceId,
+    change: TrackChange,
+    f: impl FnOnce(&mut Track) -> R,
+) -> Option<R> {
+    with_world(lua, |w| {
+        let a = &mut w.area[AT].animation;
+        let result = a.tracks.get_mut(&this).map(f)?;
+        a.record(this, change);
+        Some(result)
+    })
 }
 
 fn adjust_speed(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let speed = a.number_or(0, 1.0)?;
-    with_track(lua, this, |t| t.speed = speed);
+    let change = TrackChange::Speed(speed as f32);
+    changed(lua, this, change, |t| t.speed = speed);
     Outcome::ret(lua, ())
 }
 
 fn adjust_weight(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let weight = a.number_or(0, 1.0)?;
     let fade = a.number_or(1, DEFAULT_FADE)?;
-    with_track(lua, this, |t| t.adjust_weight(weight, fade));
+    let change = TrackChange::Weight {
+        weight: weight as f32,
+        fade: fade as f32,
+    };
+    changed(lua, this, change, |t| t.adjust_weight(weight, fade));
     Outcome::ret(lua, ())
 }
 

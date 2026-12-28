@@ -1,6 +1,7 @@
 //! AnimationTrack's properties, which read and steer the track's playback
 //! (`crate::animation::track`) rather than stored values.
 
+use crate::animation::replication::TrackChange;
 use crate::characters_area::AT;
 use rook_dom::{DomError, InstanceId};
 use rook_types::Value;
@@ -37,14 +38,25 @@ pub(crate) fn set(
     let a = &mut w.area[AT].animation;
     let clip = a.track_clip(id).cloned();
     let track = a.tracks.get_mut(&id)?;
-    match (name, value) {
-        ("Looped", Value::Bool(b)) => track.looped = Some(*b),
-        ("Priority", Value::Enum(p)) => track.priority = Some(*p),
-        ("TimePosition", v) if clip.as_deref().is_none_or(|c| c.length <= 0.0) => {
-            track.time = v.as_number()?.max(0.0);
+    let change = match (name, value) {
+        ("Looped", Value::Bool(b)) => {
+            track.looped = Some(*b);
+            TrackChange::Looped(*b)
         }
-        ("TimePosition", v) => track.seek(v.as_number()?, clip.as_deref()),
+        ("Priority", Value::Enum(p)) => {
+            track.priority = Some(*p);
+            TrackChange::Priority(*p)
+        }
+        ("TimePosition", v) => {
+            if clip.as_deref().is_none_or(|c| c.length <= 0.0) {
+                track.time = v.as_number()?.max(0.0);
+            } else {
+                track.seek(v.as_number()?, clip.as_deref());
+            }
+            TrackChange::Time(track.time as f32)
+        }
         _ => return None,
-    }
+    };
+    a.record(id, change);
     Some(Ok(()))
 }

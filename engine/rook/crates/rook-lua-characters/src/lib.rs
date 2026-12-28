@@ -34,6 +34,7 @@ mod calls {
 mod characters_area;
 
 pub use animation::read_animation;
+pub use animation::replication::{TrackChange, TrackChanged, TrackMessage};
 pub use api::methods::camera::rays::{Lens, rolled, viewport_ray};
 pub use api::methods::characters::movement::OwnState;
 pub use api::methods::characters::movement::disabled_states as humanoid_disabled_states;

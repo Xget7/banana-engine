@@ -163,25 +163,6 @@ fn a_playing_track_moves_the_characters_joint_on_its_client() {
     moves_the_joint("animate-asset", r#"local id = "rbxassetid://5""#);
 }
 
-fn turning_clip() -> String {
-    let keyframes: String = [(0.0, 0.0f32), (0.5, 1.0), (1.0, 0.0)]
-        .map(|(time, yaw)| {
-            let (sin, cos) = yaw.sin_cos();
-            format!(
-                r#"<Item class="Keyframe"><Properties><float name="Time">{time}</float></Properties>
-                <Item class="Pose"><Properties><string name="Name">HumanoidRootPart</string></Properties>
-                <Item class="Pose"><Properties><string name="Name">LowerTorso</string>
-                <CoordinateFrame name="CFrame"><X>0</X><Y>0</Y><Z>0</Z><R00>{cos}</R00><R01>0</R01><R02>{sin}</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>{}</R20><R21>0</R21><R22>{cos}</R22></CoordinateFrame>
-                </Properties></Item></Item></Item>"#,
-                -sin
-            )
-        })
-        .concat();
-    format!(
-        r#"<roblox version="4"><Item class="KeyframeSequence"><Properties/>{keyframes}</Item></roblox>"#
-    )
-}
-
 fn moves_the_joint(name: &str, id: &str) {
     let source = format!(
         r#"{id}
@@ -193,21 +174,7 @@ fn moves_the_joint(name: &str, id: &str) {
         print("playing")"#
     );
     let dir = install(name, &source);
-    let mut config = rook_content::Config::empty();
-    config.cache_dir = Some(dir.join("cache"));
-    config.install = rook_content::resolver::install::Install::at(
-        &dir,
-        rook_content::resolver::install::InstallKind::Custom,
-    );
-    let resolver = rook_content::Resolver::new(config);
-    let cache = resolver.cache().unwrap();
-    cache
-        .put("asset-5", turning_clip().as_bytes(), "test://5")
-        .unwrap();
-    let options = Options {
-        content: Some(Arc::new(resolver)),
-        ..Options::default()
-    };
+    let options = clip_options(&dir);
     let mut session = session_with("", &["A"], 0.2, &options);
     let client = session.client_mut(0).unwrap();
     step_until(client, |out| out.iter().any(|l| l == "playing"));

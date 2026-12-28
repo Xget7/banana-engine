@@ -13,6 +13,7 @@ mod loading;
 pub(crate) mod marker_curve;
 pub(crate) mod node_definition;
 pub(crate) mod player;
+pub(crate) mod replication;
 pub(crate) mod rotation_curve;
 mod tracks;
 pub(crate) mod value_curve;

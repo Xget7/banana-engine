@@ -167,6 +167,43 @@ fn install_options(dir: &std::path::Path) -> Options {
     }
 }
 
+fn clip_options(dir: &std::path::Path) -> Options {
+    let mut config = rook_content::Config::empty();
+    config.cache_dir = Some(dir.join("cache"));
+    config.install = rook_content::resolver::install::Install::at(
+        dir,
+        rook_content::resolver::install::InstallKind::Custom,
+    );
+    let resolver = rook_content::Resolver::new(config);
+    let cache = resolver.cache().unwrap();
+    cache
+        .put("asset-5", turning_clip().as_bytes(), "test://5")
+        .unwrap();
+    Options {
+        content: Some(Arc::new(resolver)),
+        ..Options::default()
+    }
+}
+
+fn turning_clip() -> String {
+    let keyframes: String = [(0.0, 0.0f32), (0.5, 1.0), (1.0, 0.0)]
+        .map(|(time, yaw)| {
+            let (sin, cos) = yaw.sin_cos();
+            format!(
+                r#"<Item class="Keyframe"><Properties><float name="Time">{time}</float></Properties>
+                <Item class="Pose"><Properties><string name="Name">HumanoidRootPart</string></Properties>
+                <Item class="Pose"><Properties><string name="Name">LowerTorso</string>
+                <CoordinateFrame name="CFrame"><X>0</X><Y>0</Y><Z>0</Z><R00>{cos}</R00><R01>0</R01><R02>{sin}</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>{}</R20><R21>0</R21><R22>{cos}</R22></CoordinateFrame>
+                </Properties></Item></Item></Item>"#,
+                -sin
+            )
+        })
+        .concat();
+    format!(
+        r#"<roblox version="4"><Item class="KeyframeSequence"><Properties/>{keyframes}</Item></roblox>"#
+    )
+}
+
 /// Step until `done` holds (content resolves on other threads, which a
 /// busy machine can hold up for seconds), or give up after a while.
 fn step_until(dm: &mut DataModel, mut done: impl FnMut(&[String]) -> bool) -> Vec<String> {

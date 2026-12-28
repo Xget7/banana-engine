@@ -20,6 +20,7 @@ pub(super) struct Link {
     pub(super) replicator: Option<InstanceId>,
     /// What the client was last told it owns.
     pub(super) owned: rook_lua::OwnedHere,
+    told_tracks: FxHashMap<InstanceId, InstanceId>,
     handed: Vec<InstanceId>,
     /// A leaving client still gets the frame that removes its player.
     pub(super) final_updates: bool,
@@ -371,6 +372,7 @@ impl ServerHost {
             held: Held::default(),
             told_dead: FxHashSet::default(),
             told_states: FxHashMap::default(),
+            told_tracks: FxHashMap::default(),
         });
         Ok((
             self.clients.len() - 1,
@@ -530,6 +532,7 @@ impl ServerHost {
                 .collect::<Vec<_>>()
         };
         out.extend(updates);
+        self.tell_tracks(&mut out);
         self.tell_deaths(&mut out);
         self.tell_states(&mut out);
         self.written.clear();
@@ -539,6 +542,51 @@ impl ServerHost {
         // can hear of them from now.
         self.dressed.extend(self.server.runtime().take_dressed());
         out
+    }
+
+    fn tell_tracks(&mut self, out: &mut Vec<(usize, ToClient)>) {
+        let changes = self.server.runtime().take_track_changes();
+        if self.clients.iter().all(|link| link.player.is_none()) {
+            return;
+        }
+        let playing = self.server.runtime().playing_tracks();
+        let w = self.server.runtime().world();
+        for (i, link) in self.clients.iter_mut().enumerate() {
+            let Some(player) = link.player else {
+                link.told_tracks.clear();
+                continue;
+            };
+            let source = &link.source;
+            let shown = |animator| source.visible(&w.dom, animator);
+            (link.told_tracks)
+                .retain(|_, &mut animator| w.dom.contains(animator) && shown(animator));
+            let mut told = Vec::new();
+            for change in &changes {
+                if change.from == Some(Some(player)) || !shown(change.animator) {
+                    continue;
+                }
+                let track = change.message.track;
+                if matches!(change.message.change, TrackChange::Play { .. }) {
+                    link.told_tracks.insert(track, change.animator);
+                }
+                if link.told_tracks.contains_key(&track) {
+                    told.push(change.message.clone());
+                }
+            }
+            for running in &playing {
+                let track = running.message.track;
+                if running.from != Some(Some(player))
+                    && !link.told_tracks.contains_key(&track)
+                    && shown(running.animator)
+                {
+                    link.told_tracks.insert(track, running.animator);
+                    told.push(running.message.clone());
+                }
+            }
+            if !told.is_empty() {
+                out.push((i, ToClient::Tracks(told)));
+            }
+        }
     }
 
     fn tell_states(&mut self, out: &mut Vec<(usize, ToClient)>) {

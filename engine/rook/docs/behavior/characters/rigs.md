@@ -19,6 +19,7 @@ upgrade) and `Players:CreateHumanoidModelFromDescription` does the same in
 Edit.
 Rook keeps Roblox's Motor6Ds, which the archive's scripts reach for
 by name (Motor6D is in 1,674 files).
+A built rig holds an Animator under its Humanoid (measured for R15, set `npc-tracks`; Inference for R6).
 
 ## R15
 

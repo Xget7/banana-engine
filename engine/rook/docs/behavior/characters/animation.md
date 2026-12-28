@@ -162,9 +162,20 @@ The dump keeps the class behind `RobloxScript`, while Creator Hub now documents 
 
 The harness probe `studio-queue-3/newer-members/animation_player` asks which members Studio lets a script use and what an empty player does.
 
+## Replication
+
+Rook sends what is done to a track, with the track's settings at that moment, and never its poses (set `npc-tracks-rep`, Studio 0.751.0.7511605).
+
+- A server track plays on every client that sees its Animator, on a character or an NPC, under a Humanoid or an AnimationController.
+- `Play`, `Stop` with its fade, `AdjustSpeed`, `AdjustWeight` and writes of `TimePosition`, `Looped` and `Priority` cross, and the receiver's track fires its own events (measured).
+- The receiver's track is named `Animation` and its Animation has no parent (measured).
+- A client that joins, or that a rig reaches later, starts a running track at `TimePosition` 0 with its current weight, speed, priority and looping (measured).
+- An id registered at run time does not load on the other side.
+  Studio's Play solo did load it, likely because its server and client share a process (Inference); a live game is unmeasured.
+
 ## Not done yet
 
-- Tracks aren't replicated: other players see a character in its rest pose, and the server's copy of a client's rig never moves.
+- A client's tracks don't reach the server, so other players don't see them.
 - Inverse kinematics, AnimationConstraints, FaceControls and layered clothing are not implemented.
 - Animation graphs: no graph animation is read, so track parameters have no graph nodes to drive and no defaults.
 - `Animator:RegisterEvaluationParallelCallback` has no resolved Creator Hub declaration or documented behavior in the local library snapshot, so it stays explicitly unimplemented instead of accepting a callback that never runs.

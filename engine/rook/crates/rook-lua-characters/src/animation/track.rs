@@ -148,6 +148,10 @@ impl Track {
         }
     }
 
+    pub(crate) fn play_fade(&self) -> f64 {
+        self.play_fade
+    }
+
     /// `WeightCurrent`.
     pub(crate) fn weight_current(&self) -> f64 {
         if self.active {

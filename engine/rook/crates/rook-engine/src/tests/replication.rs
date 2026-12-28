@@ -12,4 +12,5 @@ mod player_focus;
 mod remote_parts;
 mod session;
 mod studio_test;
+mod tracks;
 mod two_clients;

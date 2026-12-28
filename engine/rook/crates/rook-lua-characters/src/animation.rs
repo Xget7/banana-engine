@@ -16,6 +16,7 @@ pub(crate) mod clip;
 pub(crate) mod easing;
 mod loading;
 pub(crate) mod memory;
+pub(crate) mod replication;
 pub(crate) mod track;
 mod velocities;
 
@@ -30,7 +31,7 @@ pub(crate) use velocities::{apply as apply_joint_velocities, same_assembly};
 use std::sync::Arc;
 
 use rook_dom::{Dom, InstanceId};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use clip::Clip;
 use track::Track;
@@ -67,6 +68,10 @@ pub(crate) struct Animations {
     pub(crate) registered_clips: FxHashMap<String, InstanceId>,
     pub(crate) length_from: FxHashMap<ClipKey, u64>,
     pub(crate) ik: FxHashMap<InstanceId, crate::api::methods::characters::ik::Control>,
+    pub(crate) log: Vec<replication::TrackChanged>,
+    pub(crate) replicas: FxHashMap<(Option<InstanceId>, InstanceId), InstanceId>,
+    pub(crate) replica_from: FxHashMap<InstanceId, Option<InstanceId>>,
+    pub(crate) replica_ids: FxHashMap<InstanceId, FxHashSet<String>>,
 }
 
 impl Animations {
@@ -120,6 +125,10 @@ impl Animations {
         }
         self.registered_clips.retain(|_, &mut clip| clip != id);
         self.ik.remove(&id);
+        if self.replica_from.remove(&id).is_some() {
+            self.replicas.retain(|_, &mut track| track != id);
+        }
+        self.replica_ids.remove(&id);
     }
 }
 
