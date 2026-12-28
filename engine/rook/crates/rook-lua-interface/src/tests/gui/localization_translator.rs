@@ -183,3 +183,45 @@ fn date_specifiers_write_seconds_since_1970_in_utc() {
         &["1970-01-01 00:00:05|00:00|01/01/1970|01/01/1970 00:00|1970-01-01T00:00:05Z"],
     );
 }
+
+#[test]
+fn a_translator_falls_back_to_the_regions_studio_relates() {
+    expect(
+        r#"
+        local function order(locale, list)
+            local left, out = {}, {}
+            for _, l in list do left[l] = l end
+            while next(left) do
+                local t = Instance.new("LocalizationTable")
+                t:SetEntries({ { Key = "k", Source = "S", Values = left } })
+                t.SourceLocaleId = "xx"
+                local ok, text = pcall(function() return t:GetTranslator(locale):FormatByKey("k") end)
+                if not ok then break end
+                out[#out + 1] = text
+                left[text] = nil
+            end
+            print(locale, table.concat(out, " "))
+        end
+        local english = { "en", "en-us", "en-gb", "en-au", "en-nz", "en-ca", "en-001" }
+        for _, locale in { "en-au", "en-001" } do order(locale, english) end
+        for _, locale in { "es-mx", "es-419" } do order(locale, { "es-ar", "es-es", "es-mx" }) end
+        order("pt-ao", { "pt-br", "pt-pt" })
+        order("de-at", { "de-ch", "de-de" })
+        local chinese = { "zh", "zh-mo", "zh-cn", "zh-sg", "zh-hans", "zh-hans-cn", "zh-tw", "zh-hk", "zh-hant" }
+        for _, locale in { "zh", "zh-cn", "zh-hk", "zh-hans" } do order(locale, chinese) end
+        "#,
+        1,
+        &[
+            "en-au en-au en en-us en-gb en-nz en-ca en-001",
+            "en-001 en-001 en en-au en-ca en-gb en-nz en-us",
+            "es-mx es-mx es-es es-ar",
+            "es-419 es-ar es-es es-mx",
+            "pt-ao pt-br pt-pt",
+            "de-at de-ch de-de",
+            "zh zh zh-mo",
+            "zh-cn zh-cn zh-hans zh-sg zh-hant zh-tw zh-hk zh-hans-cn",
+            "zh-hk zh-hk zh-hant zh-tw zh-hans zh-cn zh-sg",
+            "zh-hans zh-hans zh-cn zh-hans-cn zh-sg",
+        ],
+    );
+}

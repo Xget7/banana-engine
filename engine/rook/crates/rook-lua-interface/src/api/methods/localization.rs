@@ -108,24 +108,62 @@ impl Entry {
     }
 
     fn text(&self, locale: &str, source_locale: &str) -> Option<&str> {
-        let language = language_of(locale);
-        let region = format!("{language}-{language}");
+        let family = family_of(locale);
         let filled = |wanted: &str| self.exact_text(wanted).filter(|text| !text.is_empty());
         filled(locale)
-            .or_else(|| filled(language))
-            .or_else(|| filled(&region).filter(|_| locale != language))
+            .or_else(|| filled(family))
+            .or_else(|| related(locale).iter().find_map(|other| filled(other)))
             .or_else(|| {
                 self.values
                     .iter()
                     .map(|(stored, text)| (canonical_locale(stored), text))
-                    .filter(|(stored, text)| language_of(stored) == language && !text.is_empty())
+                    .filter(|(stored, text)| family_of(stored) == family && !text.is_empty())
                     .min()
                     .map(|(_, text)| text.as_str())
             })
             .or_else(|| {
-                (language_of(source_locale) == language && !self.source.is_empty())
+                (language_of(source_locale) == language_of(locale) && !self.source.is_empty())
                     .then_some(self.source.as_str())
             })
+    }
+}
+
+const RELATED: [(&[&str], &[&str]); 6] = {
+    const ENGLISH: &[&str] = &["en-us", "en-gb", "en-au", "en-nz", "en-ca"];
+    const SPANISH: &[&str] = &["es-es", "es-mx"];
+    const FRENCH: &[&str] = &["fr-fr", "fr-ca"];
+    const PORTUGUESE: &[&str] = &["pt-br", "pt-pt"];
+    [
+        (ENGLISH, ENGLISH),
+        (SPANISH, SPANISH),
+        (FRENCH, FRENCH),
+        (PORTUGUESE, PORTUGUESE),
+        (
+            &["zh-cn", "zh-sg"],
+            &["zh-cn", "zh-sg", "zh-hant", "zh-tw", "zh-hk"],
+        ),
+        (
+            &["zh-tw", "zh-hk"],
+            &["zh-tw", "zh-hk", "zh-hans", "zh-cn", "zh-sg"],
+        ),
+    ]
+};
+
+fn related(locale: &str) -> &'static [&'static str] {
+    RELATED
+        .iter()
+        .find(|(of, _)| of.contains(&locale))
+        .map_or(&[], |(_, others)| others)
+}
+
+fn family_of(locale: &str) -> &str {
+    match locale {
+        "zh-cn" | "zh-sg" => "zh-hans",
+        "zh-tw" | "zh-hk" => "zh-hant",
+        _ if locale.starts_with("zh-hans-") => "zh-hans",
+        _ if locale.starts_with("zh-hant-") => "zh-hant",
+        "zh-hans" | "zh-hant" => locale,
+        _ => language_of(locale),
     }
 }
 

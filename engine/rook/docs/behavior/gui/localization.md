@@ -163,13 +163,26 @@ and does not establish fallback behavior in a Translator.
 ## Translator
 
 Measured in Studio 0.751 with the probe sets `translator-rules`,
-`translator-more`, `translator-last` and `translator-locales`.
+`translator-more`, `translator-last`, `translator-locales` and `locale103`.
 
-A translator's `LocaleId` reads lower case with `-`. For an entry it takes, in
-order: the locale itself, the bare language (`es` for `es-mx`), the region named
-after the language (`es-es`), the first other region of that language by name,
-and the entry's source when the table's `SourceLocaleId` has that language. An
-empty value counts as none. `FormatByKey` refuses a key with none of these.
+A translator's `LocaleId` reads lower case with `-`.
+For an entry it takes, in order: the locale itself, the bare language (`es` for `es-mx`), the regions related to the locale, the first other region of that language by name, and the entry's source when the table's `SourceLocaleId` has that language.
+An empty value counts as none.
+`FormatByKey` refuses a key with none of these.
+
+The related regions are a fixed list, tried from left to right:
+
+| Locale | Related |
+| --- | --- |
+| `en-us`, `en-gb`, `en-au`, `en-nz`, `en-ca` | the other ones, in this order |
+| `es-es`, `es-mx` | the other one |
+| `fr-fr`, `fr-ca` | the other one |
+| `pt-br`, `pt-pt` | the other one |
+| `zh-cn`, `zh-sg` | the other one, `zh-hant`, `zh-tw`, `zh-hk` |
+| `zh-tw`, `zh-hk` | the other one, `zh-hans`, `zh-cn`, `zh-sg` |
+
+Chinese has three languages here: `zh-hans` with `zh-cn` and `zh-sg`, `zh-hant` with `zh-tw` and `zh-hk`, and `zh` with every other region.
+A bare `zh` never takes a text of the first two, and `zh-cn` never takes one of `zh`.
 
 `Translate` compares whole source texts with case, never keys or translations.
 Among entries with the same source, a context wins by how many characters it
@@ -199,10 +212,6 @@ tried, `es-mx` included.
 
 ### Not matched
 
-- With neither the locale nor its language, Studio picks `de-ch` for `de-at`
-  over `de-de`, `en-gb` for `en-au` over `en-ca`, and `es-ar` for `es-419` over
-  `es-es`. Rook takes the region named after the language, or the first by name.
-- A bare `zh` takes no `zh-` region in Studio. Rook takes one.
 - The date formats print in the machine's time zone and format in Studio. Rook
   writes the number.
 
@@ -213,13 +222,3 @@ number as seconds since 1970. Studio wrote `datetime` and `iso8601` of 5 in UTC
 and the three short forms in the machine's time zone (measured with the probe
 set `translator-specs`). Rook writes all five in UTC, so the short forms differ
 from a Studio outside it.
-
-## Regional fallback
-
-Rook tries the locale, its language, the language as a region, then the first
-locale of the same language. Studio differs in eight measured cases (probe set
-`translator-locales`), and no one rule gives them all: `de-at` of `de-ch` and
-`de-de` gives `de-ch`, `es-mx` of `es-ar` and `es-es` gives `es-es`, `en-au` of
-`en-ca` and `en-gb` gives `en-gb`, `es-419` of `es-ar` and `es-es` gives
-`es-ar`, `zh-hk` and `zh-hant` give `zh-tw`, `zh-tw` of `zh` and `zh-cn` gives
-`zh-cn`, and `zh` of `zh-cn` and `zh-tw` finds nothing.
