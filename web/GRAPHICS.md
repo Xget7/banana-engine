@@ -1349,3 +1349,10 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   Three sets count more rows for reasons named with the batch: `joints-touched`, `physics-overlap-load` and one row of `physics-player`.
   The whole collection of batch 108 played after it was published: 494 sets, none worse.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 110, 2026-12-28: simulation `8cfe067e3c96868d` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch110`.
+  A place with `StreamingEnabled` sends each client the parts around its character and takes far ones back, by the same 64-stud cubes as Studio.
+  A place without it still sends everything, and terrain is never streamed.
+  `browser.wasm` goes from 28,417,053 to 28,480,474 bytes.
+  Rows different from Studio: streaming around grid points at targets of 256, 200 and 96 studs goes from 32, 20 and 20 to 0, and leaving and returning from 56 to 21.
+  44 sets of the changed areas against Studio before the batch: none worse.
+  `check.mjs --tier correct` passes 25 of 25.
