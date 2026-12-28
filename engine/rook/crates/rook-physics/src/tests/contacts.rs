@@ -512,6 +512,40 @@ fn a_part_that_bounces_while_sliding_stays_level_as_in_studio() {
     }
 }
 
+#[test]
+fn a_part_that_turns_into_the_floor_gains_no_speed() {
+    let ways = (1..12).flat_map(|s| (0..8).map(move |r| (s as f32 * 2.5, r as f32 * 5.0 - 10.0)));
+    for (spin, rise) in ways {
+        let mut dom = Dom::new();
+        let ground = floor(&mut dom);
+        let b = part(
+            &mut dom,
+            Vec3::new(0.0, 2.6, 0.0),
+            Vec3::new(2.0, 1.0, 6.0),
+            false,
+        );
+        for p in [ground, b] {
+            custom(&mut dom, p, 1.0, 0.3, 0.5, 1.0, 1.0);
+        }
+        set(&mut dom, b, "AssemblyLinearVelocity", v3(0.0, rise, 0.0));
+        set(&mut dom, b, "AssemblyAngularVelocity", v3(spin, 0.0, 0.0));
+        let mut physics = Physics::new();
+        for frame in 0..120 {
+            run(&mut physics, &mut dom, 1.0 / 60.0);
+            let v = dom.vector3_property(b, "AssemblyLinearVelocity").unwrap();
+            let w = dom.vector3_property(b, "AssemblyAngularVelocity").unwrap();
+            let start = 37.0 / 12.0 * spin * spin / 2.0 + 196.2 * 2.6 + rise * rise / 2.0;
+            let now = v.length_squared() / 2.0
+                + w.x * w.x * 37.0 / 24.0
+                + 196.2 * dom.cframe_property(b, "CFrame").unwrap().position.y;
+            assert!(
+                now <= start * 1.01,
+                "spin {spin}, rise {rise}, frame {frame}: {v} {w}"
+            );
+        }
+    }
+}
+
 fn drop_on_the_floor() -> (Vec<f32>, usize) {
     let mut dom = Dom::new();
     floor(&mut dom);

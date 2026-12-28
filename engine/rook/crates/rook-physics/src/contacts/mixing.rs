@@ -129,6 +129,7 @@ pub(crate) struct Bounce {
     depth: f32,
     approach: f32,
     friction: f32,
+    restitution: f32,
     patch: [Vector; 4],
     corners: usize,
 }
@@ -144,9 +145,14 @@ impl Bounce {
         let arms = self.patch.map(|p| p - com);
         let arms = &arms[..self.corners];
         let closing = -v.dot(n);
+        let share = if closing > kept {
+            self.restitution.min(kept / closing)
+        } else {
+            self.restitution
+        };
         let targets: Vec<f32> = arms
             .iter()
-            .map(|&r| (-(v + w.cross(r)).dot(n)).max(0.0) * kept / closing)
+            .map(|&r| (-(v + w.cross(r)).dot(n)).max(0.0) * share)
             .collect();
         let mut given = [(0.0, Vector::ZERO); 4];
         let along = n.any_orthonormal_pair();
@@ -220,10 +226,12 @@ pub(crate) fn leave_bounces(
         }
         let kept = speed.min((approach * approach - cost).max(0.0).sqrt());
         let alone = bounce.corners > 0 && joints.attached_joints(handle).next().is_none();
-        match before.iter().find(|(b, ..)| alone && *b == handle) {
-            Some(&(_, v, w)) => {
-                let falling = v + gravity * rb.gravity_scale() * h;
-                let (v, w) = bounce.strike(rb, falling, w, kept);
+        let arriving = (before.iter())
+            .find(|(b, ..)| alone && *b == handle)
+            .map(|&(_, v, w)| (v + gravity * rb.gravity_scale() * h, w));
+        match arriving {
+            Some((v, w)) => {
+                let (v, w) = bounce.strike(rb, v, w, kept);
                 rb.set_linvel(v, false);
                 rb.set_angvel(w, false);
             }
@@ -394,6 +402,7 @@ impl PhysicsHooks for Mixer<'_> {
                             depth,
                             approach,
                             friction,
+                            restitution,
                             patch,
                             corners,
                         };
