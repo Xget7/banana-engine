@@ -5,11 +5,13 @@
 The world and the film adapt [SpaceX Starship Block 3](https://sketchfab.com/3d-models/spacex-starship-block-3-6f6c6f88a3eb4b4d822fdca66733fbb2) by [Clarence365](https://sketchfab.com/clarence365), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 The adaptation separates the stages and retains the hulls, flaps, grid fins and cargo door.
-It replaces the engine bays, adds the booster’s two catch fittings and remaps the steel and heat shield surfaces.
+It replaces the engine bays, adds the booster’s two catch fittings and gas outlets, and remaps the steel and heat shield surfaces.
 The Ship and Heavy assets in [the mesh library](packages/avatar/) include geometry from that model.
 
 The tower, moving carriage, catch arms, launch mount and engine hardware are artistic reconstructions.
 The scene combines details from different flights with the Block 3 model.
+The [flight 5 catch](https://www.spacex.com/launches/starship-flight-5) informed the sequence, and [a close-up of the booster](https://x.com/SawyerMerritt/status/1845540151315017750) informed the shape of the fittings.
+The flight control crew uses original meshes on R15 rigs.
 
 ## Boca Chica
 
@@ -23,11 +25,12 @@ The simulation compresses distances and adds procedural skies, cloud cover and w
 
 ## Sound and picture
 
-OpenAI Sound generated the original score, engine roar and metal impacts.
+OpenAI Sound generated the original score, engine roar, gas releases and metal impacts.
 The mix adds synthesized combustion, turbine whine, wind, hydraulics, surf, bird calls and crowd reactions.
 Live engine state controls the sound and light of each burn.
 The catch and settling sounds follow contact with the tower.
 
 Banana Engine rendered the film in WebGPU.
 The edit uses sound from the same simulation run, retimed with the pictures and mixed with the full-length score.
-The repository film includes no broadcast commentary.
+The private review cut includes radio excerpts from the supplied recordings.
+The playable world uses the original score and sound effects.

@@ -2,6 +2,7 @@ local RunService = game:GetService("RunService")
 local vehicle = workspace:WaitForChild("Vehicle")
 local booster = workspace:WaitForChild("Booster"):WaitForChild("Origin")
 local ship = workspace:WaitForChild("Orbiter"):WaitForChild("Origin")
+local saddle = workspace:WaitForChild("FarArm"):WaitForChild("Saddle")
 local last, relight, trim, hotStage = -1, -10, -10, -10
 local function basis(part)
   local cf = part.CFrame
@@ -28,7 +29,7 @@ RunService:BindToRenderStep("StarbaseLens", 1200, function()
   local center = vehicle:GetAttribute("Ring1") or 0
   local middle = vehicle:GetAttribute("Ring2") or 0
   local outer = vehicle:GetAttribute("Ring3") or 0
-  local failure = vehicle:GetAttribute("Mode") == "out" and t >= 21.6 and 1 or 0
+  local failure = vehicle:GetAttribute("Mode") == "out" and t >= 27.65 and 1 or 0
   if t < last then
     relight, trim, hotStage = -10, -10, -10
   end
@@ -36,7 +37,7 @@ RunService:BindToRenderStep("StarbaseLens", 1200, function()
   if thrust > 0 and hotStage < 0 then
     hotStage = t
   end
-  if t > 18 and count >= 9 and relight < 0 then
+  if t > 23 and count >= 9 and relight < 0 then
     relight = t
   end
   if relight > 0 and count > 0 and count <= 3 and trim < 0 then
@@ -45,7 +46,7 @@ RunService:BindToRenderStep("StarbaseLens", 1200, function()
   local stop = vehicle:GetAttribute("Cutoff") or -10
   print(
     string.format(
-      "StarbaseLens %.5f %.4f %.4f %d %.4f %s %s %s %.4f %.4f %.4f %d %.5f %.5f %.5f %.5f",
+      "StarbaseLens %.5f %.4f %.4f %d %.4f %s %s %s %.4f %.4f %.4f %d %.5f %.5f %.5f %.5f %.5f %d %.4f %.4f %.5f",
       t,
       p,
       thrust,
@@ -61,7 +62,12 @@ RunService:BindToRenderStep("StarbaseLens", 1200, function()
       relight,
       trim,
       hotStage,
-      stop
+      stop,
+      vehicle:GetAttribute("JetAt") or -10,
+      vehicle:GetAttribute("JetSide") or 0,
+      vehicle:GetAttribute("CenterPower") or 0,
+      vehicle:GetAttribute("VacuumPower") or 0,
+      saddle.Position.Y + saddle.Size.Y * 0.5
     )
   )
 end)

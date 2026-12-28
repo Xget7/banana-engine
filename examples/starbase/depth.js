@@ -1,4 +1,5 @@
 import { optics } from './optics.js';
+import { ports } from './ports.js';
 
 const vertex = `
 @vertex
@@ -16,12 +17,11 @@ function hulls() {
   function face(a, b, c, d) {
     points.push(...a, ...b, ...c, ...a, ...c, ...d);
   }
-  function lathe(stage, profile) {
-    const slices = 96;
+  function lathe(stage, profile, x = 0, z = 0, slices = 96) {
     function point(i, j) {
       const [y, r] = profile[j];
       const angle = (2 * Math.PI * i) / slices;
-      return [r * Math.cos(angle), y, r * Math.sin(angle), stage];
+      return [x + r * Math.cos(angle), y, z + r * Math.sin(angle), stage];
     }
     for (let j = 1; j < profile.length; j++) {
       for (let i = 0; i < slices; i++) {
@@ -59,6 +59,32 @@ function hulls() {
       wing(7.32, 15.64, -2.94),
       wing(7.19, 17.83, -3.27),
       wing(2.5, 22.7, -1.9),
+    );
+  }
+  for (const [i, [x, y, z, radius]] of ports.entries()) {
+    const vacuum = radius > 1;
+    const liner = vacuum
+      ? [
+          [0, 1.03],
+          [0.66, 0.97],
+          [1.26, 0.85],
+          [1.9, 0.7],
+          [2.64, 0.56],
+          [3.07, 0.23],
+        ]
+      : [
+          [0, 1.03],
+          [0.42, 0.91],
+          [0.72, 0.79],
+          [1.22, 0.46],
+          [1.43, 0.25],
+        ];
+    lathe(
+      i >= 33 ? 1 : 0,
+      liner.map(([h, r]) => [y + h, r * radius]),
+      x,
+      z,
+      vacuum ? 40 : 24,
     );
   }
   return new Float32Array(points);

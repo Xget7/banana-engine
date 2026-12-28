@@ -9,9 +9,10 @@ struct Flight {
   lateral: vec3f, detail: f32,
   ship: vec3f, width: f32,
   nose: vec3f, height: f32,
-  transverse: vec3f, impact: f32,
+  transverse: vec3f, railTop: f32,
   firing: vec4f,
   events: vec4f,
+  control: vec4f,
   ports: array<vec4f,39>
 }
 @group(0) @binding(0) var<uniform> f: Flight;
@@ -64,7 +65,7 @@ export function readLens(lines, uniforms, width, height) {
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!lines[i].startsWith(prefix)) continue;
     const v = lines[i].slice(prefix.length).trim().split(/\s+/).map(Number);
-    if (v.length !== 40 || !v.every(Number.isFinite)) continue;
+    if (v.length !== 45 || !v.every(Number.isFinite)) continue;
     const [time, boost, thrust, count, fov, x, y, z, ux, uy, uz, rx, ry, rz] = v;
     uniforms.set([
       x,
@@ -92,7 +93,8 @@ export function readLens(lines, uniforms, width, height) {
     uniforms[23] = count;
     uniforms[31] = width;
     uniforms[35] = height;
-    uniforms.set(v.slice(32), 40);
+    uniforms[39] = v[44];
+    uniforms.set(v.slice(32, 44), 40);
     return true;
   }
   return false;

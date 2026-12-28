@@ -21,7 +21,7 @@ async function photograph() {
   );
   window.rookLoad = { frames: 0 };
   const lens = attach({ canvas, query: 'cinema' });
-  function apertures(time, count, ship = false) {
+  function apertures(time, count, ship = 0) {
     const bank = [0, 3, 13].map((limit) => (count > limit ? 0.8 : 0));
     const axis = [0, 1, 0, 1, 0, 0];
     const view = [10, 0, 500, 0, 0, 0, 1, 1, 0, 0];
@@ -39,8 +39,13 @@ async function photograph() {
       0,
       -10,
       -10,
-      ship ? 11.4 : -10,
+      ship ? 14.53 : -10,
       -10,
+      -10,
+      0,
+      ship ? 0.9 : 0,
+      ship === 6 ? 0.9 : 0,
+      119.52,
     ];
     const encoder = device.createCommandEncoder();
     encoder
@@ -78,11 +83,12 @@ async function photograph() {
     return areas;
   }
   const rows = [
-    apertures(9.6, 33),
-    apertures(21.7, 13),
-    apertures(24.1, 3),
-    apertures(15, 0, true),
-    apertures(32, 0),
+    apertures(12.3, 33),
+    apertures(27.8, 13),
+    apertures(30.8, 3),
+    apertures(14.7, 0, 3),
+    apertures(18.1, 0, 6),
+    apertures(41, 0),
   ];
   device.destroy();
   return rows;
@@ -109,7 +115,7 @@ test('engine banks resolve into separate bright mouths through the vapor', async
     const banks = result.value;
     assert.deepEqual(
       banks.map((row) => row.length),
-      [33, 13, 3, 6, 0],
+      [33, 13, 3, 3, 6, 0],
     );
     const [launch] = banks;
     assert.ok(Math.min(...launch) > 0.7 * Math.max(...launch), 'vapor clipped a booster nozzle');

@@ -4,40 +4,47 @@ Simulate Roblox physics in your browser.
 Banana Engine opens `.rbxl` and `.rbxlx` places, runs server and client Luau, and renders the world with WebGPU.
 [Rook](https://github.com/AsyncFinn/rook), a Rust simulation compiled to WebAssembly, runs in a web worker.
 
-[![Super Heavy between the catch arms at Boca Chica in Banana Engine](docs/media/catch.jpg)](docs/media/catch.mp4)
+[![Super Heavy between the catch arms at Boca Chica in Banana Engine](docs/media/catch.jpg)](https://github.com/Xget7/banana-engine/releases)
 
-[Watch the one-minute flight](docs/media/catch.mp4) | [Run the world](#run-the-world) | [Inspect the flight](examples/catch.rbxlx)
+[Watch Starbase III in 4K](https://github.com/Xget7/banana-engine/releases) | [Run the world](#run-the-world) | [Inspect the place](examples/catch.rbxlx)
 
 ## Can the tower catch Super Heavy?
 
-At Boca Chica, 33 engines lift the stack off the pad.
-Starship lights its six engines while the stages are still joined.
-The weld releases, the ship keeps climbing and Super Heavy turns back toward the coast.
+At Boca Chica, 33 engines lift Starship and Super Heavy off the pad.
+While the stages are still joined, Starship lights its three center engines, then its three vacuum engines.
+The weld releases.
+Starship keeps climbing.
+Short bursts of gas help turn Super Heavy back toward the coast.
 
-The booster lights 13 engines to brake, then three carry it through the final approach.
-All three shut down just above the tower arms.
-Gravity closes the last gap.
-Two steel fittings land on the rails, the carriage gives under the load, and the crowd reacts once both supports hold.
+Thirteen engines brake the booster.
+Three stay lit for the final approach.
+The tower arms swing in as the booster moves between them.
+When the engines cut out, gravity closes the last gap.
+Two steel fittings land on the rails and the carriage dips under the load.
+Both rails have to hold before the crew celebrates.
 
-**The catch can fail.**
+**Try to break the catch.**
 Press **F** to start short on methane or **M** to miss the tower.
-The [flight test](examples/catch.test.mjs) goes further and removes the supports one at a time.
+The [flight test](examples/catch.test.mjs) also removes the supports one at a time.
 Losing one clears the catch signal.
 Losing both drops the booster.
 
-The [server script](examples/catch.rbxlx) tracks methane, liquid oxygen and stage mass, applies impulses for thrust and drag, and steers by changing angular velocity.
-The cameras and [WebGPU effects](examples/starbase/film.js) follow the same simulation.
-Banana captured each frame at 3840 × 2160 with 4× MSAA.
-The 1080p film stretches 39.5 seconds of simulation to a minute by slowing the launch, separation, landing burn and catch.
+### Inside the flight
 
-In two 40-second runs at native 1920 × 1080, the player averaged 59.4 fps after loading.
-Both ran in headless Chrome 159 on Ubuntu with a Ryzen 5 2600 and a 6 GB RTX 2060.
-With other builds competing for CPU time, one run on the same machine averaged 10.3 fps.
+The [server script](examples/catch.rbxlx) tracks methane, liquid oxygen and the mass of each stage.
+It applies impulses for thrust, drag and steering.
+Opposing jets fire at either end of the booster during the turn.
+The client uses that same flight state to drive the cameras, [exhaust and vapor](examples/starbase/film.js), and sound.
+The 302 people in the control room are custom R15 characters, each with a Humanoid and 15 Motor6D joints.
 
-This is a game simulation.
-Distances and times are compressed, guidance follows a scripted approach and the arms close on a timer.
-The collision shapes simplify the hardware.
-The model cannot predict real flight performance.
+Banana Engine captured 2,520 WebGPU frames at 3840 × 2160 with 4× MSAA.
+The 84-second film slows selected parts of the 49.2-second run, including the separation and contact with the tower.
+The playable world runs at simulation speed.
+
+The world uses one stud per meter and gravity of 9.81 studs per second squared.
+Flight distances and times are compressed.
+Guidance follows a scripted approach and the collision shapes simplify the hardware.
+This game model cannot predict real flight performance.
 
 ## Run the world
 

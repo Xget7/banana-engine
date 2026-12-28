@@ -29,10 +29,11 @@ fn yard(q:vec3f,age:f32,g:f32,returning:bool)->vec3f{
   let k=select(1.0,0.67,returning);
   let radius=max(4.0,99.0*g*k);
   let shift=wind*t*select(4.3,2.15,returning);
-  let p=(q-shift)*vec3f(1.0,1.41,1.0)/radius;
+  let liftRatio=select(2.46-1.05*smoothstep(3.84,7.08,f.time),1.41,returning);
+  let p=(q-shift)*vec3f(1.0,liftRatio,1.0)/radius;
   let a=dot(p,wind);
   let b=dot(p,vec3f(wind.z,0.0,-wind.x));
-  let surge=select(smoothstep(1.95,3.25,f.time),smoothstep(25.48,26.91,f.time),returning);
+  let surge=select(smoothstep(2.5,4.16,f.time),smoothstep(32.62,34.45,f.time),returning);
   let thick=0.27+0.24*g+0.22*surge;
   let lobe=max(0.0,1.0-length(vec3f(b*1.27,(p.y-0.16)/thick,a*0.78)));
   let head=1.0-length(vec3f((b-0.23)*1.68,(p.y-0.51)/0.58,(a-0.59)*1.30));
@@ -42,7 +43,7 @@ fn yard(q:vec3f,age:f32,g:f32,returning:bool)->vec3f{
   let plume=1.0-length(vec3f(p.x,0.84*(p.y-0.33),p.z))*1.53;
   let body=max(max(head,tail),max(max(side,curl),max(lobe-0.025,plume-0.6)));
   let low=1.0-length(vec3f(q.x,q.y*1.15-6.5,q.z))/max(3.0,20.0*g);
-  let push=select(smoothstep(2.02,4.43,f.time),smoothstep(25.78,29.03,f.time),returning);
+  let push=select(smoothstep(2.59,5.67,f.time),smoothstep(33.0,37.16,f.time),returning);
   let fan=vec3f(abs(b)-0.44-push*0.32,p.y-0.07-push*0.48,a-0.32*push);
   let swell=0.99-length(fan*vec3f(1.60,2.10,1.39));
   let wave=0.93-length(vec3f(abs(p.x)-0.42-0.48*push,p.y-0.26-0.19*push,p.z+0.2)*vec3f(1.94,1.89,1.75));
@@ -52,7 +53,7 @@ fn yard(q:vec3f,age:f32,g:f32,returning:bool)->vec3f{
   if(shape < 0.018 || q.y < -0.6){return vec3f(0.0);}
   let drift=vec3f(-0.37,0.71,-0.73)*t;
   let liftFlow=vec3f(p.x,g*(p.y+0.6),p.z)*min(surge*t,2.5);
-  let warp=(q-shift*0.65)/(3.6+9.65*g)-drift*0.2;
+  let warp=(q-shift*0.65)/(3.6+12.35*g)-drift*0.2;
   let eddy=(field(warp).xyz-0.5)*1.95;
   let u=warp*2.1+eddy-drift*0.19-0.75*liftFlow;
   let fog=turbulence(u);
@@ -67,18 +68,18 @@ fn yard(q:vec3f,age:f32,g:f32,returning:bool)->vec3f{
   let local=field(u+sun*0.19).r*0.51+field(u*2.12+sun*0.41).g*0.26+field(u*4.36+sun*0.52).b*0.23;
   let sunlight=0.38+0.37*top+0.23*facing;
   let twilight=clamp(sunlight+0.82*(fog-shadow)+1.8*(fog-local)+0.49*(fog-soft)-0.58*density+0.12*(detail-0.5),0.0,1.0);
-  let ignition=mix(0.08,1.0,smoothstep(1.94,2.5,f.time));
+  let ignition=mix(0.08,1.0,smoothstep(2.48,3.2,f.time));
   let flash=select(ignition*(1.0-smoothstep(3.4,6.45,t)),min(0.45,0.63*f.throttle),returning);
   let hot=flash*1.73*exp(-length(q-vec3f(0.0,7.0,0.0))*0.049)+0.091*(1.0-top);
   return vec3f(density*mix(0.52,0.096,smoothstep(5.5,12.0,t)),twilight,hot);
 }
 
 fn pad(dir:vec3f,dist:f32,jitter:f32)->vec4f{
-  if(f.time>=9.65 && f.time<18.24){return vec4f(0.0);}
-  let landing=f.time>=22.0;
-  let t=select(f.time+0.88,f.time-25.45,landing);
+  if(f.time>=12.35 && f.time<23.35){return vec4f(0.0);}
+  let landing=f.time>=28.16;
+  let t=select(f.time+0.88,f.time-32.55,landing);
   if(t<=0.0 || t>16.0 || (landing && abs(f.booster.x)>13.0)){return vec4f(0.0);}
-  let g=select(0.215+0.115*smoothstep(0.0,1.86,f.time)+0.67*(1.0-exp(-max(0.0,f.time-1.78)*0.78)),1.0-exp(-t*0.57),landing);
+  let g=select(0.142+0.129*smoothstep(0.0,2.39,f.time)+0.729*(1.0-exp(-max(0.0,f.time-2.43)*.53)),1.0-exp(-t*0.57),landing);
   let scale=select(1.0,0.79,landing);
   let drift=vec3f(-0.46,0.0,-0.89)*t*select(4.3,2.15,landing);
   let size=vec3f(181.0,94.0,181.0)*g*scale+vec3f(5.0);
@@ -103,8 +104,8 @@ fn pad(dir:vec3f,dist:f32,jitter:f32)->vec4f{
 
 fn shell(dir:vec3f,dist:f32,jitter:f32)->vec4f{
   let t=f.time;
-  let staging=t>=10.8 && t<14.65;
-  let purging=t<10.8;
+  let staging=t>=13.45 && t<18.75;
+  let purging=t<13.45;
   if(!staging && !purging){return vec4f(0.0);}
   let jet=select(f.throttle,sqrt(f.second),staging);
   let up=select(f.axis,f.nose,staging);
@@ -121,9 +122,9 @@ fn shell(dir:vec3f,dist:f32,jitter:f32)->vec4f{
   let samples=select(22,select(55,92,close),f.detail>0.5);
   let ds=(limit-test.x)/f32(samples);
   let roll=vec3f(-0.48*t,t*1.85,0.3*t);
-  let heat=smoothstep(1.94,2.49,t)*(1.0-smoothstep(8.83,10.06,t));
-  let raking=smoothstep(4.7,7.24,t)*(1.0-smoothstep(9.92,10.73,t));
-  let chill=1.0-smoothstep(0.2,8.7,t);
+  let heat=smoothstep(2.48,3.19,t)*(1.0-smoothstep(11.3,12.87,t));
+  let raking=smoothstep(6.02,9.27,t)*(1.0-smoothstep(12.7,13.73,t));
+  let chill=1.0-smoothstep(0.26,11.14,t);
   var color=vec4f(0);
   for(var i=0;i<samples;i++){
     let q=p+dir*(test.x+(f32(i)+jitter)*ds);
@@ -142,31 +143,33 @@ fn shell(dir:vec3f,dist:f32,jitter:f32)->vec4f{
       let plume=field(vec3f(radial.x*7.41,radial.z*7.41,age*1.94));
       let pulse=field(vec3f(radial.x*2.7,radial.z*2.7,age*2.23+6.2));
       let spout=field(vec3f(radial.x*13.2,radial.z*13.2,.57*age)).x;
-      let speed=1.0+.63*(pulse.x-.5)+.39*(plume.x-.5)+.13*(spout-.5);
-      let distance=4.5+age*28.63*speed;
+      let speed=1.0+.81*(pulse.x-.5)+.39*(plume.x-.5)+.13*(spout-.5);
+      let distance=4.5+age*39.7*speed;
       let skew=age*(6.84*(pulse.z-.5)+2.67*(plume.w-.5));
-      let cloud=vec2f((d-distance)/(.84+age*6.72),(z+3.24*age+skew)/(1.11+age*4.32));
+      let cloud=vec2f((d-distance)/(.57+age*3.7),(z+1.12*age+skew)/(1.03+age*1.63));
       let wake=1.-smoothstep(.11,1.01,length(cloud));
       let aperture=atan2(dot(rr,cross(side,up)),dot(rr,side))*8.5;
       let channels=pow(.5-.5*cos(2.*aperture),1.32);
       let sweep=clamp(1.-abs(z+skew+1.33*age)/(1.36+age*5.78),0.,1.);
-      let spokes=sweep*(1.-smoothstep(3.5,distance+1.35,d))*(.19+.94*channels)*(.20+1.45*spout);
+      let spokes=sweep*(1.-smoothstep(3.5,distance+1.35,d))*(.035+1.03*channels)*(.09+1.05*spout);
       let burst=smoothstep(-.089,.094,stageAge)*(1.-smoothstep(.18,.86,age));
       let tongues=clamp(.31+2.31*(plume.x-.41)+1.25*(pulse.w-.57)+.68*(spout-.5),0.0,1.48);
-      let vent=smoothstep(10.83,11.32,t)*(1.-smoothstep(11.5,11.9,t));
+      let vent=smoothstep(13.48,14.49,t)*(1.-smoothstep(14.72,15.23,t));
       let skirt=1.-smoothstep(0.1,1.0,length(vec2f((d-5.26)/3.72,(z+2.88)/7.66)));
-      let bolt=length(vec2f((d-5.01)/3.23,(z+.42)/1.9));
-      let core=(1.-smoothstep(.25,1.31,bolt))*jet*(1.-smoothstep(.54,.83,age));
-      let charge=1.-smoothstep(.12,1.01,length(vec2f((d-5.22-9.8*age)/(1.0+4.6*age),(z+skew)/1.64)));
+      let bolt=length(vec2f((d-4.61)/(.96+1.09*plume.y),(z+.09+.68*spout)/(1.16+.62*plume.w)));
+      let tongue=field(vec3f(radial.x*5.88,radial.z*5.88,z*.71+2.84*t)).z;
+      let roots=.09+.41*channels+.62*pulse.z+.76*tongue;
+      let core=(1.-smoothstep(.18,1.25,bolt))*roots*jet*(1.-smoothstep(.5,.84,age));
+      let charge=1.-smoothstep(.12,1.01,length(vec2f((d-5.22-14.7*age)/(.64+3.2*age),(z+skew)/1.03)));
       let filament=charge*burst*smoothstep(.22,.67,plume.g);
       let breakup=smoothstep(.17,.84,age);
-      a=((wake*.38*tongues+spokes*.96)*burst+skirt*vent*(.41+.93*plume.b)+core*2.65+filament*.82);
-      coord=vec3f(rr.x,z,rr.z)/(1.12+age*2.71)-radial*age*3.8+vec3f(0,1.79*t,0);
+      a=((wake*.21*tongues+spokes*.33)*burst+skirt*vent*(.41+.93*plume.b)+core*2.04+filament*.49);
+      coord=vec3f(rr.x,z,rr.z)/(.87+age*1.73)-radial*age*3.8+vec3f(0,1.79*t,0);
       coord+=(field(coord*.55).wxy-.5)*(1.48+.91*breakup);
       light=.34+.21*burst+.45*core;
-      tint=4.56*core+(.28+1.96*tongues+spokes)*burst*exp(-1.87*age);
+      tint=3.82*core+(.29+2.14*tongues+spokes)*burst*exp(-1.42*age);
     }else{
-      let dry=1.0-smoothstep(9.1,10.8,t);
+      let dry=1.0-smoothstep(11.65,13.45,t);
       let foot=1.0-smoothstep(0.0,29.0,z+32.0);
       let r=4.35+min(1.0,max(0.0,32.0-z)/50.0)*1.05;
       let broad=1.0-smoothstep(0.6,3.1+foot*2.3,abs(d-r));
@@ -177,14 +180,15 @@ fn shell(dir:vec3f,dist:f32,jitter:f32)->vec4f{
       let frost=smoothstep(-38.7,-33.0,z)*(1.0-smoothstep(29.0,36.0,z));
       let plume=clear(q-vec3f(-1.3-0.12*(35.0-z),28.2,-5.2),7.5);
       a=max((ice+steam)*frost*dry,plume*1.2*chill);
-      if(a<.006 || d<4.24){continue;}
-      let rising=max(0.0,t-2.0);
+      let recirc=raking*smoothstep(-37.96,-36.51,z)*(1.-smoothstep(-34.5,-32.4,z));
+      if((a<.006 || d<4.24) && recirc<.002){continue;}
+      let rising=max(0.0,t-2.56);
       coord.y+=rising*2.21;
       coord+=(field(coord*0.6).xyz-0.5)*1.6;
       light=0.42+0.20*clamp(z/40.0,0.0,1.0);
       tint=heat*0.82*exp(-max(0.0,z+34.0)*0.104);
       if(raking>.0){
-        let radial=rr/d;
+        let radial=rr/max(.06,d);
         let wake=field(vec3f(radial.x*4.47,radial.z*4.47,.94*t+z*.042));
         let trace=field(vec3f(radial.z*11.8,.66*t+z*.099,radial.x*11.8));
         let column=clamp(.8*wake.g+.46*trace.z+.13*trace.y-.16,0.0,1.0);
@@ -198,15 +202,18 @@ fn shell(dir:vec3f,dist:f32,jitter:f32)->vec4f{
         let spread=1.01+2.21*column+1.22*foot;
         let coat=1.-smoothstep(.04,spread,abs(d-4.77-.81*wake.x-wav.x));
         let drift=1.-smoothstep(.05,spread*.65,abs(d-5.27-.68*trace.x+wav.z));
-        let confined=(.08+.32*raking+1.76*foot*heat)*frost*dry;
-        rind=(.51+1.37*column)*clamp(1.2*coat+.3*drift,0.,1.);
-        a=mix(a,confined*rind,raking);
+        let blanket=1.-smoothstep(-34.21,-30.1,z);
+        let confined=(.11+.41*raking+2.26*foot*heat+blanket*.13)*frost*dry;
+        rind=(.69+1.53*column)*clamp(1.3*coat+.55*drift,0.,1.);
+        let veil=recirc*(1.-smoothstep(3.8,5.28,d));
+        rind+=veil*(.71+.63*column);
+        a=mix(a,confined*rind+1.79*veil,raking);
         gaps=raking*max(.0,.79-.62*column-.36*wake.w);
         light-=.34*raking+.095*roar;
         tint=mix(tint,footHeat*(.34+1.1*column+.42*trace.x)+.17*roar,raking);
       }
     }
-    if(a<0.006 || d<4.24){continue;}
+    if(a<0.006 || (d<4.24 && rind==0.)){continue;}
     let fog=turbulence(coord);
     var density=max(0.0,a*(2.12*fog-0.662)-select(.032,.041,staging));
     let depression=field(coord+sun*0.5).r-fog;
@@ -220,18 +227,18 @@ fn shell(dir:vec3f,dist:f32,jitter:f32)->vec4f{
       shade+=raking*(1.83*(fog-neighbor)+.23*filament+.11-.062*depth);
       tint*=max(.28,1.+.51*(fog-neighbor)-.21*depth);
     }
-    let skirtFade=select(1.,smoothstep(4.21,4.57,d),!staging && z< -32.);
+    let skirtFade=select(1.,.58+.42*smoothstep(4.11,4.87,d),!staging && z< -32.);
     var front=scatter(q,density*select(0.51,1.08,staging)*skirtFade,shade,tint,ds);
     if(rind>0.0){
-      let rim=clamp(.19+shade*.75+.4*max(0.,.5-density),0.,1.);
+      let rim=clamp(.167+shade*.71+.37*max(0.,.6-density),0.,1.);
       let mist=mix(vec3f(.144,.144,.178),vec3f(.897,.894,.951),rim);
-      let amber=mix(vec3f(.315,.203,.171),vec3f(1.195,.885,.585),rim);
+      let amber=mix(vec3f(.287,.189,.162),vec3f(1.295,.963,.661),rim);
       let pigment=mix(mist,amber,smoothstep(.03,.75,tint))+vec3f(.14,.072,.042)*max(tint-.86,0.);
       front=vec4f(mix(front.rgb,pigment*front.a,.91*raking),front.a);
     }
     if(staging && tint>0.01){
-      let incandescence=smoothstep(.21,.91,density)*clamp(tint,0.,1.);
-      let rich=mix(vec3f(1.01,.432,.078),vec3f(1.245,1.03,.799),incandescence);
+      let incandescence=smoothstep(.16,.89,density)*clamp(tint,0.,1.);
+      let rich=mix(vec3f(1.07,.497,.208),vec3f(1.35,1.11,.917),incandescence);
       front=vec4f(mix(front.rgb,rich*front.a,.87*smoothstep(.022,.75,tint)),front.a);
     }
     color+=(1.0-color.a)*front;
@@ -294,12 +301,12 @@ fn transients(dir:vec3f,dist:f32,jitter:f32)->vec4f{
 }
 
 fn skirt(dir:vec3f,dist:f32,jitter:f32)->vec4f{
-  let landing=f.time>27.3 && f.time<34.0 && f.eye.z > -1900.0;
+  let landing=f.time>34.94 && f.time<43.52 && f.eye.z > -1900.0;
   let firing=f.events.x>0.0;
-  let age=select(f.time-19.3,f.time-f.events.x,firing);
+  let age=select(f.time-24.7,f.time-f.events.x,firing);
   let vent=smoothstep(-0.87,-0.19,age)*(1.0-smoothstep(0.04,1.08,age));
-  let seal=select(0.0,smoothstep(27.75,29.88,f.time)*(1.0-smoothstep(30.7,33.2,f.time)),landing);
-  if((vent<0.002 && seal<0.002)||f.time<18.24){ return vec4f(0); }
+  let seal=select(0.0,smoothstep(35.52,38.25,f.time)*(1.0-smoothstep(39.3,42.5,f.time)),landing);
+  if((vent<0.002 && seal<0.002)||f.time<23.35){ return vec4f(0); }
   let center=f.booster+f.axis*select(-30.25,23.2,landing);
   let offset=f.eye-center;
   let side=f.lateral;
@@ -356,6 +363,63 @@ fn skirt(dir:vec3f,dist:f32,jitter:f32)->vec4f{
   return color;
 }
 
+fn bleed(origin:vec3f,axis:vec3f,tangent:vec3f,age:f32,duration:f32,speed:f32,
+         dir:vec3f,dist:f32,jitter:f32)->vec4f {
+  let front=age*speed;
+  let tail=max(0.,age-duration)*speed;
+  let fade=1.-smoothstep(duration,duration+.19,age);
+  let local=f.eye-origin;
+  let normal=cross(tangent,axis);
+  let eye=vec3f(dot(local,axis),dot(local,tangent),dot(local,normal));
+  let rayDir=vec3f(dot(dir,axis),dot(dir,tangent),dot(dir,normal));
+  let spanLength=front-tail;
+  let width=.42+select(.34,.59,duration>.5)*front;
+  let section=span(eye-vec3f(.5*(front+tail),0,0),rayDir,vec3f(.72*spanLength+.5,width,width));
+  let end=min(dist,section.y);
+  if(end<=section.x || fade<=.0){return vec4f(0);}
+  let n=select(12,28,f.detail>.5);
+  let ds=(end-section.x)/f32(n);
+  var color=vec4f(0.);
+  for(var i=0;i<n;i++){
+    let q=eye+rayDir*(section.x+(f32(i)+jitter)*ds);
+    if(q.x<=0.){continue;}
+    let expansion=select(.135+q.x*.192,.275+q.x*.46,duration>.5);
+    let p=vec3f(q.x-front,q.yz)/(.19+.24*expansion);
+    let band=field(p*.41+origin*.024);
+    let stream=turbulence(p+(band.yzx-.5)*1.3);
+    let bend=vec2f(.06,-.051)*q.x+(.58*band.rg-.29)*expansion;
+    let level=length(q.yz+bend)/expansion;
+    let billow=1.-smoothstep(.21,1.27,level+.63*(.5-stream));
+    let force=smoothstep(tail-.55,tail+.09,q.x)*(1.-smoothstep(front-.15*width,front+.51*width,q.x));
+    let alpha=force*fade*billow*(.75+2.36*stream)*exp(-select(.27,.242,duration>.5)*q.x);
+    let light=vec3f(.81,.895,.986)*(.78+.57*stream+.27*exp(-q.x));
+    let a=1.-exp(-ds*alpha*2.1);
+    color+=(1.-color.a)*vec4f(light*a,a);
+  }
+  return color;
+}
+
+fn attitude(dir:vec3f,dist:f32,jitter:f32)->vec4f{
+  let elapsed=f.time-f.control.x;
+  var gas=vec4f(0.);
+  if(elapsed>=0. && elapsed<.35 && abs(f.control.y)>.5){
+    for(var k=0;k<2;k++){
+      let side=select(1.,-1.,k==1);
+      let axis=f.lateral*(side*f.control.y);
+      let port=f.booster+f.axis*(27.*side)+axis*4.61;
+      gas+=(1.-gas.a)*bleed(port,axis,f.axis,elapsed,.16,48.,dir,dist,jitter);
+    }
+  }
+  let trim=f.time-13.55;
+  if(trim>0. && trim<1.18 && f.second==0.){
+    let rear=cross(f.lateral,f.axis);
+    let axis=f.lateral*.83-rear*.558;
+    let vent=f.booster+f.axis*30.41+axis*4.51;
+    gas+=(1.-gas.a)*bleed(vent,axis,f.axis,trim,.99,16.,dir,dist,jitter);
+  }
+  return gas;
+}
+
 @fragment
 fn vapor(in:Screen)->@location(0) vec4f {
   let dir=ray(in.uv);
@@ -363,8 +427,10 @@ fn vapor(in:Screen)->@location(0) vec4f {
   let jitter=0.18+0.64*hash(in.position.xy);
   let land=pad(dir,d,jitter);
   let pall=skirt(dir,d,jitter);
-  let ice=shell(dir,d,jitter)+pall+(1.-pall.a)*transients(dir,d,jitter);
-  if(f.eye.y>f.booster.y || f.time>10.0){return ice+(1.0-ice.a)*land;}
+  let jets=attitude(dir,d,jitter);
+  let vaporCloud=shell(dir,d,jitter)+pall+(1.-pall.a)*transients(dir,d,jitter);
+  let ice=jets+(1.-jets.a)*vaporCloud;
+  if(f.eye.y>f.booster.y || f.time>12.8){return ice+(1.0-ice.a)*land;}
   return land+(1.0-land.a)*ice;
 }
 `;

@@ -42,26 +42,28 @@ async function fly() {
     await send({ advance: 1 });
   }
   await send({ query: '?play&paced&nocore', view: [1280, 720], density: 1, foreground: true });
-  await advance(244);
+  await advance(312);
   await verify(`assert(read("ActiveRaptors")==33 and body.Position.Y>49)
     ship:SetAttribute("InitialFuel",read("Methane"))
     ship:SetAttribute("InitialShipFuel",read("ShipMethane"))
     ship:SetAttribute("InitialMass",read("Mass"))`);
-  await advance(460);
+  await advance(586);
   await verify(`assert(read("ActiveRaptors")==3 and not read("Separated"))
+    assert(read("CenterPower")>read("VacuumPower") and read("VacuumPower")>0)
     assert(read("ShipPower")>0 and read("ShipMethane")<read("InitialShipFuel"))
     assert(read("Mass")<read("InitialMass") and read("Mass")>read("ShipMass"))
     assert(math.abs((body.Position-stage.Position).Magnitude-61.75)<0.1)`);
-  await advance(18);
+  await advance(28);
   await verify(`assert(read("Separated") and not body.Anchored and not stage.Anchored)
     assert(stage.AssemblyLinearVelocity.Y>0 and read("ShipPower")>0)
     assert((stage.AssemblyLinearVelocity-body.AssemblyLinearVelocity):Dot(body.CFrame.UpVector)>0)`);
-  await advance(125);
+  await advance(156);
   await verify(`assert((stage.Position-body.Position).Magnitude>80)
+    assert(read("JetSide")==1 and read("JetAt")>15 and body.AssemblyAngularVelocity.Z>0)
     assert(read("Methane")<read("InitialFuel") and read("Oxygen")>0)`);
-  await advance(360);
+  await advance(465);
   await verify('assert(read("ActiveRaptors")==13 and body.AssemblyLinearVelocity.Y<0)');
-  await advance(231);
+  await advance(321);
   await verify('assert(read("ActiveRaptors")==3 and not read("CaughtAt"))');
   worker.postMessage({
     server: false,
@@ -75,7 +77,7 @@ async function fly() {
         end
       end)`,
   });
-  await advance(480);
+  await advance(562);
   const supported = `assert(read("Cutoff") and read("Power")==0 and not body.Anchored)
     assert(read("CaughtAt") and read("CaughtAt")>read("Cutoff"))
     assert(math.abs(body.Position.Y-read("CatchHeight"))<0.2, tostring(body.Position))
@@ -87,29 +89,58 @@ async function fly() {
   async function replay(key, mode) {
     worker.postMessage({ key, down: true });
     worker.postMessage({ key, down: false });
-    await advance(60 * 23);
+    await advance(60 * 28);
     await verify(`assert(read("Mode")=="${mode}" and read("Separated") and not read("CaughtAt"))`);
   }
   await replay('KeyF', 'lean');
   await verify(`assert(read("Methane")<0.001 and read("Oxygen")>0 and read("Power")==0)
-    assert(read("Cutoff")<22)`);
-  await advance(604);
+    assert(read("Cutoff")<28.1)`);
+  await advance(860);
   await verify('assert(body.Position.Y<40 and not read("CaughtAt"))');
   await audience(false);
   await replay('KeyX', 'out');
   await verify(`assert(read("Engine3")==0 and read("Engine1")>0 and read("Engine2")>0)
     assert(read("ActiveRaptors")==9)`);
-  await advance(604);
+  await advance(860);
   await verify(supported);
   await audience(true);
   await replay('KeyM', 'miss');
-  await advance(604);
-  await verify('assert(body.Position.X>10 and body.Position.Y<40 and not read("CaughtAt"))');
+  await advance(860);
+  await verify(`assert(body.Position.X>10 and body.Position.Y<40 and not read("CaughtAt"))
+    local near, far = workspace.NearArm.Saddle, workspace.FarArm.Saddle
+    assert(near.Position.Z-far.Position.Z>20 and not read("ContactAt"))`);
   await audience(false);
   await replay('KeyR', 'normal');
-  await advance(604);
+  await advance(860);
   await verify(supported);
   await audience(true);
+  worker.postMessage({
+    server: false,
+    script: `local actor = workspace.Celebration.Cast:FindFirstChildOfClass("Model")
+      local h = actor:FindFirstChildOfClass("Humanoid")
+      assert(h.RigType == Enum.HumanoidRigType.R15)
+      local count = 0
+      for _, limb in actor:GetChildren() do
+        if limb:IsA("BasePart") and limb ~= actor.HumanoidRootPart then
+          assert(h:GetBodyPartR15(limb) ~= Enum.BodyPartR15.Unknown)
+          local joint = limb:FindFirstChildOfClass("Motor6D")
+          local parent = joint.Part0.CFrame * joint.C0 * joint.Transform
+          assert((parent.Position - (limb.CFrame * joint.C1).Position).Magnitude < 0.01)
+          count += 1
+        end
+      end
+      assert(count == 15)
+      local arm = actor.RightUpperArm.RightShoulder
+      arm:SetAttribute("Start", arm.Transform.UpVector)`,
+  });
+  await advance(20);
+  worker.postMessage({
+    server: false,
+    script: `local actor = workspace.Celebration.Cast:FindFirstChildOfClass("Model")
+      local arm = actor.RightUpperArm.RightShoulder
+      assert((arm.Transform.UpVector - arm:GetAttribute("Start")).Magnitude > 0.01)`,
+  });
+  await advance(1);
   worker.postMessage({ key: 'KeyC', down: true });
   worker.postMessage({ key: 'KeyC', down: false });
   await advance(4);
@@ -141,7 +172,7 @@ test('Super Heavy separates, burns propellant and needs both alignment and suppo
       'world server',
     );
     const { result, exceptionDetails } = await tab.send('Runtime.evaluate', {
-      expression: '(' + fly.toString() + ')()',
+      expression: `(${fly.toString()})()`,
       awaitPromise: true,
       returnByValue: true,
     });
