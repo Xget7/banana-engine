@@ -27,21 +27,21 @@ Behavior without a set is unverified, and [BE-500](#open-tickets) tracks the rev
 | --- | --- |
 | BE-500 | The declared API has no complete count of matched, restricted, hosted and untested members. |
 | BE-527 | `LogService:GetLogHistoryAsync` for another participant has not been checked with two people. |
-| BE-591 | Path waypoints over smooth terrain take other heights near costed patches, and some routes go around the other side. |
-| BE-594 | The cost of a `PathfindingLink` and of a material patch changes the route at other values. |
+| [BE-591](https://github.com/Xget7/banana-engine/issues/4) | Path waypoints over smooth terrain take other heights near costed patches, and some routes go around the other side. |
+| [BE-594](https://github.com/Xget7/banana-engine/issues/5) | The cost of a `PathfindingLink` and of a material patch changes the route at other values. |
 | BE-605 | Some vertices of layered clothing around a recentered head cage differ in the third decimal. |
 | BE-607 | Overlapping parts under load sink deeper, and a freed socket joint drifts further. |
-| BE-608 | Contact points at the edge of a floor can fall on the other side, and a tied `Blockcast` can report another face. |
+| [BE-608](https://github.com/Xget7/banana-engine/issues/6) | Contact points at the edge of a floor can fall on the other side, and a tied `Blockcast` can report another face. |
 | BE-611 | A car's turn radius and wheel spin have no repeatable reference yet. |
-| BE-614 | A curved or concave mesh is cut into other collision hulls. |
+| [BE-614](https://github.com/Xget7/banana-engine/issues/7) | A curved or concave mesh is cut into other collision hulls. |
 | BE-618 | A client receives the whole world, whatever `StreamingEnabled` says. |
-| BE-626 | A resting character fires `Touched` for fewer limbs. |
-| BE-631 | A ball socket with friction settles at another angle in some cases, and the default rig keeps Motor6D joints when `AvatarJointUpgrade` is Default. |
+| [BE-626](https://github.com/Xget7/banana-engine/issues/8) | A resting character fires `Touched` for fewer limbs. |
+| [BE-631](https://github.com/Xget7/banana-engine/issues/12) | A ball socket with friction settles at another angle in some cases, and the default rig keeps Motor6D joints when `AvatarJointUpgrade` is Default. |
 | BE-633 | A loose part stays with the server until a script gives it to a player. |
 | BE-636 | The current Studio templates have not been opened. |
-| BE-646 | A character held against a wall stays upright where Studio's leans back about 2 degrees, so it stops 0.05 studs further out and slides slower along a rough wall. |
-| BE-649 | Some replicated animation tracks report other values when they start. |
-| BE-650 | A wrapped coroutine that registered a finalizer ends without the error Studio raises. |
+| [BE-646](https://github.com/Xget7/banana-engine/issues/13) | A character held against a wall stays upright where Studio's leans back about 2 degrees, so it stops 0.05 studs further out and slides slower along a rough wall. |
+| [BE-649](https://github.com/Xget7/banana-engine/issues/9) | Some replicated animation tracks report other values when they start. |
+| [BE-650](https://github.com/Xget7/banana-engine/issues/10) | A wrapped coroutine that registered a finalizer ends without the error Studio raises. |
 
 ## Physics
 
