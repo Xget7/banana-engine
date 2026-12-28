@@ -692,6 +692,33 @@ fn a_standing_root_rests_at_exactly_standing_height() {
 }
 
 #[test]
+fn a_walking_humanoid_turns_off_a_wall_corner_it_clips() {
+    let source = r#"
+        local function block(size, position)
+            local part = Instance.new("Part")
+            part.Anchored, part.Size, part.Position, part.Parent = true, size, position, workspace
+        end
+        block(Vector3.new(32, 1, 64), Vector3.new(0, -0.5, 0))
+        block(Vector3.new(3, 8, 8), Vector3.new(2.5, 4, -12))
+        local model = Instance.new("Model")
+        local root = Instance.new("Part")
+        root.Name, root.Size, root.Position, root.Parent = "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(4.5, 3, 0), model
+        local humanoid = Instance.new("Humanoid")
+        humanoid.RequiresNeck, humanoid.HipHeight, humanoid.Parent = false, 2, model
+        model.Parent = workspace
+        task.wait(1)
+        humanoid:MoveTo(Vector3.new(4.5, 0, -14))
+        task.wait(2)
+        print(root.Position.Z < -9)
+    "#;
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(&s, "ServerScriptService", "Script", source);
+    s.start();
+    s.run_for(4.0);
+    assert_eq!(lines(&s), ["true"]);
+}
+
+#[test]
 fn a_ragdoll_lasts_one_frame() {
     let source = r#"
         local RunService = game:GetService("RunService")

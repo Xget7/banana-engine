@@ -81,8 +81,9 @@ R6 steps were measured on a body from
 - Past `MaxSlopeAngle` (40, against a 50° wedge) it can't climb: it
   slides back at g·sinθ·cosθ across the ground and tries again, still
   Running.
-- `AutoRotate` turns the root toward the way it walks: about 1,000° per
-  second at first, then the angle left shrinks about 14% a frame.
+- `AutoRotate` turns the root toward the way it walks with an angular acceleration of `100 * (8 * angle - spin)`, where `angle` is what is left to turn in radians, so the angle left shrinks about 14% a frame, with no cap on the spin (measured, set `be623-slide`).
+  It acts as a torque, so contacts and constraints work against it: a torque `τ` leaves a walking Humanoid `τ / 800I` off its heading for a yaw inertia `I`, and one that clips a wall's corner is turned flat to it and slides off (sets `be623-slide`, `be623-friction`).
+  Walking into a wall 60° from head-on, with a combined friction of 1 or more, Studio's Humanoid lies flat and still slides along it at 5 to 8 studs a second, where Rook's stops short of flat and sticks (set `be623-slide`).
 - A mover that can turn the root about the vertical wins over the Humanoid's turning, `AutoRotate` on or off (measured: `AlignOrientation` and `AngularVelocity` on a standing Humanoid's root at 1e4, 1e8 and infinite torque).
   `BodyAngularVelocity` wins standing and walking, `AlignOrientation` and `AngularVelocity` win while walking too, and `BodyGyro` turns a standing root to its target (measured).
   A walking Humanoid with a `BodyGyro` oscillates in Studio and differs between sessions, where Rook lets the `BodyGyro` win (Approximation).

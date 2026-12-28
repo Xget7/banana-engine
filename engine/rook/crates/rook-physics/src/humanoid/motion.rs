@@ -29,12 +29,8 @@ const DAMPING: f32 = 119.0;
 const DESCENT_RATE: f32 = 24.0;
 const DESCENT_SPEED: f32 = 2.727;
 
-/// AutoRotate: the turn closes at this rate per second, up to `MAX_TURN`
-/// radians per second (measured: the angle left shrinks 14% a frame, at
-/// most about 20 degrees a frame).
-const TURN_RATE: f32 = 9.0;
-const MAX_TURN: f32 = 20.0;
-const IDLE_TURN_DAMPING: f32 = 100.0;
+const TURN_RATE: f32 = 8.0;
+const TURN_GAIN: f32 = 100.0;
 /// A client faces its character to the camera at once, as the frame is
 /// drawn ([`Physics::face_now`]); between frames the steps hold that
 /// heading, closing any turn within one 240 Hz step.
@@ -163,12 +159,14 @@ impl Physics {
         if turn {
             let look = horizontal(root.rotation * glam::Vec3::NEG_Z);
             let angle_to = |way: glam::Vec3| look.cross(way).y.atan2(look.dot(way));
+            let now = rb.angvel().y;
+            let toward = |spin: f32| now + (spin - now) * (TURN_GAIN * h).min(1.0);
             let spin = match c.drive.face {
                 Some(face) if c.drive.auto_rotate => angle_to(face) * FACE_RATE,
                 _ if c.drive.auto_rotate && walk != glam::Vec3::ZERO => {
-                    (angle_to(walk) * TURN_RATE).clamp(-MAX_TURN, MAX_TURN)
+                    toward(angle_to(walk) * TURN_RATE)
                 }
-                _ => rb.angvel().y * (1.0 - IDLE_TURN_DAMPING * h).max(0.0),
+                _ => toward(0.0),
             };
             rb.set_angvel(Vector::new(0.0, spin, 0.0), true);
         }
