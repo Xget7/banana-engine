@@ -47,7 +47,7 @@ const host = `
   const stubs=['animation','map','sfx','testing'];
   window.host={revision:3,undo:undefined,jobs:[],reviews:[],units:[],todo:[],active:{},pending:undefined};
   let open=0, told;
-  host.stuck=[{job:'old',task:'body',label:'Make a cart',reason:'Interrupted',done:1,total:2}];
+  host.stuck=[{job:'old',task:'body',label:'Make a cart',reason:'Checks failed',done:0,total:1}];
   const roster=()=>{
     const label=role=>order.find(([name])=>name===role)[1];
     const asker=host.pending?.askedBy??host.plan;
@@ -145,7 +145,7 @@ const host = `
     if(url!=='/api/turn')return nativeFetch(url,opts);
     const request=JSON.parse(opts.body);
     if(request.action==='live') {
-      lives++;
+      if (++lives === 1) return new Response(null, {status:503});
       const response=Response.json({revision:host.revision,undo:host.undo,reviews:host.reviews,drafts:host.drafts,units:host.units,stuck:host.stuck,hud:hud()});
       if(host.delay){host.delay=false;await new Promise(done=>{window.releaseShelf=done})}
       return response;
@@ -315,6 +315,7 @@ try {
     assert.ok(drift < 0.1, `${role} rises in place: ${drift}`);
   };
   await tab.playable();
+  await until('!!window.stream?.tell', 'recover after the first project read fails', 3500);
   await until("!!el('.visuals')", 'one composer for every request');
   assert.deepEqual(
     await read("els('.chat-drag > button').map(button=>button.ariaLabel??button.innerText.trim())"),
@@ -443,8 +444,7 @@ try {
   assert.equal((await thumbs()).length, 4);
   await say('Break it');
   await until("el('.prompt textarea').value==='Break it'", 'the draft returns');
-  assert.equal(await read("el('form').textContent.includes('It did not work when tested')"), false);
-  assert.deepEqual(await read('rows()'), []);
+  assert.deepEqual(await read('rows()'), ['It did not work when tested']);
   assert.equal((await thumbs()).length, 4, 'a failed send keeps its images');
   for (let left = 4; left > 0; left--) await click('.prompt-images button');
   await until("!el('.prompt-images')", 'all removed');
@@ -1486,7 +1486,7 @@ try {
     "el('#worker-list > [role=alert]')?.textContent==='Out of date'",
     'a build that already moved on',
   );
-  assert.deepEqual(await read('rows()'), []);
+  assert.deepEqual(await read('rows()'), ['Out of date']);
   assert.equal(await retries(), 'castle');
   await read("host.gone=false;requests.length=0;els('.prompt textarea')[0].value=''");
 

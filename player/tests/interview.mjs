@@ -41,8 +41,7 @@ const tab = await openTab({
  window.el=selector=>document.querySelector('#planner '+selector);
  window.hotbarReachable=()=>{
    const canvas=document.querySelector('canvas'), box=canvas.getBoundingClientRect();
-   const offset=parseFloat(el('form').style.getPropertyValue('--slot-shift')) || 0;
-   return document.elementFromPoint(box.left+box.width/2+offset,box.bottom-63)===canvas;
+   return document.elementFromPoint(box.left+box.width/2,box.bottom-63)===canvas;
  };
  window.design=selector=>document.querySelector('#design-board')?.querySelector(selector);
  `,

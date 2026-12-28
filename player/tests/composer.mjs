@@ -105,14 +105,17 @@ try {
   assert.equal((await box('#planner .go')).height, 30);
   assert.equal((await box('#planner .chat-drag .visuals')).height, 28);
   await until("document.querySelector('#planner form').style.clipPath", 'hotbar bounds');
-  const slotCenter = () =>
-    read(`{
-      const canvas=document.querySelector('canvas').getBoundingClientRect();
-      const offset=parseFloat(document.querySelector('#planner form').style.getPropertyValue('--slot-shift')) || 0;
-      canvas.left+canvas.width/2+offset
-    }`);
-  assert.equal((await read('innerHeight')) - opening.bottom, 8);
-  assert.ok((await slotCenter()) - 30 >= opening.right + 14, 'the Lantern clears the composer');
+  const slotCenter = async () => {
+    const canvas = await box('canvas');
+    return canvas.left + canvas.width / 2;
+  };
+  async function aboveLantern() {
+    const form = await box('#planner form');
+    const canvas = await box('canvas');
+    const gap = canvas.bottom - 65 - form.bottom;
+    assert(Math.abs(gap - 8) <= 1, `expected 8px above Lantern, got ${gap}`);
+  }
+  await aboveLantern();
   const sendStyle = () =>
     read(`{
       const button=document.querySelector('#planner .go');
@@ -247,12 +250,7 @@ try {
     });
     await wait(150);
     await centered(width <= 920);
-    const form = await box('#planner form');
-    const slot = await slotCenter();
-    assert(
-      (slot - 30 >= form.right + 14 && slot + 30 <= width) || 820 - form.bottom >= 79,
-      'the Lantern and composer fit at ' + width,
-    );
+    await aboveLantern();
     assert(
       await read(
         'document.querySelector("#planner form").scrollWidth <= document.querySelector("#planner form").clientWidth',

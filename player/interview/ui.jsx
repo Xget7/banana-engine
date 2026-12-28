@@ -1160,24 +1160,20 @@ function useLiveWork() {
   }
   useEffect(() => {
     if (!CONTROL_CONNECTED) return;
-    let close;
-    let left = false;
-    refresh().then((available) => {
-      if (!available || left) return;
-      close = hud({
-        state(told) {
-          setActivity(told);
-          refresh();
-          follow();
-        },
-        roster: hear,
-      });
-    });
-    return () => {
-      left = true;
-      close?.();
-    };
+    refresh();
   }, []);
+  const connected = !!work;
+  useEffect(() => {
+    if (!CONTROL_CONNECTED || !connected) return;
+    return hud({
+      state(told) {
+        setActivity(told);
+        refresh();
+        follow();
+      },
+      roster: hear,
+    });
+  }, [connected]);
   const robots = work?.hud?.robots;
   const reviews = work?.reviews;
   const drafts = work?.drafts;
@@ -2666,6 +2662,11 @@ function Conversation({
                   Queued <strong>{label}</strong>
                 </Outcome>
               ))}
+              {turn.failure && (
+                <Outcome state="Failed" icon="alert">
+                  {turn.failure}
+                </Outcome>
+              )}
               {turn.note && (
                 <Outcome state="Settled" icon="check">
                   {turn.note}
@@ -2913,9 +2914,10 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
     if (result.failure) setIssue(result.failure);
   }
 
-  function report(turn, title, { asker, build, note, question, queued, reply }, whole) {
+  function report(turn, title, { asker, build, failure, note, question, queued, reply }, whole) {
     patch(turn, {
       whole,
+      failure,
       pending: false,
       question,
       asker,

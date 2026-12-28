@@ -19,9 +19,9 @@ Size the game canvas to the space beside the sidebar and center the loading indi
 The compact desktop sidebar uses 56 px.
 Use the full window in immersive mode and below the desktop breakpoint.
 Give the grip and submit button equal space so the field stays centered.
-Dock the centered composer 8 px above the bottom edge.
-Place visible Backpack slots to its right when they fit, and reserve their height below the composer otherwise.
-Keep slots in front of the composer during a drag and center them again in immersive mode.
+Leave the Backpack centered on the game canvas.
+Dock the composer 8 px above the visible slots or 8 px above the bottom edge when there are none.
+Keep slots clickable during a drag.
 Keep the upper-right game toolbar and command bar independently movable.
 Preserve the command bar position through immersive mode and reset it on reload.
 
@@ -40,6 +40,7 @@ A robot without a named piece of work shows its short name as the title.
 Say what a robot has made only from the host's numbers, such as "Building 12 parts".
 Count the robots in the **Robots** tab.
 Give working, repairing, asking and ready for review their own color in the list and over the robot.
+Keep the public reason for a failed request or retry with its original chat message, even when Robots is closed.
 Give a build that stopped early the row of the robot that failed, with its finished pieces, its reason and one **Try again** button.
 Continue a stopped build only on that click, because it spends money.
 Keep the profile in the footer.

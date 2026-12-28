@@ -69,9 +69,18 @@ export async function approve({ job, approval }) {
   }
 }
 
+async function snapshot() {
+  for (const delay of [0, 300, 1200]) {
+    if (delay) await wait(delay + Math.random() * delay);
+    const response = await post({ action: 'live' }, AbortSignal.timeout(10000)).catch(() => null);
+    if (response && ![502, 503, 504].includes(response.status)) return response;
+  }
+  return null;
+}
+
 export async function live() {
-  const response = await post({ action: 'live' });
-  if (!response.ok) return null;
+  const response = await snapshot();
+  if (!response?.ok) return null;
   const body = await response.json();
   const text = (value) => typeof value === 'string' && !!value;
   const valid =
