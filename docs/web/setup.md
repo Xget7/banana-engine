@@ -15,8 +15,8 @@ Install the simulation target and fetch both locked dependency sets from the rep
 
 ```sh
 rustup target add wasm32-unknown-emscripten
-cargo fetch --locked --manifest-path web/host/Cargo.toml --target wasm32-unknown-emscripten
-cargo fetch --locked --manifest-path web/draw/Cargo.toml --target wasm32-unknown-unknown
+cargo fetch --locked --manifest-path web/host/Cargo.toml --target wasm32-unknown-emscripten --target host-tuple
+cargo fetch --locked --manifest-path web/draw/Cargo.toml --target wasm32-unknown-unknown --target host-tuple
 ```
 
 For Linux Chrome paths and local assets, see [test inputs](../contributing/testing.md#web-test-inputs).

@@ -27,7 +27,7 @@
     "fix": "node scripts/quality/run.mjs fix",
     "hooks": "git config --local core.hooksPath scripts/hooks",
     "test:probe": "node --test scripts/probe.test.mjs",
-    "fetch:build": "cargo fetch --locked --manifest-path web/host/Cargo.toml --target wasm32-unknown-emscripten && cargo fetch --locked --manifest-path web/draw/Cargo.toml --target wasm32-unknown-unknown"
+    "fetch:build": "cargo fetch --locked --manifest-path web/host/Cargo.toml --target wasm32-unknown-emscripten --target host-tuple && cargo fetch --locked --manifest-path web/draw/Cargo.toml --target wasm32-unknown-unknown --target host-tuple"
   },
   "devDependencies": {
     "@ast-grep/lang-rust": "0.0.8",
