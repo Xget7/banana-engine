@@ -1,6 +1,6 @@
 # Legacy Dialog conversations
 
-The desktop observations below compare Studio 0.751.0.7511605 and Rook batch 96.
+The desktop observations below compare Studio 0.751.0.7511605 and Rook batches 96 through 98.
 Other claims come from Creator Hub and Rook's tests.
 
 A `Dialog` sits under a part and holds `DialogChoice` children for the
@@ -36,21 +36,26 @@ own, so without the CoreScripts there is no bubble.
 - It learns of dialogs from `CollectionService.ItemAdded`
   ([tags](../scripting/tags.md#collections)).
 
-Unmeasured: whether a press reaches the bubble through a part or the local
-character (Rook blocks it, [world GUI](world.md)). In `dialog-click`, whose
-camera looks past the player's head, Studio engaged and Rook does not; with
-the character moved aside the same press engages in Rook.
+In two mouse trials per host at 812 x 663, the local character blocked presses at (406, 63) and (406, 90).
+After moving the character ten studs sideways, pressing (406, 63) opened the conversation on both hosts.
+We held the camera in place on `PreRender` and measured its position at each press.
+The part projected to (406, 331) in Studio and (406, 332) in Rook.
+
+The older `dialog-click` capture from Studio 0.751.0.7511598 lacks press coordinates.
+Its projection differs from Rook by 11 pixels and only Studio shows `InUse` turning true.
+In a separate Studio run without the camera lock, the camera moved 10.512 studs before the press.
+That run cannot establish where the original press landed.
 
 ## Public method and event
 
-`Dialog:GetCurrentPlayers()` (game identity, security None) returns an
-list of players engaged in the local DataModel.
+`Dialog:GetCurrentPlayers()` (game identity, security None) returns a list of players engaged in the local DataModel.
 
 In two mouse sessions each on Studio and Rook at 812 x 663, the server listed the one player during the conversation and none after the choice.
 The client saw `InUse` turn true and then false, but its list stayed empty before, during and after the conversation.
 Only the client received `DialogChoiceSelected`, once.
 Rook relayed the server counts through a part attribute for this measurement.
-These runs did not test multiple players, disconnects, touch or resizing during a conversation.
+In two more trials per host at the same size, pressing Goodbye at (106, 509) ended the conversation without firing `DialogChoiceSelected`.
+The server count fell from one to zero and the client list stayed empty.
 
 It is valid on an unparented Dialog and after repeated calls;
 calling it on another class is `GetCurrentPlayers is not a valid member
@@ -119,5 +124,11 @@ Limits: creator-docs describe the public method and event but not the
 CoreScript-only hooks' error text or SinglePlayer hook behavior, so
 those details are Inference.
 
-Next measurement: the `dialog-bounds` sets (two viewports): what of the
-conversation takes a press, focus, choice and layout rows.
+## Focus and layout
+
+Opening the conversation took focus from a visible `TextBox` once.
+The box stayed visible and unfocused through selection, and the client received one choice event.
+Its size stayed at 120 x 32 and its top left moved from (680, 30) to (560, 30) when Studio resized from 812 x 663 to 692 x 562.
+The reverse resize also worked during a conversation.
+Rook batch 98 matched both layouts in two fixed-size runs per viewport.
+These desktop trials did not measure a live resize in Rook, touch, simultaneous players or disconnects.
