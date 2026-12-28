@@ -556,7 +556,7 @@ function planner(
         return;
       }
       if (e.repeat) return;
-      if (e.key === 'Escape' && e.target.closest?.('.point-card')) return;
+      if (e.key === 'Escape' && e.target.closest?.('.point-card, .robot-card')) return;
       if (e.key === 'Escape' && root.querySelector('.worker-hover, .chat-popover')) return;
       if (e.key === 'Escape' && root.querySelector('.export-menu[open]')) {
         e.preventDefault();

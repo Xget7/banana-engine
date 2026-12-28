@@ -2463,6 +2463,19 @@ function Standing({ world, project, composer, player }) {
   return [...signs, count, ...cards];
 }
 
+function QuestionAuthor({ role, nameOf, portrait = false }) {
+  const name = role === 'models' ? '3D Agent' : nameOf(role);
+  if (!name) return null;
+  return (
+    <span className="question-author">
+      {portrait && <Robot role={role} />}
+      <span>
+        <strong>{name}</strong> is asking:
+      </span>
+    </span>
+  );
+}
+
 function QuestionText({ text }) {
   if (text.length <= 120) return text;
   const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
@@ -2485,6 +2498,7 @@ function Reply({ turn, answers, player, now, nameOf }) {
           <Robot role={turn.asker} />
         </span>
         <div>
+          {turn.question && !given[index] && <QuestionAuthor role={turn.asker} nameOf={nameOf} />}
           <p dir="auto">{turn.question ? <QuestionText text={text} /> : text}</p>
           {description && <p dir="auto">{description}</p>}
         </div>
@@ -3753,6 +3767,9 @@ function Composer({
           }
         >
           <div ref={panel} className="idea-copy" aria-live="polite">
+            {feedback && question.askedBy && (
+              <QuestionAuthor role={question.askedBy} nameOf={project.nameOf} portrait />
+            )}
             {feedback && title.length > 120 ? (
               <section
                 className="idea-heading question-body"

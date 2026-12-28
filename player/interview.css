@@ -761,25 +761,74 @@ body:has(canvas.pointing) #planner .chat-history {
   font: var(--type-item);
   padding-block: 4px;
 }
-#planner .idea-heading.question-body,
-#planner .reply-message p:has(.question-sentence) {
+#planner .question-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--dim);
+  font: var(--type-body);
+}
+#planner .question-author strong {
+  color: white;
+  font: var(--type-label);
+}
+#planner .question-author .robot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background-color: var(--graphite);
+  box-shadow: 0 0 0 1px var(--line);
+}
+#planner .idea-copy > .question-author {
+  grid-area: 1 / 1;
+  min-height: 32px;
+}
+#planner .idea-card:has(.question-author) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+#planner .idea-card:has(.question-author) .idea-actions {
+  grid-area: 1 / 2;
+}
+#planner .idea-copy > .question-author + .idea-heading {
+  grid-area: 2 / 1 / auto / -1;
+  padding: 0 10px 0 0;
   font: var(--type-input);
+  letter-spacing: normal;
+  text-wrap: pretty;
+}
+#planner form:has(.idea-card:not([hidden]) .question-author) .chat-avatar {
+  visibility: hidden;
+}
+#planner .reply-message .question-author {
+  font: var(--type-meta);
+}
+#planner .reply-message .question-author strong {
+  font: var(--type-tag);
+}
+#planner .reply-message .question-author + p {
+  padding: 2px 0 4px;
+  font: var(--type-input);
+}
+#planner .idea-copy .idea-heading.question-body,
+#planner .reply-message p:has(.question-sentence) {
+  font: var(--type-body);
   letter-spacing: normal;
   text-wrap: pretty;
   white-space: normal;
 }
 #planner .idea-heading.question-body {
-  max-height: min(50dvh, 420px);
+  max-height: min(48dvh, 420px);
   cursor: text;
   touch-action: pan-y;
   user-select: text;
-  padding-right: 8px;
+  padding-right: 10px;
 }
 #planner .question-sentence {
   display: block;
 }
 #planner .question-sentence + .question-sentence {
-  margin-top: 0.45em;
+  margin-top: 6px;
 }
 #planner .reply-message p + p {
   padding-bottom: 4px;

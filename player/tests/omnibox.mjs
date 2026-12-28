@@ -936,6 +936,13 @@ try {
     'the whole exchange moves from the pointer into chat',
   );
   const gateQuestion = await read('host.pending.id');
+  await click('.lift');
+  await until(
+    "el('.idea-card .question-author .robot')?.dataset.role==='models'",
+    'modeler portrait',
+  );
+  assert.match(await read("el('.idea-card .question-author').innerText"), /3D Agent/);
+  await click('.lift');
   await click('.visuals');
   await say('This gate');
 
