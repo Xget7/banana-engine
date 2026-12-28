@@ -138,14 +138,12 @@ Known differences:
 - Open meshes are not cut. With `PreciseConvexDecomposition` an open mesh that
   lies on its own hull, such as a single-sheet box or bowl, is that one hull, as
   in Studio.
-- With `Default` such a sheet is halved by its triangles into 16 patches, one
-  hull each, and is one hull when a patch is flat: the bowl keeps its hollow and
-  the box its lid (Approximation: the rule is fitted to those two shapes). VHACD
-  took 240 to 640 ms on such a sheet.
-- The `Default` rows of an open bowl still differ (set
-  `meshes-decomposition`, `openbowl`): of 153 rays Studio has 40 off the
-  surface and Rook 38, the worst by 3.67 studs and 2.38, and three balls rest
-  at -1.80 -2.20 -1.80 and -2.60 -2.40 -2.40.
+- With `Default` such a sheet is halved by its triangles into 16 patches, and is one hull when a patch is flat, so an open box keeps its lid.
+  Otherwise it is cut into 4 patches, one hull each, which gives an open bowl the hollow Studio gives it, an inverted pyramid over its four quarters.
+  Approximation: the rule is fitted to those two shapes.
+  VHACD took 240 to 640 ms on such a sheet.
+- All 153 rays on the open bowl of set `meshes-decomposition` come within 0.007 studs of Studio 0.751 when cast on these hulls offline.
+  On 315 more rays over three other bowls, a dish and a tiled open box, also cast offline, 123 differ from Studio by more than 0.015 studs, against 154 with 16 patches, and none got worse.
 - A mesh or union against terrain voxels is left to Parry, which clips its
   contacts against the first four corners of a face only (see below).
 

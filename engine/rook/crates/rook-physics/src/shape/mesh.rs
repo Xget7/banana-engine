@@ -9,7 +9,8 @@ use rustc_hash::FxHashMap;
 
 const FLAT: f32 = 1e-4;
 const SPLIT_PIECES: usize = 16;
-const SHEET_PATCHES: usize = 16;
+const SHEET_PATCHES: usize = 4;
+const CAP_PATCHES: usize = 16;
 const KEPT_CUTS: usize = 64;
 
 type CutKey = (MeshHulls, blake3::Hash);
@@ -85,6 +86,11 @@ fn cut_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
 }
 
 fn sheet_patches(triangles: &[[Vec3; 3]]) -> Option<Vec<Hull>> {
+    patch_hulls(triangles, CAP_PATCHES)?;
+    patch_hulls(triangles, SHEET_PATCHES)
+}
+
+fn patch_hulls(triangles: &[[Vec3; 3]], count: usize) -> Option<Vec<Hull>> {
     let center = |t: &[Vec3; 3]| (t[0] + t[1] + t[2]) / 3.0;
     let spread = |patch: &[[Vec3; 3]]| {
         let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
@@ -95,7 +101,7 @@ fn sheet_patches(triangles: &[[Vec3; 3]]) -> Option<Vec<Hull>> {
         high - low
     };
     let mut patches = vec![triangles.to_vec()];
-    while patches.len() < SHEET_PATCHES {
+    while patches.len() < count {
         let widest = patches
             .iter()
             .enumerate()
@@ -239,6 +245,52 @@ mod tests {
             assert!(inside(&hulls, Vec3::new(3.9, 1.9, 0.9)));
             assert!(!inside(&hulls, Vec3::new(-0.1, 1.0, 0.0)));
         }
+    }
+
+    #[test]
+    fn a_curved_open_sheet_is_cut_into_quadrants_and_a_flat_sided_one_is_capped() {
+        let ring = |step: usize, turn: usize| {
+            let t = std::f32::consts::FRAC_PI_2 * step as f32 / 6.0;
+            let a = std::f32::consts::TAU * turn as f32 / 16.0;
+            Vec3::new(
+                6.0 * t.sin() * a.cos(),
+                3.0 - 6.0 * t.cos(),
+                6.0 * t.sin() * a.sin(),
+            )
+        };
+        let mut bowl = Vec::new();
+        for turn in 0..16 {
+            bowl.push([ring(0, 0), ring(1, turn), ring(1, turn + 1)]);
+            for step in 1..6 {
+                bowl.extend(quad(
+                    ring(step, turn),
+                    ring(step + 1, turn),
+                    ring(step + 1, turn + 1),
+                    ring(step, turn + 1),
+                ));
+            }
+        }
+        let hulls = mesh_hulls(&bowl, MeshHulls::Approximate);
+        assert_eq!(hulls.len(), 4);
+        assert!(inside(&hulls, Vec3::new(1.5, -0.1, 1.5)));
+        assert!(!inside(&hulls, Vec3::new(1.5, 0.2, 1.5)));
+
+        let open_box: Vec<_> = block()
+            .into_iter()
+            .filter(|t| !t.iter().all(|p| p.y == 2.0))
+            .collect();
+        assert_eq!(mesh_hulls(&open_box, MeshHulls::Approximate).len(), 1);
+
+        let mut tiled = Vec::new();
+        for triangle in &open_box {
+            let [a, b, c] = *triangle;
+            let (ab, bc, ca) = ((a + b) / 2.0, (b + c) / 2.0, (c + a) / 2.0);
+            for [a, b, c] in [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]] {
+                let (ab, bc, ca) = ((a + b) / 2.0, (b + c) / 2.0, (c + a) / 2.0);
+                tiled.extend([[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]);
+            }
+        }
+        assert_eq!(mesh_hulls(&tiled, MeshHulls::Approximate).len(), 1);
     }
 
     #[test]
