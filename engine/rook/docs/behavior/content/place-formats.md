@@ -50,8 +50,15 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   On save, a canonical `Attributes` property on an unknown class is written as `AttributesSerialize` in both formats, and attributes on other unknown property names are written as `BinaryString` instead of failing the binary encoder.
   Saving a tree that contains a `Variant::Ref` to an instance outside the saved roots writes nil instead of assigning that reference a new dangling XML referent.
   A place that is only opened keeps these instances, their children and the references to them, so saving it loses nothing.
-  Starting its server takes each one out of the playing world with everything inside it, before physics, scripts and replication, and references to what left read nil.
+  Starting its server takes each one out of the playing world with everything inside it, before physics, scripts and replication, and references to what left read nil, except as below.
   Studio leaves the same instances out (saved captures `rt-unknown-bin` and `rt-unknown-xml`).
+  An instance that a remaining `Content` property holds as an object stays readable on the server with no parent, and attributes and `ObjectValue.Value` holding it still reach it.
+  Other references to the left out instances read nil (Studio 0.751.0.7511605).
+  Reference properties of other classes were not measured and read nil.
+  A `Content` object that points at the unknown class itself reads none, as in Studio.
+  A `Script` held this way stays readable and never runs, enabled or not, as in Studio.
+  `LocalScript` and `ModuleScript` were not measured, and Rook clears a `Content` object that points at one.
+  The client reads all of them as nil and the content as none, because a `Content` object never replicates, even when its target does.
 
 - **Content object references** (`compare.rs`, `normalize.rs`, `convert.rs`): binary files round-trip `Content::from_referent` values and `compare` matches them by target instance.
   XML has no representation for Content object references; saving one returns `SaveError::Xml` instead of reaching the encoder panic.

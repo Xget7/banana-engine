@@ -108,6 +108,7 @@ pub struct Dom {
     /// Default values converted from the reflection database, cached per class.
     defaults: RefCell<FxHashMap<(ClassId, PropertyId), Value>>,
     referrers: FxHashMap<InstanceId, Vec<(InstanceId, PropertyId)>>,
+    content_referrers: FxHashMap<InstanceId, Vec<(InstanceId, PropertyId)>>,
     attribute_refs: attributes::AttributeRefs,
     name_prop: PropertyId,
     parent_prop: PropertyId,
@@ -178,6 +179,7 @@ impl Dom {
             journal: Journal::default(),
             defaults: RefCell::default(),
             referrers: FxHashMap::default(),
+            content_referrers: FxHashMap::default(),
             attribute_refs: attributes::AttributeRefs::default(),
             name_prop: prop("Name"),
             parent_prop: prop("Parent"),

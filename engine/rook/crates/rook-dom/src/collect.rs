@@ -6,7 +6,7 @@
 //! instance is in docs/design/architecture/data-model.md#structure.
 
 use super::*;
-use crate::properties::ref_target;
+use crate::properties::{content_target, ref_target};
 use rustc_hash::FxHashSet;
 use std::cell::LazyCell;
 
@@ -102,17 +102,21 @@ impl Dom {
             .into_iter()
             .chain(inst.children.as_slice().iter().copied())
             .chain(inst.properties.iter().filter_map(|(_, v)| ref_target(v)))
+            .chain(
+                inst.properties
+                    .iter()
+                    .filter_map(|(_, v)| content_target(v)),
+            )
             .chain(self.attribute_targets(id))
     }
 
-    /// What holds `id` besides attributes: its parent and children, and
-    /// the instances whose reference properties point at it.
     fn holders(&self, id: InstanceId) -> impl Iterator<Item = InstanceId> + '_ {
         let inst = &self.instances[id];
         inst.parent
             .into_iter()
             .chain(inst.children.as_slice().iter().copied())
             .chain(self.referrers(id).iter().map(|r| r.0))
+            .chain(self.content_referrers(id).iter().map(|r| r.0))
     }
 
     /// Take `id` out of the arena. Nothing holds it, so it has no parent or
@@ -125,6 +129,7 @@ impl Dom {
             self.unlink(id, property, value);
         }
         self.referrers.remove(&id);
+        self.content_referrers.remove(&id);
         self.forget_attribute_refs(id);
         self.drawn.remove(&id);
         self.voxels.remove(&id);

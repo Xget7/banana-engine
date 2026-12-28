@@ -389,6 +389,24 @@ fn destroyed_instances_hold_each_other() {
 }
 
 #[test]
+fn a_content_object_holds_a_destroyed_instance() {
+    let mut dom = Dom::new();
+    let a = part(&mut dom, "A");
+    let decal = dom.create_by_name("Decal").unwrap();
+    let content = dom.property_id(decal, "TextureContent").unwrap();
+    let object = rook_types::Content::from_referent(object_ref(a));
+    dom.set_property(decal, content, Value::Content(object))
+        .unwrap();
+    let copy = dom.clone_instance(decal).unwrap();
+    dom.destroy(a).unwrap();
+    dom.destroy(decal).unwrap();
+    assert_eq!(collect(&mut dom), [decal]);
+    let none = Value::Content(rook_types::Content::none());
+    dom.set_property(copy, content, none).unwrap();
+    assert_eq!(collect(&mut dom), [a]);
+}
+
+#[test]
 #[cfg(debug_assertions)]
 #[should_panic = "was read after it was collected"]
 fn reading_a_freed_instance_fails() {

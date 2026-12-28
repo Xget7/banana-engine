@@ -78,6 +78,11 @@ impl Dom {
         self.referrers.get(&id).map_or(&[], Vec::as_slice)
     }
 
+    pub fn content_referrers(&self, id: InstanceId) -> &[(InstanceId, PropertyId)] {
+        self.check_not_freed(id);
+        (self.content_referrers.get(&id)).map_or(&[], Vec::as_slice)
+    }
+
     /// `Players.LocalPlayer` (set on clients only).
     pub fn local_player(&self) -> Option<InstanceId> {
         self.ref_property(self.find_service("Players")?, "LocalPlayer")
@@ -215,6 +220,7 @@ impl Dom {
             self.any_sandboxed = true;
         }
         let target = ref_target(&value);
+        let object = content_target(&value);
         let class = self.inst(id)?.class;
         let at_default = self.default_is(class, property, &value);
         let properties = &mut self.inst_mut(id)?.properties;
@@ -232,17 +238,28 @@ impl Dom {
                 .or_default()
                 .push((id, property));
         }
+        if let Some(object) = object {
+            self.content_referrers
+                .entry(object)
+                .or_default()
+                .push((id, property));
+        }
         Ok(())
     }
 
     pub(crate) fn unlink(&mut self, holder: InstanceId, property: PropertyId, old: &Value) {
-        let Some(target) = ref_target(old) else {
-            return;
-        };
-        if let Some(list) = self.referrers.get_mut(&target) {
-            list.retain(|r| *r != (holder, property));
-            if list.is_empty() {
-                self.referrers.remove(&target);
+        for (index, target) in [
+            (&mut self.referrers, ref_target(old)),
+            (&mut self.content_referrers, content_target(old)),
+        ] {
+            let Some(target) = target else {
+                continue;
+            };
+            if let Some(list) = index.get_mut(&target) {
+                list.retain(|r| *r != (holder, property));
+                if list.is_empty() {
+                    index.remove(&target);
+                }
             }
         }
     }
@@ -259,6 +276,13 @@ impl Dom {
 pub(crate) fn ref_target(value: &Value) -> Option<InstanceId> {
     match value {
         Value::Ref(Some(r)) => Some(InstanceId::from_ref(*r)),
+        _ => None,
+    }
+}
+
+pub(crate) fn content_target(value: &Value) -> Option<InstanceId> {
+    match value {
+        Value::Content(content) => content_object_id(&content.as_object()?),
         _ => None,
     }
 }

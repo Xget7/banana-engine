@@ -154,6 +154,64 @@ fn a_played_place_leaves_out_unknown_classes_that_the_opened_one_keeps() {
 }
 
 #[test]
+fn only_a_content_object_keeps_a_left_out_instance_readable() {
+    let (unknown, inside, hidden) = ("FutureGadget", Some("Inside"), Some("Hidden"));
+    for (class, held, expected) in [
+        (unknown, inside, "Inside nil Inside nil Inside"),
+        (unknown, hidden, "nil Hidden Hidden nil nil"),
+        (unknown, None, "nil nil nil nil nil"),
+        ("Model", inside, "Inside Hidden Inside Gadget Inside"),
+    ] {
+        let place = FUTURE.replace("FutureGadget", class);
+        let mut file = rook_formats::load(place.as_bytes()).unwrap().dom;
+        let named = |name: &str| {
+            (file.descendants().find(|i| i.name == name))
+                .unwrap()
+                .referent()
+        };
+        let [workspace, inside, hidden] = ["Workspace", "Inside", "Hidden"].map(named);
+        let target = held.map(named);
+        let attributes = rbx_types::Attributes::new()
+            .with("Inside", rbx_types::Variant::Ref(inside))
+            .with("Hidden", rbx_types::Variant::Ref(hidden));
+        let holder = rbx_dom_weak::InstanceBuilder::new("Folder")
+            .with_name("Holder")
+            .with_property("Attributes", attributes);
+        file.insert(workspace, holder);
+        let mut decal = rbx_dom_weak::InstanceBuilder::new("Decal");
+        if let Some(target) = target {
+            let object = rbx_types::Content::from_referent(target);
+            decal = decal.with_property("TextureContent", object);
+        }
+        file.insert(workspace, decal);
+        let mut server = open(&rook_formats::save(&file, rook_formats::Format::Binary).unwrap());
+        server.start();
+        let mut session = Session::new(server, Options::default());
+        session.run_for(0.5);
+        session
+            .server()
+            .run_extra_script(
+                r#"
+                local function name(attribute)
+                    local handle = workspace.Holder:GetAttribute(attribute)
+                    local target = handle and handle:Get()
+                    return target and target.Name
+                end
+                local object = workspace.Decal.TextureContent.Object
+                local value = game.ReplicatedStorage.ToInside.Value
+                print(name("Inside"), name("Hidden"), object and object.Name, object and object.Parent,
+                    value and value.Name)
+                "#,
+            )
+            .unwrap();
+        let lines = lines(session.server());
+        assert_eq!(lines.last().unwrap(), expected, "{class} {held:?}");
+        let ran = lines.iter().any(|line| line == "a hidden script ran");
+        assert_eq!(ran, class == "Model", "{class} {held:?}");
+    }
+}
+
+#[test]
 fn an_opened_place_keeps_its_invalid_text_bytes() {
     let mut dom = rook_dom::Dom::new();
     let workspace = dom.get_service("Workspace").unwrap();

@@ -1,5 +1,5 @@
 use super::*;
-use crate::properties::ref_target;
+use crate::properties::{content_target, ref_target};
 
 impl Dom {
     pub fn parent(&self, id: InstanceId) -> Option<InstanceId> {
@@ -407,6 +407,17 @@ impl Dom {
                 .collect();
             for (property, target) in refs {
                 self.referrers
+                    .entry(target)
+                    .or_default()
+                    .push((copy, property));
+            }
+            let objects: Vec<_> = self.instances[copy]
+                .properties
+                .iter()
+                .filter_map(|(p, v)| content_target(v).map(|t| (p, t)))
+                .collect();
+            for (property, target) in objects {
+                self.content_referrers
                     .entry(target)
                     .or_default()
                     .push((copy, property));
