@@ -31,10 +31,8 @@ const WALK_TIMEOUT: f64 = 8.0;
 /// (measured: it stopped 0.93 studs short, then slid to 0.8).
 const ARRIVED: f32 = 1.0;
 
-/// A speed event fires again once the speed has changed by this much
-/// (Approximation: Roblox's threshold isn't documented).
-const SPEED_STEP: f32 = 0.1;
-const REST_SPEED: f32 = 0.01;
+const SPEED_CHANGE: f32 = 0.05;
+const REST_SPEED: f32 = 0.5;
 
 /// `Enum.Material.Air`, the FloorMaterial with no floor.
 const AIR: u32 = 1792;
@@ -846,7 +844,7 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
     };
     let changed = with_world(lua, |w| {
         let last = w.area[AT].movement.speeds.get(&id).copied();
-        last.is_none_or(|s| (s - speed).abs() > SPEED_STEP || (speed == 0.0 && s != 0.0))
+        last.is_none_or(|s| (s - speed).abs() > SPEED_CHANGE * s.abs())
     });
     if changed {
         fire_speed(lua, id, event, speed);

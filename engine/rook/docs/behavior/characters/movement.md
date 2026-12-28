@@ -326,23 +326,16 @@ R6 steps were measured on a body from
   RunningNoPhysics and StrafingNoPhysics act as Running.
   `ChangeState` to either of the two asks for `Running`, so a standing
   Humanoid fires nothing (measured on a server, sets `fall/collide`).
-- Events: `StateChanged(old, new)`; `Jumping`, `FreeFalling`,
-  `FallingDown`, `GettingUp`, `Ragdoll`, `PlatformStanding` and `Seated`
-  fire true on entering their state and false on leaving it;
-  `FreeFalling` also covers Landed, and fires false and then true on going
-  from Freefall to Landed. Physics fires `Ragdoll` as Ragdoll does
-  (measured 2026-12-25, probe set `be402-small`). `ChangeState()` with no
-  argument raises nothing (set `sweep-03`).
-  All of them fire ahead of `StateChanged`, after the `Running(0)` of
-  leaving `Running` (measured, sets `fall/states` and `fall/order`);
-  `Running`,
-  `Climbing` and `Swimming` fire their speed on entering and whenever it
-  changes by more than 0.1 (Inference from creator-docs' event list; the threshold is Rook's).
-  A speed under 0.01 counts as rest and fires 0 once, however small the last step, so an R6 `Animate`, which walks above 0.01, goes back to idle (`Running` ends at exactly 0 in two plays of Studio 0.751, 2026-12-27; the 0.01 is Inference, and `Climbing` and `Swimming` at rest are not measured).
-  `StateEnabledChanged` fires when
-  `SetStateEnabled` changes something. `FloorMaterial` follows the floor,
-  and reads Air in GettingUp, FallingDown, Ragdoll, Physics,
-  PlatformStanding, Seated, Swimming and Dead (measured, `fall/states`).
+- Events: `StateChanged(old, new)`; `Jumping`, `FreeFalling`, `FallingDown`, `GettingUp`, `Ragdoll`, `PlatformStanding` and `Seated` fire true on entering their state and false on leaving it; `FreeFalling` also covers Landed, and fires false and then true on going from Freefall to Landed.
+  Physics fires `Ragdoll` as Ragdoll does (measured 2026-12-25, probe set `be402-small`).
+  `ChangeState()` with no argument raises nothing (set `sweep-03`).
+  All of them fire ahead of `StateChanged`, after the `Running(0)` of leaving `Running` (measured, sets `fall/states` and `fall/order`); `Running`, `Climbing` and `Swimming` fire their speed on entering.
+  `Running` fires again when the speed is more than 5% away from the last one it gave: from 0.9802, 1.0294 fires, and from 3.9933, 4.192 does not (measured, sets `rest105` and `rest105b`).
+  A speed under 0.5 counts as rest and fires 0 once: a walk at 0.48 fires nothing and one at 0.5 fires (measured, same sets).
+  Rook uses both rules for `Climbing` and `Swimming` too (Inference).
+  A script that writes `AssemblyLinearVelocity` in `Heartbeat` makes `Running` fire in that same frame in Studio and after the next step in Rook.
+  `StateEnabledChanged` fires when `SetStateEnabled` changes something.
+  `FloorMaterial` follows the floor, and reads Air in GettingUp, FallingDown, Ragdoll, Physics, PlatformStanding, Seated, Swimming and Dead (measured, `fall/states`).
 - A standing root rests exactly at standing height, also where the spring's last step would round to nothing in f32 (measured, set `be625-rest`).
   A floor exactly at the floor reach is not felt, and a drop equal to that reach, `0.8 * HipHeight + 0.3`, is decided by f32 rounding, so Rook still differs from Studio in some of those ties (sets `fall/drop-low`, `fall/drop-boundary`, `fall/tie-probe`).
 - A server-owned Humanoid reads `Jump` false from the physics step that takes the jump, and keeps it true through `Freefall` until it lands (measured, set `be634-jump`).
