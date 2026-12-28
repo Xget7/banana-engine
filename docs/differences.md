@@ -8,14 +8,14 @@ Each open item carries the ticket that tracks it, and [the contribution steps](.
 A set is a small world with scripts that run in Studio and in Banana Engine, on the server and on the client.
 Every value a script prints is one row, and a row is different when the two values disagree beyond the tolerance of its set.
 
-On 2026-12-28 the whole collection ran on engine commit `8e7044ee` against saved captures of Studio 0.751.
+On 2026-12-28 the whole collection ran on engine commit `28698b62` against saved captures of Studio 0.751.
 
 | Measure | Count |
 | --- | --- |
-| Sets | 494 |
-| Sets with every row equal | 201 |
-| Rows | 94,080 |
-| Different rows | 17,584 |
+| Sets | 514 |
+| Sets with every row equal | 202 |
+| Rows | 94,489 |
+| Different rows | 17,853 |
 
 The count is not a compatibility percentage.
 Sets were written where a difference was suspected, some repeat a world with fixed time steps, and one early difference in a frame by frame trace marks every later row.
