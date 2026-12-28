@@ -192,6 +192,9 @@ The queued probes `plane`, `rigid`, `no_collision` and `ball_universal` ask thes
 
 Measured in Studio 2026-12 (set `physics-movers`, `plane_pair`): two 2-stud cubes held by a PlaneConstraint, created anchored 1 stud into each other along its axis and then both freed, end 1.32 studs apart along the axis, 1.93 up and 1.40 across, and stay there.
 Rook parts such a pair within the plane, 1.95 up and 0 across, and leaves it at rest; before, the two flew apart at 12 studs a second each.
+Set `planepair103` (Studio 0.751.0.7511605) separates the constraint from the contact.
+Without collision, pairs sliding, spinning, held on a tilted plane or joined off their centers move as in Rook once Studio's head start is taken out, free axes, mass share and lever arms included.
+The difference is only in how two colliding cubes overlapping along the locked axis push out of each other: Studio turns them and leaves in a different direction for each small change of the start (0.2 up gives 0.34 across, 0.2 across gives 1.8 up), the same in both sessions, while Rook leaves straight along the offset.
 With one cube left anchored Studio moves the other off the plane (1.76 studs from 1.0, 0.40 from 0.4 with 2.84 up), by no rule these rows show, and Rook leaves it where it was placed.
 
 ## Limits, motors and winches
