@@ -1,7 +1,7 @@
 # Legacy Dialog conversations
 
-Not yet checked against Studio: written on 2026-12-18 from creator-docs
-Dialog and Rook's tests.
+The desktop observations below compare Studio 0.751.0.7511605 and Rook batch 96.
+Other claims come from Creator Hub and Rook's tests.
 
 A `Dialog` sits under a part and holds `DialogChoice` children for the
 legacy NPC conversation UI.
@@ -44,9 +44,14 @@ the character moved aside the same press engages in Rook.
 ## Public method and event
 
 `Dialog:GetCurrentPlayers()` (game identity, security None) returns an
-Instances array of the live `Player` instances currently using the
-dialog, in the order they engaged; it is an empty array when nobody is
-using it.
+list of players engaged in the local DataModel.
+
+In two mouse sessions each on Studio and Rook at 812 x 663, the server listed the one player during the conversation and none after the choice.
+The client saw `InUse` turn true and then false, but its list stayed empty before, during and after the conversation.
+Only the client received `DialogChoiceSelected`, once.
+Rook relayed the server counts through a part attribute for this measurement.
+These runs did not test multiple players, disconnects, touch or resizing during a conversation.
+
 It is valid on an unparented Dialog and after repeated calls;
 calling it on another class is `GetCurrentPlayers is not a valid member
 of Frame "Frame"` (or Part, etc.) and a dotted call is `Expected ':' not
