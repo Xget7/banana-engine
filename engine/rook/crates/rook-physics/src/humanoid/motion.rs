@@ -64,6 +64,8 @@ impl Physics {
     pub(super) fn steer(&mut self, c: &mut Controller, r: &Rooted, h: f32) {
         let root = self.root_pose(r);
         let gravity = self.world.gravity;
+        let substep = h / self.world.integration_parameters.num_solver_iterations as f32;
+        let mut settle = None;
         let turn = turns(c.state) && !self.movers_turn(r.body);
         let rb = &mut self.world.bodies[r.body];
         let most = GROUND_ACCEL_PER_MASS * rb.mass() * h;
@@ -115,6 +117,11 @@ impl Physics {
                                 rel + (-DAMPING * rel - STIFFNESS * e) * h
                             };
                             v.y = floor.velocity.y + rel;
+                            let y = rb.position().translation.y;
+                            if e != 0.0 && floor.velocity.y == 0.0 && y + rel * substep == y {
+                                v.y = 0.0;
+                                settle = Some(y - e);
+                            }
                         }
                     }
                     None => v = air(v, walk, h) + fall,
@@ -148,6 +155,11 @@ impl Physics {
             _ => return,
         }
         rb.set_linvel(v, true);
+        if let Some(y) = settle {
+            let mut at = rb.position().translation;
+            at.y = y;
+            rb.set_translation(at, true);
+        }
         if turn {
             let look = horizontal(root.rotation * glam::Vec3::NEG_Z);
             let angle_to = |way: glam::Vec3| look.cross(way).y.atan2(look.dot(way));
@@ -159,6 +171,9 @@ impl Physics {
                 _ => rb.angvel().y * (1.0 - IDLE_TURN_DAMPING * h).max(0.0),
             };
             rb.set_angvel(Vector::new(0.0, spin, 0.0), true);
+        }
+        if settle.is_some() {
+            self.body_moved(r.body);
         }
     }
 

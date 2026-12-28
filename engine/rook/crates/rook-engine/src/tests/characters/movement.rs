@@ -671,6 +671,27 @@ fn an_early_death_ends_as_studio_does() {
 }
 
 #[test]
+fn a_standing_root_rests_at_exactly_standing_height() {
+    let source = r#"
+        local floor = Instance.new("Part")
+        floor.Anchored, floor.Size, floor.Position, floor.Parent = true, Vector3.new(16, 1, 16), Vector3.new(0, 499.5, 0), workspace
+        local model = Instance.new("Model")
+        local root = Instance.new("Part")
+        root.Name, root.Size, root.Position, root.Parent = "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(0, 504, 0), model
+        local humanoid = Instance.new("Humanoid")
+        humanoid.RequiresNeck, humanoid.HipHeight, humanoid.Parent = false, 2, model
+        model.Parent = workspace
+        task.wait(3)
+        print(root.Position.Y)
+    "#;
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(&s, "ServerScriptService", "Script", source);
+    s.start();
+    s.run_for(4.0);
+    assert_eq!(lines(&s), ["503"]);
+}
+
+#[test]
 fn a_ragdoll_lasts_one_frame() {
     let source = r#"
         local RunService = game:GetService("RunService")

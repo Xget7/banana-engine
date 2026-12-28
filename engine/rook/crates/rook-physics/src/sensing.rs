@@ -245,7 +245,7 @@ impl Physics {
                 let ray = Ray::new(origin, Vector::NEG_Y);
                 pipeline
                     .cast_ray_and_get_normal(&ray, foot.length, true)
-                    .filter(|(_, hit)| hit.time_of_impact > 0.0)
+                    .filter(|(_, hit)| hit.time_of_impact > 0.0 && hit.time_of_impact < foot.length)
                     .map(|(floor, hit)| {
                         let point = origin - glam::Vec3::Y * hit.time_of_impact;
                         (floor, point, hit.normal)
