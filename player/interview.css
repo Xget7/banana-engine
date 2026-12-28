@@ -874,8 +874,8 @@ body:has(canvas.pointing) #planner .chat-history {
   gap: 3px;
 }
 #planner .chat-dots i {
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--send);
   animation: chat-dot 1.2s ease-in-out infinite;
@@ -945,6 +945,10 @@ body:has(canvas.pointing) #planner .chat-history {
 }
 #planner .prompt .idea-close {
   background: #ffffff12;
+}
+#planner .prompt [aria-label="Stop"] svg {
+  color: var(--red);
+  fill: currentColor;
 }
 @container (max-width: 355px) {
   #planner .chat-turn > * {
@@ -2066,11 +2070,6 @@ body.immersive #planner .point-card {
 }
 #planner .point-ideas button:focus-visible {
   outline-offset: -2px;
-}
-#planner .chat-dots i {
-  width: 5px;
-  height: 5px;
-  background: white;
 }
 #planner .chat-copy {
   opacity: 0;
