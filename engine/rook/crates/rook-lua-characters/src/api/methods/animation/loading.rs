@@ -247,12 +247,16 @@ fn register_content(lua: &Lua, a: &Args, class: &str) -> ApiResult<Outcome> {
     let Some(clip) = a.object_of(lua, 0, class)? else {
         return Err(ScriptError("Unable to cast value to Object".into()));
     };
-    let (id, stored) = with_world(lua, |w| animation::register_animation_clip(w, clip));
+    let (id, stored) = with_world(lua, |w| {
+        let (id, stored) = animation::register_animation_clip(w, clip);
+        animation::clips::registered_here(w, &id);
+        (id, stored)
+    });
     hold_animation_clip(lua, &id, stored)?;
     Outcome::ret(lua, id)
 }
 
-fn hold_animation_clip(lua: &Lua, id: &str, clip: InstanceId) -> ApiResult<()> {
+pub(super) fn hold_animation_clip(lua: &Lua, id: &str, clip: InstanceId) -> ApiResult<()> {
     let held: Table = match lua.named_registry_value::<Option<Table>>("rook.animation_clips")? {
         Some(held) => held,
         None => {
@@ -262,6 +266,15 @@ fn hold_animation_clip(lua: &Lua, id: &str, clip: InstanceId) -> ApiResult<()> {
         }
     };
     held.set(id, push_instance(lua, clip)?)?;
+    Ok(())
+}
+
+pub(super) fn drop_animation_clips(lua: &Lua, ids: &[String]) -> ApiResult<()> {
+    if let Some(held) = lua.named_registry_value::<Option<Table>>("rook.animation_clips")? {
+        for id in ids {
+            held.set(id.as_str(), mlua::Value::Nil)?;
+        }
+    }
     Ok(())
 }
 

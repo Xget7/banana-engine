@@ -21,6 +21,7 @@ pub(super) struct Link {
     /// What the client was last told it owns.
     pub(super) owned: rook_lua::OwnedHere,
     told_tracks: FxHashMap<InstanceId, InstanceId>,
+    told_clips: FxHashSet<String>,
     handed: Vec<InstanceId>,
     /// A leaving client still gets the frame that removes its player.
     pub(super) final_updates: bool,
@@ -196,6 +197,8 @@ impl ServerHost {
         self.spawning.retain(|(p, _)| *p != player);
         self.dead.retain(|_, (p, _)| *p != player);
         let character = self.server.runtime().remove_player(player, reason.value());
+        self.server.runtime().release_clips(player);
+        self.clients[index].told_clips.clear();
         self.server.runtime().leave_text_channels(player);
         {
             let mut w = self.server.runtime().world_mut();
@@ -373,6 +376,7 @@ impl ServerHost {
             told_dead: FxHashSet::default(),
             told_states: FxHashMap::default(),
             told_tracks: FxHashMap::default(),
+            told_clips: FxHashSet::default(),
         });
         Ok((
             self.clients.len() - 1,
@@ -801,7 +805,25 @@ impl ServerHost {
         }
     }
 
+    fn tell_clips(&mut self, active: &[usize], out: &mut Vec<(usize, ToClient)>) {
+        for &i in active {
+            let link = &mut self.clients[i];
+            let Some(player) = link.player else {
+                continue;
+            };
+            for clip in self
+                .server
+                .runtime()
+                .offered_clips(player, &link.told_clips)
+            {
+                link.told_clips.insert(clip.id.clone());
+                out.push((i, ToClient::Clip(Arc::new(clip))));
+            }
+        }
+    }
+
     fn route_outbox(&mut self, active: &[usize], out: &mut Vec<(usize, ToClient)>) {
+        self.tell_clips(active, out);
         let mut sends: Vec<(usize, RemoteKind)> = Vec::new();
         let outbox = self.server.runtime().take_outbox_at();
         if !outbox.is_empty() {
@@ -1121,6 +1143,7 @@ impl ServerHost {
             } => self.apply_pose(index, player, part, cframe, [linear, angular]),
             ToServer::Kick { message } => rt.request_kick(player, message),
             ToServer::Track(track) => rt.apply_track(Some(player), &track),
+            ToServer::Clip(clip) => rt.receive_clip(Some(player), &clip),
             ToServer::DragStart {
                 detector,
                 clicked_part,

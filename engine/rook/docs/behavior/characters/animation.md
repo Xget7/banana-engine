@@ -173,9 +173,10 @@ Rook sends what is done to a track, with the track's settings at that moment, an
 - A client's tracks reach the server only from an Animator the server made in that player's own character: not from an NPC, even one the client owns, and not from an Animator the client made (measured).
 - The server passes them on to the other clients and never back to their player (Inference: Studio runs one player here).
 - The server drops a change holding a number that is not finite or is out of range, or an id over 512 bytes, keeps at most 256 tracks and 256 animation ids for one player, and takes 500 track messages a second from it (Rook's limits; Studio's are unmeasured).
-- What the server does to a client's own track does not reach that client (Inference).
-- An id registered at run time does not load on the other side.
-  Studio's Play solo did load it, likely because its server and client share a process (Inference); a live game is unmeasured.
+- An id registered at run time loads on the other side too, played there or not, and `GetKeyframeSequenceAsync` reads it: the server's ids on a client and a client's on the server (measured in Studio Play, set `npc-tracks-reg`; a live game, where they are separate machines, is unmeasured).
+- The clip crosses once to each client, when it is registered, ahead of the tracks and remote events that follow.
+- From one player the server holds at most 64 registered clips and 4 MiB, none over 1 MiB or 4096 instances, and drops them when the player leaves (Rook's limits).
+- A server's `AdjustSpeed` or `Stop` on a track the player's own client started changes the server's copy and not the client's (measured, set `npc-tracks-reg`).
 
 ## Not done yet
 

@@ -248,3 +248,80 @@ fn the_server_bounds_what_a_client_says_about_tracks() {
     let speeds = playing(host.server(), &own("A"));
     assert!(!speeds.split(' ').any(|s| s == "600"), "rate: {speeds}");
 }
+
+const REGISTER: &str = r#"
+    local function register(keyframes, turn)
+        local sequence = Instance.new("KeyframeSequence")
+        for i = 1, keyframes do
+            local keyframe = Instance.new("Keyframe")
+            keyframe.Time = (i - 1) / 2
+            local root = Instance.new("Pose")
+            root.Name = "HumanoidRootPart"
+            local lower = Instance.new("Pose")
+            lower.Name = "LowerTorso"
+            lower.CFrame = CFrame.Angles(0, turn * (i % 2), 0)
+            root:AddSubPose(lower)
+            keyframe:AddPose(root)
+            sequence:AddKeyframe(keyframe)
+        end
+        return game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(sequence)
+    end
+    local function play(animator, id)
+        local animation = Instance.new("Animation")
+        animation.AnimationId = id
+        local track = animator:LoadAnimation(animation)
+        track:Play(0)
+        return track
+    end
+"#;
+
+fn run(dm: &DataModel, script: &str) -> String {
+    dm.run_extra_script(&format!("{REGISTER}{script}")).unwrap();
+    lines(dm).pop().unwrap_or_default()
+}
+
+#[test]
+fn a_registered_clip_reaches_the_other_side_and_is_bounded() {
+    let setup = format!("{NPC}{REGISTER} play(animator, register(3, 1))");
+    let mut session = session_with(&setup, &["A"], 0.5, &Options::default());
+    session.join("B", 2).unwrap();
+    for i in 0..2 {
+        settle(&mut session, |s| yaw(s.client(i).unwrap()).abs() > 0.2);
+    }
+
+    let id = run(
+        session.client(0).unwrap(),
+        &format!(
+            "local id = register(3, 0.5) play({}, id) print(id)",
+            own("A")
+        ),
+    );
+    run(
+        session.client(0).unwrap(),
+        &format!(
+            "register(5000, 1) for i = 1, 70 do play({}, register(3, 1 + i / 100)) end",
+            own("A")
+        ),
+    );
+    session.run_for(0.5);
+    let count = format!(
+        "local n = 0 for _, t in {}:GetPlayingAnimationTracks() do if t.Length > 0 then n += 1 end end print(n)",
+        own("A")
+    );
+    assert_eq!(run(session.server(), &count), "64", "clips of one client");
+    assert_eq!(run(session.client(1).unwrap(), &count), "64");
+
+    let read = format!(
+        r#"print((pcall(function()
+            return game:GetService("KeyframeSequenceProvider"):GetKeyframeSequenceAsync("{id}")
+        end)))"#
+    );
+    assert_eq!(run(session.server(), &read), "true");
+    session.leave(0);
+    session.run_for(0.2);
+    assert_eq!(
+        run(session.server(), &read),
+        "false",
+        "dropped with its player"
+    );
+}

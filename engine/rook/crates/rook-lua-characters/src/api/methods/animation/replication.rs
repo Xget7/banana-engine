@@ -2,6 +2,7 @@ use mlua::Lua;
 use rook_dom::{Dom, InstanceId};
 use rook_types::Value;
 
+use crate::animation::clips::{self, SharedClip};
 use crate::animation::replication::{TrackChange, TrackMessage};
 use crate::characters_area::AT;
 use crate::runtime::ctx::{ApiResult, with_world};
@@ -93,6 +94,22 @@ pub(crate) fn apply(lua: &Lua, from: Option<InstanceId>, message: &TrackMessage)
         }
     }
     Ok(())
+}
+
+pub(crate) fn receive_clip(
+    lua: &Lua,
+    from: Option<InstanceId>,
+    clip: &SharedClip,
+) -> ApiResult<()> {
+    if let Some(stored) = with_world(lua, |w| clips::receive(w, from, clip)) {
+        loading::hold_animation_clip(lua, &clip.id, stored)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn release_clips(lua: &Lua, player: InstanceId) -> ApiResult<()> {
+    let gone = with_world(lua, |w| clips::release(w, player));
+    loading::drop_animation_clips(lua, &gone)
 }
 
 fn load(

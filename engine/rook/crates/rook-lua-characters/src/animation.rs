@@ -13,6 +13,7 @@
 mod animator;
 pub(crate) mod blend;
 pub(crate) mod clip;
+pub(crate) mod clips;
 pub(crate) mod easing;
 mod loading;
 pub(crate) mod memory;
@@ -69,6 +70,10 @@ pub(crate) struct Animations {
     pub(crate) length_from: FxHashMap<ClipKey, u64>,
     pub(crate) ik: FxHashMap<InstanceId, crate::api::methods::characters::ik::Control>,
     pub(crate) log: Vec<replication::TrackChanged>,
+    pub(crate) clip_holders: FxHashMap<String, clips::Holders>,
+    pub(crate) clip_order: Vec<String>,
+    pub(crate) clips_unsent: Vec<String>,
+    pub(crate) clips_sent: FxHashSet<String>,
     pub(crate) replicas: FxHashMap<(Option<InstanceId>, InstanceId), InstanceId>,
     pub(crate) replica_from: FxHashMap<InstanceId, Option<InstanceId>>,
     pub(crate) replica_ids: FxHashMap<InstanceId, FxHashSet<String>>,

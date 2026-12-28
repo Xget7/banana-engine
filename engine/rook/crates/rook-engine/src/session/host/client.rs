@@ -606,6 +606,7 @@ impl ClientHost {
                     });
                 }
             }
+            ToClient::Clip(clip) => rt.receive_clip(None, clip),
             ToClient::Tracks(tracks) => {
                 for mut message in tracks.iter().cloned() {
                     if let TrackChange::Play {
@@ -862,6 +863,9 @@ impl ClientHost {
                 self.last_poses.insert(part, pose.clone());
                 out.push(pose);
             }
+        }
+        for clip in self.client.runtime().take_registered_clips() {
+            out.push(ToServer::Clip(Arc::new(clip)));
         }
         for changed in self.client.runtime().take_track_changes() {
             if changed.from.is_some() {

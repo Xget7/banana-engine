@@ -33,6 +33,7 @@ mod calls {
 }
 mod characters_area;
 
+pub use animation::clips::{ClipPart, SharedClip};
 pub use animation::read_animation;
 pub use animation::replication::{TrackChange, TrackChanged, TrackMessage};
 pub use api::methods::camera::rays::{Lens, rolled, viewport_ray};

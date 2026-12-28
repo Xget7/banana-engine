@@ -49,6 +49,11 @@ pub(super) fn admit(
                 track.is_valid()
             }
         }
+        ToServer::Clip(clip) => {
+            kind = Some(Kind::Track);
+            bytes = clip.bytes();
+            clip.is_bounded()
+        }
         ToServer::Click { detector, event } => {
             kind = Some(Kind::Action);
             is(*detector, "ClickDetector") && CLICKS.contains(event)

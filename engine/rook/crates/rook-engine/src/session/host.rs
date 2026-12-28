@@ -22,10 +22,12 @@ pub use waiting::NetworkLimits;
 
 use rustc_hash::FxHashMap;
 
+use std::sync::Arc;
+
 use rook_dom::InstanceId;
 use rook_lua::{EffectCall, NetValue, RemoteKind, RemoteMessage};
 use rook_lua_characters::{OwnState, ToolActivation, ToolMove};
-use rook_lua_characters::{TrackChange, TrackMessage};
+use rook_lua_characters::{SharedClip, TrackChange, TrackMessage};
 use rook_net::{Sink, Snapshot, Source, Update};
 use rook_physics::humanoid::State;
 use rook_types::Value;
@@ -107,6 +109,7 @@ pub enum ToClient {
     Dressed(rook_lua_characters::Dressed),
     MaterialSlots(Vec<rook_lua_space::MaterialSlotChange>),
     Tracks(Vec<TrackMessage>),
+    Clip(Arc<SharedClip>),
 }
 
 /// From a client to the server, with the server's instance ids.
@@ -117,6 +120,7 @@ pub enum ToServer {
     },
     Remote(RemoteMessage),
     Track(TrackMessage),
+    Clip(Arc<SharedClip>),
     /// The player clicked a ClickDetector: its events fire on the server
     /// too, with the server's Player (creator-docs ClickDetector).
     Click {

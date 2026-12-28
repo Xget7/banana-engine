@@ -38,7 +38,7 @@ pub(crate) fn is_animation_clip_id(url: &str) -> bool {
     url.len() == 32 && url.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn hashed_clip_key(id: &str) -> u64 {
+pub(super) fn hashed_clip_key(id: &str) -> u64 {
     let hi = u64::from_str_radix(&id[..16], 16).unwrap_or(0);
     let lo = u64::from_str_radix(&id[16..], 16).unwrap_or(0);
     (hi ^ lo) | (1 << 63)
@@ -143,7 +143,7 @@ fn hash_instance(dom: &Dom, root: InstanceId, id: InstanceId, hasher: &mut blake
     }
 }
 
-fn clip_content_id(dom: &Dom, clip: InstanceId) -> String {
+pub(super) fn clip_content_id(dom: &Dom, clip: InstanceId) -> String {
     let mut hasher = blake3::Hasher::new();
     hasher.update(b"rook.animation-clip-id.v1\0");
     hash_instance(dom, clip, clip, &mut hasher);
@@ -172,12 +172,18 @@ pub(crate) fn clip_key(dom: &Dom, animation: InstanceId) -> Option<ClipKey> {
 }
 
 pub(crate) fn register_animation_clip(w: &mut World, clip: InstanceId) -> (String, InstanceId) {
-    let id = clip_content_id(&w.dom, clip);
+    let cloned = w.dom.copy_instance(clip);
+    let parts = super::clips::pack(&w.dom, cloned);
+    let copy = super::clips::build(&mut w.dom, &parts).unwrap_or(cloned);
+    if copy != cloned {
+        w.dom.destroy(cloned).ok();
+    }
+    let id = clip_content_id(&w.dom, copy);
     if let Some(&stored) = w.area[AT].animation.registered_clips.get(&id) {
+        w.dom.destroy(copy).ok();
         return (id, stored);
     }
-    let read = Clip::read(&w.dom, clip);
-    let copy = w.dom.copy_instance(clip);
+    let read = Clip::read(&w.dom, copy);
     let key = ClipKey::Registered(hashed_clip_key(&id));
     if w.is_client {
         delay_length(w, key);
