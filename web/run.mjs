@@ -63,9 +63,7 @@ const types = new Map(
 );
 // The place the tab loads: WORLD names another file than the usual one, or the add-on does.
 const fixture =
-  process.env.WORLD ||
-  addon?.world ||
-  fileURLToPath(new URL('../fixtures/xget.rbxl', import.meta.url));
+  process.env.WORLD || addon?.world || fileURLToPath(new URL('baseplate.rbxlx', import.meta.url));
 // Bind the optional cache to this exact local place. A live file swap
 // without restarting the lab automatically uses the ordinary relay.
 let packs;

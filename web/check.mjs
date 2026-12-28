@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { rgba } from './tab.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
+const privatePlace = fileURLToPath(new URL('../fixtures/xget.rbxl', import.meta.url));
+const hasPrivatePlace = existsSync(privatePlace);
 // An outer node --test sets NODE_TEST_CONTEXT for its own IPC stream.
 // These suites need a separate text report, even inside a regression test.
 function moduleTests(...files) {
@@ -42,7 +44,13 @@ function run(name, query, env = {}) {
     encoding: 'utf8',
     maxBuffer: 1 << 28,
     stdio: ['ignore', 'pipe', 'ignore'],
-    env: { ...process.env, TIMEOUT: '300000', SHOT: '../out/tab/check-' + name + '.png', ...env },
+    env: {
+      ...(hasPrivatePlace ? { WORLD: privatePlace } : {}),
+      ...process.env,
+      TIMEOUT: '300000',
+      SHOT: '../out/tab/check-' + name + '.png',
+      ...env,
+    },
   });
   const at = done.stdout.indexOf('{');
   assert(at >= 0, name + ': the page reported nothing (exit ' + done.status + ')');
@@ -537,6 +545,7 @@ const tests = {
 };
 // The tests that measure time rather than behavior.
 const timed = new Set(['look', 'perf', 'load', 'sound']);
+const needPrivatePlace = new Set(['prompt', 'look']);
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2),
     at = args.indexOf('--tier'),
@@ -549,6 +558,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     (name) =>
       (!args.length || args.includes(name)) && (!tier || (tier === 'timed') === timed.has(name)),
   );
+  const skipped = hasPrivatePlace ? [] : chosen.filter((name) => needPrivatePlace.has(name));
+  for (const name of skipped) console.log(`SKIP ${name}: needs fixtures/xget.rbxl`);
+  const runnable = chosen.filter((name) => !skipped.includes(name));
   const results = [];
   const record = (line) => {
     console.log(line);
@@ -577,7 +589,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       });
     });
   const jobs = Math.max(1, Number(process.env.JOBS) || 1),
-    correct = chosen.filter((name) => !timed.has(name));
+    correct = runnable.filter((name) => !timed.has(name));
   if (jobs > 1 && correct.length > 1) {
     const queue = [...correct];
     await Promise.all(
@@ -586,7 +598,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       }),
     );
   } else correct.forEach(one);
-  chosen.filter((name) => timed.has(name)).forEach(one);
+  runnable.filter((name) => timed.has(name)).forEach(one);
   const failed = results
     .filter((line) => line.startsWith('FAIL'))
     .map((line) => line.slice(5, line.indexOf(':')));

@@ -27,6 +27,7 @@ For a failing web test, see [video evidence](evidence.md).
 Private-map experiments may require local `fixtures/xget.rbxl`, `fixtures/clearview.rbxl`, `out/compare`, `out/models` and `out/skin`.
 Set `ROBLOX_PACKAGES` to the local Roblox packages if they are outside the default location.
 Keep these inputs private.
+Without `fixtures/xget.rbxl` the web suite plays the starter world and skips `prompt` and `look`.
 Missing assets can produce 404 responses.
 
 Use the [web build instructions](../web/setup.md) if the simulation or renderer is missing.

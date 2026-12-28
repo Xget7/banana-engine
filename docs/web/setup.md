@@ -43,7 +43,7 @@ bash web/build.sh out/local-sim
 ## Start the installed build
 
 Run from the repository root with port 4173 free.
-Open [the player](http://127.0.0.1:4173/?play) to play `fixtures/xget.rbxl`.
+Open [the player](http://127.0.0.1:4173/?play) to play the starter world, `web/baseplate.rbxlx`.
 Set `WORLD` to an absolute path for a different place.
 
 ```sh
