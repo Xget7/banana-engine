@@ -124,7 +124,7 @@ pub struct Snapshot {
 pub use replicator::Replicator;
 pub use sink::{Batch, Sink};
 pub use source::{Audience, Source, audience};
-pub use streaming::{Changes, Foci, Index, Radii};
+pub use streaming::{Changes, Foci, HeldArea, Index, Radii};
 
 #[cfg(test)]
 mod tests;

@@ -252,6 +252,7 @@ pub fn assign_nearby_owners(w: &mut World, now: f64) {
                 player,
                 character,
                 at,
+                holds: w.client_holds.get(&player).cloned(),
             }
         })
         .collect();

@@ -739,3 +739,55 @@ fn an_owned_part_moved_beyond_what_its_streamed_owner_holds_hangs_until_they_com
     );
     assert_eq!(run(&mut session, height, 0.0), ["0 A"]);
 }
+
+#[test]
+fn a_loose_part_no_streamed_client_holds_is_the_servers_however_far_a_reach_grows() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let ws = service(&server, "Workspace");
+    for (name, value) in [
+        ("StreamingEnabled", rook_types::Value::Bool(true)),
+        ("StreamingMinRadius", rook_types::Value::Int32(64)),
+        ("StreamingTargetRadius", rook_types::Value::Int32(64)),
+    ] {
+        (server.runtime.world_mut().dom)
+            .set_property_by_name(ws, name, value)
+            .unwrap();
+    }
+    add_script(
+        &server,
+        "ServerScriptService",
+        "World",
+        r#"
+        for _, x in {0, 300} do
+            local floor = Instance.new("Part")
+            floor.Size, floor.Anchored, floor.Position = Vector3.new(100, 4, 100), true, Vector3.new(x, -2, 0)
+            floor.Parent = workspace
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(60.0);
+    let run = |session: &mut Session, source: &str, seconds: f64| {
+        session.server().run_extra_script(source).unwrap();
+        session.run_for(seconds);
+        lines(session.server())
+    };
+    run(
+        &mut session,
+        r#"
+        local p = Instance.new("Part")
+        p.Name, p.Position, p.Parent = "Loose", Vector3.new(300, 60, 0), workspace
+        "#,
+        3.0,
+    );
+    assert_eq!(
+        run(
+            &mut session,
+            r#"print(math.round(workspace.Loose.Position.Y / 10) * 10, workspace.Loose:GetNetworkOwner())"#,
+            0.0
+        ),
+        ["0 nil"]
+    );
+}

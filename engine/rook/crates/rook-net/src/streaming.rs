@@ -221,7 +221,7 @@ impl Index {
         changes
     }
 
-    fn entry(&self, dom: &Dom, id: InstanceId) -> Option<Entry> {
+    fn entry(dom: &Dom, id: InstanceId) -> Option<Entry> {
         let ids = Ids::get();
         let db = dom.database();
         let instance = dom.get(id)?;
@@ -263,7 +263,7 @@ impl Index {
     }
 
     fn classify(&mut self, dom: &Dom, id: InstanceId, changes: &mut Changes) {
-        let new = self.entry(dom, id);
+        let new = Self::entry(dom, id);
         let old = self.parts.get(&id).copied();
         if old == new {
             return;
@@ -333,6 +333,21 @@ impl Index {
             found.extend(wide.filter(|p| self.parts[p].span.meets(span)));
         }
         found
+    }
+}
+
+#[derive(Debug)]
+pub struct HeldArea {
+    wanted: Vec<Span>,
+    persistent: FxHashSet<InstanceId>,
+}
+
+impl HeldArea {
+    pub fn wants(&self, dom: &Dom, part: InstanceId) -> bool {
+        let near =
+            Span::of(dom, part).is_some_and(|span| self.wanted.iter().any(|s| s.meets(&span)));
+        near || Index::entry(dom, part)
+            .is_none_or(|e| e.per_player && self.persistent.contains(&e.unit))
     }
 }
 
@@ -448,6 +463,13 @@ impl View {
         entered.sort_by_cached_key(|id| (depth(id), *id));
         left.sort_by_cached_key(|id| (std::cmp::Reverse(depth(id)), *id));
         (entered, left)
+    }
+
+    pub(crate) fn held_area(&self) -> HeldArea {
+        HeldArea {
+            wanted: self.wanted.clone(),
+            persistent: self.persistent.clone(),
+        }
     }
 
     pub(crate) fn wants(&self, index: &Index, part: InstanceId) -> bool {

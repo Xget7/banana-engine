@@ -414,6 +414,7 @@ pub struct World {
     pub(crate) actors: crate::api::methods::actors::Actors,
     /// `Model:AddPersistentPlayer` lists, by Model instance, in add order.
     pub persistent_players: FxHashMap<InstanceId, Vec<InstanceId>>,
+    pub client_holds: FxHashMap<InstanceId, rook_physics::ownership::Holds>,
     /// ScriptContext coverage collection state.
     pub(crate) coverage: crate::api::methods::script_context::Coverage,
     pub chat_permissions: Option<ChatPermissions>,
@@ -532,6 +533,7 @@ impl World {
             run_service: Default::default(),
             actors: Default::default(),
             persistent_players: FxHashMap::default(),
+            client_holds: FxHashMap::default(),
             coverage: Default::default(),
             chat_permissions: None,
             direct_chat_requests: Default::default(),

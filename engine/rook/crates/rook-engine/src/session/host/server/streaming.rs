@@ -2,6 +2,7 @@ use super::*;
 use rook_dom::Dom;
 use rook_net::{Foci, Index, Radii};
 use rook_physics::assembly::{Assembly, Clusters};
+use rook_physics::ownership::Holds;
 use rook_types::{Value, Vector3};
 
 fn position(dom: &Dom, part: InstanceId) -> Option<Vector3> {
@@ -35,6 +36,27 @@ impl ServerHost {
         };
         let index = self.streaming.get_or_insert_with(|| Index::new(&w.dom));
         source.stream(radii, index);
+    }
+
+    fn note_held_areas(&self) {
+        if self.streaming.is_none() {
+            return;
+        }
+        let holds = (self.clients.iter())
+            .filter_map(|link| {
+                let area = link.source.held_area()?;
+                let holds = Holds::new(move |dom: &Dom, parts: &[InstanceId]| {
+                    let mut clusters = Clusters::default();
+                    parts.iter().all(|&part| {
+                        area.wants(dom, part)
+                            || Assembly::of_with(dom, part, &mut clusters)
+                                .is_some_and(|a| a.members.iter().any(|m| area.wants(dom, m.part)))
+                    })
+                });
+                Some((link.player?, holds))
+            })
+            .collect();
+        self.server.runtime().world_mut().client_holds = holds;
     }
 
     pub(super) fn keep_simulated(&self, client: usize, owned: &mut Vec<InstanceId>) {
@@ -111,6 +133,7 @@ impl ServerHost {
             });
         }
         drop(w);
+        self.note_held_areas();
         for player in asked {
             self.server.runtime().answer_stream_requests(player);
         }

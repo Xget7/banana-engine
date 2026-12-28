@@ -11,7 +11,7 @@ use crate::joints::constraints::{attachment, attachments, passes_settings};
 use crate::joints::{endpoints, is_joint};
 
 mod nearby;
-pub use nearby::Claimant;
+pub use nearby::{Claimant, Holds};
 
 /// Who simulates an assembly a script set: a player's client, or the
 /// server (`None`).

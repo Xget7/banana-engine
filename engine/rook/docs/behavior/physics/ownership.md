@@ -106,6 +106,8 @@ Roblox documents that the engine picks one owner for a whole mechanism, and that
   A player reaches a horizontal distance of 24 studs on joining, 5% more each second, up to 1000 (Studio 0.751, sets `be633-radius` and `be633-clock`; a respawn doesn't start it again).
   It is measured from the character's root to the mechanism's centre of mass, and the largest part's half diagonal across the ground has to fit inside it too, so height doesn't count and a large part is reached later (sets `be633-shape` and `be029-ownauto-size`).
   It goes back to the server as soon as no player reaches it, with no margin (set `be633-shape`).
+  With `StreamingEnabled`, a loose mechanism goes only to a player whose client holds it, however far the reach: one spawned outside what a client holds, or streamed out of it, stays with the server and falls (Studio 0.751, set `be633-held`).
+  A script's `SetNetworkOwner` isn't held to this.
   Ownership is decided every 5 frames.
   A server script that writes the `CFrame`, a velocity or an impulse of a part a player owns this way takes it back for 3 seconds; a colour doesn't (sets `be029-ownauto-writes` and `be633-radius`).
   A setting by a script, a character in the mechanism and anchoring all come first.

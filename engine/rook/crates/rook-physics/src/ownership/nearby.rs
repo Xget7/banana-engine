@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use rook_dom::{Dom, InstanceId};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -30,17 +32,36 @@ struct Group {
     size: f32,
 }
 
+type HoldsAll = dyn Fn(&Dom, &[InstanceId]) -> bool + Send + Sync;
+
+#[derive(Clone)]
+pub struct Holds(Arc<HoldsAll>);
+
+impl Holds {
+    pub fn new(holds: impl Fn(&Dom, &[InstanceId]) -> bool + Send + Sync + 'static) -> Self {
+        Self(Arc::new(holds))
+    }
+}
+
+impl std::fmt::Debug for Holds {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Holds")
+    }
+}
+
 #[derive(Debug)]
 pub struct Claimant {
     pub player: InstanceId,
     pub character: Option<InstanceId>,
     pub at: Option<Vec3>,
+    pub holds: Option<Holds>,
 }
 
-struct Claim {
+struct Claim<'a> {
     player: InstanceId,
     at: Vec2,
     reach: f32,
+    holds: Option<&'a Holds>,
 }
 
 impl Nearby {
@@ -102,6 +123,7 @@ impl Physics {
                     player: c.player,
                     at: c.at?.xz(),
                     reach: reach(now - joined),
+                    holds: c.holds.as_ref(),
                 })
             })
             .collect();
@@ -169,7 +191,7 @@ impl Physics {
         nearby.owners.len() != owned
     }
 
-    fn claim(&mut self, dom: &Dom, claims: &[Claim]) -> bool {
+    fn claim(&mut self, dom: &Dom, claims: &[Claim<'_>]) -> bool {
         let by_part = &self.ownership.by_part;
         let Nearby {
             owners,
@@ -178,7 +200,10 @@ impl Physics {
             ..
         } = &mut self.ownership.nearby;
         let mut changed = false;
+        let mut parts = Vec::new();
         for group in groups.iter() {
+            parts.clear();
+            parts.extend(group.parts.iter().map(|&(p, _)| p));
             let kept =
                 (group.parts.iter()).any(|(p, _)| held.contains_key(p) || by_part.contains_key(p));
             let (mut sum, mut mass) = (Vec3::ZERO, 0.0);
@@ -193,6 +218,7 @@ impl Physics {
                 .filter(|_| !kept && mass > 0.0)
                 .map(|c| (middle.distance(c.at), c))
                 .filter(|(gap, c)| gap + group.size <= c.reach)
+                .filter(|(_, c)| c.holds.is_none_or(|holds| (holds.0)(dom, &parts)))
                 .min_by(|a, b| a.0.total_cmp(&b.0))
                 .map(|(_, c)| c.player);
             for &(part, _) in &group.parts {

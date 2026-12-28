@@ -81,6 +81,10 @@ impl Source {
         (self.view.as_ref()).is_none_or(|view| !view.withheld.contains(&id))
     }
 
+    pub fn held_area(&self) -> Option<HeldArea> {
+        self.view.as_ref().map(|view| view.held_area())
+    }
+
     pub fn wants(&self, index: &Index, part: InstanceId) -> bool {
         (self.view.as_ref()).is_none_or(|view| view.wants(index, part))
     }

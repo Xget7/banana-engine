@@ -1001,6 +1001,7 @@ fn claimant(player: InstanceId, x: f32) -> crate::ownership::Claimant {
         player,
         character: None,
         at: Some(Vec3::new(x, 3.0, 0.0)),
+        holds: None,
     }
 }
 
