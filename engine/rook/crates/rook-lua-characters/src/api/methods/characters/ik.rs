@@ -856,9 +856,13 @@ fn bend(
         let start = unposed_translations(dom, &limb.joints[1..], poses);
         solved = Limb::of(dom, control, &start)?;
     }
-    let goal = limb.base.inverse() * goal;
+    let wanted = goal.position;
+    let mut goal = limb.base.inverse() * goal;
     let whole = count == 1 && kind != LOOK_AT;
     if whole {
+        if too_small_a_step((limb.base * solved.wrist).position, wanted) {
+            goal.position = solved.wrist.position;
+        }
         solved.place_wrist(goal);
     } else if kind != LOOK_AT {
         let passing = runs_passes(dom, control, &solved, poses, weight).then(|| {
@@ -885,6 +889,13 @@ fn bend(
         _ => {}
     }
     Some(solved)
+}
+
+fn too_small_a_step(from: Vec3, to: Vec3) -> bool {
+    (to - from)
+        .abs()
+        .cmple(1e-5 * (from.abs() + Vec3::ONE))
+        .all()
 }
 
 fn orthonormal(cf: CFrame) -> CFrame {
@@ -1157,6 +1168,19 @@ fn bend_normal(a: Vec3, b: Vec3, c: Vec3, direction: Vec3, pole: Option<Vec3>) -
 #[cfg(test)]
 mod solve_tests {
     use super::*;
+
+    #[test]
+    fn a_step_under_a_hundred_thousandth_of_the_place_is_not_taken() {
+        for (at, step, taken) in [
+            (Vec3::new(42160.6, 900.0, 0.0), Vec3::X * 0.4, false),
+            (Vec3::new(42160.6, 900.0, 0.0), Vec3::X * 0.44, true),
+            (Vec3::new(1.0, 901.98, 0.0), Vec3::Y * 0.0078, false),
+            (Vec3::new(1.0, 901.98, 0.0), Vec3::Y * 0.0156, true),
+            (Vec3::new(42160.6, 900.0, 0.0), Vec3::splat(0.25), true),
+        ] {
+            assert_eq!(!too_small_a_step(at, at + step), taken, "{at} by {step}");
+        }
+    }
 
     fn near(a: Vec3, b: Vec3) -> bool {
         a.distance(b) < 1e-4

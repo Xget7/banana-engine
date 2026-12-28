@@ -58,7 +58,7 @@ A part held by an anchor or by no joint keeps its own CFrame.
 - A chain of one joint, `GetChainCount` 0, gives that joint the whole target pose, translation included: `Position` moves the end effector onto the target, `Transform` also turns it, and `Rotation` turns it about where it is (measured with a Motor6D, set `joint-gaps-ik`).
 - A solve turns a joint about the point its `Transform` translation puts it, and the root joint keeps that translation (measured, set `ik-weight`, probe `ik_written`).
 - Each step, `Weight` takes the end effector that share of the way from where it is to where it is wanted, position in a straight line, so it arrives over several steps (measured, set `ik-weight`).
-  Far from the world origin Studio leaves a joint where it is when the step is smaller than about 0.00001 of the coordinate, 0.3 studs at x = 30000, so a low weight stops short there; near the origin it arrives (measured, set `ik-weight3`). Rook has no such step.
+  A chain of one joint leaves its translation where it is when every axis of the step is within 0.00001 times one more than that coordinate, 0.3 studs at x = 30000, so a low weight stops short far from the origin (measured, sets `ik-weight2` and `ik-weight3`).
   All joints must be Motor6Ds or AnimationConstraints; longer chains and other joint kinds keep their animated pose.
 - The solve is analytic and bounded: both lengths are kept, and the
   distance to the target is clamped between `|l1 - l2|` and `l1 + l2`, so
