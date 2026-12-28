@@ -1287,3 +1287,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 28,255,408 to 28,250,557 bytes.
   Of 65 sets compared with Studio none is worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 102, 2026-12-28: simulation `e40e389d0dc44cf7` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch102`.
+  Assemblies are weighed with their joints at rest, so an R15 character that sits on the floor stays level and stands up again.
+  The server reads the `FloorMaterial` of player characters and clients read it for NPCs, one step later than Studio after a spawn.
+  A dragged group no longer lands on a floor made in the same frame, destroyed operands are cut like the others, and a missing mesh fails.
+  A `WeldConstraint` between anchored parts reads inactive.
+  `browser.wasm` goes from 28,250,557 to 28,258,044 bytes.
+  Of 161 sets compared with Studio one counts four more rows, `limb-frames`, because its floor now changes from `Air` to the `Plastic` that Studio reads; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
