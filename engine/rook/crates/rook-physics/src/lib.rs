@@ -347,6 +347,13 @@ impl Physics {
         world.integration_parameters.max_ccd_substeps = 0;
         world.integration_parameters.normalized_max_linear_velocity = f32::MAX;
         world
+            .integration_parameters
+            .contact_softness
+            .natural_frequency = world
+            .integration_parameters
+            .static_contact_softness
+            .natural_frequency;
+        world
             .narrow_phase
             .set_query_dispatcher(contacts::Rolling::default());
         // At the origin, so a static part's place on it is its CFrame.

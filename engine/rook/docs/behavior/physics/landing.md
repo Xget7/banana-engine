@@ -67,7 +67,8 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   Each pair it leaves more than 0.01 studs deep keeps that depth until it comes apart: the contact hook tells Rapier the two faces meet there, so Rapier's push doesn't take them further out.
   The speed and spin the first two steps added are taken back, the second for the impulse Rapier carries over.
   Approximation: a pair left that way stays that deep while it slides or tips, where Studio lets it rise part of the way, by no single rule.
-  Under a load it matches Studio's depth at equal mass, and sinks 0.01 to 0.015 further under 10 times its mass, as any Rook contact does.
+  Under a load it matches Studio's depth at equal mass and is within 0.015 under 10 times its mass.
+  Contacts between moving parts are as stiff as those against anchored ones (60 Hz, set `physics-overlap-load`).
   A stack that sags under its load is not pushed apart.
 - Approximation: assemblies held by a joint or constraint, terrain and shapes made of several pieces (meshes, unions) keep Rapier's slow push.
   Characters are parted like parts, as is a union or mesh whose saved collision is one hull.
@@ -78,7 +79,7 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   Approximation: only between two convex shapes, so a floor made of a mesh or a several-piece union can still catch a body.
   Approximation: such a body also goes up a step of 0.05 or less at any speed, where Studio at 40 studs/s can tumble onto it.
 - Approximation: a ball or cylinder rolling over a seam ends a little behind one on a single floor: 0.02 studs for one seam at 10 studs/s, 0.17 for a wheel over 4-stud tiles at 20, and a car loses up to 0.3.
-- Approximation: a cube 100 times as heavy set on a 2-stud cube sinks right through it, where Studio holds it.
+- Approximation: a cube 100 times as heavy set on a 2-stud cube sinks 0.09 to 0.14 into it, and 2 studs when it fell onto it, where Studio holds it within 0.06.
 
 - Rapier solves bounce after the step, one pass over a contact's points in
   turn, which can't be configured. The first points turn the body and the

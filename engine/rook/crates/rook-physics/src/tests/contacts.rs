@@ -1323,3 +1323,18 @@ fn a_body_crosses_from_one_floor_to_the_next_as_over_one_floor() {
         assert!(end.x < -0.8, "{name}: {end}");
     }
 }
+
+#[test]
+fn a_cube_under_a_tenfold_load_keeps_it_on_top() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    floor(&mut dom);
+    let under = block(&mut dom, Vec3::new(0.0, 1.5, 0.0), false);
+    let load = block(&mut dom, Vec3::new(0.0, 3.5, 0.0), false);
+    for (id, density) in [(under, 1.0), (load, 10.0)] {
+        custom(&mut dom, id, density, 0.3, 0.0, 1.0, 1.0);
+    }
+    super::run(&mut physics, &mut dom, 2.0);
+    let sunk = 2.0 - (position(&dom, load).y - position(&dom, under).y);
+    assert!(sunk < 0.03, "{sunk}");
+}
