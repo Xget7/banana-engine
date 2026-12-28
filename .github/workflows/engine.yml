@@ -37,6 +37,23 @@ jobs:
       - run: npm run test:bundle
       - run: node scripts/quality/audit.mjs --check
 
+  parity:
+    if: github.event_name == 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+      - run: sudo apt-get update && sudo apt-get install -y clang libasound2-dev libudev-dev
+      - run: npm run parity
+
   build:
     if: github.event_name == 'workflow_dispatch'
     needs: contracts

@@ -122,6 +122,8 @@ The local runner executes code and provides no security sandbox.
 
 ## Development
 
+To fix a difference with Studio, alone or with a coding agent, follow the [contribution steps](CONTRIBUTING.md).
+`npm run parity` shows what differs today against results recorded in Roblox Studio.
 Run `npm run check` for source checks and `npm run test:probe` for the headless suite after building the simulation.
 The [task index](docs/README.md), [architecture](docs/architecture.md) and [verification guide](docs/contributing/testing.md) cover the editor, rendering and runtime workflows.
 

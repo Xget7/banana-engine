@@ -1,7 +1,7 @@
 # Known differences from Roblox Studio
 
 Banana Engine plays part of Roblox, and this page names what is known to differ.
-Each open item carries the ticket that tracks it.
+Each open item carries the ticket that tracks it, and [the contribution steps](../CONTRIBUTING.md) show how to reproduce and fix one.
 
 ## How the engine is compared
 

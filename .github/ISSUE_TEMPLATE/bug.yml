@@ -1,0 +1,23 @@
+name: Crash or failure
+description: The engine stops, a place does not load or a build fails
+labels: [bug]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Error or log
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Engine commit, system, browser and graphics card
+    validations:
+      required: true

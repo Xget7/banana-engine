@@ -29,7 +29,7 @@ files=$(git diff --name-only --no-renames "$base" HEAD)
 [ -n "$files" ] || red "no changes"
 if grep -qvE '^(AGENTS\.md$|docs/contributing/|docs/README\.md$|scripts/(batch/|hooks/|quality/|fast(\.test)?\.mjs$|checkout(\.test)?\.mjs$)|\.github/workflows/)' <<<"$files"; then
   messages=$(git log --format=%B "$base..HEAD")
-  grep -qE 'BE-[0-9]+' <<<"$messages" || red "no commit names its ticket"
+  grep -qE 'BE-[0-9]+|#[0-9]+' <<<"$messages" || red "no commit names its ticket"
 fi
 if grep -qE '(^|/)CHANGELOG\.md$' <<<"$files"; then
   red "CHANGELOG changes only through its tool"

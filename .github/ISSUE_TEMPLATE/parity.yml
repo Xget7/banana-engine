@@ -1,0 +1,29 @@
+name: Different from Roblox Studio
+description: A script or a place behaves differently in Banana Engine
+labels: [parity]
+body:
+  - type: textarea
+    id: script
+    attributes:
+      label: Script or steps
+      render: lua
+    validations:
+      required: true
+  - type: textarea
+    id: studio
+    attributes:
+      label: What Studio does
+    validations:
+      required: true
+  - type: textarea
+    id: engine
+    attributes:
+      label: What Banana Engine does
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Studio version and engine commit
+    validations:
+      required: true
