@@ -764,6 +764,10 @@ body:has(canvas.pointing) #planner .chat-history {
 #planner .chat-turn .reply-message[data-asking] {
   border-color: color-mix(in srgb, var(--state-asks) 70%, transparent);
 }
+#planner .reply-message[data-asking] .chat-author {
+  position: sticky;
+  top: var(--fade-start, 0px);
+}
 #planner .reply-message[data-asking] .chat-author::after,
 #planner .question-author .robot::after {
   content: "?" / "";
