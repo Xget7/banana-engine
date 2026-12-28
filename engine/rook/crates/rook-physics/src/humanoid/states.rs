@@ -48,8 +48,6 @@ pub(super) const STOOD_UP: f32 = 0.5;
 const LANDED_TIME: f32 = 0.03;
 const CLIMB_AFTER: f32 = 7.0 / 60.0 - 1e-3;
 
-/// How long FallingDown and Ragdoll last before GettingUp (measured: 3.0 s
-/// and one 60 Hz frame).
 const FALLING_DOWN_TIME: f32 = 3.0;
 const RAGDOLL_TIME: f32 = 1.0 / 60.0 - 1e-3;
 const TIPPED_GETTING_UP_TIME: f32 = 0.05;
