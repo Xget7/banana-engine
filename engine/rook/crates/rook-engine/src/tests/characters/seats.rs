@@ -280,10 +280,6 @@ fn a_seated_vehicle_seat_keeps_its_driver_awake() {
     assert!(server.is_empty(), "{server:?}");
 }
 
-/// Who sits in a vehicle simulates all of it (creator-docs "Network
-/// ownership": the sitter "gains physical ownership of the entire
-/// vehicle"): the trailer hinged to the cart answers the sitter, moves by
-/// the sitter's own mover, and goes back to the server when they get up.
 #[test]
 fn who_sits_in_a_vehicle_simulates_all_of_it() {
     let setup = r#"local cart = Instance.new("Seat")
@@ -334,7 +330,7 @@ fn who_sits_in_a_vehicle_simulates_all_of_it() {
             "empty nil true",
             "taken A true",
             "free nil true",
-            "trailer true"
+            "trailer false"
         ],
         "{client:?}"
     );

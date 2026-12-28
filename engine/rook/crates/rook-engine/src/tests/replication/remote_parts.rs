@@ -26,7 +26,8 @@ fn a_client_plays_server_parts_back_smoothly() {
         v.Velocity = Vector3.new(10, 0, 0)
         v.MaxForce = Vector3.new(1e9, 1e9, 1e9)
         v.Parent = p
-        p.Parent = workspace"#,
+        p.Parent = workspace
+        p:SetNetworkOwner(nil)"#,
     );
     let mut server = server;
     server.start();

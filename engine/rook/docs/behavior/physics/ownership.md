@@ -71,7 +71,6 @@ Measured on Roblox's servers on 2026-12-13 (Open Cloud Luau execution, no player
 - For automatic ownership an `AlignPosition` in `TwoAttachment` mode, not rigid and with a `Magnitude` limit, does not join a part to a character: at `MaxForce` 0, 1, 100 and 10000 the part went to the player it rested by, where a slack rope gave it to the character's (Studio 0.751, two players, 2026-12-27).
   No part moved, and the row at 10000 had its target at the part.
   Unmeasured: `RigidityEnabled`, `PerAxis` limits and `OneAttachment` mode (Rook joins all three).
-  Not reproduced: handing a loose part to the player it rests by (Rook's server keeps it).
 - A `NoCollisionConstraint` ties nothing, and neither does an anchored part: the part beyond it kept automatic ownership.
 - `SetNetworkOwnershipAuto()` on any part of the mechanism turns all of it back to automatic, and `SetNetworkOwner` on any part sets all of it.
 - A new constraint from a set mechanism to a part that has no setting puts the whole of it back to automatic at once.
@@ -103,12 +102,18 @@ Roblox documents that the engine picks one owner for a whole mechanism, and that
   player that leaves loses what it owned, and Rook's server takes it (not
   what Studio does, see below).
   A destroyed part drops out of its setting, and the rest of the mechanism keeps it, as after a destroyed constraint (Inference).
-- Automatic ownership is the character rule alone: a player's client owns
-  its character's assembly, and the server everything else. Roblox's
-  handing of loose parts to nearby players is still to come (M10 step 3),
-  so `GetNetworkOwner` answers nil for them, which is who simulates them
-  in Rook. A character's ownership turned back to automatic is its
-  player's at once, where Studio waits a moment.
+- Automatic ownership gives a character to its player, and a loose assembly (a mechanism, taken as one) to the nearest player who reaches it.
+  A player reaches a horizontal distance of 24 studs on joining, 5% more each second, up to 1000 (Studio 0.751, sets `be633-radius` and `be633-clock`; a respawn doesn't start it again).
+  It is measured from the character's root to the mechanism's centre of mass, and the largest part's half diagonal across the ground has to fit inside it too, so height doesn't count and a large part is reached later (sets `be633-shape` and `be029-ownauto-size`).
+  It goes back to the server as soon as no player reaches it, with no margin (set `be633-shape`).
+  Ownership is decided every 5 frames.
+  A server script that writes the `CFrame`, a velocity or an impulse of a part a player owns this way takes it back for 3 seconds; a colour doesn't (sets `be029-ownauto-writes` and `be633-radius`).
+  A setting by a script, a character in the mechanism and anchoring all come first.
+  Inference: of two players who both reach it, the nearer one takes it.
+  Approximation: an assembly in a Model with a Humanoid stays with the server, where Studio gives an NPC to the nearest player too, because Rook's client doesn't take a Humanoid over cleanly.
+  Approximation: Studio's reach also shrinks under load (200 spinning parts: 120 still owned after 10 s, set `be029-ownauto-growth`), and Rook's doesn't.
+  Approximation: Rook's reach runs up to 2 seconds behind Studio's, so a part at its edge is owned a little later.
+  A character's ownership turned back to automatic is its player's at once, where Studio waits a moment.
 - A client simulates only what it owns: its character (unless a script
   gave it away) and the assemblies of the parts the server told it about;
   everything else in its world follows replication, so a force the client
@@ -171,9 +176,9 @@ Checked 2026-12-19 in local two-client sessions, not in Studio
   at the server, including a stale pose that arrives after the transfer;
   the current owner's pose is taken.
 - When the owner leaves, Rook's server takes the assembly back and the
-  remaining client sees it simulated by the server. Studio 0.751 does not:
+  remaining client sees it simulated by the server until another player reaches it.
+  Studio 0.751 differs:
   with two clients, a part set to the first player with `SetNetworkOwner`
   answered the second player three seconds after the first left
   (set `multi-client/replication`). The part lay 30 studs from the second
-  player's character, and `GetNetworkOwnershipAuto()` was not read. Rook has
-  no automatic ownership for loose parts, so it cannot hand the part on.
+  player's character, and `GetNetworkOwnershipAuto()` was not read.

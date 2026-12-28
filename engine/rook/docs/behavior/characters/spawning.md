@@ -144,7 +144,7 @@ rig, one from `CreateHumanoidModelFromDescription` and a clone of a player's
 character, R6 and R15, and `Health = 0`, `TakeDamage` and `BreakJoints` all
 follow the owner (measured 0.751.0.7511598, two sessions, set
 `be029-npcdeath`). What other players' clients see is unmeasured. Rook hands
-no loose assembly to a nearby player yet ([ownership](../physics/ownership.md)),
+no NPC to a nearby player yet ([ownership](../physics/ownership.md)),
 so only an explicit owner keeps the joints there.
 
 ## Health at zero before the first step

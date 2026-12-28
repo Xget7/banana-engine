@@ -110,6 +110,59 @@ fn owners_are_worked_out_again_only_when_something_changes() {
     assert!(surveys(&s) > before);
 }
 
+#[test]
+fn loose_parts_are_grouped_again_only_when_something_changes() {
+    let mut s = session_with(SETUP, &["A"], 1.0, &Options::default());
+    let grouped = |s: &Session| s.server().runtime().world().physics.nearby_regroupings();
+    s.run_for(2.0);
+    let before = grouped(&s);
+    s.server()
+        .run_extra_script("workspace.Crate.Position += Vector3.new(1, 0, 0)")
+        .unwrap();
+    s.run_for(1.0);
+    assert_eq!(grouped(&s), before, "a move regrouped the parts");
+    s.server()
+        .run_extra_script("workspace.Crate.Anchored = true")
+        .unwrap();
+    s.run_for(0.2);
+    assert!(grouped(&s) > before);
+}
+
+#[test]
+fn a_loose_part_by_a_character_is_its_players_to_simulate() {
+    let mut s = session_with(SETUP, &["A"], 1.0, &Options::default());
+    s.server()
+        .run_extra_script(
+            r#"
+            local root = game.Players.A.Character.HumanoidRootPart
+            workspace.Crate.Position = Vector3.new(root.Position.X + 8, 1, root.Position.Z)
+            "#,
+        )
+        .unwrap();
+    s.run_for(0.2);
+    s.server()
+        .run_extra_script(
+            "print(workspace.Crate:GetNetworkOwner(), workspace.Crate:GetNetworkOwnershipAuto())",
+        )
+        .unwrap();
+    s.client(0)
+        .unwrap()
+        .run_extra_script(&DRAG.replace(
+            "Vector3.new(30, 6, 20)",
+            "game.Players.LocalPlayer.Character.HumanoidRootPart.Position + Vector3.new(0, 4, 8)",
+        ))
+        .unwrap();
+    s.run_for(2.0);
+    let held = position(s.server(), crate_of(s.server()));
+    assert!(held.y > 4.0, "the server sees the client's drag: {held}");
+    s.server()
+        .run_extra_script(
+            "workspace.Crate.CFrame = CFrame.new(5, 1, 5) print(workspace.Crate:GetNetworkOwner())",
+        )
+        .unwrap();
+    assert_eq!(lines(s.server()), ["A true", "nil"]);
+}
+
 /// Nobody's mover but the owner's moves an assembly: a client's own
 /// BodyPosition on a part the server simulates does nothing anywhere.
 #[test]

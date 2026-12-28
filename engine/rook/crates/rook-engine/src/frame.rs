@@ -393,6 +393,10 @@ impl DataModel {
     /// head or torso that way.
     fn simulate(&mut self, dt: f64) -> u64 {
         let server = self.role == Role::Server;
+        if server {
+            let now = self.runtime.world().scheduler.now();
+            rook_lua::assign_nearby_owners(&mut self.runtime.world_mut(), now);
+        }
         let authority = rook_lua::authority(&mut self.runtime.world_mut());
         if authority == rook_physics::Authority::Only(Vec::new()) {
             // A client with no character: its world only answers queries.

@@ -1,9 +1,5 @@
 //! Network ownership: which machine simulates each unanchored mechanism
 //! (creator-docs "Network ownership"; docs/behavior/physics/ownership.md).
-//! A player's client simulates its own character with everything joined
-//! to it, a vehicle it sits in included, and what a server script made it
-//! the owner of (`SetNetworkOwner`, kept by physics); the server simulates
-//! the rest.
 
 use std::sync::Arc;
 
@@ -11,6 +7,7 @@ use mlua::Lua;
 use rook_dom::InstanceId;
 use rook_physics::Authority;
 use rook_physics::assembly::{Assembly, Impulse, automatic_mechanism};
+use rook_physics::ownership::Claimant;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::api::methods::ret_instance;
@@ -169,6 +166,11 @@ pub fn authority(w: &mut World) -> Authority {
             .map(|(&part, _)| part),
     );
     owned.extend(owners.joined.iter().flat_map(|(_, parts)| parts));
+    owned.extend(
+        (w.physics.nearby_owners(&w.dom))
+            .filter(|(part, _)| !owners.set.contains_key(part))
+            .map(|(part, _)| part),
+    );
     owned.sort_unstable();
     owned.dedup();
     let authority = Authority::Except(owned);
@@ -204,9 +206,15 @@ pub fn owned_by(w: &mut World, player: InstanceId) -> OwnedHere {
                 .filter(|(who, _)| *who == player)
                 .flat_map(|(_, parts)| parts.iter().copied()),
         )
+        .chain(
+            (w.physics.nearby_owners(&w.dom))
+                .filter(|&(part, who)| who == player && owners.owner(part).is_none())
+                .map(|(part, _)| part),
+        )
         .filter(outside)
         .collect();
     parts.sort_unstable();
+    parts.dedup();
     let owned = OwnedHere { parts, character };
     w.surveys.owned.insert(player, owned.clone());
     owned
@@ -228,7 +236,26 @@ pub fn assembly_owner(w: &mut World, asm: &Assembly, part: InstanceId) -> Option
     if let Some(owner) = w.physics.network_setting(&w.dom, part) {
         return owner;
     }
-    Owners::of(w).owner(part)
+    Owners::of(w)
+        .owner(part)
+        .or_else(|| w.physics.nearby_owner(&w.dom, part))
+}
+
+pub fn assign_nearby_owners(w: &mut World, now: f64) {
+    let players: Vec<Claimant> = (w.client_players.iter())
+        .map(|&player| {
+            let character = w.dom.ref_property(player, "Character");
+            let at = super::dom_queries::character_root(&w.dom, player)
+                .and_then(|root| w.dom.cframe_property(root, "CFrame"))
+                .map(|cf| cf.position);
+            Claimant {
+                player,
+                character,
+                at,
+            }
+        })
+        .collect();
+    w.physics.assign_nearby_owners(&w.dom, now, &players);
 }
 
 /// The errors Roblox raises for the ownership API, in its order
@@ -305,6 +332,7 @@ pub fn can_set_network_ownership(lua: &Lua, this: InstanceId, _: &Args) -> ApiRe
 
 pub fn impulse(lua: &Lua, this: InstanceId, value: Impulse) -> ApiResult<Outcome> {
     with_world(lua, |w| {
+        w.physics.note_server_write(&w.dom, this);
         let authority = authority(w);
         w.physics.set_authority(&w.dom, authority);
         w.physics.apply_impulse(&mut w.dom, this, value);

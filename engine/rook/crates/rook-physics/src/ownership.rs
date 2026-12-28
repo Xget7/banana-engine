@@ -10,19 +10,24 @@ use crate::assembly::{Assembly, setting_mechanism};
 use crate::joints::constraints::{attachment, attachments, passes_settings};
 use crate::joints::{endpoints, is_joint};
 
+mod nearby;
+pub use nearby::Claimant;
+
 /// Who simulates an assembly a script set: a player's client, or the
 /// server (`None`).
 pub type Owner = Option<InstanceId>;
 
-const OWNERSHIP_PROPERTIES: [&str; 18] = [
+const OWNERSHIP_PROPERTIES: [&str; 20] = [
     "Anchored",
     "Attachment0",
     "Attachment1",
     "Character",
+    "CustomPhysicalProperties",
     "Enabled",
     "ForceLimitMode",
     "IsKinematic",
     "Massless",
+    "Material",
     "MaxForce",
     "MaxTorque",
     "Mode",
@@ -35,6 +40,18 @@ const OWNERSHIP_PROPERTIES: [&str; 18] = [
     "Size",
 ];
 
+fn holds_parts(dom: &Dom, id: InstanceId) -> bool {
+    const CLASSES: [&str; 6] = [
+        "Attachment",
+        "Constraint",
+        "Humanoid",
+        "JointInstance",
+        "PVInstance",
+        "WeldConstraint",
+    ];
+    dom.is_destroyed(id) || CLASSES.iter().any(|class| dom.is_a(id, class))
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Ownership {
     /// The setting each set part's assembly holds, by part.
@@ -44,6 +61,8 @@ pub(crate) struct Ownership {
     /// How far the journal has been read for changes that reset settings.
     cursor: u64,
     revision: u64,
+    regrouped: u64,
+    nearby: nearby::Nearby,
 }
 
 #[derive(Debug)]
@@ -134,7 +153,7 @@ impl Ownership {
     /// or anchored since the last call.
     fn refresh(&mut self, dom: &Dom) {
         let end = dom.journal().end();
-        if self.by_part.is_empty() {
+        if self.by_part.is_empty() && !self.nearby.in_use() {
             self.cursor = end;
             return;
         }
@@ -150,16 +169,20 @@ impl Ownership {
             }
         };
         let joins = |id| is_joint(dom, id) && !dom.is_a(id, "Constraint");
-        for change in dom.journal().since(self.cursor) {
+        for (position, change) in (self.cursor..).zip(dom.journal().since(self.cursor)) {
             let mut anchored = false;
             let regroups = match change {
                 Change::Property { property, .. } => {
                     OWNERSHIP_PROPERTIES.contains(&db.property(*property).name)
                 }
-                Change::Reparented { .. } | Change::Destroyed(_) => true,
+                Change::Reparented { subtree, .. } => subtree.iter().any(|&i| holds_parts(dom, i)),
+                Change::Destroyed(_) => true,
                 _ => false,
             };
-            self.revision += u64::from(regroups);
+            if regroups {
+                self.revision += 1;
+                self.regrouped = position + 1;
+            }
             match change {
                 Change::Property { id, property } => match db.property(*property).name {
                     // Anchoring one assembly of a mechanism leaves the
@@ -173,6 +196,11 @@ impl Ownership {
                         reset.extend(endpoints(dom, *id).into_iter().flatten());
                     }
                     "Attachment0" | "Attachment1" | "Enabled" => tied(*id, &mut made),
+                    "CFrame" | "AssemblyLinearVelocity" | "AssemblyAngularVelocity"
+                        if !dom.journal().is_motion(position) =>
+                    {
+                        self.revision += u64::from(self.nearby.written(dom, *id));
+                    }
                     _ => {}
                 },
                 Change::Reparented { subtree, .. } => {
@@ -184,7 +212,10 @@ impl Ownership {
                         }
                     }
                 }
-                Change::Destroyed(id) => self.drop_part(*id),
+                Change::Destroyed(id) => {
+                    self.drop_part(*id);
+                    self.nearby.forget_part(*id);
+                }
                 _ => {}
             }
             for part in reset.drain(..) {
@@ -213,7 +244,8 @@ impl Physics {
 
     pub fn ownership_revision(&mut self, dom: &Dom) -> Option<u64> {
         self.ownership.refresh(dom);
-        (!self.ownership.by_part.is_empty()).then_some(self.ownership.revision)
+        let used = !self.ownership.by_part.is_empty() || !self.ownership.nearby.owners.is_empty();
+        used.then_some(self.ownership.revision)
     }
 
     /// What a script set `part`'s mechanism to (`Some(owner)`), or `None`
@@ -236,6 +268,7 @@ impl Physics {
         }
         for &p in &parts {
             self.ownership.drop_part(p);
+            self.ownership.nearby.owners.remove(&p);
         }
         let Some(owner) = setting else {
             return;
@@ -264,6 +297,8 @@ impl Physics {
     pub fn forget_network_owner(&mut self, player: InstanceId) {
         let o = &mut self.ownership;
         o.revision += 1;
+        o.nearby.owners.retain(|_, p| *p != player);
+        o.nearby.joined.remove(&player);
         let gone: Vec<u32> = (o.sets.iter())
             .filter(|(_, s)| s.owner == Some(player))
             .map(|(&id, _)| id)

@@ -942,10 +942,18 @@ impl ServerHost {
             .and_then(|p| w.dom.vector3_property(p, "AssemblyLinearVelocity"))
             .unwrap_or(linear);
         let start = w.dom.journal().end();
+        {
+            let w = &mut *w;
+            w.physics.note_ownership(&w.dom);
+        }
         let moved =
             rook_physics::assembly::take_pose(&mut w.dom, &asm, part, cframe, [linear, angular]);
         if let Err(e) = moved {
             tracing::warn!("a client's character move failed: {e}");
+        }
+        {
+            let w = &mut *w;
+            w.physics.pass_over_owner_writes(&w.dom);
         }
         let source = &mut self.clients[index].source;
         for change in w.dom.journal().since(start) {

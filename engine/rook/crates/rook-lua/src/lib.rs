@@ -20,7 +20,9 @@ pub mod virtual_input;
 
 pub use api::methods::content::assets::AssetModel;
 pub use api::methods::dom_queries::{character_root, humanoid_of_root, humanoid_root, root_part};
-pub use api::methods::ownership::{OwnedHere, assembly_owner, authority, network_owner, owned_by};
+pub use api::methods::ownership::{
+    OwnedHere, assembly_owner, assign_nearby_owners, authority, network_owner, owned_by,
+};
 pub use api::methods::web::requests::{WebAnswer, WebRequest};
 pub use api::model_bounds::pivot_of;
 pub use calls::hosting::Closing;

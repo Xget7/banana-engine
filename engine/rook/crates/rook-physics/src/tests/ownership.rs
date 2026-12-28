@@ -995,3 +995,59 @@ fn an_assembly_handed_to_the_server_moves_on_from_where_it_is() {
         last = x;
     }
 }
+
+fn claimant(player: InstanceId, x: f32) -> crate::ownership::Claimant {
+    crate::ownership::Claimant {
+        player,
+        character: None,
+        at: Some(Vec3::new(x, 3.0, 0.0)),
+    }
+}
+
+#[test]
+fn a_loose_part_goes_to_the_player_who_reaches_it() {
+    for (seconds, at, side, owned) in [
+        (0.0, Vec3::new(20.0, 1.0, 0.0), 2.0, true),
+        (0.0, Vec3::new(30.0, 1.0, 0.0), 2.0, false),
+        (10.0, Vec3::new(30.0, 1.0, 0.0), 2.0, true),
+        (0.0, Vec3::new(20.0, 90.0, 0.0), 2.0, true),
+        (0.0, Vec3::new(20.0, 8.0, 0.0), 16.0, false),
+        (600.0, Vec3::new(990.0, 1.0, 0.0), 2.0, true),
+        (600.0, Vec3::new(1010.0, 1.0, 0.0), 2.0, false),
+    ] {
+        let mut dom = Dom::new();
+        let player = dom.create_by_name("Player").unwrap();
+        let a = block(&mut dom, at, false);
+        set(&mut dom, a, "Size", v3(side, side, side));
+        let mut physics = Physics::new();
+        physics.sync(&mut dom);
+        for now in [0.0, seconds + 0.5] {
+            physics.assign_nearby_owners(&dom, now, &[claimant(player, 0.0)]);
+        }
+        assert_eq!(
+            physics.nearby_owner(&dom, a),
+            owned.then_some(player),
+            "{at} side {side} after {seconds} s"
+        );
+    }
+}
+
+#[test]
+fn the_nearer_player_takes_a_part_and_a_server_write_takes_it_back_for_a_while() {
+    let mut dom = Dom::new();
+    let [near, far] = [(); 2].map(|()| dom.create_by_name("Player").unwrap());
+    let a = block(&mut dom, Vec3::new(5.0, 1.0, 0.0), false);
+    let mut physics = Physics::new();
+    physics.sync(&mut dom);
+    let both = || [claimant(far, -12.0), claimant(near, 12.0)];
+    physics.assign_nearby_owners(&dom, 0.0, &both());
+    assert_eq!(physics.nearby_owner(&dom, a), Some(near));
+
+    set(&mut dom, a, "AssemblyLinearVelocity", v3(0.0, 5.0, 0.0));
+    physics.note_ownership(&dom);
+    assert_eq!(physics.nearby_owner(&dom, a), None);
+    for (now, owner) in [(2.9, None), (3.1, Some(near))] {
+        physics.assign_nearby_owners(&dom, now, &both());
+        assert_eq!(physics.nearby_owner(&dom, a), owner, "at {now} s");
+    }
+}
