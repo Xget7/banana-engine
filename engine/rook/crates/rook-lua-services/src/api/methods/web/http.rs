@@ -389,11 +389,7 @@ fn unconnected_client(lua: &Lua) -> ApiResult<Outcome> {
     })?;
     let args = vec![LuaValue::UserData(handle.clone())];
     with_world(lua, |w| {
-        w.scheduler.defer(Job::Call {
-            func: fail,
-            args,
-            legacy_since: None,
-        });
+        w.scheduler.defer(Job::Call { func: fail, args });
     });
     Outcome::ret(lua, handle)
 }

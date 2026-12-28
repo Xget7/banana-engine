@@ -145,7 +145,6 @@ fn publish_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
             world.scheduler.defer(Job::Call {
                 func: wrapper,
                 args: vec![LuaValue::Table(message)],
-                legacy_since: None,
             });
         });
     }

@@ -20,6 +20,7 @@ pub enum SignalBehavior {
 pub enum Handler {
     /// `Connect`/`Once`: call the function on a new thread.
     Call(Function),
+    Outliving(Function),
     /// `Wait`: resume the waiting thread with the arguments.
     Resume(Thread),
 }
@@ -52,12 +53,9 @@ pub enum Job {
         /// it a second time (`threads::claim_epoch`).
         epoch: Option<u64>,
     },
-    /// Call a function on a new thread (`spawn`, `delay`, `task.delay` with a function).
     Call {
         func: Function,
         args: Vec<LuaValue>,
-        /// `delay`/`spawn` pass elapsed time and `time()` to the function.
-        legacy_since: Option<f64>,
     },
     /// Destroy an instance (`Debris:AddItem`).
     Destroy(InstanceId),
@@ -379,7 +377,8 @@ pub struct World {
     pub(crate) nested_starts: u32,
     /// Whether any script has been stopped, so threads are only checked for
     /// a stopped owner once there can be one.
-    pub(crate) any_stopped: bool,
+    pub(crate) scripts_stopped: u64,
+    pub(crate) turn_outlives: bool,
     pub(crate) any_sandboxed: bool,
     /// Sounds' and AudioPlayers' script state, for those a script has
     /// played or seeked.
@@ -509,7 +508,8 @@ impl World {
             runs_scripts: false,
             starting: FxHashSet::default(),
             nested_starts: 0,
-            any_stopped: false,
+            scripts_stopped: 0,
+            turn_outlives: false,
             any_sandboxed: false,
             sounds: FxHashMap::default(),
             listener: Listener::Camera,

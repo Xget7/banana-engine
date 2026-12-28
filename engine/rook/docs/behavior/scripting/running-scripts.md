@@ -6,12 +6,9 @@ A Script or LocalScript runs while it's enabled and somewhere it runs
 (`rook_lua::api::scripts::runs_here`).
 
 - It starts inside the assignment that puts it there or enables it, see [When a script starts](#when-a-script-starts).
-- It stops the moment it, or an ancestor, is destroyed, parented to nil
-  or moved somewhere scripts don't run, such as ServerStorage, and the
-  moment it's disabled. Its threads, delayed calls and connections never
-  run again, and neither do handlers already queued for it by deferred
-  signals, or ones later in the same firing. Code running right now
-  carries on until it yields.
+- It stops the moment it, or an ancestor, is destroyed, parented to nil or moved somewhere scripts don't run, such as ServerStorage, and the moment it's disabled.
+  What it had pending ends there: sleeping threads, delayed calls, connections, handlers already queued for it by deferred signals, and ones later in the same firing.
+- Code running right now carries on, also after it yields, see [Code that stops its own script](#code-that-stops-its-own-script).
 - Moving between two places it runs, such as ServerScriptService to
   Workspace, keeps it running as it was.
 - Put back where it runs, even in the same frame, it starts afresh, like a
@@ -25,6 +22,25 @@ Measured with Scripts on the server, each counting a BindableEvent,
 `Heartbeat` and a loop, and a LocalScript in a ScreenGui in `PlayerGui`
 counting `RenderStepped`; every count stopped at the removal, and an event
 fired just before it was never heard.
+
+## Code that stops its own script
+
+Two Play sessions on Studio 0.751.0.7511605 (2026-12-28, Join13) gave the same rows.
+They are in `close91/life99` with its `fire`, `between` and `yield` folders, and `close91/live99` of the Studio evidence.
+
+- A thread that sets `script.Parent = nil`, calls `script:Destroy()` or sets `script.Disabled = true` keeps running through ten later `task.wait` calls, and through a `require` that yields.
+- So does a thread that fires an event whose handler, in another script, removes the first script.
+- An event handler that removes its script keeps running, and the script's sleeping main thread ends.
+- The threads, delayed calls and connections made before the removal end.
+- Those the surviving thread makes work, before its first wait or after it, and so do `spawn` and `delay`.
+- Destroying the removed script later does not end the surviving thread.
+- Putting the script back starts a second run beside the first.
+- A thread asleep when another script removes its script never resumes.
+
+Rook ends what is pending at the removal and keeps what running code registers afterwards.
+
+Not measured: `BindToRenderStep` and callbacks such as `OnServerInvoke` set by the surviving thread.
+Rook does not run them.
 
 ## When a script starts
 

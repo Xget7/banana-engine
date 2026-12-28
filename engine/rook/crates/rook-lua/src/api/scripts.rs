@@ -177,7 +177,10 @@ pub(crate) fn stop_script(lua: &Lua, id: InstanceId) -> bool {
     let stopped = lua
         .named_registry_value::<Table>("rook.stopped_envs")
         .and_then(|t| t.raw_set(env, true));
-    with_world(lua, |w| w.any_stopped = true);
+    with_world(lua, |w| {
+        w.scripts_stopped += 1;
+        w.turn_outlives = true;
+    });
     stopped.is_ok()
 }
 
@@ -579,6 +582,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     // what they describe.
     for key in [
         "rook.stopped_envs",
+        "rook.outliving_threads",
         "rook.thread_owners",
         "rook.core_envs",
         "rook.env_scripts",

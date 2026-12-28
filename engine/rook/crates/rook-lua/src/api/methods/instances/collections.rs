@@ -459,7 +459,6 @@ fn schedule_settle(lua: &Lua) -> ApiResult<()> {
         w.scheduler.defer(Job::Call {
             func,
             args: Vec::new(),
-            legacy_since: None,
         });
     });
     Ok(())

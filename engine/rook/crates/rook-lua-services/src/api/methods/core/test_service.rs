@@ -181,7 +181,6 @@ fn schedule_registry_changed(lua: &Lua, handle: &StateHandle) -> ApiResult<()> {
             Job::Call {
                 func,
                 args: Vec::new(),
-                legacy_since: None,
             },
         );
     });

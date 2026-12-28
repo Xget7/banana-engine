@@ -179,6 +179,119 @@ fn scripts_stop_when_they_leave_where_they_run() {
     );
 }
 
+#[test]
+fn code_that_stops_its_own_script_carries_on_and_only_what_was_pending_ends() {
+    const BODY: &str = r#"
+        local dir = script.Parent
+        local name = script.Name
+        local signal = dir.Signal
+        dir:SetAttribute("runs", (dir:GetAttribute("runs") or 0) + 1)
+        if dir:GetAttribute("runs") > 1 then
+            task.wait(0.1)
+            print(name, "second run")
+            return
+        end
+        signal.Event:Connect(function() print(name, "old connection") end)
+        task.spawn(function() task.wait(0.5) print(name, "old thread") end)
+        task.delay(0.5, function() print(name, "old delay") end)
+        local function leave()
+            if name == "nil" or name == "handler" or name == "back" or name == "late" then
+                script.Parent = nil
+            elseif name == "destroyed" then
+                script:Destroy()
+            elseif name == "disabled" then
+                script.Disabled = true
+            elseif name == "indirect" then
+                dir.Ask:Fire()
+            elseif name == "module" then
+                script.Parent = nil
+                require(dir.Module)
+            end
+            task.spawn(function() task.wait(0.1) print(name, "early thread") end)
+            signal.Event:Connect(function() task.wait() print(name, "early connection") end)
+            delay(0.1, function() wait() print(name, "early legacy delay") end)
+            task.wait(0.1)
+            spawn(function() wait() print(name, "new legacy spawn") end)
+            signal.Event:Connect(function() task.wait() print(name, "new connection") end)
+            task.spawn(function() task.wait(0.1) print(name, "new thread") end)
+            task.delay(0.1, function() task.wait() print(name, "new delay") end)
+            coroutine.wrap(function() task.wait(0.1) task.wait() print(name, "new coroutine") end)()
+            for _ = 1, 5 do task.wait(0.1) end
+            print(name, "carried on")
+        end
+        if name == "handler" then
+            dir.Ask.Event:Connect(leave)
+            task.wait(0.5)
+            print(name, "main thread")
+        else
+            task.wait(0.2)
+            leave()
+        end
+    "#;
+    const NEW: [&str; 9] = [
+        "carried on",
+        "early connection",
+        "early legacy delay",
+        "early thread",
+        "new connection",
+        "new coroutine",
+        "new delay",
+        "new legacy spawn",
+        "new thread",
+    ];
+    let cases: [(&str, &[&str]); 9] = [
+        ("nil", &NEW),
+        ("destroyed", &NEW),
+        ("disabled", &NEW),
+        ("indirect", &NEW),
+        ("module", &NEW),
+        ("handler", &NEW),
+        ("late", &NEW),
+        ("back", &NEW),
+        ("external", &[]),
+    ];
+    for (name, expected) in cases {
+        let mut s = Server::new(&Options::default()).unwrap();
+        let sss = service(&s, "ServerScriptService");
+        let dir = add_under(&s, sss, "Folder", "Dir", "");
+        add_under(&s, dir, "BindableEvent", "Signal", "");
+        add_under(&s, dir, "BindableEvent", "Ask", "");
+        add_under(&s, dir, "ModuleScript", "Module", "task.wait(0.1) return 1");
+        add_under(&s, dir, "Script", name, BODY);
+        add_script(
+            &s,
+            "Workspace",
+            "Driver",
+            &format!(
+                r#"
+                local dir = game.ServerScriptService.Dir
+                local target = dir["{name}"]
+                if target.Name == "indirect" then
+                    dir.Ask.Event:Connect(function() target.Parent = nil end)
+                end
+                task.wait(0.2)
+                if target.Name == "handler" then dir.Ask:Fire() end
+                if target.Name == "external" then target.Parent = nil end
+                task.wait(0.1)
+                if target.Name == "late" then target:Destroy() end
+                if target.Name == "back" then target.Parent = dir end
+                task.wait(0.25)
+                dir.Signal:Fire()
+                "#
+            ),
+        );
+        s.start();
+        s.run_for(1.5);
+        let mut out = lines(&s);
+        out.sort();
+        let mut expected: Vec<String> = expected.iter().map(|e| format!("{name} {e}")).collect();
+        if name == "back" {
+            expected.push("back second run".into());
+        }
+        assert_eq!(out, expected, "{name}");
+    }
+}
+
 /// A loader that enables its game's disabled scripts as the place starts
 /// (setting `Disabled` to false before anything yields) starts each of
 /// them once, whether it comes before or after the loader in the tree.

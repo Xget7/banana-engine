@@ -83,7 +83,6 @@ pub(crate) fn request(lua: &Lua, func: Function, screen_gui: bool) -> ApiResult<
             let job = Job::Call {
                 func: refuse_later,
                 args: Vec::new(),
-                legacy_since: None,
             };
             w.scheduler.schedule(Queue::Task, 0.0, job);
         } else {
@@ -108,7 +107,6 @@ fn answer(lua: &Lua, func: Function, capture: LuaValue) -> ApiResult<()> {
         w.scheduler.defer(Job::Call {
             func,
             args: vec![result, capture],
-            legacy_since: None,
         });
     });
     Ok(())

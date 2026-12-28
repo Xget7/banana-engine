@@ -202,7 +202,10 @@ where
                 pend(v);
                 (LuaValue::Nil, code(Code::Multi))
             }
-            Ok(Outcome::Yield) => (LuaValue::Nil, code(Code::Yield)),
+            Ok(Outcome::Yield) => {
+                crate::runtime::threads::waits(lua);
+                (LuaValue::Nil, code(Code::Yield))
+            }
             Ok(Outcome::Call(f, args)) => {
                 pend(args);
                 (LuaValue::Function(f), code(Code::Call))

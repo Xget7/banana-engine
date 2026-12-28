@@ -166,9 +166,9 @@ fn connect(lua: &Lua, args: MultiValue, name: &'static str, once: bool) -> ApiRe
                 ScriptError("Attempt to connect failed: Passed value is not a function".into())
             })?,
     };
+    let handler = crate::runtime::threads::handler_for(lua, func);
     let id = with_world(lua, |w| {
-        w.signals
-            .connect_in(&w.dom, sig.key(), Handler::Call(func), once)
+        w.signals.connect_in(&w.dom, sig.key(), handler, once)
     });
     if matches!(
         sig.kind,

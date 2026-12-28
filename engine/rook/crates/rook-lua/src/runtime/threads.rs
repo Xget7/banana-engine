@@ -42,9 +42,17 @@ pub fn spawn(lua: &Lua, func: Function, args: impl IntoLuaMulti) -> mlua::Result
 /// Resume a suspended thread. Threads that already finished or are
 /// running are skipped, and so are a stopped script's.
 pub fn resume(lua: &Lua, thread: &Thread, args: impl IntoLuaMulti) {
-    if thread.status() != ThreadStatus::Resumable || stopped_thread(lua, thread) {
+    if thread.status() != ThreadStatus::Resumable {
         return;
     }
+    let outliving = of_stopped_script(lua, thread);
+    if outliving && !outlives(lua, thread) {
+        return;
+    }
+    let (stops, outer) = with_world(lua, |w| {
+        let outer = std::mem::replace(&mut w.turn_outlives, outliving);
+        (w.scripts_stopped, outer)
+    });
     let ended = match watchdog::turn(|| thread.resume::<MultiValue>(args)) {
         Ok(values) => ("finished", values),
         Err(e) => {
@@ -56,9 +64,48 @@ pub fn resume(lua: &Lua, thread: &Thread, args: impl IntoLuaMulti) {
             ("error", MultiValue::from_iter([message]))
         }
     };
+    let stopped = with_world(lua, |w| {
+        let stopped = w.scripts_stopped != stops;
+        w.turn_outlives = outer || stopped;
+        stopped
+    });
     raised::forget(lua);
     if thread.status() != ThreadStatus::Resumable {
         finalize(lua, thread, ended.0, ended.1);
+    } else if stopped {
+        outlive(lua, thread);
+    }
+}
+
+pub(crate) fn waits(lua: &Lua) {
+    if with_world(lua, |w| w.turn_outlives) {
+        outlive(lua, &lua.current_thread());
+    }
+}
+
+fn outlive(lua: &Lua, thread: &Thread) {
+    if of_stopped_script(lua, thread)
+        && let Ok(outliving) = lua.named_registry_value::<Table>("rook.outliving_threads")
+    {
+        let _ = outliving.raw_set(thread.clone(), true);
+    }
+}
+
+fn outliving_thread(lua: &Lua, func: Function) -> mlua::Result<Thread> {
+    let owner = func.environment();
+    let thread = lua.create_thread(func)?;
+    lua.named_registry_value::<Table>("rook.thread_owners")?
+        .raw_set(thread.clone(), owner)?;
+    outlive(lua, &thread);
+    Ok(thread)
+}
+
+pub(crate) fn handler_for(lua: &Lua, func: Function) -> Handler {
+    let outlives = stopped_function(lua, &func) && of_stopped_script(lua, &lua.current_thread());
+    if outlives {
+        Handler::Outliving(func)
+    } else {
+        Handler::Call(func)
     }
 }
 
@@ -108,7 +155,7 @@ pub fn cancel(lua: &Lua, thread: &Thread) -> ApiResult<()> {
 
 /// Whether `func` belongs to a stopped script.
 pub(crate) fn stopped_function(lua: &Lua, func: &Function) -> bool {
-    with_world(lua, |w| w.any_stopped)
+    with_world(lua, |w| w.scripts_stopped > 0)
         && func
             .environment()
             .is_some_and(|env| crate::api::scripts::is_stopped_env(lua, env))
@@ -126,6 +173,9 @@ pub(crate) fn thread_for(lua: &Lua, func: Function) -> mlua::Result<Thread> {
     };
     let thread = lua.create_thread(func)?;
     owners.raw_set(thread.clone(), owner)?;
+    if with_world(lua, |w| w.turn_outlives) {
+        outlive(lua, &thread);
+    }
     crate::api::sandbox::inherit(lua, &thread)?;
     Ok(thread)
 }
@@ -205,10 +255,18 @@ pub(crate) fn claim_epoch(lua: &Lua, thread: &Thread, epoch: Option<u64>) -> boo
 /// Whether `thread` belongs to a stopped script: the one that made it with
 /// `task.*`, or else the one of the function at the bottom of its stack.
 pub(crate) fn stopped_thread(lua: &Lua, thread: &Thread) -> bool {
-    if !with_world(lua, |w| w.any_stopped) {
-        return false;
-    }
-    thread_env(lua, thread).is_some_and(|env| crate::api::scripts::is_stopped_env(lua, env))
+    of_stopped_script(lua, thread) && !outlives(lua, thread)
+}
+
+fn of_stopped_script(lua: &Lua, thread: &Thread) -> bool {
+    with_world(lua, |w| w.scripts_stopped > 0)
+        && thread_env(lua, thread).is_some_and(|env| crate::api::scripts::is_stopped_env(lua, env))
+}
+
+fn outlives(lua: &Lua, thread: &Thread) -> bool {
+    lua.named_registry_value::<Table>("rook.outliving_threads")
+        .and_then(|t| t.raw_get::<bool>(thread.clone()))
+        .unwrap_or(false)
 }
 
 pub(crate) fn thread_env(lua: &Lua, thread: &Thread) -> Option<Table> {
@@ -262,6 +320,12 @@ fn run_handler(lua: &Lua, handler: Handler, args: Vec<LuaValue>) {
                 });
             }
         }
+        Handler::Outliving(f) => match outliving_thread(lua, f) {
+            Ok(thread) => resume(lua, &thread, MultiValue::from_vec(args)),
+            Err(e) => with_world(lua, |w| {
+                w.push_log(MessageType::Error, lua_error_message(&e));
+            }),
+        },
         Handler::Resume(thread) => resume(lua, &thread, MultiValue::from_vec(args)),
     }
 }

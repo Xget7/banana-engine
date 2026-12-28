@@ -232,7 +232,6 @@ fn schedule_retry(lua: &Lua, token: u64, delay: f64) -> ApiResult<()> {
     let job = Job::Call {
         func: function,
         args: vec![LuaValue::Number(token as f64)],
-        legacy_since: None,
     };
     with_world(lua, |world| {
         world.scheduler.schedule(Queue::Task, delay, job);

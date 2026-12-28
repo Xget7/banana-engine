@@ -45,16 +45,17 @@ pub(super) fn wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
 pub(super) fn delay(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let a = Args::new(args, "delay");
     let t = seconds(&a, 0, 0.0)?.max(LEGACY_MIN_WAIT);
-    let func = a.function(1)?;
+    let thread = crate::runtime::threads::thread_for(lua, a.function(1)?)?;
     with_world(lua, |w| {
         let since = w.scheduler.now();
         w.scheduler.schedule(
             Queue::Legacy,
             t,
-            Job::Call {
-                func,
+            Job::Resume {
+                thread,
                 args: Vec::new(),
-                legacy_since: Some(since),
+                wait: WaitKind::Legacy { since },
+                epoch: None,
             },
         );
     });
@@ -64,16 +65,17 @@ pub(super) fn delay(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
 /// `spawn(f)`: call `f(elapsed, time())` on the next legacy step.
 pub(super) fn legacy_spawn(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let a = Args::new(args, "spawn");
-    let func = a.function(0)?;
+    let thread = crate::runtime::threads::thread_for(lua, a.function(0)?)?;
     with_world(lua, |w| {
         let since = w.scheduler.now();
         w.scheduler.schedule(
             Queue::Legacy,
             LEGACY_MIN_WAIT,
-            Job::Call {
-                func,
+            Job::Resume {
+                thread,
                 args: Vec::new(),
-                legacy_since: Some(since),
+                wait: WaitKind::Legacy { since },
+                epoch: None,
             },
         );
     });

@@ -24,7 +24,7 @@ pub fn job_label(lua: &Lua, job: &Job) -> String {
         Job::Call { func, .. }
         | Job::ActorMessage { func, .. }
         | Job::Fire {
-            handler: Handler::Call(func),
+            handler: Handler::Call(func) | Handler::Outliving(func),
             ..
         } => function_label(func),
         Job::Destroy(_) => "Debris destroy".into(),
@@ -82,19 +82,8 @@ pub fn run_job(lua: &Lua, job: Job) {
                 }
             }
         }
-        Job::Call {
-            func,
-            args,
-            legacy_since,
-        } => {
-            let result = match legacy_since {
-                Some(since) => {
-                    let now = with_world(lua, |w| w.scheduler.now());
-                    spawn(lua, func, (now - since, now))
-                }
-                None => spawn(lua, func, MultiValue::from_vec(args)),
-            };
-            if let Err(e) = result {
+        Job::Call { func, args } => {
+            if let Err(e) = spawn(lua, func, MultiValue::from_vec(args)) {
                 with_world(lua, |w| {
                     w.push_log(MessageType::Error, lua_error_message(&e))
                 });
