@@ -81,6 +81,10 @@ impl Source {
         (self.view.as_ref()).is_none_or(|view| !view.withheld.contains(&id))
     }
 
+    pub fn wants(&self, index: &Index, part: InstanceId) -> bool {
+        (self.view.as_ref()).is_none_or(|view| view.wants(index, part))
+    }
+
     fn stream_updates(&mut self, server: &Dom, out: &mut Vec<Update>) {
         if self.entering.is_empty() && self.leaving.is_empty() {
             return;

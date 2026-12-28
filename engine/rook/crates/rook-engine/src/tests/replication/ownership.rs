@@ -592,3 +592,61 @@ fn the_owner_reads_a_dead_npc_as_dead_when_it_dies() {
     s.run_for(0.5);
     assert_eq!(lines(s.client(0).unwrap()), ["Dead"]);
 }
+
+#[test]
+fn an_owned_part_moved_beyond_what_its_streamed_owner_holds_hangs_until_they_come() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let ws = service(&server, "Workspace");
+    server
+        .runtime
+        .world_mut()
+        .dom
+        .set_property_by_name(ws, "StreamingEnabled", rook_types::Value::Bool(true))
+        .unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "World",
+        r#"
+        local function block(name, size, at, anchored)
+            local p = Instance.new("Part")
+            p.Name, p.Size, p.Anchored, p.Position = name, size, anchored, at
+            p.Parent = workspace
+            return p
+        end
+        block("Floor", Vector3.new(100, 4, 100), Vector3.new(0, -2, 0), true)
+        block("FarFloor", Vector3.new(100, 4, 100), Vector3.new(4000, -2, 0), true)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(1.0);
+    let run = |session: &mut Session, source: &str, seconds: f64| {
+        session.server().run_extra_script(source).unwrap();
+        session.run_for(seconds);
+        lines(session.server())
+    };
+    run(
+        &mut session,
+        r#"
+        local p = Instance.new("Part")
+        p.Name, p.Position, p.Parent = "Loose", Vector3.new(20, 1, 0), workspace
+        p:SetNetworkOwner(game.Players.A)
+        "#,
+        1.0,
+    );
+    let height = r#"print(math.round(workspace.Loose.Position.Y / 10) * 10, workspace.Loose:GetNetworkOwner())"#;
+    run(
+        &mut session,
+        "workspace.Loose.Position = Vector3.new(4000, 60, 0)",
+        3.0,
+    );
+    assert_eq!(run(&mut session, height, 0.0), ["60 A"]);
+    run(
+        &mut session,
+        r#"game.Players.A.Character:PivotTo(CFrame.new(4000, 5, 30))"#,
+        3.0,
+    );
+    assert_eq!(run(&mut session, height, 0.0), ["0 A"]);
+}

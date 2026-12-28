@@ -282,6 +282,9 @@ Measured in Studio 0.751 with the sets `stream618-*` (2026-12-28), two sessions 
 - `RequestStreamAroundAsync` adds the cubes within `floor(StreamingMinRadius / 64)` of its point and returns once they are sent.
   Rook answers a call made on the server this way; a call made on a client yields until its timeout.
 - A part the client made is never taken back, and a part a server script makes streams like any other.
+- A network owner simulates only what lies in the cubes it wants.
+  An owned part moved or made beyond them hangs where it is, neither its owner nor the server simulating it, while `GetNetworkOwner` still names the player, and it moves again when they come (`stream618-owner`).
 
 Rook does not stream Terrain voxels by distance, and reads the properties when the first player joins.
+A place that leaves `StreamingEnabled` out is not streamed by Rook; what Studio does with such a file is not measured.
 Not measured: `Default` under memory pressure, other players' characters, and `AddReplicationFocus`, which Rook treats as one more focus with the target radius.

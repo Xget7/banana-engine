@@ -37,6 +37,29 @@ impl ServerHost {
         source.stream(radii, index);
     }
 
+    pub(super) fn keep_simulated(&self, client: usize, owned: &mut Vec<InstanceId>) {
+        let Some(index) = &self.streaming else {
+            return;
+        };
+        let w = self.server.runtime().world();
+        let source = &self.clients[client].source;
+        let mut clusters = Clusters::default();
+        let mut decided: FxHashMap<InstanceId, bool> = FxHashMap::default();
+        owned.retain(|&part| {
+            if let Some(&simulated) = decided.get(&part) {
+                return simulated;
+            }
+            let mut members: Vec<InstanceId> = Assembly::of_with(&w.dom, part, &mut clusters)
+                .map(|a| a.members.iter().map(|m| m.part).collect())
+                .unwrap_or_default();
+            members.push(part);
+            let simulated =
+                source.visible(&w.dom, part) && members.iter().any(|&p| source.wants(index, p));
+            decided.extend(members.into_iter().map(|p| (p, simulated)));
+            simulated
+        });
+    }
+
     pub(super) fn restream(&mut self, clients: std::ops::Range<usize>) {
         let Some(index) = &mut self.streaming else {
             return;

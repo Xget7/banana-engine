@@ -730,11 +730,7 @@ impl ServerHost {
                 continue;
             };
             let mut owned = rook_lua::owned_by(&mut self.server.runtime().world_mut(), player);
-            if self.streaming.is_some() {
-                let w = self.server.runtime().world();
-                let source = &self.clients[i].source;
-                owned.parts.retain(|&part| source.visible(&w.dom, part));
-            }
+            self.keep_simulated(i, &mut owned.parts);
             if owned != self.clients[i].owned {
                 let link = &mut self.clients[i];
                 let had = &link.owned.parts;

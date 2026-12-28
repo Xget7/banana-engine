@@ -450,6 +450,14 @@ impl View {
         (entered, left)
     }
 
+    pub(crate) fn wants(&self, index: &Index, part: InstanceId) -> bool {
+        let Some(entry) = index.parts.get(&part) else {
+            return true;
+        };
+        (entry.per_player && self.persistent.contains(&entry.unit))
+            || self.wanted.iter().any(|s| s.meets(&entry.span))
+    }
+
     fn stays(&self, entry: &Entry) -> bool {
         (entry.per_player && self.persistent.contains(&entry.unit))
             || (self.wanted.iter().chain(&self.kept)).any(|s| s.meets(&entry.span))
