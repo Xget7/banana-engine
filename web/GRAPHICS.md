@@ -1331,3 +1331,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   One counts more, `physics-overlap-load` (127 to 128 of 174): a block of 100 times the mass now stays on the light one where it fell through it, so its tilt of 0.9 degrees counts.
   The whole collection of batch 105 played after it was published: of 485 sets, only `joints-touched` counts more rows, as its own record says.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 107, 2026-12-28: simulation `ac956eb9532fa0d0` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch107`.
+  An animation a server script plays now moves its rig on the clients, those already there and those who join later, and a player's own character tracks reach the server and the other clients.
+  In the page, the hand of an NPC a server script animates swings 2.06 studs where it stayed still.
+  An R15 NPC's death turns off its sockets, weighs its root 10 and disables the joints it keeps, as in Studio.
+  `browser.wasm` goes from 28,356,924 to 28,382,748 bytes.
+  143 sets of the changed areas against Studio: none counts more rows, and `npc-tracks` goes from 6 to 3 of 9, `npc-tracks-reg` from 63 to 38 of 74 and `npc-tracks-rep` from 66 to 52 of 66.
+  A first build of this batch pushed every player sideways, because the server sent each one its own limbs back; the page and three movement sets caught it before it was published.
+  The whole collection of batch 106 played after it was published: of 490 sets, none counts more rows than its record accepts.
+  `check.mjs --tier correct` passes 25 of 25.
