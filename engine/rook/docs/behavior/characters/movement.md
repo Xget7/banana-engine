@@ -343,6 +343,8 @@ R6 steps were measured on a body from
   `SetStateEnabled` changes something. `FloorMaterial` follows the floor,
   and reads Air in GettingUp, FallingDown, Ragdoll, Physics,
   PlatformStanding, Seated, Swimming and Dead (measured, `fall/states`).
+- A standing root rests exactly at standing height in Studio and 0.0000114 studs below it in Rook (set `be625-rest`).
+  A drop equal to the floor reach, `0.8 * HipHeight + 0.3`, therefore reads `Air` for a moment in Studio and never in Rook (sets `fall/drop-low`, `fall/drop-boundary`).
 - A server-owned Humanoid reads `Jump` false from the physics step that takes the jump, and keeps it true through `Freefall` until it lands (measured, set `be634-jump`).
   An NPC near a player is owned by that player in Studio, so its server reads `Jump` true and no state change until the client's answer arrives, two frames later.
   Rook hands no NPC to a nearby player, so those rows of `noop-consume` differ.
