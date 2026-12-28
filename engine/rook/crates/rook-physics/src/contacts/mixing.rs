@@ -217,6 +217,21 @@ pub(crate) fn leave_bounces(
             continue;
         };
         let speed = rb.linvel().dot(out);
+        let alone = bounce.corners > 0 && joints.attached_joints(handle).next().is_none();
+        let arriving = (before.iter())
+            .find(|(b, ..)| alone && *b == handle)
+            .map(|&(_, v, w)| (v + gravity * rb.gravity_scale() * h, w));
+        if bounce.restitution < DEAD {
+            if let Some((v, w)) = arriving
+                && speed > -SETTLING
+            {
+                let (v, w) = bounce.strike(rb, v, w, 0.0);
+                rb.set_linvel(v, false);
+                rb.set_angvel(w, false);
+                rb.set_translation(rb.translation() + out * (depth - SKIN).max(0.0), false);
+            }
+            continue;
+        }
         let time = (h - (-depth).max(0.0) / approach).clamp(0.0, h);
         let lift = depth.max(0.0);
         let against = (-gravity.dot(out) * rb.gravity_scale()).max(0.0);
@@ -225,10 +240,6 @@ pub(crate) fn leave_bounces(
             continue;
         }
         let kept = speed.min((approach * approach - cost).max(0.0).sqrt());
-        let alone = bounce.corners > 0 && joints.attached_joints(handle).next().is_none();
-        let arriving = (before.iter())
-            .find(|(b, ..)| alone && *b == handle)
-            .map(|&(_, v, w)| (v + gravity * rb.gravity_scale() * h, w));
         match arriving {
             Some((v, w)) => {
                 let (v, w) = bounce.strike(rb, v, w, kept);
@@ -332,7 +343,8 @@ impl PhysicsHooks for Mixer<'_> {
             - surface_velocity(context, context.rigid_body2);
         let restitution = mix(e1, ew1, e2, ew2);
         let soft = falling && (restitution < DEAD || may_sink(context));
-        let landing = (falling && !soft)
+        let struck = falling && restitution < DEAD && !may_sink(context);
+        let landing = (struck || (falling && !soft))
             .then(|| Self::alone_against_fixed(context))
             .flatten()
             .filter(|(body, _)| self.flying.contains(body))
@@ -341,7 +353,6 @@ impl PhysicsHooks for Mixer<'_> {
                 let approach = -context.bodies[body].linvel().dot(normal * sign);
                 (approach > 0.0).then_some((body, sign, approach))
             });
-        let struck = falling && restitution < DEAD && !may_sink(context);
         if struck
             && Self::alone_against_fixed(context)
                 .is_some_and(|(body, _)| self.flying.contains(&body))
@@ -393,21 +404,23 @@ impl PhysicsHooks for Mixer<'_> {
             *m.restitution = restitution;
             if *m.restitution > 0.0 {
                 land_as_one(m.solver_contacts);
-                if let Some((body, sign, approach)) = landing {
-                    let deepest = m.solver_contacts.iter().map(|c| -c.dist);
-                    if let Some(depth) = deepest.reduce(f32::max) {
-                        let out = *m.normal * sign;
-                        let bounce = Bounce {
-                            out,
-                            depth,
-                            approach,
-                            friction,
-                            restitution,
-                            patch,
-                            corners,
-                        };
-                        self.note_bounce(body, bounce);
-                    }
+            }
+            if (*m.restitution > 0.0 || struck)
+                && let Some((body, sign, approach)) = landing
+            {
+                let deepest = m.solver_contacts.iter().map(|c| -c.dist);
+                if let Some(depth) = deepest.reduce(f32::max) {
+                    let out = *m.normal * sign;
+                    let bounce = Bounce {
+                        out,
+                        depth,
+                        approach,
+                        friction,
+                        restitution,
+                        patch,
+                        corners,
+                    };
+                    self.note_bounce(body, bounce);
                 }
             }
             if rolled {

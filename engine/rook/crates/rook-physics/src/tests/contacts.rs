@@ -513,6 +513,36 @@ fn a_part_that_bounces_while_sliding_stays_level_as_in_studio() {
 }
 
 #[test]
+fn a_part_that_does_not_bounce_lands_flat_without_turning_as_in_studio() {
+    for (speed, left) in [(30.0, 14.8), (8.0, 0.0)] {
+        let size = Vec3::new(4.0, 1.0, 4.0);
+        let mut dom = Dom::new();
+        let ground = floor(&mut dom);
+        let b = part(&mut dom, Vec3::new(0.0, 7.0, 5.0), size, false);
+        for p in [ground, b] {
+            custom(&mut dom, p, 1.0, 0.3, 0.0, 1.0, 1.0);
+        }
+        set(&mut dom, b, "AssemblyLinearVelocity", v3(0.0, 0.0, -speed));
+        let mut physics = Physics::new();
+        let mut fell = false;
+        for _ in 0..60 {
+            run(&mut physics, &mut dom, 1.0 / 60.0);
+            let down = dom.vector3_property(b, "AssemblyLinearVelocity").unwrap().y;
+            if fell && down > -1.0 {
+                break;
+            }
+            fell = down < -1.0;
+        }
+        let v = dom.vector3_property(b, "AssemblyLinearVelocity").unwrap();
+        let w = dom.vector3_property(b, "AssemblyAngularVelocity").unwrap();
+        assert!(
+            fell && v.y.abs() < 1.0 && (-v.z - left).abs() < 2.5 && w.length() < 0.3,
+            "at {speed}: {v} {w}"
+        );
+    }
+}
+
+#[test]
 fn a_part_that_turns_into_the_floor_gains_no_speed() {
     let ways = (1..12).flat_map(|s| (0..8).map(move |r| (s as f32 * 2.5, r as f32 * 5.0 - 10.0)));
     for (spin, rise) in ways {
