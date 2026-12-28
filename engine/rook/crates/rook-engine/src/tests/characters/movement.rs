@@ -663,6 +663,35 @@ fn an_early_death_ends_as_studio_does() {
 }
 
 #[test]
+fn a_ragdoll_lasts_one_frame() {
+    let source = r#"
+        local RunService = game:GetService("RunService")
+        local floor = Instance.new("Part")
+        floor.Anchored, floor.Size, floor.Position, floor.Parent = true, Vector3.new(16, 1, 16), Vector3.new(0, -0.5, 0), workspace
+        local model = Instance.new("Model")
+        local root = Instance.new("Part")
+        root.Name, root.Size, root.Position, root.Parent = "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(0, 3, 0), model
+        local humanoid = Instance.new("Humanoid")
+        humanoid.RequiresNeck, humanoid.HipHeight, humanoid.Parent = false, 2, model
+        model.Parent = workspace
+        task.wait(1)
+        local frame, seen = 0, {}
+        RunService.PreSimulation:Connect(function() frame += 1 end)
+        humanoid.StateChanged:Connect(function(_, new) table.insert(seen, new.Name .. frame) end)
+        RunService.Heartbeat:Wait()
+        frame = 0
+        humanoid:ChangeState(Enum.HumanoidStateType.Ragdoll)
+        task.wait(0.2)
+        print(seen[1], seen[2])
+    "#;
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(&s, "ServerScriptService", "Script", source);
+    s.start();
+    s.run_for(2.0);
+    assert_eq!(lines(&s), ["Ragdoll0 GettingUp1"]);
+}
+
+#[test]
 fn a_jump_off_a_seat_goes_through_jumping() {
     let source = r#"
         local seat = Instance.new("Seat")
