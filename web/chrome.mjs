@@ -26,6 +26,7 @@ export function chromePath() {
 // CHROME_SANDBOX=off runs it without its sandbox, for a Chrome that cannot make one (Chrome for Testing on
 // Ubuntu, whose AppArmor refuses it the namespaces); the tests' pages are only the local server's.
 export const chromeFlags = [
+  '--mute-audio',
   ...(process.platform === 'linux'
     ? [
         '--enable-unsafe-webgpu',
