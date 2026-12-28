@@ -723,10 +723,14 @@ impl ServerHost {
                 let had = &link.owned.parts;
                 let new = owned.parts.iter().filter(|p| had.binary_search(p).is_err());
                 link.handed.extend(new);
-                link.source.set_owned(&owned.parts);
                 link.owned = owned.clone();
                 out.push((i, ToClient::Owned(owned)));
             }
+            let link = &mut self.clients[i];
+            let character = (link.owned.character)
+                .then(|| (self.server.runtime().world().dom).ref_property(player, "Character"))
+                .flatten();
+            link.source.set_owned(&link.owned.parts, character);
         }
         // Effect calls go to the clients' renderers: those each step moved
         // into the server's render changes, then any made since. Without

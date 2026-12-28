@@ -106,6 +106,7 @@ A client handed an assembly starts from the velocities the server has for it, se
 In Studio 0.751.0.7511605 a part moving at 20 studs/s, handed to a player for 1.5 s with its velocity written as it was handed over and again 0.5 s later, ended within 1.5 studs of one the server kept, in all of three trials in each of two sessions (measured 2026-12-26).
 A linear velocity a server script writes to an unanchored part reaches the part's owner, with no `CFrame` change needed, as in Studio 0.751.0.7511605, where the owner read it 0.032–0.033 s after the write in two sessions (measured 2026-12-26).
 An owner's report that arrives before such a write has been sent moves the part, but leaves the written linear velocity.
+The motion the server gives a part its owner simulates, such as a limb its own copy of an animation turns, is not sent to that owner; to the client it would be a move of the whole body.
 The playback clock closes on its target
 over about a second, so updates arriving unevenly (a server falling behind
 and catching up) don't jerk it, and jumps when more than half a second

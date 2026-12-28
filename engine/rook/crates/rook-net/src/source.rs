@@ -15,7 +15,21 @@ pub struct Source {
     /// client's id), adopted when they're first sent.
     adopted: FxHashMap<InstanceId, InstanceId>,
     generated: Generated,
-    owned: Vec<InstanceId>,
+    owned: Owned,
+    known_owned: Owned,
+}
+
+#[derive(Debug, Default)]
+struct Owned {
+    parts: Vec<InstanceId>,
+    character: Option<InstanceId>,
+}
+
+impl Owned {
+    fn holds(&self, server: &Dom, part: InstanceId) -> bool {
+        self.parts.binary_search(&part).is_ok()
+            || (self.character).is_some_and(|model| server.is_ancestor_of(model, part))
+    }
 }
 
 impl Source {
@@ -26,12 +40,14 @@ impl Source {
             echoes: FxHashMap::default(),
             adopted: FxHashMap::default(),
             generated: Generated::default(),
-            owned: Vec::new(),
+            owned: Owned::default(),
+            known_owned: Owned::default(),
         }
     }
 
-    pub fn set_owned(&mut self, parts: &[InstanceId]) {
-        parts.clone_into(&mut self.owned);
+    pub fn set_owned(&mut self, parts: &[InstanceId], character: Option<InstanceId>) {
+        parts.clone_into(&mut self.owned.parts);
+        self.owned.character = character;
     }
 
     /// The client made `client`, its own copy of server instance `server`
@@ -238,8 +254,14 @@ impl Source {
                         let pose = Pose::get();
                         let moving = *property == pose.cframe
                             && server.property(*id, pose.anchored) == Some(Value::Bool(false));
-                        if moving && !server.journal().is_motion(self.cursor + position as u64) {
-                            out.push(Update::Placed(*id));
+                        if moving {
+                            if !server.journal().is_motion(self.cursor + position as u64) {
+                                out.push(Update::Placed(*id));
+                            } else if self.owned.holds(server, *id)
+                                && self.known_owned.holds(server, *id)
+                            {
+                                continue;
+                            }
                         }
                         out.push(Update::Property {
                             id: *id,
@@ -261,7 +283,7 @@ impl Source {
                             }
                         }
                     } else if *property == Pose::get().velocities[0]
-                        && self.owned.binary_search(id).is_ok()
+                        && self.owned.parts.binary_search(id).is_ok()
                         && server.property(*id, Pose::get().anchored) == Some(Value::Bool(false))
                         && !server.journal().is_motion(self.cursor + position as u64)
                         && let Some(value) = server.property(*id, *property)
@@ -315,6 +337,8 @@ impl Source {
             self.adopted.retain(|id, _| !destroyed.contains(id));
         }
         self.cursor = end;
+        self.owned.parts.clone_into(&mut self.known_owned.parts);
+        self.known_owned.character = self.owned.character;
         if !self.generated.idle(server) {
             for update in &out {
                 self.generated.update(update);

@@ -1310,7 +1310,7 @@ fn an_owner_hears_the_velocity_a_script_writes_to_its_part() {
     source.snapshot(&server);
     let mut set = [owned, fixed, hidden];
     set.sort_unstable();
-    source.set_owned(&set);
+    source.set_owned(&set, None);
     let mut x = 0.0;
     for (id, name, motion, expected) in [
         (owned, "AssemblyLinearVelocity", false, true),
@@ -1895,4 +1895,46 @@ fn a_client_mesh_made_later_does_not_take_a_server_meshs_number() {
     while client.store_generated_mesh(vertices(4)) < ahead {}
     assert_eq!(drawn(&client, sink.client_id(part).unwrap()), ahead);
     assert_eq!(size(&client, ahead), Some(3));
+}
+
+#[test]
+fn an_owner_is_not_sent_the_motion_of_what_it_simulates() {
+    let (mut server, _, _) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let character = server.create_by_name("Model").unwrap();
+    server.set_parent(character, Some(ws)).unwrap();
+    let limb = part(&mut server, "Limb", character);
+    let owned = part(&mut server, "Owned", ws);
+    let other = part(&mut server, "Other", ws);
+    let mut source = Source::new(None);
+    source.snapshot(&server);
+    let mut y = 0.0;
+    for (id, motion, given, expected) in [
+        (limb, true, false, true),
+        (limb, true, true, true),
+        (limb, true, true, false),
+        (owned, true, true, false),
+        (other, true, true, true),
+        (limb, false, true, true),
+        (owned, false, true, true),
+        (owned, true, false, true),
+        (limb, true, false, true),
+    ] {
+        if given {
+            source.set_owned(&[owned], Some(character));
+        } else {
+            source.set_owned(&[], None);
+        }
+        y += 1.0;
+        let start = server.journal().end();
+        let at = rook_types::CFrame::from_position([0.0, y, 0.0].into());
+        server
+            .set_property_by_name(id, "CFrame", Value::CFrame(at))
+            .unwrap();
+        if motion {
+            server.journal_mut().mark_motion(start);
+        }
+        let heard = !source.updates(&server).is_empty();
+        assert_eq!(heard, expected, "{} {motion} {given}", server.name(id));
+    }
 }
