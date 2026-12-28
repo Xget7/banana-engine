@@ -130,6 +130,7 @@ try {
   }
   assert.equal(await read("document.querySelector('#planner .prompt textarea').value"), 'a b');
   await until("!document.querySelector('#planner .go').disabled", 'ready to send');
+  await until("!document.querySelector('#planner .go').getAnimations().length", 'send transition');
   const active = await sendStyle();
   assert.notEqual(active[1], idle[1], 'typing visibly activates Send');
   for (const [, fill, ink] of [idle, active]) {

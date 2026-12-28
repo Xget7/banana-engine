@@ -39,7 +39,7 @@ function moveComposer(root, canvas, gameKey, onImmersive) {
     positionTools(tools.offsetLeft + dir[0] * 12, tools.offsetTop + dir[1] * 12);
   };
   window.addEventListener('resize', resetTools);
-  const handles = '.emblem, .idea-heading, .chat-grip';
+  const handles = '.emblem, h2.idea-heading, .chat-grip';
   const clamp = (v, lo, hi) => Math.min(Math.max(lo, v), Math.max(lo, hi));
   let xy, drag;
   function historyRoom(top) {

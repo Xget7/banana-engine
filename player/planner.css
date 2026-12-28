@@ -994,7 +994,6 @@ body:has(#planner) #models {
   border: none;
   box-shadow:
     0 0 0 1px #4b4f59,
-    0 0 0 6px var(--tile-hover),
     0 10px 28px -14px #0000009e,
     0 32px 70px -30px #000000e6;
 }
@@ -1032,7 +1031,6 @@ body:has(#planner) #models {
 #planner form[aria-label]:focus-within {
   box-shadow:
     0 0 0 1px #696e7a,
-    0 0 0 6px var(--tile-hover),
     0 12px 32px -14px #000000ad,
     0 34px 74px -28px #000000f0;
 }

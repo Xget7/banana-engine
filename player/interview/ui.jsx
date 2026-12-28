@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import {
   createRef,
   Fragment,
@@ -2462,6 +2463,16 @@ function Standing({ world, project, composer, player }) {
   return [...signs, count, ...cards];
 }
 
+function QuestionText({ text }) {
+  if (text.length <= 120) return text;
+  const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+  return Array.from(sentences.segment(text), ({ segment, index }) => (
+    <span className="question-sentence" key={index}>
+      {segment}
+    </span>
+  ));
+}
+
 function Reply({ turn, answers, player, now, nameOf }) {
   const { reply, description } = turn.response;
   const steps = turn.question ? questions(reply) : [{ text: reply }];
@@ -2474,7 +2485,7 @@ function Reply({ turn, answers, player, now, nameOf }) {
           <Robot role={turn.asker} />
         </span>
         <div>
-          <p dir="auto">{text}</p>
+          <p dir="auto">{turn.question ? <QuestionText text={text} /> : text}</p>
           {description && <p dir="auto">{description}</p>}
         </div>
       </article>
@@ -2498,13 +2509,21 @@ function Conversation({
   nameOf,
 }) {
   const messages = useRef(null);
+  const reduced = useReducedMotion();
+  const transition = { duration: reduced ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] };
   const [now, setNow] = useState(Date.now);
   const [edges, setEdges] = useState({ start: true, end: true });
   const latest = useRef(true);
+  const lastSize = useRef({});
   const lastSent = outgoing?.sentAt ?? turns.at(-1)?.sentAt;
   function measure() {
     const el = messages.current;
     if (!el) return;
+    if (!el.clientHeight) return;
+    const size = lastSize.current;
+    if (latest.current && (size.content !== el.scrollHeight || size.viewport !== el.clientHeight))
+      el.scrollTop = el.scrollHeight;
+    lastSize.current = { content: el.scrollHeight, viewport: el.clientHeight };
     latest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
     const start = el.scrollTop < 1,
       end = latest.current;
@@ -2519,6 +2538,7 @@ function Conversation({
   useLayoutEffect(() => {
     if (!expanded || !lastSent) return;
     const el = messages.current;
+    latest.current = true;
     el.scrollTop = el.scrollHeight;
     measure();
     const observer = new ResizeObserver(() => {
@@ -2540,7 +2560,13 @@ function Conversation({
         aria-expanded={expanded}
         onClick={toggle}
       >
-        <Icon name="right" />
+        <motion.span
+          initial={false}
+          animate={{ rotate: expanded ? 90 : -90 }}
+          transition={transition}
+        >
+          <Icon name="right" />
+        </motion.span>
       </button>
       {expanded && !(edges.start && edges.end) && (
         <div className="history-nav">
@@ -2549,6 +2575,7 @@ function Conversation({
             aria-label="First message"
             disabled={edges.start}
             onClick={() => {
+              latest.current = false;
               messages.current.scrollTop = 0;
               measure();
             }}
@@ -2568,7 +2595,16 @@ function Conversation({
           </button>
         </div>
       )}
-      <section
+      <motion.section
+        initial={{ height: 0, opacity: 0 }}
+        animate={{ height: expanded ? 'auto' : 0, opacity: expanded ? 1 : 0 }}
+        transition={transition}
+        onAnimationComplete={() => {
+          if (expanded && messages.current) {
+            messages.current.scrollTop = messages.current.scrollHeight;
+            measure();
+          }
+        }}
         id="conversation"
         ref={messages}
         aria-label="Conversation"
@@ -2581,7 +2617,13 @@ function Conversation({
       >
         <div className="chat-messages">
           {turns.map((turn) => (
-            <div key={turn.id ?? turn.sentAt} className="chat-turn">
+            <motion.div
+              key={turn.id ?? turn.sentAt}
+              className="chat-turn"
+              initial={reduced ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={transition}
+            >
               <CreatorMessage turn={turn} player={player} now={now} />
               {turn.jobs?.map((job) => (
                 <Activity
@@ -2611,7 +2653,7 @@ function Conversation({
               {turn.response?.reply && turn.response !== current && (
                 <Reply turn={turn} answers={answers} player={player} now={now} nameOf={nameOf} />
               )}
-            </div>
+            </motion.div>
           ))}
           {outgoing && (
             <div key={outgoing.sentAt} className="chat-turn">
@@ -2620,7 +2662,7 @@ function Conversation({
             </div>
           )}
         </div>
-      </section>
+      </motion.section>
     </div>
   );
 }
@@ -2788,6 +2830,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
   const [asking, setAsking] = useState(0);
   const [answers, setAnswers] = useState({});
   const latestTurn = useRef(null);
+  const followUp = useRef(null);
   const { work } = project;
   const hud = work?.hud;
   const working = asking > 0 || moving(project.roster);
@@ -2901,6 +2944,15 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
             images: images?.map(({ url }) => url),
             model,
             offer: model ? pending.id : undefined,
+            replyTo:
+              typed &&
+              !model &&
+              !stops.test(message) &&
+              !shelf?.models &&
+              shelf?.question &&
+              (pending || targets === followUp.current?.targets)
+                ? shelf.id
+                : undefined,
           });
       const after = await project.refresh();
       settle(result.kind, before, after);
@@ -2925,9 +2977,14 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
     if (brief) showBrief(brief);
     if (latestTurn.current !== turn) return;
     const pointed = aimed?.path && targets[0] === aimed;
-    if (pointed && result.kind === 'clarify' && aside)
-      setAimed((current) => current ?? { ...aimed, draft: '' });
-    if (pointed && !aside && (gone || (!failure && result.kind !== 'clarify' && !aimed.draft)))
+    if (result.kind === 'clarify' && targets[0]?.path && !waiting)
+      followUp.current = {
+        id: result.question,
+        revision: before.revision,
+        targets: targets.map(({ path, label }) => ({ path, label })),
+      };
+    else if (!failure || gone) followUp.current = null;
+    if (pointed && !aside && (gone || (!failure && !aimed.draft)))
       setAimed((current) => (current === aimed ? null : current));
     if (waiting && result.kind === 'clarify' && !held.current.length)
       setPicked([{ ...targets[0], said: correction }]);
@@ -2966,8 +3023,12 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
   }
   const take = ({ id, name }) => send({ message: name, model: id });
   async function respond(message, images) {
-    const usePoint = aimed?.path && !picked.length && chip !== 'game-ui' && !stops.test(message);
-    const targets = usePoint ? [aimed] : picked;
+    const usePoint = !picked.length && chip !== 'game-ui' && !stops.test(message);
+    const prior =
+      shelf && followUp.current?.id === shelf.id && followUp.current.revision === work.revision
+        ? followUp.current.targets
+        : [];
+    const targets = usePoint ? (aimed?.path ? [aimed] : prior) : picked;
     if (!question?.steps || question.steps === 1 || stops.test(message))
       return send({ message, targets, using: chip, images, typed: true });
     const all = [...given, { message, sentAt: Date.now() }];
@@ -2982,6 +3043,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
     return given.at(-1).message;
   }
   function forget(id) {
+    if (followUp.current?.id === id) followUp.current = null;
     setAnswers(({ [id]: _, ...remaining }) => remaining);
   }
   const most = hud?.omnibox.targets ?? 0;
@@ -3163,13 +3225,19 @@ function Composer({
   const canSuggest = (omni || !card) && !screen && !hasInput;
   const ideas = omni && (card || project.work.units.length) ? additions : starters;
   const told =
-    question &&
+    question?.question &&
     historyOpen &&
     turns.some((turn) => turn.question === question.id && turn.response?.reply);
   const feedback = question && !told && (question.question ?? 'Which one?');
   const stepped = question?.steps > 1;
   const planned = omni && !screen && !question && !hasInput && omnibox.planned;
-  const choices = planned || !!question;
+  const inlineQuestion =
+    told &&
+    !stepped &&
+    !question.models &&
+    !question.candidates?.length &&
+    !question.options?.length;
+  const choices = planned || (!!question && !inlineQuestion);
   const title = screen
     ? screen.question
     : omni
@@ -3616,6 +3684,7 @@ function Composer({
     const target = aimed;
     setAimed(null);
     openHistory();
+    focusAnswer();
     const sent = await omnibox.send({ message, targets: [target], aside: true });
     if (sent === false) setAimed((next) => next ?? { ...target, draft: message });
   }
@@ -3684,11 +3753,25 @@ function Composer({
           }
         >
           <div ref={panel} className="idea-copy" aria-live="polite">
-            <h2 className="idea-heading" hidden={!title}>
-              <button type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home">
-                {title}
-              </button>
-            </h2>
+            {feedback && title.length > 120 ? (
+              <section
+                className="idea-heading question-body"
+                dir="auto"
+                aria-label="Question"
+                key={title}
+              >
+                <QuestionText text={title} />
+              </section>
+            ) : (
+              <h2 className="idea-heading" hidden={!title}>
+                <button
+                  type="button"
+                  aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home"
+                >
+                  {title}
+                </button>
+              </h2>
+            )}
             {details && !screen && !omni && (
               <div className="idea-details" key={card.reply}>
                 {description && (
@@ -3779,7 +3862,7 @@ function Composer({
                 </span>
               </>
             )}
-            {omni && (
+            {omni && !inlineQuestion && (
               <Action
                 name="close"
                 className="idea-close"
@@ -3836,6 +3919,14 @@ function Composer({
               onKeyDown={onKeyDown}
               onPaste={onPaste}
             />
+            {inlineQuestion && !stopping && !showingActivity && (
+              <Action
+                name="close"
+                className="idea-close"
+                label="Close question"
+                onClick={closeQuestion}
+              />
+            )}
             <button
               type="submit"
               className="go"

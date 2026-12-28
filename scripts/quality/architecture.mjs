@@ -155,7 +155,7 @@ export function inspect(sources, scope) {
         if (!spec.startsWith('.') && !spec.startsWith('/')) {
           if (
             file === 'player/interview/ui.jsx' &&
-            ['react', 'react-dom', 'react-dom/client'].includes(spec)
+            ['react', 'react-dom', 'react-dom/client', 'motion/react'].includes(spec)
           )
             return;
           if (

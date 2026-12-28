@@ -204,7 +204,8 @@ test('only the photo booth drives the test browser outside the tests', () => {
 
 test('only the bundled editor view imports the React browser modules', () => {
   const view = 'player/interview/ui.jsx';
-  const react = "import 'react'; import 'react-dom'; import 'react-dom/client'";
+  const react =
+    "import 'react'; import 'react-dom'; import 'react-dom/client'; import 'motion/react'";
   assert.deepEqual(inspect(new Map([[view, react]])), []);
   for (const [file, text] of [
     [view, "import 'node:fs'"],

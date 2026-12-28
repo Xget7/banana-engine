@@ -28,7 +28,17 @@ async function placement() {
   return detail.result;
 }
 
-export async function prompt({ id, message, chip, targets = [], spot, images, model, offer }) {
+export async function prompt({
+  id,
+  message,
+  chip,
+  targets = [],
+  spot,
+  images,
+  model,
+  offer,
+  replyTo,
+}) {
   const one = targets.length < 2;
   const locate =
     model ||
@@ -47,6 +57,7 @@ export async function prompt({ id, message, chip, targets = [], spot, images, mo
     images,
     model,
     offer,
+    replyTo,
     player,
     occupied,
   });

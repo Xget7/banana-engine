@@ -130,7 +130,7 @@ const host = `
     'Put trees here':request=>preview(request,['models']),
     'Paint this blue':request=>preview(request,['models']),
     'Delete it':request=>{
-      host.pending={id:request.id,askedBy:'models',question:'Which object?',options:[]};
+      host.pending={id:request.id,askedBy:'models',question:'Which part of the selected object should be removed, and which parts should stay?',options:[]};
       return {kind:'clarify',...host.pending};
     },
     'This gate':request=>{ host.pending=undefined; return preview(request,['models']); },
@@ -714,9 +714,15 @@ try {
   await click('.lift');
   assert.equal(await read("el('form').dataset.interview"), 'question');
   await tab.keep('omnibox-question');
+  const lavaQuestion = await read('host.pending.id');
   await press('Faster lava');
   await until("rows()[0]==='Ready to review Faster lava'", 'answered');
-  assert.deepEqual(await last(), { action: 'omnibox', message: 'Faster lava', chip: null });
+  assert.deepEqual(await last(), {
+    action: 'omnibox',
+    message: 'Faster lava',
+    chip: null,
+    replyTo: lavaQuestion,
+  });
   await decide('Accept');
   await until("!!el('.live-work [data-state=live]')", 'the unit is in the world', 20000);
   const relabel = (label) =>
@@ -911,14 +917,32 @@ try {
   await click('.add-menu button');
   await pick(0, 'white');
   await carded('At Gate', 'pointed at a model part');
-  await say('Delete it');
-  await until("rows()[0]==='Which object?'", 'asked about the object');
+  await read("el('.point-card input').focus()");
+  await send('Input.insertText', { text: 'Delete it' });
+  await click('.point-row button');
+  await until(
+    "rows()[0]==='Which part of the selected object should be removed, and which parts should stay?'",
+    'asked about the object',
+  );
   assert.equal((await last()).target, 'Workspace/B1a2b3c_Gate');
+  await until(
+    `{
+      const history = el('.chat-history').getBoundingClientRect();
+      const turn = el('.chat-turn:last-child').getBoundingClientRect();
+      !el('.point-card') && !el('.idea-card').offsetHeight &&
+        el('.lift').getBoundingClientRect().bottom <= history.top &&
+        turn.top >= history.top - 1 && turn.bottom <= history.bottom + 1
+    }`,
+    'the whole exchange moves from the pointer into chat',
+  );
+  const gateQuestion = await read('host.pending.id');
   await click('.visuals');
   await say('This gate');
+
   await until("rows()[0]==='Ready to review This gate'", 'answered about the model');
   assert.equal((await last()).target, 'Workspace/B1a2b3c_Gate');
   assert.equal((await last()).chip, 'visuals');
+  assert.equal((await last()).replyTo, gateQuestion);
   assert.equal(await named(), null);
   await decide('Reject');
   await until("rows()[0].startsWith('Removed')", 'discarded');
