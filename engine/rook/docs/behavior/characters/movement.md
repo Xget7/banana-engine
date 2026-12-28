@@ -270,7 +270,6 @@ R6 steps were measured on a body from
   `FloorMaterial` is the first hit's, in the order center, behind, ahead, then the left corners and the right ones, front before back.
   Measured with Studio 0.751.0.7511605 on a client's R15 standing over edges, posts, gaps and ledges, also with the root 2 studs deep and 4 wide (sets `be402-stand`, `be402-rays-a` to `be402-rays-j` and `be402-step-edge`).
   Inference: the corners are left out when only the center misses, and a server's Humanoid and R6 feel the floor the same way.
-  Unsettled: a root standing still that a script moves sideways past a ledge stays up for at least 0.4 s in Studio (set `be402-rays-i`), and falls in Rook.
 - Below standing height the legs are an overdamped spring with no
   gravity (stiffness 2890, damping 119), fitted to the dips, the
   recovery and the 0.3 lag up a slope at once.
