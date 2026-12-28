@@ -41,7 +41,10 @@ Observed in Studio unless marked otherwise:
   The three early steps of 240 Hz seen under Default are not there under Fixed.
   Where 1/120 s of thrust passes MaxSpeed, the thrust flips between full toward the target and full back, and the nose follows the middle of the two: a 1 stud part with the default MaxThrust flies level.
   This is a 120 Hz step overshooting: under Fixed the same part holds MaxSpeed without flipping.
-  Rook holds such a part's thrust for two steps of 1/240 s, after the first, so it gains little ground, as in a place left at Default (`fix-rocket-trace`).
+  Rook works such a part's thrust out once in each 1/120 s step and turns it toward that step's thrust, so its nose stays near level as Studio's does (sets `joints-rocket-aim` and `aimtrace105`, nine rockets of three sizes and distances).
+  Which of the two velocities a frame reads depends on the step the frame ends on, which differs between Studio sessions.
+  Where one 1/240 s step already passes MaxSpeed, Studio's 1 stud part with MaxThrust 10000 stays 0.247 studs from its start.
+  Approximation: there Rook holds the thrust for two steps of 1/240 s, after the first, so it gains little ground (`fix-rocket-trace`).
   Open: under Default the first frame after `Fire` covers up to three quarters of a frame more in Studio than the later ones, and the two sessions of `rocket-rules` differ by one frame there, so its rows stay different.
   Open: a 4 stud cube too heavy to hover pitches up and falls about a tenth of a second sooner in Studio.
 - A BodyPosition fires ReachedTarget when its Parent comes within 0.1 studs of Position, and not again until Position changes (creator-docs, not measured).

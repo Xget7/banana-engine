@@ -693,6 +693,7 @@ fn gyro_accel(err: Vec3, w: Vec3, p: f32, d: f32, h: f32) -> Vec3 {
 const RIGID_SPEED: f32 = 400.0;
 
 const FLIPPING_HZ: f32 = 120.0;
+const PINNED_HZ: f32 = 240.0;
 
 fn steps_per_rocket_step(speed: f32, extent: f32) -> u32 {
     if speed > 87.0 * extent + 56.0 {
@@ -993,6 +994,7 @@ fn pushes<'a>(
                 let dir = if dist > 1e-6 { to / dist } else { look };
                 let flips =
                     dist > *radius && max_thrust.abs() / s.mass / FLIPPING_HZ > max_speed.max(1e-3);
+                let pinned = flips && max_thrust.abs() / s.mass / PINNED_HZ > max_speed.max(1e-3);
                 let steps = if *fixed_step {
                     1
                 } else if flips {
@@ -1010,7 +1012,7 @@ fn pushes<'a>(
                 let still = |over: f32| {
                     (s.mass * (-s.v / over - gravity)).clamp_length_max(max_thrust.abs())
                 };
-                let thrust = if flips {
+                let thrust = if pinned {
                     hold_for_two_steps(&mut held.flips, m.id, fly)
                 } else if dist > *radius {
                     fly()
@@ -1018,7 +1020,7 @@ fn pushes<'a>(
                     still(span)
                 };
                 let push = pushes.entry(body).or_default();
-                if flips || steps == 1 {
+                if pinned || steps == 1 {
                     push.force += thrust;
                 } else {
                     push.force += weight;
@@ -1033,7 +1035,7 @@ fn pushes<'a>(
                     (*cartoon * dir + (1.0 - *cartoon) * thrust.normalize_or(dir)).normalize_or(dir)
                 };
                 let aim = match rocket_drive(weight, dir, max_thrust.abs()) {
-                    Some(drive) if flips => {
+                    Some(drive) if pinned => {
                         let back = 2.0 * weight - drive;
                         (toward(drive) + toward(back)).normalize_or(dir)
                     }
