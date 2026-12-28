@@ -1,0 +1,208 @@
+<roblox version="4"><Item class="Workspace" referent="W"><Properties><string name="Name">Workspace</string></Properties><Item class="Script" referent="L"><Properties><string name="Name">Harbor</string><ProtectedString name="Source"><![CDATA[
+local cf, rot = CFrame.new, CFrame.Angles
+local rng = Random.new(37)
+local function rand(a, b)
+	return rng:NextNumber(a, b)
+end
+local cream, red, ink, gold = "fff1cd", "ec4229", "183548", "ffb526"
+local base = cf()
+local function block(x, y, z, w, h, d, color, angle, name, material)
+	local part = Instance.new("Part")
+	part.Name = name or "Block"
+	part.Anchored = true
+	part.Size = Vector3.new(w, h, d)
+	part.Color = Color3.fromHex(color)
+	part.Material = material or Enum.Material.SmoothPlastic
+	part.CFrame = base * cf(x, y, z) * (angle or cf())
+	part.Parent = workspace
+	return part
+end
+local function disk(y, width, height, color, name, material)
+	local part = block(0, y, 0, height, width, width, color, rot(0, 0, math.pi / 2), name, material)
+	part.Shape = Enum.PartType.Cylinder
+end
+block(0, -2, 0, 2048, 4, 2048, "15a7bc", nil, "Sea")
+for i = 1, 470 do
+	block(
+		rand(-150, 150),
+		0.01,
+		rand(-135, 135),
+		rand(0.8, 5),
+		0.025,
+		rand(0.08, 0.42),
+		i % 4 == 0 and "93e9dc" or "41c7cb",
+		rot(0, rand(-0.19, 0.19), 0)
+	)
+end
+local function pine(x, y, z, h)
+	base = cf(x, y, z) * rot(0, rand(0, 6), 0)
+	block(0, h * 0.25, 0, 0.85, h * 0.5, 0.85, "684434")
+	for j, color in ipairs({ "0d5557", "087264", "219461", "68b655" }) do
+		local w = h * (0.57 - 0.097 * j)
+		block(0, h * (0.19 + 0.17 * j), 0, w, h * 0.24, w, color, rot(0, j * 0.13, 0))
+	end
+end
+local function island(x, z, r, h)
+	local n = math.floor(1.4 * r + 8)
+	for j = 1, n do
+		local a = j * 2 * math.pi / n
+		local s = rand(0.8, 1.19)
+		base = cf(x + 0.88 * r * math.sin(a), 0, z + 0.88 * r * math.cos(a)) * rot(0, a, 0)
+		block(0, 0.07, 0, r * 0.42, 0.12, r * 0.6, "77e2cf")
+		block(0, 0.14, r * 0.23 * s, r * 0.36, 0.16, 0.8, "fffceb")
+		block(0, h * s * 0.4, 0, r * 0.36, h * s * 1.15, r * 0.34, j % 3 == 0 and "435469" or "657583")
+		block(0, h * s, 0, r * 0.36, 0.8, r * 0.34, "98c548")
+	end
+	base = cf(x, 0, z)
+	disk(h / 2, r * 1.91, h, "5c6775")
+	disk(h, r * 1.94, 0.8, "93c543")
+end
+island(0, 0, 24, 6)
+for _, p in ipairs({ { -57, -31, 9, 4 }, { 45, -55, 14, 6 }, { 61, 3, 7, 3 }, { -76, 27, 10, 5 }, { -6, -87, 9, 3 }, {
+	-103,
+	-93,
+	20,
+	9,
+}, {
+	102,
+	-78,
+	19,
+	9,
+} }) do
+	island(p[1], p[2], p[3], p[4])
+	for i = 1, 5 do
+		pine(p[1] + rand(-0.5, 0.5) * p[3], p[4], p[2] + rand(-0.5, 0.5) * p[3], rand(6, 16))
+	end
+end
+for _, p in ipairs({
+	{ -17, 1, 11 },
+	{ -16, -8, 16 },
+	{ -9, -14, 14 },
+	{ -4, -16, 9 },
+	{ 4, -16, 16 },
+	{ 11, -13, 13 },
+	{ 14, -7, 9 },
+	{ 17, -3, 14 },
+	{ 16, 4, 9 },
+	{ 19, 7, 6 },
+	{ -15, 12, 7 },
+}) do
+	pine(p[1], 6, p[2], p[3])
+end
+base = cf(4, 6.4, -1)
+disk(0.5, 13, 1, ink)
+for i = 1, 7 do
+	disk(1 + (i - 0.5) * 3.7, 11.8 - 0.65 * i, 3.7, i % 2 == 0 and red or cream)
+end
+for i = 2, 3 do
+	local z = 6.3 - i * 0.65
+	block(0, 1 + 3.7 * (2 * i - 0.5), z, 1.8, 2.55, 0.5, ink)
+	block(0, 1 + 3.7 * (2 * i - 0.5), z + 0.3, 1.15, 1.8, 0.15, gold)
+end
+block(0, 3.5, 5.5, 3.2, 5, 0.85, ink)
+block(0, 3.4, 5.98, 2.4, 4.5, 0.25, "12928c")
+disk(27, 10, 0.9, ink)
+disk(27.6, 11.5, 0.55, red)
+disk(30, 6.3, 4.5, gold, "Beacon", Enum.Material.Neon)
+for j = 1, 16 do
+	local a = j * math.pi / 8
+	block(5.4 * math.sin(a), 28.8, 5.4 * math.cos(a), 0.18, 2.2, 0.18, ink)
+	block(5.4 * math.sin(a), 29.9, 5.4 * math.cos(a), 2.27, 0.19, 0.19, ink, rot(0, a, 0))
+	if j % 2 == 0 then
+		block(3.2 * math.sin(a), 30, 3.2 * math.cos(a), 0.38, 4.5, 0.38, ink)
+	end
+end
+disk(32.4, 8.8, 0.6, ink)
+for i = 1, 5 do
+	disk(32.5 + i * 0.57, 9.2 - 1.45 * i, 0.59, red)
+end
+disk(36.4, 0.35, 3.3, ink)
+block(1.8, 37.35, 0, 3.5, 1.65, 0.12, red)
+local function cottage(x, z, yaw, paint)
+	base = cf(x, 6.4, z) * rot(0, yaw, 0)
+	block(0, 3, 0, 9, 6, 7, paint)
+	for i = -1, 1, 2 do
+		block(0, 7.2, 2.1 * i, 10, 0.8, 5.4, red, rot(i * 0.55, 0, 0))
+		block(i * 2.8, 3.2, 3.55, 2.15, 2.7, 0.32, cream)
+		block(i * 2.8, 3.2, 3.76, 1.55, 2.1, 0.14, ink)
+		block(i * 2.8, 3.2, 3.86, 0.15, 2.1, 0.14, cream)
+		block(4.36 * i, 5.41, 0, 0.25, 4.65, 4.65, paint, rot(math.pi / 4, 0, 0))
+	end
+	block(0, 2.2, 3.6, 2, 4.4, 0.24, "126260")
+	block(-2.6, 8, 0, 1.5, 4, 1.5, ink)
+end
+cottage(-9, 3, -0.25, gold)
+cottage(-8, -7, -0.5, cream)
+base = cf()
+for i = 1, 20 do
+	block(3, 7.72 - 0.3 * math.max(0, 4 - i), 6 + i * 1.5, 5.6, 0.45, 1.4, i % 2 == 0 and "b77446" or "d08a54")
+	if i % 3 == 0 then
+		for j = -1, 1, 2 do
+			block(3 + 2.7 * j, 4.5, 6 + i * 1.5, 0.7, 9.3, 0.7, "734433")
+			block(3 + 2.7 * j, 9.25, 6 + i * 1.5, 0.78, 0.35, 0.78, cream)
+		end
+	end
+end
+for i = 1, 14 do
+	base = cf(rand(-52, 50), 0, rand(51, 78))
+	disk(0.4, 1.7, 1.2, red)
+	disk(1.25, 1.2, 0.6, cream)
+	disk(1.8, 1.2, 0.6, red)
+end
+for i = 1, 65 do
+	base = cf(rand(-13, -0.5), 6.6, rand(10, 16))
+	block(0, 0, 0, 0.45, 0.7, 0.45, i % 2 == 0 and gold or cream)
+end
+local boat = Instance.new("Model")
+boat.Name = "Ferry"
+boat.Parent = workspace
+base = cf()
+local function hull(...)
+	local part = block(...)
+	part.Parent = boat
+	return part
+end
+boat.PrimaryPart = hull(0, 0, 0, 12, 1.6, 4.8, ink)
+hull(0, 0.9, 0, 12.1, 0.45, 4.9, red)
+hull(0, 1.3, 0, 12.5, 0.36, 5.2, cream)
+hull(-1, 2.9, 0, 5.8, 3, 4, gold)
+hull(-1, 4.5, 0, 6.5, 0.5, 4.6, cream)
+hull(-2.7, 5.5, 0, 1.3, 1.8, 1.3, red)
+hull(-2.7, 6.5, 0, 1.45, 0.4, 1.45, ink)
+for _, z in ipairs({ -2.04, 2.04 }) do
+	for i = -1, 1 do
+		hull(-1 + i * 1.8, 3.2, z, 1.4, 1.5, 0.16, ink)
+	end
+	for i = 1, 4 do
+		hull(-5.4 - i * 0.92, -0.31, z * 1.65, 4, 0.18, 0.65, "d5fff4", rot(0, z * 0.16, 0))
+	end
+end
+hull(1.95, 3.2, 0, 0.2, 1.5, 3.5, ink)
+for _, side in ipairs({ -1, 1 }) do
+	for i = 0, 3 do
+		hull(2.4 + i, 2, side * 2.25, 0.1, 1.1, 0.1, cream)
+	end
+	hull(3.9, 2.57, side * 2.25, 3.2, 0.13, 0.13, cream)
+	for _, x in ipairs({ -4, 3.5 }) do
+		local tire = hull(x, 0.8, side * 2.57, 0.42, 1.55, 1.55, ink, rot(0, math.pi / 2, 0))
+		tire.Shape = Enum.PartType.Cylinder
+		local hub = hull(x, 0.8, side * 2.8, 0.1, 0.78, 0.78, red, rot(0, math.pi / 2, 0))
+		hub.Shape = Enum.PartType.Cylinder
+	end
+end
+hull(0.7, 5.55, 0, 0.16, 2.1, 0.16, ink)
+hull(0.15, 6.24, 0, 1, 0.68, 0.1, red)
+local elapsed = 0
+game:GetService("RunService").Heartbeat:Connect(function(dt)
+	elapsed += dt
+	local a = elapsed * 0.157 - 1.26
+	boat:PivotTo(
+		cf(45 * math.sin(a), 0.4 + 0.18 * math.sin(elapsed * 3), 45 * math.cos(a))
+			* rot(0, a, 0.025 * math.sin(elapsed * 3))
+	)
+end)
+]]></ProtectedString></Properties></Item><Item class="SpawnLocation" referent="S"><Properties><string name="Name">Pier</string><bool name="Anchored">true</bool><float name="Transparency">1</float><float name="Duration">0</float><CoordinateFrame name="CFrame"><X>3</X><Y>7.96</Y><Z>30</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>2</X><Y>0.1</Y><Z>2</Z></Vector3></Properties></Item></Item>
+  <Item class="Lighting" referent="L"><Properties><string name="Name">Lighting</string><bool name="GlobalShadows">true</bool><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><Color3 name="Ambient"><R>0.27451</R><G>0.27451</G><B>0.27451</B></Color3><Color3 name="OutdoorAmbient"><R>0.27451</R><G>0.27451</G><B>0.27451</B></Color3><float name="Brightness">3</float><float name="EnvironmentDiffuseScale">1</float><float name="EnvironmentSpecularScale">1</float><float name="ShadowSoftness">0.2</float><float name="GeographicLatitude">0</float><string name="TimeOfDay">15:20:00</string></Properties>
+    <Item class="BloomEffect" referent="BloomEffect"><Properties><string name="Name">Bloom</string><float name="Intensity">1</float><float name="Size">24</float><float name="Threshold">2</float><bool name="Enabled">true</bool></Properties></Item>
+  </Item><Item class="Players" referent="P"><Properties><string name="Name">Players</string></Properties></Item>
+</roblox>

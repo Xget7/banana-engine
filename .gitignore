@@ -38,6 +38,7 @@ node_modules/
 /web/chrome-*/
 # The lab's own empty world is no private place
 !/web/baseplate.rbxlx
+!/examples/harbor.rbxlx
 !/scripts/fixtures/BananaPhysics.rbxlx
 
 # Staged player integration tests, including temporary Chrome profiles
