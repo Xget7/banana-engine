@@ -36,6 +36,8 @@ number below fits this model.)
   darker near the top.
 - **Retro**: no curve; the pixel is the light's square root, so black
   Decals over white Neon draw 510 × T until they clip, as measured.
+  Below level 36 each channel is darker (`plain_pixel` in `shaders/tone.wgsl`, fitted on 2026-12-28 to 48 grays within a level): 1.25 x − 9 down to 14.4, and under that the parabola that meets the line there and black at 0.
+  Studio's Edit view at Automatic quality draws this for every preset, with or without a ColorGradingEffect.
 - **Neon** glows at 13.6 × c⁴ units per channel (c its sRGB color, 0 to
   1), up to the frame's 4: gray 128 is 0.865 units under both curves (237
   under Retro, 215 under the default), 64 gray 0.055 (60 under Retro),

@@ -44,6 +44,17 @@ fn studio_light3(v: vec3<f32>) -> vec3<f32> {
     return srgb_to_linear(min(pixel, vec3(1.0)));
 }
 
+const TOE_END: f32 = 36.0 / 255.0;
+const TOE_KNEE: f32 = 14.4 / 255.0;
+const TOE_SLOPE: f32 = 1.25;
+
+fn plain_pixel(units: vec3<f32>) -> vec3<f32> {
+    let v = min(sqrt(units), vec3(1.0));
+    let line = v + (TOE_SLOPE - 1.0) * (v - TOE_END);
+    let bow = 0.5 * TOE_SLOPE / TOE_KNEE * v * v;
+    return select(select(v, line, v < vec3(TOE_END)), bow, v < vec3(TOE_KNEE));
+}
+
 // The light units the default curve draws as linear light `v`, at most what
 // the frame keeps: how Rook's looks fitted to Studio's pixels reach the frame.
 fn light_units3(v: vec3<f32>) -> vec3<f32> {

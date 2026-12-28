@@ -4,6 +4,7 @@ pub(super) const FULL_LIGHT: f32 = 0.5;
 const FILL_LIGHT: f32 = 0.4;
 
 const SHIFT_BASE: f32 = 0.2;
+const SKY_LIGHT: f32 = 0.48;
 
 pub(super) fn shift_tint(shift: [f32; 3]) -> [f32; 3] {
     let square = shift.map(|c| c * c);
@@ -16,7 +17,7 @@ pub(super) fn fill_light(light: [f32; 3], bottom: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|i| FILL_LIGHT * light[i] * tint[i])
 }
 
-pub(super) fn light_at(hours: f32) -> [f32; 3] {
+pub(super) fn light_at(hours: f32, sky_diffuse: f32) -> [f32; 3] {
     const TABLE: [(f32, [f32; 3]); 11] = [
         (0.0, [0.27; 3]),
         (3.0, [0.187; 3]),
@@ -30,7 +31,9 @@ pub(super) fn light_at(hours: f32) -> [f32; 3] {
         (18.5, [0.134; 3]),
         (24.0, [0.27; 3]),
     ];
-    at_hour(&TABLE, hours).map(|c| FULL_LIGHT * c * c)
+    at_hour(&TABLE, hours)
+        .map(|c| c.max(SKY_LIGHT * sky_diffuse))
+        .map(|c| FULL_LIGHT * c * c)
 }
 
 const MOON_TAKES_OVER: f32 = -0.3;

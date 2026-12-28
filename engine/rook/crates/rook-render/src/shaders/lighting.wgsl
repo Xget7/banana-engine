@@ -46,10 +46,6 @@ const LAMPS_PER_PIXEL: u32 = 64u;
 const LAMP_BLUR_TEXELS: f32 = 5.0;
 const LAMP_NEAR: f32 = 0.1;
 const LAMP_MAP_OFFSET: f32 = 1.5;
-const SPOT_GAIN: f32 = 0.395;
-const SPOT_BEND: f32 = 1.254;
-const SURFACE_GAIN: f32 = 0.542;
-const SURFACE_BEND: f32 = 1.173;
 const ON_FACE: f32 = 0.1;
 
 struct Lamps {
@@ -146,9 +142,7 @@ fn lamps_at(
             let edge = select(inverseSqrt(1.0 + w * w), light.face_v.w, surface);
             let along = select(dot(-l, light.direction.xyz), 1.0, on_face);
             let cone = clamp((along - edge) / max(1.0 - edge, 1e-4), 0.0, 1.0);
-            let gain = select(SPOT_GAIN, SURFACE_GAIN, surface);
-            let bend = select(SPOT_BEND, SURFACE_BEND, surface);
-            share *= gain * cone / (bend - cone);
+            share *= cone * cone;
         }
         if mapped {
             share *= light.part_min.w;

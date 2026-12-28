@@ -95,12 +95,13 @@ Rook's model is therefore **fitted** to the pictures, in `lamps_at` (`shaders/li
 The falloff, its 0.7 start and the scale are fitted.
 - The highlight is the sun's, from Studio's sun formula in that shader pack, times the light above (Inference for lamps).
 - The diffuse light keeps the same share as under the sun, what the metal and the Fresnel reflection don't take (Inference for lamps).
-- A SpotLight is multiplied by 0.395 c / (1.254 − c), where c = (cos θ − cos(Angle / 2)) / (1 − cos(Angle / 2)) and θ is the angle off its axis (**fitted**).
-Studio's pictures at Angle 60 and 120 draw the same curve of c.
-On the axis that is 1.55 times a PointLight of the same Brightness.
-- A SurfaceLight is measured from the nearest point of its face, for its distance, its angle to the surface and θ.
-It is multiplied by 0.542 c / (1.173 − c), with c as for a SpotLight (**fitted** to Angle 90 and 180).
+- A SpotLight is a PointLight of the same Brightness times c², where c = (cos θ − cos(Angle / 2)) / (1 − cos(Angle / 2)) and θ is the angle off its axis.
+Measured on 2026-12-28 on a bare floor without a tone curve at Angle 45, 90, 135 and 180: within a level of 255 from the axis to the edge.
+- A SurfaceLight has the same c², measured from the nearest point of its face for its distance, its angle to the surface and θ.
+Measured at the same four angles on a 1-stud face and at Angle 90 on an 8 by 4 face.
 The face itself is lit as on its axis.
+
+The two curves these replace were fitted on 2026-12-24 through the default tone curve and drew 1.55 and 3 times too much light on the axis.
 
 With no lamps in the place, the fit's mean error over the four views was 31 levels of 255, and with the model above 3.6 offline.
 

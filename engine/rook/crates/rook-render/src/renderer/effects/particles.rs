@@ -57,6 +57,8 @@ pub(crate) struct GpuParticles {
     buffer: Option<(wgpu::Buffer, usize)>,
 }
 
+const SLOWEST_TURNED: f32 = 1e-3;
+
 /// A run of the frame's particles drawn with one image.
 pub(crate) type ParticleRun = (ImageHash, Range<u32>);
 
@@ -92,6 +94,9 @@ impl EmitterDraw<'_> {
                 Some((at, axes)) => (at + axes * p.position, axes * p.velocity),
                 None => (p.position, p.velocity),
             };
+            if orientation >= 2 && velocity.length() < SLOWEST_TURNED {
+                continue;
+            }
             if let Some(reach) = self.reach
                 && !view.sees(
                     Aabb {

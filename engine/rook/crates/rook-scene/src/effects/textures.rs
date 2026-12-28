@@ -37,13 +37,10 @@ impl EffectTextures {
                     for level in &mut image.mips {
                         convert(level);
                     }
-                    Some((blake3::hash(&f.bytes), image))
+                    Some(image)
                 });
-            let (hash, image) = installed.unwrap_or_else(|| {
-                let image = own_image(own);
-                (blake3::hash(path.as_bytes()), image)
-            });
-            let hash = ImageHash(*hash.as_bytes());
+            let image = installed.unwrap_or_else(|| own_image(own));
+            let hash = ImageHash(*blake3::hash(path.as_bytes()).as_bytes());
             images.add(hash, Arc::new(image));
             hash
         };
@@ -135,4 +132,39 @@ fn star(u: f32, v: f32) -> f32 {
     let angle = v.atan2(u);
     let rays = (angle * 4.0).cos().abs().powi(24) * (1.0 - r).max(0.0);
     ((1.0 - r * 3.0).max(0.0) + rays * 0.8).min(1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "the test makes and removes its own content folder"
+    )]
+
+    use super::*;
+
+    #[test]
+    fn a_place_still_draws_the_sparkle_file_as_it_is() {
+        let dir = std::env::temp_dir()
+            .join("rook-scene-tests")
+            .join(format!("effect-textures-{}", std::process::id()));
+        let particles = dir.join("textures/particles");
+        std::fs::create_dir_all(&particles).unwrap();
+        let mut file = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(4, 4, image::Rgba([90, 60, 30, 200]))
+            .write_to(&mut file, image::ImageFormat::Png)
+            .unwrap();
+        let file = file.into_inner();
+        std::fs::write(particles.join("sparkles_main.dds"), &file).unwrap();
+        let mut config = rook_content::Config::empty();
+        config.folders = vec![dir.clone()];
+        let mut images = LoadedImages::default();
+        let textures = EffectTextures::load(&Resolver::new(config), &mut images);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let of_place = ImageHash(*blake3::hash(&file).as_bytes());
+        assert!(images.info(of_place).is_none());
+        let fresh = images.take_fresh();
+        let (_, whitened) = fresh.iter().find(|(h, _)| *h == textures.sparkles).unwrap();
+        assert_eq!(whitened.mips[0][..4], [255, 255, 255, 200]);
+    }
 }

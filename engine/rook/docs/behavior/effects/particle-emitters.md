@@ -56,6 +56,8 @@ OneShot (once over the particle's life, whatever the framerate);
 about world up only), VelocityParallel (lengthwise along its velocity),
 VelocityPerpendicular (square on to it). `ZOffset` moves particles towards
 the camera without changing their size on screen.
+Particles lie in the camera's view plane, not square to the line from the eye, so their rays stay straight away from the middle of the screen (Observed on 2026-12-28).
+Both velocity orientations draw nothing at speeds 0 and 0.0001, and draw at 0.01 (Observed; Rook's limit of 0.001 is between them).
 
 **Light**: `LightEmission` 0 covers what's behind, 1 adds to it;
 `LightInfluence` 0 draws in its own color times `Brightness`, 1 lit by
@@ -119,6 +121,9 @@ above, single particles measured in nearly orthographic captures):
   edit mode; fresh emitters were used for every run.
 
 ## Rook's fit
+
+The default `sparkles_main.dds` darkens toward the ends of its rays, and a ParticleEmitter draws it as it is (Observed, 0.751, 2026-12-28).
+The Sparkles effect draws a whitened copy, which has its own identity among the scene's images.
 
 The player reads each ParticleEmitter into the renderer's `EmitterLook`
 (`crates/rook-scene/src/effects/emitter.rs`), the same model Fire,

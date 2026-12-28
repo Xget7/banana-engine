@@ -26,7 +26,11 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
     let sun = dom.sun_direction(id);
     let brightness = dom.float_property(id, "Brightness").unwrap_or(1.98);
     let hours = dom.clock(id).hours() as f32;
-    let light = light_at(hours).map(|c| c * brightness);
+    let sky_diffuse = dom
+        .float_property(id, "EnvironmentDiffuseScale")
+        .unwrap_or(0.0)
+        .clamp(0.0, 1.0);
+    let light = light_at(hours, sky_diffuse).map(|c| c * brightness);
     l.sun_direction = light_direction(sun);
     l.sun_color = light;
     let shift = |name| {
@@ -80,10 +84,7 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
     // the tone curve (observed in Studio 0.742; docs/behavior/rendering/materials.md,
     // "The sky's diffuse light"). Read as 0 when unsaved, like
     // EnvironmentSpecularScale, so archived places are lit as before.
-    l.environment_diffuse = dom
-        .float_property(id, "EnvironmentDiffuseScale")
-        .unwrap_or(0.0)
-        .clamp(0.0, 1.0);
+    l.environment_diffuse = sky_diffuse;
     // Scales all light, the sky's too, about as a multiplier on linear
     // light: ExposureCompensation -0.6 took white SmoothPlastic under
     // Ambient alone from 179 to 148 and the sky from (85, 163, 202) to
@@ -94,7 +95,7 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
         .unwrap_or(0.0)
         .exp2();
     l.tonemapper = tonemapper(dom, id);
-    l.sky_tint = sky_tint(hours);
+    l.sky_tint = sky_tint(hours, sky_diffuse);
     l.sky_haze = f32::from(u8::from(has_plain_default_sky(dom, id)));
     l.sky_bottom = l.sky_horizon;
     l

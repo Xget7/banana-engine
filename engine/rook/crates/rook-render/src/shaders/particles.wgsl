@@ -52,18 +52,19 @@ fn vs_particle(v: ParticleIn) -> ParticleOut {
     let distance = length(offset);
     let to_camera = offset / max(distance, 1e-6);
     let world_up = vec3(0.0, 1.0, 0.0);
-    var right = cross(world_up, to_camera);
-    if dot(right, right) < 1e-6 {
-        right = vec3(1.0, 0.0, 0.0);
-    }
-    right = normalize(right);
-    var up = cross(to_camera, right);
-    let speed = length(v.velocity);
+    let m = g.view_proj;
+    let back = -normalize(vec3(m[0].w, m[1].w, m[2].w));
+    var right = normalize(vec3(m[0].x, m[1].x, m[2].x));
+    var up = cross(back, right);
     if v.orientation == 1u {
+        let level = cross(world_up, back);
+        if dot(level, level) > 1e-6 {
+            right = normalize(level);
+        }
         up = world_up;
-    } else if v.orientation >= 2u && speed > 1e-4 {
-        let along = v.velocity / speed;
-        var side = cross(along, to_camera);
+    } else if v.orientation >= 2u {
+        let along = normalize(v.velocity);
+        var side = cross(along, back);
         if dot(side, side) < 1e-6 {
             side = cross(along, world_up);
         }

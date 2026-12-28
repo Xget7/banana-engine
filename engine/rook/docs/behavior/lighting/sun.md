@@ -80,6 +80,8 @@ Measured in Studio on 2026-12-24 with white and black SmoothPlastic cubes 2,000 
   At latitude 42 that is 19:12 to 19:15 and 4:45 to 4:48; at latitude 80 it still came from the sun at 20:00.
 - **From below the horizon, the shadow map lets the ground stop it**: with Realistic a cube on a slab drew black at 18:48.
   With Soft the slab let it through and the cube was fully lit.
+- **`EnvironmentDiffuseScale` keeps it from getting darker than the night sky**: each channel's square root is at least 0.48 times the scale (Fitted on 2026-12-28 at 17:36 to 6:07, and at scales 0.6 to 1 at midnight, within 0.02).
+  The table above is with the scale at 0.
 - The second lamp ([below](#faces-turned-away-from-the-sun)) dims and colors with it at 6:12 to 6:31 and 17:29 to 17:42.
 
 **Rook** (`light_at` and `light_direction` in `rook-scene/src/lighting/sun.rs`) uses that table and that height.
@@ -102,6 +104,9 @@ from a white cube with all ambient at 0 (Studio 0.750, 2026-12-23, Inference):
   shift's channel and Y the 0.299, 0.587, 0.114 luma (measured with red
   shifts, within 0.2 of a factor of 2.4 and 0.05 of 0.4; checked against an
   earlier orange shift, within 0.15).
+
+Far away the second lamp shows with Realistic too (Observed on 2026-12-28): a wall 860 studs from the camera, edge on to the sun, gained 0.08 units per `Brightness` times 1 − `EnvironmentDiffuseScale`, and one 460 studs away gained nothing.
+Rook doesn't draw that.
 
 **Rook** (`fill_light` in `rook-scene/src/lighting/sun.rs` and in
 `shaders/lighting.wgsl`) gives the second lamp 0.4 of the light's color by the

@@ -29,6 +29,11 @@ The default sky keeps the same share of its noon look as the white one, within 0
 | 20 | 0.298, 0.2, 0.298 | 0.13 |
 | 21 | 0.2 | between 20 and 24 |
 
+Those are the colors with `EnvironmentDiffuseScale` at 1.
+At 0 the sky is black from 21:00 to 3:00, and in the dusk and the dawn its high color loses about 0.1 (Fitted to 16 hours on 2026-12-28).
+Between them the square root goes linearly with the scale (measured at 0.25, 0.5, 0.6, 0.75 and 0.9 at midnight, and 0.5 at 18:00).
+By day the scale changes nothing in the drawn sky.
+
 ## The moon
 
 - It is drawn at `GetMoonDirection()`, at every hour, over the sky and under the world (Observed).
@@ -40,7 +45,7 @@ The default sky keeps the same share of its noon look as the white one, within 0
 
 - `Sky.StarCount` stars, 3000 without a Sky, lie evenly over the whole sphere, below the horizon too (Observed).
 - Their places are drawn at random each time Studio opens a place, and hold still in the world after that (Observed).
-- Each is a square of 2 by 2 pixels, near white, laid over the sky by its opacity (Observed; blending over is an Inference from how much less they add to a bright sky).
+- Each is a square of 2 by 2 pixels on a display of density 2 and one pixel at density 1, where Rook draws 2 by 2 on both, near white, laid over the sky by its opacity (Observed; blending over is an Inference from how much less they add to a bright sky).
 - Half of them have an opacity under 0.18 and the brightest 0.45 (Fitted).
 - They are at full strength from about 18.8 to 5.2, at 0.37 of it from 17.65 to 6.35, at about 0.25 until 16.5 and from 7.5, and gone between (Fitted; the last two hours are between two captures an hour apart).
 

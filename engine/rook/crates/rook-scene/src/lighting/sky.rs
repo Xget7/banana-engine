@@ -74,7 +74,7 @@ pub(super) fn has_plain_default_sky(dom: &Dom, lighting: InstanceId) -> bool {
 
 const DUSK_END: f32 = 18.0 + 1.0 / 3.0;
 
-pub(super) fn sky_tint(hours: f32) -> SkyTint {
+pub(super) fn sky_tint(hours: f32, sky_diffuse: f32) -> SkyTint {
     const LOW: [(f32, [f32; 3]); 13] = [
         (0.0, [0.095, 0.095, 0.095]),
         (3.0, [0.2, 0.2, 0.2]),
@@ -104,9 +104,40 @@ pub(super) fn sky_tint(hours: f32) -> SkyTint {
         (20.0, [0.13, 0.13, 0.13]),
         (24.0, [0.195, 0.195, 0.195]),
     ];
+    const LOW_ALONE: [(f32, [f32; 3]); 13] = [
+        (0.0, [0.0; 3]),
+        (3.0, [0.0; 3]),
+        (4.0, [0.193, 0.19, 0.261]),
+        (5.0, [0.314, 0.264, 0.297]),
+        (5.5, [0.4, 0.3, 0.295]),
+        (6.0, [0.3, 0.2, 0.298]),
+        (6.5, [1.0; 3]),
+        (17.5, [1.0; 3]),
+        (18.0, [0.4, 0.3, 0.202]),
+        (DUSK_END, [0.264, 0.182, 0.276]),
+        (20.0, [0.264, 0.182, 0.276]),
+        (21.0, [0.0; 3]),
+        (24.0, [0.0; 3]),
+    ];
+    const HIGH_ALONE: [(f32, [f32; 3]); 11] = [
+        (0.0, [0.0; 3]),
+        (4.5, [0.0; 3]),
+        (5.0, [0.0, 0.044, 0.092]),
+        (5.25, [0.129, 0.104, 0.0]),
+        (5.5, [0.189, 0.152, 0.0]),
+        (6.0, [0.2, 0.156, 0.0]),
+        (6.5, [1.0; 3]),
+        (17.5, [1.0; 3]),
+        (18.0, [0.398, 0.204, 0.038]),
+        (DUSK_END, [0.0; 3]),
+        (24.0, [0.0; 3]),
+    ];
+    let mixed = |alone: [f32; 3], lit: [f32; 3]| {
+        std::array::from_fn(|i| (alone[i] + (lit[i] - alone[i]) * sky_diffuse).powi(2))
+    };
     SkyTint {
-        low: at_hour(&LOW, hours).map(|c| c * c),
-        high: at_hour(&HIGH, hours).map(|c| c * c),
+        low: mixed(at_hour(&LOW_ALONE, hours), at_hour(&LOW, hours)),
+        high: mixed(at_hour(&HIGH_ALONE, hours), at_hour(&HIGH, hours)),
     }
 }
 
@@ -475,7 +506,7 @@ mod tests {
             (23.0, [0.017, 0.017, 0.017], [0.033, 0.033, 0.033]),
         ];
         for (hours, low, high) in measured {
-            let tint = sky_tint(hours);
+            let tint = sky_tint(hours, 1.0);
             for (ours, studio) in [(tint.low, low), (tint.high, high)] {
                 for c in 0..3 {
                     let off = (ours[c].sqrt() - f32::sqrt(studio[c])).abs();
@@ -483,6 +514,18 @@ mod tests {
                 }
             }
         }
-        assert_eq!(sky_tint(38.0), SkyTint::DAY);
+        assert_eq!(sky_tint(38.0, 1.0), SkyTint::DAY);
+    }
+
+    #[test]
+    fn a_night_sky_shows_only_as_much_as_the_sky_lights() {
+        for hours in [0.0, 2.0, 22.0] {
+            assert_eq!(sky_tint(hours, 0.0), SkyTint::even([0.0; 3]));
+            let (half, full) = (sky_tint(hours, 0.5), sky_tint(hours, 1.0));
+            assert!((half.high[0] * 4.0 - full.high[0]).abs() < 1e-6);
+        }
+        assert_eq!(sky_tint(12.0, 0.0), SkyTint::DAY);
+        assert!(light_at(0.0, 1.0)[0] > 3.0 * light_at(0.0, 0.0)[0]);
+        assert_eq!(light_at(12.0, 0.0), light_at(12.0, 1.0));
     }
 }

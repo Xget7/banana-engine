@@ -3,7 +3,7 @@
 // the place's tone curve, ColorCorrection after it, onto the screen, with
 // Highlights and then the GUI over it (docs/behavior/lighting/post-processing.md).
 
-import package::tone::{FRAME_LIGHT, linear_to_srgb, srgb_to_linear, studio_light3};
+import package::tone::{FRAME_LIGHT, linear_to_srgb, plain_pixel, srgb_to_linear, studio_light3};
 
 struct Tone {
     // x: the curve (0 Default, 1 Retro); y: 1 when the mask holds
@@ -78,7 +78,7 @@ fn fs_tonemap(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     // Retro shows the light's square root as the pixel, with no curve
     // (measured: black Decals over white Neon draw 510 x Transparency).
     if tone.curve.x == 1.0 {
-        out = srgb_to_linear(min(sqrt(units), vec3(1.0)));
+        out = srgb_to_linear(plain_pixel(units));
     } else {
         out = studio_light3(units);
     }
