@@ -280,6 +280,7 @@ pub struct Physics {
     parted: Vec<(InstanceId, Reading)>,
     /// Driven revolute joints: RotateV, RotateP and HingeConstraints.
     drives: FxHashMap<InstanceId, Driven>,
+    soft_built: rustc_hash::FxHashSet<InstanceId>,
     /// Bodies added or moved since the last step, whose colliders queries
     /// must put in place first (Rapier does that when it steps).
     stale: FxHashSet<RigidBodyHandle>,
@@ -410,6 +411,7 @@ impl Physics {
             readings: BTreeMap::new(),
             parted: Vec::new(),
             drives: FxHashMap::default(),
+            soft_built: rustc_hash::FxHashSet::default(),
             stale: FxHashSet::default(),
             placed: FxHashSet::default(),
             stale_statics: FxHashSet::default(),

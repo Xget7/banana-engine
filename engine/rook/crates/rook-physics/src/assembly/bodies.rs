@@ -218,6 +218,7 @@ impl Physics {
         for j in &body.asm.hinges {
             self.joints.remove(&j.id);
             self.hinges.remove(&j.id);
+            self.soft_built.remove(&j.id);
             self.drives.remove(&j.id);
         }
         Some(body)

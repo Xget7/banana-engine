@@ -180,6 +180,7 @@ Rook drives it with a motor on each axis in its 240 Hz steps, with the same clos
 While a limit binds, Studio covers about twice as much as Rook in the first 1/60 s, because Studio integrates the drive in one step.
 
 A kinematic one is a joint like a Motor6D (measured, set `animation-joints`): `GetJoints`, `Active`, `BreakJoints` and explosions see it, a part written by script carries the other, and `Part0`, `Part1`, `C0` and `C1` read from its attachments and refuse writes.
+A soft one reads `Active` false from the write that makes it soft, joins it or enables it until the next physics step has built its joint (measured, set `animation-joints`).
 A new attachment `CFrame` moves the parts at the next step.
 Its `Transform` fires no change signal.
 A `Transform` write reaches the part in the next physics step, between `PreSimulation` and `PostSimulation`, on a Motor6D too (measured, set `joint-gaps-timing`).

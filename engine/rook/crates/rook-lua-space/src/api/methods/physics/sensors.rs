@@ -158,6 +158,9 @@ pub(crate) fn first(lua: &Lua, id: InstanceId) {
 
 fn constraint_reading(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     match (w.dom.class_name(id), name) {
+        ("AnimationConstraint", "Active") if w.physics.awaits_soft_joint(&w.dom, id) => {
+            Some(Value::Bool(false))
+        }
         ("WeldConstraint" | "RigidConstraint" | "AnimationConstraint", "Active") => {
             rook_physics::joints::reported_active(&w.dom, id)
                 .map(Value::Bool)

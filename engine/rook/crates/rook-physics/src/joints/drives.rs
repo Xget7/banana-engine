@@ -180,6 +180,11 @@ impl Physics {
         true
     }
 
+    pub fn awaits_soft_joint(&self, dom: &Dom, id: InstanceId) -> bool {
+        !self.soft_built.contains(&id)
+            && active_joint(dom, id).is_some_and(|j| j.kind == JointKind::Soft)
+    }
+
     pub(crate) fn retune_soft(&mut self, dom: &Dom, id: InstanceId) -> bool {
         let Some(j) = active_joint(dom, id).filter(|j| j.kind == JointKind::Soft) else {
             return false;
@@ -210,6 +215,9 @@ impl Physics {
         else {
             return;
         };
+        if j.kind == JointKind::Soft {
+            self.soft_built.insert(id);
+        }
         if b0 == b1 {
             return;
         }

@@ -80,6 +80,20 @@ fn a_kinematic_one_is_active_until_disabled() {
 }
 
 #[test]
+fn a_soft_one_is_not_active_before_a_step_builds_it() {
+    let source = format!(
+        r#"{PAIR}
+        local _, _, _, joint = pair("AnimationConstraint")
+        joint.IsKinematic = false
+        print(joint.Active)
+        joint.IsKinematic = true
+        print(joint.Active)
+        "#
+    );
+    expect(&source, 0, &["false", "true"]);
+}
+
+#[test]
 fn a_new_attachment_frame_waits_for_a_step() {
     let source = format!(
         r#"{PAIR}
