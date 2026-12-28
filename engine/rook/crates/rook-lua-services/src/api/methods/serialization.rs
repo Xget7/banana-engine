@@ -75,7 +75,18 @@ fn serialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome>
         let (mut weak, kept) = rook_formats::from_dom_keeping(&w.dom, &roots);
         rook_formats::embed_generated_meshes(&mut weak, &w.dom)
             .and_then(|()| rook_formats::save_keeping(&weak, &kept, Format::Binary))
-            .map(|saved| saved.bytes)
+            .map(|saved| {
+                for value in saved.unwritten {
+                    w.push_log(
+                        MessageType::Warning,
+                        format!(
+                            "Binary export omitted {}.{} of type {}",
+                            value.class, value.property, value.type_name
+                        ),
+                    );
+                }
+                saved.bytes
+            })
             .map_err(|error| ScriptError(format!("SerializationService: {error}")))
     })?;
     Outcome::ret(lua, LuaValue::Buffer(lua.create_buffer(&data)?))

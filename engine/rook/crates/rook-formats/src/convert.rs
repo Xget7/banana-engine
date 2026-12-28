@@ -1,7 +1,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::{Arc, LazyLock};
 
-use crate::{INVALID_UTF8, Loaded, SkippedProperty};
+use crate::{Loaded, SkippedProperty};
 
 use rbx_dom_weak::{InstanceBuilder, UstrMap, WeakDom};
 use rbx_types::{Content, Ref, Variant};
@@ -24,9 +24,16 @@ pub fn keep_replaced(dom: &mut Dom, converted: &Converted, skipped: &[SkippedPro
 }
 
 fn keep(dom: &mut Dom, placed: &FxHashMap<Ref, InstanceId>, skipped: &[SkippedProperty]) {
-    for text in skipped.iter().filter(|skip| skip.type_name == INVALID_UTF8) {
-        if let Some(&id) = (text.referent).and_then(|referent| placed.get(&referent)) {
-            dom.keep_text(id, text.property.clone(), text.stored.clone());
+    for value in skipped {
+        if let Some(&id) = (value.referent).and_then(|referent| placed.get(&referent)) {
+            dom.keep_property(
+                id,
+                rook_dom::KeptProperty {
+                    property: value.property.clone(),
+                    type_name: value.type_name.clone(),
+                    stored: value.stored.clone(),
+                },
+            );
         }
     }
 }
@@ -372,13 +379,13 @@ pub fn from_dom_keeping(dom: &Dom, roots: &[InstanceId]) -> (WeakDom, Vec<Skippe
     let kept = (map.iter())
         .flat_map(|(&id, &referent)| {
             let class = dom.class_name(id);
-            (dom.kept_text(id).iter()).map(move |(property, stored)| SkippedProperty {
+            (dom.kept_properties(id).iter()).map(move |value| SkippedProperty {
                 referent: Some(referent),
                 item_referent: None,
                 class: class.to_owned(),
-                property: property.clone(),
-                type_name: INVALID_UTF8.to_owned(),
-                stored: stored.clone(),
+                property: value.property.clone(),
+                type_name: value.type_name.clone(),
+                stored: value.stored.clone(),
             })
         })
         .collect();

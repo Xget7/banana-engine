@@ -4,6 +4,7 @@ use quick_xml::Reader;
 use quick_xml::events::Event;
 use rbx_dom_weak::WeakDom;
 use rbx_types::{Ref, Variant};
+use rustc_hash::FxHashMap;
 
 use crate::legacy::attribute;
 
@@ -67,6 +68,7 @@ pub struct SkippedProperty {
 
 pub fn unread_warning(skipped: &[SkippedProperty]) -> Option<String> {
     let lost: Vec<_> = (skipped.iter())
+        .filter(|skip| skip.referent.is_none())
         .filter(|skip| ![INVALID_UTF8, UNREADABLE_ATTRIBUTES].contains(&skip.type_name.as_str()))
         .collect();
     let names: Vec<_> = (lost.iter().take(5))
@@ -88,6 +90,8 @@ pub fn unread_warning(skipped: &[SkippedProperty]) -> Option<String> {
 }
 
 struct Element {
+    item: usize,
+    plain: bool,
     item_referent: Option<String>,
     class: String,
     property: String,
@@ -151,23 +155,147 @@ pub(crate) fn is_empty_content_map(text: &str) -> bool {
     )
 }
 
-pub(crate) fn read_content_maps(xml: &[u8]) -> (Option<Vec<u8>>, Vec<SkippedProperty>) {
+pub(crate) struct UnreadXml {
+    item: Option<usize>,
+    value: SkippedProperty,
+}
+
+fn file_order(dom: &WeakDom) -> Vec<Ref> {
+    let mut stack: Vec<_> = dom.root().children().iter().rev().copied().collect();
+    let mut order = Vec::new();
+    while let Some(id) = stack.pop() {
+        order.push(id);
+        stack.extend(dom.get_by_ref(id).unwrap().children().iter().rev().copied());
+    }
+    order
+}
+
+pub(crate) fn locate(dom: &WeakDom, unread: Vec<UnreadXml>) -> Vec<SkippedProperty> {
+    if unread.is_empty() {
+        return Vec::new();
+    }
+    let order = file_order(dom);
+    unread
+        .into_iter()
+        .map(|entry| {
+            let mut value = entry.value;
+            value.referent = entry
+                .item
+                .and_then(|i| order.get(i).copied())
+                .filter(|&id| {
+                    dom.get_by_ref(id)
+                        .is_some_and(|item| item.class == value.class)
+                });
+            value
+        })
+        .collect()
+}
+
+pub(crate) fn read_content_maps(xml: &[u8]) -> (Option<Vec<u8>>, Vec<UnreadXml>) {
     let unreadable = elements(xml, |_, _, type_name| !READABLE.contains(&type_name));
     let (maps, skipped): (Vec<_>, Vec<_>) = (unreadable.into_iter()).partition(|element| {
         element.type_name == CONTENT_MAP && element.is_content_map() && element.text_only
     });
     let skipped = (skipped.into_iter())
-        .map(|element| SkippedProperty {
-            referent: None,
-            stored: xml[element.inner].to_vec(),
-            item_referent: element.item_referent,
-            class: element.class,
-            property: element.property,
-            type_name: element.type_name,
+        .map(|element| UnreadXml {
+            item: element.plain.then_some(element.item),
+            value: SkippedProperty {
+                referent: None,
+                stored: xml[element.inner].to_vec(),
+                item_referent: element.item_referent,
+                class: element.class,
+                property: element.property,
+                type_name: element.type_name,
+            },
         })
         .collect();
     let rewritten = (!maps.is_empty()).then(|| rename(xml, &maps, STRING));
     (rewritten, skipped)
+}
+
+fn valid_fragment(value: &SkippedProperty) -> bool {
+    let ty = &value.type_name;
+    if READABLE.contains(&ty.as_str())
+        || !ty.starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '_')
+        || !ty
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+    {
+        return false;
+    }
+    let Ok(text) = std::str::from_utf8(&value.stored) else {
+        return false;
+    };
+    let mut reader = Reader::from_str(text);
+    let mut depth = 0usize;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Eof) => return depth == 0,
+            Ok(Event::Start(_)) => depth += 1,
+            Ok(Event::End(_)) if depth > 0 => depth -= 1,
+            Err(_) | Ok(Event::End(_) | Event::Decl(_) | Event::DocType(_)) => return false,
+            _ => {}
+        }
+    }
+}
+
+pub(crate) fn restore_xml(
+    dom: &WeakDom,
+    saved: &mut crate::Saved,
+    skipped: &[SkippedProperty],
+    format: crate::Format,
+) {
+    let mut pending: FxHashMap<Ref, Vec<&SkippedProperty>> = FxHashMap::default();
+    for value in skipped {
+        if value.type_name == INVALID_UTF8 || value.type_name == UNREADABLE_ATTRIBUTES {
+            continue;
+        }
+        let Some(id) = value.referent else {
+            saved.unwritten.push(value.clone());
+            continue;
+        };
+        let Some(instance) = dom.get_by_ref(id) else {
+            continue;
+        };
+        if format == crate::Format::Binary
+            || instance.class != value.class
+            || value.property == "Name"
+            || !valid_fragment(value)
+            || instance
+                .properties
+                .contains_key(&value.property.as_str().into())
+        {
+            saved.unwritten.push(value.clone());
+            continue;
+        }
+        pending.entry(id).or_default().push(value);
+    }
+    if pending.is_empty() {
+        return;
+    }
+    let order = file_order(dom);
+    let xml = &saved.bytes;
+    let mut out = Vec::with_capacity(xml.len());
+    let mut copied = 0;
+    for name in elements(xml, |_, key, ty| key == "Name" && ty == STRING) {
+        let Some(values) = order.get(name.item).and_then(|id| pending.remove(id)) else {
+            continue;
+        };
+        out.extend_from_slice(&xml[copied..name.open - 1]);
+        copied = name.open - 1;
+        for value in values {
+            let ty = &value.type_name;
+            let key = quick_xml::escape::escape(&value.property);
+            out.extend_from_slice(format!(r#"<{ty} name="{key}">"#).as_bytes());
+            out.extend_from_slice(&value.stored);
+            out.extend_from_slice(format!("</{ty}>").as_bytes());
+        }
+    }
+    saved
+        .unwritten
+        .extend(pending.into_values().flatten().cloned());
+    out.extend_from_slice(&xml[copied..]);
+    saved.bytes = out;
 }
 
 pub(crate) fn write_content_maps(dom: &WeakDom, xml: Vec<u8>) -> Vec<u8> {
@@ -210,7 +338,8 @@ fn elements(xml: &[u8], wanted: impl Fn(&str, &str, &str) -> bool) -> Vec<Elemen
     config.check_end_names = false;
 
     let mut out = Vec::new();
-    let mut items: Vec<(Option<String>, String)> = Vec::new();
+    let mut items = Vec::new();
+    let mut next_item = 0;
     let mut in_properties = false;
     let mut depth = 0usize;
     let mut current: Option<Element> = None;
@@ -255,11 +384,16 @@ fn elements(xml: &[u8], wanted: impl Fn(&str, &str, &str) -> bool) -> Vec<Elemen
                     out.push(element);
                 }
             }
+            Event::Empty(tag) if tag.local_name().as_ref() == "Item" => next_item += 1,
             Event::Start(tag) => match tag.local_name().as_ref() {
-                "Item" => items.push((
-                    attribute(&tag, "referent"),
-                    attribute(&tag, "class").unwrap_or_default(),
-                )),
+                "Item" => {
+                    items.push((
+                        next_item,
+                        attribute(&tag, "referent"),
+                        attribute(&tag, "class").unwrap_or_default(),
+                    ));
+                    next_item += 1;
+                }
                 "Properties" => in_properties = !items.is_empty(),
                 _ => {}
             },
@@ -278,15 +412,22 @@ fn elements(xml: &[u8], wanted: impl Fn(&str, &str, &str) -> bool) -> Vec<Elemen
 
 fn property(
     tag: &quick_xml::events::BytesStart<'_>,
-    items: &[(Option<String>, String)],
+    items: &[(usize, Option<String>, String)],
     wanted: impl Fn(&str, &str, &str) -> bool,
     open: usize,
     end: usize,
 ) -> Option<Element> {
-    let (item_referent, class) = items.last()?;
+    let (item, item_referent, class) = items.last()?;
     let type_name = tag.local_name().as_ref().to_owned();
-    let property = attribute(tag, "name")?;
+    let name = attribute(tag, "name")?;
+    let property = if name.contains('&') {
+        quick_xml::escape::unescape(&name).ok()?.into_owned()
+    } else {
+        name
+    };
     wanted(class, &property, &type_name).then(|| Element {
+        item: *item,
+        plain: tag.name().as_ref() == type_name && tag.attributes().count() == 1,
         item_referent: item_referent.clone(),
         class: class.clone(),
         property,

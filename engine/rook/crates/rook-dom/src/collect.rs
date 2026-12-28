@@ -133,7 +133,7 @@ impl Dom {
         self.forget_attribute_refs(id);
         self.drawn.remove(&id);
         self.voxels.remove(&id);
-        self.kept_text.remove(&id);
+        self.kept_properties.remove(&id);
         self.editable_meshes.remove(&id);
         self.texture_transfers.remove(&id);
         if self.editable_images.remove(&id).is_some() {

@@ -104,6 +104,7 @@ pub struct Saved {
     pub omitted: Vec<OmittedProperty>,
     pub omitted_attributes: Vec<OmittedAttribute>,
     pub replaced: Vec<SkippedProperty>,
+    pub unwritten: Vec<SkippedProperty>,
 }
 
 #[derive(Debug)]
@@ -222,7 +223,7 @@ fn load_retyped(bytes: &[u8]) -> Result<Loaded, Option<String>> {
 
 fn decode(bytes: &[u8], format: Format) -> Result<(WeakDom, Vec<SkippedProperty>), LoadError> {
     let db = rook_reflection::rbx_database();
-    let (retagged, mut skipped) = if format == Format::Xml {
+    let (retagged, unread) = if format == Format::Xml {
         property_types::read_content_maps(bytes)
     } else {
         (None, Vec::new())
@@ -251,9 +252,10 @@ fn decode(bytes: &[u8], format: Format) -> Result<(WeakDom, Vec<SkippedProperty>
     if let Some(block) = block {
         xml::restore_control_characters(&mut dom, block);
     }
-    if format == Format::Binary {
-        skipped = binary_types::read_skipped(bytes, &mut dom)?;
-    }
+    let mut skipped = match format {
+        Format::Binary => binary_types::read_skipped(bytes, &mut dom)?,
+        Format::Xml => property_types::locate(&dom, unread),
+    };
     attribute_refs::restore(
         (format == Format::Binary).then_some(bytes),
         &mut dom,
@@ -280,6 +282,7 @@ pub fn save_keeping(
             .map_err(|e| SaveError::Binary(e.to_string()))?;
     }
     saved.replaced.append(&mut held);
+    property_types::restore_xml(dom, &mut saved, skipped, format);
     Ok(saved)
 }
 
@@ -356,6 +359,7 @@ pub fn save_with_report(dom: &WeakDom, format: Format) -> Result<Saved, SaveErro
         omitted: prepared.omitted,
         omitted_attributes: prepared.omitted_attributes,
         replaced,
+        unwritten: Vec::new(),
     })
 }
 

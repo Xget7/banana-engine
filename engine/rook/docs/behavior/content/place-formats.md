@@ -74,7 +74,8 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   Loading lists each one in `Loaded::skipped` with its stored bytes, its instance and the type `invalid UTF-8`.
   `Loaded::save` writes the stored bytes back to binary while the text still reads as loaded.
   Where it cannot, as in every XML export, it writes U+FFFD and lists the value in `Saved::replaced`; `xtask roundtrip` warns for each one and does not fail for it.
-  `save` and `save_with_report` on a bare tree, and saving from a running world, do not keep the bytes.
+  In a running world, `from_dom_keeping` and `save_keeping` preserve the bytes on the instance and its clones.
+  Calling `save` or `save_with_report` on a bare tree discards that information.
   `BinaryString` properties, attribute strings and unknown properties keep their bytes and are not listed.
 
 - **Terrain content maps** (`property_types.rs`): Studio 0.751.0.7511598 saves `Terrain.VoxelGridAssetContentMap` in XML as an `AssetContentMap` element, a type `rbx_xml` 3.0.1 skips.
@@ -126,9 +127,14 @@ The synthetic suite reports these differences instead of hiding them.
   | The observed binary bytes | Converted beside the observed empty grid, otherwise omitted and reported | Kept, or left out and reported when the tree has several `Terrain` instances |
   | Any other binary bytes | `SaveError::Xml` | `SaveError::Binary` |
 - A property whose stored type the decoder cannot read is left out of the tree and listed in `Loaded::skipped` with its class, property, type and stored bytes.
-  Opening a place and `DeserializeInstancesAsync` log one warning that names up to five of these values, because a later save loses them.
-  XML entries also have the item referent.
+  For an unqualified XML property with only a `name` attribute, Rook keeps the inner XML with the instance, including through cloning.
+  `Loaded::save` and the runtime pair `from_dom_keeping` and `save_keeping` restore it to XML while the instance exists and no readable property replaces it.
+  Rook does not interpret or remap references inside opaque values.
+  `Saved::unwritten` lists values the output cannot carry, including XML properties exported to binary.
+  `SerializeInstancesAsync` warns about those omissions.
   A binary entry holds the values of every instance of the class, and its type is the id, such as `0x24`.
+  Rook cannot split an unknown binary column among instances or restore it after edits.
+  Loading warns about these columns and about XML properties it cannot associate with an instance.
   A binary content map is listed there too when the file has several `Terrain` instances or repeats the property.
   Script bytecode, type `0x1D`, is not listed because `compiled_scripts` reads it.
 - Unknown classes and unknown property names cannot carry all variant types through both formats.

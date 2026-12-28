@@ -85,6 +85,7 @@ fn still_replaced(instance: &Instance, text: &SkippedProperty) -> bool {
 
 pub(crate) fn held(dom: &WeakDom, skipped: &[SkippedProperty]) -> Vec<SkippedProperty> {
     (skipped.iter())
+        .filter(|text| text.type_name == INVALID_UTF8)
         .filter(|text| {
             (text.referent.and_then(|referent| dom.get_by_ref(referent)))
                 .is_some_and(|instance| still_replaced(instance, text))

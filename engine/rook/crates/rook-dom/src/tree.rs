@@ -448,8 +448,8 @@ impl Dom {
         copy.parent = parent;
         let children = src.children.as_slice().to_vec();
         let new = self.instances.insert(copy);
-        if let Some(kept) = self.kept_text.get(&id).cloned() {
-            self.kept_text.insert(new, kept);
+        if let Some(kept) = self.kept_properties.get(&id).cloned() {
+            self.kept_properties.insert(new, kept);
         }
         if let Some(voxels) = self.voxels.get(&id).cloned() {
             self.voxels.insert(new, voxels);
