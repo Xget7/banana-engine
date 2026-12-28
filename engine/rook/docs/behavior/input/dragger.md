@@ -80,6 +80,8 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   At 45 degrees a drop often aims near such a half, and there Studio's choice changes when the whole scene moves (measured, `be175-half`), so it is rounding that Rook does not reproduce.
   Groups keep their rotation (Inference).
 - With `DraggerService.LinearSnapEnabled` the mouse part is snapped across the surface so that its faces fall on the `LinearSnapIncrement` grid of the surface part, never along the normal (measured).
+  A group dragged over a flat part rests its mouse part on that face, then rises until no part of the group overlaps another part, off the vertical grid.
+  This was measured on one floor and on two adjoining slabs, level and with the neighbour 0.5 studs lower or higher (Studio 0.751.0.7511605, 2026-12-28).
   Without a `DraggerService` in the place the increment is 1 stud and snapping is on (Inference).
 - A surface facing down takes no drop as the first move of a drag: the parts stay where they are and `AxisRotate` does nothing (measured on a flat ceiling, `interface-input`, `be175-control`, `be175-support`).
   Once a hit or a drop to the origin has moved one part, a ceiling takes it from below and `AxisRotate` turns it there (measured, `be175-control`, `be175-support`; tilted ones are Inference).

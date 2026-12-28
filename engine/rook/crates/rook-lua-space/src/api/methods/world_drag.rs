@@ -1829,9 +1829,17 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             target.y =
                 height_over_parts_below(w, part, target, rotation, &dragged, &mut drag.column);
         }
+        let collides = dragger_collisions(w);
+        let level_group = !single
+            && snap_to_grid
+            && collides
+            && normal.y > 0.999
+            && surface_part.is_some_and(|id| !w.dom.is_a(id, "Terrain"));
+        if level_group && let Some(size) = w.dom.vector3_property(drag.mouse_part, "Size") {
+            target.y = hit.y + base_mouse.box_reach(size).y;
+        }
         let delta = target - base_mouse.position;
         let lift = if single { normal * 0.1 } else { Vec3::Y * grid };
-        let collides = dragger_collisions(w);
         let aimed = shifted(&posed, delta);
         let clear = if !collides || !dragger_collides(w, &aimed, &dragged, false) {
             Some(aimed)
@@ -1847,7 +1855,7 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
                 .filter(|frames| !dragger_collides(w, frames, &dragged, false));
             drag.refused = rested.is_none();
             rested
-        } else if fell && !single {
+        } else if level_group || (fell && !single) {
             raised_clear(w, aimed, &dragged, grid)
         } else {
             (1..=DRAG_LIFTS)
