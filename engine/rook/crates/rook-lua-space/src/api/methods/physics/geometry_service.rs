@@ -21,6 +21,7 @@ use crate::types::random::LRandom;
 
 const MAX_SITES: f64 = 1_000_000.0;
 const MAX_FRAGMENT_SITES: usize = 4096;
+const DEFAULT_FIDELITY: u32 = 0;
 const BOX_FIDELITY: u32 = 2;
 const HULL_FIDELITY: u32 = 1;
 const PRECISE_FIDELITY: u32 = 3;
@@ -617,6 +618,9 @@ fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiRe
             other => other,
         };
         apply_fidelity(piece, collision);
+        if as_mesh_part && collision == DEFAULT_FIDELITY {
+            piece.approximate();
+        }
         let editable = as_mesh_part
             .then(|| editable_mesh_from_piece(piece, method))
             .transpose()?;
