@@ -8,7 +8,6 @@ use rook_types::Hull;
 use rustc_hash::FxHashMap;
 
 const FLAT: f32 = 1e-4;
-const SPLIT_PIECES: usize = 16;
 const SHEET_PATCHES: usize = 4;
 const CAP_PATCHES: usize = 16;
 const KEPT_CUTS: usize = 64;
@@ -67,7 +66,7 @@ fn cut_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
     let cut = match detail {
         _ if convex => None,
         MeshHulls::Decomposed => super::split::split_exact(triangles),
-        _ => super::split::split(triangles, SPLIT_PIECES),
+        _ => super::split::halved(triangles),
     };
     if let Some(pieces) = cut {
         return pieces;

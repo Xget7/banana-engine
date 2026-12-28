@@ -69,10 +69,13 @@ triangles:*
   an open bowl flat at the rim. `Default` caps the box and keeps a hollow in
   the bowl.
 
-Under `Default` Rook cuts a closed mesh along its own faces when that gives 16
-pieces or fewer. The pieces then follow the surface exactly. A larger or open
-mesh is broken up by VHACD instead. A mesh with thousands of faces may also go
-to VHACD when the cut costs too much to finish.
+Under `Default` Rook halves a closed mesh that is not convex, as Studio does: each piece is cut at the middle of its own bounds, across its longest side, until it is convex or six cuts deep, and each last piece collides as its hull.
+A face lying on a cut goes to the piece below it, also when its solid is in the piece above.
+Measured 0.751: on 77 L prisms of many sizes and arm widths (set `lfill105`) Rook's rays come within 0.02 studs of Studio's on 72, and on the five prisms of `meshes-concave` every ray but the 3 on the long L.
+On four of the other five and on the long L, Studio stops early, leaving a small fill in a larger piece, and no rule for that was found.
+The fifth is 0.08 studs off.
+A bowl of 216 to 8,320 triangles takes 56 to 60 pieces and 40 ms to 1.2 s to cut, in a dev build on a loaded machine.
+An open mesh, or one the cut leaves nothing of, is broken up by VHACD or cut into patches (below).
 
 The limit is the cost of a physics step with moving parts. Milliseconds per
 1/240 step for 10 bowls, release build, rough to within about two times:
@@ -128,16 +131,9 @@ a 10,000 triangle torus took 25 s to merge.
 
 Known differences:
 
-- Curved concave meshes usually need more than 16 pieces, so under `Default`
-  VHACD fills part of their hollow and they sit up to 1.7 studs off their
-  surface.
+- On curved `Default` meshes the halving comes closer to Studio than VHACD did on the tori and the 192 triangle bowl, and no closer by summed ray error on bowls of 768 and 2,048 triangles (sets `precise-probe`, `meshes-decomposition`).
 - An exact cut has more pieces than VHACD made, which costs more in a step when
   such parts move and rest on each other (see the tables).
-- Where Studio's `Default` is a little off a flat face (up to 0.75 stud on a
-  U), Rook's cut is exact.
-  On five concave prisms (set `meshes-concave`) Studio's fills are slopes whose ends lie on halvings of the mesh's bounds.
-  An L of 6 studs with 1 stud arms is filled from (1.5, 1) to (1, 1.5), 1.5 being a quarter of 6, and a flight of steps 9 by 6 from (3.375, 4) to (3, 4.5), three eighths of 9 and three quarters of 6.
-  So Studio cuts such a mesh by planes that halve its bounds, but no stop rule tried predicts all five: the best leaves 8 ray readings wrong, against 9 for the exact cut.
 - Open meshes are not cut. With `PreciseConvexDecomposition` an open mesh that
   lies on its own hull, such as a single-sheet box or bowl, is that one hull, as
   in Studio.
