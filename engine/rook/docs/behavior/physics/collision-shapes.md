@@ -135,6 +135,9 @@ Known differences:
   such parts move and rest on each other (see the tables).
 - Where Studio's `Default` is a little off a flat face (up to 0.75 stud on a
   U), Rook's cut is exact.
+  On five concave prisms (set `meshes-concave`) Studio's fills are slopes whose ends lie on halvings of the mesh's bounds.
+  An L of 6 studs with 1 stud arms is filled from (1.5, 1) to (1, 1.5), 1.5 being a quarter of 6, and a flight of steps 9 by 6 from (3.375, 4) to (3, 4.5), three eighths of 9 and three quarters of 6.
+  So Studio cuts such a mesh by planes that halve its bounds, but no stop rule tried predicts all five: the best leaves 8 ray readings wrong, against 9 for the exact cut.
 - Open meshes are not cut. With `PreciseConvexDecomposition` an open mesh that
   lies on its own hull, such as a single-sheet box or bowl, is that one hull, as
   in Studio.
