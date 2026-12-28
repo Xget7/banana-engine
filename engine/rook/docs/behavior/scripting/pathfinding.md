@@ -71,15 +71,15 @@ A walk around such a part that falls back to Rook's grid search turns at the cor
 ## The cost at which a patch of material is left
 
 A patch of grass 0.1 thick lies across a walk of 40 studs, and Studio was asked for paths at Grass costs 2, 3, 4, 6 and up.
+Patches 4, 8 and 8 by 32 studs are walked around from cost 6, and a patch 16 by 16 from cost 2, in Studio and in Rook (set `terrain-navigation/costswitch`).
 
-| Patch width and length | Studio walks around from cost | Rook walks around from cost |
-| --- | --- | --- |
-| 4 by 16 | 6 | 3 |
-| 8 by 16 | 6 | 2 |
-| 16 by 16 | 2 | 2 |
-| 8 by 32 | 6 | 3 |
+In `terrain-navigation/patchswitch`, twelve patches 2 to 12 wide and 16 or 32 long are left at costs from 4.75 to 34.16.
+Rook's cost matches Studio's on nine of them and is 0.06 higher on the other three.
+This follows from the shape of the walk around costly material, described below, and needs no separate pricing rule.
 
-The rule Studio follows is not known.
+The same set asks when a jump over a 4 stud gap replaces a walk over an island 12 or 20 studs to the side.
+Studio jumps up to a `Jump` cost of 1.37 and 7.09, and Rook up to less than 1 and 1.74.
+The price Studio gives a jump is not known.
 
 ## A PassThrough volume above the floor
 
