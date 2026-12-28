@@ -41,7 +41,8 @@ const tab = await openTab({
  window.el=selector=>document.querySelector('#planner '+selector);
  window.hotbarReachable=()=>{
    const canvas=document.querySelector('canvas'), box=canvas.getBoundingClientRect();
-   return document.elementFromPoint(box.left+box.width/2,box.bottom-63)===canvas;
+   const offset=parseFloat(el('form').style.getPropertyValue('--slot-shift')) || 0;
+   return document.elementFromPoint(box.left+box.width/2+offset,box.bottom-63)===canvas;
  };
  window.design=selector=>document.querySelector('#design-board')?.querySelector(selector);
  `,
@@ -115,25 +116,12 @@ async function draft(text) {
   await send('Input.insertText', { text });
 }
 async function canSend() {
-  await until(
-    `{
-      const button=el('.go'), style=getComputedStyle(button);
-      !button.disabled && style.backgroundColor==='rgb(23, 107, 255)' &&
-        style.color==='rgb(255, 255, 255)' && style.opacity==='1'
-    }`,
-    'enabled blue send button with a white arrow',
-    3000,
-  );
+  await until("!el('.go').disabled && el('.go').offsetWidth>0", 'ready to send', 3000);
 }
 async function emptyDraft() {
   assert(await read("el('.go').disabled"));
   await draft('   ');
   assert(await read("el('.go').disabled"));
-  await until(
-    "getComputedStyle(el('.go')).backgroundColor!=='rgb(23, 107, 255)'",
-    'muted send button',
-    3000,
-  );
   await press('Enter', 13);
 }
 async function fits(selector) {
@@ -193,7 +181,10 @@ async function checkMotion(group) {
     existsSync(new URL('../../out/visuals/' + name + '.webm', import.meta.url)),
   ).length;
   if (process.env.CHECK_VISUALS === '1') assert.equal(expected, 4, 'preview assets for ' + group);
-  assert.equal(await read("document.querySelectorAll('.scene-pick svg').length"), 0);
+  await until(
+    "Array.from(document.querySelectorAll('.scene-pick')).every(button=>button.querySelector('video, img')?.naturalWidth>0 || !!button.querySelector('video'))",
+    group + ' previews load',
+  );
   await until(clips + '.length===' + expected, group + ' video count');
   if (!expected) return;
   const preference = (value) =>
@@ -248,6 +239,10 @@ async function chatLayout() {
   );
 }
 async function previews() {
+  await until(
+    "Array.from(el('.visuals').querySelectorAll('img')).filter(img=>img.naturalWidth && img.offsetWidth).length===3",
+    'Visuals thumbnails',
+  );
   await click('.visuals');
   const labels = () =>
     read("Array.from(document.querySelectorAll('.scene-pick'), b=>b.textContent.trim())");
@@ -501,10 +496,8 @@ try {
   assert.equal(await read("design('textarea, .decisions button')"), null);
   await closeDesign();
   assert.equal(await read("el('form').dataset.interview"), 'question');
-  assert.equal(await read("el('.lift').ariaExpanded"), 'false');
   assert(await read("el('.go').disabled"));
   await draft('Race to the park');
-  await click('.lift');
   await chatLayout();
   assert.equal(await read("el('.lift').ariaExpanded"), 'true');
   const history = await read("el('.chat-history').innerText");
@@ -518,7 +511,12 @@ try {
   await read("el('textarea').focus()");
   assert.doesNotMatch(history, /Race to the park/);
   await press('Escape', 27);
-  await until("!el('.chat-history') && el('.lift').ariaExpanded==='false'", 'close history', 3000);
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await send('Input.dispatchMouseEvent', { type, x: 420, y: 240, button: 'left', clickCount: 1 });
+  assert.equal(await read("el('.lift').ariaExpanded"), 'true');
+  assert.equal(await read("el('.chat-history').innerText"), history);
+  await click('.lift');
+  await until("!el('.chat-history').offsetHeight", 'close history', 3000);
   assert.equal(await read("el('textarea').value"), 'Race to the park');
   await canSend();
   await click('.idea-undo');
@@ -717,7 +715,7 @@ try {
     );
     await wait(120);
     await checkSketch();
-    await click('.lift');
+    if (await read("el('.lift').ariaExpanded==='false'")) await click('.lift');
     await chatLayout();
     const history = await read("el('.chat-history').innerText");
     assert(history.includes(message));
@@ -731,12 +729,13 @@ try {
         .every(item=>item.innerText!=='Build a bench')`),
       'previous plans stay out of the conversation',
     );
-    assert(
-      await read(`{
-      const panel=el('.chat-history');
-      panel.scrollTop+panel.clientHeight >= panel.scrollHeight-1
-    }`),
+    await until(
+      `{
+        const panel=el('.chat-history');
+        panel.scrollTop+panel.clientHeight >= panel.scrollHeight-1
+      }`,
       'latest message visible at ' + width,
+      3000,
     );
     await click('.history-nav button:first-child');
     await until(
@@ -747,7 +746,7 @@ try {
     await click('.history-nav button:last-child');
     await until("el('.history-nav button:last-child').disabled", 'latest message', 3000);
     await click('.lift');
-    await until("!el('.chat-history')", 'collapse history', 3000);
+    await until("!el('.chat-history').offsetHeight", 'collapse history', 3000);
     assert.ok(
       await read(
         "el('form').scrollWidth<=el('form').clientWidth && el('.prompt').getBoundingClientRect().top>0",
@@ -843,8 +842,6 @@ try {
     "document.querySelector('#planner').classList.contains('folded')",
     'narrow workspace with a point',
   );
-  assert.equal(await read("el('.lift').ariaExpanded"), 'false');
-  await click('.lift');
   await chatLayout();
   assert.deepEqual(
     await read(

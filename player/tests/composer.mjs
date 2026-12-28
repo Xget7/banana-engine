@@ -105,31 +105,22 @@ try {
   assert.equal((await box('#planner .go')).height, 30);
   assert.equal((await box('#planner .chat-drag .visuals')).height, 28);
   await until("document.querySelector('#planner form').style.clipPath", 'hotbar bounds');
-  const slotTop = await read(`{
-    const form=document.querySelector('#planner form');
-    const tops=[...form.style.clipPath.matchAll(/--hotbar-y\\) \\+ (-?[\\d.]+)px/g)]
-      .map(([,offset])=>+offset);
-    document.querySelector('canvas').getBoundingClientRect().bottom+Math.min(...tops)
-  }`);
-  assert(
-    slotTop - opening.bottom >= 14,
-    `the composer clears the hotbar, got ${slotTop - opening.bottom}px`,
-  );
-  const idle = await read(`{
-    const go=document.querySelector('#planner .go');
-    const {backgroundColor,color}=getComputedStyle(go);
-    const paint=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
-    const rgba=value=>{
-      paint.clearRect(0,0,1,1);
-      paint.fillStyle=value;
-      paint.fillRect(0,0,1,1);
-      return [...paint.getImageData(0,0,1,1).data];
-    };
-    [go.disabled,rgba(backgroundColor),rgba(color)]
-  }`);
-  assert(idle[0], 'nothing to send yet');
-  assert.deepEqual(idle[1], [48, 88, 156, 255], 'an idle send button is solid muted blue');
-  assert.deepEqual(idle[2], [181, 212, 255, 255], 'an idle send button has a pale blue arrow');
+  const slotCenter = () =>
+    read(`{
+      const canvas=document.querySelector('canvas').getBoundingClientRect();
+      const offset=parseFloat(document.querySelector('#planner form').style.getPropertyValue('--slot-shift')) || 0;
+      canvas.left+canvas.width/2+offset
+    }`);
+  assert.equal((await read('innerHeight')) - opening.bottom, 8);
+  assert.ok((await slotCenter()) - 30 >= opening.right + 14, 'the Lantern clears the composer');
+  const sendStyle = () =>
+    read(`{
+      const button=document.querySelector('#planner .go');
+      const {backgroundColor,color}=getComputedStyle(button);
+      [button.disabled,backgroundColor,color]
+    }`);
+  const idle = await sendStyle();
+  assert.ok(idle[0]);
   await read("document.querySelector('#planner .prompt textarea').focus()");
   for (const letter of ['a', ' ', 'b']) {
     const code = letter === ' ' ? 'Space' : 'Key' + letter.toUpperCase();
@@ -138,6 +129,24 @@ try {
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...press });
   }
   assert.equal(await read("document.querySelector('#planner .prompt textarea').value"), 'a b');
+  await until("!document.querySelector('#planner .go').disabled", 'ready to send');
+  const active = await sendStyle();
+  assert.notEqual(active[1], idle[1], 'typing visibly activates Send');
+  for (const [, fill, ink] of [idle, active]) {
+    const luminance = (color) =>
+      color
+        .match(/\d+/g)
+        .slice(0, 3)
+        .reduce((sum, value, i) => {
+          const c = value / 255;
+          return (
+            sum +
+            [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+          );
+        }, 0);
+    const [dark, light] = [fill, ink].map(luminance).sort((a, b) => a - b);
+    assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, 'the arrow contrasts with its fill');
+  }
   await send('Input.dispatchKeyEvent', {
     type: 'keyDown',
     code: 'KeyA',
@@ -185,7 +194,7 @@ try {
   assert(moved.y < 220 && moved.y > 145);
   const handle = await box('#planner .emblem');
   const floor = await read('innerHeight - 1');
-  const midpoint = await gameCenter();
+  const midpoint = await slotCenter();
   await mouse('mousePressed', handle.x + 16, handle.y + 16, 1);
   const target = midpoint - moved.width / 2 + 24;
   await mouse('mouseMoved', target, floor, 1);
@@ -237,6 +246,12 @@ try {
     });
     await wait(150);
     await centered(width <= 920);
+    const form = await box('#planner form');
+    const slot = await slotCenter();
+    assert(
+      (slot - 30 >= form.right + 14 && slot + 30 <= width) || 820 - form.bottom >= 79,
+      'the Lantern and composer fit at ' + width,
+    );
     assert(
       await read(
         'document.querySelector("#planner form").scrollWidth <= document.querySelector("#planner form").clientWidth',

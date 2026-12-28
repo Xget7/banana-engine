@@ -14,12 +14,12 @@
   --graphite: #18191b;
   --edge: #ffffff21;
   --panel-shadow: inset 0 1px 0 #ffffff0d, 0 12px 32px #0003, 0 2px 5px #0002;
-  --blue: #176bff;
-  --blue-hover: #125be0;
   --tile: #2c2f36;
   --tile-hover: #383c45;
-  --idle: #30589c;
-  --idle-ink: #b5d4ff;
+  --send: #c4fa51;
+  --send-hover: #d6ff7c;
+  --send-ink: #18220d;
+  --send-idle: #a5c454;
   --red: #e15554;
   --saffron: #e1bc29;
   --green: #3bb273;

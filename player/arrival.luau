@@ -49,6 +49,14 @@ task.spawn(function()
   if not bar then
     return
   end
+  local dock = Instance.new("BindableEvent")
+  dock.Name = "CityHotbar"
+  dock.Parent = game:GetService("ReplicatedStorage")
+  local shift = 0
+  dock.Event:Connect(function(offset)
+    bar.Position = bar.Position + UDim2.fromOffset(offset - shift, 0)
+    shift = offset
+  end)
   local previous
   local function publish()
     local slots = {}

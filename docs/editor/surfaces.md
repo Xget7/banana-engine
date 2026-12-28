@@ -19,7 +19,9 @@ Size the game canvas to the space beside the sidebar and center the loading indi
 The compact desktop sidebar uses 56 px.
 Use the full window in immersive mode and below the desktop breakpoint.
 Give the grip and submit button equal space so the field stays centered.
-Keep visible Backpack slots in front of the composer, including after a drag or resize.
+Dock the centered composer 8 px above the bottom edge.
+Place visible Backpack slots to its right when they fit, and reserve their height below the composer otherwise.
+Keep slots in front of the composer during a drag and center them again in immersive mode.
 Keep the upper-right game toolbar and command bar independently movable.
 Preserve the command bar position through immersive mode and reset it on reload.
 
@@ -52,7 +54,7 @@ Keep long titles readable in details and let secondary controls collapse before 
 Treat the **prompt card** as the reference for every floating editor panel.
 Use its shared surface in [planner.css](../../player/planner.css) for the composer, visual picker and model menu.
 Use a solid graphite background, a 20 px radius and a solid 6 px ring around the chat.
-Keep the send button muted while the input is empty.
+Keep queued tasks in the conversation and To-do so they never add a heading to the input.
 Use one composer for the opening idea, questions and follow-ups.
 Show failed build checks in **Robots** and keep them out of the conversation.
 Name the robots on a request in its chat row, as in "VFX is on it", with the first one's face on the corner of the planner's.
@@ -99,7 +101,9 @@ Keep all four out of the chat.
 Keep **To-do** and **Import 3D** in the sidebar.
 Reserve chat for prompts, interview questions and the conversation.
 Keep this tab’s conversation directly above the prompt, at the same width.
-The centered arrow folds the rows.
+Keep history open through replies, clicks in the world, Escape and menu changes.
+Only the centered arrow folds the rows.
+Slide new rows into view and animate the fold unless the creator prefers reduced motion.
 Arrows for the first and latest messages appear when the conversation overflows.
 Show the creator’s portrait and send time with each message.
 Show the Interviewer’s activity while a reply is pending.
@@ -171,10 +175,11 @@ Robots never collide, block a pick or change the exported place.
 ## Color and focus
 
 - Use solid graphite surfaces without blur, white text and a white primary action with dark lettering, except where a color below names the action.
-  Give Accept a green fill and the send button a blue one, both with white lettering, and make an empty send button a solid muted blue with a pale blue arrow.
+  Give Accept a green fill with white lettering.
+  Give Send a lime fill with a dark arrow and soften the lime when the input is empty.
   Keep blue for fills, and use white for small icons, text and focus outlines on dark panels.
 - Give each color one meaning.
-  Grey is work under way, lilac a robot that thinks, blue is send and point, saffron a repair, orange a robot that needs an answer, green finished work to review and keep, and red a failure or a removal.
+  Grey is work under way, lilac a robot that thinks, lime is send, blue is point, saffron a repair, orange a robot that needs an answer, green finished work to review and keep, and red a failure or a removal.
   Fill the answers themselves with lilac, and turn Reject, Decline and Discard red only under the pointer.
   Mix a color with white for small text until it reads at 4.5:1 on graphite.
   Keep the Banana mark and name in the sidebar.
@@ -184,6 +189,15 @@ Robots never collide, block a pick or change the exported place.
 - Highlight worker rows on hover and show a visible focus outline for keyboard navigation.
   Keep the status text visible when the row is collapsed.
   Support arrow keys and Home on both drag grips.
+
+## 28 December 2026 | How much space does a queued task need?
+
+BE-587 removed a duplicate task heading and specialist row from the composer.
+With a simulated editor host, the input stayed 92 px tall through a preview with a queued follow-up and a request that went straight to To-do.
+At 1280 px the Lantern cleared its right edge by 16 px and the input sat 8 px from the bottom.
+At 390 px the Lantern moved below the input and returned to the center of the game in immersive mode.
+The [Visuals button](../../player/interview/ui.jsx) uses each available capture independently and shows [illustrations](../../player/visuals.svg) for missing posters.
+Check long translated model names and larger inventories separately.
 
 ## 22 December 2026 | How does finished work look before Accept?
 
@@ -263,7 +277,7 @@ The [composer test](../../player/tests/composer.mjs) checks the visible indicato
 BE-552 followed creator feedback that the HUD used too much color.
 The [composer](../../player/planner.css) and [task board](../../player/tickets.css) share solid graphite surfaces and white actions.
 The worker plan, since retired, used a translucent graphite gradient in the scene.
-The [interview test](../../player/tests/interview.mjs) checks the dim empty send button and a white arrow on blue once a message is ready.
+The [composer test](../../player/tests/composer.mjs) now checks contrast for both states of the send button.
 
 During offline playback at 390 by 844, a missing content warning covered part of the active item.
 Moving the warning below the toolbar let the canvas receive the tap at the slot while the warning remained clickable.

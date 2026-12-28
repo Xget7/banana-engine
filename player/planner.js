@@ -94,7 +94,10 @@ function moveComposer(root, canvas, gameKey, onImmersive) {
     if (
       !e.isPrimary ||
       e.button !== 0 ||
-      (!grip && e.target.closest('button,select,input,textarea,output,.idea-card,.chat-popover'))
+      (!grip &&
+        e.target.closest(
+          'button,select,input,textarea,output,.idea-card,.chat-popover,.chat-stack',
+        ))
     )
       return;
     const bounds = bar.getBoundingClientRect();
@@ -591,7 +594,11 @@ function planner(
       if (e.key === 'Escape' && interview.active && root.contains(e.target)) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (interview.idle || (interview.starting && form.dataset.interview === 'idea'))
+        if (
+          interview.idle ||
+          form.querySelector('.chat-history:not([inert])') ||
+          (interview.starting && form.dataset.interview === 'idea')
+        )
           document.activeElement.blur();
         else interview.leave();
         return;

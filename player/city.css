@@ -103,6 +103,7 @@
   border-top: 1px solid var(--edge);
 }
 body:has(#planner) #load-warning {
+  inset: 108px 18px auto auto;
   z-index: 3;
   font: var(--type-meta);
   background: var(--tile);

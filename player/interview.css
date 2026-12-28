@@ -317,8 +317,8 @@
   padding: 4px;
 }
 #planner .chat-drag button {
-  background: #ffffff0d;
-  box-shadow: inset 0 0 0 1px #ffffff0d;
+  background: #ffffff12;
+  box-shadow: inset 0 0 0 1px #ffffff18;
   border-radius: 8px;
   height: 28px;
   color: white;
@@ -340,7 +340,8 @@
 }
 #planner .chat-drag .visuals {
   position: relative;
-  color: #ffffffda;
+  color: white;
+  font: var(--type-tag);
   gap: 6px;
 }
 #planner .visuals span {
@@ -348,11 +349,12 @@
   padding: 0 1px;
 }
 #planner .visuals img {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 19px;
+  filter: saturate(1.25) brightness(1.18);
   object-fit: cover;
   border-radius: 4px;
-  margin: 0 -1px;
+  margin: 0 -2px;
   outline: 1px solid #0007;
   box-shadow: 0 2px 4px #0005;
   transition: transform var(--motion-fast) var(--ease-out);
@@ -409,7 +411,7 @@
   color: var(--dim);
 }
 #planner .chat-drag :is(.visuals, .chat-tag):disabled {
-  opacity: 0.5;
+  color: var(--dim);
   cursor: default;
 }
 #planner .chat-drag button:enabled:hover,
@@ -564,6 +566,17 @@
   position: absolute;
   bottom: calc(100% + 7px);
   inset-inline: 0;
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--motion-panel) var(--ease-out);
+}
+#planner .chat-stack:has(.chat-history[inert]) {
+  grid-template-rows: 0fr;
+}
+@starting-style {
+  #planner .chat-stack {
+    grid-template-rows: 0fr;
+  }
 }
 #planner form.below .chat-stack {
   display: contents;
@@ -598,14 +611,15 @@
   transform: rotate(180deg);
 }
 #planner .chat-history {
-  display: block;
-  position: static;
-  background: none;
-  padding: 0;
-  border: none;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  cursor: auto;
+  transition: opacity var(--motion-fast) var(--ease-out);
   border-radius: 15px 15px 18px 18px;
-  box-shadow: none;
-  max-height: min(var(--history-room, 32dvh), clamp(142px, 24dvh, 240px));
+  max-height: min(var(--history-room, 32dvh), var(--history-height, 112px));
   font: var(--type-input);
   scrollbar-width: none;
   overflow-wrap: anywhere;
@@ -618,8 +632,20 @@
     transparent
   );
 }
+#planner .chat-history:has(.chat-turn:last-child .chat-images) {
+  --history-height: 166px;
+}
+@container (max-width: 420px) {
+  #planner .chat-history {
+    --history-height: 156px;
+  }
+}
+#planner .chat-history[inert] {
+  opacity: 0;
+  pointer-events: none;
+}
 #planner .chat-history[data-start="false"] {
-  --fade-start: min(44px, 30%);
+  --fade-start: min(16px, 15%);
 }
 #planner .chat-history[data-end="false"] {
   --fade-end: min(24px, 18%);
@@ -629,7 +655,11 @@
 }
 #planner form.below .chat-history {
   position: absolute;
-  max-height: min(var(--gallery-room), 240px);
+  inset: calc(100% + 10px) 0 auto;
+  max-height: min(var(--gallery-room), var(--history-height, 112px));
+}
+#planner form.below .chat-history[inert] {
+  display: none;
 }
 #planner .chat-messages,
 #planner .chat-turn {
@@ -769,7 +799,7 @@
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--send);
   animation: chat-dot 1.2s ease-in-out infinite;
 }
 #planner .chat-dots i:nth-child(2) {
@@ -885,10 +915,6 @@
   border-radius: 9px;
   font: var(--type-tag);
 }
-#planner .visual-options .scene-pick:not(:has(img, video)) {
-  min-height: 40px;
-  padding: 6px;
-}
 #planner .scene-pick :is(img, video) {
   width: 100%;
   height: auto;
@@ -947,12 +973,18 @@
   #planner .visuals:hover img:last-child {
     transform: translate(3px, -1px) rotate(14deg);
   }
+  #planner .chat-turn:last-child > * {
+    animation: banana-enter var(--motion-panel) var(--ease-out) backwards;
+  }
+  #planner .chat-turn:last-child > :nth-child(2) {
+    animation-delay: 45ms;
+  }
   #planner .lift svg {
     transition: transform var(--motion-panel) var(--ease-out);
   }
 }
 @container (max-width: 355px) {
-  #planner .visuals span {
+  #planner .visuals img:not(:last-child) {
     display: none;
   }
   #planner .chat-avatar {
@@ -1029,7 +1061,20 @@
   #planner .idea-details p {
     margin-block: 0;
   }
-  #planner form:has(.chat-history) .idea-details,
+  #planner form.interviewing:has(.chat-history:not([inert])) {
+    max-height: calc(100dvh - var(--dock) - 90px);
+  }
+  #planner form:has(.chat-history:not([inert])) .idea-card:has(.idea-details) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  #planner form:has(.chat-history:not([inert])) .idea-card:has(.idea-details) .idea-heading {
+    grid-area: 1 / 1;
+    max-height: 44px;
+  }
+  #planner form:has(.chat-history:not([inert])) .idea-card:has(.idea-details) .idea-actions {
+    grid-area: 1 / 2;
+  }
   #planner form:has(.idea-details) .chat-drag {
     display: none;
   }
@@ -1104,7 +1149,7 @@
   opacity: 1;
   outline: 2px solid var(--primary);
 }
-#planner :is(.idea-choices, .idea-queue) {
+#planner .idea-choices {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
@@ -1796,13 +1841,6 @@
 #planner .chat-drag .chat-model + .chat-grip {
   margin-left: 0;
 }
-#planner .idea-queue li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--dim);
-  font: var(--type-meta);
-}
 @container (max-width: 430px) {
   #planner .idea-card:has(.idea-actions:empty) .idea-heading {
     grid-area: 1 / 1;
@@ -1944,15 +1982,6 @@ body.immersive #planner .point-card {
   height: 30px;
   padding: 0;
   border-radius: 9px;
-  background: var(--blue);
-  color: white;
-}
-#planner .point-row button:enabled:hover {
-  background: var(--blue-hover);
-}
-#planner .point-row button:disabled {
-  background: var(--idle);
-  color: var(--idle-ink);
 }
 #planner .point-row button svg {
   width: 15px;
@@ -1980,15 +2009,8 @@ body.immersive #planner .point-card {
 #planner .creator-message:is(:hover, :focus-within) .chat-copy {
   opacity: 1;
 }
-#planner form .lift[aria-expanded="true"] {
-  opacity: 0;
-}
-#planner .chat-stack:is(:hover, :focus-within) .lift[aria-expanded="true"] {
-  opacity: 1;
-}
 @media (pointer: coarse) {
-  #planner .chat-copy,
-  #planner form .lift[aria-expanded="true"] {
+  #planner .chat-copy {
     opacity: 1;
   }
 }

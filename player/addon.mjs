@@ -39,6 +39,7 @@ export default async function bananaEngine({ manual, world }) {
     events: ['CityPlanner', 'CityModels', 'CityItems', 'CityRobots'],
     files: [
       'banana.svg',
+      'visuals.svg',
       'robots.png',
       'robot-faces.webp',
       'blueprint-model.js',

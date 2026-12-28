@@ -1662,6 +1662,8 @@ function Preview({ kind, files, still = false }) {
   const poster = 'visuals/' + kind + '.webp';
   const video = useRef(null);
   const [failed, setFailed] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const image = files.has(poster) && !missing ? poster : 'visuals.svg#' + kind;
   const play = !still && files.has(clip) && !failed;
   useEffect(() => {
     if (!play) return;
@@ -1683,12 +1685,12 @@ function Preview({ kind, files, still = false }) {
       el.pause();
     };
   }, [play]);
-  if (!play) return files.has(poster) ? <img src={poster} alt="" draggable={false} /> : null;
+  if (!play) return <img src={image} alt="" draggable={false} onError={() => setMissing(true)} />;
   return (
     <video
       ref={video}
       src={clip}
-      poster={files.has(poster) ? poster : undefined}
+      poster={image}
       muted
       playsInline
       loop
@@ -2489,7 +2491,7 @@ function Conversation({
   outgoing,
   player,
   expanded,
-  flip,
+  toggle,
   stateOf,
   answers,
   workers,
@@ -2534,100 +2536,91 @@ function Conversation({
         className="lift"
         type="button"
         aria-label="Conversation"
-        aria-controls={expanded ? 'conversation' : undefined}
+        aria-controls="conversation"
         aria-expanded={expanded}
-        onClick={() => flip('history')}
+        onClick={toggle}
       >
         <Icon name="right" />
       </button>
-      {expanded && (
-        <>
-          {!(edges.start && edges.end) && (
-            <div className="history-nav">
-              <button
-                type="button"
-                aria-label="First message"
-                disabled={edges.start}
-                onClick={() => {
-                  messages.current.scrollTop = 0;
-                  measure();
-                }}
-              >
-                <Icon name="up" />
-              </button>
-              <button
-                type="button"
-                aria-label="Latest message"
-                disabled={edges.end}
-                onClick={() => {
-                  messages.current.scrollTop = messages.current.scrollHeight;
-                  measure();
-                }}
-              >
-                <Icon name="up" />
-              </button>
-            </div>
-          )}
-          <section
-            id="conversation"
-            ref={messages}
-            aria-label="Conversation"
-            tabIndex={edges.start && edges.end ? undefined : 0}
-            className="chat-history chat-popover"
-            data-start={edges.start}
-            data-end={edges.end}
-            onScroll={measure}
+      {expanded && !(edges.start && edges.end) && (
+        <div className="history-nav">
+          <button
+            type="button"
+            aria-label="First message"
+            disabled={edges.start}
+            onClick={() => {
+              messages.current.scrollTop = 0;
+              measure();
+            }}
           >
-            <div className="chat-messages">
-              {turns.map((turn) => (
-                <div key={turn.id ?? turn.sentAt} className="chat-turn">
-                  <CreatorMessage turn={turn} player={player} now={now} />
-                  {turn.jobs?.map((job) => (
-                    <Activity
-                      key={job.slot}
-                      job={{ ...job, state: stateOf(job) }}
-                      workers={workers.filter((robot) => robot.job === job.id)}
-                    />
-                  ))}
-                  {turn.pending && (
-                    <Activity
-                      message={turn.message}
-                      asker={turn.asker}
-                      nameOf={nameOf}
-                      workers={workers}
-                    />
-                  )}
-                  {turn.queued?.map(({ role, label, goal }) => (
-                    <Outcome key={role + goal} state="Queued" role={role} icon="tickets">
-                      Queued <strong>{label}</strong>
-                    </Outcome>
-                  ))}
-                  {turn.note && (
-                    <Outcome state="Settled" icon="check">
-                      {turn.note}
-                    </Outcome>
-                  )}
-                  {turn.response?.reply && turn.response !== current && (
-                    <Reply
-                      turn={turn}
-                      answers={answers}
-                      player={player}
-                      now={now}
-                      nameOf={nameOf}
-                    />
-                  )}
-                </div>
+            <Icon name="up" />
+          </button>
+          <button
+            type="button"
+            aria-label="Latest message"
+            disabled={edges.end}
+            onClick={() => {
+              messages.current.scrollTop = messages.current.scrollHeight;
+              measure();
+            }}
+          >
+            <Icon name="up" />
+          </button>
+        </div>
+      )}
+      <section
+        id="conversation"
+        ref={messages}
+        aria-label="Conversation"
+        tabIndex={edges.start && edges.end ? undefined : 0}
+        className="chat-history"
+        inert={!expanded}
+        data-start={edges.start}
+        data-end={edges.end}
+        onScroll={measure}
+      >
+        <div className="chat-messages">
+          {turns.map((turn) => (
+            <div key={turn.id ?? turn.sentAt} className="chat-turn">
+              <CreatorMessage turn={turn} player={player} now={now} />
+              {turn.jobs?.map((job) => (
+                <Activity
+                  key={job.slot}
+                  job={{ ...job, state: stateOf(job) }}
+                  workers={workers.filter((robot) => robot.job === job.id)}
+                />
               ))}
-              {outgoing && (
-                <div className="chat-turn">
-                  <CreatorMessage turn={outgoing} player={player} now={now} />
-                  <Activity asker={outgoing.asker} nameOf={nameOf} />
-                </div>
+              {turn.pending && (
+                <Activity
+                  message={turn.message}
+                  asker={turn.asker}
+                  nameOf={nameOf}
+                  workers={workers}
+                />
+              )}
+              {turn.queued?.map(({ role, label, goal }) => (
+                <Outcome key={role + goal} state="Queued" role={role} icon="tickets">
+                  Queued <strong>{label}</strong>
+                </Outcome>
+              ))}
+              {turn.note && (
+                <Outcome state="Settled" icon="check">
+                  {turn.note}
+                </Outcome>
+              )}
+              {turn.response?.reply && turn.response !== current && (
+                <Reply turn={turn} answers={answers} player={player} now={now} nameOf={nameOf} />
               )}
             </div>
-          </section>
-        </>
-      )}
+          ))}
+          {outgoing && (
+            <div key={outgoing.sentAt} className="chat-turn">
+              <CreatorMessage turn={outgoing} player={player} now={now} />
+              <Activity asker={outgoing.asker} nameOf={nameOf} />
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }
@@ -2794,7 +2787,6 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
   }
   const [asking, setAsking] = useState(0);
   const [answers, setAnswers] = useState({});
-  const [queued, setQueued] = useState([]);
   const latestTurn = useRef(null);
   const { work } = project;
   const hud = work?.hud;
@@ -2822,10 +2814,6 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
     setChip(null);
     setPicked([]);
     aimAtObjects(false);
-  }
-
-  function dismiss() {
-    setQueued([]);
   }
 
   function settle(kind, before, after) {
@@ -2897,7 +2885,6 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
       pending: true,
     });
     if (!aside) clear();
-    dismiss();
     setIssue('');
     setAsking((count) => count + 1);
     project.begin(shown);
@@ -2937,7 +2924,6 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
     report(turn, shown, result, !!waiting);
     if (brief) showBrief(brief);
     if (latestTurn.current !== turn) return;
-    if (result.queued) setQueued(result.queued);
     const pointed = aimed?.path && targets[0] === aimed;
     if (pointed && result.kind === 'clarify' && aside)
       setAimed((current) => current ?? { ...aimed, draft: '' });
@@ -3035,11 +3021,9 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
     picked,
     setPicked,
     working,
-    queued,
     question,
     planned: free && !working && project.planned,
     clear,
-    dismiss,
     answer,
     take,
     pick,
@@ -3098,6 +3082,7 @@ function Composer({
     answer = useRef(null),
     panel = useRef(null);
   const [popup, setPopup] = useState(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 920px)').matches);
   useEffect(() => {
     const query = matchMedia('(max-width: 920px)');
@@ -3108,7 +3093,7 @@ function Composer({
   const [design, setDesign] = useState(false);
   const [turns, setTurns] = useState([]);
   const [outgoing, setOutgoing] = useState(null);
-  const showingActivity = outgoing && popup === 'history';
+  const showingActivity = outgoing && historyOpen;
   const [hasInput, setHasInput] = useState(false);
   const [live, setLive] = useState(null);
   const sendFailure = card ? 'Couldn’t send your answer.' : 'Couldn’t send your idea.';
@@ -3142,7 +3127,7 @@ function Composer({
       remember(next);
     },
   });
-  const { question, queued } = omni && !screen ? omnibox : {};
+  const { question } = omni && !screen ? omnibox : {};
   const correcting = omni && !!omnibox.picked[0]?.job;
   const imageLimit = (omni && !screen && !correcting && omnibox.hud.omnibox.images) || 0;
   const attached = imageLimit ? images : [];
@@ -3179,9 +3164,9 @@ function Composer({
   const ideas = omni && (card || project.work.units.length) ? additions : starters;
   const told =
     question &&
-    popup === 'history' &&
+    historyOpen &&
     turns.some((turn) => turn.question === question.id && turn.response?.reply);
-  const feedback = question ? !told && (question.question ?? 'Which one?') : queued?.[0]?.goal;
+  const feedback = question && !told && (question.question ?? 'Which one?');
   const stepped = question?.steps > 1;
   const planned = omni && !screen && !question && !hasInput && omnibox.planned;
   const choices = planned || !!question;
@@ -3212,11 +3197,7 @@ function Composer({
       if (event.type === 'keydown') {
         if (event.key !== 'Escape') return;
         (active ? answer : input).current.focus({ preventScroll: true });
-      } else if (
-        event.target.closest('.chat-popover,.visuals,.chat-stack,.idea-picker,.point-card') ||
-        (popup === 'history' && event.target.closest('#planner :is(.prompt, .idea-card)'))
-      )
-        return;
+      } else if (event.target.closest('.chat-popover,.visuals,.idea-picker,.point-card')) return;
       setPopup(null);
     }
     document.addEventListener('pointerdown', close);
@@ -3226,8 +3207,9 @@ function Composer({
       window.removeEventListener('keydown', close);
     };
   }, [popup, active]);
-  function flip(panel) {
-    setPopup(popup === panel ? null : panel);
+  function openHistory() {
+    setPopup(null);
+    setHistoryOpen(true);
   }
   function logTurn(turn) {
     setTurns((previous) => [...previous.slice(-39), turn]);
@@ -3271,7 +3253,6 @@ function Composer({
   }
   function clearTarget() {
     omnibox.clear();
-    omnibox.dismiss();
     setScreen(null);
     setIssue('');
     setPopup(null);
@@ -3328,7 +3309,7 @@ function Composer({
     attach(files);
   }
   function reply(send) {
-    setPopup('history');
+    openHistory();
     const sent = send();
     focusAnswer();
     return sent;
@@ -3414,7 +3395,7 @@ function Composer({
     syncSend();
     setIssue('');
     setDrawing(true);
-    setPopup('history');
+    openHistory();
     let failure, clarification;
     try {
       const result = await draw(id, message, { job: screen.job, path: screen.path });
@@ -3461,6 +3442,7 @@ function Composer({
           setLive(false);
           if (data.message.length > 2000) return setIssue('Ideas are limited to 2,000 characters.');
           logTurn({ message: data.message, sentAt });
+          openHistory();
           if (update(asSketch(data.message))) leave();
           return;
         }
@@ -3475,7 +3457,7 @@ function Composer({
           asker: interviewer.role,
         });
         answer.current.value = '';
-        setPopup('history');
+        openHistory();
       }
       const response = await request(data, signal);
       if (pending.current !== current) return;
@@ -3495,7 +3477,7 @@ function Composer({
         logTurn({ message, sentAt, response: reply, asker: interviewer.role });
         setLive(true);
         show(reply);
-        setPopup('history');
+        openHistory();
       } else if (data.action === 'open') {
         setLive(response?.live === true);
         if (!response?.live) openLocalIdea();
@@ -3520,7 +3502,6 @@ function Composer({
       if (pending.current === current) {
         pending.current = null;
         setOutgoing(null);
-        if (data.action !== 'resume') setPopup(null);
         setBusy(false);
       }
     }
@@ -3546,7 +3527,7 @@ function Composer({
     if (omni) {
       answer.current.value = '';
       syncSend();
-      setPopup('history');
+      openHistory();
       if (!attached.length || question?.at < question?.steps) return omnibox.submit(message);
       setImages([]);
       return omnibox.submit(message, attached);
@@ -3584,7 +3565,7 @@ function Composer({
       if (omni && !screen && aiming !== 'many' && !question?.candidates && !omnibox.chip)
         return setAimed({ path, label: targetName(path), mark });
       const answered = omnibox.pick(path, mark, aiming === 'many');
-      if (answered) setPopup('history');
+      if (answered) openHistory();
       focusAnswer();
     },
     place(spot, mark, label) {
@@ -3634,7 +3615,7 @@ function Composer({
   async function sendAimed(message) {
     const target = aimed;
     setAimed(null);
-    setPopup('history');
+    openHistory();
     const sent = await omnibox.send({ message, targets: [target], aside: true });
     if (sent === false) setAimed((next) => next ?? { ...target, draft: message });
   }
@@ -3681,8 +3662,8 @@ function Composer({
           player={player}
           outgoing={outgoing}
           current={active && !busy ? card : null}
-          expanded={popup === 'history'}
-          flip={flip}
+          expanded={historyOpen}
+          toggle={() => setHistoryOpen((open) => !open)}
           stateOf={project.stateOf}
           answers={omnibox.answers}
           workers={project.crew.filter(building).map(({ role, job }) => ({
@@ -3729,16 +3710,6 @@ function Composer({
                   </details>
                 )}
               </div>
-            )}
-            {queued?.length > 0 && (
-              <ul className="idea-queue" aria-label="Queued">
-                {queued.map(({ role, label, goal }) => (
-                  <li key={role + goal} title={goal}>
-                    <Robot role={role} />
-                    Queued {label}
-                  </li>
-                ))}
-              </ul>
             )}
             {question?.models && (
               <Shelf
@@ -3951,20 +3922,18 @@ function Composer({
               aria-pressed={omni ? omnibox.chip === 'visuals' : undefined}
               aria-expanded={popup === 'visuals'}
               onClick={() => {
-                if (!omni) return flip('visuals');
+                if (!omni) return setPopup(popup === 'visuals' ? null : 'visuals');
                 const on = omnibox.chip === 'visuals';
                 setScreen(null);
                 omnibox.setChip(on ? null : 'visuals');
                 setPopup(on ? null : 'visuals');
               }}
             >
-              {files.has('visuals/wave.webp') && (
-                <span aria-hidden="true">
-                  {['sparks', 'portal', 'wave'].map((kind) => (
-                    <Preview key={kind} kind={kind} files={files} still />
-                  ))}
-                </span>
-              )}
+              <span aria-hidden="true">
+                {['wave', 'sparks', 'portal'].map((kind) => (
+                  <Preview key={kind} kind={kind} files={files} still />
+                ))}
+              </span>
               Visuals
             </button>
             {tag && (

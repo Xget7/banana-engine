@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120">
+  <view id="wave" viewBox="0 0 160 120"/>
+  <view id="run" viewBox="160 0 160 120"/>
+  <view id="jump" viewBox="320 0 160 120"/>
+  <view id="dance" viewBox="480 0 160 120"/>
+  <view id="sparks" viewBox="0 120 160 120"/>
+  <view id="portal" viewBox="160 120 160 120"/>
+  <view id="rain" viewBox="320 120 160 120"/>
+  <view id="fireflies" viewBox="480 120 160 120"/>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#1160ea"/><stop offset="1" stop-color="#56edff"/>
+    </linearGradient>
+    <radialGradient id="gold" cy=".8" r=".84">
+      <stop stop-color="#ffef63"/><stop offset=".28" stop-color="#f85c19"/><stop offset="1" stop-color="#451349"/>
+    </radialGradient>
+    <radialGradient id="rift">
+      <stop stop-color="#16084e"/><stop offset=".36" stop-color="#551add"/><stop offset=".51" stop-color="#52faff"/>
+      <stop offset=".58" stop-color="#f5ccff"/><stop offset=".7" stop-color="#9541fc"/><stop offset="1" stop-color="#190a40"/>
+    </radialGradient>
+    <radialGradient id="light">
+      <stop stop-color="white"/><stop offset=".24" stop-color="#fff94e"/><stop offset="1" stop-color="#b3ff2a" stop-opacity="0"/>
+    </radialGradient>
+    <path id="glint" fill="white" d="M0-12Q1 0 9 0Q1 0 0 12Q-1 0-9 0Q-1 0 0-12"/>
+    <g id="face">
+      <rect x="-21" y="-19" width="42" height="36" rx="10" fill="#fff"/>
+      <rect x="-17" y="-13" width="34" height="24" rx="7" fill="#15204d"/>
+      <path d="M-7-4v5M7-4v5" stroke="#60ffed" stroke-width="5" stroke-linecap="round"/>
+      <path d="M-15 21h30v26h-30z" fill="#ffcb28"/><path d="M-15 41h30v7h-30z" fill="#ed7824"/>
+    </g>
+    <g id="pop" stroke-linecap="round" fill="none">
+      <path d="M-20 27L-34 42M20 27L34 42" stroke="#ffce32" stroke-width="13"/>
+      <path d="M-34 42v3M34 42v3" stroke="white" stroke-width="13"/>
+    </g>
+    <g id="stand" stroke="#243787" stroke-width="13">
+      <path d="M-8 47l-4 24M8 47l4 24"/><path d="M-13 69v7M13 69v7" stroke="white"/>
+    </g>
+    <g id="bolt" stroke-linecap="round">
+      <path d="M0 0v-42" stroke="#ffd236" stroke-width="4"/>
+      <path d="M0-51v-8" stroke="#fffca2" stroke-width="3"/>
+    </g>
+    <pattern id="drops" width="32" height="40" patternUnits="userSpaceOnUse" patternTransform="rotate(21)">
+      <path d="M6 2v19m17 5v11" stroke="#baf7ff" stroke-width="3" stroke-linecap="round"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h480v120H0z"/>
+  <path fill="#6941da" d="M480 0h160v120H480z"/>
+  <g fill="#214496" opacity=".48">
+    <ellipse cx="80" cy="107" rx="49" ry="7"/><ellipse cx="240" cy="107" rx="49" ry="7"/>
+    <ellipse cx="400" cy="107" rx="34" ry="4"/><ellipse cx="560" cy="107" rx="49" ry="7"/>
+  </g>
+  <g transform="translate(72 33) rotate(-7)">
+    <use href="#stand"/><use href="#face"/>
+    <path d="M-18 26l-17 17M18 26l17-7 6-17" fill="none" stroke="#ffcb28" stroke-width="13"/>
+    <g fill="white"><circle cx="-35" cy="43" r="8"/><circle cx="42" cy="0" r="8"/></g>
+  </g>
+  <path d="M126 16q8 5 5 14M132 10q11 8 7 23M175 57h27m-15 10h16m-21 11h11" stroke="white" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <g transform="translate(252 30) rotate(18)">
+    <path d="M-7 44l-10 17-25-5M8 43l21 7 8 19" fill="none" stroke="#243787" stroke-width="13"/>
+    <path d="M-14 27l-23 1M15 31l15 4 10-17" fill="none" stroke="#ffcb28" stroke-width="12"/>
+    <use href="#face"/>
+  </g>
+  <g transform="translate(400 29)">
+    <path d="M-10 42l-21 15M10 42l21 15" stroke="#243787" stroke-width="13"/>
+    <use href="#face"/><use href="#pop" transform="translate(0 49) scale(1 -1)"/>
+  </g>
+  <use href="#glint" x="352" y="62"/><use href="#glint" x="445" y="26"/>
+  <g transform="translate(548 33) rotate(-12)"><use href="#stand"/><use href="#face"/><use href="#pop" transform="rotate(-24 0 27)"/></g>
+  <path d="M603 43V17l17-4v22" stroke="#ff87f4" fill="none" stroke-width="5"/>
+  <g fill="#ff87f4"><circle cx="598" cy="43" r="7"/><circle cx="615" cy="35" r="7"/></g>
+  <path fill="url(#gold)" d="M0 120h160v120H0z"/>
+  <g transform="translate(80 215)">
+    <use href="#bolt" transform="rotate(-66)"/><use href="#bolt" transform="rotate(-43) scale(1.35)"/>
+    <use href="#bolt" transform="rotate(-21)"/><use href="#bolt" transform="scale(1.36)"/>
+    <use href="#bolt" transform="rotate(21)"/><use href="#bolt" transform="rotate(43) scale(1.35)"/>
+    <use href="#bolt" transform="rotate(66)"/><use href="#glint" transform="scale(2.4)"/>
+  </g>
+  <use href="#glint" x="23" y="177"/><use href="#glint" x="114" y="151"/>
+  <path fill="#190a40" d="M160 120h160v120H160z"/>
+  <circle cx="240" cy="180" r="60" fill="url(#rift)"/>
+  <ellipse cx="240" cy="180" rx="69" ry="17" transform="rotate(-25 240 180)" fill="none" stroke="#89efff" stroke-width="2"/>
+  <use href="#glint" x="204" y="157"/><use href="#glint" x="272" y="209"/>
+  <path fill="#1d489e" d="M320 120h160v120H320z"/>
+  <path fill="url(#drops)" d="M320 120h160v120H320z"/>
+  <path fill="#6ebeff" d="M320 120h160v28q-11 17-30 9-28 25-58 0-14 9-30-1-29 14-42-3z"/>
+  <path fill="#053c47" d="M480 120h160v120H480z"/>
+  <path fill="#036457" d="M480 240v-49l34 25 16-51 22 50 43-39-6 42 51-30v52z"/>
+  <g fill="url(#light)">
+    <circle cx="503" cy="166" r="16"/><circle cx="560" cy="182" r="29"/><circle cx="611" cy="146" r="19"/>
+    <circle cx="529" cy="208" r="12"/><circle cx="607" cy="210" r="16"/><circle cx="546" cy="142" r="10"/>
+  </g>
+</svg>

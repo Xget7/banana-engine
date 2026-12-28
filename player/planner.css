@@ -871,7 +871,9 @@
   background: #ffffff27;
 }
 #planner form {
-  --dock: 80px;
+  --dock: 8px;
+  --tile: #3a3d44;
+  --tile-hover: #50545e;
   --hotbar-x: 50%;
   --hotbar-y: calc(100% + var(--dock));
   cursor: grab;
@@ -880,7 +882,7 @@
   z-index: 3;
   container-type: inline-size;
   inset-inline: 0;
-  margin-inline: auto;
+  margin: 0 auto;
   bottom: var(--dock);
   width: min(512px, calc(100vw - 36px));
   padding: 8px;
@@ -1018,7 +1020,7 @@ body:has(#planner) #models {
   margin-top: 6px;
   pointer-events: none;
 }
-#planner form:not(.below):has(.chat-history) .chat-avatar {
+#planner form:not(.below):has(.chat-history:not([inert])) .chat-avatar {
   opacity: 0;
   visibility: hidden;
 }
@@ -1034,18 +1036,20 @@ body:has(#planner) #models {
     0 12px 32px -14px #000000ad,
     0 34px 74px -28px #000000f0;
 }
-#planner .go {
-  background: var(--blue);
-  color: white;
-  height: 32px;
+#planner .go,
+#planner .point-row button {
+  background: var(--send);
+  color: var(--send-ink);
 }
 #planner .go {
+  height: 32px;
   width: 32px;
   border-radius: 8px;
   box-shadow: 0 2px 9px #0003;
 }
-#planner .go:enabled:hover {
-  background: var(--blue-hover);
+#planner .go:enabled:hover,
+#planner .point-row button:enabled:hover {
+  background: var(--send-hover);
 }
 #planner .tools button {
   flex: none;
@@ -1377,10 +1381,11 @@ canvas.pointing {
 #planner .interviewing :is(.emblem, .tools, output) {
   display: none;
 }
-#planner .go:disabled {
+#planner .go:disabled,
+#planner .point-row button:disabled {
   box-shadow: none;
-  background: var(--idle);
-  color: var(--idle-ink);
+  background: var(--send-idle);
+  color: var(--send-ink);
   cursor: default;
 }
 #planner form[data-interview="thinking"] .go:disabled {

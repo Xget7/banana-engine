@@ -1,23 +1,49 @@
 // The actual hotbar, number keys, equip and stow belong to the Backpack CoreScript.
 // Only pickup and the optional local light template use the city bridge.
-export function attach({ fire, wake }) {
+export function attach({ fire, wake, canvas, worker }) {
   const prefix = 'client Output CITY_HOTBAR ';
+  let observer,
+    shift = 0;
   function foreground(bounds) {
     const hud = document.querySelector('#planner form');
     if (!hud || !/^\d+,\d+(?: \d+,\d+,\d+,\d+){0,10}$/.test(bounds)) return;
     const [bar, ...slots] = bounds.split(' ');
     const [width, height] = bar.split(',').map(Number);
+    let start = Infinity,
+      end = -Infinity,
+      clearance = 0;
     const origin = '-100vw -100vh';
     const edges = [origin, '200vw -100vh', '200vw 200vh', '-100vw 200vh', origin];
     for (const slot of slots) {
       const [x, y, w, h] = slot.split(',').map(Number);
       const left = Math.round(x - width / 2);
       const top = y - height;
+      start = Math.min(start, left);
+      end = Math.max(end, left + w);
+      clearance = Math.max(clearance, 14 - top);
       const point = (dx, dy) =>
-        `calc(var(--hotbar-x) + ${left + dx}px) calc(var(--hotbar-y) + ${top + dy}px)`;
+        `calc(var(--hotbar-x) + var(--slot-shift, 0px) + ${left + dx}px) calc(var(--hotbar-y) + ${top + dy}px)`;
       edges.push(point(0, 0), point(w, 0), point(w, h), point(0, h), point(0, 0), origin);
     }
     hud.style.clipPath = slots.length ? `polygon(evenodd, ${edges.join(',')})` : '';
+    function dock() {
+      const offset = Math.ceil(hud.offsetWidth / 2) + 16 - start;
+      const beside = slots.length && hud.offsetWidth && offset + end + 8 <= canvas.clientWidth / 2;
+      const next = beside ? offset : 0;
+      hud.style.setProperty('--dock', Math.max(8, beside ? 0 : clearance) + 'px');
+      if (next === shift) return;
+      shift = next;
+      hud.style.setProperty('--slot-shift', shift + 'px');
+      worker.postMessage({
+        server: false,
+        script: `game:GetService("ReplicatedStorage").CityHotbar:Fire(${shift})`,
+      });
+    }
+    observer?.disconnect();
+    observer = new ResizeObserver(dock);
+    observer.observe(canvas);
+    observer.observe(hud);
+    dock();
   }
   const send = (op, value = 1) => {
     wake();

@@ -569,7 +569,11 @@ try {
   assert.equal(await read("!el('form .review-card, form .save-goal')"), true, 'not in the chat');
   await until("el('.team li')?.dataset.role==='planner'", 'the planner carries it');
   assert.match((await team())[0][2], /^Build Planner\s+Ready for review$/);
-  assert.equal(await read("el('.idea-queue').innerText.trim()"), 'Queued SFX Specialist');
+  assert.equal(
+    await read("el('form').offsetHeight"),
+    92,
+    'a queued follow-up leaves the composer compact',
+  );
   assert.deepEqual(await read('rows()'), [
     'Ready to review Make a gem that chimes',
     'Queued SFX Specialist',
@@ -791,7 +795,7 @@ try {
   assert.equal(await read("els('.chat-turn').some(row=>row.offsetHeight>0)"), true);
   await click('.idea-picker');
   await click('.add-menu button');
-  await until("!els('.chat-turn').some(row=>row.offsetHeight>0)", 'the chat uncovers the scene');
+  assert.ok(await read("el('.chat-history')?.offsetHeight>0"), 'pointing keeps the chat open');
   await pick(2, 'red');
   await until(
     "el('#worker-list > [role=alert]')?.innerText.includes('Banana didn’t build this')",
@@ -1005,7 +1009,7 @@ try {
 
   await say('Play a chime');
   await until("rows()[0]==='Queued SFX Specialist'", 'queued');
-  assert.equal(await heading(), 'Play a chime');
+  assert.equal(await heading(), '', 'the queue stays in history and To-do');
   assert.equal(await read("el('.queue-count').innerText"), '2');
   await read(
     "host.todo=[...host.todo,{kind:'capability',role:'map',label:'Map & Environment Specialist',goal:'Raise the hills',reason:'specialist_ready'},{kind:'decision',id:'win',goal:'How does a round end?'}];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
