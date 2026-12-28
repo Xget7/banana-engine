@@ -4,7 +4,7 @@ O1=${1:+$(mkdir -p "$1" && cd "$1" && pwd)}
 cd "$(dirname "$0")"
 L=$PWD
 cd host
-. "$HOME/.cargo/env"
+[ ! -r "$HOME/.cargo/env" ] || . "$HOME/.cargo/env"
 . "${EMSDK:-$L/../.tools/emsdk}/emsdk_env.sh" >/dev/null 2>&1
 export ROOK_BUILD_CONFIG="$L/rook-web.toml"
 # LINKER names another linker wrapper than link.py, for a build that exports more.

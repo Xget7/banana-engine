@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 L=$PWD
 cd host
-. "$HOME/.cargo/env"
+[ ! -r "$HOME/.cargo/env" ] || . "$HOME/.cargo/env"
 . "${EMSDK:-$L/../.tools/emsdk}/emsdk_env.sh" >/dev/null 2>&1
 export ROOK_BUILD_CONFIG="$L/rook-offline.toml"
 cargo --config 'profile.compact.inherits="release"' --config 'profile.compact.opt-level="s"' --config 'profile.compact.lto="thin"' rustc --offline --profile compact --target wasm32-unknown-emscripten --features engine,platform,scene,content,render --bin browser -- -C linker="$L/link.py"

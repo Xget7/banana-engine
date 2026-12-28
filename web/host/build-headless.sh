@@ -3,7 +3,7 @@
 set -u
 H=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$H/../.." && pwd)
-. "$HOME/.cargo/env"
+[ ! -r "$HOME/.cargo/env" ] || . "$HOME/.cargo/env"
 . "${EMSDK:-$ROOT/.tools/emsdk}/emsdk_env.sh" >/dev/null 2>&1
 export ROOK_BUILD_CONFIG="$ROOT/web/rook-offline.toml"
 cd "$H" || exit 1
