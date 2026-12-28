@@ -1240,3 +1240,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 28,127,039 to 28,121,987 bytes.
   Of 26 sets compared with Studio none is worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 96, 2026-12-27: simulation `210a20e9b7b3bc52` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch96`.
+  Writing nil to a number property warns with the stack, and `LogService.MessageOut` hears it.
+  An NPC the server owns keeps its refused jump until it can take it.
+  A dialog's choices sit 46 pixels above the bottom of the screen, so a click reaches them at the three window sizes tried.
+  An upgraded R15 body built outside the game holds its accessories once it enters.
+  A ModuleScript of an unknown class stays readable while a Content object holds it.
+  `browser.wasm` goes from 28,121,987 to 28,124,844 bytes.
+  Of 40 sets compared with Studio none is worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
