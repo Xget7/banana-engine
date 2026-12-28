@@ -1474,7 +1474,7 @@ try {
         row.querySelector('[data-state]').title,row.querySelectorAll('button').length,row.offsetHeight<=46,
         row.innerText.includes('castle'),row.scrollWidth<=row.clientWidth,el('.live-work > p').offsetHeight>1]
     }`),
-    ['vfx', 'VFX', '3/5 Too many pieces', 'Too many pieces', 1, true, false, true, false],
+    ['vfx', 'VFX', '3/5 Too many pieces', 'Too many pieces', 2, true, false, true, false],
     'the robot that failed says why',
   );
   assert.equal(await retries(), '', 'nothing runs before a click');
@@ -1511,6 +1511,22 @@ try {
   );
   await decide('Reject');
   await until("!host.reviews.some(({job})=>job==='castle')&&!el('.standing')", 'rejected');
+  await read(`{
+    requests.length=0;
+    host.stuck=[{job:'drop-me',task:'glow',label:'Drop stuck build',reason:'Timed out',done:1,total:3}];
+    stream.show({data:JSON.stringify({build:'idle',jobs:[{id:'drop-me',state:'blocked',sequence:10,tasks:[]}]})});
+  }`);
+  await until("!!el('.team li[data-step=stuck]')", 'stuck row appears for discard');
+  await read("els('.team button').find(button=>button.innerText.trim()==='Discard').click()");
+  await until(
+    "requests.some(({action,job})=>action==='cancel'&&job==='drop-me')",
+    'discard cancels the stuck job',
+  );
+  await read(`{
+    host.stuck=[];
+    stream.show({data:JSON.stringify({build:'idle',jobs:[]})});
+  }`);
+  await until("!el('.team li[data-step=stuck]')", 'discarded row leaves the list');
   await scene('none');
 
   await read(`

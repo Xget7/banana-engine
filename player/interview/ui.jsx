@@ -679,16 +679,30 @@ const interviewer = { role: 'interviewer', label: 'Game Interviewer' };
 const shortName = (robots, role) =>
   robots.find((robot) => robot.role === role)?.label.replace(/ Specialist$/, '');
 
-function Stuck({ item, name, retry }) {
+function Stuck({ item, name, retry, discard }) {
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   async function again() {
     if (running.current) return;
     running.current = true;
     setBusy(true);
-    await retry(item.job, name);
-    running.current = false;
-    setBusy(false);
+    try {
+      await retry(item.job, name);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      await discard(item.job);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
   }
   return (
     <li data-role={item.role} data-step="stuck">
@@ -701,12 +715,15 @@ function Stuck({ item, name, retry }) {
         <button type="button" disabled={busy} onClick={again}>
           Try again
         </button>
+        <button type="button" disabled={busy} onClick={remove}>
+          Discard
+        </button>
       </div>
     </li>
   );
 }
 
-function Team({ nameOf, team, stuck, review, retry }) {
+function Team({ nameOf, team, stuck, review, retry, discard }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!team.some(working)) return;
@@ -732,7 +749,15 @@ function Team({ nameOf, team, stuck, review, retry }) {
               {members.map((robot) => {
                 const name = nameOf(robot.role) ?? robot.role;
                 if (robot.reason)
-                  return <Stuck key={robot.job} item={robot} name={name} retry={retry} />;
+                  return (
+                    <Stuck
+                      key={robot.job}
+                      item={robot}
+                      name={name}
+                      retry={retry}
+                      discard={discard}
+                    />
+                  );
                 const Row = robot.step === 'review' ? 'button' : 'div';
                 const since = robot.progress?.since ?? robot.since;
                 const spent = working(robot) && !robot.progress?.made && since ? now - since : 0;
@@ -764,7 +789,17 @@ function Team({ nameOf, team, stuck, review, retry }) {
   );
 }
 
-function Workers({ activity, robots, nameOf, crew: everyone, stuck, review, retry, issue }) {
+function Workers({
+  activity,
+  robots,
+  nameOf,
+  crew: everyone,
+  stuck,
+  review,
+  retry,
+  discard,
+  issue,
+}) {
   const team = everyone.filter(present);
   const [open, setOpen] = useState(false);
   const [jobs, setJobs] = useState([]);
@@ -845,6 +880,7 @@ function Workers({ activity, robots, nameOf, crew: everyone, stuck, review, retr
           stuck={stuck.filter((item) => !item.previous)}
           review={review}
           retry={retry}
+          discard={discard}
         />
       )}
       <div id="worker-list" ref={panel} hidden={!open}>
@@ -868,6 +904,7 @@ function Workers({ activity, robots, nameOf, crew: everyone, stuck, review, retr
             team={[]}
             stuck={stuck.filter((item) => item.previous)}
             retry={retry}
+            discard={discard}
           />
         )}
         <fieldset disabled={busy || !!error} aria-label="Worker jobs">
@@ -1308,6 +1345,7 @@ function Workflow({ project, units, revise, retry, review, drawing, localWorld }
         issue={project.issue}
         review={review}
         retry={retry}
+        discard={project.kick}
       />
     </section>
   );
