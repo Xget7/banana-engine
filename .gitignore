@@ -52,3 +52,4 @@ node_modules/
 *.p12
 *.key
 .DS_Store
+._*
