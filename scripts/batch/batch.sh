@@ -23,7 +23,7 @@ export CARGO_INCREMENTAL=0 CARGO_NET_OFFLINE=true CARGO_PROFILE_DEV_DEBUG=line-t
 if grep -qE 'rook-client|window' <<<"$changed"; then
   (cd engine/rook && timeout 900 cargo clippy --locked -j 5 -p rook-client --features window --all-targets -- -D warnings) > "$I/$n-window.log" 2>&1 || end "red window"
 fi
-if grep -qE 'rook-net|replicat|remote|ownership' <<<"$changed"; then
+if grep -qE 'rook-net|replicat|remote|ownership|humanoid|characters' <<<"$changed"; then
   if ! grep -q '/rook-net/' <<<"$changed"; then
     (cd engine/rook && timeout 900 cargo test --locked -j 5 -p rook-net --tests) > "$I/$n-net.log" 2>&1 || end "red net"
   fi
