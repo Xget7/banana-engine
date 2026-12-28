@@ -1273,3 +1273,10 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 28,192,441 to 28,246,113 bytes.
   Of 54 sets compared with Studio none is worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 100, 2026-12-28: simulation `6908eafa92f380a5` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch100`.
+  A stopped script's `BindToRenderStep` functions no longer run, and invoking its `OnInvoke`, `OnServerInvoke` or `OnClientInvoke` fails with the error Studio gives.
+  Those that code carrying on after the stop sets work.
+  A placed assembly holds for 0.185 s before its replicated movement goes on.
+  `browser.wasm` goes from 28,246,113 to 28,255,408 bytes.
+  Of 42 sets compared with Studio none is worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
