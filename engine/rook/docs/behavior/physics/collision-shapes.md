@@ -74,7 +74,24 @@ A face lying on a cut goes to the piece below it, also when its solid is in the 
 Measured 0.751: on 77 L prisms of many sizes and arm widths (set `lfill105`) Rook's rays come within 0.02 studs of Studio's on 72, and on the five prisms of `meshes-concave` every ray but the 3 on the long L.
 On four of the other five and on the long L, Studio stops early, leaving a small fill in a larger piece, and no rule for that was found.
 The fifth is 0.08 studs off.
-A bowl of 216 to 8,320 triangles takes 56 to 60 pieces and 40 ms to 1.2 s to cut, in a dev build on a loaded machine.
+The path is only for meshes built at run time, since a mesh from a file collides as the hulls saved in it.
+The table gives VHACD before the halving, then the halving (release build, medians of 5 alternating runs on a loaded machine).
+Times are in ms, the step ones per 1/60 s frame over the first second, and memory is the process's peak in MB.
+
+| Mesh | Triangles | Hulls | Cut | 10 on a floor | 60 on a floor | 10 piled | 60 piled | 200 anchored, 20 blocks | Memory, 60 piled |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| bowl | 192 | 19, 56 | 421, 16 | 0.92, 0.71 | 5.83, 4.42 | 1.75, 4.20 | 13.8, 30.9 | 1.17, 1.60 | 29, 47 |
+| bowl | 2,048 | 20, 60 | 534, 116 | 1.77, 2.47 | 9.06, 15.56 | 2.45, 5.62 | 15.7, 36.0 | 0.55, 2.23 | 30, 49 |
+| bowl | 8,192 | 21, 60 | 621, 455 | 2.45, 1.69 | 14.8, 11.5 | 4.29, 9.67 | 31.4, 44.3 | 2.74, 1.39 | 37, 54 |
+| torus | 192 | 11, 35 | 204, 12 | 0.12, 0.12 | 0.47, 0.58 | 0.56, 0.40 | 2.27, 3.25 | 0.21, 0.35 | 24, 32 |
+| torus | 2,000 | 12, 30 | 311, 112 | 0.13, 0.13 | 0.56, 0.55 | 0.42, 0.17 | 1.64, 1.12 | 0.22, 0.35 | 28, 31 |
+| torus | 8,000 | 12, 27 | 439, 533 | 0.12, 0.13 | 0.46, 0.71 | 0.39, 0.42 | 1.75, 2.12 | 0.31, 0.43 | 34, 37 |
+| irregular | 192 | 16, 47 | 488, 20 | 1.00, 2.55 | 8.11, 17.07 | 0.99, 1.95 | 4.98, 10.17 | 0.70, 0.86 | 25, 31 |
+| irregular | 2,000 | 16, 57 | 620, 115 | 1.12, 2.24 | 7.36, 16.52 | 1.46, 2.39 | 8.75, 15.04 | 0.60, 1.05 | 27, 34 |
+| irregular | 8,000 | 15, 55 | 673, 382 | 1.34, 2.50 | 8.21, 16.97 | 2.99, 3.16 | 19.3, 20.7 | 1.39, 1.33 | 34, 38 |
+
+Cutting is never more than 1.21 times dearer, but a step with bowls or irregular meshes often costs 1.7 to 4 times more, from about three times the hulls.
+Leaves whose union is convex are already merged, which takes 64 leaves to 55 or more on a bowl, so fewer hulls would change which points are solid.
 An open mesh, or one the cut leaves nothing of, is broken up by VHACD or cut into patches (below).
 
 The limit is the cost of a physics step with moving parts. Milliseconds per
