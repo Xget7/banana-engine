@@ -102,9 +102,7 @@ fn load(
     animator: InstanceId,
     animation: &str,
 ) -> ApiResult<Option<InstanceId>> {
-    if let Some(player) = from
-        && !with_world(lua, |w| admit(w, player, animation))
-    {
+    if !with_world(lua, |w| admit(w, from, animation)) {
         return Ok(None);
     }
     let holder = with_world(lua, |w| -> Result<InstanceId, rook_dom::DomError> {
@@ -130,33 +128,30 @@ fn load(
     Ok(Some(track))
 }
 
-fn admit(w: &mut crate::runtime::world::World, player: InstanceId, animation: &str) -> bool {
+fn admit(w: &mut crate::runtime::world::World, from: Option<InstanceId>, animation: &str) -> bool {
     let a = &mut w.area[AT].animation;
-    let ids = a.replica_ids.entry(player).or_default();
-    if !ids.contains(animation) {
-        if ids.len() >= ID_LIMIT {
-            return false;
+    if let Some(player) = from {
+        let ids = a.replica_ids.entry(player).or_default();
+        if !ids.contains(animation) {
+            if ids.len() >= ID_LIMIT {
+                return false;
+            }
+            ids.insert(animation.to_owned());
         }
-        ids.insert(animation.to_owned());
     }
-    let held = a
-        .replica_from
-        .values()
-        .filter(|&&f| f == Some(player))
-        .count();
-    if held < TRACK_LIMIT {
+    if a.replica_from.values().filter(|&&f| f == from).count() < TRACK_LIMIT {
         return true;
     }
-    let idle = a.replica_from.iter().find_map(|(&track, &from)| {
+    let done = a.replica_from.iter().find_map(|(&track, &held)| {
         let over = a
             .tracks
             .get(&track)
-            .is_none_or(|t| !t.playing && !t.poses());
-        (from == Some(player) && over).then_some(track)
+            .is_none_or(|t| w.dom.is_destroyed(t.animator) || (!t.playing && !t.poses()));
+        (held == from && over).then_some(track)
     });
-    if let Some(track) = idle {
+    if let Some(track) = done {
         a.forget(track);
         w.dom.destroy(track).ok();
     }
-    idle.is_some()
+    done.is_some() || from.is_none()
 }

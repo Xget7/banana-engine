@@ -205,6 +205,10 @@ fn the_server_bounds_what_a_client_says_about_tracks() {
     }
     let held = playing(host.server(), &own("B"));
     assert_eq!(held.split(' ').count(), 256, "tracks of one client");
+    host.deliver(b, change(100, TrackChange::Stop { fade: 0.0 }));
+    host.deliver(b, play(500, of_b, asset(), 1.0, 1.0, 0.0));
+    let held = playing(host.server(), &own("B"));
+    assert_eq!(held.split(' ').count(), 256, "a stopped track makes room");
 
     for n in 0..150 {
         host.deliver(
