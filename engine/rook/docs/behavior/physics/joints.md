@@ -260,6 +260,23 @@ A new `C0` or `C1` moves the center, and so does a new density, still at rest.
 Measured in Studio 0.751 with and without a Humanoid (set `com102`), and on a player's R15 character while it sits (set `sitcom102`).
 The inertia follows the same pose (Inference).
 
+### Skid steering and driven wheels that disagree
+
+Measured in Studio 0.751 (sets `vehicle-turn103` and `vehicle-friction103`): a 4 by 1 by 14 body on four 4-stud wheels, averaged from 4 to 8 seconds or later, where identical cars give identical values.
+Locked and freewheeling cars slide the same distance in both, so the friction coefficient and the loads are not the difference.
+
+| Motor speed left, right | Studio speed, yaw | Rook speed, yaw |
+|---|---|---|
+| 7.5, -7.5 | 0.00, 1.11 | 0.32, 1.30 |
+| 7.5, 0 | 4.34, 0.44 | 2.49, 0.31 |
+| 7.5, 3.75 | 7.58, 0.03 | 11.46, 0.32 |
+| 7.5, 5.625 | 11.24, 0.02 | 13.09, 0.16 |
+
+The motor speeds are in rad/s on wheels of radius 2.
+When both sides drive forward, Studio moves at the slower side's speed and barely turns, as if the faster wheels kept their sideways hold while sliding forward.
+A `VehicleSeat` with torque 8, throttle and steer held, settles at yaw 0.35 and radius 23 in Studio, and at 0.66 and 12 in Rook (Approximation).
+Rapier's `FrictionModel::Coulomb` was tried: it brings 7.5, 0 to 4.06 and leaves the other rows and the `VehicleSeat` as they are.
+
 ## Constraint outputs
 
 Added 2026-12-22 from the Creator Hub class references; not compared in Studio.
