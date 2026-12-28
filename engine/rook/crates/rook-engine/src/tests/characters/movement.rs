@@ -1910,3 +1910,43 @@ fn a_client_hears_the_states_of_an_npc_the_server_simulates() {
         ["changed PlatformStanding"]
     );
 }
+
+#[test]
+fn a_server_reads_the_states_and_jumps_of_what_a_client_simulates() {
+    let setup = r#"
+        local rig = game.Players:CreateHumanoidModelFromDescription(
+            Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+        rig.Name = "Npc"
+        rig:PivotTo(CFrame.new(10, 3, 0))
+        rig.Parent = workspace
+        local player = game.Players.PlayerAdded:Wait()
+        local character = player.Character or player.CharacterAdded:Wait()
+        rig.HumanoidRootPart:SetNetworkOwner(player)
+        task.wait(1.5)
+        for _, humanoid in { rig.Humanoid, character:WaitForChild("Humanoid") } do
+            local seen = {}
+            humanoid.StateChanged:Connect(function(_, new)
+                table.insert(seen, new.Name .. (humanoid.Jump and "!" or ""))
+            end)
+            humanoid.Jump = true
+            task.wait(1.5)
+            print(table.concat(seen, " "), humanoid.Jump)
+        end
+        rig.Humanoid.Health = 0
+        task.wait(0.2)
+        print(rig.Humanoid:GetState().Name)
+        "#;
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        &format!("{FLOOR}\n{setup}"),
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(6.0);
+    let jumped = "Jumping Freefall Landed Running false";
+    assert_eq!(lines(session.server()), [jumped, jumped, "Dead"]);
+}

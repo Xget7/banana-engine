@@ -143,6 +143,7 @@ pub struct Drive {
     /// The launch speed a jump gives (JumpPower, or JumpHeight's).
     pub jump_speed: f32,
     pub client: bool,
+    pub played: bool,
     /// MaxSlopeAngle, in radians.
     pub max_slope: f32,
     pub auto_rotate: bool,

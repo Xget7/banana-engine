@@ -49,6 +49,13 @@ pub(crate) struct Walk {
     active: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OwnState {
+    pub humanoid: InstanceId,
+    pub state: State,
+    pub clear_jump: bool,
+}
+
 /// Script state the controller's drives carry.
 #[derive(Debug, Default)]
 pub(crate) struct Movement {
@@ -58,9 +65,9 @@ pub(crate) struct Movement {
     met: rustc_hash::FxHashSet<InstanceId>,
     headed: rustc_hash::FxHashSet<InstanceId>,
     necked: rustc_hash::FxHashMap<InstanceId, Option<InstanceId>>,
-    own_states: Vec<(InstanceId, State)>,
+    own_states: Vec<OwnState>,
     reported: rustc_hash::FxHashMap<InstanceId, State>,
-    arriving: Vec<(InstanceId, State)>,
+    arriving: Vec<OwnState>,
     arrived: rustc_hash::FxHashMap<InstanceId, InstanceId>,
     rising: Vec<(InstanceId, f64)>,
     walks: rustc_hash::FxHashMap<InstanceId, Walk>,
@@ -475,6 +482,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             jump: b("Jump", false),
             jump_speed,
             client: w.is_client,
+            played: super::is_own_character(w, model),
             anchored,
             max_slope: f("MaxSlopeAngle", 89.0).to_radians(),
             auto_rotate: b("AutoRotate", true),
@@ -779,11 +787,18 @@ fn walk_finished(w: &mut World, humanoid: InstanceId) -> Option<bool> {
 fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
     let id = r.humanoid;
     with_world(lua, |w| {
-        if w.is_client && w.dom.parent(id) == own_character(&w.dom) {
+        if w.is_client
+            && (w.dom.parent(id) == own_character(&w.dom) || w.physics.humanoid_state(id).is_some())
+        {
+            let mut clear_jump = r.clear_jump;
             w.area[AT].movement.own_states.extend(
                 (r.changes.iter())
                     .filter(|(old, new)| *old != State::RunningNoPhysics && *new != State::Dead)
-                    .map(|&(_, new)| (id, new)),
+                    .map(|&(_, state)| OwnState {
+                        humanoid: id,
+                        state,
+                        clear_jump: std::mem::take(&mut clear_jump),
+                    }),
             );
         }
     });
@@ -914,35 +929,61 @@ pub(super) fn apply_starter_settings(dom: &mut Dom, character: InstanceId) -> Re
 }
 
 impl Movement {
-    pub(crate) fn take_own_states(&mut self) -> Vec<(InstanceId, State)> {
+    pub(crate) fn take_own_states(&mut self) -> Vec<OwnState> {
         std::mem::take(&mut self.own_states)
     }
 }
 
 pub(super) fn seated(lua: &Lua, h: InstanceId) -> ApiResult<()> {
     if with_world(lua, |w| simulated_by_its_client(w, h)) {
-        report_state(lua, h, State::Seated)?;
+        report_state(lua, h, State::Seated, false)?;
     }
     Ok(())
 }
 
-pub(crate) fn state_on_client(lua: &Lua, player: InstanceId, h: InstanceId, state: State) {
-    with_world(lua, |w| {
+pub(crate) fn state_on_client(
+    lua: &Lua,
+    player: InstanceId,
+    mut reported: OwnState,
+) -> ApiResult<()> {
+    let h = reported.humanoid;
+    let own = with_world(lua, |w| {
         let character = w.dom.ref_property(player, "Character");
-        let owned = character.is_some()
-            && w.dom.parent(h) == character
-            && w.physics.humanoid_state(h).is_none();
+        character.is_some() && w.dom.parent(h) == character
+    });
+    let taken = with_world(lua, |w| {
+        w.physics.humanoid_state(h).is_none()
+            && (own || reported.state != State::Dead && npc_owner(w, h) == Some(player))
+    });
+    if !taken {
+        return Ok(());
+    }
+    if own && std::mem::take(&mut reported.clear_jump) {
+        clear_jump(lua, h)?;
+    }
+    with_world(lua, |w| {
         let jumps_off_a_seat =
-            state == State::Jumping && w.dom.ref_property(h, "SeatPart").is_some();
-        if owned && !jumps_off_a_seat {
-            w.area[AT].movement.arriving.push((h, state));
+            own && reported.state == State::Jumping && w.dom.ref_property(h, "SeatPart").is_some();
+        if !jumps_off_a_seat {
+            w.area[AT].movement.arriving.push(reported);
         }
     });
+    Ok(())
+}
+
+fn clear_jump(lua: &Lua, h: InstanceId) -> ApiResult<()> {
+    mutate(lua, |w| {
+        if w.dom.bool_property(h, "Jump") == Some(true) {
+            set(&mut w.dom, h, "Jump", Value::Bool(false))?;
+        }
+        Ok(())
+    })
 }
 
 pub(crate) fn apply_client_states(lua: &Lua) -> ApiResult<()> {
     let due = with_world(lua, |w| std::mem::take(&mut w.area[AT].movement.arriving));
-    for (h, state) in due {
+    for reported in due {
+        let (h, state) = (reported.humanoid, reported.state);
         let gone = with_world(lua, |w| {
             w.dom.is_destroyed(h) || w.area[AT].movement.died.contains(&h)
         });
@@ -950,7 +991,7 @@ pub(crate) fn apply_client_states(lua: &Lua) -> ApiResult<()> {
             continue;
         }
         if state != State::Dead {
-            report_state(lua, h, state)?;
+            report_state(lua, h, state, reported.clear_jump)?;
             continue;
         }
         mutate(lua, |w| {
@@ -979,10 +1020,10 @@ pub(crate) fn state_from_server(lua: &Lua, h: InstanceId, state: State) -> ApiRe
     if !watched {
         return Ok(());
     }
-    report_state(lua, h, state)
+    report_state(lua, h, state, false)
 }
 
-fn report_state(lua: &Lua, h: InstanceId, state: State) -> ApiResult<()> {
+fn report_state(lua: &Lua, h: InstanceId, state: State, clears_jump: bool) -> ApiResult<()> {
     let old = with_world(lua, |w| {
         w.area[AT]
             .movement
@@ -990,6 +1031,9 @@ fn report_state(lua: &Lua, h: InstanceId, state: State) -> ApiResult<()> {
             .insert(h, state)
             .unwrap_or(State::Running)
     });
+    if clears_jump {
+        clear_jump(lua, h)?;
+    }
     if old == state {
         return Ok(());
     }
@@ -1043,14 +1087,14 @@ pub(crate) fn replace_characters(lua: &Lua) -> ApiResult<()> {
         (falling, risen)
     });
     for h in falling {
-        report_state(lua, h, State::FallingDown)?;
+        report_state(lua, h, State::FallingDown, false)?;
     }
     for h in risen {
         let still = with_world(lua, |w| {
             w.area[AT].movement.reported.get(&h) == Some(&State::FallingDown)
         });
         if still {
-            report_state(lua, h, State::Running)?;
+            report_state(lua, h, State::Running, false)?;
         }
     }
     Ok(())
@@ -1367,7 +1411,11 @@ pub(crate) fn die(lua: &Lua, h: InstanceId) {
     }
     with_world(lua, |w| {
         if w.is_client && w.dom.parent(h) == own_character(&w.dom) {
-            w.area[AT].movement.own_states.push((h, State::Dead));
+            w.area[AT].movement.own_states.push(OwnState {
+                humanoid: h,
+                state: State::Dead,
+                clear_jump: false,
+            });
         }
     });
     if let Err(e) = break_rig(lua, h) {
@@ -1376,8 +1424,8 @@ pub(crate) fn die(lua: &Lua, h: InstanceId) {
         });
     }
     fire(lua, &SignalKey::event(h, "Died"), &[]);
-    if with_world(lua, |w| simulated_by_its_client(w, h))
-        && let Err(e) = report_state(lua, h, State::Dead)
+    if with_world(lua, |w| simulated_by_its_client(w, h) || owned_npc(w, h))
+        && let Err(e) = report_state(lua, h, State::Dead, false)
     {
         with_world(lua, |w| {
             w.push_log(MessageType::Error, format!("HumanoidState: {e}"));
@@ -1386,12 +1434,14 @@ pub(crate) fn die(lua: &Lua, h: InstanceId) {
 }
 
 fn owned_npc(w: &mut World, h: InstanceId) -> bool {
+    npc_owner(w, h).is_some()
+}
+
+fn npc_owner(w: &mut World, h: InstanceId) -> Option<InstanceId> {
     if w.is_client {
-        return false;
+        return None;
     }
-    let Some(model) = w.dom.parent(h) else {
-        return false;
-    };
+    let model = w.dom.parent(h)?;
     let players = w.dom.find_service("Players");
     let worn = players.is_some_and(|players| {
         w.dom
@@ -1399,9 +1449,11 @@ fn owned_npc(w: &mut World, h: InstanceId) -> bool {
             .iter()
             .any(|&p| w.dom.ref_property(p, "Character") == Some(model))
     });
-    !worn
-        && root_part(&w.dom, model)
-            .is_some_and(|root| crate::api::methods::ownership::network_owner(w, root).is_some())
+    if worn {
+        return None;
+    }
+    let root = root_part(&w.dom, model)?;
+    crate::api::methods::ownership::network_owner(w, root)
 }
 
 fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {

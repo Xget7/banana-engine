@@ -1,6 +1,6 @@
 use rook_dom::InstanceId;
 use rook_lua::{NetValue, RemoteKind, RemoteMessage};
-use rook_lua_characters::{PromptAction, PromptActionKind, ToolActivation};
+use rook_lua_characters::{OwnState, PromptAction, PromptActionKind, ToolActivation};
 use rook_physics::humanoid::State;
 use rook_types::{CFrame, Ray, Vector3};
 
@@ -110,10 +110,11 @@ fn every_message_on(id: InstanceId) -> Vec<ToServer> {
             activated: true,
         }),
         ToServer::LeaveSeat { seat: id },
-        ToServer::HumanoidState {
+        ToServer::HumanoidState(OwnState {
             humanoid: id,
             state: State::Jumping,
-        },
+            clear_jump: true,
+        }),
         ToServer::Sit { seat: id },
         ToServer::Drive {
             seat: id,
@@ -388,10 +389,11 @@ fn one_client_cant_move_kill_or_kick_another() {
     let humanoid = find(&host, "Workspace", "B.Humanoid");
     host.deliver(
         0,
-        ToServer::HumanoidState {
+        ToServer::HumanoidState(OwnState {
             humanoid,
             state: State::Dead,
-        },
+            clear_jump: false,
+        }),
     );
     step(&mut host);
     assert_eq!(health(host.server(), humanoid), 100.0);
@@ -419,7 +421,13 @@ fn a_client_reports_only_its_own_humanoids_states_and_within_its_budget() {
     }
     let own = find(&host, "Workspace", "A.Humanoid");
     let other = find(&host, "Workspace", "B.Humanoid");
-    let report = |humanoid, state| ToServer::HumanoidState { humanoid, state };
+    let report = |humanoid, state| {
+        ToServer::HumanoidState(OwnState {
+            humanoid,
+            state,
+            clear_jump: false,
+        })
+    };
     lines(host.server());
     host.deliver(0, report(other, State::Jumping));
     host.deliver(0, report(own, State::None));

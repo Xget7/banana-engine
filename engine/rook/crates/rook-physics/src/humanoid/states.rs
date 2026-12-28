@@ -139,7 +139,7 @@ impl Controller {
         self.clear_jump |= jumps;
         if (requested || jumps) && self.enter(State::Jumping) {
             self.launch = true;
-        } else if jumps && !refused && !self.drive.client && !self.enabled(State::Jumping) {
+        } else if jumps && !refused && !self.drive.played && !self.enabled(State::Jumping) {
             self.launch = self.enter(State::Freefall);
         }
         requested || jumps
@@ -273,7 +273,7 @@ impl Physics {
         }
         let fresh = std::mem::take(&mut c.fresh);
         if let Some(next) = self.next_state(c, r, ends_frame) {
-            c.clear_jump |= next == State::Landed && c.drive.jump && !c.drive.client;
+            c.clear_jump |= next == State::Landed && c.drive.jump && !c.drive.played;
             c.enter(next);
         }
         if fresh && c.state == State::Running && c.changes.is_empty() {

@@ -826,9 +826,12 @@ impl ClientHost {
                 });
             }
         }
-        for (humanoid, state) in self.client.runtime().take_own_states() {
-            if let Some(humanoid) = self.sink.server_id(humanoid) {
-                out.push(ToServer::HumanoidState { humanoid, state });
+        for reported in self.client.runtime().take_own_states() {
+            if let Some(humanoid) = self.sink.server_id(reported.humanoid) {
+                out.push(ToServer::HumanoidState(OwnState {
+                    humanoid,
+                    ..reported
+                }));
             }
         }
         let poses = self.owned_poses();

@@ -369,6 +369,9 @@ R6 steps were measured on a body from
   Rook sends the state the server's controller shows after each step, without the speed values of `Climbing` and `Swimming`, and does not send another player's states.
   It sends none for a Humanoid at zero health, so a client reads Running for an NPC born dead (measured, the arrival-state probe).
   A state the client that simulates a character reports is applied after the server's next step (measured, set `player-states`).
+  The same holds for an NPC whose network owner is a player, and the step that ends its `Jump` on the client also sets it to false on the server, before the state events (measured, set `be642-owned`).
+  A player's own character reads `Jump` false on the server just before its state changes (same set).
+  Approximation: `SetStateEnabled` on the server does not reach a Humanoid a client simulates, where in Studio it does for an NPC.
 - Setting `WalkToPoint` or `WalkToPart` starts a walk as `MoveTo` does,
   so a server's `MoveTo` on a player's character reaches its client
   (Inference), but `MoveToFinished` fires only where the walk is

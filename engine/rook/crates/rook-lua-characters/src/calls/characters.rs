@@ -1,6 +1,7 @@
 //! Players and their characters: spawning, teams, SpawnLocations and the
 //! Humanoid controller's reports.
 
+use crate::OwnState;
 use crate::characters_area::AT;
 use rook_dom::InstanceId;
 use rook_types::Value;
@@ -39,13 +40,8 @@ pub trait CharactersRuntime {
     fn take_seats_asked(&self) -> Vec<InstanceId>;
     fn sit_on_seat(&self, player: InstanceId, seat: InstanceId);
     fn leave_seat(&self, player: InstanceId, seat: InstanceId);
-    fn take_own_states(&self) -> Vec<(InstanceId, rook_physics::humanoid::State)>;
-    fn client_humanoid_state(
-        &self,
-        player: InstanceId,
-        humanoid: InstanceId,
-        state: rook_physics::humanoid::State,
-    );
+    fn take_own_states(&self) -> Vec<OwnState>;
+    fn client_humanoid_state(&self, player: InstanceId, reported: OwnState);
     fn driving(&self) -> Option<(InstanceId, [f32; 2])>;
     fn drive_seat(&self, player: InstanceId, seat: InstanceId, controls: [f32; 2]);
     fn humanoids_stepped(&self, reports: &[rook_physics::humanoid::Report]);
@@ -411,23 +407,17 @@ impl CharactersRuntime for Runtime {
         });
     }
 
-    fn take_own_states(&self) -> Vec<(InstanceId, rook_physics::humanoid::State)> {
+    fn take_own_states(&self) -> Vec<OwnState> {
         self.world_mut().area[AT].movement.take_own_states()
     }
 
-    fn client_humanoid_state(
-        &self,
-        player: InstanceId,
-        humanoid: InstanceId,
-        state: rook_physics::humanoid::State,
-    ) {
+    fn client_humanoid_state(&self, player: InstanceId, reported: OwnState) {
+        use crate::api::methods::characters::movement;
         self.guarded(|| {
-            crate::api::methods::characters::movement::state_on_client(
-                self.lua(),
-                player,
-                humanoid,
-                state,
-            );
+            if let Err(e) = movement::state_on_client(self.lua(), player, reported) {
+                self.world_mut()
+                    .push_log(MessageType::Error, format!("HumanoidState: {e}"));
+            }
             crate::runtime::threads::drain_deferred(self.lua());
         });
     }
