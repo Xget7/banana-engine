@@ -1257,3 +1257,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 28,124,844 to 28,187,637 bytes.
   Of 56 sets compared with Studio none is worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 98, 2026-12-28: simulation `81023ed27304236c` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch98`.
+  A wall inserted on a path computed at least 0.3 seconds earlier fires `Blocked`.
+  Studio varies between 0.25 and 0.4 seconds.
+  A group dragged over adjoining slabs rests on the highest one under it.
+  An Instance name is cut at its first NUL, so a Script named that way runs.
+  `xtask roundtrip` reports the values that binary output leaves out.
+  `browser.wasm` goes from 28,187,637 to 28,192,441 bytes.
+  Of 39 sets compared with Studio none is worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
