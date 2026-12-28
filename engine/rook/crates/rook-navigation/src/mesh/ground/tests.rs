@@ -380,7 +380,7 @@ fn no_jump_up_a_wedge_rises_more_than_a_jump() {
 }
 
 #[test]
-fn a_jumping_agent_climbs_a_wedge_face_only_up_to_its_steepness_and_room() {
+fn a_jumping_agent_climbs_any_upward_face_it_has_the_rise_and_room_for() {
     let run = |height: f32, degrees: f32| height / degrees.to_radians().tan();
     let refused = |name: &str| Agent {
         costs: [(name.to_string(), f32::INFINITY)].into_iter().collect(),
@@ -394,7 +394,8 @@ fn a_jumping_agent_climbs_a_wedge_face_only_up_to_its_steepness_and_room() {
     let rows = [
         ("run 8", 16.0, 8.0, agent(true), true),
         ("h16 72 degrees", 16.0, run(16.0, 72.0), agent(true), false),
-        ("h24 60 degrees", 24.0, run(24.0, 60.0), agent(true), false),
+        ("h24 60 degrees", 24.0, run(24.0, 60.0), agent(true), true),
+        ("h16 70 degrees", 16.0, run(16.0, 70.0), agent(true), true),
         ("without jumping", 16.0, 8.0, agent(false), false),
         ("refused jump", 16.0, 8.0, refused(JUMP), false),
         ("refused material", 16.0, 8.0, refused("Grass"), false),

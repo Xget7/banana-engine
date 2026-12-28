@@ -24,9 +24,8 @@ use crate::{Action, Agent, JUMP};
 
 const WALKABLE: f32 = 0.64;
 const RISE: f32 = 1.3;
-const FOOTHOLD: f32 = 0.42;
 const RAMP_WALKABLE: f32 = 0.69;
-const RAMP_FOOTHOLD: f32 = 0.2;
+const FOOTHOLD: f32 = 0.2;
 const RAMP_MARGIN: f32 = 16.0;
 const RAMP_SIDE: f32 = 192.0;
 const RAMP_PARTS: usize = 64;
@@ -695,7 +694,7 @@ impl Ramps {
             low: Some((window.lo.as_vec2(), last.as_vec2())),
         };
         for triangle in &triangles {
-            let limits = [RAMP_WALKABLE, RAMP_FOOTHOLD];
+            let limits = [RAMP_WALKABLE, FOOTHOLD];
             add(triangle, limits, [window.lo, last], |cell, face| {
                 reading.found.push((cell, face))
             });

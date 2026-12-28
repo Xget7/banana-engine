@@ -128,7 +128,8 @@ Rook jumps only when it finds no walking route, within the limits it uses betwee
 It crosses 4 and 6 and answers `NoPath` at 8.
 
 On steep wedges Studio stands and lands on faces Rook does not walk, mostly along their rounded sides.
-When walking and the other jumps find no route, Rook's jumping agent also climbs terrain up to about 65 degrees, at most 6 studs from one stud cell to the next.
-On wedges 8, 16 and 24 high at 40 to 72 degrees (Studio 0.751, 2026-12-26) the jumping status matches on 26 of 27 lanes: the 69 degree lane 24 high is `NoPath` in Rook only.
-Walking matches on 20 of them.
-The limit is fitted to these lanes, and the waypoints differ.
+When walking and the other jumps find no route, Rook's jumping agent climbs terrain whose faces are no steeper than 78 degrees, the limit part wedges have, at most 6 studs from one stud cell to the next.
+On wedges 8, 16 and 24 high at 55 to 78 degrees, turned both ways, the jumping status matches on 35 of 36 lanes (set `navsteep103`).
+On the 10 to 28 high lanes of `be002-steep-heldout` it differs on 6 of 48, all at 71 degrees, where Studio climbs the 10 high slope and refuses the higher ones.
+A wall 16 high is still `NoPath`.
+The waypoints differ.
