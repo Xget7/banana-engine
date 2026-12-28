@@ -128,7 +128,9 @@ the `PreSimulation` frame times since creation.
   that frame's simulation, in both.
 - Not matched: an assembly that starts being simulated is 1 to 3 steps of
   240 Hz ahead of the frame times by its first read in Studio, and stays
-  ahead. The number differs between Studio sessions; in Rook it is 0. The
+  ahead. The number differs between Studio sessions; in Rook it is 0. A mover made from
+  `Heartbeat` and one made from `PreSimulation` stay one frame apart in both,
+  whatever that number is (1 or 3 steps in two sessions read on 2026-12-28). The
   first samples of falls, turns, leans, aligners and controller heights in
   `physics` differ by this.
 - Not matched: a root falling to its `GroundOffset` in Studio drops
