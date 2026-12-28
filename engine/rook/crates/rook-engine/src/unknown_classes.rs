@@ -61,5 +61,6 @@ impl DataModel {
 
 fn readable(dom: &rook_dom::Dom, id: rook_dom::InstanceId) -> bool {
     !dom.is_unknown_class(id)
-        && (dom.class_name(id) == "Script" || !dom.is_a(id, "LuaSourceContainer"))
+        && (matches!(dom.class_name(id), "Script" | "ModuleScript")
+            || !dom.is_a(id, "LuaSourceContainer"))
 }

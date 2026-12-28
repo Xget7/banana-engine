@@ -156,13 +156,22 @@ fn a_played_place_leaves_out_unknown_classes_that_the_opened_one_keeps() {
 #[test]
 fn only_a_content_object_keeps_a_left_out_instance_readable() {
     let (unknown, inside, hidden) = ("FutureGadget", Some("Inside"), Some("Hidden"));
-    for (class, held, expected) in [
-        (unknown, inside, "Inside nil Inside nil Inside"),
-        (unknown, hidden, "nil Hidden Hidden nil nil"),
-        (unknown, None, "nil nil nil nil nil"),
-        ("Model", inside, "Inside Hidden Inside Gadget Inside"),
+    for (class, script, held, expected) in [
+        (unknown, "Script", inside, "Inside nil Inside nil Inside"),
+        (unknown, "Script", hidden, "nil Hidden Hidden nil nil"),
+        (unknown, "ModuleScript", hidden, "nil Hidden Hidden nil nil"),
+        (unknown, "Script", None, "nil nil nil nil nil"),
+        (
+            "Model",
+            "Script",
+            inside,
+            "Inside Hidden Inside Gadget Inside",
+        ),
     ] {
-        let place = FUTURE.replace("FutureGadget", class);
+        let place = FUTURE.replace("FutureGadget", class).replace(
+            r#"class="Script" referent="S""#,
+            &format!(r#"class="{script}" referent="S""#),
+        );
         let mut file = rook_formats::load(place.as_bytes()).unwrap().dom;
         let named = |name: &str| {
             (file.descendants().find(|i| i.name == name))
@@ -205,7 +214,7 @@ fn only_a_content_object_keeps_a_left_out_instance_readable() {
             )
             .unwrap();
         let lines = lines(session.server());
-        assert_eq!(lines.last().unwrap(), expected, "{class} {held:?}");
+        assert_eq!(lines.last().unwrap(), expected, "{class} {script} {held:?}");
         let ran = lines.iter().any(|line| line == "a hidden script ran");
         assert_eq!(ran, class == "Model", "{class} {held:?}");
     }
