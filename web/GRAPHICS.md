@@ -1266,3 +1266,10 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 28,187,637 to 28,192,441 bytes.
   Of 39 sets compared with Studio none is worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 99, 2026-12-28: simulation `68dcf37ef49934d8` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch99`.
+  Code that removes, destroys or disables its own script carries on after it yields, and what the script had pending ends.
+  The threads, delays and connections that code makes later work.
+  `AvatarCreationService:GetValidationRules` returns the table Studio 0.751 gives.
+  `browser.wasm` goes from 28,192,441 to 28,246,113 bytes.
+  Of 54 sets compared with Studio none is worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
