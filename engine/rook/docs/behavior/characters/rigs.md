@@ -304,6 +304,13 @@ Compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-bat
   The shoulders use a turned `JointRotation` attachment inside each rig attachment.
   `BreakJoints` removes the `AnimationConstraint`s and leaves the sockets and no-collision constraints, which the next build keeps.
   A death removes them on both sides when the server owns the NPC, and only on the client when a client does (measured in both engines, `verify-568-death43/explicit`).
+- A death that breaks joints also turns off the socket each joint's name points at, the first `<Joint>BallSocket` under each outer part, on the side that removes the joints, for NPCs and players alike.
+  On an NPC, a script that turns such a socket back on finds it off again; this was not measured on a player.
+  A death with `RequiresNeck` false leaves an NPC's joints and sockets alone.
+- An R15 `HumanoidRootPart` weighs 10 after its Humanoid dies with `BreakJointsOnDeath` true, anchored or not, until its `Size` changes.
+- An R15 NPC that dies with `BreakJointsOnDeath` false, anchored or not, keeps its `AnimationConstraint`s with `Enabled` false.
+  These three rules are Studio sets `be631-death` and `be631-deadheld`.
+  Studio's server also removes a client-owned dead NPC's joints after a script writes to its sockets, which Rook does not do.
   Rook's exception: Studio gives a loose NPC near a player to that client by itself, and Rook leaves it to the server.
   The owning client reads `GetState()` as `Dead` from the first frame after the death, before its controller steps (Studio 0.751.0.7511598, set `be029-npcdeath`, explicit owner, R6).
 - A socket's `MaxFrictionTorque` is a number per joint times the outer part's mass at the build.
@@ -332,7 +339,6 @@ Compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-bat
   Other constraints, movers and deeper nesting are not measured, and Rook does not join them.
 - Gaps against Enabled Studio:
   - Studio also builds the joints of a rig with `AutomaticScalingEnabled` when it is parented.
-  - Generated characters still get `Motor6D`s.
   What the rest of the change needs is in the [design](../../roadmap/m11-animation-constraint-joints.md).
 - `Humanoid:ReplaceBodyPartR15(bodyPart, part)` destroys the old part and puts `part` in the character under its own name, with its own size and place and the old part's `CanCollide` (measured with a part that has no attachments).
   It returns true when `part` has another name than the limb (measured).

@@ -92,6 +92,12 @@ const R15_PART_ALIASES: [(&str, &str); 15] = [
     ("RightFoot", "RightAnkle"),
 ];
 
+pub(super) fn rig_joint(part: &str) -> Option<&'static str> {
+    (R15_PART_ALIASES.iter())
+        .find(|&&(name, _)| name == part)
+        .map(|&(_, joint)| joint)
+}
+
 fn joint_property(name: &str) -> Option<&'static str> {
     if let Some(&joint) = JOINT_NAMES
         .iter()

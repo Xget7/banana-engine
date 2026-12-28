@@ -1569,3 +1569,112 @@ fn an_enabled_joint_upgrade_builds_generated_r15_bodies_with_constraints() {
         );
     }
 }
+
+#[test]
+fn an_npcs_death_leaves_its_rigs_joints_sockets_and_root_mass_as_studio_does() {
+    let built = r#"
+        h:BuildRigFromAttachments()
+        local made = Instance.new("AnimationConstraint")
+        made.Name = "Made"
+        made.Attachment0 = parts.UpperTorso.LeftShoulderRigAttachment:Clone()
+        made.Attachment1 = parts.LeftUpperArm.LeftShoulderRigAttachment:Clone()
+        made.Attachment0.Parent, made.Attachment1.Parent = parts.UpperTorso, parts.LeftUpperArm
+        made.Parent = parts.LeftUpperArm
+        "#;
+    let saved = r#"
+        for _, joint in JOINTS do
+            local motor = Instance.new("Motor6D")
+            motor.Name, motor.Part0, motor.Part1 = joint[1], parts[joint[2]], parts[joint[3]]
+            motor.Parent = parts[joint[3]]
+        end
+        h:BuildRigFromAttachments()
+        local arm, torso = parts.LeftUpperArm, parts.UpperTorso
+        local function socket(name, parent, copies)
+            local s = Instance.new("BallSocketConstraint")
+            local a, b = torso.LeftShoulderRigAttachment, arm.LeftShoulderRigAttachment
+            if copies then
+                a, b = a:Clone(), b:Clone()
+                a.Name, b.Name, a.Parent, b.Parent = "MadeA", "MadeB", torso, arm
+            end
+            s.Name, s.Attachment0, s.Attachment1, s.Parent = name, a, b, parent
+        end
+        socket("LeftShoulderBallSocket", arm)
+        socket("LeftShoulderBallSocket", arm, true)
+        socket("LeftShoulderBallSocket", torso)
+        socket("LeftShoulderBallSocket", m)
+        socket("LeftElbowBallSocket", arm)
+        socket("MadeBallSocket", arm)
+        "#;
+    for (rig, breaks, neck, worn, expected) in [
+        (built, true, true, false, "0 14 0 0 0 100 189 0"),
+        (built, false, true, false, "14 14 16 1 0 28 189 14"),
+        (built, true, false, false, "14 14 16 16 0 100 189 14"),
+        (built, true, true, true, "0 14 0 0 0 100 189 14"),
+        (built, false, true, true, "14 14 16 16 0 28 189 14"),
+        (saved, true, true, false, "5 6 0 0 0 100 189 5"),
+    ] {
+        let script = format!(
+            r#"{rig}
+            parts.HumanoidRootPart.Anchored = false
+            h.BreakJointsOnDeath = {breaks}
+            h.RequiresNeck = {neck}
+            m.Parent = workspace
+            task.wait(0.1)
+            if {worn} then
+                game:GetService("Players"):GetPlayers()[1].Character = m
+            end
+            h.Health = 0
+            task.wait(0.2)
+            local enabled, sockets, animated, held, motors = 0, 0, 0, 0, 0
+            for _, d in all() do
+                if d:IsA("BallSocketConstraint") then
+                    sockets += 1
+                    enabled += if d.Enabled then 1 else 0
+                elseif d:IsA("AnimationConstraint") then
+                    animated += 1
+                    held += if d.Enabled then 1 else 0
+                elseif d:IsA("Motor6D") then
+                    motors += 1
+                end
+            end
+            local root = parts.HumanoidRootPart
+            local mass = math.round(root.Mass * 10)
+            root.Size = Vector3.new(3, 3, 3)
+            local resized = math.round(root.Mass * 10)
+            for _, d in all() do
+                if d:IsA("BallSocketConstraint") then
+                    d.Enabled = true
+                end
+            end
+            task.wait(0.1)
+            local rewritten = 0
+            for _, d in all() do
+                rewritten += if d:IsA("BallSocketConstraint") and d.Enabled then 1 else 0
+            end
+            print(enabled, sockets, animated, held, motors, mass, resized, rewritten)
+            "#
+        );
+        let rt = joint_upgrade_runtime(Some(2), &script);
+        {
+            let mut world = rt.world_mut();
+            let players = world.dom.get_service("Players").unwrap();
+            let player = world.dom.create_by_name("Player").unwrap();
+            world.dom.set_parent(player, Some(players)).unwrap();
+        }
+        for _ in 0..30 {
+            step(&rt);
+            {
+                let mut world = rt.world_mut();
+                let w = &mut *world;
+                w.physics.sync(&mut w.dom);
+                crate::humanoid_drives(w);
+            }
+            rt.process_deaths();
+        }
+        assert_eq!(
+            finish(&rt, 30),
+            [expected],
+            "breaks={breaks} neck={neck} worn={worn}"
+        );
+    }
+}

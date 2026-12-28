@@ -65,6 +65,7 @@ pub(crate) struct Movement {
     headed: rustc_hash::FxHashSet<InstanceId>,
     necked: rustc_hash::FxHashMap<InstanceId, Option<InstanceId>>,
     own_states: Vec<OwnState>,
+    broken_here: rustc_hash::FxHashSet<InstanceId>,
     reported: rustc_hash::FxHashMap<InstanceId, State>,
     arriving: Vec<OwnState>,
     unjumped: rustc_hash::FxHashSet<InstanceId>,
@@ -90,6 +91,7 @@ impl Movement {
 
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.died.remove(&id);
+        self.broken_here.remove(&id);
         self.greeted.remove(&id);
         self.returning.retain(|&h| h != id);
         self.met.remove(&id);
@@ -1219,6 +1221,7 @@ pub(crate) fn forget_departed_deaths(w: &mut World) {
         .collect();
     for h in departed {
         w.area[AT].movement.died.remove(&h);
+        w.area[AT].movement.broken_here.remove(&h);
         w.area[AT].movement.reported.remove(&h);
     }
     if w.is_client {
@@ -1228,6 +1231,91 @@ pub(crate) fn forget_departed_deaths(w: &mut World) {
             .stillborn
             .retain(|&h, _| in_workspace(dom, h));
     }
+}
+
+fn worn_by_player(dom: &Dom, model: InstanceId) -> bool {
+    dom.find_service("Players").is_some_and(|players| {
+        (dom.children(players).iter())
+            .any(|&player| dom.ref_property(player, "Character") == Some(model))
+    })
+}
+
+fn npc_owned_here(w: &World, model: InstanceId) -> bool {
+    w.is_client
+        && !worn_by_player(&w.dom, model)
+        && root_part(&w.dom, model).is_some_and(|root| w.owned_here.parts.contains(&root))
+}
+
+pub(crate) fn hold_dead_sockets(lua: &Lua) -> ApiResult<()> {
+    let broken: Vec<InstanceId> = with_world(lua, |w| {
+        w.area[AT].movement.broken_here.iter().copied().collect()
+    });
+    for h in broken {
+        let held = with_world(lua, |w| {
+            let model = w.dom.parent(h).filter(|_| !w.dom.is_destroyed(h))?;
+            let owner = if w.is_client {
+                npc_owned_here(w, model)
+            } else {
+                !worn_by_player(&w.dom, model) && !owned_npc(w, h)
+            };
+            owner.then_some(model)
+        });
+        if let Some(model) = held {
+            mutate(lua, |w| disable_sockets(&mut w.dom, model, h))?;
+        }
+    }
+    Ok(())
+}
+
+fn leave_dead_npc(w: &mut World, h: InstanceId) -> Result<(), DomError> {
+    let Some(model) = w.dom.parent(h) else {
+        return Ok(());
+    };
+    if w.dom.enum_item_property(h, "RigType") != Some("R15") {
+        return Ok(());
+    }
+    let Some(root) = root_part(&w.dom, model) else {
+        return Ok(());
+    };
+    if w.dom.bool_property(h, "BreakJointsOnDeath") != Some(false) {
+        w.physics.weigh_dead_root(&w.dom, root);
+        return Ok(());
+    }
+    if worn_by_player(&w.dom, model) {
+        return Ok(());
+    }
+    for part in w.dom.children(model).to_vec() {
+        let Some(joint) = super::rig_descriptions::rig_joint(w.dom.name(part)) else {
+            continue;
+        };
+        for child in w.dom.children(part).to_vec() {
+            if w.dom.class_name(child) == "AnimationConstraint" && w.dom.name(child) == joint {
+                set(&mut w.dom, child, "Enabled", Value::Bool(false))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn disable_sockets(dom: &mut Dom, model: InstanceId, h: InstanceId) -> Result<(), DomError> {
+    if dom.enum_item_property(h, "RigType") != Some("R15") {
+        return Ok(());
+    }
+    for part in dom.children(model).to_vec() {
+        let Some(joint) =
+            super::rig_descriptions::rig_joint(dom.name(part)).filter(|&joint| joint != "Root")
+        else {
+            continue;
+        };
+        let name = format!("{joint}BallSocket");
+        let first = dom.children(part).iter().copied().find(|&socket| {
+            dom.class_name(socket) == "BallSocketConstraint" && dom.name(socket) == name
+        });
+        if let Some(socket) = first.filter(|&s| dom.bool_property(s, "Enabled") != Some(false)) {
+            set(dom, socket, "Enabled", Value::Bool(false))?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
@@ -1404,6 +1492,7 @@ pub(crate) fn death_replicated(lua: &Lua, h: InstanceId) -> ApiResult<()> {
         return Ok(());
     }
     release_owned(lua, h)?;
+    with_world(lua, |w| leave_dead_npc(w, h))?;
     fire(lua, &SignalKey::event(h, "Died"), &[]);
     let old = with_world(lua, |w| {
         w.physics.humanoid_state(h).is_none().then(|| {
@@ -1433,6 +1522,11 @@ pub(crate) fn die(lua: &Lua, h: InstanceId) {
             });
         }
     });
+    if let Err(e) = with_world(lua, |w| leave_dead_npc(w, h)) {
+        with_world(lua, |w| {
+            w.push_log(MessageType::Error, format!("HumanoidState: {e}"));
+        });
+    }
     if let Err(e) = break_rig(lua, h) {
         with_world(lua, |w| {
             w.push_log(MessageType::Error, format!("BreakJointsOnDeath: {e}"));
@@ -1485,6 +1579,14 @@ fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {
         }
         if let Some(applied) = w.area[AT].looks.colliders.remove(&h) {
             applied.died(dom, h)?;
+        }
+        let npc = !worn_by_player(dom, model);
+        if npc && dom.bool_property(h, "RequiresNeck") == Some(false) {
+            return Ok(());
+        }
+        disable_sockets(dom, model, h)?;
+        if npc {
+            w.area[AT].movement.broken_here.insert(h);
         }
         for part in dom.children(model).to_vec() {
             if super::body::limb_name(dom, part) == "Unknown"

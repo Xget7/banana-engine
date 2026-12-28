@@ -60,6 +60,14 @@ impl Physics {
                         rook_types::count!(PhysicsPartsChanged, 1);
                     }
                     seen |= part || Some(*id) == self.terrain.instance;
+                    if p == props.size
+                        && self
+                            .dead_roots
+                            .get(id)
+                            .is_some_and(|&size| dom.vector3_property(*id, "Size") != Some(size))
+                    {
+                        self.dead_roots.remove(id);
+                    }
                     if Some(*id) == self.terrain.instance {
                         // Its voxels, or its collision group.
                         if Some(p) == props.smooth_grid || props.is_structural(p) {
@@ -137,6 +145,7 @@ impl Physics {
                 }
                 Change::Destroyed(id) => {
                     self.arrived.remove(id);
+                    self.dead_roots.remove(id);
                 }
                 _ => {}
             }

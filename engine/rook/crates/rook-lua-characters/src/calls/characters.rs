@@ -163,6 +163,10 @@ impl CharactersRuntime for Runtime {
             self.world_mut()
                 .push_log(MessageType::Error, format!("Health: {e}"));
         }
+        if let Err(e) = self.guarded(|| movement::hold_dead_sockets(self.lua())) {
+            self.world_mut()
+                .push_log(MessageType::Error, format!("BreakJointsOnDeath: {e}"));
+        }
         movement::forget_departed_deaths(&mut self.world_mut());
         let deaths = movement::deaths(&mut self.world_mut());
         for h in deaths {

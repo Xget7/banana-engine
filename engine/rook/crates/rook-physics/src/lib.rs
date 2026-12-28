@@ -105,6 +105,8 @@ pub enum Command {
     AbortRocket(InstanceId),
 }
 
+const DEAD_ROOT_MASS: f32 = 10.0;
+
 /// Which unanchored assemblies a world simulates (network ownership). An
 /// assembly belongs to an instance when one of its parts is that instance
 /// or inside it: a character's model, or a part a script set the owner of.
@@ -170,6 +172,7 @@ fn in_models(
 
 pub struct Physics {
     world: PhysicsWorld,
+    dead_roots: FxHashMap<InstanceId, glam::Vec3>,
     props: Option<Props>,
     pub(crate) bodies: FxHashMap<RigidBodyHandle, Body>,
     /// Bodies with motors inside, so stepping motors needn't visit every
@@ -360,6 +363,7 @@ impl Physics {
         // At the origin, so a static part's place on it is its CFrame.
         let shared = world.insert_body(RigidBodyBuilder::fixed());
         Self {
+            dead_roots: FxHashMap::default(),
             world,
             props: None,
             bodies: FxHashMap::default(),
@@ -640,11 +644,27 @@ impl Physics {
     /// `BasePart:GetMass()`: volume × density (observed in Studio), a union's
     /// or MeshPart's volume being the one saved with its hulls.
     pub fn part_mass(&self, dom: &Dom, part: InstanceId) -> f32 {
+        if let Some(&size) = self.dead_roots.get(&part)
+            && dom.vector3_property(part, "Size") == Some(size)
+        {
+            return DEAD_ROOT_MASS;
+        }
         let volume = dom
             .vector3_property(part, "Size")
             .and_then(|size| self.saved.mass(dom, part, size))
             .map_or_else(|| part_volume(dom, part), |m| m.volume);
         volume * materials::of_part(dom, part).density
+    }
+
+    pub fn weigh_dead_root(&mut self, dom: &Dom, part: InstanceId) {
+        let Some(size) = dom.vector3_property(part, "Size") else {
+            return;
+        };
+        self.dead_roots.insert(part, size);
+        if let Some(props) = self.props.take() {
+            self.refresh_surface(dom, &props, part);
+            self.props = Some(props);
+        }
     }
 
     /// Where `part`'s own center of mass is, in the world.
