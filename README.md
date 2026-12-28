@@ -1,18 +1,38 @@
 # Banana Engine
 
-Run Roblox place files in a browser and test their behavior from the command line.
-Banana Engine runs client and server Luau through [Rook](https://github.com/AsyncFinn/rook).
-The Rust simulation runs as WebAssembly in a web worker while WebGPU renders the scene.
+Simulate Roblox physics and run client and server Luau in your browser.
+Banana Engine loads place files and renders them with WebGPU.
+Its Rust simulation runs [Rook](https://github.com/AsyncFinn/rook) as WebAssembly in a web worker.
 
-[![A ferry approaching the lighthouse in the Harbor example](docs/media/harbor.jpg)](docs/media/banana-engine.mp4)
+[![Super Heavy returning to the catch tower at Boca Chica in Banana Engine](docs/media/catch.jpg)](docs/media/catch.mp4)
 
-[Watch the 20-second demo](docs/media/banana-engine.mp4) | [Open the place source](examples/harbor.rbxlx) | [Read the Luau check](examples/ferry.luau)
+[Watch the flight](docs/media/catch.mp4) | [Open the world](examples/catch.rbxlx) | [Read the physics test](examples/catch.test.mjs)
 
-In Harbor, a server script builds the islands and moves the ferry around the lighthouse.
-You can walk down the pier in the browser or run the same place under Node to check that the ferry moves on both the server and the client.
-The demo uses a scripted camera and frames captured from Banana's WebGPU renderer.
+## Can the tower catch Super Heavy?
 
-## Run Harbor
+Two stages lift off together from Boca Chica.
+Six seconds into the flight, a Luau script releases the weld between them.
+Starship keeps climbing as Super Heavy turns back toward the coast.
+The booster has to spend its remaining propellant to slow down and meet two moving arms.
+
+The engines shut down just before contact.
+Gravity carries the booster the last few studs.
+A crossbar welded to the booster lands on two steel supports.
+Disable their collisions after the catch and the booster falls again.
+
+The [place file](examples/catch.rbxlx) contains both the server and client scripts.
+The server models drag, throttle response, separate methane and oxygen inventories and a changing effective mass.
+It applies impulses along each stage’s axis and controls pitch through angular velocity.
+The client follows those bodies with nine camera shots and drives the exhaust and sound from the simulation.
+The simulation runs for 30 seconds.
+The 36.3-second film shows the separation and the catch at half speed.
+A [WebGPU add-on](examples/starbase/film.js) softens bright highlights and grades the image.
+
+This is a scaled game experiment.
+It uses compressed flight times, three engine groups, simplified collision shapes and scripted tower motion.
+Its parameters are illustrative and do not predict real flight performance.
+
+## Run the world
 
 Start with Node.js 24.12 or newer, npm, Git, Python 3, rustup and a C++ compiler.
 See the [setup guide](docs/contributing/setup.md) for system dependencies and the [web build guide](docs/web/setup.md) for an existing Emscripten installation.
@@ -28,37 +48,46 @@ rustup target add wasm32-unknown-emscripten
 cargo install wasm-bindgen-cli --locked --version 0.2.130
 npm run fetch:build
 npm run build
-WORLD="$PWD/examples/harbor.rbxlx" npm start
+node examples/starbase/run.mjs
 ```
 
-Open [the local player](http://127.0.0.1:4173/?play) in a WebGPU-capable browser.
-To load another place, set `WORLD` to the absolute path of a trusted `.rbxl` or `.rbxlx` file.
+Open [the local player](http://127.0.0.1:4173/?play&nocore) in a WebGPU-capable browser.
+
+| Key | Flight experiment |
+| --- | --- |
+| **R** | Launch both stages and follow Super Heavy back to the tower. |
+| **F** | Start with less methane and watch the landing burn cut out early. |
+| **X** | Lose one engine group during braking and let the other two compensate. |
+| **M** | Aim 18 studs beyond the catch point. |
+| **C** | Switch between the flight cameras and a walking view with **WASD**. |
+
+The launcher waits for assets to load before liftoff.
+It serves the [local meshes, textures and audio](examples/starbase/packages/) alongside the place.
+The [ungraded view](http://127.0.0.1:4173/?play&nocore&raw) skips the film shader.
+The player uses a fallback avatar when the standard character packages are absent.
+
+With [Chrome configured](web/chrome.mjs), run the catch test in a browser worker.
+
+```sh
+node --test examples/catch.test.mjs
+```
+
+The test checks separation, fuel exhaustion, engine loss, a missed approach and a second catch.
+It then removes support under the stationary booster and checks that it falls.
+
+## Open another place
+
+```sh
+WORLD="/absolute/path/to/place.rbxlx" npm start
+```
+
+Open [the full player](http://127.0.0.1:4173/?play) or use [the built-in controls](http://127.0.0.1:4173/?play&nocore).
+Set `WORLD` to the absolute path of a trusted `.rbxl` or `.rbxlx` file to run another place.
 Running `npm start` by itself opens the included baseplate.
 
 The full player reads [client packages](web/server/packages.mjs) from `ROBLOX_PACKAGES` or `~/Library/Application Support/Rook/content/packages`.
 This repository does not include those assets.
-For the built-in controls and camera without Roblox core scripts, open [the local player in nocore mode](http://127.0.0.1:4173/?play&nocore).
-Harbor can load with a content warning when client packages or remote assets such as avatar items are unavailable.
-
-## Test the ferry without a browser
-
-Only the simulation build (`npm run build:sim`) is required for this example.
-The [probe](docs/probe.md#runtime-protocol) runs one local simulation in a separate Node process.
-It reads the place from standard input and runs the two Luau files on the server and client respectively.
-Here both sides use the same check.
-
-```sh
-node engine/probe.mjs banana-probe-v1 examples/ferry.luau examples/ferry.luau < examples/harbor.rbxlx
-```
-
-```text
-banana-probe-v1 behavior=passed steps=180 server=passed client=passed
-```
-
-Each side samples the ferry's position twice, half a second apart.
-If either side sees two studs of movement or less, the process exits with a failure.
-The probe runs without rendering or core scripts.
-It only checks the behavior specified in the supplied Luau.
+Missing packages or remote avatar items can trigger a content warning.
 
 ## Inside the engine
 
@@ -69,6 +98,7 @@ It only checks the behavior specified in the supplied Luau.
 | [Editor](player/README.md) | Handles selection, inspection and review of proposed changes. |
 | [Headless runner](engine/probe.mjs) | Runs checks against a place from Node and reports the result to the caller. |
 
+The [headless example](examples/harbor.md) checks movement on both the server and the client.
 The engine runs independently of any AI service.
 The [optional control adapter](player/README.md#optional-ai-control-adapter) connects the editor to an external agent.
 
@@ -85,7 +115,12 @@ The [task index](docs/README.md), [architecture](docs/architecture.md) and [veri
 
 ## License and credits
 
-Banana Engine's original code and Harbor example are licensed under [Apache 2.0](LICENSE).
+Banana Engine's original code and example scripts are licensed under [Apache 2.0](LICENSE).
+Both stages adapt [SpaceX Starship Block 3](https://sketchfab.com/3d-models/spacex-starship-block-3-6f6c6f88a3eb4b4d822fdca66733fbb2) by [Clarence365](https://sketchfab.com/clarence365) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+See [Starbase credits](examples/starbase/CREDITS.md) for the model changes and imagery sources.
+The Starbase terrain contains modified Copernicus Sentinel data 2026 from [Sentinel-2](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_14RPP_20260313_0_L2A).
+The pad area uses USDA National Agriculture Imagery Program aerial imagery from October 14, 2024, via [Planetary Computer](https://planetarycomputer.microsoft.com/dataset/naip).
+The facility layout, terrain heights and descent are approximations.
 The simulation builds on the work of the [Rook contributors](engine/rook/NOTICE).
 The vendored sources retain their licenses for [Rook](engine/rook/LICENSE), [meshoptimizer](web/vendor/meshoptimizer/LICENSE.md) and [Rapier](web/vendor/rapier3d/LICENSE-APACHE).
 

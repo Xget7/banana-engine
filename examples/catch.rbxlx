@@ -1,0 +1,2204 @@
+<roblox version="4">
+  <Item class="Workspace" referent="W">
+    <Properties>
+      <string name="Name">Workspace</string>
+      <float name="Gravity">16</float>
+    </Properties>
+    <Item class="SpawnLocation" referent="Pad"><Properties><string name="Name">Apron</string><bool name="Anchored">true</bool><float name="Transparency">1</float><float name="Duration">0</float><CoordinateFrame name="CFrame"><X>11</X><Y>0.76</Y><Z>75</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>2</X><Y>0.1</Y><Z>2</Z></Vector3></Properties></Item>
+    <Item class="MeshPart" referent="Marsh">
+      <Properties>
+        <string name="Name">Marsh</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Marsh.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/boca.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1800.00000</X><Y>1.59735</Y><Z>1800.00000</Z></Vector3>
+        <Vector3 name="size"><X>1800.00000</X><Y>1.59735</Y><Z>1800.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-3765.00000</X><Y>-0.63018</Y><Z>1719.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Marsh001">
+      <Properties>
+        <string name="Name">Marsh001</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Marsh001.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/boca.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1800.00000</X><Y>1.59972</Y><Z>1800.00000</Z></Vector3>
+        <Vector3 name="size"><X>1800.00000</X><Y>1.59972</Y><Z>1800.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-3765.00000</X><Y>-0.63001</Y><Z>-81.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Marsh002">
+      <Properties>
+        <string name="Name">Marsh002</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Marsh002.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/boca.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1800.00000</X><Y>1.59735</Y><Z>1800.00000</Z></Vector3>
+        <Vector3 name="size"><X>1800.00000</X><Y>1.59735</Y><Z>1800.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-3765.00000</X><Y>-0.63018</Y><Z>-1881.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Marsh003">
+      <Properties>
+        <string name="Name">Marsh003</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Marsh003.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/boca.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1800.00000</X><Y>1.59746</Y><Z>1800.00000</Z></Vector3>
+        <Vector3 name="size"><X>1800.00000</X><Y>1.59746</Y><Z>1800.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-1965.00000</X><Y>-0.63018</Y><Z>1719.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Marsh004">
+      <Properties>
+        <string name="Name">Marsh004</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Marsh004.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/boca.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1800.00000</X><Y>1.59983</Y><Z>1800.00000</Z></Vector3>
+        <Vector3 name="size"><X>1800.00000</X><Y>1.59983</Y><Z>1800.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-1965.00000</X><Y>-0.63001</Y><Z>-81.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Marsh005">
+      <Properties>
+        <string name="Name">Marsh005</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Marsh005.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/boca.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1800.00000</X><Y>1.59746</Y><Z>1800.00000</Z></Vector3>
+        <Vector3 name="size"><X>1800.00000</X><Y>1.59746</Y><Z>1800.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-1965.00000</X><Y>-0.63018</Y><Z>-1881.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Marsh006">
+      <Properties>
+        <string name="Name">Marsh006</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Marsh006.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/boca.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1800.00000</X><Y>1.59396</Y><Z>1800.00000</Z></Vector3>
+        <Vector3 name="size"><X>1800.00000</X><Y>1.59396</Y><Z>1800.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-165.00000</X><Y>-0.63000</Y><Z>1719.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Marsh007">
+      <Properties>
+        <string name="Name">Marsh007</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Marsh007.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/pad.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1800.00000</X><Y>13.08154</Y><Z>1800.00000</Z></Vector3>
+        <Vector3 name="size"><X>1800.00000</X><Y>13.08154</Y><Z>1800.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-165.00000</X><Y>5.00872</Y><Z>-81.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Marsh008">
+      <Properties>
+        <string name="Name">Marsh008</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Marsh008.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/boca.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1800.00000</X><Y>1.59396</Y><Z>1800.00000</Z></Vector3>
+        <Vector3 name="size"><X>1800.00000</X><Y>1.59396</Y><Z>1800.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-165.00000</X><Y>-0.63000</Y><Z>-1881.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Marsh009">
+      <Properties>
+        <string name="Name">Marsh009</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Marsh009.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/boca.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1800.00000</X><Y>0.05000</Y><Z>1800.00000</Z></Vector3>
+        <Vector3 name="size"><X>1800.00000</X><Y>0.05000</Y><Z>1800.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>1635.00000</X><Y>-1.35000</Y><Z>1719.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Marsh010">
+      <Properties>
+        <string name="Name">Marsh010</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Marsh010.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/boca.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1800.00000</X><Y>0.05000</Y><Z>1800.00000</Z></Vector3>
+        <Vector3 name="size"><X>1800.00000</X><Y>0.05000</Y><Z>1800.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>1635.00000</X><Y>-1.35000</Y><Z>-81.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Marsh011">
+      <Properties>
+        <string name="Name">Marsh011</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Marsh011.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/boca.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1800.00000</X><Y>0.05000</Y><Z>1800.00000</Z></Vector3>
+        <Vector3 name="size"><X>1800.00000</X><Y>0.05000</Y><Z>1800.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>1635.00000</X><Y>-1.35000</Y><Z>-1881.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Sage">
+      <Properties>
+        <string name="Name">Sage</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4285428553</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Sage.mesh</url></Content>
+        <Vector3 name="InitialSize"><X>315.53253</X><Y>13.45778</Y><Z>1194.24121</Z></Vector3>
+        <Vector3 name="size"><X>315.53253</X><Y>13.45778</Y><Z>1194.24121</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>294.35614</X><Y>4.41732</Y><Z>4.20401</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Ochre">
+      <Properties>
+        <string name="Name">Ochre</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">false</bool>
+        <Color3uint8 name="Color3uint8">4288514907</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Ochre.mesh</url></Content>
+        <Vector3 name="InitialSize"><X>323.79321</X><Y>14.50164</Y><Z>1192.71655</Z></Vector3>
+        <Vector3 name="size"><X>323.79321</X><Y>14.50164</Y><Z>1192.71655</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>293.85547</X><Y>4.93941</Y><Z>3.86450</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Concrete">
+      <Properties>
+        <string name="Name">Concrete</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">true</bool>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Concrete.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/apron.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>236.00000</X><Y>0.05000</Y><Z>196.00000</Z></Vector3>
+        <Vector3 name="size"><X>236.00000</X><Y>0.05000</Y><Z>196.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-67.00000</X><Y>0.75000</Y><Z>-0.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Galvanized">
+      <Properties>
+        <string name="Name">Galvanized</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">true</bool>
+        <Color3uint8 name="Color3uint8">4291348159</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Galvanized.mesh</url></Content>
+        <Vector3 name="InitialSize"><X>145.22710</X><Y>25.67221</Y><Z>145.53966</Z></Vector3>
+        <Vector3 name="size"><X>145.22710</X><Y>25.67221</Y><Z>145.53966</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-61.15627</X><Y>14.43611</Y><Z>-0.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="FuelLines">
+      <Properties>
+        <string name="Name">FuelLines</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">true</bool>
+        <Color3uint8 name="Color3uint8">4288852147</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/FuelLines.mesh</url></Content>
+        <Vector3 name="InitialSize"><X>87.23000</X><Y>22.46364</Y><Z>136.00000</Z></Vector3>
+        <Vector3 name="size"><X>87.23000</X><Y>22.46364</Y><Z>136.00000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-72.61501</X><Y>12.76818</Y><Z>-0.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Insulation">
+      <Properties>
+        <string name="Name">Insulation</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">true</bool>
+        <Color3uint8 name="Color3uint8">4286349693</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Insulation.mesh</url></Content>
+        <Vector3 name="InitialSize"><X>84.27796</X><Y>11.49006</Y><Z>128.42000</Z></Vector3>
+        <Vector3 name="size"><X>84.27796</X><Y>11.49006</Y><Z>128.42000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-27.60425</X><Y>6.45497</Y><Z>-0.21000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="MeshPart" referent="Mount">
+      <Properties>
+        <string name="Name">Mount</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+        <bool name="CastShadow">true</bool>
+        <Color3uint8 name="Color3uint8">4282073158</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Mount.mesh</url></Content>
+        <Vector3 name="InitialSize"><X>28.39864</X><Y>11.40343</Y><Z>25.01441</Z></Vector3>
+        <Vector3 name="size"><X>28.39864</X><Y>11.40343</Y><Z>25.01441</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>0.00000</X><Y>6.29486</Y><Z>-0.00000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+    </Item>
+    <Item class="Model" referent="Orbiter"><Properties><string name="Name">Orbiter</string></Properties>
+      <Item class="MeshPart" referent="ShipBody">
+        <Properties>
+          <string name="Name">ShipBody</string>
+          <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+          <bool name="DoubleSided">true</bool><token name="Material">1088</token>
+          <Color3uint8 name="Color3uint8">4291151817</Color3uint8>
+          <Content name="MeshId"><url>rbxasset://avatar/ShipBody.mesh</url></Content>
+          <Vector3 name="InitialSize"><X>8.99220</X><Y>25.11562</Y><Z>4.50950</Z></Vector3>
+          <Vector3 name="size"><X>8.99220</X><Y>25.11562</Y><Z>4.50950</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>-0.00012</X><Y>-3.00528</Y><Z>-2.24560</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="ShipTiles">
+        <Properties>
+          <string name="Name">ShipTiles</string>
+          <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+          <bool name="DoubleSided">true</bool><token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4284770667</Color3uint8>
+          <Content name="MeshId"><url>rbxasset://avatar/ShipTiles.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/tiletexture.jpeg</url></Content>
+          <Vector3 name="InitialSize"><X>16.20002</X><Y>52.17787</Y><Z>7.81402</Z></Vector3>
+          <Vector3 name="size"><X>16.20002</X><Y>52.17787</Y><Z>7.81402</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>0.00006</X><Y>4.33851</Y><Z>0.58484</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="ShipDark">
+        <Properties>
+          <string name="Name">ShipDark</string>
+          <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+          <bool name="DoubleSided">true</bool><token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4280033831</Color3uint8>
+          <Content name="MeshId"><url>rbxasset://avatar/ShipDark.mesh</url></Content>
+          <Vector3 name="InitialSize"><X>10.50915</X><Y>49.19102</Y><Z>5.98433</Z></Vector3>
+          <Vector3 name="size"><X>10.50915</X><Y>49.19102</Y><Z>5.98433</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>0.00006</X><Y>2.88733</Y><Z>-1.68479</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="ShipSteel">
+        <Properties>
+          <string name="Name">ShipSteel</string>
+          <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+          <bool name="DoubleSided">true</bool><token name="Material">1088</token>
+          <Color3uint8 name="Color3uint8">4290363590</Color3uint8>
+          <Content name="MeshId"><url>rbxasset://avatar/ShipSteel.mesh</url></Content>
+          <Vector3 name="InitialSize"><X>15.75569</X><Y>49.17696</Y><Z>9.22586</Z></Vector3>
+          <Vector3 name="size"><X>15.75569</X><Y>49.17696</Y><Z>9.22586</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>0.00006</X><Y>2.83805</Y><Z>-0.12108</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="ShipRaptor">
+        <Properties>
+          <string name="Name">ShipRaptor</string>
+          <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+          <bool name="DoubleSided">true</bool><token name="Material">1088</token>
+          <Color3uint8 name="Color3uint8">4284242263</Color3uint8>
+          <Content name="MeshId"><url>rbxasset://avatar/ShipRaptor.mesh</url></Content>
+          <Vector3 name="InitialSize"><X>7.89975</X><Y>4.43501</Y><Z>7.17013</Z></Vector3>
+          <Vector3 name="size"><X>7.89975</X><Y>4.43501</Y><Z>7.17013</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>-0.00288</X><Y>-19.53207</Y><Z>0.74476</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="Booster"><Properties><string name="Name">Booster</string></Properties>
+      <Item class="MeshPart" referent="HeavySteel">
+        <Properties>
+          <string name="Name">HeavySteel</string>
+          <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+          <bool name="DoubleSided">true</bool><token name="Material">1088</token>
+          <Color3uint8 name="Color3uint8">4290363590</Color3uint8>
+          <Content name="MeshId"><url>rbxasset://avatar/HeavySteel.mesh</url></Content>
+          <Vector3 name="InitialSize"><X>9.67466</X><Y>68.57967</Y><Z>9.67466</Z></Vector3>
+          <Vector3 name="size"><X>9.67466</X><Y>68.57967</Y><Z>9.67466</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>-0.00013</X><Y>1.54479</Y><Z>-0.17924</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="HeavyBody">
+        <Properties>
+          <string name="Name">HeavyBody</string>
+          <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+          <bool name="DoubleSided">true</bool><token name="Material">1088</token>
+          <Color3uint8 name="Color3uint8">4291151817</Color3uint8>
+          <Content name="MeshId"><url>rbxasset://avatar/HeavyBody.mesh</url></Content>
+          <Vector3 name="InitialSize"><X>8.99220</X><Y>47.17554</Y><Z>8.99220</Z></Vector3>
+          <Vector3 name="size"><X>8.99220</X><Y>47.17554</Y><Z>8.99220</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>-0.00013</X><Y>11.82875</Y><Z>-0.00425</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="HeavyDark">
+        <Properties>
+          <string name="Name">HeavyDark</string>
+          <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+          <bool name="DoubleSided">true</bool><token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4280033831</Color3uint8>
+          <Content name="MeshId"><url>rbxasset://avatar/HeavyDark.mesh</url></Content>
+          <Vector3 name="InitialSize"><X>17.29112</X><Y>67.47384</Y><Z>13.64794</Z></Vector3>
+          <Vector3 name="size"><X>17.29112</X><Y>67.47384</Y><Z>13.64794</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>-0.00013</X><Y>-0.67461</Y><Z>1.81372</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="HeavyRaptor">
+        <Properties>
+          <string name="Name">HeavyRaptor</string>
+          <bool name="Anchored">true</bool><bool name="CanCollide">false</bool>
+          <bool name="DoubleSided">true</bool><token name="Material">1088</token>
+          <Color3uint8 name="Color3uint8">4284242263</Color3uint8>
+          <Content name="MeshId"><url>rbxasset://avatar/HeavyRaptor.mesh</url></Content>
+          <Vector3 name="InitialSize"><X>9.68895</X><Y>3.10871</Y><Z>9.67426</Z></Vector3>
+          <Vector3 name="size"><X>9.68895</X><Y>3.10871</Y><Z>9.67426</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>-0.00175</X><Y>-34.21991</Y><Z>0.00597</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="Birds"><Properties><string name="Name">Birds</string></Properties>
+      <Item class="Model" referent="Pelican1"><Properties><string name="Name">Pelican1</string></Properties>
+        <Item class="MeshPart" referent="Pelican1Body">
+          <Properties>
+            <string name="Name">Body</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanBody.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.24000</X><Y>0.23206</Y><Z>1.14000</Z></Vector3>
+            <Vector3 name="size"><X>0.24000</X><Y>0.23206</Y><Z>1.14000</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="Pelican1ArmR">
+          <Properties>
+            <string name="Name">ArmR</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanArmR.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.52500</X><Y>0.06525</Y><Z>0.37525</Z></Vector3>
+            <Vector3 name="size"><X>0.52500</X><Y>0.06525</Y><Z>0.37525</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="Pelican1HandR">
+          <Properties>
+            <string name="Name">HandR</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanHandR.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.58043</X><Y>0.07261</Y><Z>0.29513</Z></Vector3>
+            <Vector3 name="size"><X>0.58043</X><Y>0.07261</Y><Z>0.29513</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="Pelican1ArmL">
+          <Properties>
+            <string name="Name">ArmL</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanArmL.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.52500</X><Y>0.06525</Y><Z>0.37525</Z></Vector3>
+            <Vector3 name="size"><X>0.52500</X><Y>0.06525</Y><Z>0.37525</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="Pelican1HandL">
+          <Properties>
+            <string name="Name">HandL</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanHandL.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.58043</X><Y>0.07261</Y><Z>0.29513</Z></Vector3>
+            <Vector3 name="size"><X>0.58043</X><Y>0.07261</Y><Z>0.29513</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Model" referent="Pelican2"><Properties><string name="Name">Pelican2</string></Properties>
+        <Item class="MeshPart" referent="Pelican2Body">
+          <Properties>
+            <string name="Name">Body</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanBody.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.24000</X><Y>0.23206</Y><Z>1.14000</Z></Vector3>
+            <Vector3 name="size"><X>0.24000</X><Y>0.23206</Y><Z>1.14000</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="Pelican2ArmR">
+          <Properties>
+            <string name="Name">ArmR</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanArmR.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.52500</X><Y>0.06525</Y><Z>0.37525</Z></Vector3>
+            <Vector3 name="size"><X>0.52500</X><Y>0.06525</Y><Z>0.37525</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="Pelican2HandR">
+          <Properties>
+            <string name="Name">HandR</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanHandR.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.58043</X><Y>0.07261</Y><Z>0.29513</Z></Vector3>
+            <Vector3 name="size"><X>0.58043</X><Y>0.07261</Y><Z>0.29513</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="Pelican2ArmL">
+          <Properties>
+            <string name="Name">ArmL</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanArmL.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.52500</X><Y>0.06525</Y><Z>0.37525</Z></Vector3>
+            <Vector3 name="size"><X>0.52500</X><Y>0.06525</Y><Z>0.37525</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="Pelican2HandL">
+          <Properties>
+            <string name="Name">HandL</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanHandL.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.58043</X><Y>0.07261</Y><Z>0.29513</Z></Vector3>
+            <Vector3 name="size"><X>0.58043</X><Y>0.07261</Y><Z>0.29513</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Model" referent="Pelican3"><Properties><string name="Name">Pelican3</string></Properties>
+        <Item class="MeshPart" referent="Pelican3Body">
+          <Properties>
+            <string name="Name">Body</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanBody.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.24000</X><Y>0.23206</Y><Z>1.14000</Z></Vector3>
+            <Vector3 name="size"><X>0.24000</X><Y>0.23206</Y><Z>1.14000</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="Pelican3ArmR">
+          <Properties>
+            <string name="Name">ArmR</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanArmR.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.52500</X><Y>0.06525</Y><Z>0.37525</Z></Vector3>
+            <Vector3 name="size"><X>0.52500</X><Y>0.06525</Y><Z>0.37525</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="Pelican3HandR">
+          <Properties>
+            <string name="Name">HandR</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanHandR.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.58043</X><Y>0.07261</Y><Z>0.29513</Z></Vector3>
+            <Vector3 name="size"><X>0.58043</X><Y>0.07261</Y><Z>0.29513</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="Pelican3ArmL">
+          <Properties>
+            <string name="Name">ArmL</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanArmL.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.52500</X><Y>0.06525</Y><Z>0.37525</Z></Vector3>
+            <Vector3 name="size"><X>0.52500</X><Y>0.06525</Y><Z>0.37525</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="Pelican3HandL">
+          <Properties>
+            <string name="Name">HandL</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4284174665</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/PelicanHandL.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.58043</X><Y>0.07261</Y><Z>0.29513</Z></Vector3>
+            <Vector3 name="size"><X>0.58043</X><Y>0.07261</Y><Z>0.29513</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Model" referent="Gull"><Properties><string name="Name">Gull</string></Properties>
+        <Item class="MeshPart" referent="GullBody">
+          <Properties>
+            <string name="Name">Body</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4291020746</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/GullBody.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.13200</X><Y>0.12900</Y><Z>0.58000</Z></Vector3>
+            <Vector3 name="size"><X>0.13200</X><Y>0.12900</Y><Z>0.58000</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="GullArmR">
+          <Properties>
+            <string name="Name">ArmR</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4291020746</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/GullArmR.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.33075</X><Y>0.03512</Y><Z>0.18646</Z></Vector3>
+            <Vector3 name="size"><X>0.33075</X><Y>0.03512</Y><Z>0.18646</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="GullHandR">
+          <Properties>
+            <string name="Name">HandR</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4291020746</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/GullHandR.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.40602</X><Y>0.03390</Y><Z>0.15261</Z></Vector3>
+            <Vector3 name="size"><X>0.40602</X><Y>0.03390</Y><Z>0.15261</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="GullArmL">
+          <Properties>
+            <string name="Name">ArmL</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4291020746</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/GullArmL.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.33075</X><Y>0.03512</Y><Z>0.18646</Z></Vector3>
+            <Vector3 name="size"><X>0.33075</X><Y>0.03512</Y><Z>0.18646</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+        <Item class="MeshPart" referent="GullHandL">
+          <Properties>
+            <string name="Name">HandL</string>
+            <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool><token name="RenderFidelity">1</token><token name="Material">272</token>
+            <Color3uint8 name="Color3uint8">4291020746</Color3uint8>
+            <Content name="MeshId"><url>rbxasset://avatar/GullHandL.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/plumage.png</url></Content>
+            <Vector3 name="InitialSize"><X>0.40602</X><Y>0.03390</Y><Z>0.15261</Z></Vector3>
+            <Vector3 name="size"><X>0.40602</X><Y>0.03390</Y><Z>0.15261</Z></Vector3>
+            <CoordinateFrame name="CFrame"><X>0</X><Y>-30</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Script" referent="S">
+      <Properties>
+        <string name="Name">Return</string>
+        <ProtectedString name="Source"><![CDATA[
+local V, C, R = Vector3.new, CFrame.new, CFrame.Angles
+local sin, cos, pi = math.sin, math.cos, math.pi
+local function ease(x)
+	x = math.clamp(x, 0, 1)
+	return x * x * (3 - 2 * x)
+end
+local function box(parent, name, frame, size, color, solid, shape, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = solid or false
+	p.Size = size
+	p.CFrame = frame
+	p.Color = Color3.fromHex(color)
+	p.Material = material or Enum.Material.SmoothPlastic
+	if shape then
+		p.Shape = shape
+	end
+	p.Parent = parent
+	return p
+end
+local function group(name)
+	local model = Instance.new("Model")
+	model.Name = name
+	model.Parent = workspace
+	return model
+end
+local cylinder = Enum.PartType.Cylinder
+local glow = Enum.Material.Neon
+local steel, dark, rail, amber = "92a3b3", "1b2635", "50657b", "ff9318"
+local world = group("Starbase")
+local metal = Enum.Material.Metal
+local function girder(parent, a, b, w, col)
+	return box(parent, "Brace", CFrame.lookAt((a + b) * 0.5, b), V(w, w, (a - b).Magnitude), col)
+end
+local function structure(x, y, z, w, h, d, col, name, solid)
+	return box(world, name or "Structure", C(x, y, z), V(w, h, d), col, solid)
+end
+local function tank(x, y, z, h, d, col)
+	return box(world, "Cylinder", C(x, y, z) * R(0, 0, pi / 2), V(h, d, d), col, false, cylinder)
+end
+for x = -3, 3 do
+	for z = -3, 3 do
+		structure(x * 2048, -4, z * 2048, 2048, 2, 2048, "285b5b", "Gulf")
+	end
+end
+structure(0, -2, 0, 1550, 1, 1550, "766d5a", "Ground", true).Transparency = 1
+structure(-67, 0, 0, 236, 1.5, 196, "9b9991", "Apron", true).Transparency = 1
+local access = {
+	V(385, 0, -70),
+	V(130, 0, -126),
+	V(-135, 0, -181),
+	V(-315, 0, -207),
+	V(-444, 0, -197),
+	V(-562, 0, -150),
+	V(-875, 0, 45),
+}
+for i = 1, #access - 1 do
+	local a, b = access[i], access[i + 1]
+	local lane = CFrame.lookAt((a + b) * 0.5, b)
+	box(world, "Road", lane, V(10, 0.5, (a - b).Magnitude + 1), "62615c", true)
+	box(world, "Median", lane * C(0, 0.26, 0), V(0.19, 0.05, (a - b).Magnitude), "e0a753")
+end
+for side = -1, 1, 2 do
+	local z = side * 85
+	for i = 0, 12 do
+		structure(36 - 17 * i, 0.78, z, 9, 0.04, 0.29, "e3e2ce", "Marking")
+	end
+	structure(-65, 0.8, z + side * 4, 224, 0.05, 0.22, "e7c45a", "Marking")
+	structure(-66, 1.14, z + side * 7, 233, 1, 1.7, "666560", "Wall", true)
+end
+for i = -3, 10 do
+	structure(-16 * i, 0.762, 0, 0.09, 0.022, 193, "5d6060", "Joint")
+end
+for i = -5, 5 do
+	structure(-67, 0.763, 16 * i, 235, 0.022, 0.09, "5d6060", "Joint")
+end
+for i = 1, 4 do
+	local x = -188 - 38 * i
+	structure(x, 4, -117, 34, 10, 50, "8e8c84", "Hangar", true)
+	structure(x, 9.5, -117, 35, 1, 51, "e2dacc", "Roof")
+	structure(x, 3.7, -91.8, 23, 8, 0.5, "565452", "Doors")
+	for j = -1, 1 do
+		structure(x + j * 10, 10.55, -116, 4, 1.25, 13, "b4afa7", "Vent")
+	end
+end
+for side = -1, 1, 2 do
+	for i = 0, 2 do
+		local z = side * (43 + i * 9)
+		structure(-51, 2.3, z, 15, 3, 6, "434c56", "Cabinet", true)
+		structure(-51, 4, z, 15.3, 0.38, 6.2, "b7bcb8", "Roof")
+		for j = 1, 5 do
+			structure(-59 + j * 2.7, 2.3, z + 3.03, 0.18, 2.92, 0.15, "819299", "Frame")
+		end
+	end
+end
+tank(0, 1.2, 0, 1.2, 71, "77818a")
+for i = 0, 31 do
+	local a = i * pi / 16
+	box(world, "Stripe", C(31 * sin(a), 1.85, 31 * cos(a)) * R(0, a, 0), V(5, 0.1, 0.6), "efd15d")
+end
+for i = 0, 9 do
+	local x, z = -125 + (i % 2) * 26, -64 + math.floor(i / 2) * 32
+	tank(x, 13, z, 25, 18, "e5e4d9")
+	for j = 1, 4 do
+		tank(x, j * 6, z, 0.55, 18.3, "a7b3b5")
+	end
+	tank(x, 26, z, 1, 17, "faf4ec")
+	tank(x, 27, z, 1, 6, steel)
+	structure(x + 8, 14, z + 4, 0.6, 26, 0.6, dark)
+end
+for side = -1, 1, 2 do
+	for j = 1, 3 do
+		local x, z = -26 * j, side * 55
+		tank(x, 15, z, 30, 1, rail)
+		structure(x, 30, z, 3, 1, 1.6, "e8e3de")
+		box(world, "PadLight", C(x, 31, z), V(1, 0.8, 1), "ff4925", false, nil, glow)
+	end
+end
+local tower = -26
+local concrete, lattice, iron, grate = "93918a", "666b6d", "26292c", "3b3f42"
+local bright, seam = "a9aeae", "74736e"
+local function member(parent, a, b, w, d, col, name)
+	return box(parent, name or "Brace", CFrame.lookAt((a + b) * 0.5, b), V(w, d, (a - b).Magnitude), col)
+end
+local function wheel(x, y, z, w, d, col)
+	return box(world, "Sheave", C(x, y, z) * R(0, pi / 2, 0), V(w, d, d), col, false, cylinder)
+end
+structure(tower, 3, 0, 18, 6, 18, concrete)
+structure(tower, 5.75, 0, 18.7, 0.6, 18.7, lattice)
+for j = -1, 1, 2 do
+	structure(tower + j * 4, 3, 9.03, 0.16, 5.2, 0.12, seam)
+	structure(tower + 9.03, 3, j * 4, 0.12, 5.2, 0.16, seam)
+	structure(tower + 11.4, 2.5, j * 5, 3.4, 3.6, 5.4, "aeb0ab")
+	structure(tower + 11.4, 4.4, j * 5, 3.7, 0.25, 5.7, grate)
+end
+structure(tower - 6.4, 2.6, 9.06, 2.2, 3.7, 0.2, iron)
+for side = -1, 1, 2 do
+	for other = -1, 1, 2 do
+		structure(tower + side * 6, 55, other * 6, 1.9, 98, 1.9, concrete)
+		for _, y in ipairs({ 25.5, 45, 84 }) do
+			structure(tower + side * 6, y, other * 6, 2.2, 0.45, 2.2, lattice)
+		end
+	end
+	structure(tower + 7.2, 52, side * 4.3, 0.6, 90, 0.7, bright)
+end
+structure(tower + 1.7, 51.5, -1, 3.2, 91, 3.2, iron)
+tank(tower + 4.2, 51.5, 4, 91, 1, bright)
+tank(tower + 3, 51.5, 4.2, 91, 0.6, lattice)
+tank(tower - 4.5, 51.5, -4.2, 91, 0.9, bright)
+tank(tower - 3.3, 51.5, -4.4, 91, 0.6, lattice)
+for level = 0, 13 do
+	local y = 6 + level * 6.5
+	for side = -1, 1, 2 do
+		structure(tower, y, 6 * side, 10.2, 0.8, 0.7, lattice)
+		structure(tower + 6 * side, y, 0, 0.7, 0.8, 10.2, lattice)
+		for other = -1, 1, 2 do
+			member(world, V(tower + 5.3 * other, y + 6, 6 * side), V(tower, y + 0.5, 6 * side), 0.45, 0.72, lattice)
+			member(world, V(tower + 6 * side, y + 6, 5.3 * other), V(tower + 6 * side, y + 0.5, 0), 0.45, 0.72, lattice)
+		end
+	end
+	if level > 2 then
+		structure(tower, y + 0.9, 6.3, 2.3, 1.5, 0.16, lattice, "Gusset")
+	else
+		structure(tower + 2.65, y + 3.25, 6.65, 5, 6.3, 0.25, "7b7a75", "Cladding")
+	end
+	if level > 0 then
+		structure(tower - 2.6, y + 0.35, 0, 5, 0.16, 10, grate, "Landing")
+		structure(tower - 2.6, y + 1.5, 5.1, 5, 0.12, 0.12, level % 4 == 0 and amber or bright, "Handrail")
+		local flip = level % 2 == 0 and 1 or -1
+		member(
+			world,
+			V(tower - 2.6 - 1.9 * flip, y - 6.1, 2.8),
+			V(tower - 2.6 + 1.9 * flip, y + 0.3, 2.8),
+			1.3,
+			0.24,
+			grate,
+			"Stair"
+		)
+	end
+end
+structure(tower + 4.9, 100.4, 0, 13, 5.5, 14.3, "505457", "Winch")
+structure(tower - 6, 97, 0, 0.7, 0.8, 10.2, lattice)
+for side = -1, 1, 2 do
+	structure(tower - 3.2, 97, 6 * side, 4, 0.8, 0.7, lattice)
+	member(world, V(tower - 5.2, 103.4, 6 * side), V(tower - 1.8, 97.4, 6 * side), 0.45, 0.72, lattice)
+end
+for _, y in ipairs({ 97.6, 103.2 }) do
+	structure(tower + 4.9, y, 0, 13.4, 0.35, 14.8, iron)
+end
+for i = -4, 4 do
+	structure(tower + 4.9 + i * 1.45, 100.4, 7.2, 0.5, 5.3, 0.24, "3f4346", "Rib")
+	structure(tower + 11.45, 100.4, i * 1.6, 0.24, 5.3, 0.5, "3f4346", "Rib")
+end
+structure(tower + 2.2, 104.4, 0, 19, 0.8, 15.4, lattice, "Deck")
+for side = -1, 1, 2 do
+	structure(tower + 10.8, 103.7, side * 6.6, 0.7, 0.8, 0.7, iron)
+	for _, y in ipairs({ 105.45, 106.1 }) do
+		structure(tower + 2.2, y, side * 7.5, 18.8, 0.1, 0.1, bright, "Handrail")
+		structure(tower + 2.2 + side * 9.3, y, 0, 0.1, 0.1, 15, bright, "Handrail")
+	end
+	for i = -3, 3 do
+		if side > 0 or i % 3 == 0 then
+			structure(tower + 2.2 + i * 3.1, 105.7, side * 7.5, 0.14, 1.8, 0.14, bright, "Post")
+		end
+	end
+	structure(tower + 11.5, 105.7, side * 2.6, 0.14, 1.8, 0.14, bright, "Post")
+end
+structure(tower + 5, 105.9, -1.5, 5, 2.2, 5.5, "85898a")
+structure(tower - 4, 105.5, 2, 2.6, 1.4, 3.4, grate)
+structure(tower, 112, 0, 0.36, 12, 0.36, iron)
+box(world, "AviationLight", C(tower, 118, 0), V(0.6, 0.75, 0.6), "ff2108", false, nil, glow)
+for _, y in ipairs({ 32, 90.5 }) do
+	for side = -1, 1, 2 do
+		box(world, "Floodlight", C(tower + side * 4.4, y + 1.1, 6.7), V(1, 0.6, 0.3), "fff1d2", false, nil, glow)
+	end
+end
+local carriage = group("Carriage")
+local previousWorld = world
+world = carriage
+structure(tower + 7.1, 68, 0, 3.5, 3.4, 27.2, iron, "Carriage")
+structure(tower + 7.2, 69.8, 0, 4.1, 0.3, 27.7, grate)
+structure(tower + 7.2, 66.2, 0, 4.1, 0.3, 27.7, grate)
+structure(tower + 7.1, 55.2, 0, 3.3, 1.8, 27.2, iron, "Carriage")
+structure(tower + 7.2, 56.2, 0, 3.9, 0.25, 27.7, grate)
+for side = -1, 1, 2 do
+	structure(tower + 6.2, 61.2, side * 13, 0.9, 10, 0.8, iron)
+	structure(tower + 6.2, 61.2, side * 3.2, 0.9, 10, 0.8, iron)
+	member(world, V(tower + 6.2, 66, side * 12.8), V(tower + 6.2, 56.4, side * 3.4), 0.4, 0.5, iron)
+	member(world, V(tower + 6.2, 56.4, side * 12.8), V(tower + 6.2, 66, side * 3.4), 0.4, 0.5, iron)
+	for _, y in ipairs({ 68, 55.2 }) do
+		structure(tower - 0.6, y, side * 7.6, 14.4, 1.3, 0.9, iron, "Collar")
+		structure(tower - 6.2, y, side * 7.5, 1.7, 2.3, 1.3, grate, "Roller")
+	end
+	structure(tower + 7.8, 71.2, side * 7.8, 0.1, 0.1, 11.2, amber, "Handrail")
+	for _, z in ipairs({ 2.3, 7.8, 13.3 }) do
+		structure(tower + 7.8, 70.6, side * z, 0.12, 1.3, 0.12, amber, "Post")
+	end
+	structure(tower + 8.4, 72.4, side * 1.05, 1.5, 5, 0.3, iron, "Yoke")
+	wheel(tower + 8.4, 96.9, side * 0.8, 0.5, 2.3, grate)
+	for other = -1, 1, 2 do
+		structure(tower + 8.4 + other * 1.15, 85.7, side * 0.45, 0.16, 22.8, 0.16, iron, "Cable")
+	end
+end
+for _, y in ipairs({ 68, 55.2 }) do
+	structure(tower - 7.6, y, 0, 0.9, 1.3, 16.1, iron, "Collar")
+end
+wheel(tower + 8.4, 74.3, 0, 1.6, 2.9, iron)
+wheel(tower + 8.4, 74.3, 0, 2.6, 0.8, bright)
+carriage:PivotTo(carriage:GetPivot() + V(0, 12, 0))
+world = previousWorld
+structure(tower - 8, 40, 9.3, 14, 0.4, 4.4, iron, "UmbilicalDeck")
+for _, z in ipairs({ 7.4, 11.2 }) do
+	for _, span in ipairs({
+		{ -15, 39.6, -1, 39.6, 0.6 },
+		{ -15, 34, -7, 31, 0.6 },
+		{ -7, 31, -1.4, 36.4, 0.6 },
+		{ -15, 39.4, -11, 32.6, 0.42 },
+		{ -11, 32.6, -7, 39.4, 0.42 },
+		{ -15, 34.2, -7, 37, 0.36 },
+	}) do
+		member(world, V(tower + span[1], span[2], z), V(tower + span[3], span[4], z), span[5], span[5], iron)
+	end
+	structure(tower - 15, 36.8, z, 0.6, 5.8, 0.6, iron)
+	structure(tower - 7, 35.3, z, 0.7, 8.8, 0.7, iron)
+end
+structure(tower - 15, 34, 9.3, 0.5, 0.5, 3.6, iron)
+structure(tower - 7, 31, 9.3, 0.7, 0.7, 3.6, iron)
+structure(tower - 4.4, 36.9, 9.3, 3.2, 5, 2.6, grate, "Umbilical")
+for j = 0, 2 do
+	member(
+		world,
+		V(tower - 3.4, 38.4 - j * 1.1, 10.7),
+		V(tower + 2.4, 37 - j * 1.4, 7),
+		0.4,
+		0.4,
+		j == 1 and bright or grate,
+		"Hose"
+	)
+end
+for _, y in ipairs({ 32.4, 38.6 }) do
+	structure(tower - 6.2, y, 7.2, 2.6, 1.3, 0.8, grate, "Hinge")
+end
+for _, y in ipairs({ 40.8, 41.4 }) do
+	structure(tower - 8, y, 11.4, 14, 0.1, 0.1, bright, "Handrail")
+	structure(tower - 14.9, y, 9.3, 0.1, 0.1, 4.2, bright, "Handrail")
+end
+for j = 0, 4 do
+	structure(tower - 14.9 + j * 3.45, 40.8, 11.4, 0.13, 1.4, 0.13, bright, "Post")
+end
+local landingY = 54
+
+local function support(side)
+	local arm = group(side > 0 and "NearArm" or "FarArm")
+	local z = side * 12
+	local pad = box(arm, "Saddle", C(-5, 68, z), V(31, 2, 1.75), iron, true)
+	arm.PrimaryPart = pad
+	box(arm, "Edge", C(-5, 69, z), V(31, 0.16, 1.8), "8d9395")
+	for i = -4, 4 do
+		local x = i * 1.86
+		box(arm, "Wear plate", C(x, 68.51, z + side * 0.89), V(1.8, 0.58, 0.054), "525f68", false, nil, metal)
+		for j = -1, 1, 2 do
+			box(
+				arm,
+				"Fastener",
+				C(x + 0.7 * j, 68.51, z + side * 0.93) * R(0, pi / 2, 0),
+				V(0.1, 0.13, 0.13),
+				"939d9c",
+				false,
+				cylinder,
+				metal
+			)
+		end
+	end
+	box(arm, "Flange", C(-5, 67.06, z), V(31, 0.2, 2.15), grate)
+	box(arm, "Chord", C(-6.1, 62.6, z), V(24.2, 0.8, 1.1), iron)
+	member(arm, V(5.8, 62.6, z), V(10, 66.9, z), 1, 0.65, iron)
+	for j = 0, 8 do
+		box(arm, "Stiffener", C(-18.2 + j * 3.3, 68, z), V(0.2, 1.75, 2), grate)
+	end
+	for j = 0, 6 do
+		local x = -18.2 + j * 3.46
+		local a, b = 62.8, 67
+		if j % 2 == 1 then
+			a, b = b, a
+		end
+		member(arm, V(x, b, z), V(x + 3.46, a, z), 0.6, 0.55, iron)
+		box(arm, "Web", C(x + 3.46, 64.9, z), V(0.36, 4.2, 0.5), iron)
+	end
+	box(arm, "Mast", C(-18.2, 61.6, z), V(1, 10.6, 1.2), iron)
+	box(arm, "Shoe", C(-18.2, 56.65, z), V(1.9, 0.7, 2.2), grate)
+	member(arm, V(-17.8, 57, z), V(-9.6, 62.4, z), 0.9, 0.9, iron)
+	member(arm, V(-18, 57.4, z), V(-14.7, 62.4, z), 0.6, 0.6, iron)
+	box(arm, "Walkway", C(-5.4, 66.7, z + side * 1.7), V(29, 0.12, 1.35), grate)
+	box(arm, "Conduit", C(-5.4, 67.75, z + side * 1.12), V(28, 0.3, 0.3), bright, false, cylinder)
+	for _, y in ipairs({ 67.35, 67.95 }) do
+		box(arm, "Handrail", C(-5.4, y, z + side * 2.32), V(29, 0.09, 0.09), bright)
+	end
+	for j = 0, 7 do
+		box(arm, "Post", C(-19.8 + j * 4.1, 67.35, z + side * 2.32), V(0.11, 1.3, 0.11), bright)
+	end
+	for j = -1, 1, 2 do
+		box(
+			arm,
+			"Damper",
+			C(j * 2.7, 67.7, z + side * 1.15) * R(0, 0, pi / 2),
+			V(1.3, 0.6, 0.6),
+			"6f7678",
+			false,
+			cylinder
+		)
+	end
+	for j = -2, 2 do
+		box(arm, "Warning", C(9.6 + j * 0.36, 68, z), V(0.36, 2.04, 1.86), j % 2 == 0 and amber or iron)
+	end
+	return arm
+end
+local near, far = support(1), support(-1)
+local function closeArms(t)
+	local gap = 12 - 6 * ease((t - 16) / 4)
+	near:PivotTo(C(-5, 80, gap))
+	far:PivotTo(C(-5, 80, -gap))
+end
+local start, tilt = V(0, 48.05, 0), 0
+local mount = box(world, "LaunchSeat", C(0, 11.75, 0), V(11, 1, 11), dark, true)
+mount.Transparency = 1
+local assembly = group("Vehicle")
+local root = box(assembly, "Body", C(start) * R(0, 0, tilt), V(8.6, 71.5, 8.6), steel, true)
+root.RootPriority = 127
+root.Transparency = 1
+assembly.PrimaryPart = root
+local pin = box(assembly, "Trunnion", root.CFrame * C(0, 28, 0), V(3, 2, 14), dark, true)
+pin.Massless = true
+pin.Transparency = 1
+local joint = Instance.new("WeldConstraint")
+joint.Part0 = root
+joint.Part1 = pin
+joint.Parent = root
+pin.Anchored = false
+root.Anchored = false
+local skin = workspace.Booster
+local function plating(frame, size, col, shape)
+	return box(skin, "Fitting", frame, size, col, false, shape, metal)
+end
+local pivot = plating(C(), V(0.2, 0.2, 0.2), dark)
+pivot.Transparency = 1
+skin.PrimaryPart = pivot
+for side = -1, 1, 2 do
+	local mount = C(0, 28, 0) * R(0, side < 0 and pi or 0, 0)
+	plating(mount * C(0, 0.2, 4.36), V(3.8, 4.4, 1), "4a5054")
+	plating(mount * C(0, 0, 4.98) * R(0, pi / 2, 0), V(0.24, 2.7, 2.7), "8d9598", cylinder)
+	plating(mount * C(0, 0.05, 5.95) * R(0, pi / 2, 0), V(1.9, 1.5, 1.5), "b3babc", cylinder)
+	plating(mount * C(0, -0.74, 6), V(2.7, 0.5, 1.84), "6b7376")
+	plating(mount * C(0, -0.4, 6), V(1.9, 0.4, 1.5), "34393c")
+	plating(mount * C(0, 0, 7.05) * R(0, pi / 2, 0), V(0.26, 1.96, 1.96), "34393c", cylinder)
+	plating(mount * C(0, 0, 7.2) * R(0, pi / 2, 0), V(0.12, 0.95, 0.95), "b3babc", cylinder)
+	local axis = mount * C(0, 0, 7.27) * R(0, pi / 2, 0)
+	plating(axis, V(0.07, 0.78, 0.78), "495056", cylinder)
+	plating(axis * C(-0.06, 0, 0), V(0.13, 0.5, 0.5), "a4acb0", cylinder)
+	plating(axis * C(-0.14, 0, 0), V(0.05, 0.21, 0.21), "2e3434", cylinder)
+	for k = 0, 9 do
+		local lug = mount * R(0, 0, k * pi / 5) * C(0, 0.74, 7.2)
+		plating(lug * R(0, pi / 2, 0), V(0.08, 0.14, 0.14), "999e9e", cylinder)
+		plating(lug * C(0, 0, 0.05), V(0.082, 0.09, 0.05), "51585b")
+	end
+	for other = -1, 1, 2 do
+		plating(mount * C(other * 1.26, -0.73, 6), V(0.1, 0.43, 1.86), amber)
+		local a, b = V(other * 1.05, 1.9, 4.8), V(other * 0.8, 0.45, 6.7)
+		plating(mount * CFrame.lookAt((a + b) * 0.5, b), V(0.3, 0.55, (a - b).Magnitude), "4a5054")
+		for j = -1, 1, 2 do
+			plating(
+				mount * C(other * 1.55, 0.2 + j * 1.8, 4.9) * R(0, pi / 2, 0),
+				V(0.2, 0.42, 0.42),
+				"a4abad",
+				cylinder
+			)
+		end
+	end
+end
+local upper = box(assembly, "Ship", C(0, 110, 0), V(8, 51.4, 8), steel, false)
+upper.Transparency = 1
+upper.Massless = true
+upper.Anchored = false
+local ship = workspace.Orbiter
+local center = box(ship, "Origin", C(0, 4.25, 0), V(0.2, 0.2, 0.2), dark)
+center.Transparency = 1
+ship.PrimaryPart = center
+local coupling
+local dryMass = root.AssemblyMass
+local exhaustSpeed = 1600
+local mixture = 3.6
+local bankForce = 16 * dryMass
+local elapsed, methane, oxygen, reserve, opening, offsetTarget, mode
+local cutoff, separated
+local function join()
+	if coupling then
+		coupling:Destroy()
+	end
+	upper.Anchored = false
+	upper.CFrame = root.CFrame * C(0, 61.75, 0)
+	upper.AssemblyLinearVelocity = V()
+	upper.AssemblyAngularVelocity = V()
+	coupling = Instance.new("WeldConstraint")
+	coupling.Part0 = root
+	coupling.Part1 = upper
+	coupling.Parent = root
+end
+local function reset(nextMode)
+	elapsed, cutoff, separated, opening = 0, false, false, 0
+	mode = nextMode
+	offsetTarget = mode == "miss" and 18 or 0
+	methane = dryMass * (mode == "lean" and 0.172 or 0.415) / (1 + mixture)
+	oxygen = dryMass * 0.415 * mixture / (1 + mixture)
+	reserve = dryMass * 0.14
+	assembly:SetAttribute("Mode", mode)
+	assembly:SetAttribute("Offset", offsetTarget)
+	assembly:SetAttribute("Cutoff", nil)
+	assembly:SetAttribute("Separated", false)
+	assembly:SetAttribute("ShipPower", 0)
+	assembly:SetAttribute("Time", 0)
+	closeArms(0)
+	assembly:PivotTo(C(start))
+	root.AssemblyAngularVelocity = V()
+	root.AssemblyLinearVelocity = V()
+	join()
+	skin:PivotTo(root.CFrame)
+	ship:PivotTo(upper.CFrame)
+end
+local function separate()
+	local speed = root.AssemblyLinearVelocity
+	coupling:Destroy()
+	coupling = nil
+	separated = true
+	upper.AssemblyLinearVelocity = speed
+	upper.AssemblyAngularVelocity = V()
+	assembly:SetAttribute("Separated", true)
+end
+local function depart(dt)
+	local up = upper.CFrame.UpVector
+	local angle = math.atan2(-up.X, up.Y)
+	upper.AssemblyAngularVelocity = V(0, 0, math.clamp((-0.65 - angle) * 0.4, -0.22, 0.22))
+	local flow = math.min(reserve / dt, dryMass * 0.004)
+	local force = flow * exhaustSpeed
+	upper:ApplyImpulse(up * force * dt * (upper.AssemblyMass / (dryMass * 0.1 + reserve)))
+	reserve = math.max(0, reserve - flow * dt)
+	assembly:SetAttribute("ShipPower", flow > 0 and 1 or 0)
+end
+local function guidance(t, mass, drag, count)
+	if t < 6 then
+		return -0.16 * ease((t - 2.8) / 2.4), t < 5.8 and ease((t - 0.45) / 0.44) or 0
+	end
+	if t < 10 then
+		return -0.16 + 1.87 * ease((t - 6.35) / 1.88), t >= 7.45 and t < 9.85 and 0.176 or 0
+	end
+	local p, v = root.Position, root.AssemblyLinearVelocity
+	local s = 23 - t
+	local target = landingY + 4 * s + 0.58 * s * s
+	local speed = -4 - 1.16 * s
+	local lateral = math.clamp(0.7 * (offsetTarget - p.X) - 1.7 * v.X, -8, 8)
+	local lift =
+		math.clamp(workspace.Gravity + 1.16 + 0.85 * (target - p.Y) + 1.85 * (speed - v.Y) - drag.Y / mass, 1, 43)
+	local tilt = math.clamp(math.atan2(-lateral, lift), -0.32, 0.32)
+	local command = mass * lift / (math.max(0.65, root.CFrame.UpVector.Y) * count * bankForce)
+	return 1.71 + (tilt - 1.71) * ease((t - 10) / 2.6), t >= 13.3 and math.min(1, command) or 0
+end
+local function shutdown()
+	cutoff = true
+	assembly:SetAttribute("Cutoff", elapsed)
+	assembly:SetAttribute("Power", 0)
+	for i = 1, 3 do
+		assembly:SetAttribute("Engine" .. i, 0)
+	end
+end
+local function burn(dt)
+	if elapsed > 12 and root.Position.Y < landingY + 1.2 or elapsed > 24 or math.min(methane, oxygen) <= 0 then
+		shutdown()
+		return
+	end
+	local up = root.CFrame.UpVector
+	local angle = math.atan2(-up.X, up.Y)
+	local v = root.AssemblyLinearVelocity
+	local drag = V(-0.001 * v.X * math.abs(v.X), -(0.0012 + 0.002 * up.X ^ 2) * v.Y * math.abs(v.Y), 0) * dryMass
+	local mass = dryMass + methane + oxygen + (separated and 0 or dryMass * 0.24)
+	local count = mode == "out" and elapsed >= 15.6 and 2 or 3
+	local tilt, command = guidance(elapsed, mass, drag, count)
+	root.AssemblyAngularVelocity = V(0, 0, math.clamp((tilt - angle) * 10.8, -1.7, 1.7))
+	opening += math.clamp(command - opening, -3.5 * dt, 3.5 * dt)
+	local demand = opening * count * bankForce * dt / exhaustSpeed
+	local available = math.min(methane, oxygen / mixture) * (1 + mixture)
+	local used = math.min(demand, available)
+	local fuel = used / (1 + mixture)
+	methane = math.max(0, methane - fuel)
+	oxygen = math.max(0, oxygen - fuel * mixture)
+	local impulse = used * exhaustSpeed
+	root:ApplyImpulse((drag * dt + up * impulse) * (root.AssemblyMass / mass))
+	local throttle = impulse / (count * bankForce * dt)
+	for i = 1, 3 do
+		assembly:SetAttribute("Engine" .. i, i <= count and throttle or 0)
+	end
+	assembly:SetAttribute("Power", throttle * count / 3)
+	assembly:SetAttribute("Methane", methane)
+	assembly:SetAttribute("Oxygen", oxygen)
+	assembly:SetAttribute("Mass", mass - used)
+	if demand > available then
+		shutdown()
+	end
+end
+local replay = Instance.new("RemoteEvent")
+replay.Name = "Replay"
+replay.Parent = assembly
+replay.OnServerEvent:Connect(function(_, choice)
+	if elapsed >= 1 and (choice == "normal" or choice == "lean" or choice == "miss" or choice == "out") then
+		reset(choice)
+	end
+end)
+reset("normal")
+game:GetService("RunService").Heartbeat:Connect(function(dt)
+	if workspace:GetAttribute("Holding") then
+		if not root.Anchored then
+			root.Anchored = true
+		end
+		return
+	end
+	if root.Anchored then
+		root.Anchored = false
+	end
+	elapsed += dt
+	if elapsed >= 6 and not separated then
+		separate()
+	end
+	if separated then
+		if elapsed < 30 then
+			depart(dt)
+		elseif not upper.Anchored then
+			upper.Anchored = true
+		end
+	end
+	if elapsed >= 16 and elapsed <= 20.1 then
+		closeArms(elapsed)
+	end
+	if not cutoff then
+		burn(dt)
+	end
+	assembly:SetAttribute("Time", elapsed)
+end)
+]]></ProtectedString>
+      </Properties>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer">
+    <Properties><bool name="LoadCharacterAppearance">false</bool></Properties>
+    <Item class="StarterPlayerScripts">
+      <Item class="LocalScript">
+        <Properties>
+          <string name="Name">Cinematography</string>
+          <ProtectedString name="Source"><![CDATA[
+local V, C, R = Vector3.new, CFrame.new, CFrame.Angles
+local pi, sin, cos = math.pi, math.sin, math.cos
+local vehicle = workspace:WaitForChild("Vehicle")
+local body = vehicle:WaitForChild("Body")
+local function effect(class, parent, props)
+	local item = Instance.new(class)
+	for key, value in pairs(props) do
+		item[key] = value
+	end
+	item.Parent = parent
+	return item
+end
+local function curve(...)
+	local list, keys = { ... }, {}
+	for i = 1, #list, 2 do
+		keys[#keys + 1] = NumberSequenceKeypoint.new(list[i], list[i + 1])
+	end
+	return NumberSequence.new(keys)
+end
+local function ramp(...)
+	local list, keys = { ... }, {}
+	for i = 1, #list, 2 do
+		keys[#keys + 1] = ColorSequenceKeypoint.new(list[i], Color3.fromHex(list[i + 1]))
+	end
+	return ColorSequence.new(keys)
+end
+local function holder(name, size)
+	return effect("Part", workspace, {
+		Name = name,
+		Size = size,
+		CFrame = C(0, 47, 0),
+		Transparency = 1,
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+end
+local function jet(from, to, texture, props)
+	props.Attachment0 = from
+	props.Attachment1 = to
+	props.Texture = "rbxasset://textures/" .. texture .. ".png"
+	props.TextureMode = props.TextureMode or Enum.TextureMode.Wrap
+	props.FaceCamera = true
+	props.LightInfluence = 0
+	props.Enabled = false
+	return effect("Beam", from, props)
+end
+local function puffs(parent, texture, props)
+	props.Texture = "rbxasset://textures/" .. texture .. ".png"
+	props.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2
+	props.FlipbookFramerate = NumberRange.new(0)
+	props.FlipbookStartRandom = true
+	props.Rate = 0
+	return effect("ParticleEmitter", parent, props)
+end
+local down = R(0, 0, -pi / 2)
+local engine = holder("EngineGlow", V(1, 1, 1))
+local stream = holder("PlumeStream", V(1.5, 20, 1.5))
+local pad = holder("PadSteam", V(26, 90, 26))
+local throat = effect("Attachment", engine, { CFrame = down })
+local waist = effect("Attachment", engine, { CFrame = down })
+local tail = effect("Attachment", engine, { CFrame = down })
+local tip = effect("Attachment", engine, { CFrame = down })
+local dead = effect("Attachment", engine, { CFrame = down })
+local bleed = effect("Attachment", engine, { CFrame = C(4.35, 27.5, 0.6) })
+local splashPoint = effect("Attachment", pad, { Position = V(0, -44, 0) })
+local halo = jet(throat, tip, "glow", {
+	TextureMode = Enum.TextureMode.Stretch,
+	Color = ramp(0, "ffa06a", 0.5, "ff8a58", 1, "f0764a"),
+	Transparency = curve(0, 0.62, 0.5, 0.72, 0.85, 0.88, 1, 1),
+	Brightness = 1.4,
+	LightEmission = 0.55,
+	TextureSpeed = 0,
+	Segments = 10,
+	ZOffset = -4,
+})
+local shreds = jet(throat, tip, "tongues", {
+	Color = ramp(0, "fff2ea", 0.5, "ffeae0", 0.8, "ffd2b8", 1, "f2b096"),
+	Transparency = curve(0, 1, 0.16, 0.8, 0.42, 0.22, 0.66, 0.16, 0.84, 0.5, 1, 1),
+	Brightness = 2.1,
+	LightEmission = 0.16,
+	TextureLength = 35,
+	TextureSpeed = 4.3,
+	Segments = 18,
+	ZOffset = -2,
+})
+local trunk = jet(throat, tail, "exhaust", {
+	Color = ramp(0, "fff4ec", 0.35, "faf0ff", 0.7, "ffe8de", 1, "ffcdb4"),
+	Transparency = curve(0, 0.96, 0.07, 0.8, 0.24, 0.14, 0.54, 0.28, 0.76, 0.68, 0.92, 0.94, 1, 1),
+	Brightness = 2.1,
+	LightEmission = 0.12,
+	TextureLength = 27,
+	TextureSpeed = 6.3,
+	Segments = 18,
+	ZOffset = -1,
+})
+local heart = jet(throat, waist, "exhaust", {
+	Color = ramp(0, "ffffff", 0.5, "f8f2ff", 1, "fff0e6"),
+	Transparency = curve(0, 0.97, 0.14, 0.7, 0.36, 0.3, 0.7, 0.6, 1, 1),
+	Brightness = 2.5,
+	LightEmission = 0.14,
+	TextureLength = 17,
+	TextureSpeed = 11.3,
+	Segments = 14,
+	ZOffset = 0,
+})
+local cores = {}
+for i, port in ipairs({ V(0.667, 0, -0.323), V(-0.676, 0, -0.323), V(-0.026, 0, 0.806) }) do
+	local x, z = port.X, port.Z
+	local from = effect("Attachment", engine, { CFrame = C(x, 0.3, z) * down })
+	local to = effect("Attachment", engine, { CFrame = down })
+	local beam = jet(from, to, "exhaust", {
+		Color = ramp(0, "f2f4ff", 0.3, "ffffff", 1, "fff0e2"),
+		Transparency = curve(0, 0, 0.14, 0.3, 0.24, 0.02, 0.38, 0.36, 0.5, 0.1, 0.72, 0.6, 1, 1),
+		Brightness = 3,
+		LightEmission = 0.12,
+		TextureLength = 9 + i,
+		TextureSpeed = 13 + i * 1.7,
+		Segments = 16,
+		ZOffset = 0.4,
+	})
+	cores[i] = { beam = beam, to = to, x = x, z = z }
+end
+local streaks = puffs(stream, "lick", {
+	LockedToPart = true,
+	EmissionDirection = Enum.NormalId.Bottom,
+	Orientation = Enum.ParticleOrientation.VelocityParallel,
+	Color = ramp(0, "fff6ee", 0.4, "ffdcc2", 1, "f59a6c"),
+	Transparency = curve(0, 1, 0.18, 0.28, 0.6, 0.45, 1, 1),
+	Size = curve(0, 0.8, 0.5, 1.4, 1, 1.8),
+	Squash = curve(0, 1.1, 1, 1.35),
+	Lifetime = NumberRange.new(0.07, 0.15),
+	Speed = NumberRange.new(75, 135),
+	SpreadAngle = Vector2.new(4.6, 4.6),
+	Brightness = 2.2,
+	LightEmission = 0.25,
+	LightInfluence = 0,
+})
+local rags = puffs(tail, "lick", {
+	LockedToPart = true,
+	EmissionDirection = Enum.NormalId.Right,
+	Orientation = Enum.ParticleOrientation.VelocityParallel,
+	Color = ramp(0, "ffe4d0", 0.4, "ffb48c", 1, "d98468"),
+	Transparency = curve(0, 1, 0.2, 0.5, 0.55, 0.66, 1, 1),
+	Size = curve(0, 1.1, 0.5, 1.8, 1, 2.5),
+	Squash = curve(0, 0.45, 1, 0.15),
+	Lifetime = NumberRange.new(0.1, 0.24),
+	Speed = NumberRange.new(38, 88),
+	SpreadAngle = Vector2.new(11, 11),
+	Brightness = 2.2,
+	LightEmission = 0.4,
+	LightInfluence = 0,
+})
+local mist = puffs(tail, "gas", {
+	EmissionDirection = Enum.NormalId.Right,
+	Color = ramp(0, "f6c8ac", 0.2, "dcc8c0", 0.5, "cbc6c6", 1, "c4c3c4"),
+	Transparency = curve(0, 1, 0.22, 0.935, 0.55, 0.96, 1, 1),
+	Size = curve(0, 2, 0.3, 4.6, 1, 8.5),
+	Lifetime = NumberRange.new(0.8, 1.8),
+	Speed = NumberRange.new(26, 80),
+	SpreadAngle = Vector2.new(15, 15),
+	Drag = 2.2,
+	Acceleration = V(3, 3.5, -2),
+	Rotation = NumberRange.new(0, 360),
+	RotSpeed = NumberRange.new(-60, 60),
+	LightEmission = 0.25,
+	LightInfluence = 0.4,
+})
+local purge = puffs(throat, "gas", {
+	EmissionDirection = Enum.NormalId.Right,
+	Color = ramp(0, "f0b088", 0.12, "c8bab0", 1, "bcbab8"),
+	Transparency = curve(0, 1, 0.12, 0.76, 0.5, 0.87, 1, 1),
+	Size = curve(0, 0.7, 0.4, 2.2, 1, 4.4),
+	Lifetime = NumberRange.new(1.2, 2.4),
+	Speed = NumberRange.new(3, 13),
+	SpreadAngle = Vector2.new(38, 38),
+	Drag = 1.4,
+	Acceleration = V(2, 1.6, -1.6),
+	Rotation = NumberRange.new(0, 360),
+	RotSpeed = NumberRange.new(-30, 30),
+	LightInfluence = 0.7,
+})
+local leak = puffs(dead, "gas", {
+	EmissionDirection = Enum.NormalId.Right,
+	Color = ramp(0, "5c5450", 0.45, "6e6764", 1, "8d8886"),
+	Transparency = curve(0, 1, 0.12, 0.5, 0.5, 0.76, 1, 1),
+	Size = curve(0, 0.6, 0.4, 1.5, 1, 3.2),
+	Lifetime = NumberRange.new(0.5, 1.1),
+	Speed = NumberRange.new(16, 34),
+	SpreadAngle = Vector2.new(13, 13),
+	Drag = 1.8,
+	Acceleration = V(2, 2, -1.6),
+	Rotation = NumberRange.new(0, 360),
+	RotSpeed = NumberRange.new(-60, 60),
+	LightInfluence = 0.8,
+})
+local boil = puffs(bleed, "gas", {
+	EmissionDirection = Enum.NormalId.Right,
+	Color = ramp(0, "ffffff", 1, "eceef0"),
+	Transparency = curve(0, 1, 0.1, 0.74, 0.4, 0.86, 1, 1),
+	Size = curve(0, 0.25, 0.25, 1.1, 1, 3.6),
+	Lifetime = NumberRange.new(1.1, 2.3),
+	Speed = NumberRange.new(9, 17),
+	SpreadAngle = Vector2.new(9, 9),
+	Drag = 1.9,
+	Acceleration = V(2.4, -1.1, -1.8),
+	Rotation = NumberRange.new(0, 360),
+	RotSpeed = NumberRange.new(-35, 35),
+	LightInfluence = 0.85,
+})
+local splash = puffs(splashPoint, "gas", {
+	Color = ramp(0, "ffeeda", 0.25, "ffbe88", 0.6, "e0946c", 1, "b09c90"),
+	Transparency = curve(0, 1, 0.15, 0.6, 0.6, 0.82, 1, 1),
+	Size = curve(0, 1.3, 0.5, 3.4, 1, 6),
+	Lifetime = NumberRange.new(0.3, 0.75),
+	Speed = NumberRange.new(22, 54),
+	SpreadAngle = Vector2.new(82, 82),
+	Drag = 1.6,
+	Rotation = NumberRange.new(0, 360),
+	RotSpeed = NumberRange.new(-120, 120),
+	Brightness = 1.8,
+	LightEmission = 0.45,
+	LightInfluence = 0,
+})
+local function steam(props)
+	props.Shape = Enum.ParticleEmitterShape.Disc
+	props.ShapeInOut = Enum.ParticleEmitterShapeInOut.Inward
+	props.EmissionDirection = Enum.NormalId.Bottom
+	props.Rotation = NumberRange.new(-32, 32)
+	props.LightInfluence = 0.85
+	props.LightEmission = 0
+	props.ZOffset = 6
+	return puffs(pad, "steam", props)
+end
+local wash = steam({
+	Color = ramp(0, "fbf3ea", 0.3, "f1eeea", 1, "dedcda"),
+	Transparency = curve(0, 1, 0.05, 0.5, 0.35, 0.6, 0.7, 0.82, 1, 1),
+	Size = curve(0, 2.8, 0.15, 6.5, 0.5, 11.5, 1, 17),
+	Lifetime = NumberRange.new(5, 8.5),
+	Speed = NumberRange.new(10, 33),
+	SpreadAngle = Vector2.new(79, 79),
+	Drag = 1.05,
+	Acceleration = V(1.1, 1.7, -1.3),
+	RotSpeed = NumberRange.new(-8, 8),
+})
+local rise = steam({
+	Color = ramp(0, "fff6ec", 0.35, "f3f0ec", 1, "e2e0de"),
+	Transparency = curve(0, 1, 0.1, 0.62, 0.45, 0.75, 0.8, 0.9, 1, 1),
+	Size = curve(0, 3.4, 0.3, 8, 1, 15),
+	Lifetime = NumberRange.new(5, 8),
+	Speed = NumberRange.new(6, 15),
+	SpreadAngle = Vector2.new(34, 34),
+	Drag = 0.8,
+	Acceleration = V(1.6, 2.4, -1.7),
+	RotSpeed = NumberRange.new(-11, 11),
+})
+local glare =
+	effect("PointLight", waist, { Color = Color3.fromHex("ffc09a"), Range = 64, Brightness = 0, Shadows = false })
+local ground =
+	effect("PointLight", splashPoint, { Color = Color3.fromHex("ffa46c"), Range = 58, Brightness = 0, Shadows = false })
+local emitters = { streaks, rags, mist, purge, leak, boil, splash, wash, rise }
+local rates, throttle, clock = {}, { 0, 0, 0 }, 0
+local began, ended, failed, lag = nil, nil, nil, V(0, 0, 0)
+local function flow(emitter, rate)
+	rate = math.floor(rate * 0.5 + 0.5) * 2
+	if rates[emitter] ~= rate then
+		rates[emitter] = rate
+		emitter.Rate = rate
+	end
+end
+local function effects(t, frame)
+	if t < clock - 0.5 then
+		for _, emitter in ipairs(emitters) do
+			emitter:Clear()
+		end
+		began, ended, failed, lag = nil, nil, nil, V(0, 0, 0)
+	end
+	local dt = math.clamp(t - clock, 0, 0.1)
+	clock = t
+	local cut = vehicle:GetAttribute("Cutoff")
+	local power = cut and 0 or math.clamp(vehicle:GetAttribute("Power") or 0, 0, 1)
+	local lit = power > 0.01
+	local sum, burning, midX, midZ = 0, 0, 0, 0
+	for i, core in ipairs(cores) do
+		local level = lit and math.clamp(vehicle:GetAttribute("Engine" .. i) or power, 0, 1) or 0
+		throttle[i] = level
+		sum = sum + level
+		burning = burning + (level > 0.02 and 1 or 0)
+		midX, midZ = midX + core.x * level, midZ + core.z * level
+	end
+	if sum > 0.01 then
+		midX, midZ = midX / sum, midZ / sum
+	end
+	if lit then
+		began, ended = (not ended and began) or t, nil
+	elseif began and not ended then
+		ended = cut or t
+	end
+	local since = ended and math.max(0, t - ended) or 0
+	local surge = lit and math.clamp(1 - (t - began) / 0.6, 0, 1) or 0
+	local level = power / 0.6
+	local start = math.clamp(power / 0.14, 0, 1)
+	local origin = frame * C(0, -35.75, 0)
+	local up = origin.UpVector
+	local height = math.max(origin.Y - 2.2, 0.5)
+	local reach = height / math.max(up.Y, 0.05)
+	local flicker = math.noise(t * 9.3, 1.7) * 3 + math.noise(t * 21.7, 8.1) * 1.8
+	local full = ((t < 6 and 63 or 45) * level ^ 0.4 + flicker) * (0.2 + 0.8 * start)
+	local len = math.clamp(full, 0.5, reach)
+	local near = reach < 60
+	local press = lit and near and math.clamp((full - reach) / 9 + 0.35, 0, 1) * start or 0
+	engine.CFrame = origin
+	if near and up.Y > 0.7 then
+		local strike = origin.Position - up * reach
+		pad.CFrame = C(strike.X, 47, strike.Z)
+	end
+	for _, beam in ipairs({ halo, shreds, trunk, heart }) do
+		beam.Enabled = lit
+	end
+	if lit then
+		local motion = origin:VectorToObjectSpace(body.AssemblyLinearVelocity)
+		local drag = V(math.clamp(motion.X * -0.12, -2.4, 2.4), 0, math.clamp(motion.Z * -0.12, -2.4, 2.4))
+		lag = lag:Lerp(drag, math.min(dt * 7, 1))
+		local swayX = math.noise(t * 6.1, 20.3) * 1.5 + lag.X
+		local swayZ = math.noise(t * 5.3, 40.9) * 1.5 + lag.Z
+		local far = math.min(len * 1.16, reach)
+		throat.CFrame = C(midX, 0, midZ) * down
+		waist.CFrame = C(midX * 0.8 + swayX * 0.25, -len * 0.58, midZ * 0.8 + swayZ * 0.25) * down
+		tail.CFrame = C(midX * 0.5 + swayX * 0.8, -len, midZ * 0.5 + swayZ * 0.8) * down
+		tip.CFrame = C(midX * 0.4 + swayX, -far, midZ * 0.4 + swayZ) * down
+		stream.CFrame = origin * C(midX * 0.7 + swayX * 0.3, -math.max(len * 0.46, 6), midZ * 0.7 + swayZ * 0.3)
+		local grow = (t < 6 and 1.45 or 1)
+			* math.clamp(level, 0.05, 1.7) ^ 0.5
+			* (0.45 + 0.55 * start)
+			* (math.max(burning, 1) / 3) ^ 0.5
+		local spread = grow * (1 + press * 0.55)
+		halo.Width0, halo.Width1 = 8 * grow, 13 * spread
+		shreds.Width0, shreds.Width1 = 4.6 * grow, (11 + math.noise(t * 11, 3.3) * 2) * spread
+		trunk.Width0, trunk.Width1 = 4.6 * grow, (9.4 + math.noise(t * 13, 6.1) * 1.6) * spread
+		heart.Width0, heart.Width1 = 3.7 * grow, (6 + math.noise(t * 16, 6.6)) * grow
+		halo.CurveSize0, halo.CurveSize1 = far * 0.33, far * 0.33
+		shreds.CurveSize0, shreds.CurveSize1 = far * 0.33, far * 0.33
+		trunk.CurveSize0, trunk.CurveSize1 = len * 0.33, len * 0.33
+		heart.CurveSize0, heart.CurveSize1 = len * 0.19, len * 0.19
+	end
+	local lost
+	for i, core in ipairs(cores) do
+		local own = throttle[i]
+		local alive = own > 0.02
+		core.beam.Enabled = alive
+		if alive then
+			local pulse = math.noise(t * 17.9, i * 11.3)
+			local scale = math.min(own / 0.6, 1.5) ^ 0.5
+			core.to.CFrame = C(
+				core.x * 0.45 + midX * 0.55,
+				-math.min((13 + 1.6 * pulse) * scale, len),
+				core.z * 0.45 + midZ * 0.55
+			) * down
+			core.beam.Width0 = 1.75 * scale
+			core.beam.Width1 = (3.7 + pulse * 0.5) * scale
+		elseif power > 0.2 and t - began > 0.8 then
+			lost = core
+		end
+	end
+	if lost then
+		failed = failed or t
+		dead.CFrame = C(lost.x * 1.7, 0.2, lost.z * 1.7) * down
+	else
+		failed = nil
+	end
+	local wet = lit and start * math.clamp((84 - reach) / 34, 0, 1) * math.min(level, 1.2) or 0
+	local soak = ended and near and math.clamp(1 - since / 6.5, 0, 1) ^ 1.6 or 0
+	local cool = ended and math.clamp(1 - since / 4, 0, 1) or 0
+	flow(streaks, 270 * math.min(level, 1.3) * start)
+	flow(rags, 80 * math.min(level, 1.3) * start)
+	flow(mist, 34 * math.min(level, 1.3) + 34 * surge)
+	flow(purge, 16 * cool)
+	flow(leak, failed and 12 + 28 * math.clamp(1 - (t - failed) / 3, 0, 1) or 0)
+	flow(boil, ended and 10 + 18 * math.clamp(1 - since / 7, 0, 1) or 12)
+	flow(splash, 46 * press)
+	flow(wash, (t < 5 and 85 or 36) * wet + 26 * soak)
+	flow(rise, (t < 5 and 34 or 12) * wet + 10 * soak)
+	local beat = 1 + math.noise(t * 14.3, 5.5) * 0.4
+	glare.Brightness = 2.3 * math.min(level, 1.4) * start * beat
+	ground.Brightness = 2 * wet * beat
+end
+
+local upper = vehicle:WaitForChild("Ship")
+local outlet = effect("Attachment", upper, { Position = V(0, -25.9, 0) })
+local exhaust = effect("Attachment", upper, { Position = V(0, -70, 0) })
+local jets = {}
+for i = 1, 2 do
+	local beam = effect("Beam", outlet, {
+		Attachment0 = outlet,
+		Attachment1 = exhaust,
+		FaceCamera = true,
+		LightInfluence = 0,
+		LightEmission = 0.5,
+		Width0 = i == 1 and 7 or 13,
+		Width1 = i == 1 and 10 or 24,
+		Brightness = i == 1 and 3 or 1.2,
+		Texture = "rbxasset://textures/" .. (i == 1 and "plume" or "glow") .. ".png",
+		TextureMode = Enum.TextureMode.Stretch,
+		TextureSpeed = 3.5,
+		Color = ColorSequence.new(Color3.fromHex(i == 1 and "ffeccc" or "ff9135"), Color3.fromHex("efa581")),
+		Transparency = NumberSequence.new(i == 1 and 0.06 or 0.47, 1),
+		Enabled = false,
+	})
+	jets[i] = beam
+end
+local function upperEffects(t)
+	local lit = (vehicle:GetAttribute("ShipPower") or 0) > 0 and t < 12
+	if lit then
+		local len = math.min((upper.Position - body.Position).Magnitude - 61, 54 + 4 * math.noise(t * 14, 2))
+		exhaust.Position = V(0, -25.9 - math.max(0.5, len), 0)
+	end
+	for _, beam in ipairs(jets) do
+		beam.Enabled = lit
+	end
+end
+local function shot(t, p)
+	local target = vehicle:GetAttribute("Mode")
+	if (target == "miss" or target == "lean") and t >= 14 then
+		local u = math.clamp((t - 14) / 12, 0, 1)
+		return V(86 - 46 * u, 108 - 67 * u, 110), V(0, p.Y * 0.87 + 10, 0), 58, 0
+	end
+	if t < 3.6 then
+		local u = t / 3.6
+		return V(87 - 37 * u, 12 + 31 * u, 141 - 6 * u), V(-9, p.Y + 21, 0), 57 + 6 * u, 0
+	elseif t < 5.65 then
+		local u = (t - 3.6) / 2.05
+		return p + V(56 - 68 * u, -45 + 18 * u, 60 + 22 * u), p + V(0, -10, 0), 65, 0.08 - 0.17 * u
+	elseif t < 8.65 then
+		local u = (t - 5.65) / 3
+		local other = vehicle.Ship.Position
+		local focus = p:Lerp(other, 0.46)
+		local d = (p - other).Magnitude + 80
+		return focus + V(55 - 84 * u, 22 - 62 * u, -d * 1.15), focus, 50, 0.055 - 0.13 * u
+	elseif t < 13.3 then
+		local u = (t - 8.65) / 4.65
+		return p + V(-54 + 112 * u, 66 - 101 * u, 72 + 24 * u), p + V(0, -3, 0), 62, -0.2 + 0.27 * u
+	elseif t < 17.5 then
+		local u = (t - 13.3) / 4.2
+		return V(90 - u * 33, 150 - u * 66, 132 - u * 31), p:Lerp(V(-7, 78, 0), 0.2), 56, -0.045
+	elseif t < 21.2 then
+		local u = (t - 17.5) / 3.7
+		return V(65 - u * 30, 101 - u * 37, -70 - u * 17), V(-7, p.Y + 1, 0), 55, 0
+	elseif t < 22.45 then
+		local u = (t - 21.2) / 3.3
+
+		return V(13 - u * 7, 87 - u * 5, 20 - u * 4), V(0, 84 - 3 * u, 5), 34, -0.06
+	elseif t < 24.5 then
+		local u = (t - 22.45) / 2.05
+		return V(-8 + u * 4, 85.8 - u * 2.6, -15 - u * 2), V(0, 82.6 - 0.6 * u, -6.5), 29, 0.045
+	else
+		local u = math.min((t - 24.5) / 5.5, 1)
+		local a = 0.95 - u * 1.27
+		local d = 110 + u * 23
+		return V(-11 + sin(a) * d, 34 + u * 49, cos(a) * d), V(-11, 60, 0), 55, 0
+	end
+end
+local audio
+do
+	local hall = game:GetService("SoundService")
+	local function make(class, parent, props)
+		local item = Instance.new(class)
+		for key, value in pairs(props) do
+			item[key] = value
+		end
+		item.Parent = parent
+		return item
+	end
+	local movie = make("SoundGroup", hall, { Name = "Movie", Volume = 0.8 })
+	local exhaust = make("SoundGroup", movie, { Name = "Exhaust", Volume = 1 })
+	local tone = make("EqualizerSoundEffect", exhaust, { LowGain = 0, MidGain = 0, HighGain = 0 })
+	local nozzle = make("Attachment", body, { Name = "Nozzle", Position = Vector3.new(0, -body.Size.Y / 2, 0) })
+	local voices, armed, spent = {}, {}, {}
+	local function voice(file, parent, group)
+		local sound = make("Sound", parent or hall, {
+			Name = file,
+			SoundId = "rbxasset://sounds/" .. file .. ".mp3",
+			Volume = 0,
+			PlaybackSpeed = 0,
+			RollOffMaxDistance = 10000,
+			RollOffMinDistance = 5000,
+			SoundGroup = group or movie,
+		})
+		voices[#voices + 1] = sound
+		return sound
+	end
+	local function loop(file, length, parent, group)
+		local sound = voice(file, parent, group)
+		sound.Looped = true
+		sound.PlaybackRegionsEnabled = true
+		sound.LoopRegion = NumberRange.new(0.12, 0.12 + length)
+		return sound
+	end
+	local function pool(count, file)
+		local list = {}
+		for i = 1, count do
+			list[i] = voice(file)
+		end
+		return list
+	end
+	local ignite = pool(2, "ignite")
+	local roar = loop("roar", 9, hall, exhaust)
+	local rumble = loop("roar", 9, hall, exhaust)
+	local crackle = loop("crackle", 6, nozzle, exhaust)
+	local turbine = loop("turbine", 5, nozzle, exhaust)
+	local wind = loop("wind", 9)
+	local shutdown = pool(2, "shutdown")
+	local latch = pool(2, "latch")
+	local distant = loop("roar", 9)
+	local pumps = { loop("hydraulic", 5), loop("hydraulic", 5) }
+	local clank = pool(2, "clank")
+	local settle = pool(2, "settle")
+	local crash = pool(3, "crash")
+	local shore = pool(1, "shore")
+	local score = voice("score")
+	local arms, last = {}, {}
+	local previous, frames, idle = -1, 0, 0
+	local power, held, spin, closing, drag, fall, duck = 0, 0, 0, 0, 0, 0, 0
+	local lit, caught, lost, calm, resting, cued, parted = false, false, false, false, false, false, false
+	local struck, finished, distance = -1, nil, nil
+	local function toward(from, to, dt, time)
+		return to + (from - to) * math.exp(-dt / time)
+	end
+	local function drive(sound, volume, speed)
+		sound.Volume = volume < 0.002 and 0 or volume
+		sound.PlaybackSpeed = math.floor(speed * 400 + 0.5) / 400
+	end
+	local function strike(list, volume, speed)
+		for _, sound in ipairs(list) do
+			if armed[sound] then
+				armed[sound] = nil
+				sound.Volume = volume
+				sound.PlaybackSpeed = speed or 1
+				return sound
+			end
+		end
+		return nil
+	end
+	local function prepare()
+		for sound, wait in pairs(spent) do
+			if wait > 0 then
+				spent[sound] = wait - 1
+			else
+				spent[sound] = nil
+				sound.PlaybackSpeed = 0
+				sound.TimePosition = 0
+				armed[sound] = true
+			end
+		end
+		for _, sound in ipairs(voices) do
+			if not sound.Playing and sound.IsLoaded and not (sound == score and cued) then
+				sound.Volume = 0
+				sound.PlaybackSpeed = 0
+				sound.TimePosition = sound == rumble and 4.4 or sound == distant and 2.3 or 0
+				sound:Play()
+				armed[sound] = true
+				return
+			end
+		end
+	end
+	local function restart()
+		frames = 0
+		power, held, spin, closing, drag, fall, duck = 0, 0, 0, 0, 0, 0, 0
+		lit, caught, lost, calm, resting, cued, parted = false, false, false, false, false, false, false
+		struck, finished, distance = -1, nil, nil
+		table.clear(last)
+		for _, sound in ipairs(voices) do
+			sound.Volume = 0
+			if sound.Playing and not sound.Looped then
+				armed[sound] = nil
+				spent[sound] = 1
+			end
+		end
+	end
+	local function rest()
+		resting = true
+		for _, sound in ipairs(voices) do
+			sound:Stop()
+			armed[sound] = nil
+		end
+	end
+	local function rewind(t)
+		if t < previous - 0.25 then
+			restart()
+			previous = t
+			return true
+		end
+		return false
+	end
+	game:GetService("RunService").Heartbeat:Connect(function(dt)
+		rewind(vehicle:GetAttribute("Time") or 0)
+		if resting then
+			return
+		end
+		prepare()
+		idle += dt
+		if idle > 0.5 then
+			for _, sound in ipairs(voices) do
+				if sound.Looped then
+					sound.Volume = 0
+				end
+			end
+		end
+	end)
+	function audio(t)
+		if rewind(t) then
+			return
+		end
+		local dt = math.min(t - previous, 0.1)
+		if dt <= 0 or resting then
+			return
+		end
+		previous = t
+		frames += 1
+		idle = 0
+		local eye = workspace.CurrentCamera.CFrame.Position
+		local source = nozzle.WorldPosition
+		local up = body.CFrame.UpVector
+		local velocity = body.AssemblyLinearVelocity
+		local reach = math.max((eye - source).Magnitude, 1)
+		local change = distance and (distance - reach) / dt or 0
+		distance = reach
+		closing = math.abs(change) < 140 and toward(closing, change, dt, 0.18) or 0
+		local doppler = 1 + math.clamp(closing / 340, -0.07, 0.07)
+		local near = math.clamp((100 / reach) ^ 0.6, 0.62, 1.22)
+		local far = math.clamp((reach - 70) / 130, 0, 1)
+		tone.HighGain = math.floor(far * -14 + 0.5) / 2
+		tone.MidGain = math.floor(far * -5 + 0.5) / 2
+
+		local thrust = math.clamp(vehicle:GetAttribute("Power") or 0, 0, 1)
+		held = math.max(thrust, held - dt * 1.6)
+		if not lit and thrust > 0.03 and thrust > power then
+			lit = true
+			strike(ignite, 0.68 * math.min(near, 1.05))
+			duck = 1
+		elseif lit and thrust < held * 0.35 then
+			lit = false
+			strike(shutdown, math.clamp(0.24 + 0.64 * held, 0.3, 0.85) * math.min(near, 1), 1.06 - 0.1 * held)
+		end
+		power = thrust
+		local push = thrust ^ 0.7
+		drag = toward(drag, push, dt, push > drag and 0.16 or 0.05)
+		duck = toward(duck, 0, dt, 0.5)
+		local room = 1 - 0.5 * duck
+		local bounce = 1 - math.clamp(source.Y / 140, 0, 1)
+		local angle = math.deg(math.acos(math.clamp((source - eye).Unit:Dot(up), -1, 1)))
+		local lobe = 0.5 + 0.5 * math.exp(-(((angle - 58) / 38) ^ 2))
+		drive(roar, 0.92 * drag * near * room, (0.93 + 0.09 * thrust) * doppler)
+		drive(rumble, 0.46 * drag * bounce * room, 0.6 + 0.06 * thrust)
+		drive(crackle, 0.72 * drag ^ 1.3 * near * lobe * room, (0.95 + 0.08 * thrust) * doppler)
+		local pitch = thrust > 0.02 and 0.52 + 0.48 * push or 0
+		local strain = math.clamp(math.abs(pitch - spin) * 2.5, 0, 1)
+		spin = toward(spin, pitch, dt, pitch > 0 and 0.3 or 1.25)
+		drive(turbine, (0.05 + 0.2 * strain) * spin ^ 1.4 * near, math.max(0.2, 0.18 + 0.84 * spin) * doppler)
+
+		local pace = velocity.Magnitude
+		local rush = pace * pace / (pace * pace + 900)
+		drive(wind, 1.05 * rush * near * (1 - 0.45 * drag) * room, 0.8 + 0.34 * rush)
+
+		local upper = vehicle:FindFirstChild("Ship")
+		if upper then
+			local away = math.max((eye - upper.Position).Magnitude, 1)
+			local burn = away < 900 and vehicle:GetAttribute("ShipPower") or 0
+			drive(distant, 0.62 * burn * math.min(1.1, (110 / away) ^ 1.15), 1.16)
+		end
+		if vehicle:GetAttribute("Separated") and not parted and t > 1 then
+			strike(latch, 0.8, 0.74)
+		end
+		parted = vehicle:GetAttribute("Separated") == true
+
+		for i, name in ipairs({ "NearArm", "FarArm" }) do
+			local pump = pumps[i]
+			local pad = arms[i]
+			if not pad then
+				local arm = workspace:FindFirstChild(name)
+				pad = arm and arm:FindFirstChild("Saddle")
+				if pad then
+					arms[i] = pad
+					pump.Parent = pad
+				end
+			end
+			if pad then
+				local z = pad.Position.Z
+				local mark = last[i] or { z = z, rate = 0, moving = false }
+				local rate = math.abs(z - mark.z) / dt
+				mark.rate = toward(mark.rate, rate < 12 and rate or 0, dt, 0.07)
+				mark.z = z
+				last[i] = mark
+				if frames > 20 and mark.rate > 0.12 and not mark.moving then
+					mark.moving = true
+					if i == 1 then
+						strike(latch, 0.42, 1.3)
+					end
+				elseif mark.moving and mark.rate < 0.05 then
+					mark.moving = false
+					if i == 1 then
+						strike(latch, 0.75, 0.9)
+						duck = math.max(duck, 0.35)
+					end
+				end
+				local effort = mark.moving and math.clamp(mark.rate / 2.2, 0, 1) or 0
+				drive(pump, 0.5 * effort ^ 0.6, (i == 1 and 0.86 or 0.81) + 0.3 * effort)
+			end
+		end
+
+		local cut = vehicle:GetAttribute("Cutoff")
+		local p = body.Position
+		if cut and not finished then
+			finished = t
+			lost = p.Y > 64 or math.abs(p.X) > 10
+		end
+		local leap = velocity.Y - fall
+		local blow = math.min(leap, -fall)
+		fall = velocity.Y
+		if t > 1 and blow > 1.2 and leap / dt > 75 and t - struck > 0.22 then
+			struck = t
+			local close = math.clamp((70 / (eye - p).Magnitude) ^ 0.4, 0.7, 1.15)
+			if math.abs(p.Y - 54) < 3 and math.abs(p.X) < 12 and blow < 14 then
+				if caught then
+					strike(settle, math.clamp(blow / 4.5, 0.15, 0.7) * close, 1.08 - 0.03 * blow)
+				else
+					caught = true
+					duck = 1
+					strike(clank, math.clamp((blow / 7) ^ 0.6, 0.45, 1) * 0.92 * close)
+				end
+			else
+				local force = math.clamp((blow / 30) ^ 0.85, 0.05, 1)
+				if force > 0.3 then
+					lost, duck = true, 1
+				end
+				strike(crash, 1.45 * force * close, 1.16 - 0.2 * force)
+			end
+		end
+		if not calm and finished and t - finished > 1.7 and pace < 1.6 and t - struck > 0.5 then
+			calm = strike(shore, 0.3) ~= nil
+		end
+
+		if not cued and armed[score] and t < 29 then
+			cued = true
+			armed[score] = nil
+			score.TimePosition = t
+			score.PlaybackSpeed = 1
+		end
+		local mood = lost and 0 or caught and 0.72 or lit and 0.46 or 0.74
+		score.Volume = toward(score.Volume, mood * (1 - 0.6 * duck), dt, lost and 0.35 or duck > 0.3 and 0.06 or 0.7)
+		if t > (finished or 60) + 42 then
+			rest()
+		end
+	end
+end
+
+local modes =
+	{ [Enum.KeyCode.R] = "normal", [Enum.KeyCode.F] = "lean", [Enum.KeyCode.M] = "miss", [Enum.KeyCode.X] = "out" }
+local birds = (function()
+	local roost = workspace:WaitForChild("Birds", 8)
+	if not roost then
+		return function() end
+	end
+	local rad, noise, clamp, max = math.rad, math.noise, math.clamp, math.max
+	local wind = V(2, 0, -1.3)
+	local parked = C(0, -30, 0)
+	local rate = 30
+	local function smooth(x)
+		x = clamp(x, 0, 1)
+		return x * x * (3 - 2 * x)
+	end
+	local function course(from, place, heading, speed, legs)
+		local points, headings, banks, climbs = {}, {}, {}, {}
+		local yaw, turn, climb = rad(heading), rad(legs[1][2]), legs[1][3]
+		for _, leg in ipairs(legs) do
+			for _ = 1, leg[1] * rate do
+				points[#points + 1] = place
+				headings[#headings + 1] = yaw
+				banks[#banks + 1] = math.atan(speed * turn / 9.81)
+				climbs[#climbs + 1] = math.atan(climb / speed)
+				turn += (rad(leg[2]) - turn) / (0.8 * rate)
+				climb += (leg[3] - climb) / (1.1 * rate)
+				yaw += turn / rate
+				place += (V(sin(yaw) * speed, climb, -cos(yaw) * speed) + wind) / rate
+			end
+		end
+		return function(t)
+			local x = (t - from) * rate + 1
+			local i = math.floor(x)
+			if i < 1 or i >= #points then
+				return nil
+			end
+			local u = x - i
+			local function mix(list)
+				return list[i] + (list[i + 1] - list[i]) * u
+			end
+			return mix(points), mix(headings), mix(banks), mix(climbs)
+		end
+	end
+	local pelican = {
+		name = "Pelican",
+		beat = 2.45,
+		bout = 2.05,
+		rest = 6.6,
+		body = V(0, -0.00403, -0.11),
+		arm = V(0.2375, 0.01935, 0.05238),
+		hand = V(0.26089, 0.0298, 0.11357),
+		shoulder = V(0.07, 0.045, -0.02),
+		wrist = V(0.5, 0, -0.075),
+		rise = 5,
+		stroke = 29,
+		droop = 6,
+		flex = 17,
+		reach = 6,
+		sweep = 15,
+		fold = 17,
+		bob = 0.03,
+	}
+	local gull = {
+		name = "Gull",
+		beat = 2.95,
+		bout = 1.5,
+		rest = 5.4,
+		body = V(0, -0.0045, -0.015),
+		arm = V(0.14963, 0.01059, 0.02677),
+		hand = V(0.18114, 0.01115, 0.05488),
+		shoulder = V(0.04, 0.026, -0.015),
+		wrist = V(0.315, 0, -0.036),
+		rise = 10,
+		stroke = 31,
+		droop = 13,
+		flex = 19,
+		reach = 13,
+		sweep = 25,
+		fold = 18,
+		bob = 0.022,
+	}
+	local file = course(6, V(107, 116, 136), -38.2, 9.8, {
+		{ 4, -1, -0.3 },
+		{ 3, -2.6, -0.6 },
+		{ 4, 3.1, -0.6 },
+		{ 4, 14, -0.1 },
+		{ 24, 5, -0.4 },
+		{ 25, 0, -0.2 },
+	})
+	local lone = course(21, V(65.1, 76.1, 103.5), -78, 9.2, {
+		{ 3, 9, 0.4 },
+		{ 3.6, -17.4, 1.5 },
+		{ 3.4, -16.1, 1.5 },
+		{ 3.5, -23.9, 0.3 },
+		{ 1.5, -21.4, -0.2 },
+		{ 18.5, 3, 0.3 },
+	})
+	local flock = {
+		{ kind = pelican, path = file, lag = 0, side = 0, lift = 0, start = 14.1 },
+		{ kind = pelican, path = file, lag = 0.27, side = 2.7, lift = -0.25, start = 14.55 },
+		{ kind = pelican, path = file, lag = 0.6, side = 5.1, lift = 0.2, start = 14.95 },
+		{ kind = gull, path = lone, lag = 0, side = 0, lift = 0, start = 27, lap = 60 },
+	}
+	for i, bird in ipairs(flock) do
+		local model = roost:WaitForChild(bird.kind.name .. (bird.kind == pelican and i or ""))
+		bird.seed = i * 7.31
+		bird.trunk = model:WaitForChild("Body")
+		bird.wings = {}
+		for j, side in ipairs({ 1, -1 }) do
+			local tag = side > 0 and "R" or "L"
+			bird.wings[j] =
+				{ side = side, arm = model:WaitForChild("Arm" .. tag), hand = model:WaitForChild("Hand" .. tag) }
+		end
+	end
+	local function mirror(v, side)
+		return C(v.X * side, v.Y, v.Z)
+	end
+	local function pose(bird, t)
+		local kind, seed = bird.kind, bird.seed
+		if bird.lap and t > 60 then
+			t = 21 + (t - 21) % bird.lap
+		end
+		local place, yaw, bank, climb = bird.path(t - bird.lag)
+		if not place then
+			return false
+		end
+		local since = (t - bird.start) % kind.rest
+		local effort = smooth(since / 0.4) * smooth((kind.bout - since) / 0.55)
+		local force = effort * (1 + 0.14 * noise(t * 0.9, seed))
+		local p = 2 * pi * kind.beat * since
+		p += 0.22 * sin(p)
+		local load = sin(p - 0.35)
+		local lean = bank + rad(3.2) * noise(t * 0.55, seed, 4.2)
+		local spread = bird.side * (1 - 0.8 * smooth((t - 20) / 5))
+		local drift = V(cos(yaw), 0, sin(yaw)) * (spread + 0.5 * noise(t * 0.31, seed, 9.4))
+		local lift = V(0, bird.lift + 0.45 * noise(t * 0.37, seed, 2.6) - kind.bob * force * sin(p), 0)
+		local pitch = climb + rad(3 + 1.6 * noise(t * 0.6, seed, 6.8) + 1.4 * force * cos(p))
+		local frame = C(place + drift + lift) * R(0, -yaw, 0) * R(pitch, 0, 0) * R(0, 0, -lean)
+		bird.trunk.CFrame = frame * C(kind.body)
+		local up = kind.rise * (1 - 0.35 * force) + kind.stroke * force * cos(p)
+		local bend = -kind.droop * (1 - 0.5 * force) + kind.flex * force * (load - 0.35)
+		local twist = -7 * force * load
+		local tuck = 0.5 * (1 - load) * force
+		for _, wing in ipairs(bird.wings) do
+			local side = wing.side
+			local trim = 2.4 * noise(t * 0.8, seed, side * 3.1) * (1 - 0.6 * effort)
+			local inner = max(0, side * lean) * 14
+			local arm = frame
+				* mirror(kind.shoulder, side)
+				* R(0, 0, side * rad(up + trim))
+				* R(rad(twist), side * rad(kind.reach + 7 * tuck), 0)
+			local hand = arm
+				* mirror(kind.wrist, side)
+				* R(0, 0, side * rad(bend + trim))
+				* R(rad(twist * 0.8), -side * rad(kind.sweep * (1 - 0.45 * effort) + kind.fold * tuck + inner), 0)
+			wing.arm.CFrame = arm * mirror(kind.arm, side)
+			wing.hand.CFrame = hand * mirror(kind.hand, side)
+		end
+		return true
+	end
+	return function(t)
+		for _, bird in ipairs(flock) do
+			local aloft = pose(bird, t)
+			if not aloft and bird.aloft ~= false then
+				bird.trunk.CFrame = parked
+				for _, wing in ipairs(bird.wings) do
+					wing.arm.CFrame, wing.hand.CFrame = parked, parked
+				end
+			end
+			bird.aloft = aloft
+		end
+	end
+end)()
+
+local playing = true
+local player = game:GetService("Players").LocalPlayer
+local function showCharacter(character)
+	for _, part in ipairs(character:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.LocalTransparencyModifier = playing and 1 or 0
+		end
+	end
+end
+player.CharacterAdded:Connect(showCharacter)
+if player.Character then
+	showCharacter(player.Character)
+end
+local impactAt
+local function shake(t)
+	if not vehicle:GetAttribute("Cutoff") then
+		impactAt = nil
+	elseif not impactAt and math.abs(body.Position.Y - 54) < 0.2 and math.abs(body.Position.X) < 8 then
+		impactAt = t
+	end
+	local load = vehicle:GetAttribute("Power") or 0
+	local vibration = load * (t < 5.65 and 0.0029 or 0.0015)
+	local hit = impactAt and 0.008 * math.exp(-9 * math.max(0, t - impactAt)) or 0
+	return R(math.noise(t * 12, 0.4) * (vibration + hit), math.noise(t * 13, 3.7) * (vibration + hit), 0)
+end
+
+game:GetService("UserInputService").InputBegan:Connect(function(key, used)
+	if used then
+		return
+	end
+	if modes[key.KeyCode] then
+		vehicle.Replay:FireServer(modes[key.KeyCode])
+	elseif key.KeyCode == Enum.KeyCode.C then
+		playing = not playing
+		if player.Character then
+			showCharacter(player.Character)
+		end
+		if not playing then
+			workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+			workspace.CurrentCamera.FieldOfView = 70
+		end
+	end
+end)
+game:GetService("RunService"):BindToRenderStep("Recovery", 1000, function()
+	local t = vehicle:GetAttribute("Time") or 0
+	workspace.Booster:PivotTo(body.CFrame)
+	workspace.Orbiter:PivotTo(upper.CFrame)
+	effects(t, body.CFrame)
+	upperEffects(t)
+	birds(t)
+	if t > 0 then
+		audio(t)
+	end
+	if not playing then
+		return
+	end
+	local cam = workspace.CurrentCamera
+	local eye, focus, fov, roll = shot(t, body.Position)
+	cam.CameraType = Enum.CameraType.Scriptable
+	cam.FieldOfView = fov
+	cam.CFrame = CFrame.lookAt(eye, focus) * R(0, 0, roll) * shake(t)
+end)
+]]></ProtectedString>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+<Item class="Lighting" referent="L"><Properties><string name="Name">Lighting</string><bool name="GlobalShadows">true</bool><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><Color3 name="Ambient"><R>0.31</R><G>0.28</G><B>0.28</B></Color3><Color3 name="OutdoorAmbient"><R>0.31</R><G>0.28</G><B>0.28</B></Color3><Color3 name="ColorShift_Top"><R>1</R><G>0.66</G><B>0.4</B></Color3><float name="Brightness">2.1</float><float name="ExposureCompensation">0</float><float name="EnvironmentDiffuseScale">1</float><float name="EnvironmentSpecularScale">1</float><float name="ShadowSoftness">0.2</float><float name="GeographicLatitude">-12.14</float><string name="TimeOfDay">17:25:52</string></Properties>
+    <Item class="Sky" referent="Sky"><Properties><string name="Name">Sky</string><bool name="CelestialBodiesShown">false</bool><int name="StarCount">0</int><Content name="SkyboxUp"><url>rbxasset://textures/starbase_sky_up.jpg</url></Content><Content name="SkyboxBk"><url>rbxasset://textures/starbase_sky_bk.jpg</url></Content><Content name="SkyboxFt"><url>rbxasset://textures/starbase_sky_ft.jpg</url></Content><Content name="SkyboxLf"><url>rbxasset://textures/starbase_sky_lf.jpg</url></Content><Content name="SkyboxRt"><url>rbxasset://textures/starbase_sky_rt.jpg</url></Content><Content name="SkyboxDn"><url>rbxasset://textures/starbase_sky_dn.jpg</url></Content></Properties></Item>
+    <Item class="Atmosphere" referent="Atmosphere"><Properties><string name="Name">Atmosphere</string><float name="Density">0.34</float><float name="Offset">0.25</float><Color3 name="Color"><R>0.95</R><G>0.86</G><B>0.78</B></Color3><Color3 name="Decay"><R>0.8</R><G>0.52</G><B>0.36</B></Color3><float name="Glare">0.3</float><float name="Haze">0.6</float></Properties></Item>
+    <Item class="BloomEffect" referent="BloomEffect"><Properties><string name="Name">Bloom</string><float name="Intensity">0.6</float><float name="Size">28</float><float name="Threshold">1.8</float><bool name="Enabled">true</bool></Properties></Item>
+    <Item class="ColorCorrectionEffect" referent="ColorCorrection"><Properties><string name="Name">ColorCorrection</string><float name="Brightness">0.035</float><float name="Contrast">0.1</float><float name="Saturation">0.06</float><Color3 name="TintColor"><R>1</R><G>0.975</G><B>0.94</B></Color3><bool name="Enabled">true</bool></Properties></Item>
+    <Item class="SunRaysEffect" referent="SunRays"><Properties><string name="Name">SunRays</string><float name="Intensity">0.004</float><float name="Spread">0.1</float><bool name="Enabled">true</bool></Properties></Item>
+  </Item>
+  <Item class="Players" referent="P"><Properties><string name="Name">Players</string></Properties></Item>
+</roblox>
