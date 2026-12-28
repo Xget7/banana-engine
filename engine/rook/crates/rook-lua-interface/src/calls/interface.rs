@@ -9,7 +9,7 @@ use crate::runtime::world::World;
 pub trait InterfaceRuntime {
     fn pointer_action(&self, wheel: f32, pan: (f32, f32), pinch: f32, processed: bool);
     fn turn_page(&self, layout: InstanceId, forward: bool);
-    fn touch_tap(&self, id: InstanceId, at: (f32, f32), processed: Option<bool>);
+    fn touch_tap(&self, id: InstanceId, points: &[(f32, f32)], processed: Option<bool>);
     fn touch_tap_in_world(&self, id: InstanceId, at: (f32, f32), processed: bool);
     fn touch_long_press(
         &self,
@@ -21,7 +21,7 @@ pub trait InterfaceRuntime {
     fn touch_pan(
         &self,
         id: InstanceId,
-        at: (f32, f32),
+        points: &[(f32, f32)],
         motion: [(f32, f32); 2],
         state: rook_types::UserInputState,
         processed: Option<bool>,
@@ -33,11 +33,12 @@ pub trait InterfaceRuntime {
         direction: u32,
         processed: Option<bool>,
     );
-    fn touch_pinch(
+    fn touch_pair(
         &self,
         id: InstanceId,
+        event: &'static str,
         points: [(f32, f32); 2],
-        scale_and_velocity: [f32; 2],
+        value_and_velocity: [f32; 2],
         state: rook_types::UserInputState,
         processed: Option<bool>,
     );
@@ -74,11 +75,8 @@ impl InterfaceRuntime for Runtime {
         }
     }
 
-    fn touch_tap(&self, id: InstanceId, at: (f32, f32), processed: Option<bool>) {
-        let positions = self
-            .lua()
-            .create_sequence_from([crate::types::LVector2(rook_types::Vector2::new(at.0, at.1))]);
-        let Ok(positions) = positions else {
+    fn touch_tap(&self, id: InstanceId, points: &[(f32, f32)], processed: Option<bool>) {
+        let Some(positions) = positions(self, points) else {
             return;
         };
         match processed {
@@ -99,7 +97,7 @@ impl InterfaceRuntime for Runtime {
         state: rook_types::UserInputState,
         processed: Option<bool>,
     ) {
-        let Some((positions, state)) = gesture(self, at, state) else {
+        let Some((positions, state)) = gesture(self, &[at], state) else {
             return;
         };
         match processed {
@@ -111,12 +109,12 @@ impl InterfaceRuntime for Runtime {
     fn touch_pan(
         &self,
         id: InstanceId,
-        at: (f32, f32),
+        points: &[(f32, f32)],
         [total, velocity]: [(f32, f32); 2],
         state: rook_types::UserInputState,
         processed: Option<bool>,
     ) {
-        let Some((positions, state)) = gesture(self, at, state) else {
+        let Some((positions, state)) = gesture(self, points, state) else {
             return;
         };
         let total = crate::types::LVector2(rook_types::Vector2::new(total.0, total.1));
@@ -131,28 +129,23 @@ impl InterfaceRuntime for Runtime {
         }
     }
 
-    fn touch_pinch(
+    fn touch_pair(
         &self,
         id: InstanceId,
+        event: &'static str,
         points: [(f32, f32); 2],
-        [scale, velocity]: [f32; 2],
+        [value, velocity]: [f32; 2],
         state: rook_types::UserInputState,
         processed: Option<bool>,
     ) {
-        let points = points.map(|(x, y)| crate::types::LVector2(rook_types::Vector2::new(x, y)));
-        let Ok(points) = self.lua().create_sequence_from(points) else {
-            return;
-        };
-        let Ok(state) = self.push_enum_item("UserInputState", state.value()) else {
+        let Some((positions, state)) = gesture(self, &points, state) else {
             return;
         };
         match processed {
-            Some(processed) => self.fire_event(
-                id,
-                "TouchPinch",
-                (points, scale, velocity, state, processed),
-            ),
-            None => self.fire_event(id, "TouchPinch", (points, scale, velocity, state)),
+            Some(processed) => {
+                self.fire_event(id, event, (positions, value, velocity, state, processed));
+            }
+            None => self.fire_event(id, event, (positions, value, velocity, state)),
         }
     }
 
@@ -307,13 +300,19 @@ impl InterfaceRuntime for Runtime {
     }
 }
 
+fn positions(rt: &Runtime, points: &[(f32, f32)]) -> Option<mlua::Table> {
+    let points = points
+        .iter()
+        .map(|&(x, y)| crate::types::LVector2(rook_types::Vector2::new(x, y)));
+    rt.lua().create_sequence_from(points).ok()
+}
+
 fn gesture(
     rt: &Runtime,
-    at: (f32, f32),
+    points: &[(f32, f32)],
     state: rook_types::UserInputState,
 ) -> Option<(mlua::Table, mlua::Value)> {
-    let at = crate::types::LVector2(rook_types::Vector2::new(at.0, at.1));
-    let positions = rt.lua().create_sequence_from([at]).ok()?;
+    let positions = positions(rt, points)?;
     let state = rt.push_enum_item("UserInputState", state.value()).ok()?;
     Some((positions, state))
 }

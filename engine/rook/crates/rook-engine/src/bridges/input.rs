@@ -244,7 +244,7 @@ pub(crate) struct InputTracker {
     gui: gui::GuiInput,
     adornments: adornments::AdornmentInput,
     fingers: Vec<touch::Finger>,
-    pinch: Option<touch::Pinch>,
+    gesture: touch::Gesture,
     /// GUI took the last event (its `gameProcessedEvent`).
     processed: bool,
     /// Escape ended a TextBox's focus, so its release is processed too
@@ -285,6 +285,7 @@ impl InputTracker {
         for finger in &mut self.fingers {
             finger.forget(id);
         }
+        self.gesture.forget(id);
         self.virtual_clicks.retain(|c| c.detector != id);
         if self
             .drag

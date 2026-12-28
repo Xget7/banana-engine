@@ -701,7 +701,7 @@ fn a_virtual_finger_touches_the_screen() {
             "activated true 0",
             "button End",
             "TouchEnded Touch End 123, 128, 0 0, 0, 0 true true",
-            "tap 1 123, 128",
+            "tap 1 123, 186",
             "uis tap 123, 128 true",
         ]
     );
@@ -934,6 +934,74 @@ fn pan_and_pinch_velocity_is_the_change_since_the_gesture_began() {
             "pinch Begin 2 1.2 0",
             "pinch Change 2 1.3 0.2",
             "pinch End 2 1.3 0.2",
+        ]
+    );
+}
+
+#[test]
+fn two_fingers_share_one_pan_rotation_tap_and_long_press() {
+    let out = touch_session(
+        r#"
+        local function x(points)
+            local out = {}
+            for _, p in points do table.insert(out, p.X) end
+            return table.concat(out, " ")
+        end
+        uis.TouchTap:Connect(function(points) print("tap", x(points)) end)
+        uis.TouchLongPress:Connect(function(points, state)
+            if state ~= Change then print("long", state.Name, x(points)) end
+        end)
+        uis.TouchPan:Connect(function(points, total, _, state) print("pan", state.Name, x(points), total.X) end)
+        uis.TouchRotate:Connect(function(_, rotation, _, state)
+            print("rotate", state.Name, math.floor(rotation * 100 + 0.5) / 100)
+        end)
+        local At = Vector2.new(400, 300)
+        local function send(finger, state, dx, dy)
+            vi:SendTouch(finger, state, At + Vector2.new(dx, dy or 0))
+        end
+        send(1, Begin, 0)
+        send(2, Begin, 100)
+        task.wait(0.05)
+        send(1, Enum.UserInputState.End, 0)
+        send(2, Enum.UserInputState.End, 100)
+        task.wait(0.05)
+        send(1, Begin, 0)
+        send(2, Begin, 100)
+        task.wait(0.6)
+        send(1, Enum.UserInputState.End, 0)
+        task.wait(0.05)
+        send(2, Enum.UserInputState.End, 100)
+        task.wait(0.05)
+        send(1, Begin, 0)
+        send(2, Begin, 100)
+        task.wait(0.05)
+        send(1, Change, 24)
+        send(2, Change, 124)
+        task.wait(0.05)
+        send(2, Enum.UserInputState.End, 124)
+        task.wait(0.05)
+        send(1, Enum.UserInputState.End, 24)
+        task.wait(0.05)
+        send(1, Begin, 100)
+        send(2, Begin, 0)
+        for _, dy in { 8, 10 } do
+            task.wait(0.05)
+            send(1, Change, 100, dy)
+        end
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "tap 400 500",
+            "long Begin 400",
+            "long End 400",
+            "long Begin 500",
+            "long End 500",
+            "pan Begin 424 524 24",
+            "pan Change 424 524 24",
+            "pan End 424 24",
+            "rotate Begin 0.1",
         ]
     );
 }
