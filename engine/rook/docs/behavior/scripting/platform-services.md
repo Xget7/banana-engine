@@ -173,6 +173,7 @@ What Studio answers there, and during `PlayerRemoving`, is unmeasured.
 `PolicyService:GetPolicyInfoForPlayerAsync` refuses a `newproxy()` value with `Argument 1 is invalid: expected 'Instance' instance type` (rows `BE-410`), and a number with `Unable to cast value to Object` (Studio 0.751.0.7511605).
 `CanUsersChatAsync`, on `TextChatService` and `Chat`, checks the second user before the first.
 When both are invalid the error is the second one's, so with no argument it raises `Argument 2 missing or nil`.
+Studio 0.751.0.7511598 named the first one in the same call (sets `joints-sweep12` and `sweep-13`), and Rook follows the newer capture.
 `TextChatService` casts each to `User` and `Chat` to `int64` (measured, server and client, Studio 0.751.0.7511605, `close91/policy93/control`).
 
 ## Privileged members and service parents
