@@ -265,7 +265,7 @@ pub(super) fn height(
         return None;
     }
     let inward = |[a, b, c]: [IVec2; 3]| {
-        let [a, b, c] = [a, b, c].map(|at| at.as_vec2());
+        let [a, b, c] = [a, b, c].map(glam::IVec2::as_vec2);
         let area = (b - a).perp_dot(c - a);
         let second = (point - a).perp_dot(c - a) / area;
         let third = (b - a).perp_dot(point - a) / area;

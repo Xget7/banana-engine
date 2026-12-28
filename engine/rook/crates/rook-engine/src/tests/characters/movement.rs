@@ -1838,7 +1838,12 @@ fn a_client_hears_the_states_of_an_npc_the_server_simulates() {
             end
         end)"#;
     let mut server = Server::new(&Options::default()).unwrap();
-    add_script(&server, "ServerScriptService", "Setup", &format!("{FLOOR}\n{setup}"));
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        &format!("{FLOOR}\n{setup}"),
+    );
     add_local_script(&server, "Watch", local);
     server.start();
     let mut session = Session::new(server, Options::default());

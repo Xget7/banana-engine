@@ -70,13 +70,11 @@ fn cut(cells: &[Vec<Polygon>], allowed: f64, depth: u32, leaves: &mut Vec<Hull>)
         leaves.push(hull);
         return;
     }
-    let (min, max) = (cells.iter()).fold(
-        (DVec3::INFINITY, DVec3::NEG_INFINITY),
-        |(min, max), c| {
+    let (min, max) =
+        (cells.iter()).fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(min, max), c| {
             let (low, high) = bounds(c);
             (min.min(low), max.max(high))
-        },
-    );
+        });
     let size = max - min;
     let longest = size.max_element() * (1.0 - 1e-6);
     let axis = (0..3).find(|&i| size[i] >= longest).unwrap_or(0);

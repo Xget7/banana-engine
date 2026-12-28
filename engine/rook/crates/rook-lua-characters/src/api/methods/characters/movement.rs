@@ -946,8 +946,9 @@ pub(crate) fn state_on_client(
 pub(crate) fn apply_client_states(lua: &Lua) -> ApiResult<()> {
     let due = with_world(lua, |w| std::mem::take(&mut w.area[AT].movement.arriving));
     for (h, state) in due {
-        let gone =
-            with_world(lua, |w| w.dom.is_destroyed(h) || w.area[AT].movement.died.contains(&h));
+        let gone = with_world(lua, |w| {
+            w.dom.is_destroyed(h) || w.area[AT].movement.died.contains(&h)
+        });
         if gone {
             continue;
         }
