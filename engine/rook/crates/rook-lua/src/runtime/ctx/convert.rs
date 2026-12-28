@@ -175,16 +175,8 @@ pub fn from_lua(lua: &Lua, v: &LuaValue, ty: PropertyType) -> Result<Value, Stri
     }
 }
 
-/// nil for a number property (measured on Roblox's servers, on float,
-/// double and int properties): the property becomes 0, and the output
-/// gets an error line the script goes on past. A-Chassis cars count on
-/// it: their stock Tune names no `RAntiRoll`, which a BodyGyro's `D`
-/// takes.
 fn nil_number(lua: &Lua) {
-    let message = "value of type nil cannot be converted to a number".to_owned();
-    crate::runtime::ctx::with_world(lua, |w| {
-        w.push_log(crate::runtime::world::MessageType::Error, message);
-    });
+    crate::runtime::threads::warn_traced(lua, "value of type nil cannot be converted to a number");
 }
 
 /// Numbers for number properties. Confirmed (conformance

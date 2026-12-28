@@ -26,6 +26,16 @@ pub fn report_error(lua: &Lua, thread: &Thread, e: &mlua::Error) {
     crate::api::globals::log_uncaught(lua, thread, &message, stack, text, source);
 }
 
+pub(crate) fn warn_traced(lua: &Lua, message: &str) {
+    let stack = stack_lines(lua, &lua.current_thread())
+        .map(framed)
+        .unwrap_or_default();
+    crate::api::globals::log_text(lua, MessageType::Warning, message);
+    for line in &stack {
+        crate::api::globals::log_text(lua, MessageType::Info, line);
+    }
+}
+
 fn tell_script_context(lua: &Lua, thread: &Thread, message: &str, stack: &[String]) {
     let heard = with_world(lua, |w| {
         let service = w.dom.find_service("ScriptContext")?;

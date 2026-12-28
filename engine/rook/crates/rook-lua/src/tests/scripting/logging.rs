@@ -1007,3 +1007,33 @@ fn raising_a_table_keeps_the_error_global_and_its_value() {
     let errors = rt.world().errors;
     assert_eq!(errors, 0, "{:?}", finish(&rt, 0).last());
 }
+
+#[test]
+fn nil_for_a_number_property_warns_log_listeners_with_the_stack() {
+    let out = run(
+        r#"local seen = {}
+game:GetService("LogService").MessageOut:Connect(function(message, kind)
+    table.insert(seen, kind.Name .. " " .. message)
+end)
+local gyro = Instance.new("BodyGyro")
+pcall(function()
+    gyro.D = nil
+end)
+task.wait(0.1)
+print(gyro.D, table.concat(seen, "\n"))"#,
+        12,
+    );
+    let heard: Vec<_> = out.last().unwrap().lines().collect();
+    assert_eq!(
+        heard[..2],
+        [
+            "0 MessageWarning value of type nil cannot be converted to a number",
+            "MessageInfo Stack Begin",
+        ]
+    );
+    assert!(
+        heard[2].starts_with("MessageInfo Script 'Workspace.Script', Line 7"),
+        "{heard:?}"
+    );
+    assert_eq!(heard.last(), Some(&"MessageInfo Stack End"));
+}

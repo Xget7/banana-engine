@@ -14,6 +14,13 @@ The queued harness probes `part-properties/joints`, `model`, `constraint-propert
 Text that is no number and a boolean both become 0.
 Studio showed this in the conformance case `instance/property_coercion`.
 
+## nil on a number property
+
+The property becomes 0 and the script goes on.
+The output gets a warning, `value of type nil cannot be converted to a number`, followed by the stack as information rows, and `LogService.MessageOut` hears each of them.
+Two Studio 0.751.0.7511605 sessions showed this for float, double and integer properties, from a direct write and inside `pcall` (probe `log_cast`, set `stack`).
+The stock A-Chassis Tune names no `RAntiRoll`, which a `BodyGyro`'s `D` takes, so its cars rely on the script going on.
+
 ## Frames that are not finite
 
 A part given a NaN position goes to a height of -1,000,000, as observed in Studio 0.744.

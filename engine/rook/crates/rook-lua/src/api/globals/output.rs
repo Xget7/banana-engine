@@ -14,7 +14,7 @@ pub(super) fn log(lua: &Lua, kind: MessageType, args: &MultiValue) {
     log_text(lua, kind, &text);
 }
 
-pub(super) fn log_text(lua: &Lua, kind: MessageType, text: &str) {
+pub(crate) fn log_text(lua: &Lua, kind: MessageType, text: &str) {
     let source = caller(lua);
     with_world(lua, |w| {
         w.push_log_from(kind, text.to_owned(), source);
