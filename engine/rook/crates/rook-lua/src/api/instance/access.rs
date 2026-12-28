@@ -501,9 +501,12 @@ fn write(
         }
         match name {
             "Name" => {
-                let rook_types::Value::String(s) = converted else {
+                let rook_types::Value::String(mut s) = converted else {
                     return Ok(());
                 };
+                if let Some(end) = s.find('\0') {
+                    s.truncate(end);
+                }
                 w.dom.set_name(id, s)
             }
             "Grip" => {

@@ -27,3 +27,8 @@ A part given a NaN position goes to a height of -1,000,000, as observed in Studi
 The queued probe `part-properties/part_frames` measures the other components.
 `C0` or `C1` written with a position that is not finite, or a rotation holding NaN, is identity.
 A non-finite `Motor6D.Transform` is kept and leaves `Part1` with no position, and moving `Part1` then sends the root to that same height (Observed: `studio-queue-5/avatar`, `non_finite_joints`).
+
+## NUL in Instance.Name
+
+Writing a `Name` that holds a NUL character keeps only what comes before the first one, so `"A\0B"` becomes `"A"` and `"\0"` becomes empty.
+A Script named that way still runs (two Studio 0.751.0.7511605 Play sessions, 2026-12-28).

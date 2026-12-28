@@ -561,3 +561,30 @@ fn a_flood_of_sits_seats_one_character_once() {
     assert_eq!(welds(&host), ["Free A, Taken B"]);
     assert!(host.is_connected(0) && host.is_connected(1));
 }
+
+#[test]
+fn a_script_named_with_a_nul_keeps_the_name_before_it_and_runs() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let services = "ServerScriptService";
+    add_script(&server, services, "Work", "print('ran', #script.Name)");
+    add_script(
+        &server,
+        services,
+        "Setup",
+        r#"
+        for _, name in { "\0", "A\0B" } do
+            local copy = script.Parent.Work:Clone()
+            copy.Name = name
+            copy.Parent = script.Parent
+        end
+        "#,
+    );
+    server.start();
+    let mut host = ServerHost::new(server);
+    for _ in 0..3 {
+        step(&mut host);
+    }
+    let mut ran = lines(host.server());
+    ran.sort();
+    assert_eq!(ran, ["ran 0", "ran 1", "ran 4"]);
+}
