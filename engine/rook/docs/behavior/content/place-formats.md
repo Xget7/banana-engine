@@ -57,7 +57,8 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   Reference properties of other classes were not measured and read nil.
   A `Content` object that points at the unknown class itself reads none, as in Studio.
   A `Script` held this way stays readable and does not run when play starts, enabled or not, as in Studio.
-  Enabling it again or giving it a parent during play was not measured.
+  Enabling it during play does not run it either, as in Studio.
+  In Studio it then accepts a parent in the game and runs there (0.751.0.7511605); Rook refuses the parent, because it destroyed the instance.
   A `ModuleScript` held this way stays readable too (Studio 0.751.0.7511605); requiring one was not measured.
   `LocalScript` was not measured, and Rook clears a `Content` object that points at one.
   The client reads all of them as nil and the content as none, because a `Content` object never replicates, even when its target does.
