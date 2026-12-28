@@ -94,6 +94,9 @@ impl Physics {
                 None => {
                     let mut c = Controller::new(drive);
                     c.requested = self.early_deaths.contains(&id).then_some(State::Dead);
+                    if let Some(&state) = self.watched.get(&id) {
+                        (c.fresh, c.state, c.shown) = (false, state, state);
+                    }
                     c
                 }
             };

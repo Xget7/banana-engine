@@ -91,16 +91,6 @@ fn reach(seconds: f64) -> f32 {
     (REACH_AT_JOIN * GROWTH_A_SECOND.powi(seconds.max(0.0) as i32)).min(FARTHEST_REACH) as f32
 }
 
-fn in_a_rig(dom: &Dom, part: InstanceId, known: &mut FxHashMap<InstanceId, bool>) -> bool {
-    dom.ancestors(part)
-        .filter(|&a| dom.is_a(a, "Model") && !dom.is_a(a, "WorldRoot"))
-        .any(|model| {
-            *known
-                .entry(model)
-                .or_insert_with(|| dom.find_first_child_of_class(model, "Humanoid").is_some())
-        })
-}
-
 impl Physics {
     pub fn assign_nearby_owners(&mut self, dom: &Dom, now: f64, players: &[Claimant]) {
         self.ownership.refresh(dom);
@@ -145,7 +135,6 @@ impl Physics {
             self.ownership.regrouped = end;
         }
         let carried = |part: InstanceId| (characters.iter()).any(|&m| dom.is_ancestor_of(m, part));
-        let mut rigs = FxHashMap::default();
         let mut seen = FxHashSet::default();
         let mut groups = Vec::new();
         for body in self.bodies.values() {
@@ -155,7 +144,6 @@ impl Physics {
                 || asm.members.iter().any(|m| dom.is_destroyed(m.part))
                 || seen.contains(&root)
                 || carried(root)
-                || in_a_rig(dom, root, &mut rigs)
             {
                 continue;
             }

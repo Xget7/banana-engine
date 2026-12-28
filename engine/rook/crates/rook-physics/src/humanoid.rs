@@ -193,6 +193,7 @@ pub struct Bystander {
     pub root: InstanceId,
     pub root_size: glam::Vec3,
     pub standing_height: f32,
+    pub state: State,
 }
 
 #[derive(Debug)]

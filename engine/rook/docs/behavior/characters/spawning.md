@@ -138,14 +138,9 @@ its `Right Shoulder`, fires nothing (measured 0.751.0.7511598, sets
 `be029-deadjoint` and `be029-deadequip`).
 
 An NPC's joints go on the server only while the server simulates its root.
-While a player owns it, by `SetNetworkOwner` or automatically, the server
-keeps them and that player's client releases its own copy. An `Instance.new`
-rig, one from `CreateHumanoidModelFromDescription` and a clone of a player's
-character, R6 and R15, and `Health = 0`, `TakeDamage` and `BreakJoints` all
-follow the owner (measured 0.751.0.7511598, two sessions, set
-`be029-npcdeath`). What other players' clients see is unmeasured. Rook hands
-no NPC to a nearby player yet ([ownership](../physics/ownership.md)),
-so only an explicit owner keeps the joints there.
+While a player owns it, by `SetNetworkOwner` or automatically, the server keeps them and that player's client releases its own copy.
+An `Instance.new` rig, one from `CreateHumanoidModelFromDescription` and a clone of a player's character, R6 and R15, and `Health = 0`, `TakeDamage` and `BreakJoints` all follow the owner (measured 0.751.0.7511598, two sessions, set `be029-npcdeath`).
+What other players' clients see is unmeasured.
 
 ## Health at zero before the first step
 

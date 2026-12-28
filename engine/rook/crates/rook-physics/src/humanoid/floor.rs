@@ -56,6 +56,9 @@ impl Physics {
     }
 
     pub fn watch_bystanders(&mut self, bystanders: Vec<Bystander>) {
+        self.watched = (self.bystanders.iter())
+            .map(|b| (b.humanoid, b.state))
+            .collect();
         self.bystanders = bystanders;
     }
 

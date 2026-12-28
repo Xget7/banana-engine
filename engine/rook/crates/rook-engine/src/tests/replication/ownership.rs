@@ -163,6 +163,40 @@ fn a_loose_part_by_a_character_is_its_players_to_simulate() {
     assert_eq!(lines(s.server()), ["A true", "nil"]);
 }
 
+#[test]
+fn an_npc_by_a_character_goes_to_its_player_and_lands_there() {
+    let mut s = session_with(SETUP, &["A"], 1.0, &Options::default());
+    s.server()
+        .run_extra_script(
+            r#"
+            local players = game:GetService("Players")
+            local at = players.A.Character.HumanoidRootPart.Position
+            local function add(offset)
+                local rig = players:CreateHumanoidModelFromDescription(
+                    Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+                rig:PivotTo(CFrame.new(at + offset))
+                rig.Parent = workspace
+                return rig
+            end
+            local standing, falling = add(Vector3.new(8, 0, 0)), add(Vector3.new(-8, 12, 0))
+            local states = {}
+            falling.Humanoid.StateChanged:Connect(function(_, state)
+                table.insert(states, state.Name)
+            end)
+            task.wait(0.3)
+            print(falling.HumanoidRootPart:GetNetworkOwner())
+            task.wait(1.2)
+            print(standing.HumanoidRootPart:GetNetworkOwner(), table.concat(states, " "))
+            "#,
+        )
+        .unwrap();
+    s.run_for(2.0);
+    assert_eq!(
+        lines(s.server()),
+        ["A", "A Running Freefall Landed Running"]
+    );
+}
+
 /// Nobody's mover but the owner's moves an assembly: a client's own
 /// BodyPosition on a part the server simulates does nothing anywhere.
 #[test]

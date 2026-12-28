@@ -1048,6 +1048,9 @@ fn the_nearer_player_takes_a_part_and_a_server_write_takes_it_back_for_a_while()
     set(&mut dom, a, "AssemblyLinearVelocity", v3(0.0, 5.0, 0.0));
     physics.note_ownership(&dom);
     assert_eq!(physics.nearby_owner(&dom, a), None);
+    physics.assign_nearby_owners(&dom, 1.0, &both());
+    set(&mut dom, a, "AssemblyLinearVelocity", v3(0.0, 6.0, 0.0));
+    physics.note_ownership(&dom);
     for (now, owner) in [(2.9, None), (3.1, Some(near))] {
         physics.assign_nearby_owners(&dom, now, &both());
         assert_eq!(physics.nearby_owner(&dom, a), owner, "at {now} s");

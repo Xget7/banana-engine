@@ -320,6 +320,7 @@ fn seat_on(lua: &Lua, seat: InstanceId, humanoid: InstanceId) {
             return Ok(());
         };
         let (c0, c1) = frames(&w.dom, seat, humanoid, root);
+        w.physics.note_server_write(&w.dom, root);
         let motion = move_to_seat(w, seat, root, c0 * c1.inverse())?;
         let weld = w.dom.create_by_name("Weld")?;
         w.dom.set_name(weld, WELD.to_owned())?;

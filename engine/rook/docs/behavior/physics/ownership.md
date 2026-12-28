@@ -111,10 +111,13 @@ Roblox documents that the engine picks one owner for a whole mechanism, and that
   With `StreamingEnabled`, a loose mechanism goes only to a player whose client holds it, however far the reach: one spawned outside what a client holds, or streamed out of it, stays with the server and falls (Studio 0.751, set `be633-held`).
   A script's `SetNetworkOwner` isn't held to this.
   Ownership is decided every 5 frames.
-  A server script that writes the `CFrame`, a velocity or an impulse of a part a player owns this way takes it back for 3 seconds; a colour doesn't (sets `be029-ownauto-writes` and `be633-radius`).
+  A server script that writes the `CFrame`, a velocity or an impulse of a part a player owns this way takes it back for 3 seconds, and another write in that time doesn't make them longer; a colour doesn't take it (sets `be029-ownauto-writes`, `be633-radius` and `be633-hold`).
+  Sitting it on a seat counts as such a write (set `be633-reseat`).
   A setting by a script, a character in the mechanism and anchoring all come first.
   Inference: of two players who both reach it, the nearer one takes it.
-  Approximation: an assembly in a Model with a Humanoid stays with the server, where Studio gives an NPC to the nearest player too, because Rook's client doesn't take a Humanoid over cleanly.
+  An NPC goes to a player like any assembly, also after a seat weld has reset a setting (set `be633-npc`).
+  It is handed over standing, jumping or falling, and whoever takes it goes on from the state it last heard (sets `be633-handover` and `npcstate103`).
+  Approximation: Rook hands it over up to 0.15 seconds sooner than Studio.
   Approximation: Studio's reach also shrinks under load (200 spinning parts: 120 still owned after 10 s, set `be029-ownauto-growth`), and Rook's doesn't.
   Approximation: Rook's reach runs up to 2 seconds behind Studio's, so a part at its edge is owned a little later.
   A character's ownership turned back to automatic is its player's at once, where Studio waits a moment.

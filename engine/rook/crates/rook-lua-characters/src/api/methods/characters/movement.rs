@@ -426,6 +426,8 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
         let bystander = !w.physics.simulates(root) && !held;
         if !bystander {
             w.area[AT].movement.reported.remove(&humanoid);
+        } else if let Some(state) = w.physics.humanoid_state(humanoid) {
+            (w.area[AT].movement.reported.entry(humanoid)).or_insert(state);
         }
         if bystander && anchored {
             continue;
@@ -445,6 +447,8 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
                     root,
                     root_size,
                     standing_height: standing_height(dom, humanoid, model, root_size),
+                    state: (w.area[AT].movement.reported.get(&humanoid).copied())
+                        .unwrap_or(State::Running),
                 });
             }
             continue;

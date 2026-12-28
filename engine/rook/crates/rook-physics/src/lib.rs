@@ -314,6 +314,7 @@ pub struct Physics {
     /// The Humanoids this world drives, in id order.
     controllers: BTreeMap<InstanceId, humanoid::Controller>,
     bystanders: Vec<humanoid::Bystander>,
+    watched: FxHashMap<InstanceId, humanoid::State>,
     managers: manager::Managers,
     /// Assemblies holding a VehicleSeat with a live Humanoid occupant,
     /// kept awake as Roblox documents (creator-docs sleep system).
@@ -451,6 +452,7 @@ impl Physics {
             trusses: FxHashSet::default(),
             controllers: BTreeMap::new(),
             bystanders: Vec::new(),
+            watched: FxHashMap::default(),
             managers: manager::Managers::default(),
             seated_vehicle_seats: FxHashSet::default(),
             vehicles: BTreeMap::new(),

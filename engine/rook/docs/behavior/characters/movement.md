@@ -158,7 +158,7 @@ R6 steps were measured on a body from
   - An NPC rig a player owns, by `SetNetworkOwner` or automatically near that player: the server reads Freefall, with no Jumping state, and `Jump` false 3 to 4 Heartbeats after its write.
     Rook sends one with automatic ownership to Freefall at once.
 - With Jumping enabled the server reads its own `Jump` write false after 1 Heartbeat on a rig it owns, and after 2 to 3 on a player's, set by `SetNetworkOwner` or automatically (probe `jump_owner`).
-  Rook gives no loose rig to a nearby player ([ownership](../physics/ownership.md)).
+  Rook gives a rig standing by a player to that player ([ownership](../physics/ownership.md)).
   On a rig given to one by `SetNetworkOwner`, Rook's `Jump` stays true and no state changes.
 - A rig with automatic ownership near a player, moved up 200 studs and written 5 Heartbeats later, reads Freefall and keeps `Jump` true, where one pinned to the server still reads Running and jumps (same probe).
   Rook jumps both.
@@ -343,7 +343,7 @@ R6 steps were measured on a body from
   A floor exactly at the floor reach is not felt, and a drop equal to that reach, `0.8 * HipHeight + 0.3`, is decided by f32 rounding, so Rook still differs from Studio in some of those ties (sets `fall/drop-low`, `fall/drop-boundary`, `fall/tie-probe`).
 - A server-owned Humanoid reads `Jump` false from the physics step that takes the jump, and keeps it true through `Freefall` until it lands (measured, set `be634-jump`).
   An NPC near a player is owned by that player in Studio, so its server reads `Jump` true and no state change until the client's answer arrives, two frames later.
-  Rook hands no NPC to a nearby player, so those rows of `noop-consume` differ.
+  Rook hands an NPC to a nearby player too, and two rows of `noop-consume` still differ.
 - `MoveTo` to a point the root has already reached is finished when it is called, so a teleport in the same frame does not set off a walk back (sets `be402-step-same`, `be402-step-edge`).
 - `ChangeState` takes effect at the next step, if the state is enabled.
   `GetState` on a Humanoid this DataModel neither simulates nor was told about reads Running,

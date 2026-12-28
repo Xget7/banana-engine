@@ -2,7 +2,7 @@
 //! numbers fitted to Studio are checked in rook-engine's movement tests).
 
 use super::*;
-use crate::humanoid::{Drive, Report, State};
+use crate::humanoid::{Bystander, Drive, Report, State};
 
 /// Where a Humanoid's root walking up a staircase is every 0.05 s for
 /// 1 s, stepped in frames `hz` times a second.
@@ -908,4 +908,28 @@ fn a_humanoid_leans_under_a_crate_off_its_middle_as_studios_does() {
         most = most.max(lean(&dom, crate_));
     }
     assert!((most - 4.0).abs() < 0.5, "the crate leaned {most} degrees");
+}
+
+#[test]
+fn a_humanoid_taken_over_goes_on_from_the_state_it_was_seen_in() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let drive = standing(&mut dom, &mut physics);
+    physics.drive_humanoids(Vec::new());
+    let seen = Bystander {
+        humanoid: drive.humanoid,
+        root: drive.root,
+        root_size: drive.root_size,
+        standing_height: drive.standing_height,
+        state: State::Freefall,
+    };
+    physics.watch_bystanders(vec![seen]);
+    physics.watch_bystanders(Vec::new());
+    physics.drive_humanoids(vec![drive.clone()]);
+    assert_eq!(
+        physics.humanoid_state(drive.humanoid),
+        Some(State::Freefall)
+    );
+    frames(&mut dom, &mut physics, &drive, 1);
+    assert_eq!(physics.humanoid_state(drive.humanoid), Some(State::Landed));
 }
