@@ -1965,9 +1965,13 @@ fn a_server_reads_the_states_and_jumps_of_what_a_client_simulates() {
             humanoid.StateChanged:Connect(function(_, new)
                 table.insert(seen, new.Name .. (humanoid.Jump and "!" or ""))
             end)
-            humanoid.Jump = true
-            task.wait(1.5)
-            print(table.concat(seen, " "), humanoid.Jump)
+            for _, enabled in { true, false } do
+                humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, enabled)
+                humanoid.Jump = true
+                task.wait(1.5)
+                print(table.concat(seen, " "), humanoid.Jump)
+                table.clear(seen)
+            end
         end
         rig.Humanoid.Health = 0
         task.wait(0.2)
@@ -1983,7 +1987,11 @@ fn a_server_reads_the_states_and_jumps_of_what_a_client_simulates() {
     server.start();
     let mut session = Session::new(server, Options::default());
     session.join("A", 1).unwrap();
-    session.run_for(6.0);
+    session.run_for(9.0);
     let jumped = "Jumping Freefall Landed Running false";
-    assert_eq!(lines(session.server()), [jumped, jumped, "Dead"]);
+    let refused = "Freefall Landed Running false";
+    assert_eq!(
+        lines(session.server()),
+        [jumped, refused, jumped, refused, "Dead"]
+    );
 }

@@ -374,7 +374,8 @@ R6 steps were measured on a body from
   A state the client that simulates a character reports is applied after the server's next step (measured, set `player-states`).
   The same holds for an NPC whose network owner is a player, and the step that ends its `Jump` on the client also sets it to false on the server, before the state events (measured, set `be642-owned`).
   A player's own character reads `Jump` false on the server just before its state changes (same set).
-  Approximation: `SetStateEnabled` on the server does not reach a Humanoid a client simulates, where in Studio it does for an NPC.
+  `SetStateEnabled` stays on the side that called it: with a state disabled only on the server, the client that simulates the Humanoid still takes it (measured, set `be645-enabled`).
+  The server drops each reported state it has disabled, so its events go from the last state it took to the next one, and the `Jump` of an NPC turns false with that next one (measured, sets `be642-owned` and `be645-refused`).
 - Setting `WalkToPoint` or `WalkToPart` starts a walk as `MoveTo` does,
   so a server's `MoveTo` on a player's character reaches its client
   (Inference), but `MoveToFinished` fires only where the walk is

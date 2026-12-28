@@ -69,6 +69,7 @@ pub(crate) struct Movement {
     own_states: Vec<OwnState>,
     reported: rustc_hash::FxHashMap<InstanceId, State>,
     arriving: Vec<OwnState>,
+    unjumped: rustc_hash::FxHashSet<InstanceId>,
     arrived: rustc_hash::FxHashMap<InstanceId, InstanceId>,
     rising: Vec<(InstanceId, f64)>,
     walks: rustc_hash::FxHashMap<InstanceId, Walk>,
@@ -97,6 +98,7 @@ impl Movement {
         self.headed.remove(&id);
         self.necked.remove(&id);
         self.reported.remove(&id);
+        self.unjumped.remove(&id);
         self.arrived.remove(&id);
         self.rising.retain(|&(h, _)| h != id);
         for joint in self.necked.values_mut() {
@@ -1032,12 +1034,19 @@ pub(crate) fn state_from_server(lua: &Lua, h: InstanceId, state: State) -> ApiRe
 }
 
 fn report_state(lua: &Lua, h: InstanceId, state: State, clears_jump: bool) -> ApiResult<()> {
-    let old = with_world(lua, |w| {
-        w.area[AT]
-            .movement
-            .reported
-            .insert(h, state)
-            .unwrap_or(State::Running)
+    let (old, clears_jump) = with_world(lua, |w| {
+        let refused =
+            !w.is_client && state != State::Dead && disabled_states(w, h) & state.bit() != 0;
+        let movement = &mut w.area[AT].movement;
+        if refused {
+            if clears_jump {
+                movement.unjumped.insert(h);
+            }
+            return (state, false);
+        }
+        let old = movement.reported.insert(h, state);
+        let clears_jump = movement.unjumped.remove(&h) || clears_jump;
+        (old.unwrap_or(State::Running), clears_jump)
     });
     if clears_jump {
         clear_jump(lua, h)?;
