@@ -303,6 +303,59 @@ fn a_humanoid_the_server_simulates_jumps_as_studio_measured() {
 }
 
 #[test]
+fn a_jump_refused_by_a_server_pinned_humanoid_is_kept_by_an_npc_and_dropped_by_a_character() {
+    let setup = r#"local RunService = game:GetService("RunService")
+        local player = game.Players.PlayerAdded:Wait()
+        local character = player.Character or player.CharacterAdded:Wait()
+        local function test(who, model)
+            local root = model:WaitForChild("HumanoidRootPart")
+            local h = model:WaitForChild("Humanoid")
+            root:SetNetworkOwner(nil)
+            task.wait(1)
+            local first = "none"
+            h.StateChanged:Connect(function(_, new)
+                if first == "none" then first = new.Name end
+            end)
+            for _, enabled in { false, true } do
+                h:SetStateEnabled(Enum.HumanoidStateType.Jumping, enabled)
+                if not enabled then h.Jump = true end
+                for _ = 1, 30 do RunService.Heartbeat:Wait() end
+                print(who, enabled, first, h.Jump)
+            end
+        end
+        local model = Instance.new("Model")
+        local root = Instance.new("Part")
+        root.Name, root.Size, root.Position = "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(30, 3, 0)
+        root.Parent = model
+        local h = Instance.new("Humanoid")
+        h.RequiresNeck, h.HipHeight = false, 2
+        h.Parent, model.PrimaryPart = model, root
+        model.Parent = workspace
+        test("npc", model)
+        test("character", character)"#;
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Jumps",
+        &format!("{FLOOR}\n{setup}"),
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(8.0);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "npc false none true",
+            "npc true Jumping false",
+            "character false none false",
+            "character true none false",
+        ]
+    );
+}
+
+#[test]
 fn getting_up_takes_one_frame_upright_and_three_from_lying() {
     let local = r#"local frame, up, took = 0, nil, {}
         game:GetService("RunService").Heartbeat:Connect(function() frame += 1 end)

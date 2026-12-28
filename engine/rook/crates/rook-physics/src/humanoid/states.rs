@@ -116,7 +116,13 @@ impl Controller {
             self.requested = None;
         }
         let d = &self.drive;
+        let refused = self.pinned_off
+            && matches!(
+                self.state,
+                State::Running | State::RunningNoPhysics | State::StrafingNoPhysics
+            );
         let jumps = jump
+            && (!refused || self.avatar)
             && d.jump_speed > 0.0
             && !d.dead
             && !d.sit
@@ -133,7 +139,7 @@ impl Controller {
         self.clear_jump |= jumps;
         if (requested || jumps) && self.enter(State::Jumping) {
             self.launch = true;
-        } else if jumps && !self.drive.client && !self.enabled(State::Jumping) {
+        } else if jumps && !refused && !self.drive.client && !self.enabled(State::Jumping) {
             self.launch = self.enter(State::Freefall);
         }
         requested || jumps

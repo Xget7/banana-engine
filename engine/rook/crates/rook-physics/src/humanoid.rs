@@ -211,6 +211,8 @@ pub(crate) struct Controller {
     forced: bool,
     tipped: bool,
     launch: bool,
+    pinned_off: bool,
+    avatar: bool,
     floor: Option<Floor>,
     /// Last support velocity remains the reference during a jump.
     last_floor_velocity: glam::Vec3,
@@ -248,6 +250,8 @@ impl Controller {
             forced: false,
             tipped: false,
             launch: false,
+            pinned_off: false,
+            avatar: false,
             floor: None,
             last_floor_velocity: glam::Vec3::ZERO,
             climb: None,

@@ -250,6 +250,15 @@ impl Physics {
             let set = |name| dom.bool_property(id, name) == Some(true);
             c.drive.disabled = disabled(id);
             c.drive.jump = set("Jump") && !c.clear_jump;
+            c.pinned_off = c.drive.jump
+                && !c.drive.client
+                && !c.enabled(State::Jumping)
+                && self.network_setting(dom, c.drive.root) == Some(None);
+            c.avatar = c.pinned_off
+                && dom.find_service("Players").is_some_and(|players| {
+                    (dom.children(players).iter())
+                        .any(|&p| dom.ref_property(p, "Character") == dom.parent(id))
+                });
             c.drive.sit = set("Sit") && !c.clear_sit;
             c.drive.platform_stand = set("PlatformStand");
             c.drive.dead = dom

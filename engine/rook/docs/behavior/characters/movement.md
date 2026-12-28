@@ -146,11 +146,18 @@ R6 steps were measured on a body from
   One Heartbeat after a client character's `PivotTo`, Studio reads the new floor (set `be036-grace`, `grace_player`), and Rook reads it inside the call, as for the `CFrame` write; that Studio does so inside the call is Inference.
   Whether a `Position` write or a write to another part of the assembly does the same is unmeasured, and Rook waits for the end of the frame.
   A root in the air moved onto a floor, and a client's own character, are unmeasured.
-- With Jumping disabled by `SetStateEnabled`, `Jump = true` does nothing
-  to the player's own character and `Jump` goes back to false. A Humanoid
-  the server simulates still leaves the floor, going to Freefall with no
-  Jumping state (measured 2026-12-25, probe sets `be036-hop`,
-  `be036-hopc`).
+- With Jumping disabled by `SetStateEnabled`, `Jump = true` does nothing to the player's own character and `Jump` goes back to false.
+  What a server write does depends on who owns a standing Humanoid and what it is (measured 0.751.0.7511605, two sessions, probes `jump_owner` and `jump-reenable`, 2026-12-27):
+  - An NPC rig the server owns by `SetNetworkOwner(nil)` stays Running and keeps `Jump` true, and jumps 1 Heartbeat after Jumping is enabled again.
+  - A character the server owns by `SetNetworkOwner(nil)` stays Running, reads `Jump` false 30 Heartbeats later, and doesn't jump once Jumping is enabled again.
+    Studio clears `Jump` at Heartbeat 2 or 3 and Rook on the next step.
+  - An NPC rig a player owns, by `SetNetworkOwner` or automatically near that player: the server reads Freefall, with no Jumping state, and `Jump` false 3 to 4 Heartbeats after its write.
+    Rook sends one with automatic ownership to Freefall at once.
+- With Jumping enabled the server reads its own `Jump` write false after 1 Heartbeat on a rig it owns, and after 2 to 3 on a player's, set by `SetNetworkOwner` or automatically (probe `jump_owner`).
+  Rook gives no loose rig to a nearby player ([ownership](../physics/ownership.md)).
+  On a rig given to one by `SetNetworkOwner`, Rook's `Jump` stays true and no state changes.
+- A rig with automatic ownership near a player, moved up 200 studs and written 5 Heartbeats later, reads Freefall and keeps `Jump` true, where one pinned to the server still reads Running and jumps (same probe).
+  Rook jumps both.
 
 ## Climbing and swimming
 
