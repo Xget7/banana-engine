@@ -102,6 +102,15 @@ No formula fits these within the sampling step.
 Tried: cost times the link's length, cost times the walked length, and a fixed cost per link, each against the walk around in studs.
 Rook prices a link as its cost times its length, plus the walk to it and from it.
 
+## Ramps made of parts
+
+Upright `WedgePart` ramps are searched when no other route exists, in worlds without terrain or modifiers in the way.
+A wedge up to 46 degrees is walked, and an agent that can jump climbs it up to 78 degrees.
+The search covers at most 192 studs a side and 64 parts, and it stops early when the start and the finish cannot meet.
+On a 6 stud ramp entered from the front, Studio gives 10 waypoints and Rook gives 9 (Studio 0.751.0.7511605, 2026-12-28).
+A wall placed on that ramp gives the same waypoint from `CheckOcclusionAsync` in some positions and differs by up to two in others.
+A wedge buried under the floor is not a ramp.
+
 ## Jumps over terrain
 
 A terrain strip 64 long and 24 wide has a trench filled out with Air across it (Studio 0.751, checked 2026-12-26).

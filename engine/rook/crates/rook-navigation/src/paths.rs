@@ -761,7 +761,9 @@ impl Navigation {
             );
             let ends = [start, finish];
             let points = route.as_ref().map_or(&ends[..], |route| &route.points);
-            let grounded = mesh::on_ground(mesh, snapshot, terrain, points, true);
+            let ramped = route.is_some() && terrain.is_empty() && mesh::on_ramp(snapshot, points);
+            let grounded = mesh::on_ground(mesh, snapshot, terrain, points, true)
+                .map(|grounded| grounded || ramped);
             (route, grounded)
         });
         let (route, grounded) = match found {

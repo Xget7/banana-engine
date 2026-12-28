@@ -102,7 +102,11 @@ pub(super) fn find_path_snapshot(
         };
         let route = by_parts();
         if mesh::on_ground(cache, snapshot, terrain, &[from, to], false) != Some(true) {
-            return route;
+            return route.or_else(|| {
+                (terrain.is_empty())
+                    .then(|| mesh::find_ramp_route(snapshot, from, to, agent, cache))
+                    .flatten()
+            });
         }
         let clear = |route: &Route| {
             mesh::cut_by_terrain(cache, terrain, &route.points, agent.height)

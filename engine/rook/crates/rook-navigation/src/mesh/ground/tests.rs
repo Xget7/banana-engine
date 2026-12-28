@@ -52,7 +52,7 @@ impl Ground {
     }
 
     fn kept_route(&self, cache: &MeshCache, finish: Vec3, agent: &Agent) -> Option<Route> {
-        self.pinned_route(cache, &mut Pins::default(), finish, agent)
+        self.pinned_route(cache, &mut Pins::default(), (START, finish), agent)
     }
 
     fn part(&mut self, center: Vec3, size: Vec3, yaw: f32) -> InstanceId {
@@ -77,7 +77,7 @@ impl Ground {
         &self,
         cache: &MeshCache,
         pins: &mut Pins,
-        finish: Vec3,
+        (start, finish): (Vec3, Vec3),
         agent: &Agent,
     ) -> Option<Route> {
         let snapshot = NavSnapshot::capture(&self.dom);
@@ -85,7 +85,7 @@ impl Ground {
             let found = cache.attempt(pins, || {
                 search::find_path_snapshot(
                     &snapshot,
-                    Vec3::new(-24.0, 3.0, 0.0),
+                    start,
                     finish,
                     agent,
                     agent.height,
@@ -162,6 +162,7 @@ fn jumps(route: &Route) -> usize {
         .count()
 }
 
+const START: Vec3 = Vec3::new(-24.0, 3.0, 0.0);
 const ACROSS: Vec3 = Vec3::new(24.0, 3.0, 0.0);
 
 #[test]
@@ -260,7 +261,7 @@ fn a_reused_older_grid_still_refuses_a_jump_under_a_new_part() {
     let mut ground = Ground::new(&floor(&[trench(4.0)]));
     let (cache, mut pins) = (MeshCache::default(), Pins::default());
     let mut found = |ground: &Ground| {
-        let route = ground.pinned_route(&cache, &mut pins, ACROSS, &agent(true));
+        let route = ground.pinned_route(&cache, &mut pins, (START, ACROSS), &agent(true));
         (route.is_some(), cache.rasters())
     };
     assert!(found(&ground).0);
@@ -409,4 +410,77 @@ fn a_jumping_agent_climbs_a_wedge_face_only_up_to_its_steepness_and_room() {
             assert!(!ground.blocked(&route, &body).contains(&true), "{name}");
         }
     }
+}
+
+impl Ground {
+    fn ramp(degrees: f32) -> (Self, Vec3) {
+        let height = 10.0_f32;
+        let run = height / degrees.to_radians().tan();
+        let mut ground = Ground::new(&[]);
+        ground.part(Vec3::new(-8.0, -0.5, 0.0), Vec3::new(16.0, 1.0, 16.0), 0.0);
+        ground.part(
+            Vec3::new(run + 8.0, (height - 1.0) / 2.0, 0.0),
+            Vec3::new(16.0, height + 1.0, 16.0),
+            0.0,
+        );
+        let wedge = ground.part(
+            Vec3::new(run / 2.0, height / 2.0, 0.0),
+            Vec3::new(16.0, height, run),
+            std::f32::consts::FRAC_PI_2,
+        );
+        (ground.dom)
+            .set_property_by_name(wedge, "Shape", Value::Enum(3))
+            .unwrap();
+        (ground, Vec3::new(run + 10.0, height + 3.0, 0.0))
+    }
+
+    fn ramp_route(&self, finish: Vec3, agent: &Agent) -> Option<Route> {
+        let ends = (Vec3::new(-10.0, 3.0, 0.0), finish);
+        self.pinned_route(&MeshCache::default(), &mut Pins::default(), ends, agent)
+    }
+}
+
+#[test]
+fn a_part_wedge_is_walked_and_climbed_only_within_the_measured_slopes() {
+    let rows = [
+        (30.0, false, true),
+        (46.0, false, true),
+        (48.0, false, false),
+        (48.0, true, true),
+        (78.0, true, true),
+        (80.0, true, false),
+        (86.0, true, false),
+    ];
+    for (degrees, jumping, found) in rows {
+        let (ground, finish) = Ground::ramp(degrees);
+        let route = ground.ramp_route(finish, &agent(jumping));
+        assert_eq!(route.is_some(), found, "{degrees} jumping {jumping}");
+    }
+}
+
+#[test]
+fn a_wedge_path_is_blocked_only_by_what_is_put_in_its_way() {
+    for (degrees, jumping) in [(30.0, false), (62.0, true)] {
+        let (mut ground, finish) = Ground::ramp(degrees);
+        let agent = agent(jumping);
+        let route = ground.ramp_route(finish, &agent).unwrap();
+        assert!(
+            !ground.blocked(&route, &agent).contains(&true),
+            "{degrees} open"
+        );
+        ground.part(Vec3::new(2.0, 10.0, 0.0), Vec3::new(1.0, 30.0, 16.0), 0.0);
+        assert!(
+            ground.blocked(&route, &agent).contains(&true),
+            "{degrees} walled"
+        );
+    }
+}
+
+#[test]
+fn a_floor_over_a_buried_wedge_is_not_a_ramp() {
+    let (ground, _) = Ground::ramp(30.0);
+    let snapshot = NavSnapshot::capture(&ground.dom);
+    let crossing = |height: f32| [Vec3::new(1.0, height, 0.0), Vec3::new(9.0, height, 0.0)];
+    assert!(mesh::on_ramp(&snapshot, &crossing(4.0)));
+    assert!(!mesh::on_ramp(&snapshot, &crossing(11.0)));
 }

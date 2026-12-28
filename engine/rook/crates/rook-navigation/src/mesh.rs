@@ -22,7 +22,8 @@ use cache::{Built, LevelKey};
 pub(crate) use cache::{MeshCache, Pins, Work};
 use corridor::Corner;
 pub(crate) use ground::{
-    blocked as ground_blocked, cut_by_terrain, find_route as find_ground_route, on_ground,
+    blocked as ground_blocked, cut_by_terrain, find_ramp_route, find_route as find_ground_route,
+    on_ground, on_ramp,
 };
 use outline::NEIGHBORS;
 use polygons::{Hit, Polygon};

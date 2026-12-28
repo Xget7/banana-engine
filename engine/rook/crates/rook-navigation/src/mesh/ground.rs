@@ -1,9 +1,11 @@
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap};
+use std::collections::BinaryHeap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use glam::{DVec2, IVec2, Vec2, Vec3, Vec3Swizzles};
 use rook_physics::{TerrainChunk, TerrainTriangle};
+use rook_types::PartShape;
+use rustc_hash::FxHashMap;
 
 use super::cache::MeshCache;
 use super::corridor::{self, Corner};
@@ -13,16 +15,23 @@ use super::polygons::Hit;
 use super::raster::{self, Area, Block, Grid, Rates, Solid, Window};
 use super::storey::{Body, Storey};
 use super::{
-    DEFAULT_RADIUS, JUMP_RISE, Level, MAX_WAYPOINTS, OPEN, Outcome, Scene, around, cell_of,
-    corner_cells, flat,
+    DEFAULT_RADIUS, JUMP_RISE, LEAST_CLEARANCE, Level, MAX_WAYPOINTS, OPEN, Outcome, Scene, around,
+    cell_of, corner_cells, flat,
 };
-use crate::geometry::{NavSnapshot, Support};
+use crate::geometry::{NavSnapshot, SnapshotPart, Support};
 use crate::search::{Route, path_length};
 use crate::{Action, Agent, JUMP};
 
 const WALKABLE: f32 = 0.64;
 const RISE: f32 = 1.3;
 const FOOTHOLD: f32 = 0.42;
+const RAMP_WALKABLE: f32 = 0.69;
+const RAMP_FOOTHOLD: f32 = 0.2;
+const RAMP_MARGIN: f32 = 16.0;
+const RAMP_SIDE: f32 = 192.0;
+const RAMP_PARTS: usize = 64;
+const UPRIGHT: f32 = 1e-3;
+const ALL: [IVec2; 2] = [IVec2::MIN, IVec2::MAX];
 const STEP_UP: f32 = 1.0;
 const ABOVE_END: f32 = 1.0;
 const BELOW_END: f32 = 8.0;
@@ -66,7 +75,9 @@ impl Reading {
                 let (low, high) = self.low.unwrap_or((corner, corner));
                 self.low = Some((low.min(corner), high.max(corner)));
             }
-            add(triangle, |cell, face| self.found.push((cell, face)));
+            add(triangle, [WALKABLE, FOOTHOLD], ALL, |cell, face| {
+                self.found.push((cell, face))
+            });
         }
     }
 
@@ -114,7 +125,12 @@ impl Sheet {
     }
 }
 
-fn add(triangle: &TerrainTriangle, mut put: impl FnMut(IVec2, Face)) {
+fn add(
+    triangle: &TerrainTriangle,
+    [walkable, foothold]: [f32; 2],
+    [least, most]: [IVec2; 2],
+    mut put: impl FnMut(IVec2, Face),
+) {
     let [a, b, c] = triangle.corners;
     let normal = (b - a).cross(c - a).normalize_or_zero();
     let (u, v) = (b.xz() - a.xz(), c.xz() - a.xz());
@@ -122,8 +138,8 @@ fn add(triangle: &TerrainTriangle, mut put: impl FnMut(IVec2, Face)) {
     if area.abs() < 1e-4 {
         return;
     }
-    let lo = a.xz().min(b.xz()).min(c.xz()).floor().as_ivec2();
-    let hi = a.xz().max(b.xz()).max(c.xz()).floor().as_ivec2();
+    let lo = a.xz().min(b.xz()).min(c.xz()).floor().as_ivec2().max(least);
+    let hi = a.xz().max(b.xz()).max(c.xz()).floor().as_ivec2().min(most);
     for z in lo.y..=hi.y {
         for x in lo.x..=hi.x {
             let p = Vec2::new(x as f32 + 0.5, z as f32 + 0.5) - a.xz();
@@ -134,8 +150,8 @@ fn add(triangle: &TerrainTriangle, mut put: impl FnMut(IVec2, Face)) {
             let face = Face {
                 height: a.y + s * (b.y - a.y) + t * (c.y - a.y),
                 up: normal.y > 0.0,
-                steep: normal.y < WALKABLE,
-                foothold: normal.y >= FOOTHOLD,
+                steep: normal.y < walkable,
+                foothold: normal.y >= foothold,
                 material: triangle.material,
             };
             put(IVec2::new(x, z), face);
@@ -633,6 +649,209 @@ fn reaching(terrain: &[TerrainChunk], min: Vec2, max: Vec2) -> Vec<&TerrainChunk
         .collect()
 }
 
+struct Ramps {
+    window: Window,
+    sheets: Vec<Arc<Sheet>>,
+    blocks: Vec<(Block, bool)>,
+    wedges: Vec<Block>,
+}
+
+impl Ramps {
+    fn near(snapshot: &NavSnapshot, low: Vec3, high: Vec3) -> Option<Self> {
+        if !snapshot.modifiers().is_empty() {
+            return None;
+        }
+        let reach = Vec3::splat(RAMP_MARGIN);
+        let (low, high) = (low - reach, high + reach);
+        if (high - low).xz().max_element() > RAMP_SIDE {
+            return None;
+        }
+        let window = around(low, high, 0);
+        let (lo, hi) = (window.lo.as_vec2(), window.hi.as_vec2());
+        let (low, high) = (Vec3::new(lo.x, low.y, lo.y), Vec3::new(hi.x, high.y, hi.y));
+        let parts = snapshot.parts_in_bounds(low, high, RAMP_PARTS + 1);
+        if parts.len() > RAMP_PARTS || !parts.iter().any(|part| ramp(part)) {
+            return None;
+        }
+        let mut blocks = Vec::new();
+        let mut wedges = Vec::new();
+        let mut triangles = Vec::new();
+        for &part in &parts {
+            let solid = raster::solid(part)?;
+            if ramp(part) {
+                wedges.push(solid.block());
+            } else {
+                blocks.push((solid.block(), matches!(solid, Solid::Block(_))));
+                if !matches!(solid, Solid::Block(_)) {
+                    continue;
+                }
+            }
+            triangles.extend(surfaces(part)?);
+        }
+        let last = window.hi - 1;
+        let mut reading = Reading {
+            found: Vec::new(),
+            low: Some((window.lo.as_vec2(), last.as_vec2())),
+        };
+        for triangle in &triangles {
+            let limits = [RAMP_WALKABLE, RAMP_FOOTHOLD];
+            add(triangle, limits, [window.lo, last], |cell, face| {
+                reading.found.push((cell, face))
+            });
+        }
+        Some(Self {
+            window,
+            sheets: vec![Arc::new(reading.finish())],
+            blocks,
+            wedges,
+        })
+    }
+
+    fn crossed_by(&self, points: &[Vec3]) -> bool {
+        points.windows(2).any(|pair| {
+            let samples = (pair[0].distance(pair[1]) * 2.0).ceil().max(1.0) as usize;
+            (0..=samples).any(|n| {
+                let at = pair[0].lerp(pair[1], n as f32 / samples as f32);
+                let cell = IVec2::new(at.x.floor() as i32, at.z.floor() as i32);
+                self.wedges.iter().any(|wedge| {
+                    wedge.covers(cell)
+                        && at.y >= wedge.bottom as f32 - STEP_UP
+                        && at.y < wedge.surface
+                })
+            })
+        })
+    }
+
+    fn air<'b>(&'b self, solids: &'b [Block], agent: &'b Agent) -> Air<'b> {
+        Air {
+            sheets: &self.sheets,
+            blocks: solids,
+            agent,
+            height: agent.height.floor().clamp(LEAST_CLEARANCE, OPEN.into()),
+        }
+    }
+}
+
+fn ramp(part: &SnapshotPart) -> bool {
+    part.shape() == PartShape::Wedge
+        && (part.cframe().rotation.y_axis - Vec3::Y)
+            .abs()
+            .max_element()
+            < UPRIGHT
+}
+
+fn surfaces(part: &SnapshotPart) -> Option<Vec<TerrainTriangle>> {
+    let faces = part.shape().faces()?;
+    let (pose, size) = (part.cframe(), part.raw_size()?);
+    let world = |corner: &Vec3| pose.position + pose.rotation * (*corner * size);
+    let triangles = faces.iter().flat_map(|face| {
+        (2..face.len()).map(move |i| TerrainTriangle {
+            material: part.material,
+            corners: [world(&face[0]), world(&face[i - 1]), world(&face[i])],
+        })
+    });
+    Some(triangles.collect())
+}
+
+pub(crate) fn find_ramp_route(
+    snapshot: &NavSnapshot,
+    start: Vec3,
+    finish: Vec3,
+    agent: &Agent,
+    cache: &MeshCache,
+) -> Option<Route> {
+    if !agent.costs.is_empty() {
+        return None;
+    }
+    let ramps = Ramps::near(snapshot, start.min(finish), start.max(finish))?;
+    let height = agent.height.floor().clamp(LEAST_CLEARANCE, OPEN.into());
+    let window = ramps.window;
+    let solids: Vec<Block> = ramps.blocks.iter().map(|&(block, _)| block).collect();
+    let air = ramps.air(&solids, agent);
+    if !may_meet(&air, window, [start, finish]) {
+        return None;
+    }
+    let key = GroundKey {
+        window,
+        height: height.to_bits(),
+        layer: (start.y / LAYER).floor() as i32,
+        chunks: Vec::new(),
+        blocks: ramps.blocks.clone(),
+        costs: Vec::new(),
+    };
+    let mut rastering = Rastering::new(key, ramps.sheets.clone(), agent);
+    while !rastering.advance() {}
+    let (_, ground) = rastering.finish()?;
+    walk(cache, &ground, start, finish, agent, height)
+        .or_else(|| {
+            (agent.can_jump && agent.rate(JUMP).is_finite())
+                .then(|| climb(&air, window, [start, finish]))
+                .flatten()
+        })
+        .filter(|route| ramps.crossed_by(&route.points))
+}
+
+pub(crate) fn on_ramp(snapshot: &NavSnapshot, points: &[Vec3]) -> bool {
+    let Some(&first) = points.first() else {
+        return false;
+    };
+    let (low, high) = points.iter().fold((first, first), |(low, high), &point| {
+        (low.min(point), high.max(point))
+    });
+    Ramps::near(snapshot, low, high).is_some_and(|ramps| ramps.crossed_by(points))
+}
+
+fn ramp_blocked(
+    snapshot: &NavSnapshot,
+    points: &[Vec3],
+    actions: &[Action],
+    agent: &Agent,
+) -> Option<Vec<bool>> {
+    let &first = points.first()?;
+    let (low, high) = points.iter().fold((first, first), |(low, high), &point| {
+        (low.min(point), high.max(point))
+    });
+    let ramps = Ramps::near(snapshot, low, high).filter(|ramps| ramps.crossed_by(points))?;
+    let solids: Vec<Block> = ramps.blocks.iter().map(|&(block, _)| block).collect();
+    let walls: Vec<Block> = (ramps.blocks.iter())
+        .filter(|&&(block, known)| !known || block.surface > high.y + STEP_UP)
+        .map(|&(block, _)| block)
+        .collect();
+    let air = ramps.air(&solids, agent);
+    let lost = |i: usize| {
+        let (from, to) = (points[i.saturating_sub(1)], points[i]);
+        let rise = if actions.get(i) == Some(&Action::Jump) {
+            JUMP_RISE as f32
+        } else {
+            RISE
+        };
+        let samples = (from.xz().distance(to.xz()) * 2.0).ceil().max(1.0) as usize;
+        let reached = (0..=samples).try_fold(from.y, |last, n| {
+            let at = from.lerp(to, n as f32 / samples as f32);
+            let cell = IVec2::new(at.x.floor() as i32, at.z.floor() as i32);
+            footholds(&air, cell)
+                .map(|face| face.height)
+                .filter(|&height| {
+                    faces(&ramps.sheets, cell)
+                        .filter(|face| face.height > height + SKIN)
+                        .min_by(|a, b| a.height.total_cmp(&b.height))
+                        .is_none_or(|face| !face.up)
+                })
+                .min_by(|a, b| (a - last).abs().total_cmp(&(b - last).abs()))
+                .filter(|&next| next - last <= rise && last - next <= JUMP_RISE as f32)
+                .filter(|&next| {
+                    !walls.iter().any(|wall| {
+                        wall.covers(cell)
+                            && wall.surface > next + STEP_UP
+                            && (wall.bottom as f32) < next + air.height
+                    })
+                })
+        });
+        reached.is_none_or(|height| (height - to.y).abs() > RISE)
+    };
+    Some((0..points.len()).map(lost).collect())
+}
+
 pub(crate) fn on_ground(
     cache: &MeshCache,
     snapshot: &NavSnapshot,
@@ -691,6 +910,11 @@ pub(crate) fn blocked(
     actions: &[Action],
     agent: &Agent,
 ) -> Vec<bool> {
+    if terrain.is_empty()
+        && let Some(found) = ramp_blocked(snapshot, points, actions, agent)
+    {
+        return found;
+    }
     let open = vec![false; points.len()];
     let (Some(&first), Some(scene)) = (points.first(), Scene::read(snapshot, agent, agent.height))
     else {
@@ -874,19 +1098,56 @@ fn roomy(air: &Air, cell: IVec2, stance: f32) -> bool {
         })
 }
 
-fn climb(air: &Air, window: Window, [start, finish]: [Vec3; 2]) -> Option<Route> {
-    let stance = |point: Vec3| {
-        let cell = IVec2::new(point.x.floor() as i32, point.z.floor() as i32);
-        footholds(air, cell)
-            .filter(|face| face.height >= point.y - BELOW_END && face.height <= point.y + ABOVE_END)
-            .map(|face| face.height)
-            .reduce(f32::max)
-            .map(|height| (cell.x, cell.y, height.to_bits()))
+fn stance(air: &Air, point: Vec3) -> Option<Stance> {
+    let cell = IVec2::new(point.x.floor() as i32, point.z.floor() as i32);
+    footholds(air, cell)
+        .filter(|face| face.height >= point.y - BELOW_END && face.height <= point.y + ABOVE_END)
+        .map(|face| face.height)
+        .reduce(f32::max)
+        .map(|height| (cell.x, cell.y, height.to_bits()))
+}
+
+fn may_meet(air: &Air, window: Window, [start, finish]: [Vec3; 2]) -> bool {
+    let (Some(first), Some(last)) = (stance(air, start), stance(air, finish)) else {
+        return true;
     };
-    let (first, last) = (stance(start)?, stance(finish)?);
+    if first == last {
+        return true;
+    }
+    let mut sides: FxHashMap<Stance, usize> = [(first, 0), (last, 1)].into_iter().collect();
+    let mut fronts = [vec![first], vec![last]];
+    while !fronts.iter().any(Vec::is_empty) {
+        let side = usize::from(fronts[1].len() < fronts[0].len());
+        for at in std::mem::take(&mut fronts[side]) {
+            for step in NEIGHBORS {
+                let to = IVec2::new(at.0, at.1) + step;
+                if to.cmplt(window.lo).any() || to.cmpge(window.hi).any() {
+                    continue;
+                }
+                for face in footholds(air, to) {
+                    if (face.height - f32::from_bits(at.2)).abs() > JUMP_RISE as f32 {
+                        continue;
+                    }
+                    let next = (to.x, to.y, face.height.to_bits());
+                    match sides.insert(next, side) {
+                        None => fronts[side].push(next),
+                        Some(known) if known != side => return true,
+                        Some(_) => {}
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn climb(air: &Air, window: Window, [start, finish]: [Vec3; 2]) -> Option<Route> {
+    let (first, last) = (stance(air, start)?, stance(air, finish)?);
     let leap = air.agent.rate(JUMP);
-    let mut best: BTreeMap<Stance, (u64, Stance)> = BTreeMap::from([(first, (0, first))]);
+    let mut best: FxHashMap<Stance, (u64, Stance)> = FxHashMap::default();
+    best.insert(first, (0, first));
     let mut open = BinaryHeap::from([Reverse((0_u64, first))]);
+    let mut standing: FxHashMap<IVec2, Vec<(f32, f32)>> = FxHashMap::default();
     while let Some(Reverse((spent, at))) = open.pop() {
         if at == last {
             break;
@@ -901,19 +1162,22 @@ fn climb(air: &Air, window: Window, [start, finish]: [Vec3; 2]) -> Option<Route>
             if to.cmplt(window.lo).any() || to.cmpge(window.hi).any() {
                 continue;
             }
-            for face in footholds(air, to) {
-                let rise = face.height - takeoff;
-                if rise.abs() > JUMP_RISE as f32
-                    || !air.clear(from, to, takeoff, face.height)
-                    || !roomy(air, to, face.height)
-                {
+            let stances = standing.entry(to).or_insert_with(|| {
+                footholds(air, to)
+                    .filter(|face| roomy(air, to, face.height))
+                    .map(|face| (face.height, air.agent.rate(face.material)))
+                    .collect()
+            });
+            for &(height, rate) in stances.iter() {
+                let rise = height - takeoff;
+                if rise.abs() > JUMP_RISE as f32 {
                     continue;
                 }
-                let next = (to.x, to.y, face.height.to_bits());
-                let rate = air.agent.rate(face.material);
+                let next = (to.x, to.y, height.to_bits());
                 let jumped = if rise > RISE { 4.0 * leap } else { 0.0 };
                 let cost = spent + ((rate + jumped) * 100.0) as u64;
-                if best.get(&next).is_none_or(|&(known, _)| cost < known) {
+                let better = best.get(&next).is_none_or(|&(known, _)| cost < known);
+                if better && air.clear(from, to, takeoff, height) {
                     best.insert(next, (cost, at));
                     open.push(Reverse((cost, next)));
                 }
