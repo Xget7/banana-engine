@@ -1249,3 +1249,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 28,121,987 to 28,124,844 bytes.
   Of 40 sets compared with Studio none is worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 97, 2026-12-28: simulation `deaf6c5f103fd62a` installed with renderer `c5627ab01d465ba0`, and the previous files in `graphics-before-batch97`.
+  Pathfinding walks wedge ramps up to 46 degrees, and a jumping agent climbs them up to 78 degrees.
+  The ramp search stops early when the start and the finish cannot meet, 4 ms instead of 724 ms in the slowest case measured.
+  A Script of an unknown class that something still holds runs once it gets a parent.
+  Unread XML values stay with their instance through cloning and saving to XML, and saving to binary warns that it leaves them out.
+  `browser.wasm` goes from 28,124,844 to 28,187,637 bytes.
+  Of 56 sets compared with Studio none is worse; the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
