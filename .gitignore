@@ -41,6 +41,7 @@ node_modules/
 !/examples/harbor.rbxlx
 !/examples/catch.rbxlx
 !/scripts/fixtures/BananaPhysics.rbxlx
+!/parity/**/*.rbxl
 
 # Staged player integration tests, including temporary Chrome profiles
 /.player-test.*/
