@@ -132,6 +132,7 @@ Measured in Studio (`floor_sensor_profile`, `floor_sensor_shape`):
 - Where the floor's edge lies flat on a side of the pyramid, the point moves along the edge as if the pyramid's three corners paired with its ends: the lower corner's weight times half the edge, divided by one plus half the edge over half the pyramid's width, and never past the pyramid's side (`floor_sensor_edge`, Fitted).
 - The lower corner takes the end nearer the middle, and the far end of the edge's axis when the edge sticks out past the side. The side with the extra corner keeps the middle.
 - Which end it takes does not repeat that rule on some centred edges, rolled parts and long edges near their end, where the point has the right distance from the middle and the other sign (Approximation).
+- On 224 further edges (set `floor-sensor-edge103`, 2026-12-28) Rook matches 160, and the other 64 have Studio's normal with the point elsewhere along the edge; taking the far end unless the whole edge lies past the middle fits more of the first set and fewer of these.
 - Where a floor as steep as a side of the pyramid lies flat on it, Studio reports a point up to the whole side away, and Rook does not reproduce which (Approximation).
 
 Inference (`controller_sensing`, `controller_climb`):
