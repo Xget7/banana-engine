@@ -317,9 +317,11 @@ then disabling and enabling collision, produced the sequence
 An anchored part that is moved onto a path fires `Blocked` without another computation (measured, `core` probe row `moving on path` and `links` probe row `wall on the floor`).
 A part inserted there fires `Blocked` only when the path is old enough (Studio 0.751.0.7511605, 2026-12-28).
 In 40 insertions over four Play sessions, a path at least 0.4 seconds old always fired.
-Between 0.25 and 0.35 seconds the same delay fired in some sessions and not in others, so Studio shows no exact limit.
+Without an earlier `CheckOcclusionAsync` the youngest path that fired was 0.251 seconds old.
+After one, some fired from about 0.204 seconds and others stayed silent up to 0.367 seconds, so Studio shows no exact limit.
+How long the callback takes to arrive was not measured.
 Checking the path before the insertion is not needed.
-Rook fires from 0.3 seconds, a value chosen inside that range.
+Rook fires from 0.3 seconds, an approximation chosen inside that range.
 Below it, the wall is recorded without an event, and removing it fires `Unblocked`.
 Walls that stay for less than 0.1 seconds are not reproduced.
 
