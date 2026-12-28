@@ -33,6 +33,14 @@ pub trait InterfaceRuntime {
         direction: u32,
         processed: Option<bool>,
     );
+    fn touch_pinch(
+        &self,
+        id: InstanceId,
+        points: [(f32, f32); 2],
+        scale_and_velocity: [f32; 2],
+        state: rook_types::UserInputState,
+        processed: Option<bool>,
+    );
     fn context_action(&self, object: InstanceId) -> bool;
     fn focus_text_box(&self, id: InstanceId, caret: Option<usize>);
     fn release_text_box(&self, enter_pressed: bool, cause: Option<InstanceId>);
@@ -120,6 +128,31 @@ impl InterfaceRuntime for Runtime {
                 (positions, total, velocity, state, processed),
             ),
             None => self.fire_event(id, "TouchPan", (positions, total, velocity, state)),
+        }
+    }
+
+    fn touch_pinch(
+        &self,
+        id: InstanceId,
+        points: [(f32, f32); 2],
+        [scale, velocity]: [f32; 2],
+        state: rook_types::UserInputState,
+        processed: Option<bool>,
+    ) {
+        let points = points.map(|(x, y)| crate::types::LVector2(rook_types::Vector2::new(x, y)));
+        let Ok(points) = self.lua().create_sequence_from(points) else {
+            return;
+        };
+        let Ok(state) = self.push_enum_item("UserInputState", state.value()) else {
+            return;
+        };
+        match processed {
+            Some(processed) => self.fire_event(
+                id,
+                "TouchPinch",
+                (points, scale, velocity, state, processed),
+            ),
+            None => self.fire_event(id, "TouchPinch", (points, scale, velocity, state)),
         }
     }
 

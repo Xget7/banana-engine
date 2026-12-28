@@ -244,6 +244,7 @@ pub(crate) struct InputTracker {
     gui: gui::GuiInput,
     adornments: adornments::AdornmentInput,
     fingers: Vec<touch::Finger>,
+    pinch: Option<touch::Pinch>,
     /// GUI took the last event (its `gameProcessedEvent`).
     processed: bool,
     /// Escape ended a TextBox's focus, so its release is processed too

@@ -124,6 +124,9 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
                 session.input(0, plugged(*device));
             }
             wait_for_character(&mut session, 0)?;
+            for (_, event) in case.timed.iter().take_while(|(at, _)| *at < 0.0) {
+                session.input(0, event.clone());
+            }
             Some(0)
         }
         None => {
@@ -155,6 +158,11 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     let mut events = case.events.iter();
     let mut next = events.next();
     let start = session.server().now();
+    let mut timed = case
+        .timed
+        .iter()
+        .filter(|(at, _)| *at >= 0.0 && client.is_some())
+        .peekable();
     let mut log = Vec::new();
     for frame in 0..60 * 60 {
         while let Some(event) = next
@@ -162,6 +170,12 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
         {
             apply(&mut session, case, event)?;
             next = events.next();
+        }
+        let elapsed = session.server().now() - start;
+        while let Some(index) = client
+            && let Some((_, event)) = timed.next_if(|(at, _)| elapsed >= at - 1e-9)
+        {
+            session.input(index, event.clone());
         }
         if frame % 12 == 0
             && frame > 0
@@ -911,5 +925,33 @@ fn a_pinned_case_without_the_core_scripts_fails_even_when_observing() {
     .unwrap();
     assert!(run(&root, None, true, false).is_err());
     assert!(!observed_path(&root, "client/probes/check").exists());
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_timed_input_file_reaches_the_client_as_its_devices_would_give_it() {
+    let root = std::env::temp_dir().join(format!("rook-input-{}", std::process::id()));
+    let case = root.join("cases/client/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(
+        &case,
+        "--! client\nlocal input = game:GetService(\"UserInputService\")\nlocal heard = { tostring(input:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonB)) }\nfor _, name in { \"InputBegan\", \"InputChanged\", \"InputEnded\" } do\n    input[name]:Connect(function(object)\n        table.insert(heard, `{name} {object.UserInputType.Name} {object.KeyCode.Name} {object.Position.X} {object.Position.Y} {object.Position.Z}`)\n    end)\nend\ninput.GamepadDisconnected:Connect(function()\n    log(table.concat(heard, \"; \"))\nend)\ntask.wait(5)",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("cases/input.txt"),
+        "0.4 gamepad 1 disconnect\n-1 gamepad 1 connect\n-1 gamepad 1 button ButtonB down\n0.1 pointer down 1\n0.2 touch 3 begin 40 90\n0.3 gamepad 1 stick 1 0 -0.5\n",
+    )
+    .unwrap();
+    run(&root, None, true, false).unwrap();
+    let trace = std::fs::read_to_string(observed_path(&root, "client/probes/check")).unwrap();
+    assert_eq!(
+        trace.lines().last(),
+        Some(
+            "true; InputBegan MouseButton1 None 0 -58 0; InputBegan Touch None 40 32 0; InputChanged Gamepad1 Thumbstick1 0 -0.5 0; InputEnded Gamepad1 Thumbstick1 0 0 0"
+        )
+    );
+    std::fs::write(root.join("cases/input.txt"), "0 gamepad 1 button A down\n").unwrap();
+    assert!(run(&root, None, true, false).is_err());
     std::fs::remove_dir_all(&root).unwrap();
 }

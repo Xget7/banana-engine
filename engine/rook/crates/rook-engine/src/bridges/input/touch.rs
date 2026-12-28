@@ -8,10 +8,44 @@ use crate::DataModel;
 
 pub(super) type FingerId = (Option<InstanceId>, i64);
 
-const TAP_SLOP: f32 = 8.0;
-const PAN_SLOP: f32 = 12.0;
-const SWIPE_SLOP: f32 = 20.0;
-const LONG_PRESS_SECONDS: f64 = 1.0;
+const TAP_SLOP: f32 = 4.0;
+const TAP_SECONDS: f64 = 0.2;
+const PAN_SLOP: f32 = 10.0;
+const DRAG_SLOP: f32 = 12.0;
+const SWIPE_SPEED: f32 = 220.0;
+const PINCH_SLOP: f32 = 10.0;
+const LONG_PRESS_SECONDS: f64 = 0.5;
+const CLOCK_SLACK: f64 = 1e-6;
+
+#[derive(Debug, Clone, Copy)]
+struct Rate<T> {
+    from: T,
+    since: f64,
+}
+
+fn per_second(change: f32, seconds: f64) -> f32 {
+    if seconds > 0.0 {
+        change / seconds as f32
+    } else {
+        0.0
+    }
+}
+
+fn velocity(total: (f32, f32), pan: Rate<(f32, f32)>, now: f64) -> (f32, f32) {
+    let seconds = now - pan.since;
+    (
+        per_second(total.0 - pan.from.0, seconds),
+        per_second(total.1 - pan.from.1, seconds),
+    )
+}
+
+#[derive(Debug)]
+pub(super) struct Pinch {
+    fingers: [FingerId; 2],
+    spread: f32,
+    scale: Option<Rate<f32>>,
+    last: f32,
+}
 
 fn screen_point((x, y): (f32, f32)) -> (i32, i32) {
     (x as i32, y as i32)
@@ -37,9 +71,8 @@ pub(super) struct Finger {
     detector: Option<InstanceId>,
     origin: (f32, f32),
     pressed_at: f64,
-    moved_at: f64,
     long_pressed: bool,
-    panning: bool,
+    pan: Option<Rate<(f32, f32)>>,
     dragging: bool,
 }
 
@@ -152,11 +185,11 @@ impl DataModel {
             detector,
             origin: at,
             pressed_at: now,
-            moved_at: now,
             long_pressed: false,
-            panning: false,
+            pan: None,
             dragging: false,
         });
+        self.pinch_start();
         self.deliver_touch(["InputBegan", "TouchStarted"], object, gui_took)
     }
 
@@ -166,27 +199,25 @@ impl DataModel {
         let Some(finger) = self.input.fingers.iter_mut().find(|f| f.id == id) else {
             return false;
         };
+        let before = (finger.at.0 - finger.origin.0, finger.at.1 - finger.origin.1);
         let delta = (at.0 - finger.at.0, at.1 - finger.at.1);
-        let elapsed = (now - finger.moved_at) as f32;
         finger.at = at;
-        finger.moved_at = now;
         finger
             .start
             .take_if(|s| Vec2::from(*s).distance(Vec2::from(at)) > TAP_SLOP);
         let total = (at.0 - finger.origin.0, at.1 - finger.origin.1);
-        let pan = if finger.panning {
-            let per_second = |step: f32| if elapsed > 0.0 { step / elapsed } else { 0.0 };
-            Some((
-                [total, (per_second(delta.0), per_second(delta.1))],
-                UserInputState::Change,
-            ))
-        } else if Vec2::from(total).length() >= PAN_SLOP {
-            finger.panning = true;
+        let pan = if let Some(pan) = finger.pan {
+            Some(([total, velocity(total, pan, now)], UserInputState::Change))
+        } else if Vec2::from(total).length() > PAN_SLOP {
+            finger.pan = Some(Rate {
+                from: before,
+                since: now,
+            });
             Some(([total, (0.0, 0.0)], UserInputState::Begin))
         } else {
             None
         };
-        let drag = !finger.dragging && Vec2::from(total).length() > PAN_SLOP;
+        let drag = !finger.dragging && Vec2::from(total).length() > DRAG_SLOP;
         finger.dragging |= drag;
         let entered: Vec<InstanceId> = (hits.iter().copied())
             .filter(|hit| !finger.began.contains(hit))
@@ -210,8 +241,9 @@ impl DataModel {
         let gui_took = self.any_active(&began);
         let processed = self.deliver_touch(["InputChanged", "TouchMoved"], object, gui_took);
         if let Some((motion, state)) = pan {
-            self.pan(&began, gui_point(at), motion, state, gui_took);
+            self.pan(&began, &hits, gui_point(at), motion, state, gui_took);
         }
+        self.pinch_moved(id);
         if drag && let Some(uis) = self.uis() {
             self.runtime
                 .touch_direction(uis, "TouchDrag", swipe_direction(total), Some(gui_took));
@@ -222,13 +254,14 @@ impl DataModel {
     fn pan(
         &self,
         began: &[InstanceId],
+        under: &[InstanceId],
         at: (f32, f32),
         motion: [(f32, f32); 2],
         state: UserInputState,
         gui_took: bool,
     ) {
         for &hit in began {
-            if !self.runtime.world().dom.is_destroyed(hit) {
+            if under.contains(&hit) && !self.runtime.world().dom.is_destroyed(hit) {
                 self.runtime.touch_pan(hit, at, motion, state, None);
             }
         }
@@ -293,6 +326,7 @@ impl DataModel {
         let Some(index) = self.input.fingers.iter().position(|f| f.id == id) else {
             return false;
         };
+        self.pinch_ended(id);
         let finger = self.input.fingers.remove(index);
         let object = self.touch_object(finger.object, UserInputState::End, at, (0.0, 0.0));
         let hits = self.gui_hits_at(at);
@@ -312,8 +346,10 @@ impl DataModel {
                 self.fire_object_input(hit, "InputEnded", object);
             }
         }
+        let now = self.runtime.world().scheduler.now();
         let tapped = lifted
             && !finger.long_pressed
+            && now - finger.pressed_at <= TAP_SECONDS + CLOCK_SLACK
             && finger
                 .start
                 .is_some_and(|s| Vec2::from(s).distance(Vec2::from(at)) <= TAP_SLOP);
@@ -334,16 +370,99 @@ impl DataModel {
         if finger.long_pressed {
             self.long_press(&finger.began, at, UserInputState::End);
         }
-        if finger.panning {
+        if let Some(pan) = finger.pan {
             let total = (at.0 - finger.origin.0, at.1 - finger.origin.1);
-            let motion = [total, (0.0, 0.0)];
-            let at = gui_point(at);
-            self.pan(&finger.began, at, motion, UserInputState::End, gui_took);
-        }
-        let moved = (at.0 - finger.origin.0, at.1 - finger.origin.1);
-        if lifted && Vec2::from(moved).length() > SWIPE_SLOP {
-            self.swipe(&finger.began, swipe_direction(moved));
+            let speed = velocity(total, pan, now);
+            let point = gui_point(at);
+            self.pan(
+                &finger.began,
+                &hits,
+                point,
+                [total, speed],
+                UserInputState::End,
+                gui_took,
+            );
+            if lifted && Vec2::from(speed).length() > SWIPE_SPEED {
+                self.swipe(&finger.began, swipe_direction(total));
+            }
         }
         processed
+    }
+
+    fn spread(&self, fingers: [FingerId; 2]) -> Option<[(f32, f32); 2]> {
+        let at = |id| Some(self.input.fingers.iter().find(|f| f.id == id)?.at);
+        Some([at(fingers[0])?, at(fingers[1])?])
+    }
+
+    fn pinch_start(&mut self) {
+        let [first, second] = self.input.fingers.as_slice() else {
+            return;
+        };
+        self.input.pinch = Some(Pinch {
+            fingers: [first.id, second.id],
+            spread: Vec2::from(first.at).distance(Vec2::from(second.at)),
+            scale: None,
+            last: 1.0,
+        });
+    }
+
+    fn pinch_moved(&mut self, id: FingerId) {
+        let now = self.runtime.world().scheduler.now();
+        let Some(mut pinch) = self.input.pinch.take() else {
+            return;
+        };
+        if pinch.fingers.contains(&id)
+            && let Some([a, b]) = self.spread(pinch.fingers)
+            && pinch.spread > 0.0
+        {
+            let apart = Vec2::from(a).distance(Vec2::from(b));
+            let scale = apart / pinch.spread;
+            if let Some(rate) = pinch.scale {
+                let speed = per_second(scale - rate.from, now - rate.since);
+                self.pinched(pinch.fingers, scale, speed, UserInputState::Change);
+            } else if (apart - pinch.spread).abs() > PINCH_SLOP {
+                pinch.scale = Some(Rate {
+                    from: pinch.last,
+                    since: now,
+                });
+                self.pinched(pinch.fingers, scale, 0.0, UserInputState::Begin);
+            }
+            pinch.last = scale;
+        }
+        self.input.pinch = Some(pinch);
+    }
+
+    fn pinch_ended(&mut self, id: FingerId) {
+        let now = self.runtime.world().scheduler.now();
+        let Some(pinch) = self.input.pinch.take_if(|p| p.fingers.contains(&id)) else {
+            return;
+        };
+        if let Some(rate) = pinch.scale {
+            let speed = per_second(pinch.last - rate.from, now - rate.since);
+            self.pinched(pinch.fingers, pinch.last, speed, UserInputState::End);
+        }
+    }
+
+    fn pinched(&self, fingers: [FingerId; 2], scale: f32, speed: f32, state: UserInputState) {
+        let Some(points) = self.spread(fingers) else {
+            return;
+        };
+        let mut began = fingers.map(|id| {
+            let finger = self.input.fingers.iter().find(|f| f.id == id);
+            finger.map_or_else(Vec::new, |f| f.began.clone())
+        });
+        let other = std::mem::take(&mut began[1]);
+        let [mut both, _] = began;
+        both.retain(|hit| other.contains(hit) && !self.runtime.world().dom.is_destroyed(*hit));
+        let points = points.map(gui_point);
+        for &hit in &both {
+            self.runtime
+                .touch_pinch(hit, points, [scale, speed], state, None);
+        }
+        if let Some(uis) = self.uis() {
+            let gui_took = self.any_active(&both);
+            self.runtime
+                .touch_pinch(uis, points, [scale, speed], state, Some(gui_took));
+        }
     }
 }

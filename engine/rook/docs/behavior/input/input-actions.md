@@ -204,24 +204,27 @@ Valid sends and target restrictions below have only offline coverage.
   A TextBox takes focus, and a ClickDetector is clicked when the finger lifts over it.
   The last input type and the preferred input become Touch.
   The error texts for a bad id, state, position or finger are Studio's, and a server gives them too.
-  A finger that lifts within 8 pixels of where it went down raises `TouchTap` on the elements under it and on UserInputService (Studio for a still tap; the distance is Inference).
+  A finger that lifts within 0.2 seconds, no more than 4 pixels from where it went down, raises `TouchTap` on the elements under it and on UserInputService (measured with Studio 0.751.0.7511605 and `SendTouch`, `touchgesture103`).
   Inference: the event order, `Delta` and the processed flags; the harness probe `interface-chat/send_touch` covers them.
   A finger that moves onto an element gives it `InputBegan`, and `MouseButton1Up` alone if it lifts there.
   One finger makes three gestures, on the elements under it and on UserInputService (measured with Studio 0.751.0.7511598's emulated phone, `interface-input/touch-gestures`):
   `TouchTapInWorld` follows a tap's `TouchTap`, at the window position, top inset included;
   `InputEnded` for a finger lifted outside the GUI it went down on is not processed;
-  `TouchLongPress` begins while a still finger is held, ends after `InputEnded` when it lifts, and takes the tap's place while `Activated` still fires;
-  `TouchPan` begins once the finger is 12 pixels from where it went down and carries the total translation.
-  The one second before a long press, the pan's velocity and the order of its `End` are Inference; Studio's pan totals depend on timing.
+  `TouchLongPress` begins once a finger has been held 0.5 seconds no more than 4 pixels from where it went down, ends after `InputEnded` when it lifts, and takes the tap's place while `Activated` still fires.
+  `TouchPan` begins once the finger is more than 10 pixels from where it went down and carries the total translation.
+  An element hears `TouchPan` only while the finger is over it.
+  Its velocity is the movement since the position before the pan began, divided by the seconds since it began, and 0 when no time has passed (`touchgesture103`, exact on jumps and slow drags; Studio's readings on fast drags differ between sessions).
+  Studio's emulated phone began a pan at 13 pixels and Rook begins it at 11 for the same input (`interface-input/touch-gestures`).
   One finger also raises `UserInputService.TouchDrag` while it moves, and `TouchSwipe` on the elements under it and on UserInputService when it lifts, after `TouchEnded` (measured with Studio 0.751.0.7511605 and `SendTouch` over a button).
   Both name one touch and a `SwipeDirection` from the dominant axis, and an 80 by 80 move is `Down`.
   A swipe that leaves the GUI it started on stays processed.
-  Horizontal moves in four steps gave no `TouchDrag` at 12 pixels and one at 16, and no `TouchSwipe` at 20 pixels and one at 25.
-  At 32 pixels one of two Studio runs raised no `TouchSwipe`, so Studio's rule is not distance alone.
-  A slow 360 pixel move still swiped.
-  Inference: the limits of more than 12 and 20 pixels, that `TouchDrag` fires once per finger, that the net move decides the swipe, that a cancelled touch does not swipe, and both events for several fingers or outside a GUI.
+  Horizontal moves in four steps gave no `TouchDrag` at 12 pixels and one at 16.
+  `TouchSwipe` needs a release velocity, as `TouchPan` gives it, above 220 pixels per second, whatever the distance (`touchgesture103`: none at 209 and below, one at 225 and above; the exact limit is Inference).
+  Inference: the limit of more than 12 pixels, that `TouchDrag` fires once per finger, that the net move decides the swipe's direction, that a cancelled touch does not swipe, and every gesture but `TouchPinch` for several fingers or outside a GUI.
+  Two fingers raise `TouchPinch` once the distance between them has changed by more than 10 pixels, with both positions, the distance over the first one as the scale, and the velocity of the scale reckoned as a pan's (`touchgesture103`).
+  Studio's two fingers also share one `TouchPan`, `TouchTap` and no swipe, which Rook does not: it gives each finger its own.
   Studio sometimes delivers `TouchDrag` after `TouchEnded`, which Rook does not.
-  Not simulated: `TouchPinch`, `TouchRotate`, scrolling and dragging by touch, and `TouchEnabled`, which does not change.
+  Not simulated: `TouchRotate`, scrolling and dragging by touch, and `TouchEnabled`, which does not change.
 - `SendTextInput` only reaches the focused TextBox because Rook has no
   experience text-input handler yet.
 

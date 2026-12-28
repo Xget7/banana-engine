@@ -49,6 +49,11 @@ checked against it.
 - `--! tap <seconds> <x> <y> [held]` puts a finger on the client's screen at
   that window position, top inset included, and lifts it after `held`
   seconds, 0.2 by default. It stands for a press made by hand in Studio.
+- A set's `cases/input.txt` gives its client cases timed input, one `SECONDS DEVICE ...` line each, in any order, through the same events a window reports.
+  A negative time comes before the case's script.
+  The lines are `pointer move|motion X Y`, `pointer down|up BUTTON`, `pointer wheel N`, `touch FINGER begin|move|end|cancel X Y`, `focus in|out`, and for pads 1 to 8 `gamepad PAD connect|disconnect`, `gamepad PAD button KEY down|up`, `gamepad PAD stick 1|2 X Y` and `gamepad PAD trigger 1|2 PULL`.
+  Positions are window pixels, top inset included.
+  `record` does not give this input to Studio.
 - `--! test-args <JSON>` runs the case as a Studio test session with those arguments ([StudioTestService](../docs/behavior/scripting/offline-services.md#studiotestservice)).
   Rook only: `record` does not start one.
 - `--! set Service.Property Item` sets an enum setting of the place before

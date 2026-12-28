@@ -25,6 +25,7 @@
 mod client;
 mod record;
 mod run;
+mod timed;
 
 pub(crate) use record::record;
 pub(crate) use run::run;
@@ -78,6 +79,7 @@ struct Case {
     players: Vec<String>,
     /// Joins and leaves at a time after the case started, in time order.
     events: Vec<Event>,
+    timed: Arc<[timed::Timed]>,
     /// Signal mode from a `--! signals` line, for a case with no
     /// expectation yet.
     signals: Option<bool>,
@@ -164,6 +166,7 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.into()),
     };
+    let timed: Arc<[timed::Timed]> = timed::read(&dir.join("input.txt"))?.into();
     for entry in walkdir::WalkDir::new(&dir).sort_by_file_name() {
         let entry = entry?;
         let path = entry.path();
@@ -195,6 +198,7 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
             input,
             players,
             events,
+            timed: timed.clone(),
             signals,
             character,
             devices,

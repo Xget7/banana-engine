@@ -656,7 +656,7 @@ fn touch_session(script: &str) -> Vec<String> {
     let mut session = Session::new(server, Options::default());
     let index = session.join("Touch", 1).unwrap();
     session.client_mut(index).unwrap().set_viewport(800, 600);
-    session.run_for(2.0);
+    session.run_for(3.0);
     lines(session.client(index).unwrap())
 }
 
@@ -683,9 +683,9 @@ fn a_virtual_finger_touches_the_screen() {
         print("queued")
         task.wait(0.05)
         print(uis:GetLastInputType().Name, uis.PreferredInput.Name)
-        vi:SendTouch(1.2, Change, Vector2.new(125, 128))
+        vi:SendTouch(1.2, Change, Vector2.new(123, 128))
         task.wait(0.05)
-        vi:SendTouch(1, End, Vector2.new(125, 128))
+        vi:SendTouch(1, End, Vector2.new(123, 128))
         "#,
     );
     assert_eq!(
@@ -697,12 +697,12 @@ fn a_virtual_finger_touches_the_screen() {
             "TouchStarted Touch Begin 120, 130, 0 0, 0, 0 true true",
             "Touch KeyboardAndMouse",
             "button Change",
-            "TouchMoved Touch Change 125, 128, 0 5, -2, 0 true true",
+            "TouchMoved Touch Change 123, 128, 0 3, -2, 0 true true",
             "activated true 0",
             "button End",
-            "TouchEnded Touch End 125, 128, 0 0, 0, 0 true true",
-            "tap 1 125, 128",
-            "uis tap 125, 128 true",
+            "TouchEnded Touch End 123, 128, 0 0, 0, 0 true true",
+            "tap 1 123, 128",
+            "uis tap 123, 128 true",
         ]
     );
 }
@@ -780,10 +780,10 @@ fn a_dragged_finger_pans_and_enters_what_it_crosses() {
             print("service", total.X, state.Name, processed)
         end)
         vi:SendTouch(1, Begin, Vector2.new(50, 130))
-        for _, x in { 60, 70, 150 } do
+        for _, x in { 60, 70, 150, 250 } do
             vi:SendTouch(1, Change, Vector2.new(x, 130))
         end
-        vi:SendTouch(1, End, Vector2.new(150, 130))
+        vi:SendTouch(1, End, Vector2.new(250, 130))
         "#,
     );
     assert_eq!(
@@ -793,9 +793,8 @@ fn a_dragged_finger_pans_and_enters_what_it_crosses() {
             "entered",
             "button 100 Change",
             "service 100 Change true",
-            "up",
-            "button 100 End",
-            "service 100 End true",
+            "service 200 Change true",
+            "service 200 End false",
         ]
     );
 }
@@ -813,14 +812,18 @@ fn a_finger_drags_past_the_slop_and_swipes_when_it_lifts() {
             print("swipe", to.Name, touches, processed)
         end)
         local At = Vector2.new(150, 150)
-        for _, delta in {
-            Vector2.new(12, 0), Vector2.new(16, 0), Vector2.new(20, 0), Vector2.new(25, 0),
-            Vector2.new(-45, 0), Vector2.new(0, -45), Vector2.new(45, 45),
-            Vector2.new(0, -85),
+        for _, row in {
+            { 12, 0, 0.03 }, { 16, 0, 0.2 }, { 40, 0, 0 }, { 40, 0, 0.05 }, { 40, 0, 0.3 },
+            { -45, 0, 0.05 }, { 0, -45, 0.05 }, { 45, 45, 0.05 },
         } do
-            print("row", delta.X, delta.Y)
+            local delta = Vector2.new(row[1], row[2])
+            print("row", row[1], row[2], row[3])
             vi:SendTouch(1, Begin, At)
+            task.wait(0.05)
             vi:SendTouch(1, Change, At + delta)
+            if row[3] > 0 then
+                task.wait(row[3])
+            end
             vi:SendTouch(1, End, At + delta)
             task.wait(0.05)
         end
@@ -836,16 +839,103 @@ fn a_finger_drags_past_the_slop_and_swipes_when_it_lifts() {
         lines
     };
     let expected = [
-        row("12 0", None, None),
-        row("16 0", Some("Right"), None),
-        row("20 0", Some("Right"), None),
-        row("25 0", Some("Right"), Some("Right")),
-        row("-45 0", Some("Left"), Some("Left")),
-        row("0 -45", Some("Up"), Some("Up")),
-        row("45 45", Some("Down"), Some("Down")),
-        row("0 -85", Some("Up"), Some("Up")),
+        row("12 0 0.03", None, Some("Right")),
+        row("16 0 0.2", Some("Right"), None),
+        row("40 0 0", Some("Right"), None),
+        row("40 0 0.05", Some("Right"), Some("Right")),
+        row("40 0 0.3", Some("Right"), None),
+        row("-45 0 0.05", Some("Left"), Some("Left")),
+        row("0 -45 0.05", Some("Up"), Some("Up")),
+        row("45 45 0.05", Some("Down"), Some("Down")),
     ];
     assert_eq!(out, expected.concat());
+}
+
+#[test]
+fn distance_and_time_tell_a_tap_a_long_press_and_a_pan_apart() {
+    let out = touch_session(
+        r#"
+        local heard = {}
+        uis.TouchTap:Connect(function() table.insert(heard, "tap") end)
+        uis.TouchLongPress:Connect(function(_, state)
+            if state == Begin then table.insert(heard, "long") end
+        end)
+        uis.TouchPan:Connect(function(_, _, _, state)
+            if state == Begin then table.insert(heard, "pan") end
+        end)
+        local At = Vector2.new(400, 300)
+        for _, row in {
+            { 4, 0.1 }, { 5, 0.1 }, { 0, 0.3 }, { 0, 0.6 }, { 5, 0.6 }, { 10, 0.1 }, { 11, 0.1 },
+        } do
+            heard = {}
+            vi:SendTouch(1, Begin, At)
+            vi:SendTouch(1, Change, At + Vector2.new(row[1], 0))
+            task.wait(row[2])
+            vi:SendTouch(1, End, At + Vector2.new(row[1], 0))
+            task.wait(0.05)
+            print(row[1], row[2], table.concat(heard, " "))
+        end
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "4 0.1 tap",
+            "5 0.1 ",
+            "0 0.3 ",
+            "0 0.6 long",
+            "5 0.6 ",
+            "10 0.1 ",
+            "11 0.1 pan",
+        ]
+    );
+}
+
+#[test]
+fn pan_and_pinch_velocity_is_the_change_since_the_gesture_began() {
+    let out = touch_session(
+        r#"
+        local panned, pinched
+        local function since(from, velocity) return math.floor(velocity * (time() - from) * 100 + 0.5) / 100 end
+        local panning = uis.TouchPan:Connect(function(_, total, velocity, state)
+            if state == Begin then panned = time() end
+            print("pan", state.Name, total.X, since(panned, velocity.X))
+        end)
+        uis.TouchPinch:Connect(function(points, scale, velocity, state)
+            if state == Begin then pinched = time() end
+            print("pinch", state.Name, #points, math.floor(scale * 100 + 0.5) / 100, since(pinched, velocity))
+        end)
+        local At = Vector2.new(400, 300)
+        vi:SendTouch(1, Begin, At)
+        for _, x in { 8, 16, 24 } do
+            task.wait(0.05)
+            vi:SendTouch(1, Change, At + Vector2.new(x, 0))
+        end
+        task.wait(0.05)
+        vi:SendTouch(1, End, At + Vector2.new(24, 0))
+        task.wait(0.05)
+        panning:Disconnect()
+        vi:SendTouch(1, Begin, At)
+        vi:SendTouch(2, Begin, At + Vector2.new(100, 0))
+        for _, x in { 110, 120, 130 } do
+            task.wait(0.05)
+            vi:SendTouch(2, Change, At + Vector2.new(x, 0))
+        end
+        task.wait(0.05)
+        vi:SendTouch(2, End, At + Vector2.new(130, 0))
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "pan Begin 16 0",
+            "pan Change 24 16",
+            "pan End 24 16",
+            "pinch Begin 2 1.2 0",
+            "pinch Change 2 1.3 0.2",
+            "pinch End 2 1.3 0.2",
+        ]
+    );
 }
 
 #[test]
