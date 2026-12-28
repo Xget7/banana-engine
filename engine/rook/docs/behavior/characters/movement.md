@@ -343,6 +343,9 @@ R6 steps were measured on a body from
   `SetStateEnabled` changes something. `FloorMaterial` follows the floor,
   and reads Air in GettingUp, FallingDown, Ragdoll, Physics,
   PlatformStanding, Seated, Swimming and Dead (measured, `fall/states`).
+- A server-owned Humanoid reads `Jump` false from the physics step that takes the jump, and keeps it true through `Freefall` until it lands (measured, set `be634-jump`).
+  An NPC near a player is owned by that player in Studio, so its server reads `Jump` true and no state change until the client's answer arrives, two frames later.
+  Rook hands no NPC to a nearby player, so those rows of `noop-consume` differ.
 - `ChangeState` takes effect at the next step, if the state is enabled.
   `GetState` on a Humanoid this DataModel neither simulates nor was told about reads Running,
   or Dead once it died. A client learns of a death from the server, not from
