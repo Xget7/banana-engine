@@ -692,6 +692,57 @@ fn filling_a_new_parent_after_placing_it_moves_the_client_copy() {
 }
 
 #[test]
+fn a_child_arrives_after_the_new_parent_it_was_put_in_and_a_copy_that_moves_on_still_arrives() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    r.initial(&server, &mut client);
+    let start = client.journal().end();
+    let model = server.create_by_name("Model").unwrap();
+    let ready = part(&mut server, "Ready", model);
+    server.set_parent(model, Some(ws)).unwrap();
+    let late = part(&mut server, "Late", model);
+    let gone = part(&mut server, "Gone", ws);
+    server.set_parent(gone, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    let moves: Vec<(String, usize, bool)> = client
+        .journal()
+        .since(start)
+        .iter()
+        .filter_map(|change| match change {
+            Change::Reparented {
+                id,
+                subtree,
+                new_ancestors,
+                ..
+            } => Some((
+                client.name(*id).to_owned(),
+                subtree.len(),
+                new_ancestors.last() == Some(&client.root()),
+            )),
+            _ => None,
+        })
+        .filter(|(name, ..)| name != "Ready")
+        .collect();
+    let moved = |name: &str, size, shown| (name.to_owned(), size, shown);
+    assert_eq!(
+        moves,
+        [
+            moved("Model", 2, true),
+            moved("Late", 1, true),
+            moved("Gone", 1, true),
+            moved("Gone", 1, false),
+        ]
+    );
+    for child in [ready, late] {
+        assert_eq!(
+            client.parent(r.client_id(child).unwrap()),
+            r.client_id(model)
+        );
+    }
+}
+
+#[test]
 fn regrouping_out_of_a_destroyed_parent_keeps_the_copy_and_its_references() {
     let (mut server, mut client, mut r) = setup();
     let ws = server.find_service("Workspace").unwrap();

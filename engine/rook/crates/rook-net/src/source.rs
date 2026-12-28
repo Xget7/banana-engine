@@ -144,6 +144,8 @@ impl Source {
         let count =
             usize::try_from(end - self.cursor).map_or(pending.len(), |n| n.min(pending.len()));
         let mut dying = None;
+        let mut arrivals = None;
+        let mut moves = None;
         rook_types::count!(JournalReadReplication, count);
         for (position, change) in pending[..count].iter().enumerate() {
             match change {
@@ -170,7 +172,9 @@ impl Source {
                     match server.parent(*id) {
                         Some(_) if seen && !arrives => {}
                         Some(parent) if seen => {
-                            let mut tree = self.node(server, *id);
+                            let arrivals = arrivals
+                                .get_or_insert_with(|| self.arrivals(server, &pending[..count]));
+                            let mut tree = self.node_at(server, *id, position, arrivals);
                             if arrives && !self.reaches(server, old_ancestors) {
                                 let dying = dying.get_or_insert_with(|| {
                                     destroyed_in_place(pending, count, server.parent_property())
@@ -193,6 +197,18 @@ impl Source {
                             });
                         }
                         _ => {
+                            let passes = arrives
+                                && !self.reaches(server, old_ancestors)
+                                && visible(new_ancestors[0])
+                                && moves
+                                    .get_or_insert_with(|| Moves::new(&pending[..count]))
+                                    .moves_on(*id, new_ancestors, position);
+                            if passes {
+                                out.push(Update::Place {
+                                    parent: new_ancestors[0],
+                                    tree: self.passing(server, *id),
+                                });
+                            }
                             hidden = true;
                             out.push(Update::Hide(*id));
                         }
@@ -333,6 +349,37 @@ impl Source {
         }
     }
 
+    fn arrivals(&self, server: &Dom, pending: &[Change]) -> FxHashMap<InstanceId, usize> {
+        pending
+            .iter()
+            .enumerate()
+            .filter_map(|(position, change)| match change {
+                Change::Reparented {
+                    id,
+                    old_ancestors,
+                    new_ancestors,
+                    ..
+                } if self.reaches(server, new_ancestors)
+                    && !self.reaches(server, old_ancestors) =>
+                {
+                    Some((*id, position))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn passing(&self, server: &Dom, id: InstanceId) -> Node {
+        let mut node = self.alone(server, id);
+        node.children = server
+            .children(id)
+            .iter()
+            .filter(|&&c| self.admits(server, c, Some(id)))
+            .map(|&c| self.passing(server, c))
+            .collect();
+        node
+    }
+
     fn outlives_cut(
         &self,
         server: &Dom,
@@ -353,12 +400,23 @@ impl Source {
 
     /// `id` and its visible subtree as the server has it now.
     fn node(&self, server: &Dom, id: InstanceId) -> Node {
+        self.node_at(server, id, 0, &FxHashMap::default())
+    }
+
+    fn node_at(
+        &self,
+        server: &Dom,
+        id: InstanceId,
+        position: usize,
+        arrivals: &FxHashMap<InstanceId, usize>,
+    ) -> Node {
         let mut node = self.alone(server, id);
         node.children = server
             .children(id)
             .iter()
+            .filter(|c| arrivals.get(c).is_none_or(|&at| at <= position))
             .filter(|c| self.visible(server, **c))
-            .map(|&c| self.node(server, c))
+            .map(|&c| self.node_at(server, c, position, arrivals))
             .collect();
         node
     }
@@ -389,6 +447,40 @@ impl Source {
             tags: inst.tags().to_vec(),
             children: Vec::new(),
         }
+    }
+}
+
+struct Moves(FxHashMap<InstanceId, Vec<(usize, bool)>>);
+
+impl Moves {
+    fn new(pending: &[Change]) -> Self {
+        let mut found: FxHashMap<InstanceId, Vec<(usize, bool)>> = FxHashMap::default();
+        for (position, change) in pending.iter().enumerate() {
+            match change {
+                Change::Reparented { id, .. } => {
+                    found.entry(*id).or_default().push((position, true));
+                }
+                Change::Destroying(id) => found.entry(*id).or_default().push((position, false)),
+                _ => {}
+            }
+        }
+        Self(found)
+    }
+
+    fn after(&self, id: InstanceId, position: usize) -> Option<(usize, bool)> {
+        let all = self.0.get(&id)?;
+        all.get(all.partition_point(|&(at, _)| at <= position))
+            .copied()
+    }
+
+    fn moves_on(&self, id: InstanceId, ancestors: &[InstanceId], position: usize) -> bool {
+        self.after(id, position).is_some_and(|(own, reparented)| {
+            reparented
+                && ancestors
+                    .iter()
+                    .filter_map(|&ancestor| self.after(ancestor, position))
+                    .all(|(at, _)| own < at)
+        })
     }
 }
 
