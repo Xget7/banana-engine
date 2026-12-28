@@ -1303,3 +1303,10 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   `browser.wasm` goes from 28,258,044 to 28,307,618 bytes.
   Of 107 sets compared with Studio three count more rows, `physics-moved` 57 to 62, `physics-overlap` 34 to 35 and `physics-overlap-load` 126 to 127, because the stiffer contact leaves 0.01 to 0.02 studs a second between parts that overlap; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 104, 2026-12-28: simulation `dd1f9ef3a82ea5aa` installed with renderer `ed9ed95071033a28`, and the previous files in `graphics-before-batch104`.
+  A part that lands while sliding keeps level and slows by its friction, instead of spinning.
+  A server reads the states and the end of the jump of an NPC its player simulates, a jump off a seat goes through `Jumping`, and an early death ends as in Studio.
+  A rocket steps at its assembly's rate and turns by the measured law, and a walk that starts beside an obstacle counts the cell ahead of it.
+  `browser.wasm` goes from 28,307,618 to 28,322,256 bytes.
+  Of 182 sets compared with Studio none counts more rows, and the whole collection plays after publishing.
+  `check.mjs --tier correct` passes 25 of 25.
