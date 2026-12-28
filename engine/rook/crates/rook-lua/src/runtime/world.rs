@@ -401,6 +401,7 @@ pub struct World {
     pub client_players: FxHashSet<InstanceId>,
     /// What this client's server made it the owner of (a client's).
     pub owned_here: crate::OwnedHere,
+    pub(crate) surveys: crate::api::methods::ownership::Surveys,
     /// Picks spawns and spots on them.
     pub spawn_random: crate::types::random::LRandom,
     /// Scriptable cameras' `SetRoll`, in radians, for those a script rolled.
@@ -523,6 +524,7 @@ impl World {
             avatars_pending: FxHashSet::default(),
             client_players: FxHashSet::default(),
             owned_here: crate::OwnedHere::default(),
+            surveys: Default::default(),
             // A fixed seed: runs repeat exactly.
             spawn_random: crate::types::random::LRandom::new(1),
             camera_rolls: FxHashMap::default(),

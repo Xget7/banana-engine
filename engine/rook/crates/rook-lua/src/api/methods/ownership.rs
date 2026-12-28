@@ -5,6 +5,8 @@
 //! the owner of (`SetNetworkOwner`, kept by physics); the server simulates
 //! the rest.
 
+use std::sync::Arc;
+
 use mlua::Lua;
 use rook_dom::InstanceId;
 use rook_physics::Authority;
@@ -47,8 +49,39 @@ fn client_characters(w: &World) -> Vec<(InstanceId, InstanceId)> {
         .collect()
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct Surveys {
+    at: Option<(u64, Vec<InstanceId>)>,
+    owners: Option<Arc<Owners>>,
+    authority: Option<Authority>,
+    owned: FxHashMap<InstanceId, OwnedHere>,
+    taken: u64,
+}
+
+impl World {
+    pub fn owner_surveys(&self) -> u64 {
+        self.surveys.taken
+    }
+}
+
+fn keep_current(w: &mut World) {
+    let at = w.physics.ownership_revision(&w.dom).map(|revision| {
+        let mut players: Vec<InstanceId> = w.client_players.iter().copied().collect();
+        players.sort_unstable();
+        (revision, players)
+    });
+    if at.is_none() || at != w.surveys.at {
+        w.surveys = Surveys {
+            at,
+            taken: w.surveys.taken,
+            ..Surveys::default()
+        };
+    }
+}
+
 /// Who simulates what on a server, by a script's setting first and the
 /// automatic rule after.
+#[derive(Debug)]
 struct Owners {
     /// What scripts set, by part.
     set: FxHashMap<InstanceId, rook_physics::ownership::Owner>,
@@ -61,8 +94,13 @@ struct Owners {
 }
 
 impl Owners {
-    fn of(w: &mut World) -> Self {
+    fn of(w: &mut World) -> Arc<Self> {
+        keep_current(w);
+        if let Some(owners) = &w.surveys.owners {
+            return owners.clone();
+        }
         profiling::scope!("Owners::of");
+        w.surveys.taken += 1;
         let set: FxHashMap<_, _> = w.physics.network_settings(&w.dom).into_iter().collect();
         let mut taken = FxHashSet::default();
         let mut joined = Vec::new();
@@ -78,7 +116,9 @@ impl Owners {
             taken.extend(parts.iter().copied());
             joined.push((player, parts));
         }
-        Self { set, joined }
+        let owners = Arc::new(Self { set, joined });
+        w.surveys.owners = Some(owners.clone());
+        owners
     }
 
     /// The player whose client simulates `part`, which is in an
@@ -109,6 +149,9 @@ pub fn authority(w: &mut World) -> Authority {
         return Authority::Client(owned);
     }
     let owners = Owners::of(w);
+    if let Some(authority) = &w.surveys.authority {
+        return authority.clone();
+    }
     // A character is its client's unless a script gave it away, whatever
     // it's joined to: one a seat holds still is in no mechanism.
     let mut owned: Vec<InstanceId> = client_characters(w)
@@ -128,7 +171,9 @@ pub fn authority(w: &mut World) -> Authority {
     owned.extend(owners.joined.iter().flat_map(|(_, parts)| parts));
     owned.sort_unstable();
     owned.dedup();
-    Authority::Except(owned)
+    let authority = Authority::Except(owned);
+    w.surveys.authority = Some(authority.clone());
+    authority
 }
 
 /// What a client simulates, by the server's ids, for its host to send:
@@ -137,6 +182,10 @@ pub fn authority(w: &mut World) -> Authority {
 /// character is still its own.
 pub fn owned_by(w: &mut World, player: InstanceId) -> OwnedHere {
     let owners = Owners::of(w);
+    if let Some(owned) = w.surveys.owned.get(&player) {
+        return owned.clone();
+    }
+    w.surveys.taken += 1;
     let root = super::dom_queries::character_root(&w.dom, player);
     let character = root.is_none_or(|root| match owners.set.get(&root) {
         Some(owner) => *owner == Some(player),
@@ -158,7 +207,9 @@ pub fn owned_by(w: &mut World, player: InstanceId) -> OwnedHere {
         .filter(outside)
         .collect();
     parts.sort_unstable();
-    OwnedHere { parts, character }
+    let owned = OwnedHere { parts, character };
+    w.surveys.owned.insert(player, owned.clone());
+    owned
 }
 
 /// The player whose client simulates `part`'s assembly, if any: none for

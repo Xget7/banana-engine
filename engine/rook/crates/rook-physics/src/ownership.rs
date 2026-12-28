@@ -14,6 +14,27 @@ use crate::joints::{endpoints, is_joint};
 /// server (`None`).
 pub type Owner = Option<InstanceId>;
 
+const OWNERSHIP_PROPERTIES: [&str; 18] = [
+    "Anchored",
+    "Attachment0",
+    "Attachment1",
+    "Character",
+    "Enabled",
+    "ForceLimitMode",
+    "IsKinematic",
+    "Massless",
+    "MaxForce",
+    "MaxTorque",
+    "Mode",
+    "Name",
+    "Part0",
+    "Part1",
+    "PrimaryPart",
+    "RigidityEnabled",
+    "RootPriority",
+    "Size",
+];
+
 #[derive(Debug, Default)]
 pub(crate) struct Ownership {
     /// The setting each set part's assembly holds, by part.
@@ -22,6 +43,7 @@ pub(crate) struct Ownership {
     next: u32,
     /// How far the journal has been read for changes that reset settings.
     cursor: u64,
+    revision: u64,
 }
 
 #[derive(Debug)]
@@ -130,6 +152,14 @@ impl Ownership {
         let joins = |id| is_joint(dom, id) && !dom.is_a(id, "Constraint");
         for change in dom.journal().since(self.cursor) {
             let mut anchored = false;
+            let regroups = match change {
+                Change::Property { property, .. } => {
+                    OWNERSHIP_PROPERTIES.contains(&db.property(*property).name)
+                }
+                Change::Reparented { .. } | Change::Destroyed(_) => true,
+                _ => false,
+            };
+            self.revision += u64::from(regroups);
             match change {
                 Change::Property { id, property } => match db.property(*property).name {
                     // Anchoring one assembly of a mechanism leaves the
@@ -181,6 +211,11 @@ impl Physics {
         self.ownership.refresh(dom);
     }
 
+    pub fn ownership_revision(&mut self, dom: &Dom) -> Option<u64> {
+        self.ownership.refresh(dom);
+        (!self.ownership.by_part.is_empty()).then_some(self.ownership.revision)
+    }
+
     /// What a script set `part`'s mechanism to (`Some(owner)`), or `None`
     /// while ownership is automatic.
     pub fn network_setting(&mut self, dom: &Dom, part: InstanceId) -> Option<Owner> {
@@ -194,6 +229,7 @@ impl Physics {
     /// now.
     pub fn set_network_owner(&mut self, dom: &Dom, part: InstanceId, setting: Option<Owner>) {
         self.ownership.refresh(dom);
+        self.ownership.revision += 1;
         let mut parts = setting_mechanism(dom, part);
         if parts.is_empty() {
             parts.push(part);
@@ -227,6 +263,7 @@ impl Physics {
     /// (Inference: there is no client left to simulate it).
     pub fn forget_network_owner(&mut self, player: InstanceId) {
         let o = &mut self.ownership;
+        o.revision += 1;
         let gone: Vec<u32> = (o.sets.iter())
             .filter(|(_, s)| s.owner == Some(player))
             .map(|(&id, _)| id)

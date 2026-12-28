@@ -92,6 +92,24 @@ fn a_resting_owned_part_is_read_no_more_until_it_moves() {
     assert!(at.distance(glam::Vec3::new(20.0, 1.0, 30.0)) < 0.1, "{at}");
 }
 
+#[test]
+fn owners_are_worked_out_again_only_when_something_changes() {
+    let mut s = session_with(SETUP, &["A"], 1.0, &Options::default());
+    let surveys = |s: &Session| s.server().runtime().world().owner_surveys();
+    s.server()
+        .run_extra_script("workspace.Crate:SetNetworkOwner(game.Players.A)")
+        .unwrap();
+    s.run_for(4.0);
+    let before = surveys(&s);
+    s.run_for(1.0);
+    assert_eq!(surveys(&s), before, "nothing changed");
+    s.server()
+        .run_extra_script("workspace.Crate.Anchored = true")
+        .unwrap();
+    s.run_for(0.2);
+    assert!(surveys(&s) > before);
+}
+
 /// Nobody's mover but the owner's moves an assembly: a client's own
 /// BodyPosition on a part the server simulates does nothing anywhere.
 #[test]
