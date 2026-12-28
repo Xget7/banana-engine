@@ -815,6 +815,27 @@ fn a_drawn_surface_is_cut_at_the_near_limit_only() {
 }
 
 #[test]
+fn a_drawn_triangle_takes_the_texel_centres_inside_it_or_on_its_edge() {
+    let red = solid(1, 1, [255, 0, 0, 255]);
+    for (past, alpha) in [(-0.001_f32, 255), (0.0, 255), (0.00003, 0), (0.001, 0)] {
+        let left = (4.5 + past) / 8.0;
+        let uvs = [
+            Vec2::new(left, 1.0),
+            Vec2::new(1.0, 0.5),
+            Vec2::new(left, 0.0),
+        ];
+        let mut mesh = EditableMesh::new(false);
+        let positions = uvs.map(|uv| Vec3::new(uv.x, 1.0 - uv.y, 0.0));
+        add_triangle(&mut mesh, positions, uvs);
+        let mut canvas = EditableImage::blank(8, 8).unwrap();
+        canvas
+            .draw_image_projected(&mesh, identity_projector(), draw_brush(), &red)
+            .unwrap();
+        assert_eq!(canvas.pixel(4, 3)[3], alpha, "edge {past} past the centre");
+    }
+}
+
+#[test]
 fn projected_draw_maps_decal_through_mesh_uv() {
     let decal = pattern4();
     let projected = pattern4();

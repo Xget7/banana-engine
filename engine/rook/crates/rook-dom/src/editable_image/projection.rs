@@ -153,6 +153,15 @@ fn inside(weights: [f32; 3], epsilon: f32) -> bool {
         .all(|&weight| (-epsilon..=1.0 + epsilon).contains(&weight))
 }
 
+fn covers(point: Vec2, corners: [Vec2; 3]) -> bool {
+    let [a, b, c] = corners.map(Vec2::as_dvec2);
+    let point = point.as_dvec2();
+    let turn = (b - a).perp_dot(c - a).signum();
+    [(a, b), (b, c), (c, a)]
+        .into_iter()
+        .all(|(from, to)| (to - from).perp_dot(point - from) * turn >= 0.0)
+}
+
 fn interpolate3(values: [f32; 3], weights: [f32; 3]) -> f32 {
     values[0] * weights[0] + values[1] * weights[1] + values[2] * weights[2]
 }
@@ -337,7 +346,7 @@ impl EditableImage {
                     let Some(weights) = barycentric(point, pixels[0], pixels[1], pixels[2]) else {
                         continue;
                     };
-                    if !inside(weights, 1e-4) {
+                    if !covers(point, pixels) {
                         continue;
                     }
                     let cos_theta = interpolate3(facing, weights);

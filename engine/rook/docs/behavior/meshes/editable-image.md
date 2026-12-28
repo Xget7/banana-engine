@@ -147,6 +147,7 @@ alpha).
   depth, checks the projection box, samples the nearest texel of
   `BrushConfig.Decal` and composites it.
   A surface behind another one is painted too (measured, `rendering_geometry`, `occlusion` rows).
+  A texel is drawn when its centre is inside the triangle in UV or exactly on an edge, and not when it is outside by any amount (measured, Studio 0.751.0.7511605 Edit: all four edge directions at three triangle widths, from 0.00003 to 0.1 of a texel to each side, and set `wrap-local-place`).
   `BrushConfig` requires `Decal` as a live `EditableImage`, `FadeAngle` and `BlendIntensity`.
   `AlphaBlendType` and `ColorBlendType` may be left out (measured, `world-batches/uncaptured-meshes-collections-fluid`, `image_projection_fields`; Inference for the defaults, `Default` and `BlendSourceOver`).
   A projection config missing a key raises `EditableImage::DrawImageProjected Param ProjectionParams, is missing <field>` for both methods (measured, same probe; which key is named when several are missing is inferred).

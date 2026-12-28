@@ -189,8 +189,10 @@ Some earlier synthetic seam cases, mostly with an off-centre vertex, do not
 follow it.
 Where the point is off the cage and several triangles are equally near, Rook
 takes the UV the most of them use, and on a tie the first in face order.
-Unsupported: Studio's choice there is not measured, and the tree order moves an
-846 triangle head further from the saved Studio texels.
+Unsupported: no rule for Studio's choice there is known.
+Measured in Studio 0.751.0.7511605 Edit, twice, on 60 made cages with off-cage ties (`out/night103/be606`): 188 of 412 small triangles, with corners 0.004 studs apart and the same tied faces, took different faces at different corners.
+Last in face order explains 370 of 621 corners of the cages the rules were compared on and 320 of 552 held back, the tree order 305 and 227, and face order, area, plane distance and twelve other tree walks no more.
+The tree order also moves an 846 triangle head further from the saved Studio texels.
 Rook has no device editable memory budget, so the methods never return
 `nil`; an invalid image size fails instead.
 
