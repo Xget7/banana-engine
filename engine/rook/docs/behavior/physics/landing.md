@@ -144,6 +144,10 @@ Two boxes resting face to face keep equal tilts in Studio.
 In Rook, two that start 0.05 studs inside the floor do not list each other in `GetTouchingParts`: parting moves each to its resting depth, so neither falls onto it and tilts.
 Without gravity Rook (main, probe `rest_bounce`) still differs: it loses 2.3% at elasticity 1, rebounds 2% at elasticity 0 and bounces at 0.5 studs a second.
 
+A block dropped from 0.2 to 1 stud onto a flat anchored block bounces straight up, but onto a mesh with `Hull` fidelity it is struck at one point and leaves spinning at 2 to 33 radians a second, wherever it lands on the face (set `edgespin103`).
+The two Studio sessions strike different points, so Rook keeps the whole face and a box near a rim stays where Studio's can tumble off (set `edgerest103`, and the 7th box on the 4 sided prism of `wide-faces`).
+A box let go touching the face stays in both engines, except that Studio's mesh also drops one whose centre is 0.05 studs inside the rim.
+
 ## Free spin
 
 Measured 0.751, probe `rest_spin`, two captures.
