@@ -1340,3 +1340,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A first build of this batch pushed every player sideways, because the server sent each one its own limbs back; the page and three movement sets caught it before it was published.
   The whole collection of batch 106 played after it was published: of 490 sets, none counts more rows than its record accepts.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 108, 2026-12-28: simulation `eed688c8ed9364cb` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch108`.
+  A KeyframeSequence or CurveAnimation registered at run time loads on the other side, so an animation a script builds, without an uploaded asset, plays on the clients and the server.
+  In the page, the hand of an NPC that plays such a clip swings 1.7 studs where its track had length 0.
+  The server takes from a player only clips made of keyframes, poses, markers, curves and folders, with a bound on their size, depth and count.
+  An unlooped track fires `DidLoop` once when it ends, as in Studio.
+  `browser.wasm` goes from 28,382,748 to 28,414,140 bytes.
+  146 sets of the changed areas against Studio: none counts more rows, and `npc-tracks-reg` goes from 50 to 7 of 88, `npc-tracks-rep` from 52 to 13 of 66 and `media-animation` from 5 to 3 of 162.
+  The whole collection of batch 107 played after it was published: 494 sets, none worse.
+  `check.mjs --tier correct` passes 25 of 25.
