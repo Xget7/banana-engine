@@ -1398,3 +1398,11 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   The whole collection of batch 113 played after it was published: 535 sets, 0 worse.
   The rows that count more differences are in the accepted list, each with its reason.
   `check.mjs --tier correct` passes 25 of 25.
+
+- Studio batch 116, 2026-12-29: simulation `f97cc34fff99e33d` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch116`.
+  A mesh built while the game runs is cut into the collision hulls Studio makes under `Default`: the inside of a bowl, a torus and the inner corner of an L stop a ray where Studio stops it.
+  A bowl of 192 triangles is cut in 3.4 ms where it took 16.2 ms.
+  A part that swings on a rod, a rope or a long arm loses the speed it loses in Studio, but for lines of 8 studs and more, which lose a little more.
+  `browser.wasm` goes from 28,624,676 to 28,630,948 bytes.
+  The rows that count more differences are in the accepted list, each with its reason.
+  `check.mjs --tier correct` passes 25 of 25.
