@@ -31,7 +31,16 @@ impl crate::Physics {
             *least = least.min(wheel.slip);
             *worst = worst.max(wheel.slip);
         }
+        let steered: Vec<RigidBodyHandle> = (slips.keys().copied())
+            .filter(|&carrier| {
+                (self.world.impulse_joints.attached_joints(carrier))
+                    .any(|(a, b, ..)| slips.contains_key(if a == carrier { &b } else { &a }))
+            })
+            .collect();
         for wheel in &rolling {
+            if steered.contains(&wheel.carrier) {
+                continue;
+            }
             let [least, worst] = slips[&wheel.carrier];
             let extra = if mixing::rolling_sink(worst) > 0.0 {
                 (LEAN * (wheel.slip - least)).min(DEEPEST_LEAN)
