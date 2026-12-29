@@ -31,14 +31,14 @@ Behavior without a set is unverified, and [BE-500](#open-tickets) tracks the rev
 | [BE-594](https://github.com/Xget7/banana-engine/issues/5) | The cost of a `PathfindingLink` and of a material patch changes the route at other values. |
 | [BE-607](https://github.com/Xget7/banana-engine/issues/14) | A cube under one 10 times its weight sinks 0.015 studs into it where Studio's sinks 0.025, and a part moved away from its ball socket is pulled back too fast. |
 | [BE-608](https://github.com/Xget7/banana-engine/issues/6) | Contact points at the edge of a floor can fall on the other side, and a tied `Blockcast` can report another face. |
-| [BE-611](https://github.com/Xget7/banana-engine/issues/15) | A car whose sides turn at different speeds follows another curve, and at high torque a `VehicleSeat` turns about twice as tight. |
+| [BE-611](https://github.com/Xget7/banana-engine/issues/15) | A car whose sides turn at 7.5 and 3.75 studs per second goes half as fast again as in Studio, one driven on a single axle crawls, and a `VehicleSeat` that steers at a torque of 2 or less does not move. |
 | [BE-614](https://github.com/Xget7/banana-engine/issues/7) | A curved or concave mesh is cut into other collision hulls. |
-| [BE-626](https://github.com/Xget7/banana-engine/issues/8) | A resting character fires `Touched` for fewer limbs. |
+| [BE-626](https://github.com/Xget7/banana-engine/issues/8) | A resting character holds its floor contact where Studio begins it again, and with a `HipHeight` of 2 its feet fire `Touched` on the server. |
 | [BE-631](https://github.com/Xget7/banana-engine/issues/12) | A ball socket with friction settles at another angle in some cases, and the default rig keeps Motor6D joints when `AvatarJointUpgrade` is Default. |
 | [BE-633](https://github.com/Xget7/banana-engine/issues/16) | An NPC on the ground stays with the server where Studio gives it to the nearest player, and a few dense or thrown parts change owner at another moment. |
 | BE-636 | The current Studio templates have not been opened. |
 | [BE-646](https://github.com/Xget7/banana-engine/issues/13) | A character made of a single part leans 5 degrees and slides under a crate centered on its head, where Studio's stays upright. One walking into a wall rests 0.01 studs further out, and slides slower along a rough wall met at 52 to 75 degrees from head on. One falling past a ledge it overlaps by 0.02 studs can be pushed 0.08 studs off it. |
-| [BE-649](https://github.com/Xget7/banana-engine/issues/9) | Some replicated animation tracks report other values when they start. |
+| [BE-649](https://github.com/Xget7/banana-engine/issues/9) | Two rows of a track that a client registers for itself read other values on the server. |
 
 ## Streaming
 
