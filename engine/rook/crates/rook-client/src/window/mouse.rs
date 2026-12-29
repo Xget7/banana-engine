@@ -85,7 +85,7 @@ impl App {
         )]
         let _ = gfx.window.set_cursor_position(at);
         self.cursor = at;
-        let (x, y) = (at.x as f32, at.y as f32);
+        let (x, y) = self.view.mouse(at);
         if self.game.view().mouse_position() != (x, y) {
             self.game.input(InputEvent::MouseMove { x, y });
         }

@@ -131,7 +131,10 @@ impl Launch {
             refresh_read: None,
             loop_ran: false,
             undrawable: false,
-            view_size: (1, 1),
+            view: View {
+                pixels: (1, 1),
+                scale: 1.0,
+            },
             install: self.install.take().expect("started once"),
             quality: self.options.start.quality,
             framerate_cap: options.framerate_cap,

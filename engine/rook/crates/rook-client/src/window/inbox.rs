@@ -136,14 +136,18 @@ impl App {
         if inbox.close {
             event_loop.exit();
         }
+        let mut view = self.view;
+        view.scale = inbox.scale.unwrap_or(view.scale);
         if let Some(size) = inbox.resized
             && let Some(gfx) = &mut self.gfx
         {
             self.undrawable = !gfx.frames.get().resize(size.width, size.height);
             if !self.undrawable {
-                self.game.set_viewport(size.width, size.height);
-                self.view_size = (size.width, size.height);
+                view.pixels = (size.width, size.height);
             }
+        }
+        if view != self.view {
+            self.fit(view);
         }
         if let Some(gfx) = &self.gfx
             && (inbox.refocused || inbox.scale.is_some())
@@ -201,7 +205,7 @@ impl App {
             return;
         }
         self.cursor = at;
-        let (x, y) = (at.x as f32, at.y as f32);
+        let (x, y) = self.view.mouse(at);
         self.game.input(InputEvent::MouseMove { x, y });
     }
 

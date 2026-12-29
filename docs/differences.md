@@ -64,7 +64,6 @@ Clothing around a recentered head cage differs from Studio by at most 0.000122 s
 - Roblox's avatar packages, fonts and default sounds are not in this repository.
 - Speech synthesis and speech to text have no offline service.
 - A VehicleSeat shows no speed display.
-- The native client lays its GUI out in physical pixels, so it looks small on a dense display.
 - R15 is the only supported body.
 
 The page of each feature in [the behavior reference](../engine/rook/docs/README.md) states its own limits.

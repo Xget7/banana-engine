@@ -11,6 +11,7 @@ mod keys;
 mod launch;
 mod mouse;
 mod readout;
+mod view;
 
 pub use winit;
 
@@ -36,6 +37,7 @@ use crate::start::Start;
 use camera::FlyCamera;
 use launch::Launch;
 use readout::Readout;
+use view::View;
 
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -119,8 +121,7 @@ pub(crate) struct App {
     /// The window has nothing to draw into (it's minimized). Presenting
     /// paces frames shown at the display's rate, so then nothing would.
     pub(crate) undrawable: bool,
-    /// The window's size in pixels, which textures are sized on screen by.
-    pub(crate) view_size: (u32, u32),
+    pub(crate) view: View,
     pub(crate) cursor_shown: cursor::Shown,
     /// The platform's input method is on, while a TextBox has focus.
     pub(crate) ime: bool,
@@ -202,11 +203,22 @@ impl App {
         self.install.apply(surface.renderer_mut());
         surface.renderer_mut().set_quality(self.quality);
         self.scene.show_all(surface.renderer_mut());
-        let (width, height) = surface.size();
-        self.game.set_viewport(width, height);
-        self.view_size = (width, height);
+        let pixels = surface.size();
+        let scale = gfx.window.scale_factor();
         self.gfx = Some(gfx);
+        self.fit(View { pixels, scale });
         self.read_refresh();
+    }
+
+    pub(crate) fn fit(&mut self, view: View) {
+        self.view = view;
+        let (width, height) = view.gui();
+        self.game.set_viewport(width, height);
+        self.game.view_mut().set_density(view.scale as f32);
+        if let Some(gfx) = &mut self.gfx {
+            let renderer = gfx.frames.get().renderer_mut();
+            renderer.set_gui_size(Some((width, height)));
+        }
     }
 
     /// Step frames by the display's refreshes while they're shown at its
@@ -332,7 +344,7 @@ impl App {
         // The scene follows the step here, while the render thread may
         // still be drawing the frame before.
         let scene = self.gfx.is_some().then(|| {
-            let (width, height) = self.view_size;
+            let (width, height) = self.view.pixels;
             self.scene.set_view(&self.camera.camera, width, height);
             let camera = self.camera.camera.position;
             self.scene.update(self.game.view_mut(), camera)
@@ -360,7 +372,7 @@ impl App {
         let cursor_drawn =
             (self.scene).show_cursor(self.game.view(), surface.renderer_mut(), &look, at);
         let (window, camera, clock) = (gfx.window.clone(), drawn.camera, self.clock);
-        let (width, height) = self.view_size;
+        let (width, height) = self.view.pixels;
         let capture = self.captures.job(self.game.view().runtime(), width, height);
         gfx.frames.send(move |surface| {
             let display = surface.draw(&camera, clock, || window.pre_present_notify());
