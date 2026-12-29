@@ -10,13 +10,14 @@ use super::polygons::{Hit, Link};
 use super::raster::{Area, Block, Grid, Window};
 use super::storey::{Body, Storey, middle};
 use super::{Attempt, JUMP_RISE, Leg, MAX_LEVELS, Scene, TILE, flat, flood};
+use crate::JUMP_COST;
 
 pub(super) const HOP_WALL: i32 = 4;
 pub(super) const HOP_GAP: i32 = 6;
 pub(super) const HOP_HEADROOM: f32 = 7.0;
-const HOP_WEIGHT: f32 = 4.0;
-const CLIMB_WEIGHT: f32 = 2.75;
-const DROP_WEIGHT: f32 = 5.0;
+const HOP_WEIGHT: f32 = 1.0;
+const CLIMB_WEIGHT: f32 = 2.75 / JUMP_COST;
+const DROP_WEIGHT: f32 = 5.0 / JUMP_COST;
 const LEAST_MOUNT: i32 = 2;
 pub(super) const SEAM_STEP: i32 = 2;
 const EDGE_INSET: f32 = 0.5;
@@ -374,7 +375,7 @@ impl Scene {
         &self,
         cache: &MeshCache,
         (first, reached): (Arc<Storey>, Grid<bool>),
-        start: Hit,
+        (start, facing): (Hit, DVec2),
         finish: (Vec3, i32),
         body: Body,
     ) -> Attempt {
@@ -411,7 +412,7 @@ impl Scene {
         let Some(route) = network.route(&ends, body) else {
             return Attempt::Blocked;
         };
-        match network.legs(route, &ends, body) {
+        match network.legs(route, &ends, facing, body) {
             Some(legs) => Attempt::Found(legs, network.storeys),
             None => Attempt::Unsupported,
         }
@@ -484,10 +485,11 @@ impl Links {
             storeys: vec![storey.clone()],
             jumps: self.jumps.clone(),
         };
+        let facing = flat(ends[0].point);
         let ends = ends.map(|hit| (0, hit));
         let route = network.route(&ends, body)?;
         network
-            .legs(route, &ends, body)
+            .legs(route, &ends, facing, body)
             .filter(|legs| legs.len() > 1)
     }
 }
@@ -663,6 +665,7 @@ impl Network {
         &self,
         route: Vec<(Via, Key)>,
         ends: &[(usize, Hit); 2],
+        facing: DVec2,
         body: Body,
     ) -> Option<Vec<Leg>> {
         let ends = ends.each_ref().map(|end| {
@@ -675,7 +678,7 @@ impl Network {
             }
         });
         let mut legs = Vec::new();
-        let mut from = ends[0];
+        let mut from = Stop { facing, ..ends[0] };
         let mut portals = Vec::new();
         let mut strode = false;
         for (via, key) in route {

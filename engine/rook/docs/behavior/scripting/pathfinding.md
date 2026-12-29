@@ -1,6 +1,6 @@
 # Pathfinding
 
-Checked against Studio 0.751 on 2026-12-25.
+Checked against Studio 0.751 on 2026-12-29.
 
 ## Occlusion after a PassThrough change
 
@@ -95,13 +95,16 @@ A walk around such a part that falls back to Rook's grid search turns at the cor
 A patch of grass 0.1 thick lies across a walk of 40 studs, and Studio was asked for paths at Grass costs 2, 3, 4, 6 and up.
 Patches 4, 8 and 8 by 32 studs are walked around from cost 6, and a patch 16 by 16 from cost 2, in Studio and in Rook (set `terrain-navigation/costswitch`).
 
-In `terrain-navigation/patchswitch`, twelve patches 2 to 12 wide and 16 or 32 long are left at costs from 4.75 to 34.16.
-Rook's cost matches Studio's on nine of them and is 0.06 higher on the other three.
-This follows from the shape of the walk around costly material, described below, and needs no separate pricing rule.
+In `terrain-navigation/patchswitch`, twelve patches 2 to 12 wide and 16 or 32 long are left at costs from 4.75 to 34.16, and Rook leaves all twelve at the same costs.
+A patch needs no price of its own: the search adds up straight pieces between the middles of the edges the walk crosses, each times the cost of the polygon it lies in.
+Those pieces are measured in three dimensions, with the raised corners described above, which makes a walk over a patch 0.1 thick slightly longer than its flat length.
 
+`Jump` costs 4 when an agent gives it no cost, and a cost the agent gives replaces that 4 instead of multiplying it.
 The same set asks when a jump over a 4 stud gap replaces a walk over an island 12 or 20 studs to the side.
-Studio jumps up to a `Jump` cost of 1.37 and 7.09, and Rook up to less than 1 and 1.74.
-The price Studio gives a jump is not known.
+Studio jumps up to a `Jump` cost of 1.37 and 7.09, and Rook up to 1.31 and 7.71.
+Over the 5 studs of the jump that is a price 0.3 studs too low and 3.1 too high.
+Where Studio puts the ends of a jump along the gap was not measured, so that difference is not explained.
+Climbing and dropping keep their price relative to a jump over a gap, and with a `Jump` cost that was not measured.
 
 ## A PassThrough volume above the floor
 
@@ -124,18 +127,35 @@ The positions of the waypoints between the edge and the other end still differ, 
 
 ## The cost at which a link is left
 
-A `PathfindingLink` crosses a wall, and the walk around the wall's end is the other way.
-The start and finish are 40 studs apart, and the threshold is the label's cost above which Studio walks around.
+A `PathfindingLink` is one more connection in the search over the navigation polygons, not a price compared with the length of the walk.
 
-| Walk around, studs | Link 8 long | Link 16 long | Link 32 long |
-| --- | --- | --- | --- |
-| 60.32 | 4.84 | 2.67 | 1.55 |
-| 95.02 | 7.22 | 3.85 | 2.10 |
-| 132.89 | 16.25 | 8.54 | 4.59 |
+- The search goes from the start to the middle of each edge it crosses, and from the last one to the finish.
+  Each piece costs its length times the cost of the polygon it lies in.
+- A link connects the polygon under one end to the polygon under the other, and costs the distance between its ends times the cost of its label.
+- A polygon keeps the point where the search first reached it, also when a cheaper way in is found later.
+  A link reached first therefore moves the point to which the walk around is measured, and a formula over the lengths of the two routes cannot give the cost.
+- The search ends at the polygon of the finish, so a link inside the last polygon is never taken, however cheap.
+- An end on the border of two 64 stud tiles belongs to the tile on its positive side.
 
-No formula fits these within the sampling step.
-Tried: cost times the link's length, cost times the walked length, and a fixed cost per link, each against the walk around in studs.
-Rook prices a link as its cost times its length, plus the walk to it and from it.
+The same wall and link can therefore give another cost at another place in the world, where the tile borders cut the floor into other polygons.
+
+This gives all 48 costs of set `linkcurve-nav103` to the 3 decimals it was measured with, at three places in the world, for links 8 and 16 long and walls that end up to 44 studs further.
+It also gives every row of `terrain-navigation/linkcost`, with links 8, 16 and 32 long.
+
+| Wall ends at | Link 8 long | Link 16 long |
+| --- | --- | --- |
+| 28 | 11.195 | 5.945 |
+| 32, a tile border | 15.387 | 8.193 |
+| 36 | 17.271 | 9.135 |
+
+Set `linkwhole-nav103` seems to show a link from the start to the finish that is left at a cost of 0.05 whatever the walk around.
+It shows nothing about the cost: it looks for a `Custom` waypoint, and a path that starts on a link has none.
+
+The first turn after a link is measured from where the link was entered, not from where it ends, so the waypoint beside that corner can lie on its other side (set `terrain-navigation/linkends`).
+
+Rook uses this search when the start, the finish and the links lie on one level of parts and there is nothing to jump over or climb for that agent.
+Elsewhere it still prices a link as its cost times its length, plus the walk to it and from it.
+Links between levels, over terrain and beside jumps were not measured.
 
 ## Ramps made of parts
 

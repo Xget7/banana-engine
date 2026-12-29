@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use rook_reflection::database;
 
 const JUMP: &str = "Jump";
+const JUMP_COST: f32 = 4.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
@@ -70,5 +71,9 @@ impl Default for Agent {
 impl Agent {
     fn rate(&self, area: &str) -> f32 {
         self.costs.get(area).copied().unwrap_or(1.0)
+    }
+
+    fn jump_rate(&self) -> f32 {
+        self.costs.get(JUMP).copied().unwrap_or(JUMP_COST)
     }
 }

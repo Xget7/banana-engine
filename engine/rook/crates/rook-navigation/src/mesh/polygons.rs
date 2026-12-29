@@ -254,6 +254,14 @@ impl Polygon {
     pub(super) fn height_at(&self, point: Vec2) -> Option<f32> {
         fan_height(&self.corners, &self.heights, point)
     }
+
+    pub(super) fn raised(&self, point: Vec2, rise: impl Fn(IVec2) -> i32) -> f32 {
+        let heights: Vec<i32> = self.corners.iter().map(|&at| rise(at)).collect();
+        if heights.iter().all(|&height| height == 0) {
+            return 0.0;
+        }
+        fan_height(&self.corners, &heights, point).unwrap_or_default()
+    }
 }
 
 pub(super) fn height(

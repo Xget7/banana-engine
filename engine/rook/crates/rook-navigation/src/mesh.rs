@@ -1,5 +1,6 @@
 mod cache;
 mod corridor;
+mod crossings;
 mod ground;
 mod leaps;
 mod outline;
@@ -17,10 +18,12 @@ use rustc_hash::FxHashMap;
 
 use super::geometry::{Geometry, NavSnapshot, Support};
 use super::search::Route;
-use super::{Action, Agent, JUMP};
+use super::{Action, Agent};
 use cache::{Built, LevelKey};
 pub(crate) use cache::{MeshCache, Pins, Work};
 use corridor::Corner;
+use crossings::Steps;
+pub(crate) use crossings::{Crossing, choose as choose_crossings};
 pub(crate) use ground::{
     blocked as ground_blocked, cut_by_terrain, find_ramp_route, find_route as find_ground_route,
     on_ground, on_ramp,
@@ -100,7 +103,7 @@ impl Level {
 
 pub(super) fn find_route(
     snapshot: &NavSnapshot,
-    start: Vec3,
+    (start, facing): (Vec3, Option<Vec3>),
     finish: Vec3,
     agent: &Agent,
     tallest: f32,
@@ -115,7 +118,7 @@ pub(super) fn find_route(
         if window.cells() > MAX_CELLS {
             break;
         }
-        match scene.search(cache, window, start, finish, agent) {
+        match scene.search(cache, window, (start, facing), finish, agent) {
             Attempt::Found(legs, storeys) => {
                 return scene
                     .route(snapshot, &legs, &storeys, agent)
@@ -402,7 +405,7 @@ impl Scene {
         &self,
         cache: &MeshCache,
         window: Window,
-        start: Vec3,
+        (start, facing): (Vec3, Option<Vec3>),
         finish: Vec3,
         agent: &Agent,
     ) -> Attempt {
@@ -453,21 +456,11 @@ impl Scene {
         if to.1 != top && !drops && !(strides && (to.1 - top).abs() == leaps::SEAM_STEP) {
             return no_route;
         }
-        let radius = if agent.radius_explicit {
-            agent.radius
-        } else {
-            DEFAULT_RADIUS
-        };
-        let body = Body {
-            height: self.height,
-            radius,
-            jumps: agent.can_jump,
-            leap: agent.rate(JUMP),
-            rates: &self.rates,
-        };
+        let body = self.body(agent);
+        let toward = |hit: &Hit| flat(facing.map_or(hit.point, |from| Vec2::new(from.x, from.z)));
         if jumps || strides {
             let held = (storey, reached.clone());
-            return match self.vault(cache, held, first, (finish, to.1), body) {
+            return match self.vault(cache, held, (first, toward(&first)), (finish, to.1), body) {
                 Attempt::Blocked if clipped => Attempt::Clipped,
                 attempt => attempt,
             };
@@ -478,7 +471,8 @@ impl Scene {
         if first.point.distance_squared(last.point) < 1e-8 {
             return Attempt::Unsupported;
         }
-        let Some(crossed) = storey.walk(body, &first, &last) else {
+        let steps = Steps::new(&self.blocks, &storey.level);
+        let Some(crossed) = storey.walk(body, [&first, &last], |at| steps.rise(at)) else {
             return no_route;
         };
         let end = |hit: &Hit| Corner {
@@ -491,12 +485,26 @@ impl Scene {
                 end(&first),
                 end(&last),
                 &crossed,
-                [flat(first.point), flat(last.point)],
+                [toward(&first), flat(last.point)],
                 [flat(first.point), flat(last.point)],
             ),
             storeys: [0, 0],
         };
         Attempt::Found(vec![leg], vec![storey])
+    }
+
+    fn body(&self, agent: &Agent) -> Body<'_> {
+        Body {
+            height: self.height,
+            radius: if agent.radius_explicit {
+                agent.radius
+            } else {
+                DEFAULT_RADIUS
+            },
+            jumps: agent.can_jump,
+            leap: agent.jump_rate(),
+            rates: &self.rates,
+        }
     }
 
     fn stacked(&self, query: Vec3, high: i32, low: i32) -> bool {
@@ -924,6 +932,54 @@ mod tests {
         assert_eq!(route.points.len(), studio.len());
         for (point, (x, y, z)) in route.points.iter().zip(studio) {
             assert!(point.distance(at(x, y, z)) < 0.01, "{}", *point - base);
+        }
+    }
+
+    #[test]
+    fn a_patch_and_a_jump_are_left_at_the_costs_studio_leaves_them() {
+        let grass = Vec3::new(3600.0, 300.0, -3420.0);
+        let gap = Vec3::new(3600.0, 300.0, -2340.0);
+        let blocks = |dom: &mut Dom, base: Vec3, parts: &[([f32; 3], [f32; 3])]| {
+            for &(center, size) in parts {
+                block(dom, base + Vec3::from(center), Vec3::from(size));
+            }
+        };
+        let mut dom = Dom::new();
+        let parts = [
+            ([-20.0, -1.0, 0.0], [36.0, 2.0, 60.0]),
+            ([20.0, -1.0, 0.0], [36.0, 2.0, 60.0]),
+            ([0.0, -1.0, 20.0], [4.0, 2.0, 8.0]),
+        ];
+        blocks(&mut dom, gap, &parts);
+        let parts = [
+            ([0.0, -0.5, 0.0], [80.0, 1.0, 80.0]),
+            ([0.0, 0.05, 0.0], [4.0, 0.1, 16.0]),
+        ];
+        blocks(&mut dom, grass, &parts);
+        let workspace = dom.get_service("Workspace").unwrap();
+        let patch = *dom.children(workspace).last().unwrap();
+        let material = rook_reflection::database()
+            .enum_by_name("Material")
+            .unwrap();
+        let green = Value::Enum(material.item_value("Grass").unwrap());
+        dom.set_property_by_name(patch, "Material", green).unwrap();
+        for (base, area, reach, cost, over) in [
+            (grass, "Grass", 20.0, 15.888, true),
+            (grass, "Grass", 20.0, 15.95, false),
+            (gap, "Jump", 30.0, 7.0, true),
+            (gap, "Jump", 30.0, 9.0, false),
+        ] {
+            let agent = Agent {
+                can_jump: area == "Jump",
+                waypoint_spacing: f32::INFINITY,
+                costs: [(area.to_string(), cost)].into(),
+                ..Agent::default()
+            };
+            let [start, finish] = [-reach, reach].map(|x| base + Vec3::new(x, 0.0, 0.5));
+            let route =
+                search::find_path(&dom, &mut Physics::new(), start, finish, &agent).unwrap();
+            let straight = (route.points.iter()).all(|point| (point.z - base.z).abs() < 7.0);
+            assert_eq!(straight, over, "{area} {cost}");
         }
     }
 

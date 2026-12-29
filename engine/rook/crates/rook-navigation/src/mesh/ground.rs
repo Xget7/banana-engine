@@ -470,7 +470,7 @@ impl Ground {
             height,
             radius,
             jumps,
-            leap: agent.rate(JUMP),
+            leap: agent.jump_rate(),
             rates: &self.rates,
         }
     }
@@ -1003,7 +1003,7 @@ fn walk(
     let first = ground.end(&storey, start, height)?;
     let last = ground.end(&storey, finish, height)?;
     let body = ground.body(agent, height, false);
-    let crossed = storey.walk(body, &first, &last)?;
+    let crossed = storey.walk(body, [&first, &last], |_| 0)?;
     let end = |hit: &Hit| Corner {
         at: flat(hit.point),
         polygon: hit.polygon,

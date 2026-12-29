@@ -4,7 +4,7 @@ use glam::{DVec2, IVec2, Vec2, Vec3};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::cache::MeshCache;
-use super::corridor::{self, Corner, Portal, Step};
+use super::corridor::{self, Corner, Portal};
 use super::polygons::{self, Hit, Link, Polygon};
 use super::raster::{Grid, Rates};
 use super::{
@@ -124,6 +124,15 @@ impl Storey {
         )
     }
 
+    pub(super) fn nearest_in_tile(&self, query: Vec3, height: f32) -> Option<Hit> {
+        let cell = Vec2::new(query.x, query.z).floor().as_ivec2();
+        let tile = cell.div_euclid(IVec2::splat(TILE));
+        let order: Vec<usize> = (self.order.iter().copied())
+            .filter(|&index| self.polygons[index].tile == tile)
+            .collect();
+        polygons::nearest(&self.polygons, &order, self.level.top as f32, query, height)
+    }
+
     pub(super) fn holding(
         &self,
         cells: &FxHashSet<IVec2>,
@@ -185,38 +194,6 @@ impl Storey {
         let seams = !body.jumps || areas != (OPEN, OPEN);
         let pinned = |corner: IVec2| (seams && seam(corner)) || self.walled(corner);
         width >= needed || !pinned(link.left) || !pinned(link.right) || (first && self.pocket(link))
-    }
-
-    pub(super) fn walk(&self, body: Body, first: &Hit, last: &Hit) -> Option<Vec<Portal>> {
-        let flat = |point: Vec2| Vec3::new(point.x, 0.0, point.y);
-        let route = corridor::cheapest(
-            ((first.polygon, 0), flat(first.point)),
-            flat(last.point),
-            body.least(),
-            |(polygon, _)| (polygon == last.polygon).then(|| self.rate(body, polygon)),
-            |(from, _), parent: Option<((usize, u8), Link)>| {
-                self.links[from]
-                    .iter()
-                    .filter(|link| {
-                        parent.is_none_or(|((polygon, _), _)| polygon != link.to)
-                            && self.opens(
-                                body,
-                                from == first.polygon,
-                                from,
-                                parent.as_ref().map(|(_, entry)| entry),
-                                link,
-                            )
-                    })
-                    .map(|&link| Step {
-                        key: (link.to, link.side),
-                        via: link,
-                        at: flat(middle(&link)),
-                        weight: self.rate(body, from),
-                    })
-                    .collect()
-            },
-        )?;
-        Some(route.iter().map(|(link, _)| Portal::from(link)).collect())
     }
 
     pub(super) fn trace(

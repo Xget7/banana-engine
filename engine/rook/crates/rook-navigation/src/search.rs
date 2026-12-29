@@ -70,7 +70,7 @@ pub(super) fn find_path_snapshot(
         None => (snapshot, [start, finish], [None; 2]),
     };
     let walled = snapshot.walled(agent);
-    let walk = |from: Vec3, to: Vec3| {
+    let walk = |from: Vec3, facing: Option<Vec3>, to: Vec3| {
         if from.distance(to) > MAX_DISTANCE {
             return None;
         }
@@ -86,7 +86,7 @@ pub(super) fn find_path_snapshot(
         }
         let by_parts = || {
             let by_grid = || grid_route(snapshot, &walled, from, to, agent, tallest, cache);
-            match mesh::find_route(snapshot, from, to, agent, tallest, cache) {
+            match mesh::find_route(snapshot, (from, facing), to, agent, tallest, cache) {
                 mesh::Outcome::Found(route) => Some(route),
                 mesh::Outcome::Blocked => None,
                 mesh::Outcome::Unsupported => by_grid(),
@@ -109,9 +109,19 @@ pub(super) fn find_path_snapshot(
             .or_else(|| over_terrain(false).and_then(found))
     };
     let mut route = if snapshot.links().is_empty() {
-        walk(start, finish)
+        walk(start, None, finish)
     } else {
-        links::find_route(snapshot, start, finish, agent, walk)
+        let choose = |crossings: &[mesh::Crossing]| {
+            let ends = crossings.iter().flat_map(|each| each.ends);
+            let points: Vec<Vec3> = ends.chain([start, finish]).collect();
+            (mesh::on_ground(cache, snapshot, terrain, &points, false) == Some(false))
+                .then(|| {
+                    let ends = [start, finish];
+                    mesh::choose_crossings(snapshot, ends, crossings, agent, tallest, cache)
+                })
+                .flatten()
+        };
+        links::find_route(snapshot, start, finish, agent, choose, walk)
     }?;
     if moved {
         for (point, support) in route.points.iter_mut().zip(&route.supports) {
@@ -279,7 +289,7 @@ fn walking_route(
         can_jump: false,
         ..agent.clone()
     };
-    match mesh::find_route(snapshot, start, finish, &walker, tallest, cache) {
+    match mesh::find_route(snapshot, (start, None), finish, &walker, tallest, cache) {
         mesh::Outcome::Found(route) => Some(route),
         mesh::Outcome::Blocked | mesh::Outcome::Unsupported => None,
     }

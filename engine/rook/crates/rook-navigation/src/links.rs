@@ -9,14 +9,15 @@ use rook_types::{CFrame, Vector3};
 
 use super::geometry::NavSnapshot;
 use super::islands::Islands;
+use super::mesh::Crossing as Toll;
 use super::search::{MAX_WAYPOINTS, Route};
-use super::{Action, Agent, JUMP};
+use super::{Action, Agent};
 
 const CLASS: &str = "PathfindingLink";
 const MAX_LEGS: usize = 256;
+const STRAIGHT: f32 = 1.0 - 1e-6;
 const USE_COST: f32 = 0.01;
-const JUMP_COST: f32 = 4.0;
-const END_SLACK: f32 = 0.01;
+pub(super) const END_SLACK: f32 = 0.01;
 const SNAP_REACH: f32 = 66.0;
 const END_BESIDE: f32 = 0.5;
 const END_ABOVE: f32 = 1.0;
@@ -100,6 +101,7 @@ struct Crossing {
     link: usize,
     from: Vec3,
     to: Vec3,
+    rate: f32,
     toll: f32,
     twin: Option<usize>,
     closed: bool,
@@ -109,7 +111,28 @@ struct Crossing {
 struct Stop {
     at: Vec3,
     paid: f32,
+    facing: Option<Vec3>,
     came: Option<(usize, usize, Route)>,
+}
+
+impl Stop {
+    fn first(at: Vec3) -> Self {
+        Self {
+            at,
+            paid: 0.0,
+            facing: None,
+            came: None,
+        }
+    }
+
+    fn past(crossing: &Crossing, paid: f32, came: (usize, usize, Route)) -> Self {
+        Self {
+            at: crossing.to,
+            paid,
+            facing: Some(crossing.from),
+            came: Some(came),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -141,12 +164,14 @@ pub(super) fn find_route(
     start: Vec3,
     finish: Vec3,
     agent: &Agent,
-    walk: impl Fn(Vec3, Vec3) -> Option<Route>,
+    choose: impl Fn(&[Toll]) -> Option<Vec<usize>>,
+    walk: impl Fn(Vec3, Option<Vec3>, Vec3) -> Option<Route>,
 ) -> Option<Route> {
     let mut crossings = Vec::new();
     for (link, known) in snapshot.links().iter().enumerate() {
         let [from, to] = known.ends;
-        let toll = from.distance(to) * agent.rate(&known.label) + USE_COST;
+        let rate = agent.rate(&known.label);
+        let toll = from.distance(to) * rate + USE_COST;
         if !toll.is_finite() || !known.ends.iter().all(|&end| stands(snapshot, end)) {
             continue;
         }
@@ -158,6 +183,7 @@ pub(super) fn find_route(
                 link,
                 from,
                 to,
+                rate,
                 toll,
                 twin: known.returns.then_some(index + 1 - way),
                 closed: false,
@@ -166,7 +192,16 @@ pub(super) fn find_route(
         }
     }
     let first = survey(snapshot, start, finish, agent, &mut crossings);
-    Router {
+    let within = onward(&first, &crossings);
+    let tolls: Vec<Toll> = within
+        .iter()
+        .map(|&index| Toll {
+            ends: [crossings[index].from, crossings[index].to],
+            rate: crossings[index].rate,
+        })
+        .collect();
+    let chosen = choose(&tolls);
+    let mut router = Router {
         snapshot,
         agent,
         finish,
@@ -177,8 +212,29 @@ pub(super) fn find_route(
         stops: Vec::new(),
         open: Vec::new(),
         walk,
+    };
+    if let Some(chosen) = chosen {
+        let along: Vec<usize> = chosen.into_iter().map(|at| within[at]).collect();
+        if let Some(route) = router.follow(start, &along) {
+            return Some(route);
+        }
     }
-    .search(start, &first)
+    router.search(start, &first)
+}
+
+fn onward(first: &[Goal], crossings: &[Crossing]) -> Vec<usize> {
+    let mut found = Vec::new();
+    let mut open = first.to_vec();
+    while let Some(goal) = open.pop() {
+        if let Goal::Crossing(index) = goal
+            && !found.contains(&index)
+        {
+            found.push(index);
+            open.extend_from_slice(&crossings[index].ahead);
+        }
+    }
+    found.sort_unstable();
+    found
 }
 
 fn survey(
@@ -250,14 +306,38 @@ fn near(point: Vec3, end: Vec3, agent: &Agent) -> bool {
         && (point.y - end.y).abs() <= agent.height + END_SLACK
 }
 
-impl<F: Fn(Vec3, Vec3) -> Option<Route>> Router<'_, F> {
-    fn search(mut self, start: Vec3, first: &[Goal]) -> Option<Route> {
-        let stop = Stop {
-            at: start,
-            paid: 0.0,
-            came: None,
+impl<F: Fn(Vec3, Option<Vec3>, Vec3) -> Option<Route>> Router<'_, F> {
+    fn follow(&mut self, start: Vec3, along: &[usize]) -> Option<Route> {
+        self.stops = vec![Stop::first(start)];
+        for (stop, &index) in along.iter().enumerate() {
+            let leg = self.leg(stop, self.crossings[index].from)?;
+            self.connects(stop, Goal::Crossing(index), &leg)
+                .then_some(())?;
+            self.stops.push(Stop::past(
+                &self.crossings[index],
+                0.0,
+                (stop, self.crossings[index].link, leg),
+            ));
+        }
+        let leg = self.leg(along.len(), self.finish)?;
+        self.connects(along.len(), Goal::Finish, &leg)
+            .then_some(())?;
+        self.assemble(along.len(), leg)
+    }
+
+    fn connects(&self, stop: usize, goal: Goal, leg: &Route) -> bool {
+        let from = &self.stops[stop];
+        let departs = |first: &Vec3| from.came.is_none() || near(*first, from.at, self.agent);
+        let arrives = |last: &Vec3| match goal {
+            Goal::Finish => true,
+            Goal::Crossing(index) => near(*last, self.crossings[index].from, self.agent),
         };
-        self.reach(stop, first);
+        leg.points.first().is_some_and(departs) && leg.points.last().is_some_and(arrives)
+    }
+
+    fn search(mut self, start: Vec3, first: &[Goal]) -> Option<Route> {
+        self.stops.clear();
+        self.reach(Stop::first(start), first);
         let mut legs = 0;
         while let Some(candidate) = self.cheapest() {
             let Candidate {
@@ -280,11 +360,8 @@ impl<F: Fn(Vec3, Vec3) -> Option<Route>> Router<'_, F> {
                     crossing.closed = true;
                     let ahead = std::mem::take(&mut crossing.ahead);
                     let twin = crossing.twin;
-                    let reached = Stop {
-                        at: crossing.to,
-                        paid: self.stops[stop].paid + price + crossing.toll,
-                        came: Some((stop, crossing.link, leg)),
-                    };
+                    let paid = self.stops[stop].paid + price + crossing.toll;
+                    let reached = Stop::past(crossing, paid, (stop, crossing.link, leg));
                     if let Some(twin) = twin {
                         self.crossings[twin].closed = true;
                     }
@@ -339,7 +416,7 @@ impl<F: Fn(Vec3, Vec3) -> Option<Route>> Router<'_, F> {
     fn measure(&mut self, stop: usize, goal: Goal) {
         let (to, rest) = self.ahead(goal);
         let from = &self.stops[stop];
-        let Some(leg) = self.leg(from.at, to) else {
+        let Some(leg) = self.leg(stop, to) else {
             return;
         };
         let (Some(&first), Some(&last)) = (leg.points.first(), leg.points.last()) else {
@@ -363,15 +440,18 @@ impl<F: Fn(Vec3, Vec3) -> Option<Route>> Router<'_, F> {
         });
     }
 
-    fn leg(&self, from: Vec3, to: Vec3) -> Option<Route> {
+    fn leg(&self, stop: usize, to: Vec3) -> Option<Route> {
+        let Stop {
+            at: from, facing, ..
+        } = self.stops[stop];
         if from.xz().distance(to.xz()) <= END_SLACK && near(from, to, self.agent) {
             return self.snapshot.standing(to, self.agent);
         }
-        (self.walk)(from, to)
+        (self.walk)(from, facing, to)
     }
 
     fn price(&self, leg: &Route) -> f32 {
-        let jump = JUMP_COST * self.agent.rate(JUMP);
+        let jump = self.agent.jump_rate();
         leg.points
             .windows(2)
             .zip(leg.actions.iter().skip(1))
@@ -394,7 +474,7 @@ impl<F: Fn(Vec3, Vec3) -> Option<Route>> Router<'_, F> {
             .sum()
     }
 
-    fn assemble(mut self, last: usize, leg: Route) -> Option<Route> {
+    fn assemble(&mut self, last: usize, leg: Route) -> Option<Route> {
         let mut legs = vec![(None, leg)];
         let mut stop = last;
         while let Some((before, link, leg)) = self.stops[stop].came.take() {
@@ -443,7 +523,7 @@ fn leave_out_the_exit(leg: &mut Route) {
     let turns = |at: usize| {
         let points = &leg.points;
         let before = (points[at] - points[0]).normalize_or_zero();
-        before.dot((points[at + 1] - points[at]).normalize_or_zero()) < 1.0 - 1e-4
+        before.dot((points[at + 1] - points[at]).normalize_or_zero()) < STRAIGHT
     };
     let last = leg.points.len() - 1;
     if last == 0 {
@@ -534,29 +614,103 @@ mod tests {
         assert_eq!(found, Some(expected));
     }
 
+    fn doorway(base: Vec3, half: f32, edge: Option<f32>, cost: f32) -> bool {
+        let mut dom = Dom::new();
+        let size = Vec3::new(120.0, 2.0, 120.0);
+        let ground = floor(&mut dom, base - Vec3::Y, size);
+        if let Some(edge) = edge {
+            let center = base + Vec3::new(0.0, 9.0, (edge - 60.0) / 2.0);
+            floor(&mut dom, center, Vec3::new(4.0, 20.0, edge + 60.0));
+        }
+        let ends = [-half, half].map(|x| (ground, Vec3::new(x, 1.0, -20.0)));
+        link(&mut dom, ends);
+        let agent = Agent {
+            costs: [(String::new(), cost)].into(),
+            ..agent()
+        };
+        let [start, finish] = [-20.0, 20.0].map(|x| base + Vec3::new(x, 0.0, -20.0));
+        let route = search::find_path(&dom, &mut Physics::new(), start, finish, &agent).unwrap();
+        (route.actions.iter()).any(|action| matches!(action, Action::Custom(_)))
+    }
+
+    #[test]
+    fn a_link_is_left_at_the_cost_studio_leaves_it() {
+        let middle = Vec3::new(2400.0, 400.0, 2592.0);
+        let aside = Vec3::new(2000.0, 400.0, 2600.0);
+        for (base, half, edge, studio) in [
+            (middle, 4.0, 28.0, 11.195),
+            (middle, 4.0, 32.0, 15.387),
+            (middle, 4.0, 36.0, 17.271),
+            (middle, 8.0, 28.0, 5.945),
+            (middle, 8.0, 36.0, 9.135),
+            (aside, 8.0, 20.0, 3.855),
+            (aside, 8.0, 24.0, 7.538),
+        ] {
+            let used = [-0.003, 0.003].map(|off| doorway(base, half, Some(edge), studio + off));
+            assert_eq!(used, [true, false], "{base} {half} {edge}");
+        }
+    }
+
     #[test]
     fn a_cheap_link_beside_a_clear_walk_is_not_taken() {
         for cost in [0.1, 0.5, 1.0] {
-            let mut dom = Dom::new();
-            let ground = floor(
-                &mut dom,
-                Vec3::new(0.0, -1.0, 0.0),
-                Vec3::new(100.0, 2.0, 24.0),
-            );
-            let ends = [-8.0, 8.0].map(|x| (ground, Vec3::new(x, 1.0, 0.5)));
-            link(&mut dom, ends);
+            for half in [4.0, 8.0, 16.0] {
+                let used = doorway(Vec3::new(2000.0, 400.0, 2000.0), half, None, cost);
+                assert!(!used, "{half} {cost}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_costly_link_loses_to_a_walk_far_around_its_wall() {
+        let base = Vec3::new(2400.0, 400.0, 2592.0);
+        let mut dom = Dom::new();
+        let ground = floor(&mut dom, base - Vec3::Y, Vec3::new(120.0, 2.0, 480.0));
+        let wall = Vec3::new(4.0, 20.0, 420.0);
+        floor(&mut dom, base + Vec3::new(0.0, 9.0, -30.0), wall);
+        let ends = [-4.0, 4.0].map(|x| (ground, Vec3::new(x, 1.0, -20.0)));
+        link(&mut dom, ends);
+        let [start, finish] = [-20.0, 20.0].map(|x| base + Vec3::new(x, 0.0, -20.0));
+        for (cost, used) in [(2.0, true), (500.0, false)] {
             let agent = Agent {
                 costs: [(String::new(), cost)].into(),
                 ..agent()
             };
-            let (start, finish) = (Vec3::new(-20.0, 0.0, 0.5), Vec3::new(20.0, 0.0, 0.5));
             let route =
                 search::find_path(&dom, &mut Physics::new(), start, finish, &agent).unwrap();
-            assert!(
-                !route.actions.iter().any(|a| matches!(a, Action::Custom(_))),
-                "{cost}"
-            );
+            let custom = |action: &Action| matches!(action, Action::Custom(_));
+            assert_eq!(route.actions.iter().any(custom), used, "{cost}");
         }
+    }
+
+    #[test]
+    fn the_first_turn_after_a_link_faces_away_from_its_entry() {
+        let base = Vec3::new(800.0, 500.0, 1200.0);
+        let mut dom = Dom::new();
+        let left = Vec3::new(30.0, 2.0, 24.0);
+        let left = floor(&mut dom, base + Vec3::new(-40.0, -1.0, 0.0), left);
+        let right = Vec3::new(30.0, 2.0, 60.0);
+        let right = floor(&mut dom, base + Vec3::new(40.0, -1.0, 0.0), right);
+        floor(
+            &mut dom,
+            base + Vec3::new(40.0, 5.0, 8.0),
+            Vec3::new(12.0, 10.0, 4.0),
+        );
+        let ends = [
+            (left, Vec3::new(10.0, 1.0, 0.5)),
+            (right, Vec3::new(-10.0, 1.0, 0.5)),
+        ];
+        link(&mut dom, ends);
+        let agent = Agent {
+            radius_explicit: true,
+            waypoint_spacing: f32::INFINITY,
+            ..agent()
+        };
+        let (start, finish) = (Vec3::new(-32.0, 0.0, 0.5), Vec3::new(40.0, 0.0, 24.0));
+        let ends = [start, finish].map(|end| base + end);
+        let route = search::find_path(&dom, &mut Physics::new(), ends[0], ends[1], &agent).unwrap();
+        let turn = route.points[route.points.len() - 2] - base;
+        assert!(turn.distance(Vec3::new(33.23, 0.0, 13.82)) < 0.01, "{turn}");
     }
 
     #[test]
