@@ -500,25 +500,31 @@ fn a_destroyed_seat_reports_no_hinges() {
 fn a_seat_drives_its_wheels_by_how_fast_the_car_goes() {
     let still = Vec3::ZERO;
     let back = |speed: f32| Vec3::Z * speed;
-    for (going, throttle, steer, turn_speed, spun, left, right) in [
-        (still, 1, 0, 1.0, 0.0, 13.4, 13.4),
-        (still, -1, 0, 1.0, 0.0, -13.4, -13.4),
-        (back(7.0), 1, 0, 1.0, 0.0, 6.7, 6.7),
-        (Vec3::X * 7.0, 1, 0, 1.0, 0.0, 6.7, 6.7),
-        (back(7.7), 1, 0, 1.0, 10.0, 10.0, 10.0),
-        (back(8.1), 1, 0, 1.0, 10.0, 0.0, 0.0),
-        (Vec3::new(6.0, 0.0, 6.0), 1, 0, 1.0, 10.0, 0.0, 0.0),
-        (still, 1, 1, 1.0, 0.0, 18.9, 0.0),
-        (still, 1, -1, 4.0, 0.0, 0.0, 18.9),
-        (still, -1, 1, 1.0, 0.0, -18.9, 0.0),
-        (still, 0, 1, 1.0, 0.0, 18.9, -18.9),
-        (back(7.7), 1, 1, 1.0, 0.0, 18.9, 0.0),
-        (back(8.1), 1, 1, 1.0, 10.0, 0.0, 0.0),
-        (still, 1, 1, 0.0, 0.0, 13.4, 13.4),
-        (still, -1, 1, 0.0, 0.0, -13.4, 13.4),
-        (still, 1, 0, 1.0, 50.0, 63.4, 63.4),
-        (still, 0, 0, 1.0, 50.0, 36.6, 36.6),
-        (still, 0, 0, 1.0, 5.0, 1.3, 1.3),
+    for (going, yaw, throttle, steer, turn_speed, spun, left, right) in [
+        (still, 0.0, 1, 0, 1.0, 0.0, 13.4, 13.4),
+        (still, 0.0, -1, 0, 1.0, 0.0, -13.4, -13.4),
+        (back(7.0), 0.0, 1, 0, 1.0, 0.0, 6.7, 6.7),
+        (Vec3::X * 7.0, 0.0, 1, 0, 1.0, 0.0, 6.7, 6.7),
+        (back(7.7), 0.0, 1, 0, 1.0, 10.0, 10.0, 10.0),
+        (back(8.1), 0.0, 1, 0, 1.0, 10.0, 0.0, 0.0),
+        (Vec3::new(6.0, 0.0, 6.0), 0.0, 1, 0, 1.0, 10.0, 0.0, 0.0),
+        (still, 0.0, 1, 1, 1.0, 0.0, 18.9, 0.0),
+        (still, 0.0, 1, -1, 4.0, 0.0, 0.0, 18.9),
+        (still, 0.0, -1, 1, 1.0, 0.0, -18.9, 0.0),
+        (still, 0.0, 0, 1, 1.0, 0.0, 18.9, -18.9),
+        (back(7.7), 0.0, 1, 1, 1.0, 0.0, 18.9, 0.0),
+        (back(8.1), 0.0, 1, 1, 1.0, 10.0, 0.0, 0.0),
+        (still, 0.0, 1, 1, 0.0, 0.0, 13.4, 13.4),
+        (still, 0.0, -1, 1, 0.0, 0.0, -13.4, 13.4),
+        (still, 0.0, 1, 0, 1.0, 50.0, 63.4, 63.4),
+        (still, 0.0, 0, 0, 1.0, 50.0, 36.6, 36.6),
+        (still, 0.0, 0, 0, 1.0, 5.0, 1.3, 1.3),
+        (still, 0.1, 1, 0, 1.0, 0.0, 20.1, 13.4),
+        (still, -2.0, 1, 0, 1.0, 0.0, 13.4, 26.8),
+        (still, 0.1, -1, 0, 1.0, 0.0, -13.4, -20.1),
+        (still, 0.5, 1, 1, 1.0, 0.0, 16.4, 0.0),
+        (still, 1.5, 1, 1, 1.0, 0.0, 9.5, 9.5),
+        (still, 1.5, 0, 1, 1.0, 0.0, 0.0, 0.0),
     ] {
         let mut dom = Dom::new();
         let mut physics = Physics::new();
@@ -534,11 +540,13 @@ fn a_seat_drives_its_wheels_by_how_fast_the_car_goes() {
         }
         run(&mut physics, &mut dom, 1.0 / 60.0);
         let seat = *physics.vehicles.keys().next().unwrap();
+        let middle = physics.world.bodies[physics.body_of(seat).unwrap()].center_of_mass();
         for (part, turning) in wheels.iter().map(|&w| (w, spun)).chain([(seat, 0.0)]) {
             let body = physics.body_of(part).unwrap();
             let body = &mut physics.world.bodies[body];
-            body.set_linvel(going, true);
-            body.set_angvel(Vec3::X * turning, true);
+            let round = (Vec3::Y * yaw).cross(body.center_of_mass() - middle);
+            body.set_linvel(going + round, true);
+            body.set_angvel(Vec3::X * turning + Vec3::Y * yaw, true);
         }
         set(&mut dom, seat, "MaxSpeed", Value::Float32(8.0));
         set(&mut dom, seat, "Torque", Value::Float32(1.0));
@@ -546,15 +554,16 @@ fn a_seat_drives_its_wheels_by_how_fast_the_car_goes() {
         set(&mut dom, seat, "Throttle", Value::Int32(throttle));
         set(&mut dom, seat, "Steer", Value::Int32(steer));
         run(&mut physics, &mut dom, 0.4);
+        let right_side = physics.world.bodies[physics.body_of(seat).unwrap()].rotation() * Vec3::X;
         let spin = |part| {
             let body = physics.body_of(part).unwrap();
-            physics.world.bodies[body].angvel().x
+            physics.world.bodies[body].angvel().dot(right_side)
         };
         let found = [spin(wheels[0]) - spin(seat), spin(wheels[1]) - spin(seat)];
         for (found, wanted) in found.into_iter().zip([left, right]) {
             assert!(
                 (found - wanted).abs() < 1.5,
-                "{going} throttle {throttle} steer {steer}/{turn_speed}: {found} for {wanted}"
+                "{going} yaw {yaw} throttle {throttle} steer {steer}/{turn_speed}: {found} for {wanted}"
             );
         }
     }
@@ -577,7 +586,8 @@ fn a_car_glides_on_wheels_a_strong_brake_shakes() {
         }
         set(&mut dom, seat, "MaxSpeed", Value::Float32(0.0));
         set(&mut dom, seat, "Torque", Value::Float32(torque));
-        set(&mut dom, seat, "TurnSpeed", Value::Float32(0.0));
+        set(&mut dom, seat, "TurnSpeed", Value::Float32(1.0));
+        set(&mut dom, seat, "Steer", Value::Int32(1));
         set(&mut dom, seat, "Throttle", Value::Int32(1));
         run(&mut physics, &mut dom, 1.0);
         let body = physics.body_of(seat).unwrap();

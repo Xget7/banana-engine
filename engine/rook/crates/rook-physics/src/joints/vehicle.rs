@@ -1,5 +1,3 @@
-use std::f32::consts::SQRT_2;
-
 use crate::joints::constraints::{Drive, apply_drive};
 use crate::joints::{held_frame, part_joints};
 use crate::*;
@@ -8,6 +6,7 @@ const TORQUE_PER_TORQUE: f32 = 1000.0;
 const BRAKE_PER_TORQUE: f32 = 100.0;
 const UNDER_MAX_SPEED: f32 = 0.5;
 const TOP_SPIN: f32 = 240.0;
+const VEER: f32 = 5.0;
 const BESIDE: f32 = 0.1;
 
 #[derive(Debug)]
@@ -54,11 +53,11 @@ impl Controls {
         self.throttle == 0.0 && self.steer == 0.0
     }
 
-    fn direction(&self, side: f32) -> f32 {
+    fn direction(&self, side: f32, yaw: f32) -> f32 {
         if self.steer == 0.0 || side == 0.0 {
             return self.throttle;
         }
-        if self.turn_speed <= 0.0 {
+        if yaw.abs() >= self.turn_speed {
             let apart = self.throttle < 0.0 && self.steer > 0.0 && side > 0.0;
             return if apart { 1.0 } else { self.throttle };
         }
@@ -72,13 +71,29 @@ impl Controls {
         }
     }
 
-    fn drive(&self, wheel: Wheel, speed: f32, turns: f32) -> Drive {
-        let strength = if self.steer != 0.0 && self.turn_speed != 0.0 {
-            self.torque * SQRT_2
+    fn steering_share(&self, yaw: f32) -> f32 {
+        if self.turn_speed == 0.0 {
+            1.0
         } else {
-            self.torque
+            (2.0 - yaw.abs() / self.turn_speed).abs().sqrt()
+        }
+    }
+
+    fn veering_share(&self, side: f32, yaw: f32) -> f32 {
+        if side * self.throttle * yaw < 0.0 {
+            (VEER * yaw.abs()).min(1.0)
+        } else {
+            0.0
+        }
+    }
+
+    fn drive(&self, wheel: Wheel, speed: f32, yaw: f32, turns: f32) -> Drive {
+        let direction = self.direction(wheel.side, yaw);
+        let (whole, extra) = if self.steer == 0.0 {
+            (1.0, self.veering_share(wheel.side, yaw))
+        } else {
+            (self.steering_share(yaw), 0.0)
         };
-        let direction = self.direction(wheel.side);
         if speed >= self.max_speed || direction == 0.0 {
             return Drive::Speed {
                 speed: if turns == 0.0 {
@@ -86,18 +101,18 @@ impl Controls {
                 } else {
                     -TOP_SPIN.copysign(turns)
                 },
-                max_torque: strength,
+                max_torque: self.torque * (whole + extra),
                 acceleration: f32::INFINITY,
             };
         }
         let share = if self.steer == 0.0 {
             (self.max_speed - UNDER_MAX_SPEED - speed).clamp(0.0, 1.0)
         } else {
-            1.0
+            whole
         };
         Drive::Speed {
             speed: direction * TOP_SPIN * wheel.onward,
-            max_torque: strength * share,
+            max_torque: self.torque * (share + extra),
             acceleration: f32::INFINITY,
         }
     }
@@ -256,9 +271,9 @@ impl Physics {
                 if controls.idle() != idle {
                     continue;
                 }
-                let going = (vehicle.body)
+                let (going, yaw) = (vehicle.body)
                     .and_then(|b| self.world.bodies.get(b))
-                    .map_or(0.0, |b| b.linvel().length());
+                    .map_or((0.0, 0.0), |b| (b.linvel().length(), b.angvel().y));
                 for wheel in &vehicle.wheels {
                     let Some(j) = self.world.impulse_joints.get(wheel.joint) else {
                         continue;
@@ -288,7 +303,7 @@ impl Physics {
                                 }
                             })
                             .is_some_and(|wheel| self.touches(wheel));
-                        controls.drive(*wheel, going, if rolls { turns } else { 0.0 })
+                        controls.drive(*wheel, going, yaw, if rolls { turns } else { 0.0 })
                     };
                     if let Some(new) = apply_drive(&j.data, JointAxis::AngX, drive, 0.0)
                         && let Some(j) = self.world.impulse_joints.get_mut(wheel.joint, !idle)

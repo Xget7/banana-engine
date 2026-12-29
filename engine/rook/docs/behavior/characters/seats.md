@@ -74,8 +74,7 @@ The torque was then measured on cars held in the air at a set velocity, with whe
 - Each joint gets 1000 × `Torque`, whatever the size of its wheel.
 - Without steer that torque falls to 0 over the last stud a second before `MaxSpeed` - 0.5: half of it at 7 for a `MaxSpeed` of 8, and a tenth at 7.4.
   From there to `MaxSpeed` the wheels roll free, and from `MaxSpeed` on the same torque holds them still.
-- With steer the torque is √2 times as large unless `TurnSpeed` is 0, and it stays whole up to `MaxSpeed`.
-- `TurnSpeed` counts only by its sign, as 0.5, 1, 2 and 4 give the same rows.
+- With steer the torque stays whole up to `MaxSpeed`, and how fast the car already turns sets its size: see [turning](#how-fast-a-steered-car-turns).
 
 | `TurnSpeed` | Throttle | Steer | Left, right |
 |---|---|---|---|
@@ -92,11 +91,29 @@ The torque was then measured on cars held in the air at a set velocity, with whe
 
 - With no throttle and no steer the joints brake with 100 × `Torque` for each radian a second they turn, up to 1000 × `Torque`.
 - A held wheel in the air shakes by what the torque turns it in 1/240 s, and one on the floor by what it turns it in 1/60 s: its spin changes sign every frame, 7.6 rad/s apart at `Torque` 8 and 10.6 with steer (sets `be611-drag` and `be611-shake`).
-  A car sliding on such wheels is slowed as on locked ones until its speed is near that shake, and glides on from there: at 9.9 and 11.3 studs a second for those two, where Rook glides at 5.3 and 8.4.
+  A car sliding on such wheels is slowed as on locked ones until its speed is near that shake, and glides on from there: at 9.9 and 11.3 studs a second for those two, where Rook glides at 4.4 and 8.3.
   Rook keeps a held wheel's torque turned one way for the whole frame while the wheel touches something, and holds it still in the air.
 - A joint turns about the seat's right axis, and one across that axis, as a steering column is, is left alone.
 - A wheel within 0.1 studs of the seat's middle follows the throttle alone (Approximation, unmeasured).
 - Studio's wheels also lose about 1 rad/s and 5 percent of their spin each second, and Rook's about 1 (Approximation).
+
+### How fast a steered car turns
+
+Measured in Studio 0.751 on 2026-12-29 on cars held in the air at a set velocity and turned at a set rate (set `BE-611/seatturn`).
+The rate is the world Y part of the seat's `AssemblyAngularVelocity`: a roll, a pitch or a turn about a tilted car's own up axis counts only by that part.
+
+- With steer the torque is √|2 - rate / `TurnSpeed`| times 1000 × `Torque`: √2 on a car that does not turn, and 1 at `TurnSpeed`.
+  A `TurnSpeed` of 0 gives 1.
+- From `TurnSpeed` on, the wheels stop steering and follow the rows of the table for 0 or less, with that same torque.
+  With no throttle they are held.
+- Both directions of the turn count alike, also a turn against the steer.
+- Without steer the side that adds to the turn gets more torque: 5 times the rate in rad/s, up to as much again, whatever `TurnSpeed` is.
+  It gets the same extra torque while the wheels are held above `MaxSpeed`.
+  So a car that drives straight veers by itself once a wheel slips.
+
+On the floor, from 2 s on, a default `VehicleSeat` with throttle and steer goes 22 to 27 studs/s at 0.8 to 1.4 rad/s in Studio, and 26 to 27 at 1.1 to 1.3 in Rook.
+With steer alone it turns in place at 0.9 to 1.2 rad/s in both.
+With throttle alone Studio's car veers at 0.4 to 1.1 rad/s and Rook's at 0.3 (Approximation).
 
 ## Who simulates the car
 

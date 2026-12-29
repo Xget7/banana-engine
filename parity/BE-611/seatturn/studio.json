@@ -1,0 +1,29 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "server/probes/x": [
+   [
+    "BE-611 turn: yaw 0 speed 0 throttle 1 steer 0 TurnSpeed 1 | wheels 1.0 1.0",
+    "BE-611 turn: yaw 0.1 speed 0 throttle 1 steer 0 TurnSpeed 1 | wheels 1.5 1.0",
+    "BE-611 turn: yaw -2 speed 0 throttle 1 steer 0 TurnSpeed 1 | wheels 1.0 2.0",
+    "BE-611 turn: yaw 0.3 speed 9 throttle 1 steer 0 TurnSpeed 1 | wheels -2.2 -1.1",
+    "BE-611 turn: yaw 0 speed 0 throttle 1 steer 1 TurnSpeed 1 | wheels 1.4 -1.6",
+    "BE-611 turn: yaw 1.5 speed 0 throttle 1 steer 1 TurnSpeed 1 | wheels 0.7 0.7",
+    "BE-611 turn: yaw 1.5 speed 0 throttle 1 steer 1 TurnSpeed 3 | wheels 1.2 -1.3",
+    "BE-611 turn: yaw 1.5 speed 0 throttle 0 steer 1 TurnSpeed 1 | wheels -0.8 -0.8",
+    "done"
+   ],
+   [
+    "BE-611 turn: yaw 0 speed 0 throttle 1 steer 0 TurnSpeed 1 | wheels 1.0 1.0",
+    "BE-611 turn: yaw 0.1 speed 0 throttle 1 steer 0 TurnSpeed 1 | wheels 1.5 1.0",
+    "BE-611 turn: yaw -2 speed 0 throttle 1 steer 0 TurnSpeed 1 | wheels 1.0 2.0",
+    "BE-611 turn: yaw 0.3 speed 9 throttle 1 steer 0 TurnSpeed 1 | wheels -2.2 -1.1",
+    "BE-611 turn: yaw 0 speed 0 throttle 1 steer 1 TurnSpeed 1 | wheels 1.4 -1.6",
+    "BE-611 turn: yaw 1.5 speed 0 throttle 1 steer 1 TurnSpeed 1 | wheels 0.7 0.7",
+    "BE-611 turn: yaw 1.5 speed 0 throttle 1 steer 1 TurnSpeed 3 | wheels 1.2 -1.3",
+    "BE-611 turn: yaw 1.5 speed 0 throttle 0 steer 1 TurnSpeed 1 | wheels -0.8 -0.8",
+    "done"
+   ]
+  ]
+ }
+}
