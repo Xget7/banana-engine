@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glam::{Vec2, Vec3, Vec3Swizzles};
+use glam::{Vec3, Vec3Swizzles};
 use rook_dom::{Dom, InstanceId};
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -59,7 +59,7 @@ pub struct Claimant {
 
 struct Claim<'a> {
     player: InstanceId,
-    at: Vec2,
+    at: Vec3,
     reach: f32,
     holds: Option<&'a Holds>,
 }
@@ -121,7 +121,7 @@ impl Physics {
                 let joined = *nearby.joined.entry(c.player).or_insert(now);
                 Some(Claim {
                     player: c.player,
-                    at: c.at?.xz(),
+                    at: c.at?,
                     reach: reach(now - joined),
                     holds: c.holds.as_ref(),
                 })
@@ -213,10 +213,10 @@ impl Physics {
                     mass += weight;
                 }
             }
-            let middle = (sum / mass).xz();
+            let middle = sum / mass;
             let owner = (claims.iter())
                 .filter(|_| !kept && mass > 0.0)
-                .map(|c| (middle.distance(c.at), c))
+                .map(|c| ((middle - c.at).abs().max_element(), c))
                 .filter(|(gap, c)| gap + group.size <= c.reach)
                 .filter(|(_, c)| c.holds.is_none_or(|holds| (holds.0)(dom, &parts)))
                 .min_by(|a, b| a.0.total_cmp(&b.0))

@@ -1,0 +1,39 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "server/probes/reach": [
+   [
+    "BE-633 reach 40 0 0 0 s after the first",
+    "BE-633 reach 40 0 40 0 s after the first",
+    "BE-633 reach 0 40 0 0 s after the first",
+    "BE-633 reach 40 40 0 0 s after the first",
+    "BE-633 reach -40 40 40 0 s after the first",
+    "BE-633 reach 0 60 0 8 s after the first",
+    "BE-633 reach -40 60 0 8 s after the first",
+    "BE-633 reach -40 20 0 0 s after the first",
+    "BE-633 reach -60 20 0 8 s after the first",
+    "BE-633 reach 0 -40 0 0 s after the first",
+    "BE-633 reach 50 0 0 5 s after the first",
+    "BE-633 reach 0 0 60 8 s after the first",
+    "BE-633 reach 0 50 0 5 s after the first",
+    "done"
+   ],
+   [
+    "BE-633 reach 40 0 0 0 s after the first",
+    "BE-633 reach 40 0 40 0 s after the first",
+    "BE-633 reach 0 40 0 0 s after the first",
+    "BE-633 reach 40 40 0 0 s after the first",
+    "BE-633 reach -40 40 40 0 s after the first",
+    "BE-633 reach 0 60 0 8 s after the first",
+    "BE-633 reach -40 60 0 8 s after the first",
+    "BE-633 reach -40 20 0 0 s after the first",
+    "BE-633 reach -60 20 0 8 s after the first",
+    "BE-633 reach 0 -40 0 0 s after the first",
+    "BE-633 reach 50 0 0 5 s after the first",
+    "BE-633 reach 0 0 60 8 s after the first",
+    "BE-633 reach 0 50 0 5 s after the first",
+    "done"
+   ]
+  ]
+ }
+}

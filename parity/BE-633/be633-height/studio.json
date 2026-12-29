@@ -1,0 +1,33 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "server/probes/height": [
+   [
+    "BE-633 height 10 player player player player",
+    "BE-633 height 25 server server player player",
+    "BE-633 height 50 server server server player",
+    "BE-633 height 75 server server server player",
+    "BE-633 height 100 server server server server",
+    "BE-633 height 150 server server server server",
+    "BE-633 height 200 server server server server",
+    "BE-633 height 300 server server server server",
+    "BE-633 height 600 server server server server",
+    "BE-633 height 2000 server server server server",
+    "done"
+   ],
+   [
+    "BE-633 height 10 player player player player",
+    "BE-633 height 25 server server player player",
+    "BE-633 height 50 server server server player",
+    "BE-633 height 75 server server server player",
+    "BE-633 height 100 server server server server",
+    "BE-633 height 150 server server server server",
+    "BE-633 height 200 server server server server",
+    "BE-633 height 300 server server server server",
+    "BE-633 height 600 server server server server",
+    "BE-633 height 2000 server server server server",
+    "done"
+   ]
+  ]
+ }
+}

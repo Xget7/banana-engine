@@ -1,0 +1,41 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "server/probes/npc": [
+   [
+    "BE-633 npc nil stand owner server manual state Running seen Running",
+    "BE-633 npc nil walk owner server manual state Running seen",
+    "BE-633 npc nil walked 7",
+    "BE-633 npc nil jump owner server manual state Running seen Jumping Freefall Landed Running",
+    "BE-633 npc nil seat owner error state Seated seen Seated",
+    "BE-633 npc nil unseat owner player state Running seen Jumping Running",
+    "BE-633 npc nil later owner player state Running seen",
+    "BE-633 npc auto stand owner player state Running seen Running",
+    "BE-633 npc auto walk owner player state Running seen",
+    "BE-633 npc auto walked 7",
+    "BE-633 npc auto jump owner player state Running seen Jumping Freefall Landed Running",
+    "BE-633 npc auto seat owner error state Seated seen Seated",
+    "BE-633 npc auto unseat owner server state Running seen Jumping Freefall Landed Running",
+    "BE-633 npc auto later owner player state Running seen",
+    "done"
+   ],
+   [
+    "BE-633 npc nil stand owner server manual state Running seen Running",
+    "BE-633 npc nil walk owner server manual state Running seen",
+    "BE-633 npc nil walked 7",
+    "BE-633 npc nil jump owner server manual state Running seen Jumping Freefall Landed Running",
+    "BE-633 npc nil seat owner error state Seated seen Seated",
+    "BE-633 npc nil unseat owner player state Running seen Jumping Freefall Landed Running",
+    "BE-633 npc nil later owner player state Running seen",
+    "BE-633 npc auto stand owner player state Running seen Running",
+    "BE-633 npc auto walk owner player state Running seen",
+    "BE-633 npc auto walked 7",
+    "BE-633 npc auto jump owner player state Running seen Jumping Freefall Landed Running",
+    "BE-633 npc auto seat owner error state Seated seen Seated",
+    "BE-633 npc auto unseat owner server state Running seen Jumping Freefall Landed Running",
+    "BE-633 npc auto later owner player state Running seen",
+    "done"
+   ]
+  ]
+ }
+}

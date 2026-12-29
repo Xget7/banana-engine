@@ -99,12 +99,14 @@ Roblox documents that the engine picks one owner for a whole mechanism, and that
   assemblies (a joint's `Part0`, `Part1` or `Enabled`, a joint added or
   removed, `Anchored`) put the assembly back to automatic, read before
   every question about ownership, so a script sees the reset at once. A
-  player that leaves loses what it owned, and Rook's server takes it (not
-  what Studio does, see below).
+  player that leaves loses what it owned, and automatic ownership decides
+  again.
   A destroyed part drops out of its setting, and the rest of the mechanism keeps it, as after a destroyed constraint (Inference).
 - Automatic ownership gives a character to its player, and a loose assembly (a mechanism, taken as one) to the nearest player who reaches it.
-  A player reaches a horizontal distance of 24 studs on joining, 5% more each second, up to 1000 (Studio 0.751, sets `be633-radius` and `be633-clock`; a respawn doesn't start it again).
-  It is measured from the character's root to the mechanism's centre of mass, and the largest part's half diagonal across the ground has to fit inside it too, so height doesn't count and a large part is reached later (sets `be633-shape` and `be029-ownauto-size`).
+  A player reaches 24 studs on joining, 5% more each second, up to 1000 (Studio 0.751, sets `be633-radius` and `be633-clock`; a respawn doesn't start it again).
+  The reach is a box along the world's axes: the gap is the largest of the three distances from the character's root to the mechanism's centre of mass, so a part 40 studs away on all three axes is taken at the same moment as one 40 studs away on one (set `be633-reach`).
+  A part 100 studs up stays with the server until the reach gets there (set `be633-height`).
+  The largest part's half diagonal across the ground has to fit inside it too, so a large part is reached later (set `be029-ownauto-size`).
   It goes back to the server as soon as no player reaches it, with no margin (set `be633-shape`).
   With `StreamingEnabled`, a loose mechanism goes only to a player whose client holds it, however far the reach: one spawned outside what a client holds, or streamed out of it, stays with the server and falls (Studio 0.751, set `be633-held`).
   A script's `SetNetworkOwner` isn't held to this.
@@ -177,10 +179,5 @@ Checked 2026-12-19 in local two-client sessions, not in Studio
 - A pose sent by a client that no longer owns the assembly is rejected
   at the server, including a stale pose that arrives after the transfer;
   the current owner's pose is taken.
-- When the owner leaves, Rook's server takes the assembly back and the
-  remaining client sees it simulated by the server until another player reaches it.
-  Studio 0.751 differs:
-  with two clients, a part set to the first player with `SetNetworkOwner`
-  answered the second player three seconds after the first left
-  (set `multi-client/replication`). The part lay 30 studs from the second
-  player's character, and `GetNetworkOwnershipAuto()` was not read.
+- When the owner leaves, the nearest remaining player whose reach covers the assembly takes it, and the server does when no reach covers it.
+  Studio 0.751 does the same: with two clients, a part set to the first player with `SetNetworkOwner` answered the second player three seconds after the first left (set `multi-client/replication`).

@@ -1,0 +1,25 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "server/probes/size3": [
+   [
+    "BE-029 age start 3",
+    "BE-029 own-trial awake 24 at 24 gap 25 far server near server then200 server then600 server",
+    "BE-029 own-trial awake 24 at 48 gap 48 far server near server then200 server then600 server",
+    "BE-029 own-trial awake 24 at 56 gap 56 far server near server then200 server then600 server",
+    "BE-029 own-trial awake 24 at 72 gap 72 far server near server then200 server then600 server",
+    "BE-029 own-trial awake 24 at 100 gap 100 far server near server then200 server then600 server",
+    "done"
+   ],
+   [
+    "BE-029 age start 3",
+    "BE-029 own-trial awake 24 at 24 gap 25 far server near server then200 server then600 server",
+    "BE-029 own-trial awake 24 at 48 gap 48 far server near server then200 server then600 server",
+    "BE-029 own-trial awake 24 at 56 gap 56 far server near server then200 server then600 server",
+    "BE-029 own-trial awake 24 at 72 gap 73 far server near player then200 server then600 server",
+    "BE-029 own-trial awake 24 at 100 gap 98 far server near player then200 server then600 server",
+    "done"
+   ]
+  ]
+ }
+}
