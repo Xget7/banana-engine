@@ -111,6 +111,7 @@ impl Physics {
         }
         let mut todo = Vec::with_capacity(seeds_and_neighbors.len());
         let mut simulated = FxHashSet::default();
+        let mut grouped = FxHashMap::default();
         let mut carried = remote::Carried::default();
         for part in seeds_and_neighbors {
             match self.parts.get(&part) {
@@ -120,10 +121,15 @@ impl Physics {
                         if !body.remote && !body.asm.anchored {
                             simulated.extend(body.asm.members.iter().map(|m| m.part));
                         }
+                        let group = (body.asm.root(), body.asm.members.len());
+                        grouped.extend(body.asm.members.iter().map(|m| (m.part, group)));
                         todo.extend(body.asm.members.iter().map(|m| m.part));
                     }
                 }
-                Some(Home::Static) => self.remove_static(part),
+                Some(Home::Static) => {
+                    grouped.insert(part, (part, 1));
+                    self.remove_static(part);
+                }
                 None => {}
             }
             todo.push(part);
@@ -143,6 +149,15 @@ impl Physics {
             };
             if let Some(asm) = asm {
                 hinges.extend(asm.hinges.iter().map(|h| h.id));
+                let group = grouped.get(&asm.root()).copied();
+                let kept = group.is_some_and(|(_, size)| size == asm.members.len())
+                    && asm
+                        .members
+                        .iter()
+                        .all(|m| grouped.get(&m.part).copied() == group);
+                if !kept {
+                    self.touch.regroup(asm.members.iter().map(|m| m.part));
+                }
                 if let Some(h) = self.add(dom, props, asm) {
                     self.note_release(dom, props, h, &simulated);
                     self.resume_track(dom, props, h, &carried);

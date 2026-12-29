@@ -42,6 +42,14 @@ Part0 has already been read.
   nothing, and one destroyed before the read never did. `Transform` waits for
   the step.
 
+## Touches when an assembly changes
+
+Measured in Studio 0.751 on 2026-12-29 with a box on an anchored part and a box inside a part without collision.
+
+- When a weld joins a part to an assembly or a welded part leaves it, each touch of the assembly fires `TouchEnded` and then `Touched` again.
+- It is the same when the part is welded to the anchored side of the touch.
+- A new size or density, or a part added without a weld, fires nothing.
+
 ## The root part
 
 Measured in Studio 0.747 on 2026-11-12 with welded pairs of loose parts;

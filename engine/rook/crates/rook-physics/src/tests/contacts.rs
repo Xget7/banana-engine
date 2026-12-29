@@ -289,6 +289,28 @@ fn dropped_parts_touch_the_floor() {
 }
 
 #[test]
+fn a_weld_that_joins_or_leaves_an_assembly_repeats_its_touches() {
+    for welded_to_the_floor in [false, true] {
+        let mut dom = Dom::new();
+        let floor = floor(&mut dom);
+        let drop = block(&mut dom, Vec3::new(0.0, 1.0, 0.0), false);
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 1.0);
+        let base = if welded_to_the_floor { floor } else { drop };
+        let hat = block(&mut dom, Vec3::new(0.0, 12.0, 0.0), false);
+        super::joints::weld(&mut dom, base, hat);
+        let repeats = |touches: Vec<Touch>| -> Vec<_> {
+            let row = |t: &Touch| (t.part, t.other, t.began);
+            touches.iter().map(row).collect()
+        };
+        let expected = [(floor, drop, false), (floor, drop, true)];
+        assert_eq!(repeats(run(&mut physics, &mut dom, 0.5)), expected);
+        dom.destroy(hat).unwrap();
+        assert_eq!(repeats(run(&mut physics, &mut dom, 0.5)), expected);
+    }
+}
+
+#[test]
 fn rebuilding_a_resting_body_fires_nothing() {
     let mut dom = Dom::new();
     floor(&mut dom);

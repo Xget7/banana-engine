@@ -61,6 +61,7 @@ pub(crate) struct Tracker {
     /// Colliders removed since the last step: Rapier reports their
     /// contacts ending after they're gone.
     retired: FxHashMap<ColliderHandle, InstanceId>,
+    regrouped: FxHashSet<InstanceId>,
     pub(crate) untouchable: FxHashSet<InstanceId>,
     events: Vec<Touch>,
     pub(crate) summaries: super::summaries::Recorder,
@@ -69,6 +70,10 @@ pub(crate) struct Tracker {
 impl Tracker {
     pub(crate) fn retire(&mut self, collider: ColliderHandle, part: InstanceId) {
         self.retired.insert(collider, part);
+    }
+
+    pub(crate) fn regroup(&mut self, parts: impl IntoIterator<Item = InstanceId>) {
+        self.regrouped.extend(parts);
     }
 
     pub(crate) fn take(&mut self) -> Vec<Touch> {
@@ -81,10 +86,6 @@ impl Tracker {
         }
     }
 
-    /// Turn one frame's collision events into touches. A collider removed
-    /// and re-added in the same frame (its body was rebuilt) keeps touching
-    /// without firing anything; one removed for good ends its touches
-    /// silently if its part left the world, or with TouchEnded if not.
     pub(crate) fn record(
         &mut self,
         events: Vec<CollisionEvent>,
@@ -105,6 +106,13 @@ impl Tracker {
                 CollisionEvent::Started(..) => {
                     if let Some(pos) = removed.iter().position(|p| *p == pair) {
                         removed.swap_remove(pos);
+                        let regrouped = [pair.0, pair.1]
+                            .iter()
+                            .any(|part| self.regrouped.contains(part));
+                        if regrouped && !self.stood.contains(&pair) {
+                            self.push(pair, false);
+                            self.push(pair, true);
+                        }
                     } else if self.touching.insert(pair) && !self.stood.contains(&pair) {
                         self.push(pair, true);
                     }
@@ -130,6 +138,7 @@ impl Tracker {
             }
         }
         self.retired.clear();
+        self.regrouped.clear();
     }
 
     pub(crate) fn stand(

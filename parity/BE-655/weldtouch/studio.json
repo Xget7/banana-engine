@@ -1,0 +1,41 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "server/probes/weldtouch": [
+   [
+    "BE-626 resting settle touch:Box",
+    "BE-626 resting weld end:Box touch:Box",
+    "BE-626 resting unweld end:Box touch:Box",
+    "BE-626 resting weld to the anchored part end:Box touch:Box",
+    "BE-626 resting unweld from the anchored part end:Box touch:Box",
+    "BE-626 resting resize none",
+    "BE-626 resting anchor end:Box",
+    "BE-626 inside settle touch:Box",
+    "BE-626 inside weld end:Box touch:Box",
+    "BE-626 inside unweld end:Box touch:Box",
+    "BE-626 inside weld to the anchored part end:Box touch:Box",
+    "BE-626 inside unweld from the anchored part end:Box touch:Box",
+    "BE-626 inside resize none",
+    "BE-626 inside anchor end:Box",
+    "done"
+   ],
+   [
+    "BE-626 resting settle touch:Box",
+    "BE-626 resting weld end:Box touch:Box",
+    "BE-626 resting unweld end:Box touch:Box",
+    "BE-626 resting weld to the anchored part end:Box touch:Box",
+    "BE-626 resting unweld from the anchored part end:Box touch:Box",
+    "BE-626 resting resize none",
+    "BE-626 resting anchor end:Box",
+    "BE-626 inside settle touch:Box",
+    "BE-626 inside weld end:Box touch:Box",
+    "BE-626 inside unweld end:Box touch:Box",
+    "BE-626 inside weld to the anchored part end:Box touch:Box",
+    "BE-626 inside unweld from the anchored part end:Box touch:Box",
+    "BE-626 inside resize none",
+    "BE-626 inside anchor end:Box",
+    "done"
+   ]
+  ]
+ }
+}

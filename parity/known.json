@@ -32,7 +32,7 @@
   "BE-614/meshes-concave": 1,
   "BE-614/meshes-decomposition": 64,
   "BE-614/precise-probe": 22,
-  "BE-626/joints-touched": 23,
+  "BE-626/joints-touched": 20,
   "BE-626/sweep-rules-characters": 7,
   "BE-631/be631-swing": 3,
   "BE-633/be633-height": 1,
@@ -48,5 +48,6 @@
   "BE-649/be649-two": 0,
   "BE-649/npc-tracks-reg": 2,
   "BE-649/npc-tracks-rep": 12,
+  "BE-655/weldtouch": 0,
   "BE-650/be650-wrap": 0
 }
