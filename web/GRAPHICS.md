@@ -1443,3 +1443,6 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
 - Studio batch 124, 2026-12-29: simulation `262650aacfc4d2ee` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch124`.
   Paths on smooth terrain go around Sand and Mud on the side Studio takes for most costs, and keep the height of the bed on the far bank of a river.
   `BE-591/pathfinding-terrain` differs in 28 rows instead of 46.
+- Studio batch 126, 2026-12-29: simulation `77204a45652c4c58` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch126`.
+  Paths over smooth terrain take the height Studio gives on one-stud steps at a tile edge and at the outer edge of the terrain, and pass a patch of Mud at cost 4 on the side Studio does (BE-591).
+  `BE-591/pathfinding-terrain` differs in 20 rows instead of 28.
