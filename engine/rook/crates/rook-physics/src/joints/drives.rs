@@ -1,4 +1,4 @@
-use crate::joints::constraints::{Piece, SERVO_GAIN};
+use crate::joints::constraints::SERVO_GAIN;
 use crate::joints::held_frame;
 use crate::joints::power::power;
 use crate::joints::soft;
@@ -587,7 +587,7 @@ impl Physics {
             ends,
             joints,
         };
-        if built.spec.pieces.iter().any(Piece::pivots) {
+        if built.spec.drags() {
             self.pivots.insert(id);
         }
         self.constraints.insert(id, built);

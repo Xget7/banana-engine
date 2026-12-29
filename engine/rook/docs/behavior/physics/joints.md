@@ -242,9 +242,9 @@ A motor 10,000 times stiffer creeps as fast, so the creep is what Rapier's solve
 
 ### Speed lost on a pivot
 
-Measured in Studio 0.751 on 2026-12-29 (`parity/BE-631`, set `socket-wait103` and probe `be631-swing`); `rook_physics::joints::pivots`.
+Measured in Studio 0.751 on 2026-12-29 (`parity/BE-631`, set `socket-wait103` and probes `be631-long` and `be631-grid`); `rook_physics::joints::pivots`.
 
-A part that swings on a BallSocketConstraint or a HingeConstraint loses speed in Studio without any friction, the same on both.
+A part that swings on a BallSocketConstraint, a HingeConstraint, a RodConstraint or a taut RopeConstraint loses speed in Studio without any friction.
 Studio moves an assembly in one straight line for a whole step of its own length, 1/60 s for most, and then turns its velocity back onto the joint.
 Each step of length `H` so takes `(ω H)² / 2` of the velocity around the pivot, and none of the spin about the part's own center.
 A model with only that rule and no fitted number gives the turning points of a 1-stud cube 1 stud from its pivot, in degrees:
@@ -262,9 +262,15 @@ A model with only that rule and no fitted number gives the turning points of a 1
   It leaves out turns under 0.3 rad/s, which lose less than 0.1% a second.
   It finds `F` over all the pivots that share a body, and takes from `H` the loss of its own substeps.
 - `H` follows the [speed against size](timestepping.md#observed) of the assembly, and is 1/240 s under `Fixed` stepping, where no swing was measured.
-- Not matched: a 1-stud cube 4 or 8 studs from its pivot loses less in Studio than its speed says, first turning at 171.7 and 176.9 degrees against 167.2 and 173.8.
-  Studio steps it faster than a lone cube of that speed, by a rule not found.
-- Not matched: a RodConstraint loses speed as a pivot does (165.7, 23.4 and 150.3 degrees at 3 studs), and in Rook it does not (178.6, 2.5 and 176.3).
+- A part held far from its center by something anchored steps more often from rest, whatever its speed or density.
+  With `r` the distance from the pivot to the center of mass and `k²` the smallest inertia across that arm divided by the mass, Studio steps it at 120 Hz when `(k² + r²)² / k²` reaches 50, and at 240 Hz when it reaches 100.
+  That form is a fit: it gives the bucket of cubes of 0.5, 1, 2 and 4 studs and of a 4 × 1 × 1 bar held along and across, each measured in arms 0.05 to 0.25 studs apart.
+- Between two free parts of equal density, no arm up to 2.4 studs raised it.
+  With a free part 143 times denser at the pivot, a 1-stud cube reached 120 Hz between 1.7 and 1.8 studs and 240 Hz between 2.0 and 2.1, where an anchored one needs 1.65 and 2.0.
+  Rook raises it only for anchored parts.
+- A part on a RodConstraint or a taut RopeConstraint loses speed by the same rule along the line that holds it, and its arm does not raise its steps.
+  From a horizontal start 3 studs out it turns at 165.7, 23.4 and 150.3 degrees in Studio, and in Rook at 165.5, 23.6 and 150.1.
+  From 8 studs it first turns at 174.2 in Studio and at 172.1 in Rook, because Studio changes [its steps](timestepping.md#observed) later than Rook when a part speeds up and slows down.
 
 ### Motored wheels
 
