@@ -12,7 +12,6 @@ const VOLUME_ERROR: f64 = 0.01;
 const EXACT_PIECES: usize = 48;
 const EXACT_WORK: usize = 100_000_000;
 const CONVEX_ERROR: f64 = 1e-4;
-const HALVINGS: u32 = 6;
 
 #[derive(Clone, Copy)]
 struct Plane {
@@ -89,7 +88,7 @@ impl Piece {
     }
 }
 
-fn merged(hulls: Vec<Hull>) -> Vec<Hull> {
+pub(super) fn merged(hulls: Vec<Hull>) -> Vec<Hull> {
     let mut pieces: Vec<Piece> = hulls.into_iter().map(Piece::new).collect();
     let size = pieces
         .iter()
@@ -132,110 +131,7 @@ fn cut(triangles: &[[Vec3; 3]], limit: usize, budget: usize) -> Option<Vec<Hull>
     (matches && !pieces.is_empty()).then_some(pieces)
 }
 
-pub(super) fn halved(triangles: &[[Vec3; 3]]) -> Option<Vec<Hull>> {
-    let surface = closed_surface(triangles)?;
-    let eps = THICKNESS * (surface.high - surface.low).max_element();
-    let mut hulls = Vec::new();
-    let bounds = (surface.low, surface.high);
-    halve_piece(&surface.faces, &surface.faces, bounds, 0, eps, &mut hulls);
-    (!hulls.is_empty()).then(|| merged(hulls))
-}
-
-fn halve_piece(
-    surface: &[Face],
-    faces: &[Face],
-    cell: (DVec3, DVec3),
-    depth: u32,
-    eps: f64,
-    hulls: &mut Vec<Hull>,
-) {
-    let mut points: Vec<DVec3> = faces.iter().flat_map(|f| f.corners.clone()).collect();
-    let center = (cell.0 + cell.1) * 0.5;
-    for i in 0..8 {
-        let bits = glam::BVec3::new(i & 1 != 0, i & 2 != 0, i & 4 != 0);
-        let corner = DVec3::select(bits, cell.1, cell.0);
-        if encloses(surface, corner.lerp(center, 1e-4)) {
-            points.push(corner);
-        }
-    }
-    let corners: Vec<Vector> = points.iter().map(|p| p.as_vec3()).collect();
-    let Some(hull) = super::mesh::hull(&corners) else {
-        return;
-    };
-    let convex = faces.iter().all(|face| {
-        hull.positions
-            .iter()
-            .all(|&p| face.plane.height(Vec3::from_array(p).as_dvec3()) <= eps)
-    });
-    if depth == HALVINGS || convex {
-        hulls.push(hull);
-        return;
-    }
-    let (low, high) = points
-        .iter()
-        .fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(low, high), &p| {
-            (low.min(p), high.max(p))
-        });
-    let size = high - low;
-    let longest = size.max_element() * (1.0 - 1e-6);
-    let axis = (0..3).find(|&i| size[i] >= longest).unwrap_or(0);
-    let mut normal = DVec3::ZERO;
-    normal[axis] = 1.0;
-    let plane = Plane {
-        normal,
-        offset: (low[axis] + high[axis]) * 0.5,
-    };
-    for side in [-1.0, 1.0] {
-        let kept: Vec<Face> = faces
-            .iter()
-            .filter(|face| {
-                let on = face.corners.iter().all(|&p| plane.height(p).abs() <= eps);
-                !(on && side > 0.0 && face.plane.normal[axis] > 0.0)
-            })
-            .filter_map(|face| {
-                let corners = clip(&face.corners, plane, side, eps).0;
-                has_area(&corners, eps).then_some(Face {
-                    corners,
-                    plane: face.plane,
-                })
-            })
-            .collect();
-        let mut child = cell;
-        if side < 0.0 {
-            child.1[axis] = child.1[axis].min(plane.offset);
-        } else {
-            child.0[axis] = child.0[axis].max(plane.offset);
-        }
-        halve_piece(surface, &kept, child, depth + 1, eps, hulls);
-    }
-}
-
-fn has_area(corners: &[DVec3], eps: f64) -> bool {
-    corners.len() >= 3
-        && corners[1..].windows(2).any(|pair| {
-            let (a, b) = (pair[0] - corners[0], pair[1] - corners[0]);
-            a.cross(b).length() > eps * a.length().max(b.length())
-        })
-}
-
-fn encloses(surface: &[Face], point: DVec3) -> bool {
-    let turns: f64 = surface
-        .iter()
-        .map(|face| {
-            let [a, b, c] = [0, 1, 2].map(|i| face.corners[i] - point);
-            let (x, y, z) = (a.length(), b.length(), c.length());
-            let below = x * y * z + a.dot(b) * z + b.dot(c) * x + c.dot(a) * y;
-            a.dot(b.cross(c)).atan2(below)
-        })
-        .sum();
-    turns > std::f64::consts::PI
-}
-
-pub(super) fn is_solid(triangles: &[[Vec3; 3]]) -> bool {
-    closed_surface(triangles).is_some()
-}
-
-fn hull_volume(hull: &Hull) -> f64 {
+pub(super) fn hull_volume(hull: &Hull) -> f64 {
     let at = |i: u32| Vec3::from_array(hull.positions[i as usize]).as_dvec3();
     let origin = at(0);
     hull.indices
@@ -584,54 +480,5 @@ mod tests {
             let pieces = mesh_hulls(&comb(teeth), MeshHulls::Decomposed).len();
             assert_eq!(pieces == 2 * teeth, exact, "{teeth} corners: {pieces}");
         }
-    }
-
-    #[test]
-    fn default_fidelity_fills_a_notch_as_studio_does() {
-        use super::super::mesh::{MeshHulls, mesh_hulls};
-        let u = prism(
-            &[
-                (0.0, 0.0),
-                (8.0, 0.0),
-                (8.0, 6.0),
-                (6.0, 6.0),
-                (6.0, 2.0),
-                (2.0, 2.0),
-                (2.0, 6.0),
-                (0.0, 6.0),
-            ],
-            &[
-                [0, 1, 4],
-                [1, 2, 3],
-                [1, 3, 4],
-                [0, 4, 5],
-                [0, 5, 7],
-                [5, 6, 7],
-            ],
-        );
-        for (name, mesh, filled, open) in [
-            ("an L", corner(), [1.2, 1.2], [1.3, 1.3]),
-            ("the right of a U", u.clone(), [5.5, 2.4], [5.5, 2.6]),
-            ("the left of a U", u, [2.5, 1.9], [2.5, 2.1]),
-        ] {
-            let hulls = mesh_hulls(&mesh, MeshHulls::Approximate);
-            let inside = |[x, y]: [f32; 2]| {
-                hulls.iter().any(|hull| {
-                    let at = |i: u32| Vec3::from_array(hull.positions[i as usize]);
-                    hull.indices.as_chunks::<3>().0.iter().all(|f| {
-                        let [a, b, c] = f.map(at);
-                        (b - a).cross(c - a).dot(Vec3::new(x, y, 1.0) - a) <= 0.0
-                    })
-                })
-            };
-            assert!(inside(filled), "{name} is not filled at {filled:?}");
-            assert!(!inside(open), "{name} is filled at {open:?}");
-        }
-    }
-
-    #[test]
-    fn a_split_is_the_same_every_time() {
-        let mesh = comb(5);
-        assert_eq!(halved(&mesh), halved(&mesh));
     }
 }

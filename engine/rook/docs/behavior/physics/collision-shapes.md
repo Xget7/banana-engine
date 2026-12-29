@@ -69,30 +69,54 @@ triangles:*
   an open bowl flat at the rim. `Default` caps the box and keeps a hollow in
   the bowl.
 
-Under `Default` Rook halves a closed mesh that is not convex, as Studio does: each piece is cut at the middle of its own bounds, across its longest side, until it is convex or six cuts deep, and each last piece collides as its hull.
-A face lying on a cut goes to the piece below it, also when its solid is in the piece above.
-Measured 0.751: on 77 L prisms of many sizes and arm widths (set `lfill105`) Rook's rays come within 0.02 studs of Studio's on 72, and on the five prisms of `meshes-concave` every ray but the 3 on the long L.
-On four of the other five and on the long L, Studio stops early, leaving a small fill in a larger piece, and no rule for that was found.
-The fifth is 0.08 studs off.
+Under `Default` Rook cuts a mesh as Studio does, with the convex decomposition John Ratcliff published and Bullet ships in its extras, at depth 6 and 5 percent and without joining hulls.
+Rook has its own implementation (`shape/approximate.rs`), in single precision, since the rounding of a cut decides later cuts.
+
+- A piece is a set of triangles, and starts as the whole mesh in its own coordinates.
+- A piece six cuts deep, or whose hollow is at most 5 percent of the volume of the whole mesh's hull, collides as its hull.
+- Any other piece is cut at the middle of its own bounds across its longest side, with x before y before z when sides are equal.
+- The cut is not closed, so a piece is an open mesh, its bounds come from its own triangles only, and a solid that no triangle reaches is left empty.
+- A corner on the cut goes to one side, which depends on the other two sides of the bounds: for a cut across x to the lower side when z is at most as long as y, across y to the lower side when x is longer than z, and across z to the lower side when x is at most as long as y.
+- A piece without volume collides as a flat sheet.
+- The corners of a hull are first moved to a grid of 10,216 steps over the piece's own bounds on each axis, rounded towards its center, as Bullet's `btConvexHullComputer` does.
+
+The hollow of a piece is the sum over its triangles of a wedge between the triangle and the hull face that looks most the same way, within 45 degrees.
+A triangle on a hull face, within 0.001, or at most 0.05 studs from it counts as nothing.
+The published wedge has faces wound the wrong way and is measured from the mesh's origin, so moving a mesh from its origin or turning the corners of its triangles changes where Studio stops, and Rook repeats that.
+The grid matters for the same reason: on a piece longer than about 10 studs a step is more than the 0.001 within which a triangle lies on a hull face, so a round convex sheet reads as hollow and is cut until its pieces are small.
+Studio therefore cuts an open bowl 12 studs wide into four quarters, and leaves the lid on the same bowl at half the size.
+An open mesh and one turned inside out follow the same rule.
+
+Measured 0.751 (2026-12-29) by casting rays on Studio's part and on Rook's hulls offline, with a difference of more than 0.03 studs counted as off:
+
+| Meshes | Off before | Off now |
+| --- | --- | --- |
+| 104 prisms the rule was found on | 14 | 0 |
+| 144 L and plus prisms of a size sweep, used for the rule too | 14 | 0 |
+| 65 copies of five L prisms, moved, or with other corner and triangle orders | 24 | 0 |
+| `bowl192`, `torus192`, `torus768` and a frame, rays off | 23, 4, 8, 4 | 0, 0, 0, 0 |
+| `bowl768`, rays off | 29 | 0 |
+| 24 open bowls and cups that pointed to the grid, rays off of 2,880 | 88 | 2 |
+| 60 random meshes not used for the rule, rays off of 7,200 | 266 | 46 |
+| 48 open, inside out, tiny and huge meshes, rays off of 5,760 | 536 | 38 |
+
 The path is only for meshes built at run time, since a mesh from a file collides as the hulls saved in it.
-The table gives VHACD before the halving, then the halving (release build, medians of 5 alternating runs on a loaded machine).
-Times are in ms, the step ones per 1/60 s frame over the first second, and memory is the process's peak in MB.
+The table gives the halving Rook used before, then this rule (release build, the least of 5 to 63 runs on a loaded machine).
 
-| Mesh | Triangles | Hulls | Cut | 10 on a floor | 60 on a floor | 10 piled | 60 piled | 200 anchored, 20 blocks | Memory, 60 piled |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| bowl | 192 | 19, 56 | 421, 16 | 0.92, 0.71 | 5.83, 4.42 | 1.75, 4.20 | 13.8, 30.9 | 1.17, 1.60 | 29, 47 |
-| bowl | 2,048 | 20, 60 | 534, 116 | 1.77, 2.47 | 9.06, 15.56 | 2.45, 5.62 | 15.7, 36.0 | 0.55, 2.23 | 30, 49 |
-| bowl | 8,192 | 21, 60 | 621, 455 | 2.45, 1.69 | 14.8, 11.5 | 4.29, 9.67 | 31.4, 44.3 | 2.74, 1.39 | 37, 54 |
-| torus | 192 | 11, 35 | 204, 12 | 0.12, 0.12 | 0.47, 0.58 | 0.56, 0.40 | 2.27, 3.25 | 0.21, 0.35 | 24, 32 |
-| torus | 2,000 | 12, 30 | 311, 112 | 0.13, 0.13 | 0.56, 0.55 | 0.42, 0.17 | 1.64, 1.12 | 0.22, 0.35 | 28, 31 |
-| torus | 8,000 | 12, 27 | 439, 533 | 0.12, 0.13 | 0.46, 0.71 | 0.39, 0.42 | 1.75, 2.12 | 0.31, 0.43 | 34, 37 |
-| irregular | 192 | 16, 47 | 488, 20 | 1.00, 2.55 | 8.11, 17.07 | 0.99, 1.95 | 4.98, 10.17 | 0.70, 0.86 | 25, 31 |
-| irregular | 2,000 | 16, 57 | 620, 115 | 1.12, 2.24 | 7.36, 16.52 | 1.46, 2.39 | 8.75, 15.04 | 0.60, 1.05 | 27, 34 |
-| irregular | 8,000 | 15, 55 | 673, 382 | 1.34, 2.50 | 8.21, 16.97 | 2.99, 3.16 | 19.3, 20.7 | 1.39, 1.33 | 34, 38 |
+| Mesh | Triangles | Hulls | Cut, ms |
+| --- | --- | --- | --- |
+| `bowl192` | 192 | 56, 22 | 16.2, 3.4 |
+| bowl | 2,048 | 60, 12 | 114, 32 |
+| bowl | 8,192 | 60, 20 | 480, 215 |
+| `torus192` | 192 | 35, 18 | 9.9, 2.3 |
+| torus | 2,000 | 29, 16 | 119, 27 |
+| torus | 8,000 | 26, 20 | 521, 174 |
+| irregular | 192 | 63, 50 | 17.4, 6.7 |
+| irregular | 2,000 | 62, 64 | 87, 38 |
+| irregular | 8,000 | 64, 64 | 330, 85 |
 
-Cutting is never more than 1.21 times dearer, but a step with bowls or irregular meshes often costs 1.7 to 4 times more, from about three times the hulls.
-Leaves whose union is convex are already merged, which takes 64 leaves to 55 or more on a bowl, so fewer hulls would change which points are solid.
-An open mesh, or one the cut leaves nothing of, is broken up by VHACD or cut into patches (below).
+Pieces whose union is convex are joined afterwards, which changes no solid point.
+Step times were not measured again.
 
 The limit is the cost of a physics step with moving parts. Milliseconds per
 1/240 step for 10 bowls, release build, rough to within about two times:
@@ -148,18 +172,13 @@ a 10,000 triangle torus took 25 s to merge.
 
 Known differences:
 
-- On curved `Default` meshes the halving comes closer to Studio than VHACD did on the tori and the 192 triangle bowl, and no closer by summed ray error on bowls of 768 and 2,048 triangles (sets `precise-probe`, `meshes-decomposition`).
+- On random `Default` meshes about one ray in 150 still differs, most of them on two star prisms, and the reason was not found: an exact integer hull gives the same rays.
+- Studio counts vertices that no triangle uses in the first bounds of a `Default` mesh, and Rook leaves them out.
 - An exact cut has more pieces than VHACD made, which costs more in a step when
   such parts move and rest on each other (see the tables).
-- Open meshes are not cut. With `PreciseConvexDecomposition` an open mesh that
+- With `PreciseConvexDecomposition` open meshes are not cut: an open mesh that
   lies on its own hull, such as a single-sheet box or bowl, is that one hull, as
   in Studio.
-- With `Default` such a sheet is halved by its triangles into 16 patches, and is one hull when a patch is flat, so an open box keeps its lid.
-  Otherwise it is cut into 4 patches, one hull each, which gives an open bowl the hollow Studio gives it, an inverted pyramid over its four quarters.
-  Approximation: the rule is fitted to those two shapes.
-  VHACD took 240 to 640 ms on such a sheet.
-- All 153 rays on the open bowl of set `meshes-decomposition` come within 0.007 studs of Studio 0.751 when cast on these hulls offline.
-  On 315 more rays over three other bowls, a dish and a tiled open box, also cast offline, 123 differ from Studio by more than 0.015 studs, against 154 with 16 patches, and none got worse.
 - A mesh or union against terrain voxels is left to Parry, which clips its
   contacts against the first four corners of a face only (see below).
 

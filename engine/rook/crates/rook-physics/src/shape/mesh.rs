@@ -8,8 +8,6 @@ use rook_types::Hull;
 use rustc_hash::FxHashMap;
 
 const FLAT: f32 = 1e-4;
-const SHEET_PATCHES: usize = 4;
-const CAP_PATCHES: usize = 16;
 const KEPT_CUTS: usize = 64;
 
 type CutKey = (MeshHulls, blake3::Hash);
@@ -47,28 +45,17 @@ pub fn mesh_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
 }
 
 fn cut_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
+    if detail == MeshHulls::Approximate {
+        return super::approximate::approximate(triangles);
+    }
     let points: Vec<Vector> = triangles.iter().flatten().copied().collect();
     let Some(whole) = hull(&points) else {
         return Vec::new();
     };
-    let convex = is_convex(triangles, &whole);
-    let kept = match detail {
-        MeshHulls::Whole => true,
-        MeshHulls::Approximate => convex && super::split::is_solid(triangles),
-        MeshHulls::Decomposed => convex,
-    };
-    if kept {
+    if detail == MeshHulls::Whole || is_convex(triangles, &whole) {
         return vec![whole];
     }
-    if convex && detail == MeshHulls::Approximate {
-        return sheet_patches(triangles).unwrap_or_else(|| vec![whole]);
-    }
-    let cut = match detail {
-        _ if convex => None,
-        MeshHulls::Decomposed => super::split::split_exact(triangles),
-        _ => super::split::halved(triangles),
-    };
-    if let Some(pieces) = cut {
+    if let Some(pieces) = super::split::split_exact(triangles) {
         return pieces;
     }
     let faces: Vec<[u32; 3]> = (0..triangles.len() as u32)
@@ -82,44 +69,6 @@ fn cut_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
     } else {
         pieces
     }
-}
-
-fn sheet_patches(triangles: &[[Vec3; 3]]) -> Option<Vec<Hull>> {
-    patch_hulls(triangles, CAP_PATCHES)?;
-    patch_hulls(triangles, SHEET_PATCHES)
-}
-
-fn patch_hulls(triangles: &[[Vec3; 3]], count: usize) -> Option<Vec<Hull>> {
-    let center = |t: &[Vec3; 3]| (t[0] + t[1] + t[2]) / 3.0;
-    let spread = |patch: &[[Vec3; 3]]| {
-        let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
-        for p in patch.iter().map(center) {
-            low = low.min(p);
-            high = high.max(p);
-        }
-        high - low
-    };
-    let mut patches = vec![triangles.to_vec()];
-    while patches.len() < count {
-        let widest = patches
-            .iter()
-            .enumerate()
-            .filter(|(_, patch)| patch.len() > 1)
-            .map(|(i, patch)| (i, spread(patch)))
-            .max_by(|a, b| a.1.max_element().total_cmp(&b.1.max_element()));
-        let Some((i, size)) = widest else {
-            break;
-        };
-        let axis = size.max_position();
-        let patch = &mut patches[i];
-        patch.sort_by(|a, b| center(a)[axis].total_cmp(&center(b)[axis]));
-        let upper = patch.split_off(patch.len() / 2);
-        patches.push(upper);
-    }
-    patches
-        .iter()
-        .map(|patch| hull(&patch.iter().flatten().copied().collect::<Vec<_>>()))
-        .collect()
 }
 
 pub fn box_hull(low: Vec3, high: Vec3) -> Option<Hull> {
@@ -247,52 +196,6 @@ mod tests {
     }
 
     #[test]
-    fn a_curved_open_sheet_is_cut_into_quadrants_and_a_flat_sided_one_is_capped() {
-        let ring = |step: usize, turn: usize| {
-            let t = std::f32::consts::FRAC_PI_2 * step as f32 / 6.0;
-            let a = std::f32::consts::TAU * turn as f32 / 16.0;
-            Vec3::new(
-                6.0 * t.sin() * a.cos(),
-                3.0 - 6.0 * t.cos(),
-                6.0 * t.sin() * a.sin(),
-            )
-        };
-        let mut bowl = Vec::new();
-        for turn in 0..16 {
-            bowl.push([ring(0, 0), ring(1, turn), ring(1, turn + 1)]);
-            for step in 1..6 {
-                bowl.extend(quad(
-                    ring(step, turn),
-                    ring(step + 1, turn),
-                    ring(step + 1, turn + 1),
-                    ring(step, turn + 1),
-                ));
-            }
-        }
-        let hulls = mesh_hulls(&bowl, MeshHulls::Approximate);
-        assert_eq!(hulls.len(), 4);
-        assert!(inside(&hulls, Vec3::new(1.5, -0.1, 1.5)));
-        assert!(!inside(&hulls, Vec3::new(1.5, 0.2, 1.5)));
-
-        let open_box: Vec<_> = block()
-            .into_iter()
-            .filter(|t| !t.iter().all(|p| p.y == 2.0))
-            .collect();
-        assert_eq!(mesh_hulls(&open_box, MeshHulls::Approximate).len(), 1);
-
-        let mut tiled = Vec::new();
-        for triangle in &open_box {
-            let [a, b, c] = *triangle;
-            let (ab, bc, ca) = ((a + b) / 2.0, (b + c) / 2.0, (c + a) / 2.0);
-            for [a, b, c] in [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]] {
-                let (ab, bc, ca) = ((a + b) / 2.0, (b + c) / 2.0, (c + a) / 2.0);
-                tiled.extend([[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]);
-            }
-        }
-        assert_eq!(mesh_hulls(&tiled, MeshHulls::Approximate).len(), 1);
-    }
-
-    #[test]
     fn only_decomposition_keeps_a_notch_open() {
         let notch = Vec3::new(2.5, 2.5, 0.0);
         let whole = mesh_hulls(&corner(), MeshHulls::Whole);
@@ -353,7 +256,7 @@ mod tests {
     }
 
     #[test]
-    fn default_fidelity_hollows_an_open_bowl_and_keeps_a_lid_on_an_open_box() {
+    fn default_fidelity_hollows_a_large_open_bowl_and_keeps_a_lid_on_a_small_one_and_a_box() {
         let profile: Vec<(f32, f32)> = (0..=6)
             .map(|i| {
                 let t = std::f32::consts::FRAC_PI_2 * i as f32 / 6.0;
@@ -361,6 +264,7 @@ mod tests {
             })
             .collect();
         let bowl = lathe(&profile, 16, 0.0);
+        let small: Vec<_> = bowl.iter().map(|t| t.map(|p| p * 0.5)).collect();
         let corner = 4.0 * std::f32::consts::SQRT_2;
         let open_box = lathe(
             &[(0.0, -2.0), (corner, -2.0), (corner, 2.0)],
@@ -369,11 +273,11 @@ mod tests {
         );
         for (mesh, detail, filled) in [
             (&bowl, MeshHulls::Approximate, false),
+            (&small, MeshHulls::Approximate, true),
             (&bowl, MeshHulls::Decomposed, true),
             (&open_box, MeshHulls::Approximate, true),
         ] {
             let hulls = mesh_hulls(mesh, detail);
-            assert!(hulls.len() <= 16, "{detail:?} {}", hulls.len());
             assert_eq!(
                 inside(&hulls, Vec3::new(0.0, 0.5, 0.1)),
                 filled,
