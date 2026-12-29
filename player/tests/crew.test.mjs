@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildArea, crew, crewOrders, stepLabel, stepState } from '../interview/runtime/crew.js';
+import {
+  buildArea,
+  crew,
+  crewOrders,
+  holder,
+  stepLabel,
+  stepState,
+} from '../interview/runtime/crew.js';
 
 const job = (id, state, ...tasks) => ({
   id,
@@ -257,4 +264,21 @@ test('planned work has a short name and a direct request has none', () => {
   const only = job('a', 'running', ['models', 'running']);
   only.tasks[0].goal = 'make me an arena';
   assert.equal(crew([only])[0].work, undefined);
+});
+
+test('a stale review for a job that already left review never spawns the planner', () => {
+  for (const state of ['ready', 'accepted']) {
+    const team = crew(
+      [job('tractor', state, ['models', 'verified'])],
+      undefined,
+      [],
+      [{ job: 'tractor' }],
+    );
+    assert.equal(
+      team.some(({ role }) => role === 'planner'),
+      false,
+      `planner should not appear while job is ${state}`,
+    );
+    assert.equal(holder(team, 'tractor'), 'models');
+  }
 });

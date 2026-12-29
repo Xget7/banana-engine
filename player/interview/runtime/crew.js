@@ -91,7 +91,9 @@ function stepOf(job, task) {
 
 export const carrier = 'planner';
 export const holder = (team, job) =>
-  team.find((robot) => robot.job === job && robot.step === 'review')?.role ?? carrier;
+  team.find((robot) => robot.job === job && robot.step === 'review')?.role ??
+  team.find((robot) => robot.job === job)?.role ??
+  carrier;
 
 // `agents` is who the host says is here. Jobs add what became of their work.
 export function crew(jobs = [], activity, agents = [], reviews = []) {
@@ -135,7 +137,11 @@ export function crew(jobs = [], activity, agents = [], reviews = []) {
     work,
     job,
   }));
-  const carried = reviews.findLast(({ job }) => holder(team, job) === carrier);
+  const stateByJob = new Map(jobs.map(({ id, state }) => [id, state]));
+  const carried = reviews.findLast(
+    ({ job }) =>
+      (!stateByJob.has(job) || stateByJob.get(job) === 'review') && holder(team, job) === carrier,
+  );
   if (carried && !team.some((robot) => robot.role === carrier && present(robot))) {
     const idle = team.findIndex(({ role }) => role === carrier);
     if (idle >= 0) team.splice(idle, 1);
