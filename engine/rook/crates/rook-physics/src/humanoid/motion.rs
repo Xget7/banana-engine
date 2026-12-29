@@ -38,6 +38,9 @@ const FACE_RATE: f32 = 240.0;
 
 const UPRIGHT_STIFFNESS: f32 = 5540.0;
 const UPRIGHT_DAMPING: f32 = 79.0;
+const HEAVY_BODY: f32 = 31.9;
+const HEAVY_STIFFNESS: f32 = 7000.0;
+const HEAVY_DAMPING: f32 = 100.0;
 const GET_UP_STIFFNESS: f32 = 2250.0;
 const GET_UP_DAMPING: f32 = 50.0;
 const RISE_TIME: f32 = 0.1;
@@ -207,7 +210,12 @@ impl Physics {
         if toward.length() < STOOD && tilt.length() < STOOD {
             return;
         }
-        let push = toward * UPRIGHT_STIFFNESS - tilt * UPRIGHT_DAMPING;
+        let (stiffness, damping) = if rb.mass() < HEAVY_BODY {
+            (UPRIGHT_STIFFNESS, UPRIGHT_DAMPING)
+        } else {
+            (HEAVY_STIFFNESS, HEAVY_DAMPING)
+        };
+        let push = toward * stiffness - tilt * damping;
         let mass = &rb.mass_properties().local_mprops;
         let frame = *rb.rotation() * mass.principal_inertia_local_frame;
         let torque = frame * (mass.principal_inertia() * (frame.inverse() * push));

@@ -370,10 +370,19 @@ fn a_leaning_humanoid_rights_itself() {
 
 #[test]
 fn a_humanoid_leans_under_a_torque_as_far_as_studios_does() {
-    for (way, leans) in [(Vec3::X, 13.415), (Vec3::Z, 8.338)] {
+    for (density, torque, leans) in [
+        (0.7, Vec3::X * 1500.0, 13.415),
+        (0.7, Vec3::Z * 1500.0, 8.338),
+        (7.9375, Vec3::X * 2645.8, 2.068),
+        (8.0, Vec3::X * 2666.7, 1.637),
+    ] {
         let mut dom = Dom::new();
         let mut physics = Physics::new();
         let drive = standing(&mut dom, &mut physics);
+        let made = rook_types::CustomPhysicalProperties::new(density, 0.3, 0.5, 1.0, 1.0, 1.0);
+        let made = rook_types::PhysicalProperties::Custom(made);
+        let made = Value::PhysicalProperties(made);
+        set(&mut dom, drive.root, "CustomPhysicalProperties", made);
         let at = child(&mut dom, "Attachment", drive.root, &[]);
         child(
             &mut dom,
@@ -382,12 +391,15 @@ fn a_humanoid_leans_under_a_torque_as_far_as_studios_does() {
             &[
                 ("Attachment0", Value::Ref(Some(at.to_ref()))),
                 ("RelativeTo", Value::Enum(2)),
-                ("Torque", v3(way.x * 1500.0, 0.0, way.z * 1500.0)),
+                ("Torque", v3(torque.x, torque.y, torque.z)),
             ],
         );
         frames(&mut dom, &mut physics, &drive, 60);
         let lean = lean(&dom, drive.root);
-        assert!((lean - leans).abs() < 0.2, "{way}: leaning {lean} degrees");
+        assert!(
+            (lean - leans).abs() < 0.2,
+            "{density} {torque}: leaning {lean} degrees"
+        );
     }
 }
 

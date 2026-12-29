@@ -292,6 +292,9 @@ R6 steps were measured on a body from
 - While the controller holds a body upright it applies gravity itself and turns the body back toward upright with a torque of limited strength; FallingDown, Ragdoll, PlatformStanding, Seated, Physics and Dead leave the body to physics, so a vehicle pitches and falls with its driver.
   The angular acceleration it gives is 5540 times the sine of the lean, less 79 times the tilt rate, in radians and seconds (measured, set `be646-lean`: a root alone leans 13.415 degrees under a torque of 1500 about X and 8.338 about Z, and an R15 rig of 14.3 mass 0.719 about X).
   It scales with the body's moment of inertia about each axis, not with its mass alone.
+  From a total mass of 32 the acceleration is 7000 times the sine of the lean (measured: root parts of four shapes keep 5540 up to 31.75 and take 7000 from 32, also with part of the mass in a welded block, and an R15 rig with a heavy root changes between 31.5 and 33.5).
+  Rook takes 100 for the damping of these heavy bodies, in the same ratio, which is an inference.
+  Difference: heavy limbs bring the change sooner in Studio, at a mass of 26.1 for an R15 rig of one density, and Rook keeps 32.
   A standing character therefore gives way to what pushes it: walking into a wall it leans back until its root part touches too (set `be646-head`).
   A landing on flat ground does not tip it (measured: up stays 1.00000).
   Rook meets the floor under a held character at one point, because solving the four corners of a flat root one after another turns it.
@@ -299,7 +302,6 @@ R6 steps were measured on a body from
   A centered crate then stays level on a single root part and on an R15 rig, as it does in Studio (set `be646-crate`).
   A crate 0.3 studs off the middle of a single root keeps its separate contacts and leans about 4 degrees with the character.
   Difference: against a wall Studio's character rests 0.01 studs inside the face and leans 2.35 degrees, and Rook's rests on the face and leans 2.11.
-  Difference: rigs of 28 mass and more (part density 1.4 and up, or scale 1.6) are 1.264 times stiffer in Studio than this, and why is not known.
   Difference: after a push is let go Rook swings back about one 60 Hz frame later than Studio (remaining lean .453, -.071, -.141 by frame against .248, -.058, -.042).
   In GettingUp the angular acceleration toward vertical is 2250 times the sine of the lean less 50 times the tilt rate.
   After four 240 Hz steps a body turning freely from its back still leans 71.9 degrees and turns at 27.1 radians a second (sets `be624-right` and `be624-air`).
