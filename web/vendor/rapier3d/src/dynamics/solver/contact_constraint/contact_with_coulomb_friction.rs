@@ -128,13 +128,6 @@ impl ContactWithCoulombFrictionBuilder {
 
         #[cfg(feature = "dim2")]
         let tangents1 = force_dir1.orthonormal_basis();
-        #[cfg(feature = "dim3")]
-        let tangents1 = super::compute_tangent_contact_directions::<SimdReal>(
-            &force_dir1,
-            &vels1.linear,
-            &vels2.linear,
-        );
-
         // Friction/restitution are per-manifold (see `ContactManifoldData`).
         let friction = SimdReal::from(array![|ii| manifolds[ii].data.friction]);
         let restitution = SimdReal::from(array![|ii| manifolds[ii].data.restitution]);
@@ -152,7 +145,7 @@ impl ContactWithCoulombFrictionBuilder {
         out_builder.restitution = restitution;
         #[cfg(feature = "dim3")]
         {
-            out_constraint.tangent1 = tangents1[0];
+            out_constraint.tangent1 = [Default::default(); MAX_MANIFOLD_POINTS];
         }
 
         for k in 0..num_points {
@@ -170,6 +163,23 @@ impl ContactWithCoulombFrictionBuilder {
             // bore a load, exactly what the emission-time is-new bit encoded.
             let cids = solver_contact.contact_indices();
             let pt_data = |ii: usize| &manifolds[ii].points[cids[ii] as usize].data;
+            let dp1 =
+                <SimdReal as ScalarType>::Vector::from(gather![|ii| pt_data(ii).solver_dp1.into()]);
+            let dp2 =
+                <SimdReal as ScalarType>::Vector::from(gather![|ii| pt_data(ii).solver_dp2.into()]);
+
+            let vel1 = vels1.linear + vels1.angular.gcross(dp1);
+            let vel2 = vels2.linear + vels2.angular.gcross(dp2);
+
+            #[cfg(feature = "dim3")]
+            let (tangents1, side) = super::friction_axes_of_a_point::<SimdReal>(
+                &force_dir1,
+                vel1 - vel2 + solver_contact.tangent_velocity,
+            );
+            #[cfg(feature = "dim3")]
+            {
+                out_constraint.tangent1[k] = tangents1[0];
+            }
             let warmstart_impulse = SimdReal::from(gather![|ii| pt_data(ii).warmstart_impulse]);
             #[cfg(feature = "dim2")]
             let warmstart_tangent_impulse =
@@ -206,14 +216,6 @@ impl ContactWithCoulombFrictionBuilder {
             // update (anchor freezing, `ContactData::solver_dp1`) — NOT re-derived
             // from current poses: time-invariance across recycled steps is load-bearing for
             // large-stack stability. Separations still track the bodies' actual rigid motion.
-            let dp1 =
-                <SimdReal as ScalarType>::Vector::from(gather![|ii| pt_data(ii).solver_dp1.into()]);
-            let dp2 =
-                <SimdReal as ScalarType>::Vector::from(gather![|ii| pt_data(ii).solver_dp2.into()]);
-
-            let vel1 = vels1.linear + vels1.angular.gcross(dp1);
-            let vel2 = vels2.linear + vels2.angular.gcross(dp2);
-
             out_constraint.limit = friction;
             // `u8::MAX` marks an inactive slot: the impulse writeback skips it.
             out_constraint.manifold_contact_id[k] = array![|ii| if k < counts[ii] {
@@ -257,6 +259,10 @@ impl ContactWithCoulombFrictionBuilder {
             }
 
             // tangent parts.
+            #[cfg(feature = "dim3")]
+            {
+                out_constraint.tangent_part[k].side = side;
+            }
             out_constraint.tangent_part[k].impulse = warmstart_tangent_impulse;
             // See the normal part: explicit write, the buffers are not zeroed.
             out_constraint.tangent_part[k].impulse_accumulator = -warmstart_tangent_impulse;
@@ -399,19 +405,22 @@ impl ContactWithCoulombFrictionBuilder {
 
         #[cfg(feature = "dim2")]
         let tangents1 = constraint.dir1.orthonormal_basis();
-        #[cfg(feature = "dim3")]
-        let tangents1 = [
-            constraint.tangent1,
-            constraint.dir1.gcross(constraint.tangent1),
-        ];
 
         let solved_dt = SimdReal::splat(solved_dt);
 
-        for ((info, normal_part), tangent_part) in all_infos
+        for (k, ((info, normal_part), tangent_part)) in all_infos
             .iter()
             .zip(normal_parts.iter_mut())
             .zip(tangent_parts.iter_mut())
+            .enumerate()
         {
+            #[cfg(feature = "dim3")]
+            let tangents1 = [
+                constraint.tangent1[k],
+                constraint.dir1.gcross(constraint.tangent1[k]),
+            ];
+            #[cfg(feature = "dim2")]
+            let _ = k;
             // NOTE: the tangent velocity is equivalent to an additional movement of the first body’s surface.
             let p1 = poses1.transform_point(info.local_p1) + info.tangent_vel * solved_dt;
             let p2 = poses2.transform_point(info.local_p2);
@@ -554,7 +563,7 @@ pub(crate) struct ContactWithCoulombFriction<N: ScalarType> {
     pub limit: N,
 
     #[cfg(feature = "dim3")]
-    pub tangent1: N::Vector, // One of the friction force directions.
+    pub tangent1: [N::Vector; MAX_MANIFOLD_POINTS],
     pub normal_part: [ContactConstraintNormalPart<N>; MAX_MANIFOLD_POINTS],
     pub tangent_part: [ContactConstraintTangentPart<N>; MAX_MANIFOLD_POINTS],
     pub solver_vel1: [u32; SIMD_WIDTH],
@@ -588,12 +597,14 @@ impl ContactWithCoulombFriction<SimdReal> {
         /*
          * Warmstart friction.
          */
-        #[cfg(feature = "dim3")]
-        let tangents1 = [&self.tangent1, &self.dir1.gcross(self.tangent1)];
-        #[cfg(feature = "dim2")]
-        let tangents1 = [&self.dir1.orthonormal_vector()];
-
-        for tangent_part in tangent_parts.iter_mut() {
+        for (k, tangent_part) in tangent_parts.iter_mut().enumerate() {
+            #[cfg(feature = "dim3")]
+            let tangents1 = [&self.tangent1[k], &self.dir1.gcross(self.tangent1[k])];
+            #[cfg(feature = "dim2")]
+            let tangents1 = {
+                let _ = k;
+                [&self.dir1.orthonormal_vector()]
+            };
             tangent_part.warmstart(
                 tangents1,
                 &self.im1,
@@ -671,12 +682,16 @@ impl ContactWithCoulombFriction<SimdReal> {
          * Solve friction.
          */
         if solve_friction {
-            #[cfg(feature = "dim3")]
-            let tangents1 = [&self.tangent1, &self.dir1.gcross(self.tangent1)];
-            #[cfg(feature = "dim2")]
-            let tangents1 = [&self.dir1.orthonormal_vector()];
-
-            for (tangent_part, normal_part) in tangent_parts.iter_mut().zip(normal_parts.iter()) {
+            for (k, (tangent_part, normal_part)) in
+                tangent_parts.iter_mut().zip(normal_parts.iter()).enumerate()
+            {
+                #[cfg(feature = "dim3")]
+                let tangents1 = [&self.tangent1[k], &self.dir1.gcross(self.tangent1[k])];
+                #[cfg(feature = "dim2")]
+                let tangents1 = {
+                    let _ = k;
+                    [&self.dir1.orthonormal_vector()]
+                };
                 let limit = self.limit * normal_part.impulse;
                 tangent_part.solve(
                     tangents1,
@@ -696,8 +711,6 @@ impl ContactWithCoulombFriction<SimdReal> {
     pub fn writeback_impulses(&self, manifolds_all: &ManifoldStore) {
         // World-space friction impulse basis (see
         // `ContactData::warmstart_tangent_world`).
-        #[cfg(feature = "dim3")]
-        let tangent2 = self.dir1.gcross(self.tangent1);
         for k in 0..self.num_contacts as usize {
             // The stored impulses are serialized state: canonicalize signed zeros (see
             // `utils::canonicalize_zero`) so snapshots stay cross-platform deterministic.
@@ -706,8 +719,8 @@ impl ContactWithCoulombFriction<SimdReal> {
             let warmstart_tangent_impulses = utils::canonicalize_zero(self.tangent_part[k].impulse);
             #[cfg(feature = "dim3")]
             let warmstart_tangent_world = utils::canonicalize_zero(
-                self.tangent1 * warmstart_tangent_impulses.x
-                    + tangent2 * warmstart_tangent_impulses.y,
+                self.tangent1[k] * warmstart_tangent_impulses.x
+                    + self.dir1.gcross(self.tangent1[k]) * warmstart_tangent_impulses.y,
             );
             #[cfg(feature = "dim3")]
             let (wx, wy, wz): (

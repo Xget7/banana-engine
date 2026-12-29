@@ -287,7 +287,10 @@ impl ContactConstraintTangentPart<Real> {
                 self.impulse[0] - self.r[0] * dvel_0,
                 self.impulse[1] - self.r[1] * dvel_1,
             );
-            let new_impulse = new_impulse.cap_magnitude(limit);
+            let new_impulse = na::Vector2::new(
+                new_impulse[0].clamp(-limit, limit),
+                new_impulse[1].clamp(-limit * self.side, limit * self.side),
+            );
 
             let dlambda = new_impulse - self.impulse;
             self.impulse = new_impulse;
@@ -445,7 +448,7 @@ impl GenericContactConstraint {
         tangent_parts: &mut [ContactConstraintTangentPart<Real>],
         jacobians: &DVector,
         dir1: Vector,
-        #[cfg(feature = "dim3")] tangent1: Vector,
+        #[cfg(feature = "dim3")] tangent1: &[Vector],
         im1: Vector,
         im2: Vector,
         // ndofs is 0 for a non-multibody body, or a multibody with zero
@@ -483,13 +486,15 @@ impl GenericContactConstraint {
 
         // Solve friction.
         {
-            #[cfg(feature = "dim3")]
-            let tangents1 = [tangent1, dir1.cross(tangent1)];
             #[cfg(feature = "dim2")]
             let tangents1 = [dir1.orthonormal_vector()];
             let mut tng_j_id = tangent_j_id(j_id, ndofs1, ndofs2);
 
-            for tangent_part in tangent_parts {
+            for (k, tangent_part) in tangent_parts.iter_mut().enumerate() {
+                #[cfg(feature = "dim3")]
+                let tangents1 = [tangent1[k], dir1.cross(tangent1[k])];
+                #[cfg(feature = "dim2")]
+                let _ = k;
                 tangent_part.generic_warmstart(
                     tng_j_id,
                     jacobians,
@@ -514,7 +519,7 @@ impl GenericContactConstraint {
         tangent_parts: &mut [ContactConstraintTangentPart<Real>],
         jacobians: &DVector,
         dir1: Vector,
-        #[cfg(feature = "dim3")] tangent1: Vector,
+        #[cfg(feature = "dim3")] tangent1: &[Vector],
         im1: Vector,
         im2: Vector,
         limit: Real,
@@ -556,13 +561,17 @@ impl GenericContactConstraint {
 
         // Solve friction.
         if solve_friction {
-            #[cfg(feature = "dim3")]
-            let tangents1 = [tangent1, dir1.cross(tangent1)];
             #[cfg(feature = "dim2")]
             let tangents1 = [dir1.orthonormal_vector()];
             let mut tng_j_id = tangent_j_id(j_id, ndofs1, ndofs2);
 
-            for (normal_part, tangent_part) in normal_parts.iter().zip(tangent_parts.iter_mut()) {
+            for (k, (normal_part, tangent_part)) in
+                normal_parts.iter().zip(tangent_parts.iter_mut()).enumerate()
+            {
+                #[cfg(feature = "dim3")]
+                let tangents1 = [tangent1[k], dir1.cross(tangent1[k])];
+                #[cfg(feature = "dim2")]
+                let _ = k;
                 let limit = limit * normal_part.impulse;
                 tangent_part.generic_solve(
                     tng_j_id,

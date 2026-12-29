@@ -288,39 +288,58 @@ fn a_stiff_torsion_spring_does_not_blow_up() {
     assert!(spin(&dom, pair[1]).length() < 0.5);
 }
 
-#[test]
-fn a_motored_wheel_rests_as_deep_as_in_studio() {
-    let mut dom = Dom::new();
-    let floor = block(&mut dom, Vec3::new(0.0, -2.0, 0.0), true);
-    set(&mut dom, floor, "Size", v3(400.0, 4.0, 400.0));
-    let chassis = block(&mut dom, Vec3::new(20.0, 3.0, 0.0), false);
-    set(&mut dom, chassis, "Size", v3(6.0, 1.0, 12.0));
-    let wheels: Vec<_> = [(-3.6, -4.0), (3.6, -4.0), (-3.6, 4.0), (3.6, 4.0)]
+struct Car {
+    body: Vec3,
+    axles: [f32; 2],
+    diameter: f32,
+    torque: f32,
+    spins: [f32; 2],
+}
+
+fn car(dom: &mut Dom, at: Vec3, car: &Car) -> (InstanceId, Vec<InstanceId>) {
+    let floor = block(dom, at - Vec3::Y * 2.0, true);
+    set(dom, floor, "Size", v3(400.0, 4.0, 400.0));
+    let up = car.diameter * 0.5;
+    let chassis = block(dom, at + Vec3::Y * 2.0 * up, false);
+    set(dom, chassis, "Size", v3(car.body.x, car.body.y, car.body.z));
+    let [x, z] = car.axles;
+    let wheels = [(-x, -z), (x, -z), (-x, z), (x, z)]
         .into_iter()
         .map(|(x, z)| {
-            let wheel = block(&mut dom, Vec3::new(20.0 + x, 1.5, z), false);
-            set(&mut dom, wheel, "Size", v3(1.0, 3.0, 3.0));
-            set(&mut dom, wheel, "Shape", Value::Enum(2));
-            let a0 = attachment(
-                &mut dom,
-                chassis,
-                CFrame::from_position(Vec3::new(x, -1.5, z)),
-            );
-            let a1 = attachment(&mut dom, wheel, CFrame::IDENTITY);
+            let wheel = block(dom, at + Vec3::new(x, up, z), false);
+            set(dom, wheel, "Size", v3(1.0, car.diameter, car.diameter));
+            set(dom, wheel, "Shape", Value::Enum(2));
+            let a0 = attachment(dom, chassis, CFrame::from_position(Vec3::new(x, -up, z)));
+            let a1 = attachment(dom, wheel, CFrame::IDENTITY);
+            let spin = car.spins[usize::from(x > 0.0)];
             constrain(
-                &mut dom,
+                dom,
                 "HingeConstraint",
                 a0,
                 Some(a1),
                 &[
                     ("ActuatorType", Value::Enum(1)),
-                    ("MotorMaxTorque", Value::Float32(1e5)),
-                    ("AngularVelocity", Value::Float32(10.0)),
+                    ("MotorMaxTorque", Value::Float32(car.torque)),
+                    ("AngularVelocity", Value::Float32(spin)),
                 ],
             );
             wheel
         })
         .collect();
+    (chassis, wheels)
+}
+
+#[test]
+fn a_motored_wheel_rests_as_deep_as_in_studio() {
+    let mut dom = Dom::new();
+    let shape = Car {
+        body: Vec3::new(6.0, 1.0, 12.0),
+        axles: [3.6, 4.0],
+        diameter: 3.0,
+        torque: 1e5,
+        spins: [10.0; 2],
+    };
+    let (chassis, wheels) = car(&mut dom, Vec3::X * 20.0, &shape);
     let mut physics = Physics::new();
     run(&mut physics, &mut dom, 3.0);
     for &wheel in &wheels {
@@ -329,4 +348,55 @@ fn a_motored_wheel_rests_as_deep_as_in_studio() {
     }
     let speed = velocity(&dom, chassis).length();
     assert!((speed - 14.75).abs() < 0.03, "{speed}");
+}
+
+#[test]
+fn a_car_driven_on_one_side_breaks_away_and_circles() {
+    for (left, speeds, turns) in [(7.5, 3.3..5.0, 0.36..0.5), (15.0, 9.5..12.7, 0.98..1.36)] {
+        let mut dom = Dom::new();
+        let shape = Car {
+            body: Vec3::new(4.0, 1.0, 14.0),
+            axles: [3.5, 6.0],
+            diameter: 4.0,
+            torque: 1e6,
+            spins: [left, 0.0],
+        };
+        let (chassis, _) = car(&mut dom, Vec3::ZERO, &shape);
+        run(&mut Physics::new(), &mut dom, 5.0);
+        let speed = velocity(&dom, chassis).length();
+        let turn = spin(&dom, chassis).y.abs();
+        assert!(
+            speeds.contains(&speed) && turns.contains(&turn),
+            "{left}: {speed} {turn}"
+        );
+    }
+}
+
+#[test]
+fn a_part_spinning_as_it_slides_is_slowed_at_each_contact() {
+    for (size, spin_left, speed_left) in [
+        (Vec3::new(4.0, 1.0, 4.0), 4.92, 8.5),
+        (Vec3::new(8.0, 1.0, 2.0), 5.21, 9.35),
+    ] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        let floor = block(&mut dom, Vec3::new(0.0, -2.0, 0.0), true);
+        set(&mut dom, floor, "Size", v3(400.0, 4.0, 400.0));
+        let slab = block(&mut dom, Vec3::Y * 0.5, false);
+        set(&mut dom, slab, "Size", v3(size.x, size.y, size.z));
+        run(&mut physics, &mut dom, 0.5);
+        set(&mut dom, slab, "AssemblyLinearVelocity", v3(0.0, 0.0, 10.0));
+        set(
+            &mut dom,
+            slab,
+            "AssemblyAngularVelocity",
+            v3(0.0, 10.0, 0.0),
+        );
+        run(&mut physics, &mut dom, 0.1);
+        let (turn, speed) = (spin(&dom, slab).y, velocity(&dom, slab).length());
+        assert!(
+            (turn - spin_left).abs() < 0.9 && (speed - speed_left).abs() < 0.3,
+            "{size}: {turn} {speed}"
+        );
+    }
 }

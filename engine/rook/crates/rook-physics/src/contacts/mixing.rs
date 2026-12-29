@@ -94,7 +94,35 @@ fn as_one(contacts: &mut Vec<SolverContact>) {
 /// a straight line, so a ball passing an edge looks deeper in than it ever
 /// gets: 0.05 lets every graze Studio ignores through.
 pub(crate) const SKIN: f32 = 0.05;
-const DRIVEN_SINK: f32 = SKIN - 0.0035;
+const ROLLING_SINK: f32 = 0.0505;
+const SINK_LOST_TO_SLIP: f32 = 0.00267;
+const SETTLED_SINK: f32 = 0.0465;
+const SINKING: f32 = 0.011 / crate::STEP_HZ as f32;
+const TRAVELLING: f32 = 2.0;
+const TURNING: f32 = 0.01;
+const SLIPPING: f32 = 0.75;
+
+fn wheel_sink(context: &ContactModificationContext, body: RigidBodyHandle, belt: Vector) -> f32 {
+    let Some((m, body)) = context.rigid().zip(context.bodies.get(body)) else {
+        return 0.0;
+    };
+    let Some(contact) = m.solver_contacts.first() else {
+        return 0.0;
+    };
+    let normal = *m.normal;
+    let along = |v: Vector| v - normal * v.dot(normal);
+    let travel = along(body.linvel());
+    let turn = along(body.angvel().cross(contact.anchor1 - body.center_of_mass()));
+    let slip = (travel + turn + belt).length();
+    let sunk = f32::from_bits(*m.user_data);
+    if travel.length() <= TRAVELLING || turn.length() <= TURNING {
+        sunk
+    } else if slip > SLIPPING {
+        (ROLLING_SINK - SINK_LOST_TO_SLIP * slip).max(0.0)
+    } else {
+        (sunk + SINKING).min(SETTLED_SINK)
+    }
+}
 
 const SETTLING: f32 = 2.0;
 
@@ -400,12 +428,17 @@ impl PhysicsHooks for Mixer<'_> {
             .and_then(|pairs| pairs.iter().find(|(c, _)| *c == context.collider2))
             .map_or(0.0, |&(_, depth)| depth)
             .max(if soft { SKIN } else { 0.0 });
-        let rolled = Self::alone_against_fixed(context).is_some()
+        let alone = Self::alone_against_fixed(context);
+        let rolled = alone.is_some()
             && [context.collider1, context.collider2].iter().any(|c| {
                 let part = self.parts.get(c);
                 part.is_some_and(|p| self.wheels.contains_key(p))
             });
-        let allowed = allowed.max(if rolled { DRIVEN_SINK } else { 0.0 });
+        let sunk = match alone {
+            Some((body, _)) if rolled => wheel_sink(context, body, belt),
+            _ => 0.0,
+        };
+        let allowed = if rolled { sunk } else { allowed };
         let weighted = [
             (context.collider1, context.rigid_body1),
             (context.collider2, context.rigid_body2),
@@ -464,6 +497,17 @@ impl PhysicsHooks for Mixer<'_> {
                 }
             }
             if rolled {
+                let touching = m.solver_contacts.iter().any(|c| c.dist <= 0.0);
+                let loaded = m.manifold.points.iter().any(|p| p.data.impulse > 0.0);
+                let supported = touching && (loaded || *m.user_data != 0);
+                if supported {
+                    *m.restitution = 0.0;
+                }
+                *m.user_data = if supported {
+                    sunk.max(f32::MIN_POSITIVE).to_bits()
+                } else {
+                    0
+                };
                 for c in m.solver_contacts.iter_mut() {
                     let middle = (c.anchor1 + c.anchor2) * 0.5;
                     (c.anchor1, c.anchor2) = (middle, middle);

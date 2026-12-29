@@ -23,6 +23,27 @@ use crate::utils::ScalarType;
 #[cfg(feature = "dim3")]
 use crate::{math::DIM, utils::OrthonormalBasis};
 
+#[cfg(feature = "dim3")]
+const SLIDING_SPEED: crate::math::Real = 0.75;
+
+#[inline]
+#[cfg(feature = "dim3")]
+pub(crate) fn friction_axes_of_a_point<N: ScalarType>(
+    force_dir1: &N::Vector,
+    slip: N::Vector,
+) -> ([N::Vector; DIM - 1], N) {
+    use crate::utils::{CrossProduct, DotProduct, SimdLength};
+
+    let along = slip - *force_dir1 * slip.gdot(*force_dir1);
+    let speed = along.simd_length();
+    let slides = N::splat(1.0).select(speed.simd_gt(N::splat(SLIDING_SPEED)), N::zero());
+    let tangent1 = along * (crate::utils::simd_inv(speed) * slides)
+        + force_dir1.orthonormal_vector() * (N::splat(1.0) - slides);
+    let bitangent1 = force_dir1.gcross(tangent1);
+
+    ([tangent1, bitangent1], N::splat(1.0) - slides)
+}
+
 #[inline]
 #[cfg(feature = "dim3")]
 pub(crate) fn compute_tangent_contact_directions<N: ScalarType>(

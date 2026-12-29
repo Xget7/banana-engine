@@ -346,6 +346,7 @@ impl Physics {
         let mut world = PhysicsWorld::new();
         world.gravity = Vector::new(0.0, -DEFAULT_GRAVITY, 0.0);
         world.integration_parameters.dt = (1.0 / STEP_HZ) as f32;
+        world.integration_parameters.friction_model = FrictionModel::Coulomb;
         // No continuous collision: Roblox lets a fast part pass through a
         // thin one, and Rapier's sweeps cost ~19 ms a frame on 60k-part
         // places.

@@ -101,12 +101,6 @@ impl GenericContactConstraintBuilder {
 
         #[cfg(feature = "dim2")]
         let tangents1 = force_dir1.orthonormal_basis();
-        #[cfg(feature = "dim3")]
-        let tangents1 = super::compute_tangent_contact_directions::<Real>(
-            &force_dir1,
-            &vels1.linvel,
-            &vels2.linvel,
-        );
 
         let multibodies_ndof = multibody1.map(|m| m.0.ndofs()).unwrap_or(0)
             + multibody2.map(|m| m.0.ndofs()).unwrap_or(0);
@@ -142,7 +136,7 @@ impl GenericContactConstraintBuilder {
         out_constraint.num_contacts = manifold_points.len() as u8;
         #[cfg(feature = "dim3")]
         {
-            out_constraint.tangent1 = tangents1[0];
+            out_constraint.tangent1 = [Default::default(); MAX_MANIFOLD_POINTS];
         }
 
         for k in 0..manifold_points.len() {
@@ -172,6 +166,11 @@ impl GenericContactConstraintBuilder {
 
             let vel1 = vels1.linvel + vels1.angvel.gcross(dp1);
             let vel2 = vels2.linvel + vels2.angvel.gcross(dp2);
+            #[cfg(feature = "dim3")]
+            let (tangents1, side) = super::friction_axes_of_a_point::<Real>(
+                &force_dir1,
+                vel1 - vel2 + manifold_point.tangent_velocity,
+            );
 
             out_constraint.limit = manifold.data.friction;
             out_constraint.manifold_contact_id[k] =
@@ -254,6 +253,8 @@ impl GenericContactConstraintBuilder {
                 // current tangent basis (see `ContactData::warmstart_tangent_world`).
                 #[cfg(feature = "dim3")]
                 {
+                    out_constraint.tangent1[k] = tangents1[0];
+                    out_constraint.tangent_part[k].side = side;
                     let w = pt_data.warmstart_tangent_world;
                     out_constraint.tangent_part[k].impulse =
                         TangentImpulse::new(w.gdot(tangents1[0]), w.gdot(tangents1[1]));
@@ -449,18 +450,21 @@ impl GenericContactConstraintBuilder {
 
         #[cfg(feature = "dim2")]
         let tangents1 = constraint.dir1.orthonormal_basis();
-        #[cfg(feature = "dim3")]
-        let tangents1 = [
-            constraint.tangent1,
-            constraint.dir1.gcross(constraint.tangent1),
-        ];
 
         let dir1_na = constraint.dir1;
-        for ((info, normal_part), tangent_part) in all_infos
+        for (k, ((info, normal_part), tangent_part)) in all_infos
             .iter()
             .zip(normal_parts.iter_mut())
             .zip(tangent_parts.iter_mut())
+            .enumerate()
         {
+            #[cfg(feature = "dim3")]
+            let tangents1 = [
+                constraint.tangent1[k],
+                constraint.dir1.gcross(constraint.tangent1[k]),
+            ];
+            #[cfg(feature = "dim2")]
+            let _ = k;
             // Tangent velocity is equivalent to the first body's surface moving artificially.
             let p1 = pose1 * info.local_p1 + info.tangent_vel * solved_dt;
             let p2 = pose2 * info.local_p2;
@@ -559,7 +563,7 @@ pub(crate) struct GenericContactConstraint {
      */
     pub dir1: Vector, // Non-penetration force direction for the first body.
     #[cfg(feature = "dim3")]
-    pub tangent1: Vector, // One of the friction force directions.
+    pub tangent1: [Vector; MAX_MANIFOLD_POINTS], // One of the friction force directions.
     pub im1: Vector,
     pub im2: Vector,
     pub cfm_factor: Real,
@@ -582,7 +586,7 @@ impl GenericContactConstraint {
             generic_constraint_mask: u8::MAX,
             dir1: Vector::ZERO,
             #[cfg(feature = "dim3")]
-            tangent1: Vector::ZERO,
+            tangent1: [Vector::ZERO; MAX_MANIFOLD_POINTS],
             im1: Vector::ZERO,
             im2: Vector::ZERO,
             cfm_factor: 0.0,
@@ -627,7 +631,7 @@ impl GenericContactConstraint {
             jacobians,
             self.dir1,
             #[cfg(feature = "dim3")]
-            self.tangent1,
+            &self.tangent1,
             self.im1,
             self.im2,
             self.ndofs1,
@@ -680,7 +684,7 @@ impl GenericContactConstraint {
             jacobians,
             self.dir1,
             #[cfg(feature = "dim3")]
-            self.tangent1,
+            &self.tangent1,
             self.im1,
             self.im2,
             self.limit,
@@ -708,8 +712,6 @@ impl GenericContactConstraint {
         //         writeback (generic constraints are solved/written serially).
         let manifold = unsafe { manifolds_all.get_mut(self.manifold_id) };
 
-        #[cfg(feature = "dim3")]
-        let tangent2 = self.dir1.gcross(self.tangent1);
         for k in 0..self.num_contacts as usize {
             let contact_id = self.manifold_contact_id[k];
             let active_contact = &mut manifold.points[contact_id as usize];
@@ -722,8 +724,9 @@ impl GenericContactConstraint {
             #[cfg(feature = "dim3")]
             {
                 let imp = active_contact.data.warmstart_tangent_impulse;
+                let tangent2 = self.dir1.gcross(self.tangent1[k]);
                 active_contact.data.warmstart_tangent_world =
-                    utils::canonicalize_zero(self.tangent1 * imp.x + tangent2 * imp.y);
+                    utils::canonicalize_zero(self.tangent1[k] * imp.x + tangent2 * imp.y);
             }
             active_contact.data.impulse =
                 utils::canonicalize_zero(self.normal_part[k].total_impulse());

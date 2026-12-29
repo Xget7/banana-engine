@@ -124,6 +124,7 @@
     - [PartOperation:SubstituteGeometry](behavior/physics/part-operation.md): the geometry it copies, what stays on the receiver and the collision refresh
     - [Landing](behavior/physics/landing.md): parts dropped flat stay flat
     - [Sleeping](behavior/physics/sleeping.md): when assemblies sleep, how deep resting parts sit
+    - [Friction](behavior/physics/friction.md): the limits at rest, against the slip, and at each contact point
     - [Timestepping](behavior/physics/timestepping.md): which assemblies Roblox steps at 240, 120 or 60 Hz
     - [NaN and infinite values](behavior/physics/nan-and-infinite-values.md): what parts make of them
   - Scripting

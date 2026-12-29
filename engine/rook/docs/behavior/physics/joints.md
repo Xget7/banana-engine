@@ -255,6 +255,12 @@ Up to w = 10 a motored wheel rests 0.05 deep and rolls at its radius less half t
 Rook does the same for a cylinder that a motored `HingeConstraint` turns about its axis, against anchored parts; a parked wheel is as before.
 Above w = 10 Studio's depth shrinks, and Rook does not follow it.
 
+A wheel that slips sinks less.
+In Studio 0.751 a motored 4-stud wheel held at one speed (sets `be611-sink`, `be611-roll` and `be611-fine`) settles at 0.055 - 0.00267 times its slip in studs a second, whichever way it slips: 0.048 at 2.5, 0.035 at 7.5, 0.015 at 15.
+Above about 20 it hops between 0.03 deep and 0.02 clear of the floor.
+A wheel that spins in one place stays at 0.005, and one that rolls without slipping sinks slowly, about 0.011 studs a second.
+Rook follows the depths for a wheel that travels at 2 studs a second or more, keeps the depth of one that travels slower, and does not hop.
+
 ## Mass of an animated assembly
 
 An assembly weighs as if every joint were at rest: with each `Transform` at identity and each motor angle at 0.
@@ -270,15 +276,22 @@ Locked and freewheeling cars slide the same distance in both, so the friction co
 
 | Motor speed left, right | Studio speed, yaw | Rook speed, yaw |
 |---|---|---|
-| 7.5, -7.5 | 0.00, 1.11 | 0.32, 1.30 |
-| 7.5, 0 | 4.34, 0.44 | 2.49, 0.31 |
-| 7.5, 3.75 | 7.58, 0.03 | 11.46, 0.32 |
-| 7.5, 5.625 | 11.24, 0.02 | 13.09, 0.16 |
+| 7.5, -7.5 | 0.00, 1.11 | 0.33, 1.04 |
+| 3.75, 0 | 1.94, 0.21 | 1.86, 0.19 |
+| 7.5, 0 | 4.34, 0.44 | 4.57, 0.45 |
+| 15, 0 | 12.33, 1.13 | 10.90, 1.07 |
+| 7.5, 3.75 | 7.58, 0.03 | 11.36, 0.26 |
+| 7.5, 5.625 | 11.24, 0.02 | 13.03, 0.13 |
 
 The motor speeds are in rad/s on wheels of radius 2.
-When both sides drive forward, Studio moves at the slower side's speed and barely turns, as if the faster wheels kept their sideways hold while sliding forward.
+Friction decides these, point by point: see [friction](friction.md).
+A car with one driven side breaks away from rest because its sliding wheels hold nothing sideways, and the wheels that hold still cannot balance the turn alone.
+Its slipping wheels then sink further than the ones that drag, so the car leans a few hundredths of a stud and each wheel stands on one edge.
+Studio's cars vary between sessions: with 7.5, 0 from rest one reached 3.6 studs/s in 4 s and another 4.2, and with 7.5, 3.75 one settled at 7.6 and another at 9.4 (set `be611-free`).
+When both sides drive forward, Studio's slower wheels stay up near the floor's surface and the car keeps the slower side's speed.
+In Rook they sink like a single wheel does, and why Studio's do not is unknown.
 A `VehicleSeat` with torque 8, throttle and steer held, settles at yaw 0.35 and radius 23 in Studio, and at 0.66 and 12 in Rook (Approximation).
-Rapier's `FrictionModel::Coulomb` was tried: it brings 7.5, 0 to 4.06 and leaves the other rows and the `VehicleSeat` as they are.
+In Studio the seat's driven wheels spin up freely until the car itself reaches `MaxSpeed`, 121 rad/s after 0.28 s, where Rook limits each wheel's own speed.
 
 ## Constraint outputs
 

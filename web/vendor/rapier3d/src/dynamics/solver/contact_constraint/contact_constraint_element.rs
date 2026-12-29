@@ -13,6 +13,25 @@ use simba::simd::SimdValue;
 #[cfg(feature = "block-solver")]
 pub(crate) const BLOCK_SOLVER_MIN_CONDITION: crate::math::Real = 0.01;
 
+#[cfg(feature = "dim3")]
+#[inline]
+fn cap_each<N: ScalarType>(
+    impulse: na::Vector2<N>,
+    sticking: na::Vector2<N>,
+    dvel: na::Vector2<N>,
+    [k11, k22, k12]: [N; 3],
+    [along, side]: [N; 2],
+) -> na::Vector2<N> {
+    let holds = sticking[0].simd_abs().simd_le(along) & sticking[1].simd_abs().simd_le(side);
+    let first = (impulse[0] - dvel[0] * crate::utils::simd_inv(k11)).simd_clamp(-along, along);
+    let left = dvel[1] + k12 * (first - impulse[0]);
+    let second = (impulse[1] - left * crate::utils::simd_inv(k22)).simd_clamp(-side, side);
+    na::vector![
+        sticking[0].select(holds, first),
+        sticking[1].select(holds, second)
+    ]
+}
+
 #[derive(Copy, Clone, Debug)]
 pub(crate) struct ContactGive<N: ScalarType> {
     pub firm_factor: N,
@@ -49,6 +68,8 @@ pub(crate) struct ContactConstraintTangentPart<N: ScalarType> {
     pub r: [N; 1],
     #[cfg(feature = "dim3")]
     pub r: [N; DIM],
+    #[cfg(feature = "dim3")]
+    pub side: N,
 }
 
 impl<N: ScalarType> ContactConstraintTangentPart<N> {
@@ -66,6 +87,8 @@ impl<N: ScalarType> ContactConstraintTangentPart<N> {
             r: [N::zero(); 1],
             #[cfg(feature = "dim3")]
             r: [N::zero(); DIM],
+            #[cfg(feature = "dim3")]
+            side: N::zero(),
         }
     }
 
@@ -167,13 +190,13 @@ impl<N: ScalarType> ContactConstraintTangentPart<N> {
                 (k22 * dvel_0 - k12 * dvel_1) * inv_det,
                 (k11 * dvel_1 - k12 * dvel_0) * inv_det
             ];
-            let new_impulse = self.impulse - delta_impulse;
-            let new_impulse = {
-                let _disable_fe_except =
-                        crate::utils::DisableFloatingPointExceptionsFlags::
-                        disable_floating_point_exceptions();
-                new_impulse.simd_cap_magnitude(limit)
-            };
+            let new_impulse = cap_each(
+                self.impulse,
+                self.impulse - delta_impulse,
+                na::vector![dvel_0, dvel_1],
+                [k11, k22, k12],
+                [limit, limit * self.side],
+            );
 
             let dlambda = new_impulse - self.impulse;
             self.impulse = new_impulse;

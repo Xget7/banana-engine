@@ -55,6 +55,16 @@ Multibody contacts and the `block-solver` feature ignore the bounds.
 
 `a_light_cube_holds_a_heavy_one_as_firmly_as_in_studio` in `engine/rook/crates/rook-physics/src/tests/contacts.rs` fails without the bounds and passes with them.
 
+## Friction at each point
+
+`FrictionModel::Coulomb` limited the friction of a contact point to a circle, along axes that ignore the slip.
+Studio limits a resting point along each world axis by itself, and once a point slides its friction acts only against the slip.
+Each point now takes its axes from its own slip at the start of the step: above 0.75 studs a second the first axis follows the slip and the second carries nothing, and below it both are limited separately.
+Contacts of multibodies follow the same rule.
+`FrictionModel::Simplified` is unchanged, and Rook selects `Coulomb`.
+
+`a_part_spinning_as_it_slides_is_slowed_at_each_contact` and `a_car_driven_on_one_side_breaks_away_and_circles` in `engine/rook/crates/rook-physics/src/tests/powered.rs` fail on the registry source and pass here.
+
 ## Checking it
 
 ```sh
