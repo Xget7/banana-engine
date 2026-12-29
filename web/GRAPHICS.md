@@ -1385,3 +1385,16 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   `be624-right` counts 945 different values where it had 944: a character getting up is as far from Studio in tilt and place as before, and its spin meanwhile is further, 4.2 radians a second against 1.4.
   The sets a batch plays before it is published now follow from the files it changes.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 115, 2026-12-29: simulation `23593380d4339f1a` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch115`.
+  It carries batch 114, which was not published: two sets counted more differences than before.
+  A `VehicleSeat` drives by how fast its car goes and brakes its wheels as Studio's does, so a car with a torque of 2 turns when it steers, where it stood still.
+  Friction acts at each contact point against its own slip: a car driven on one side breaks away and circles.
+  An NPC near a player is simulated by that player, ends its walks and tells its speed on both sides, and a character sits only when it first touches a seat.
+  A part under a load 100 times its weight no longer sinks into the floor, and a part freed from its socket inside a wall comes to rest.
+  A part that swings on a socket or a hinge loses the speed it loses in Studio.
+  A character stays upright under a crate centered on its head and spins less when it gets up.
+  Path waypoints over smooth terrain take the heights of Studio's mesh, and a `PathfindingLink` and a costed patch are left at Studio's costs.
+  `browser.wasm` goes from 28,523,243 to 28,624,676 bytes.
+  The whole collection of batch 113 played after it was published: 535 sets, 0 worse.
+  The rows that count more differences are in the accepted list, each with its reason.
+  `check.mjs --tier correct` passes 25 of 25.
