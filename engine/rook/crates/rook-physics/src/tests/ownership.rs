@@ -1035,6 +1035,32 @@ fn a_loose_part_goes_to_the_player_who_reaches_it() {
 }
 
 #[test]
+fn a_newly_loose_part_waits_before_a_player_takes_it() {
+    for (released, at_once) in [(false, false), (true, true)] {
+        let mut dom = Dom::new();
+        let player = dom.create_by_name("Player").unwrap();
+        block(&mut dom, Vec3::new(5.0, 1.0, 0.0), false);
+        let mut physics = Physics::new();
+        physics.sync(&mut dom);
+        physics.assign_nearby_owners(&dom, 0.0, &[claimant(player, 0.0)]);
+        let new = block(&mut dom, Vec3::new(-5.0, 1.0, 0.0), false);
+        physics.sync(&mut dom);
+        if released {
+            physics.set_network_owner(&dom, new, Some(None));
+            physics.set_network_owner(&dom, new, None);
+        }
+        for (now, owned) in [(1.0, at_once), (1.1, at_once), (1.13, true)] {
+            physics.assign_nearby_owners(&dom, now, &[claimant(player, 0.0)]);
+            assert_eq!(
+                physics.nearby_owner(&dom, new),
+                owned.then_some(player),
+                "released {released} at {now} s"
+            );
+        }
+    }
+}
+
+#[test]
 fn the_nearer_player_takes_a_part_and_a_server_write_takes_it_back_for_a_while() {
     let mut dom = Dom::new();
     let [near, far] = [(); 2].map(|()| dom.create_by_name("Player").unwrap());

@@ -13,6 +13,7 @@ const GROWTH_A_SECOND: f64 = 1.05;
 const FARTHEST_REACH: f64 = 1000.0;
 const HELD_AFTER_A_WRITE: f64 = 3.0;
 const DECIDED_EVERY: f64 = 5.0 / 60.0;
+const HELD_WHEN_NEWLY_LOOSE: f64 = 0.12;
 
 #[derive(Debug, Default)]
 pub(crate) struct Nearby {
@@ -21,6 +22,9 @@ pub(crate) struct Nearby {
     pub(super) joined: FxHashMap<InstanceId, f64>,
     now: f64,
     next: f64,
+    changed: Option<f64>,
+    matures: Option<f64>,
+    settled: FxHashSet<InstanceId>,
     groups: Vec<Group>,
     grouped: Option<(u64, Vec<InstanceId>)>,
     regroupings: u64,
@@ -30,6 +34,7 @@ pub(crate) struct Nearby {
 struct Group {
     parts: Vec<(InstanceId, f32)>,
     size: f32,
+    loose_from: f64,
 }
 
 type HoldsAll = dyn Fn(&Dom, &[InstanceId]) -> bool + Send + Sync;
@@ -81,6 +86,15 @@ impl Nearby {
         true
     }
 
+    pub(super) fn settle(&mut self, parts: &[InstanceId]) {
+        self.settled.extend(parts.iter().copied());
+        for group in &mut self.groups {
+            if group.parts.iter().any(|(p, _)| parts.contains(p)) {
+                group.loose_from = group.loose_from.min(self.now);
+            }
+        }
+    }
+
     pub(super) fn forget_part(&mut self, part: InstanceId) {
         self.owners.remove(&part);
         self.held.remove(&part);
@@ -96,11 +110,17 @@ impl Physics {
         self.ownership.refresh(dom);
         let nearby = &mut self.ownership.nearby;
         nearby.now = now;
-        if now < nearby.next {
+        if (nearby.grouped.as_ref()).is_some_and(|(at, _)| *at < self.ownership.regrouped) {
+            nearby.changed.get_or_insert(now);
+        }
+        let tick = now >= nearby.next;
+        if !tick && nearby.matures.is_none_or(|at| now < at) {
             return;
         }
         profiling::scope!("Physics::assign_nearby_owners");
-        nearby.next = now + DECIDED_EVERY - 1e-6;
+        if tick {
+            nearby.next = now + DECIDED_EVERY - 1e-6;
+        }
         nearby
             .joined
             .retain(|p, _| players.iter().any(|c| c.player == *p));
@@ -121,10 +141,11 @@ impl Physics {
             return;
         }
         let characters: Vec<InstanceId> = players.iter().filter_map(|c| c.character).collect();
-        let stale = (nearby.grouped.as_ref())
-            .is_none_or(|(at, who)| *at < self.ownership.regrouped || *who != characters);
+        let stale = tick
+            && (nearby.grouped.as_ref())
+                .is_none_or(|(at, who)| *at < self.ownership.regrouped || *who != characters);
         let mut changed = stale && self.group_loose_parts(dom, characters);
-        changed |= self.claim(dom, &claims);
+        changed |= self.claim(dom, &claims, !tick);
         self.ownership.revision += u64::from(changed);
     }
 
@@ -135,6 +156,16 @@ impl Physics {
             self.ownership.regrouped = end;
         }
         let carried = |part: InstanceId| (characters.iter()).any(|&m| dom.is_ancestor_of(m, part));
+        let nearby = &mut self.ownership.nearby;
+        let now = nearby.now;
+        let new_from = match nearby.grouped {
+            Some(_) => nearby.changed.take().unwrap_or(now) + HELD_WHEN_NEWLY_LOOSE,
+            None => now,
+        };
+        let known: FxHashMap<InstanceId, f64> = (nearby.groups.iter())
+            .flat_map(|g| g.parts.iter().map(|&(p, _)| (p, g.loose_from)))
+            .collect();
+        let settled = std::mem::take(&mut nearby.settled);
         let mut seen = FxHashSet::default();
         let mut groups = Vec::new();
         for body in self.bodies.values() {
@@ -162,10 +193,20 @@ impl Physics {
                 .filter_map(|&p| dom.vector3_property(p, "Size"))
                 .map(|s| s.xz().length() / 2.0)
                 .fold(0.0, f32::max);
+            let set = (parts.iter())
+                .any(|p| settled.contains(p) || self.ownership.by_part.contains_key(p));
+            let loose_from = (parts.iter())
+                .filter_map(|p| known.get(p).copied())
+                .reduce(f64::min)
+                .unwrap_or(if set { now } else { new_from });
             let parts = (parts.iter())
                 .map(|&p| (p, self.part_mass(dom, p)))
                 .collect();
-            groups.push(Group { parts, size });
+            groups.push(Group {
+                parts,
+                size,
+                loose_from,
+            });
         }
         let grouped: FxHashSet<InstanceId> = (groups.iter())
             .flat_map(|g| g.parts.iter().map(|&(p, _)| p))
@@ -179,17 +220,27 @@ impl Physics {
         nearby.owners.len() != owned
     }
 
-    fn claim(&mut self, dom: &Dom, claims: &[Claim<'_>]) -> bool {
+    fn claim(&mut self, dom: &Dom, claims: &[Claim<'_>], only_matured: bool) -> bool {
         let by_part = &self.ownership.by_part;
         let Nearby {
             owners,
             held,
             groups,
+            now,
+            matures,
             ..
         } = &mut self.ownership.nearby;
+        let matured = matures.take_if(|at| *at <= *now);
         let mut changed = false;
         let mut parts = Vec::new();
         for group in groups.iter() {
+            if group.loose_from > *now {
+                *matures = Some(matures.map_or(group.loose_from, |at| at.min(group.loose_from)));
+            }
+            let due = matured.is_some_and(|at| (at..=*now).contains(&group.loose_from));
+            if only_matured && !due {
+                continue;
+            }
             parts.clear();
             parts.extend(group.parts.iter().map(|&(p, _)| p));
             let kept =
@@ -203,7 +254,7 @@ impl Physics {
             }
             let middle = sum / mass;
             let owner = (claims.iter())
-                .filter(|_| !kept && mass > 0.0)
+                .filter(|_| !kept && mass > 0.0 && group.loose_from <= *now)
                 .map(|c| ((middle - c.at).abs().max_element(), c))
                 .filter(|(gap, c)| gap + group.size <= c.reach)
                 .filter(|(_, c)| c.holds.is_none_or(|holds| (holds.0)(dom, &parts)))

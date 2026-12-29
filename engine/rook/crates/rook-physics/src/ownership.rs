@@ -270,6 +270,7 @@ impl Physics {
             self.ownership.drop_part(p);
             self.ownership.nearby.owners.remove(&p);
         }
+        self.ownership.nearby.settle(&parts);
         let Some(owner) = setting else {
             return;
         };

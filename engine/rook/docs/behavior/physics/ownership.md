@@ -117,7 +117,11 @@ Roblox documents that the engine picks one owner for a whole mechanism, and that
   Inference: of two players who both reach it, the nearer one takes it.
   An NPC goes to a player like any assembly, also after a seat weld has reset a setting (set `be633-npc`).
   It is handed over standing, jumping or falling, and whoever takes it goes on from the state it last heard (sets `be633-handover` and `npcstate103`).
-  Approximation: Rook hands it over up to 0.15 seconds sooner than Studio.
+- A mechanism that is new to Workspace or just unanchored stays the server's for a while: it went to the player 0.12 to 0.18 seconds later, over 5 to 9 frames of varying length (Studio 0.751, 2026-12-29, probes `npc118-a` and `npc118-c`, loose parts and R15 rigs).
+  One already loose does not wait: moved into reach, or set and then turned back to automatic, it went within 2 frames.
+  Rook waits 0.12 seconds.
+  Approximation: Rook decides every 5 frames, so a part moved into reach is taken up to 0.08 seconds later than in Studio.
+  Unmeasured: what is already loose when the first player joins (Rook takes it at once).
   Approximation: Studio's reach also shrinks under load (200 spinning parts: 120 still owned after 10 s, set `be029-ownauto-growth`), and Rook's doesn't.
   Approximation: Rook's reach runs up to 2 seconds behind Studio's, so a part at its edge is owned a little later.
   A character's ownership turned back to automatic is its player's at once, where Studio waits a moment.
