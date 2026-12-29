@@ -641,6 +641,38 @@ fn finalizers_run_when_a_coroutine_ends_by_any_route() {
 }
 
 #[test]
+fn a_wrapped_coroutine_refuses_its_finalizers_when_it_ends() {
+    expect(
+        r##"
+        local function noted() coroutine.finally(coroutine.running(), function() print("ran") end) end
+        print(pcall(coroutine.wrap(function() noted() return 1 end)))
+        local step = coroutine.wrap(function(a) noted() local b = coroutine.yield(a, nil) return b end)
+        print(step("first", 2))
+        print(pcall(step))
+        print(pcall(coroutine.wrap(function() noted() error("own", 0) end)))
+        step = coroutine.wrap(function(...) return select("#", ...), ... end)
+        print(step(nil, nil))
+        print(pcall(step))
+        print(pcall(function() coroutine.wrap(function() error({}) end)() end) == false)
+        print(pcall(function() coroutine.wrap(function() error("deep", 0) end)() end))
+        print(pcall(coroutine.wrap, 1))
+        "##,
+        0,
+        &[
+            "false cannot run finalizers from a wrapped coroutine",
+            "first nil",
+            "false cannot run finalizers from a wrapped coroutine",
+            "false cannot run finalizers from a wrapped coroutine",
+            "2 nil nil",
+            "false cannot resume dead coroutine",
+            "true",
+            "false Workspace.Script:12: deep",
+            "false invalid argument #1 to 'wrap' (function expected, got number)",
+        ],
+    );
+}
+
+#[test]
 fn a_dock_widget_description_holds_its_values_and_hides_them() {
     expect(
         r#"

@@ -1,4 +1,4 @@
-local resume, close, status, select, type, typeof, pcall, error = ...
+local resume, close, status, select, type, typeof, pcall, error, create = ...
 
 local finalizers = setmetatable({}, { __mode = "k" })
 
@@ -22,6 +22,16 @@ local function settle(co, ok, ...)
         end
     end
     return ok, ...
+end
+
+local function stepped(co, ok, ...)
+    if finalizers[co] and status(co) == "dead" then
+        finalizers[co] = nil
+        error("cannot run finalizers from a wrapped coroutine", 3)
+    elseif not ok then
+        error((...), 3)
+    end
+    return ...
 end
 
 local function finally(...)
@@ -49,6 +59,18 @@ return {
     finally = finally,
     resume = function(...)
         return settle((...), resume(...))
+    end,
+    wrap = function(...)
+        local callback = ...
+        if select("#", ...) == 0 then
+            error("missing argument #1 to 'wrap' (function expected)", 2)
+        elseif type(callback) ~= "function" then
+            error(`invalid argument #1 to 'wrap' (function expected, got {typeof(callback)})`, 2)
+        end
+        local co = create(callback)
+        return function(...)
+            return stepped(co, resume(co, ...))
+        end
     end,
     close = function(...)
         local co = ...

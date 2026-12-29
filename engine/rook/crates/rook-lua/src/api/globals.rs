@@ -312,8 +312,9 @@ fn finalizers(lua: &Lua, std: &Table) -> mlua::Result<()> {
             lua.globals().get::<Function>("typeof")?,
             lua.globals().get::<Function>("pcall")?,
             std.get::<Function>("error")?,
+            coroutine.get::<Function>("create")?,
         ))?;
-    for name in ["finally", "resume", "close"] {
+    for name in ["finally", "resume", "wrap", "close"] {
         coroutine.set(name, wrapped.get::<Function>(name)?)?;
     }
     lua.set_named_registry_value("rook.finalizers", wrapped.get::<Table>("finalizers")?)?;

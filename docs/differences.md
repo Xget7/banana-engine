@@ -39,7 +39,6 @@ Behavior without a set is unverified, and [BE-500](#open-tickets) tracks the rev
 | BE-636 | The current Studio templates have not been opened. |
 | [BE-646](https://github.com/Xget7/banana-engine/issues/13) | A character made of a single part leans 5 degrees and slides under a crate centered on its head, where Studio's stays upright. One walking into a wall rests 0.01 studs further out, and slides slower along a rough wall met at 52 to 75 degrees from head on. One falling past a ledge it overlaps by 0.02 studs can be pushed 0.08 studs off it. |
 | [BE-649](https://github.com/Xget7/banana-engine/issues/9) | Some replicated animation tracks report other values when they start. |
-| [BE-650](https://github.com/Xget7/banana-engine/issues/10) | A wrapped coroutine that registered a finalizer ends without the error Studio raises. |
 
 ## Streaming
 

@@ -58,9 +58,7 @@ closed it and may yield; one that fails stops the rest and makes `resume` or
 `close` answer false. Any callback value is accepted. A dead coroutine refuses
 one with `cannot register a finalizer on dead coroutine`.
 
-In Studio a coroutine run through `coroutine.wrap` raises `cannot run
-finalizers from a wrapped coroutine` when it ends. In Rook its callbacks never
-run and nothing is raised.
+A coroutine run through `coroutine.wrap` that registered a callback raises `cannot run finalizers from a wrapped coroutine` when it ends, over an error of its own, and the callback never runs (measured, set `be650-wrap`).
 
 ## Values and globals
 
