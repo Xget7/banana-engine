@@ -27,7 +27,8 @@ A seat holds a character by a `Weld` named `SeatWeld`, parented to the seat, wit
 - The character goes to the seat, and the joined assembly keeps the seat's place and motion, not the character's (measured in Studio with `Seat:Sit` on a loose seat).
 - A character that touches an enabled, free seat is seated (creator-docs, Seat).
   The server makes the weld, also for an NPC that a player simulates (Studio 0.751, set `be633-walksit`).
-  Approximation: such an NPC lying on a seat when its `PlatformStand` ends is seated again, where Studio's stands up (set `be633-reseat`).
+  When a player simulates the character, the seat takes it only on its first touch: a part that begins to touch while another of its parts already does seats nobody.
+  An NPC on a seat whose `PlatformStand` ends therefore stands up when a player simulates it and is seated again when the server does (Studio 0.751, set `be633-seattouch`).
 - `Disabled = true` stops only seating by touch: an explicit `Sit` still seats the Humanoid, from the server or from a client for its own character.
   Inferred from library vehicles, which disable every seat and call `Sit` from a `ProximityPrompt` (Police Car `6418230807`), and not measured on its own.
 - `Humanoid.Seated` fires with `true` and the seat, which the control scripts that drive a `VehicleSeat` count on.

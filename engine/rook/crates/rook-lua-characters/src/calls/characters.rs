@@ -37,7 +37,7 @@ pub trait CharactersRuntime {
     fn look_replicated(&self, dressed: crate::Dressed);
     fn spawn_touched(&self, spawn: InstanceId, part: InstanceId);
     fn keep_seats(&self);
-    fn seat_touched(&self, part: InstanceId, other: InstanceId);
+    fn seat_touched(&self, part: InstanceId, other: InstanceId, began: bool);
     fn take_seats_left(&self) -> Vec<InstanceId>;
     fn take_seats_asked(&self) -> Vec<InstanceId>;
     fn sit_on_seat(&self, player: InstanceId, seat: InstanceId);
@@ -399,8 +399,10 @@ impl CharactersRuntime for Runtime {
 
     /// On the server, `part` began touching `other`: a free seat takes
     /// the character that touched it.
-    fn seat_touched(&self, part: InstanceId, other: InstanceId) {
-        self.guarded(|| crate::api::methods::characters::seats::touched(self.lua(), part, other));
+    fn seat_touched(&self, part: InstanceId, other: InstanceId, began: bool) {
+        self.guarded(|| {
+            crate::api::methods::characters::seats::touched(self.lua(), part, other, began)
+        });
     }
 
     /// On a client: the seats its Humanoids got up from since the last

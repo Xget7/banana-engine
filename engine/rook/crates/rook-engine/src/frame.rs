@@ -473,7 +473,9 @@ impl DataModel {
                 }
                 if server && t.began {
                     self.runtime.tool_touched(part, other);
-                    self.runtime.seat_touched(part, other);
+                }
+                if server {
+                    self.runtime.seat_touched(part, other, t.began);
                 }
             }
         }

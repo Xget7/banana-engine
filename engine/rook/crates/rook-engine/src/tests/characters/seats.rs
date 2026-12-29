@@ -538,3 +538,43 @@ fn a_character_sat_on_the_floor_stays_level_and_stands_up_again_as_the_server_re
         ]
     );
 }
+
+#[test]
+fn a_seat_takes_a_players_npc_only_on_its_first_touch() {
+    let setup = r#"local Players = game:GetService("Players")
+        local player = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()
+        local character = player.Character or player.CharacterAdded:Wait()
+        local at = character:WaitForChild("HumanoidRootPart").Position
+        task.wait(0.5)
+        local rigs = {}
+        for i, held in { true, false } do
+            local place = Vector3.new(at.X + i * 14 - 21, 0.5, at.Z + 12)
+            local seat = Instance.new("Seat")
+            seat.Anchored = true
+            seat.Position = place
+            seat.Parent = workspace
+            local rig = Players:CreateHumanoidModelFromDescription(
+                Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+            rig:PivotTo(CFrame.new(place + Vector3.new(0, 3, 0)))
+            rig.Parent = workspace
+            rigs[i] = { rig = rig, held = held }
+        end
+        local function seated(when)
+            print(when, rigs[1].rig.Humanoid.Sit, rigs[2].rig.Humanoid.Sit)
+        end
+        task.wait(1.5)
+        for _, r in rigs do
+            if r.held then task.delay(0.1, function() r.rig.HumanoidRootPart:SetNetworkOwner(nil) end) end
+            r.rig.Humanoid.Jump = true
+        end
+        task.wait(1.9)
+        seated("up")
+        print(rigs[1].rig.HumanoidRootPart:GetNetworkOwner(), rigs[2].rig.HumanoidRootPart:GetNetworkOwner())
+        for _, r in rigs do r.rig.Humanoid.PlatformStand = true end
+        task.wait(1.6)
+        for _, r in rigs do r.rig.Humanoid.PlatformStand = false end
+        task.wait(1.6)
+        seated("again")"#;
+    let (server, _) = play(setup, "", 8.0);
+    assert_eq!(server, ["up false false", "nil A", "again true false"]);
+}

@@ -23,6 +23,7 @@ use rustc_hash::FxHashMap;
 
 use super::{humanoid_of_root, humanoid_root};
 use crate::api::methods::mutate;
+use crate::api::methods::ownership::network_owner;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::world::{MessageType, World};
@@ -63,6 +64,7 @@ pub(crate) struct Seats {
     sitting: FxHashMap<InstanceId, Sitting>,
     /// When each Humanoid last left each seat.
     left: FxHashMap<(InstanceId, InstanceId), f64>,
+    touching: FxHashMap<(InstanceId, InstanceId), InstanceId>,
     /// On a client: the seats its Humanoids got up from, for the server.
     stood: Vec<InstanceId>,
     asked: Vec<InstanceId>,
@@ -118,6 +120,8 @@ impl Seats {
         self.sitting
             .retain(|&weld, s| weld != id && s.seat != id && s.humanoid != id);
         self.left.retain(|&(h, s), _| h != id && s != id);
+        self.touching
+            .retain(|&(seat, limb), h| seat != id && limb != id && *h != id);
         self.stood.retain(|&s| s != id);
         self.asked.retain(|&s| s != id);
     }
@@ -363,19 +367,28 @@ fn takes(w: &World, seat: InstanceId, humanoid: InstanceId) -> bool {
     !taken && !cooling && living(dom, humanoid) && dom.bool_property(humanoid, "Sit") != Some(true)
 }
 
-/// On the server, `part` began touching `other`: a seat takes the
-/// character whose part touched it (creator-docs Seat: "when a character
-/// touches an enabled Seat").
-pub(crate) fn touched(lua: &Lua, part: InstanceId, other: InstanceId) {
+pub(crate) fn touched(lua: &Lua, part: InstanceId, other: InstanceId, began: bool) {
     let humanoid = with_world(lua, |w| {
+        if !is_seat(&w.dom, part) {
+            return None;
+        }
         let dom = &w.dom;
-        if !is_seat(dom, part) || dom.bool_property(part, "Disabled") == Some(true) {
+        let touching = &mut w.area[AT].seats.touching;
+        if !began {
+            touching.remove(&(part, other));
             return None;
         }
         let humanoid = dom
             .ancestors(other)
             .find_map(|a| dom.find_first_child_of_class(a, "Humanoid"))?;
-        takes(w, part, humanoid).then_some(humanoid)
+        let already = (touching.iter())
+            .any(|(&(seat, limb), &h)| seat == part && h == humanoid && limb != other);
+        touching.insert((part, other), humanoid);
+        if already && network_owner(w, other).is_some() {
+            return None;
+        }
+        let enabled = w.dom.bool_property(part, "Disabled") != Some(true);
+        (enabled && takes(w, part, humanoid)).then_some(humanoid)
     });
     if let Some(humanoid) = humanoid {
         seat_on(lua, part, humanoid);
