@@ -15,7 +15,8 @@ const couplings = ports.map(([x, y, z], i) => {
   return beams;
 });
 
-function sensor(i) {
+function sensor(i, failure) {
+  if (failure && i < 13) return (i < 3 ? 0 : 2) + (i % 3 === 2 ? 0 : 1);
   if (i < 3) return i === 0 ? 0 : 1;
   if (i < 13) return i === 3 || i === 7 || i === 10 ? 2 : 3;
   if (i < 33) return 4;
@@ -39,10 +40,10 @@ function irradiance(values, sample) {
     values[wake] = -1;
     return;
   }
-  const t = sample[67];
+  const t = sample[66] >= 0 ? sample[67] : sample[0];
   for (let i = 0; i < ports.length; i++) {
     const k = thermal + 4 * i;
-    const offset = 72 + 3 * sensor(i);
+    const offset = 72 + 3 * sensor(i, sample[35]);
     const slot = wake + 4 * i;
     values[slot] = sample[offset];
     for (let j = 1; j < 4; j++) values[slot + j] = sample[offset + 20 + j] ?? values[slot];
@@ -117,7 +118,7 @@ fn rising()->bool{
 }
 
 fn directs(i:u32)->bool{
-  return i<3u && !(i==0u && f.sky.w>=1. && f.sky.w<=3.);
+  return i<3u && !(i==0u && f.sky.w>=1. && f.sky.w<=3.) && !(i==2u && f.firing.w>.5);
 }
 
 fn swivel(v:vec3f)->vec3f{

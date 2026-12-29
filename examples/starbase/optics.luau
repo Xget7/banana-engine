@@ -113,7 +113,7 @@ RunService:BindToRenderStep("StarbaseLens", 1200, function()
       bank,
       swivel.X,
       swivel.Z,
-      live and combustion() or ""
+      vehicle:GetAttribute("BellPair") and combustion() or ""
     )
   )
 end)

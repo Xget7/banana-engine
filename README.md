@@ -36,7 +36,7 @@ It applies impulses for thrust, drag and steering.
 Opposing jets fire at either end of the booster during the turn.
 The client uses the same flight state to drive the cameras, [exhaust and vapor](examples/starbase/film.js), and sound.
 
-The [combustion shader](examples/starbase/combustion.js) tracks how much propellant has just passed through each bank of engines.
+The [combustion shader](examples/starbase/combustion.js) reads the recent propellant flow and estimated temperature of each engine bank.
 Each [exhaust jet](examples/starbase/exhaust.js) starts at a moving nozzle, expands and mixes with its neighbors.
 When a valve closes, the last gas travels away from the nozzle while the metal cools.
 [Heat stains](examples/starbase/steel.js) follow the steel as the booster turns.
@@ -51,7 +51,7 @@ For the slowest shots, the engine rendered an extra view halfway between consecu
 
 The real-time player renders one view per frame.
 The standard flight takes about 49 seconds.
-The live cinematic replay spans 2 minutes and 46 seconds, including the flight from the factory to the launch pad.
+The live cinematic replay spans 2 minutes and 46 seconds, including a 14-second camera pass from the factory to the launch pad.
 Its [landing sequence](examples/starbase/CREDITS.md#starship-and-super-heavy) recreates a burn that steps down from twelve engines to five and finally two.
 The **Tres Raptor** chapter shows the three-engine approach.
 

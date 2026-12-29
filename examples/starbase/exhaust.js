@@ -55,10 +55,23 @@ fn envelope(d:vec3f,spread:f32,local:f32,sample:f32)->Skin{
   return Skin(side/(4.95+spread*z),z,rim);
 }
 
+fn braking()->bool{
+  return select(f.time>23.,f.sky.z>360.,f.sky.x>=0.);
+}
+
+fn firstRing()->f32{
+  return select(1.-descent(),1.-smoothstep(116.98,117.65,f.sky.y),f.sky.x>=0.);
+}
+
 fn chamberAge(seed:f32)->f32{
   let met=f.sky.z;
   let middle=seed>4.;
   let outer=seed>22.;
+  if(f.sky.x<0.){
+    let pad=select(select(2.56,2.79,middle),3.07,outer);
+    let age=f.time-select(pad,f.events.x,f.events.x>0.);
+    return age-.035*fract(seed*2.176+.26);
+  }
   var start=select(select(-1.18,-1.06,middle),-.84,outer);
   if(met>146. && middle){start=select(147.5,148.4,outer);}
   if(met>360.){start=select(367.6,367.72,middle);}
@@ -92,13 +105,13 @@ fn flowField(p:vec2f,z:f32)->vec4f{
 }
 
 fn radiance(j:Jet,section:vec2f,view:vec2f,s:f32,h:f32,air:f32,foot:f32,skin:Skin)->vec3f{
-  let t=f.sky.y;
+  let t=flowClock();
   let seed=j.state.w;
   let radius=j.mouth.w;
   let feed=j.feed;
-  let landing=f.sky.z>360.;
-  let crowd=select(1.,1.-smoothstep(116.98,117.65,t),landing);
-  let staged=f.sky.y>46.75 && !landing;
+  let landing=braking();
+  let crowd=select(1.,firstRing(),landing);
+  let staged=select(f.time>14.,f.sky.y>46.75,f.sky.x>=0.) && !landing;
   let overlap=select(crowd,saturate(.5*f.firing.y+1.04*f.firing.z),staged);
   let solo=1.-overlap;
   let size=fract(seed*.727+0.11);
@@ -258,7 +271,7 @@ fn nozzle(@builtin(instance_index) i:u32, @builtin(vertex_index) vertex:u32)->Je
   let crossSection=lateral*spec.x+cross(lateral,axis)*spec.z;
   let origin=stage+basis*(spec.xyz+bell(vec3f(0.),i));
   let bank=select(select(0u,1u,i>=3u),2u,i>=13u);
-  let live=!ship && f.sky.x>=0.;
+  let live=!ship && (scoped() || f.sky.x>=0.);
   let clock=flowClock();
   let air=select(0.0,rarefied(),live);
   let start=f32(i)*1.763;
@@ -285,13 +298,13 @@ fn nozzle(@builtin(instance_index) i:u32, @builtin(vertex_index) vertex:u32)->Je
   var energy=0.;
   var ignition=0.;
   if(live){
-    let braking=f.sky.z>360.;
-    let cluster=1.-smoothstep(116.9,117.65,clock);
+    let recovery=braking();
+    let cluster=firstRing();
     let span=mix(59.,121.,cluster)-14.*smoothstep(130.,134.,clock);
     let returnBurn=smoothstep(48.1,50.,clock);
     let reach=mix(88.,mix(162.,112.,returnBurn),air);
-    len=select(reach,span,braking)*(.92+.16*seed);
-    grow=select(mix(.054,mix(.155,.122,returnBurn),air*air),mix(.029,.057,cluster),braking);
+    len=select(reach,span,recovery)*(.92+.16*seed);
+    grow=select(mix(.054,mix(.155,.122,returnBurn),air*air),mix(.029,.057,cluster),recovery);
     direction=normalize(-axisJet+crossSection*mix(.0025,.015,air));
     let age=chamberAge(start);
     ignition=1.-smoothstep(.16,.79,age);
@@ -414,7 +427,7 @@ fn gases(j:Jet)->@location(0) vec4f{
   let l=max(0.1,j.plume.w);
   var distanceAlong=clamp(u,0.0,l);
   let ship=seed>=32.5*1.763;
-  let live=!ship && f.sky.x>=0.;
+  let live=!ship && (scoped() || f.sky.x>=0.);
   let merge=select(blending(),0.,ship);
   if(merge>=.999 && distanceAlong>=mixEnd){
     if(pitch> -.69 || parallel<=0. || length(q-(parallel/pitch)*d)>radius){discard;}
@@ -444,7 +457,7 @@ fn gases(j:Jet)->@location(0) vec4f{
     let view=vec2f(dot(d,j.across),dot(d,cross(axis,j.across)))/sqrt(v);
     if(merge<.999){
       var skin=Skin(vec2f(0.),distanceAlong,norm*.5);
-      if(f.engines>6. || (f.sky.z>360. && f.sky.y<117.65)){skin=envelope(d,j.state.z+mix(.0025,.015,air)*4.2,distanceAlong,fract(seed*.727+.11));}
+      if(f.engines>6. || (braking() && firstRing()>0.)){skin=envelope(d,j.state.z+mix(.0025,.015,air)*4.2,distanceAlong,fract(seed*.727+.11));}
       let footprint=2.*f.lens*near/(f.height*width);
       c=radiance(j,section,view,distanceAlong,height,air,footprint,skin);
     }
@@ -558,7 +571,7 @@ fn gases(j:Jet)->@location(0) vec4f{
     let wall=mix(1.,.67 + .20*age,smoothstep(.31,.56,-pitch)*(1.-smoothstep(.68,.93,-pitch)));
     var interior=tint*tone*lip*wall+vec3f(2.4,2.5,2.7)*hot*(0.8+0.5*leak.g)+vec3f(1.5,1.35,1.05)*burst;
     if(live){
-      let grit=field(vec3f(flat*2.3+leak.xy*1.4+6.7*seed,f.sky.y*9.7));
+      let grit=field(vec3f(flat*2.3+leak.xy*1.4+6.7*seed,clock*9.7));
       let deep=exp(-2.6*bore*bore);
       let wall=mix(vec3f(1.12,0.7,0.34),vec3f(1.55,1.12,0.68),0.55*grit.x+0.45*age);
       let throat=vec3f(2.3,2.15,1.95)*(0.82+0.36*grit.y);

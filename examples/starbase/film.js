@@ -91,7 +91,7 @@ fn finish(in:Screen)->@location(0) vec4f{
   let offset=haze.offset;
   let aura=haze.glow;
   var gas=hot(uv+haze.bend);
-  if(f.engines>16. && f.time>4.2 && !rising() && gas.b>.005){
+  if(!scoped() && f.engines>16. && f.time>4.2 && !rising() && gas.b>.005){
     gas=wash(uv,emission)*(1.-.092*min(1.,emission.a));
   }
   let vapor=textureSampleLevel(smoke,bilinear,uv+.72*offset,0.0)*(1.0-0.87*min(1.0,emission.a));

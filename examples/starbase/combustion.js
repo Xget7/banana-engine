@@ -47,9 +47,10 @@ fn clustered(j:Jet,section:vec2f,view:vec2f,s:f32,air:f32)->vec3f{
 }
 
 fn blending()->f32{
-  if(!scoped() || !rising() || f.engines!=33.){return 0.;}
+  if(!scoped() || f.engines!=33.){return 0.;}
   let rate=min(min(f.wake[0].x,f.wake[1].x),min(min(f.wake[3].x,f.wake[4].x),f.wake[13].x));
-  return smoothstep(.52,.84,rate)*smoothstep(1.,4.,f.sky.z)*(1.-smoothstep(130.,134.,f.sky.z));
+  let full=select(smoothstep(4.,5.8,f.time),smoothstep(1.,4.,f.sky.z)*(1.-smoothstep(130.,134.,f.sky.z)),f.sky.x>=0.);
+  return smoothstep(.52,.84,rate)*full;
 }
 
 fn plumeScreen(i:u32)->Jet{
@@ -249,7 +250,7 @@ fn jetLight(j:Jet, fallback:vec3f, d:vec3f, q:vec3f, near:f32, axial:f32, depth:
   let cell=radius*(3.79+1.5*feed+.28*(fluct.y-.5))*(1.+air*1.7);
   let speed=clock*(8.74+.213*cos(seed*2.716));
   let start=vec2f(1.276,-.467)*seed;
-  let ignition=select(j.state.y,1.-smoothstep(111.96,116.31,clock),braking);
+  let ignition=select(j.state.y,1.-smoothstep(111.96,116.31,clock),braking && f.sky.x>=0.);
   let wide=select(.032+.089*air,.112+.026*air,index>=33u);
   let power=mix(.88,1.1,lining.w)*(.88+.23*fluct.a);
   let weight=select(select(select(.68,.78,f.engines<=3.),.241,packed),.455,index>=33u);

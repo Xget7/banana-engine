@@ -6,6 +6,7 @@ import { openTab } from '../web/tab.mjs';
 
 async function photograph() {
   const { attach } = await import('/film.js');
+  const { ports } = await import('/ports.js');
   const canvas = document.createElement('canvas');
   const n = 512;
   canvas.width = canvas.height = n;
@@ -58,7 +59,7 @@ async function photograph() {
       ...heavy,
       ...stage,
       ...bank,
-      0,
+      count === 9 ? 1 : 0,
       -10,
       -10,
       ship ? 14.53 : -10,
@@ -80,9 +81,17 @@ async function photograph() {
       -6,
       ...axis,
     ];
-    if (live || relight) {
-      let phase = [260, live, 16, 0];
-      let flow = [1, 1, 1, 1, 1, 0, 0];
+    if (!steel) {
+      let phase = live ? [260, live, 16, 0] : [-1, 0, 0, 0];
+      let flow = [
+        count === 9 ? 0 : bank[0],
+        bank[0],
+        count === 9 ? 0 : bank[1],
+        bank[1],
+        bank[2],
+        ship ? 0.9 : 0,
+        ship === 6 ? 0.9 : 0,
+      ];
       if (relight) {
         phase = [1505.4, 112.383, 368.727, 1];
         flow = [0, 0.84, 0.89, 0.89, 0, 0, 0];
@@ -156,7 +165,27 @@ async function photograph() {
       return stray;
     }
     const lit = Uint8Array.from({ length: n * n }, (_, i) => Number(pixels[4 * i + 1] >= 235));
-    const areas = [];
+    const visible = [];
+    const bells = ship ? ports.slice(33) : ports.slice(0, 33);
+    const focal = n / (2 * Math.tan((view[0] * Math.PI) / 360));
+    for (const [i, [x, y, z, radius]] of bells.entries()) {
+      const scale = focal / ((ship ? stage : heavy)[1] + y - view[2]);
+      const cx = n / 2 + x * scale;
+      const cy = n / 2 - z * scale;
+      const r = radius * 0.4 * scale;
+      let hot = 0,
+        total = 0;
+      for (let v = Math.floor(cy - r); v <= cy + r; v++) {
+        for (let u = Math.floor(cx - r); u <= cx + r; u++) {
+          if ((u + 0.5 - cx) ** 2 + (v + 0.5 - cy) ** 2 > r * r) continue;
+          hot += lit[v * n + u];
+          total++;
+        }
+      }
+      if (hot > total * 0.9) visible.push(i);
+      else if (hot > total * 0.1) throw Error(`partially obscured nozzle ${i} at ${time}`);
+    }
+    let distinct = 0;
     for (let i = 0; i < lit.length; i++) {
       if (!lit[i]) continue;
       const pending = [i];
@@ -168,13 +197,14 @@ async function photograph() {
         area++;
         pending.push(p - n, p + n, p - 1, p + 1);
       }
-      if (area > 64) areas.push(area);
+      if (area > 64) distinct++;
     }
-    return areas;
+    return { distinct, visible };
   }
   const rows = [
     apertures(12.3, 33),
     apertures(27.8, 13),
+    apertures(28.1, 9),
     apertures(30.8, 3),
     apertures(14.7, 0, 3),
     apertures(18.1, 0, 6),
@@ -247,12 +277,13 @@ test('flight separates the bells, confines the vapor and heats only exposed meta
     for (const i of [1, 2, 3])
       assert.ok(Math.abs(clean[i] - caught[i]) < 3, 'staining reached cold steel or foreground');
     assert.deepEqual(stray, [0, 0], 'steam before ignition or above the engine bay');
-    assert.deepEqual(
-      banks.map((row) => row.length),
-      [33, 13, 3, 3, 6, 0],
-    );
-    const [launch] = banks;
-    assert.ok(Math.min(...launch) > 0.7 * Math.max(...launch), 'vapor clipped a booster nozzle');
+    const counts = [33, 13, 9, 3, 3, 6, 0];
+    for (const [i, { distinct, visible }] of banks.entries()) {
+      assert.equal(distinct, counts[i], 'jets merged at the nozzle');
+      const rings = Array.from({ length: counts[i] === 9 ? 13 : counts[i] }, (_, n) => n);
+      const firing = counts[i] === 9 ? rings.filter((n) => ![2, 5, 8, 11].includes(n)) : rings;
+      assert.deepEqual(visible, firing, 'wrong set of illuminated nozzles');
+    }
   } finally {
     await tab.close();
   }

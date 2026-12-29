@@ -44,6 +44,7 @@ async function fly() {
   await send({ query: '?play&paced&nocore', view: [1280, 720], density: 1, foreground: true });
   await advance(312);
   await verify(`assert(read("ActiveRaptors")==33 and body.Position.Y>49)
+    assert(read("BellPair") and read("BellPair").X>0 and read("BellPair").Y>0, "cold nozzles during a powered ascent")
     ship:SetAttribute("InitialFuel",read("Methane"))
     ship:SetAttribute("InitialShipFuel",read("ShipMethane"))
     ship:SetAttribute("InitialMass",read("Mass"))`);
@@ -64,7 +65,8 @@ async function fly() {
   await advance(465);
   await verify('assert(read("ActiveRaptors")==13 and body.AssemblyLinearVelocity.Y<0)');
   await advance(321);
-  await verify('assert(read("ActiveRaptors")==3 and not read("CaughtAt"))');
+  await verify(`assert(read("ActiveRaptors")==3 and not read("CaughtAt"))
+    assert(read("Gimbal").Magnitude>0 and read("Gimbal").Magnitude<0.083, "landing jets did not follow steering")`);
   worker.postMessage({
     server: false,
     script: `local pad = workspace.NearArm.Saddle
@@ -111,11 +113,13 @@ async function fly() {
   await verify(`assert(read("Methane")<0.001 and read("Oxygen")>0 and read("Power")==0)
     assert(read("Cutoff")<28.1)`);
   await advance(860);
-  await verify('assert(body.Position.Y<40 and not read("CaughtAt"))');
+  await verify(`assert(body.Position.Y<40 and not read("CaughtAt"))
+    assert(read("BellPair").X==0 and read("BellPairWake").Magnitude==0, "jet survived fuel starvation")`);
   await audience(false);
   await replay('KeyX', 'out');
   await verify(`assert(read("Engine3")==0 and read("Engine1")>0 and read("Engine2")>0)
-    assert(read("ActiveRaptors")==9)`);
+    assert(read("ActiveRaptors")==9)
+    assert(read("BellSolo").X==0 and read("BellTrim").X==0 and read("BellPair").X>0 and read("BellInner").X>0, "failed engines still emitting")`);
   await advance(860);
   await verify(supported);
   await audience(true);
