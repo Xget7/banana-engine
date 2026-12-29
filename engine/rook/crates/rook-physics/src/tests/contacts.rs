@@ -799,6 +799,32 @@ fn collision_summaries_follow_contact_and_stop_after_separation_or_unsubscribe()
 }
 
 #[test]
+fn a_server_reads_the_collision_summaries_of_what_a_client_simulates() {
+    let mut dom = Dom::new();
+    let pad = floor(&mut dom);
+    let crate_ = block(&mut dom, Vec3::new(0.0, 4.0, 0.0), false);
+    let mut physics = Physics::with_authority(crate::Authority::Except(vec![crate_]));
+    physics.sync(&mut dom);
+    physics.subscribe_collision_summaries(pad);
+    physics.subscribe_collision_summaries(crate_);
+    let mut read = Vec::new();
+    for frame in 1..=30 {
+        let y = (4.0 - 0.15 * frame as f32).max(1.5);
+        let at = CFrame::from_position(Vec3::new(0.0, y, 0.0));
+        set(&mut dom, crate_, "CFrame", Value::CFrame(at));
+        physics.receive_updates(&mut dom, f64::from(frame) / 60.0);
+        physics.sync(&mut dom);
+        physics.step(1.0 / 60.0);
+        read.extend(physics.take_collision_summaries());
+    }
+    for (part, other) in [(pad, crate_), (crate_, pad)] {
+        let own = read.iter().find(|s| s.part0 == part);
+        let own = own.unwrap_or_else(|| panic!("no summary among {}", read.len()));
+        assert_eq!(own.part1, other);
+    }
+}
+
+#[test]
 fn collision_summaries_skip_noncolliding_and_sleeping_pairs() {
     let mut dom = Dom::new();
     let pad = part(

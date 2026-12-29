@@ -77,14 +77,13 @@ impl Recorder {
     pub(crate) fn prepare(
         &mut self,
         world: &PhysicsWorld,
-        before_step: &[(RigidBodyHandle, Vector, Vector)],
+        before_step: impl Iterator<Item = (RigidBodyHandle, Vector, Vector)>,
     ) {
         self.pre.clear();
         if self.parts.is_empty() {
             return;
         }
-        self.pre.reserve(before_step.len());
-        for &(handle, lin, ang) in before_step {
+        for (handle, lin, ang) in before_step {
             if let Some(rb) = world.bodies.get(handle) {
                 self.pre.insert(
                     handle,
@@ -105,6 +104,7 @@ impl Recorder {
         terrain: &Terrain,
         parts: &FxHashMap<InstanceId, Home>,
         bodies: &FxHashMap<RigidBodyHandle, Body>,
+        serves: bool,
     ) {
         if self.parts.is_empty() {
             self.pre.clear();
@@ -128,7 +128,7 @@ impl Recorder {
             if !subscribed1 && !subscribed2 {
                 continue;
             }
-            if is_remote(parts, bodies, p1) || is_remote(parts, bodies, p2) {
+            if !serves && [p1, p2].iter().any(|&p| is_remote(parts, bodies, p)) {
                 continue;
             }
             let (Some(co1), Some(co2)) = (world.colliders.get(c1), world.colliders.get(c2)) else {
@@ -328,16 +328,20 @@ impl Physics {
     }
 
     pub(crate) fn prepare_collision_summaries(&mut self) {
-        let Physics {
-            world,
-            before_step,
-            touch,
-            ..
-        } = self;
-        touch.summaries.prepare(world, before_step);
+        let mut summaries = std::mem::take(&mut self.touch.summaries);
+        let moving = self.before_step.iter().map(|&(h, linear, angular)| {
+            if self.bodies.get(&h).is_some_and(|b| b.remote) {
+                let (linear, angular) = self.exposed_velocity(h);
+                return (h, linear, angular);
+            }
+            (h, linear, angular)
+        });
+        summaries.prepare(&self.world, moving);
+        self.touch.summaries = summaries;
     }
 
     pub(crate) fn record_collision_summaries(&mut self) {
+        let serves = self.serves();
         let Physics {
             world,
             colliders,
@@ -349,6 +353,6 @@ impl Physics {
         } = self;
         touch
             .summaries
-            .record(world, colliders, terrain, parts, bodies);
+            .record(world, colliders, terrain, parts, bodies, serves);
     }
 }

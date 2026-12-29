@@ -34,7 +34,8 @@ Moving bodies' pre-solver velocities are snapshotted before each 240 Hz substep.
 After the substep, active solver manifolds touching a subscribed part are recorded.
 Terrain contacts are grouped across colliders by part pair and contact normal.
 Contacts with `CanCollide = false` (sensor colliders) and pairs whose bodies are all fixed or sleeping are skipped.
-Pairs owned by another machine (`remote` assemblies) are skipped so summaries stay local to the simulated owner.
+The server also reports what a client simulates, as Studio does (set `be105-summaries-owner`).
+On a client, pairs another machine simulates are skipped.
 Unsubscribing the last connection for a part stops recording for it; disconnecting all subscriptions clears buffered summaries.
 Destroying a part makes `Connected` false immediately and drops pending and future deliveries.
 Delivery runs on a task loop after the physics step and invokes each active callback on its own Luau thread, so callback errors reach output like event errors.
