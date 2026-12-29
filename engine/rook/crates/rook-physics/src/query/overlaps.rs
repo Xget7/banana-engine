@@ -216,7 +216,7 @@ impl Physics {
                 }
                 None => {
                     others.is_some_and(|all| other != part && (all || collides(other)))
-                        && overlaps(&*shape, &pose, co)
+                        && (overlaps(&*shape, &pose, co) || self.presses(part, h))
                 }
             };
             if touching {
@@ -235,6 +235,29 @@ impl Physics {
         found.dedup();
         found
     }
+
+    fn presses(&self, part: InstanceId, onto: ColliderHandle) -> bool {
+        let steps = self.world.integration_parameters.num_solver_iterations as f32;
+        let fall = self.world.gravity.length() * self.world.integration_parameters.dt / steps;
+        let mass = |collider: ColliderHandle| {
+            let body = self.world.colliders.get(collider)?.parent()?;
+            let body = self.world.bodies.get(body).filter(|b| b.is_dynamic())?;
+            Some(body.mass())
+        };
+        self.world
+            .narrow_phase
+            .contact_pairs_with(onto)
+            .any(|pair| {
+                let (one, two) = (pair.collider1, pair.collider2);
+                let other = if one == onto { two } else { one };
+                let lighter = mass(one).into_iter().chain(mass(two)).reduce(f32::min);
+                let points = pair.manifolds().iter().flat_map(|m| &m.points);
+                self.colliders.get(&other) == Some(&part)
+                    && lighter.is_some_and(|mass| {
+                        points.map(|p| p.data.impulse).sum::<f32>() > PRESSED * mass * fall
+                    })
+            })
+    }
 }
 
 /// How far shapes must overlap to count as touching, in studs, so faces
@@ -244,6 +267,7 @@ impl Physics {
 pub(crate) const OVERLAP: f32 = 1.9e-4;
 
 const MEETS: f32 = 0.01;
+const PRESSED: f32 = 0.1;
 
 /// Whether `shape` at `pose` overlaps a collider by more than [`OVERLAP`].
 pub(super) fn overlaps(shape: &dyn Shape, pose: &Pose, co: &Collider) -> bool {

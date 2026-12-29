@@ -690,6 +690,24 @@ fn floor_velocity_tracks_a_conveyor_and_survives_losing_support() {
 }
 
 #[test]
+fn a_wall_a_humanoid_slides_along_is_among_its_touching_parts() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let mut drive = standing(&mut dom, &mut physics);
+    let (at, size) = (Vec3::new(4.0, 4.0, 0.0), Vec3::new(4.0, 8.0, 80.0));
+    let wall = part(&mut dom, at, size, true);
+    drive.walk = Vec3::new(13.9, 0.0, 8.0);
+    frames(&mut dom, &mut physics, &drive, 40);
+    let mut listed = 0;
+    for _ in 0..20 {
+        frames(&mut dom, &mut physics, &drive, 1);
+        let touching = physics.touching_parts(&mut dom, drive.root, false);
+        listed += usize::from(touching.contains(&wall));
+    }
+    assert!(listed >= 18, "listed in {listed} of 20 frames");
+}
+
+#[test]
 fn a_character_moved_into_a_wall_is_parted_like_a_part() {
     let mut dom = Dom::new();
     let mut physics = Physics::new();

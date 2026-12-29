@@ -140,6 +140,8 @@ where float error is a millionth of a stud; `query::overlaps::OVERLAP`.
   included.
   Far from the origin a position holds fewer digits, so the
   same offset typed in may land either side of it.
+- A part pressed against another counts, as Studio lets a loaded contact sink: a 2-stud cube pushed at a wall with 0.3 times its weight sinks 0.005 to 0.007 studs, with 3 times 0.018 to 0.020, and the root of a character that walks along the wall 0.002 to 0.005 (Studio 0.751, probe `walldepth`).
+  Rook's walker stays at the face, so `GetTouchingParts` also lists a part whose contact carries over a tenth of the lighter body's weight (Approximation; set `be623-slide`).
 - `OverlapParams.Tolerance` lets a gap count as overlap: with a gap of
   0.03 between two cubes, a Tolerance of 0.02 finds nothing and 0.04
   finds the other cube.
