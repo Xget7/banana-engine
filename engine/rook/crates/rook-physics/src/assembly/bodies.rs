@@ -411,7 +411,7 @@ impl Physics {
         // large modern place's spinning rings and fans made a 5-second run
         // 20% slower).
         let hulls = if can_collide || fixed {
-            self.saved.shape(dom, part, size.0)
+            self.saved.shape(dom, part, size.0, !fixed)
         } else {
             None
         };

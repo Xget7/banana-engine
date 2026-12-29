@@ -136,46 +136,46 @@ the wall and none in the hollow (measured 0.751, set `precise-probe`). Rook cuts
 such a mesh along its own faces into exact convex pieces when the cut stays
 within 48 pieces.
 
-Above 48 pieces Studio still keeps the exact surface and Rook does not: the cut
-stops there and the mesh is broken up by VHACD. The limit counts pieces, never
-time, so a server and a client build the same shape.
+Above 48 pieces Rook cuts a closed mesh where a piece strays most from the surface, until every face is within 0.3 percent of the mesh's longest side or there are 200 pieces (`shape/close.rs`).
+Open meshes, meshes of more than 4,096 triangles and meshes this cut cannot read are broken up by VHACD.
+The limits count pieces, never time, so a server and a client build the same shape.
 
-The limit against main, medians of 5 to 9 runs on a loaded machine: 20 moving
-or 200 anchored copies of one mesh with 100 balls, dev build.
+A body that is not anchored collides with fewer pieces.
+When a mesh cut at run time under `PreciseConvexDecomposition` has more than 48 pieces, neighbouring pieces are joined, the pair that adds the least volume first, until 32 are left or no two touch.
+The joined pieces are worked out once for each mesh, when the first such body is built, and follow a change of `Anchored`.
+Collision saved in a file keeps its pieces, and a blob written at run time carries a mark that tells the two apart, in the unused fourth number of the first hull's translation.
 
-| Mesh | Pieces | Creation | Moving step | Anchored step |
-| --- | --- | --- | --- | --- |
-| torus, 96 triangles | 34 | under 10 ms (main 340) | 1.24x | 0.81x |
-| torus, 192 triangles | 45 | under 20 ms (main 340) | 1.35x to 1.45x | 0.94x to 1.02x |
-| torus, 7 by 12 sides | 46 | | 1.34x | 1.14x |
-| torus, 7 by 13 sides | 47 | | 2.00x | 0.84x |
-| `bowl192` | 48 | 13 ms (main 650) | 1.8x | 2.5x |
-| L shape, 20 to 1,280 triangles | 2 | as main | as main | as main |
-| torus, 2,000 triangles | over | as main | as main | as main |
-| torus, 10,000 triangles | over | as main (600 ms) | | |
+Measured 0.751 (2026-12-29), worst ray error in studs on the set `meshes-decomposition`, 153 rays on an anchored part:
 
-Rows of BE-024 that differ in both Studio sessions, by limit:
+| Mesh | Studio | VHACD | Rook |
+| --- | --- | --- | --- |
+| `bowl768` | 0.09 | 1.31 | 0.12 |
+| `bowl2048` | 0.12 | 1.74 | 0.16 |
+| `torus768` | 0.08 | 0.18 | 0.06 |
+| `torus2000` | 0.06 | 0.17 | 0.07 |
 
-| Limit | `precise-probe` | `meshes-decomposition` |
+The farthest face centre from the surface of the joined pieces is 0.34 and 0.35 studs on those bowls and 0.05 and 0.09 on those tori.
+
+Step time in ms per 1/60 s frame with 100 boxes, medians of 3 runs on a heavily loaded 12 core machine, optimized dev build, against VHACD:
+
+| Scene | Bowl of 2,048 triangles | Torus of 2,000 triangles |
 | --- | --- | --- |
-| main | 112 | 131 |
-| 46 | 96 | 121 |
-| 48 | 72 | 115 |
-| 256 | 72 | 113 |
-| none | 72 | 109 |
+| 20 moving, piled | 10.2 (VHACD 11.7) | 15.6 (VHACD 10.1) |
+| 20 moving, apart | 2.4 (VHACD 1.8) | 3.3 (VHACD 3.9) |
+| 200 anchored | 2.4 (VHACD 1.8) | 1.6 (VHACD 2.0) |
 
-No limit both keeps every `precise-probe` row and holds moving steps within 1.5
-times main, since a torus of 47 pieces already costs twice. Piece count predicts
-step time poorly: tori of 53 to 66 pieces cost 1.23 to 1.47 times. At 256 a bowl
-of 1,088 triangles costs 7 times when moving, and without a limit the pieces of
-a 10,000 triangle torus took 25 s to merge.
+Without the joining, 20 piled bowls took 152 ms a frame against 14.
+
+Cutting takes 1.0 s for the bowl of 2,048 triangles (VHACD 0.7) and 0.5 s for the torus of 2,000 (0.4).
+Without the limit a bowl of 10,080 triangles took 4.1 s (0.9) and a torus of 10,000 took 2.3 s (0.6).
+The first moving body of a mesh takes about 0.1 s more to join its pieces.
 
 Known differences:
 
 - On random `Default` meshes about one ray in 150 still differs, most of them on two star prisms, and the reason was not found: an exact integer hull gives the same rays.
 - Studio counts vertices that no triangle uses in the first bounds of a `Default` mesh, and Rook leaves them out.
-- An exact cut has more pieces than VHACD made, which costs more in a step when
-  such parts move and rest on each other (see the tables).
+- Studio keeps the same surface on a part that moves, and Rook's moving part with more than 48 pieces does not.
+- A mesh of more than 4,096 triangles keeps the looser surface of VHACD.
 - With `PreciseConvexDecomposition` open meshes are not cut: an open mesh that
   lies on its own hull, such as a single-sheet box or bowl, is that one hull, as
   in Studio.

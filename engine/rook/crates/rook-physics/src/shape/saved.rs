@@ -22,6 +22,8 @@ use rook_content::decode::mesh::union::physics;
 use rook_dom::{Dom, InstanceId};
 use rook_types::{Hull, SavedCollision, SavedMass, Value};
 
+use super::split::{EXACT_PIECES, fewer};
+
 /// Shapes kept for reuse, keyed by geometry and scale; cleared when it
 /// grows past this (scripts resizing parts every frame).
 const CACHE_LIMIT: usize = 4096;
@@ -44,6 +46,7 @@ pub(crate) struct SavedShapes {
     /// Copies of a part share their geometry, so their shapes are built once
     /// per size. The `Arc` keeps the key's address from being reused.
     cache: FxHashMap<ShapeKey, (Arc<SavedCollision>, Option<SharedShape>)>,
+    moving: FxHashMap<usize, (Arc<SavedCollision>, Arc<SavedCollision>)>,
 }
 
 /// The geometry and shapes of every simulation in the process. A session's
@@ -188,8 +191,17 @@ impl SavedShapes {
 
     /// The shape `part` collides as, at `size`, if it has saved geometry;
     /// `None` leaves it its box.
-    pub(crate) fn shape(&mut self, dom: &Dom, part: InstanceId, size: Vec3) -> Option<SharedShape> {
-        let geometry = self.geometry(dom, part)?;
+    pub(crate) fn shape(
+        &mut self,
+        dom: &Dom,
+        part: InstanceId,
+        size: Vec3,
+        moving: bool,
+    ) -> Option<SharedShape> {
+        let mut geometry = self.geometry(dom, part)?;
+        if moving {
+            geometry = self.moving(dom, part, geometry);
+        }
         let scale = hull_scale(&geometry, size, initial_size(dom, part))?;
         let key = (
             Arc::as_ptr(&geometry) as usize,
@@ -208,6 +220,27 @@ impl SavedShapes {
             (geometry.clone(), shape)
         });
         shape.clone()
+    }
+
+    fn moving(
+        &mut self,
+        dom: &Dom,
+        part: InstanceId,
+        geometry: Arc<SavedCollision>,
+    ) -> Arc<SavedCollision> {
+        if self.moving.len() >= CACHE_LIMIT {
+            self.moving.clear();
+        }
+        let at = Arc::as_ptr(&geometry) as usize;
+        let (_, coarsened) = self.moving.entry(at).or_insert_with(|| {
+            let live = blob_of(dom, part).filter(|(_, v)| physics::is_live(bytes_of(v)));
+            let coarsened = match live {
+                Some((key, _)) => coarse(&key, &geometry),
+                None => geometry.clone(),
+            };
+            (geometry, coarsened)
+        });
+        coarsened.clone()
     }
 
     pub(crate) fn has_hulls(&self, dom: &Dom, part: InstanceId) -> bool {
@@ -234,6 +267,27 @@ impl SavedShapes {
 fn initial_size(dom: &Dom, part: InstanceId) -> Vec3 {
     dom.vector3_property(part, "InitialSize")
         .unwrap_or(Vec3::ZERO)
+}
+
+const MOVING_PIECES: usize = 32;
+
+fn coarse(key: &[u8], geometry: &Arc<SavedCollision>) -> Arc<SavedCollision> {
+    let SavedCollision::Hulls { hulls, mass } = geometry.as_ref() else {
+        return geometry.clone();
+    };
+    if hulls.len() <= EXACT_PIECES {
+        return geometry.clone();
+    }
+    let key = BlobKey::from([b"moving".as_slice(), key].concat());
+    if let Some(known) = Shared::get().geometry(&key) {
+        return known;
+    }
+    let coarse = Arc::new(SavedCollision::Hulls {
+        hulls: fewer(hulls.clone(), MOVING_PIECES),
+        mass: *mass,
+    });
+    Shared::get().keep_geometry(key, &coarse);
+    coarse
 }
 
 /// How far hulls stretch at `size`: from `InitialSize`, or from their own

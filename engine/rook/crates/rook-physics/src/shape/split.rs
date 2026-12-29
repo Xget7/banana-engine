@@ -1,4 +1,5 @@
-use std::collections::VecDeque;
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, VecDeque};
 
 use glam::{DVec3, Vec3};
 use rapier3d::prelude::Vector;
@@ -9,7 +10,7 @@ const WELD: f32 = 1e-5;
 const THICKNESS: f64 = 1e-5;
 const CANDIDATES: usize = 12;
 const VOLUME_ERROR: f64 = 0.01;
-const EXACT_PIECES: usize = 48;
+pub(super) const EXACT_PIECES: usize = 48;
 const EXACT_WORK: usize = 100_000_000;
 const CONVEX_ERROR: f64 = 1e-4;
 
@@ -78,6 +79,11 @@ impl Piece {
     }
 
     fn joined(&self, other: &Self, near: f32) -> Option<Self> {
+        let most = (self.volume + other.volume) * (1.0 + CONVEX_ERROR);
+        self.with(other, near).filter(|whole| whole.volume <= most)
+    }
+
+    fn with(&self, other: &Self, near: f32) -> Option<Self> {
         let apart =
             self.low.cmpgt(other.high + near).any() || other.low.cmpgt(self.high + near).any();
         if apart {
@@ -87,9 +93,43 @@ impl Piece {
             .iter()
             .flat_map(|hull| hull.positions.iter().map(|&p| Vec3::from_array(p)))
             .collect();
-        let whole = Self::new(super::mesh::hull(&points)?);
-        (whole.volume <= (self.volume + other.volume) * (1.0 + CONVEX_ERROR)).then_some(whole)
+        super::mesh::hull(&points).map(Self::new)
     }
+}
+
+pub(super) fn fewer(hulls: Vec<Hull>, most: usize) -> Vec<Hull> {
+    let mut pieces: Vec<Option<Piece>> = hulls.into_iter().map(Piece::new).map(Some).collect();
+    let mut left = pieces.len();
+    let size =
+        (pieces.iter().flatten()).fold(0.0_f32, |size, p| size.max((p.high - p.low).max_element()));
+    let near = WELD * size;
+    let mut pairs = BinaryHeap::new();
+    let pair = |pieces: &[Option<Piece>], i: usize, j: usize| {
+        let (a, b) = (pieces[i].as_ref()?, pieces[j].as_ref()?);
+        let whole = a.with(b, near)?;
+        let added = whole.volume - a.volume - b.volume;
+        Some((Reverse(added.max(0.0).to_bits()), Reverse((i, j))))
+    };
+    for i in 0..pieces.len() {
+        pairs.extend((i + 1..pieces.len()).filter_map(|j| pair(&pieces, i, j)));
+    }
+    while left > most {
+        let Some((_, Reverse((i, j)))) = pairs.pop() else {
+            break;
+        };
+        let (Some(a), Some(b)) = (&pieces[i], &pieces[j]) else {
+            continue;
+        };
+        let Some(whole) = a.with(b, near) else {
+            continue;
+        };
+        (pieces[i], pieces[j]) = (None, None);
+        pieces.push(Some(whole));
+        left -= 1;
+        let new = pieces.len() - 1;
+        pairs.extend((0..new).filter_map(|other| pair(&pieces, other, new)));
+    }
+    pieces.into_iter().flatten().map(|p| p.hull).collect()
 }
 
 pub(super) fn merged(hulls: Vec<Hull>) -> Vec<Hull> {

@@ -6,8 +6,9 @@ use super::split::{
     Cell, Face, Plane, box_cell, clip, closed_surface, halve, hull_volume, thickness,
 };
 
-const SLACK: f64 = 0.01;
-const MOST_PIECES: usize = 32;
+const SLACK: f64 = 0.003;
+const MOST_PIECES: usize = 200;
+const MOST_FACES: usize = 4096;
 const BALANCE: f64 = 0.1;
 const SLIP: f64 = 1e-4;
 const INSIDE: f64 = 0.1;
@@ -175,6 +176,9 @@ fn area(corners: &[DVec3]) -> f64 {
 }
 
 pub(super) fn split_close(triangles: &[[glam::Vec3; 3]]) -> Option<Vec<Hull>> {
+    if triangles.len() > MOST_FACES {
+        return None;
+    }
     let surface = closed_surface(triangles)?;
     let extent = (surface.high - surface.low).max_element();
     let (eps, slack) = (thickness(extent), SLACK * extent);
@@ -264,11 +268,11 @@ mod tests {
 
     #[test]
     fn a_curved_mesh_with_many_faces_keeps_close_to_its_surface() {
-        for (name, mesh, most) in [
-            ("bowl of 768", bowl(24, 8), 0.4),
-            ("bowl of 2048", bowl(32, 16), 0.4),
-            ("torus of 768", torus(32, 12), 0.13),
-            ("torus of 2000", torus(40, 25), 0.16),
+        for (name, mesh) in [
+            ("bowl of 768", bowl(24, 8)),
+            ("bowl of 2048", bowl(32, 16)),
+            ("torus of 768", torus(32, 12)),
+            ("torus of 2000", torus(40, 25)),
         ] {
             let hulls = split_close(&mesh).unwrap();
             assert!(hulls.len() <= MOST_PIECES, "{name}: {} pieces", hulls.len());
@@ -282,7 +286,7 @@ mod tests {
                 sides.iter().map(under).fold(f64::NEG_INFINITY, f64::max)
             };
             for depth in mesh.iter().map(buried) {
-                assert!(depth.abs() < most, "{name}: a face is {depth} studs off");
+                assert!(depth.abs() < 0.1, "{name}: a face is {depth} studs off");
             }
         }
     }

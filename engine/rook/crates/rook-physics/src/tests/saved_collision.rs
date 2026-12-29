@@ -497,3 +497,30 @@ fn boxes_stay_on_top_of_a_hollowed_mesh_cut_precisely() {
         assert!((height - 1.5).abs() < 0.05, "{spot:?}: {height}");
     }
 }
+
+#[test]
+fn only_a_moving_body_takes_fewer_pieces_of_a_mesh_cut_at_run_time() {
+    let steps: Vec<Hull> = (0..60)
+        .map(|i| {
+            let x = i as f32 - 30.0;
+            cuboid(
+                Vec3::new(x, 0.0, 0.0),
+                Vec3::new(x + 1.0, 1.0 + (i % 2) as f32, 1.0),
+            )
+        })
+        .collect();
+    let file = physics::encode(&steps);
+    let mut live = file.clone();
+    physics::mark_live(&mut live);
+    for (blob, anchored, pieces) in [(&live, true, 60), (&live, false, 32), (&file, false, 60)] {
+        let mut dom = Dom::new();
+        let id = union(&mut dom, Vec3::ZERO, anchored);
+        saved(&mut dom, id, Value::BinaryString(blob.clone().into()));
+        let mut physics = Physics::new();
+        physics.sync(&mut dom);
+        let built: Vec<usize> = (physics.world.colliders.iter())
+            .filter_map(|(_, c)| c.shape().as_compound().map(|c| c.shapes().len()))
+            .collect();
+        assert_eq!(built, [pieces], "anchored {anchored}");
+    }
+}

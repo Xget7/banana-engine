@@ -258,16 +258,17 @@ pub(crate) fn create(
             Value::Vector3(Vector3(size.max(Vec3::splat(MIN_SIDE)))),
         )?;
         if !hulls.is_empty() {
+            let mut blob = mass.map_or_else(
+                || physics::encode(&hulls),
+                |mass| physics::encode_with_mass(&hulls, &mass),
+            );
+            if fidelities.collision == PRECISE && size.min_element() >= MIN_SIDE {
+                physics::mark_live(&mut blob);
+            }
             w.dom.set_property_by_name(
                 id,
                 "PhysicalConfigData",
-                Value::BinaryString(
-                    mass.map_or_else(
-                        || physics::encode(&hulls),
-                        |mass| physics::encode_with_mass(&hulls, &mass),
-                    )
-                    .into(),
-                ),
+                Value::BinaryString(blob.into()),
             )?;
         }
     }

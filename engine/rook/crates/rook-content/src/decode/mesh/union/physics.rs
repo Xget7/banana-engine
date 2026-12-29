@@ -265,6 +265,29 @@ pub fn encode_with_mass(hulls: &[Hull], mass: &SavedMass) -> Vec<u8> {
     b
 }
 
+const LIVE: &[u8] = b"LIVE";
+const FOURTH_OF_TRANSLATION: usize = 16;
+
+fn live_at(bytes: &[u8]) -> Option<std::ops::Range<usize>> {
+    let hull = match bytes.get(6)? {
+        5 => 10,
+        6 => 50,
+        _ => return None,
+    };
+    let unused = hull + FOURTH_OF_TRANSLATION;
+    (bytes.len() >= unused + LIVE.len()).then(|| unused..unused + LIVE.len())
+}
+
+pub fn mark_live(blob: &mut [u8]) {
+    if let Some(at) = live_at(blob) {
+        blob[at].copy_from_slice(LIVE);
+    }
+}
+
+pub fn is_live(bytes: &[u8]) -> bool {
+    live_at(bytes).is_some_and(|at| &bytes[at] == LIVE)
+}
+
 pub fn solid_mass(surface: &Hull) -> SavedMass {
     hulls_mass(std::slice::from_ref(surface))
 }

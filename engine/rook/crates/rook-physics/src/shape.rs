@@ -138,7 +138,7 @@ pub(crate) fn local_shape_at(
     part: InstanceId,
     size: glam::Vec3,
 ) -> Option<(SharedShape, Pose)> {
-    match saved.shape(dom, part, size) {
+    match saved.shape(dom, part, size, false) {
         Some(s) => Some((s, Pose::IDENTITY)),
         None => collider_shape(part_shape(dom, part), size),
     }
