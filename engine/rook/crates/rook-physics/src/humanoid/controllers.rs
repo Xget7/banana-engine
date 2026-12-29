@@ -137,29 +137,25 @@ impl Physics {
         Some(Rooted { body, offset })
     }
 
-    /// Hold the body as `state` does: upright states lock its tilt (it may
-    /// still turn about Y) and take over its gravity, but for Swimming,
-    /// which water and gravity move; the rest leave it to physics. Rapier's locks only stop forces: velocity already about X
-    /// or Z still turns the body, and its gyroscopic pass makes more out of
-    /// a spin about Y whenever the mass sits off to one side, as a tool or
-    /// a hat puts it. So a locked body has neither.
     pub(super) fn hold(&mut self, body: RigidBodyHandle, state: Option<State>, afloat: bool) {
         let upright = state.is_some_and(State::upright);
         let rb = &mut self.world.bodies[body];
-        let tilt = LockedAxes::ROTATION_LOCKED_X | LockedAxes::ROTATION_LOCKED_Z;
-        if upright != rb.locked_axes().contains(tilt) {
-            rb.set_enabled_rotations(!upright, true, !upright, true);
-            rb.enable_gyroscopic_forces(!upright);
-        }
+        rb.enable_gyroscopic_forces(!upright);
         let floats = state == Some(State::Swimming) || afloat && state == Some(State::Freefall);
         let held = upright && !floats;
         let gravity = if held { 0.0 } else { 1.0 };
         if rb.gravity_scale() != gravity {
             rb.set_gravity_scale(gravity, true);
         }
-        let spin = rb.angvel();
-        if upright && (spin.x != 0.0 || spin.z != 0.0) {
-            rb.set_angvel(Vector::new(0.0, spin.y, 0.0), true);
+        let changed = if upright {
+            self.upright.insert(body)
+        } else {
+            self.upright.remove(&body)
+        };
+        if changed {
+            for collider in self.world.bodies[body].colliders().to_vec() {
+                self.set_hooks(collider);
+            }
         }
     }
 
@@ -176,8 +172,12 @@ impl Physics {
         let steered = |c: &&mut Controller| c.drive.evaluate && !c.about_to_sit();
         for c in controllers.values_mut().filter(steered) {
             if let Some(r) = self.rooted(c.drive.root) {
+                c.stepped_from = (self.root_pose(&r).rotation * glam::Vec3::Y).y;
                 self.launch(c, &r);
                 self.steer(c, &r, h);
+                if c.state.upright() {
+                    self.balance(&r);
+                }
             }
         }
         self.controllers = controllers;
@@ -201,11 +201,6 @@ impl Physics {
                 self.transition(c, &r, dt, ends_frame);
                 if c.state != before {
                     self.hold(r.body, Some(c.state), c.afloat);
-                }
-                // After the states, which see how far it leaned before
-                // righting takes any of that back.
-                if c.state.upright() {
-                    self.right(&r, dt);
                 }
             }
         }

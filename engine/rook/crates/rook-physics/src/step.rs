@@ -115,6 +115,7 @@ impl Physics {
             let placed = self.take_placed();
             let mixer = contacts::Mixer {
                 flying: &self.flying,
+                upright: &self.upright,
                 landed: &self.landed,
                 sliding: &self.sliding,
                 passing: &self.passing,

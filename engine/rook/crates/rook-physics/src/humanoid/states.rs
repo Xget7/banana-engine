@@ -305,7 +305,9 @@ impl Physics {
                     root - (f.y + d.standing_height) <= landing(d) && v.y - f.velocity.y <= 0.0
                 })
         };
-        let fallen = || (self.root_pose(r).rotation * glam::Vec3::Y).y < STANDS_UP_Y;
+        let up = (self.root_pose(r).rotation * glam::Vec3::Y).y;
+        let leaned = up.min(c.stepped_from);
+        let fallen = || leaned < STANDS_UP_Y;
         match state {
             State::FallingDown => (c.time >= FALLING_DOWN_TIME).then_some(State::GettingUp),
             State::Ragdoll => {

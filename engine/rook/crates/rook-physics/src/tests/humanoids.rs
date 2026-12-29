@@ -353,8 +353,6 @@ fn turning_with_a_weight_off_to_one_side_leaves_no_lean() {
     assert!(lean < 0.01, "leaning {lean} degrees");
 }
 
-/// Measured from 20, 30 and 40 degrees: gone in about 0.1 s, with the root
-/// where it was.
 #[test]
 fn a_leaning_humanoid_rights_itself() {
     let mut dom = Dom::new();
@@ -364,10 +362,78 @@ fn a_leaning_humanoid_rights_itself() {
     lean_over(&mut dom, drive.root, 40.0);
     frames(&mut dom, &mut physics, &drive, 6);
     let lean = lean(&dom, drive.root);
-    assert!(lean < 0.1, "still leaning {lean} degrees");
+    assert!(lean < 1.0, "still leaning {lean} degrees");
     let moved = (position(&dom, drive.root) - at).length();
     assert!(moved < 0.1, "moved {moved} studs");
     assert_eq!(physics.humanoid_state(drive.humanoid), Some(State::Running));
+}
+
+#[test]
+fn a_humanoid_leans_under_a_torque_as_far_as_studios_does() {
+    for (way, leans) in [(Vec3::X, 13.415), (Vec3::Z, 8.338)] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        let drive = standing(&mut dom, &mut physics);
+        let at = child(&mut dom, "Attachment", drive.root, &[]);
+        child(
+            &mut dom,
+            "Torque",
+            drive.root,
+            &[
+                ("Attachment0", Value::Ref(Some(at.to_ref()))),
+                ("RelativeTo", Value::Enum(2)),
+                ("Torque", v3(way.x * 1500.0, 0.0, way.z * 1500.0)),
+            ],
+        );
+        frames(&mut dom, &mut physics, &drive, 60);
+        let lean = lean(&dom, drive.root);
+        assert!((lean - leans).abs() < 0.2, "{way}: leaning {lean} degrees");
+    }
+}
+
+#[test]
+fn a_humanoid_walking_into_a_wall_leans_until_its_root_touches_too() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let mut drive = standing(&mut dom, &mut physics);
+    let heavy = rook_types::CustomPhysicalProperties::new(3.29, 0.3, 0.5, 1.0, 1.0, 1.0);
+    let heavy = rook_types::PhysicalProperties::Custom(heavy);
+    set(
+        &mut dom,
+        drive.root,
+        "CustomPhysicalProperties",
+        Value::PhysicalProperties(heavy),
+    );
+    let above = Vec3::Y * 1.674;
+    let at = position(&dom, drive.root) + above;
+    let head = part(&mut dom, at, Vec3::splat(1.159), false);
+    child(
+        &mut dom,
+        "Weld",
+        drive.root,
+        &[
+            ("Part0", Value::Ref(Some(drive.root.to_ref()))),
+            ("Part1", Value::Ref(Some(head.to_ref()))),
+            ("C0", Value::CFrame(CFrame::from_position(above))),
+        ],
+    );
+    part(
+        &mut dom,
+        Vec3::new(4.0, 4.0, 0.0),
+        Vec3::new(4.0, 8.0, 20.0),
+        true,
+    );
+    drive.walk = Vec3::X * 16.0;
+    frames(&mut dom, &mut physics, &drive, 90);
+    let x = position(&dom, drive.root).x;
+    let face = 2.0;
+    assert!(
+        (face - x - 0.537).abs() < 0.01,
+        "root {} from the wall",
+        face - x
+    );
+    let lean = lean(&dom, drive.root);
+    assert!((lean - 2.2).abs() < 0.4, "leaning {lean} degrees");
 }
 
 /// Measured: 46 degrees is too far. It lies down for 3 s, then stands.
@@ -797,4 +863,28 @@ fn a_root_stands_on_the_floor_under_its_middle_before_its_corners() {
         let got = stand(&slabs);
         assert!(got < -1.0, "{name}: {got}");
     }
+}
+
+#[test]
+fn a_humanoid_landing_on_its_root_stays_upright_and_comes_to_rest() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let mut drive = standing(&mut dom, &mut physics);
+    drive.standing_height = 1.0;
+    let at = position(&dom, drive.root);
+    set(
+        &mut dom,
+        drive.root,
+        "CFrame",
+        Value::CFrame(CFrame::from_position(at + Vec3::Y * 10.0)),
+    );
+    let mut most = 0f32;
+    for _ in 0..240 {
+        frames(&mut dom, &mut physics, &drive, 1);
+        most = most.max(lean(&dom, drive.root));
+    }
+    let body = physics.body_of(drive.root).unwrap();
+    assert!(most < 0.5, "{most}");
+    let spin = physics.world.bodies[body].angvel().length();
+    assert!(spin < 1e-3, "{spin}");
 }

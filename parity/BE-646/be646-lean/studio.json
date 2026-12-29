@@ -1,0 +1,25 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "server/probes/lean": [
+   [
+    "BE-646 root torque x 1500 held lean 13.4",
+    "BE-646 root torque z 1500 held lean 8.3",
+    "BE-646 rig torque x 1500 held lean 0.7",
+    "BE-646 rig torque z 1500 held lean 0.5",
+    "BE-646 rig drop 10 most lean 0",
+    "BE-646 rig drop 40 most lean 0",
+    "done"
+   ],
+   [
+    "BE-646 root torque x 1500 held lean 13.4",
+    "BE-646 root torque z 1500 held lean 8.3",
+    "BE-646 rig torque x 1500 held lean 0.7",
+    "BE-646 rig torque z 1500 held lean 0.5",
+    "BE-646 rig drop 10 most lean 0",
+    "BE-646 rig drop 40 most lean 0",
+    "done"
+   ]
+  ]
+ }
+}

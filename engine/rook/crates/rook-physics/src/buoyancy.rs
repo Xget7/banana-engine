@@ -112,7 +112,7 @@ impl Physics {
             } else {
                 1.0
             };
-            let steered = rb.locked_axes().contains(LockedAxes::ROTATION_LOCKED_X);
+            let steered = self.upright.contains(&of_body[0].body);
             for w in of_body {
                 let mut drag = -(w.drag * rb.velocity_at_point(w.drag_at)) * held;
                 if steered {

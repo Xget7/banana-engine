@@ -36,13 +36,9 @@ const TURN_GAIN: f32 = 100.0;
 /// heading, closing any turn within one 240 Hz step.
 const FACE_RATE: f32 = 240.0;
 
-/// A body held upright rights itself: the lean closes at this rate per
-/// second, up to `MAX_RISE` radians per second (measured: 20 degrees to 5
-/// and 40 to 12 in a 60 Hz frame, and about 2,000 degrees a second rising
-/// from upside down, in the air or on a floor alike).
-const RISE_RATE: f32 = 85.0;
+const UPRIGHT_STIFFNESS: f32 = 5540.0;
+const UPRIGHT_DAMPING: f32 = 79.0;
 const MAX_RISE: f32 = 35.0;
-/// Radians of lean too small to right.
 const STOOD: f32 = 1e-4;
 
 /// Climbing goes at this share of WalkSpeed (measured: 11.2 at 16), with
@@ -168,7 +164,8 @@ impl Physics {
                 }
                 _ => toward(0.0),
             };
-            rb.set_angvel(Vector::new(0.0, spin, 0.0), true);
+            let tilt = rb.angvel();
+            rb.set_angvel(Vector::new(tilt.x, spin, tilt.z), true);
         }
         if settle.is_some() {
             self.body_moved(r.body);
@@ -179,22 +176,28 @@ impl Physics {
         (self.movers.values()).any(|m| m.turns_about_vertical(body))
     }
 
-    /// One step of a held body righting itself, about its root part,
-    /// which stays put. It keeps its heading.
-    pub(super) fn right(&mut self, r: &Rooted, h: f32) {
+    pub(super) fn balance(&mut self, r: &Rooted) {
         let up = self.root_pose(r).rotation * glam::Vec3::Y;
-        let lean = up.angle_between(glam::Vec3::Y);
-        if lean < STOOD {
+        let mut toward = up.cross(glam::Vec3::Y);
+        if up.y < 0.0 {
+            toward = toward.try_normalize().unwrap_or(glam::Vec3::X);
+        }
+        let rb = &mut self.world.bodies[r.body];
+        let spin = rb.angvel();
+        let tilt = glam::Vec3::new(spin.x, 0.0, spin.z);
+        if tilt.length() > MAX_RISE {
+            let held = tilt.clamp_length_max(MAX_RISE);
+            rb.set_angvel(Vector::new(held.x, spin.y, held.z), true);
+        }
+        if toward.length() < STOOD && tilt.length() < STOOD {
             return;
         }
-        let by = (lean * (1.0 - (-RISE_RATE * h).exp())).min(MAX_RISE * h);
-        // Straight upside down, any way over will do.
-        let axis = up.cross(glam::Vec3::Y).try_normalize();
-        let spin = glam::Quat::from_axis_angle(axis.unwrap_or(glam::Vec3::X), by);
-        let rb = &mut self.world.bodies[r.body];
-        let pose = turned_about(rb.position(), r.offset, spin);
-        rb.set_position(pose, true);
-        self.body_moved(r.body);
+        let push = toward * UPRIGHT_STIFFNESS - tilt * UPRIGHT_DAMPING;
+        let mass = &rb.mass_properties().local_mprops;
+        let frame = *rb.rotation() * mass.principal_inertia_local_frame;
+        let torque = frame * (mass.principal_inertia() * (frame.inverse() * push));
+        rb.add_torque(torque, true);
+        self.forced.push(r.body);
     }
 
     /// Turn `humanoid`'s character to face the horizontal `way` at once,
@@ -234,7 +237,8 @@ impl Physics {
         let rb = &mut self.world.bodies[r.body];
         let pose = turned_about(rb.position(), r.offset, spin);
         rb.set_position(pose, true);
-        rb.set_angvel(Vector::ZERO, true);
+        let tilt = rb.angvel();
+        rb.set_angvel(Vector::new(tilt.x, 0.0, tilt.z), true);
         // Drawn between its last two steps, both facing the new way.
         if let Some(before) = self.before_last_step.get_mut(&r.body) {
             *before = turned_about(before, r.offset, spin);

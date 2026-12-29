@@ -290,14 +290,16 @@ R6 steps were measured on a body from
   Jump reach is unmeasured at leg lengths other than 1, 2 and 4 studs, and walking drops at other than 1, 1.5, 2, 2.5, 3 and 4.
   A root with no legs keeps 2.5.
   With gravity off, Studio pulled down a root of the default body from 1.9 above standing height and not from 1.95 (HipHeight 1: 1.0 and not 1.2; HipHeight 4: 2.9 and not 3.8; a 3-stud root: 1.95 and not 2.05), and it went to Freefall after 0.1 s.
-- While the controller holds a body upright it locks its tilt and applies
-  gravity itself; FallingDown, Ragdoll, PlatformStanding, Seated, Physics
-  and Dead leave the body to physics, so a vehicle pitches and falls with
-  its driver.
-  A body that becomes upright again is stood
-  up the same way as any other that leans: it closes on upright at about
-  85 per second, at most about 2,000 degrees a second (measured: 20 degrees
-  to 5 and 40 to 12 in a 60 Hz frame), about its root part.
+- While the controller holds a body upright it applies gravity itself and turns the body back toward upright with a torque of limited strength; FallingDown, Ragdoll, PlatformStanding, Seated, Physics and Dead leave the body to physics, so a vehicle pitches and falls with its driver.
+  The angular acceleration it gives is 5540 times the sine of the lean, less 79 times the tilt rate, in radians and seconds (measured, set `be646-lean`: a root alone leans 13.415 degrees under a torque of 1500 about X and 8.338 about Z, and an R15 rig of 14.3 mass 0.719 about X).
+  It scales with the body's moment of inertia about each axis, not with its mass alone.
+  A standing character therefore gives way to what pushes it: walking into a wall it leans back until its root part touches too (set `be646-head`).
+  A landing on flat ground does not tip it (measured: up stays 1.00000).
+  Rook meets the floor under a held character at one point, because solving the four corners of a flat root one after another turns it.
+  Difference: against a wall Studio's character rests 0.01 studs inside the face and leans 2.35 degrees, and Rook's rests on the face and leans 2.11.
+  Difference: rigs of 28 mass and more (part density 1.4 and up, or scale 1.6) are 1.264 times stiffer in Studio than this, and why is not known.
+  Difference: after a push is let go Rook swings back about one 60 Hz frame later than Studio (remaining lean .453, -.071, -.141 by frame against .248, -.058, -.042).
+  A body that becomes upright again is stood up by the same torque, at no more than about 2,000 degrees a second, about its root part.
   Seated isn't stood
   up: it leans as its seat does (measured on 30 and 60 degrees).
 - Approximation: the same Seat tilted about Z with R6 matches (y 2.06,
@@ -309,8 +311,6 @@ R6 steps were measured on a body from
   from 45, falls from 46, about X or Z alike).
   In the air it rights itself
   from 60.
-  Approximation: what leans a body here is a script or a seat, as
-  its lock keeps collisions from tipping it.
 - Climbing draws the root in to 1.5 studs from the face and never
   pushes it out, so a low truss is climbed in hops as in Studio.
 - Climbing: rays ahead at most 0.2 studs apart from the feet to above

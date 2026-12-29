@@ -64,12 +64,17 @@ fn surface_velocity(context: &ContactModificationContext, body: Option<RigidBody
 /// landing flat from 2 studs ended on its side, where Studio's stays within
 /// 2 degrees (docs/behavior/physics/landing.md).
 fn land_as_one(contacts: &mut Vec<SolverContact>) {
-    let count = contacts.len();
-    if count < 2
-        || contacts
-            .iter()
-            .any(|c| c.contact_id[0] & NEW_CONTACT_BIT == 0)
+    if contacts
+        .iter()
+        .all(|c| c.contact_id[0] & NEW_CONTACT_BIT != 0)
     {
+        as_one(contacts);
+    }
+}
+
+fn as_one(contacts: &mut Vec<SolverContact>) {
+    let count = contacts.len();
+    if count < 2 {
         return;
     }
     let mut one = contacts[0];
@@ -261,6 +266,7 @@ pub(crate) fn leave_bounces(
 pub(crate) struct Mixer<'a> {
     /// [`crate::Physics::flying`]: the bodies only gravity moved.
     pub(crate) flying: &'a FxHashSet<RigidBodyHandle>,
+    pub(crate) upright: &'a FxHashSet<RigidBodyHandle>,
     pub(crate) landed: &'a [RigidBodyHandle],
     pub(crate) sliding: &'a FxHashSet<RigidBodyHandle>,
     pub(crate) passing: &'a Passing,
@@ -389,7 +395,10 @@ impl PhysicsHooks for Mixer<'_> {
         let eased = [context.collider1, context.collider2]
             .iter()
             .any(|c| self.eased.contains_key(c));
-        if !(falling || landed || weighted || eased || rolled) {
+        let held = [context.rigid_body1, context.rigid_body2]
+            .into_iter()
+            .any(|body| body.is_some_and(|b| self.upright.contains(&b)));
+        if !(falling || landed || held || weighted || eased || rolled) {
             return;
         }
         if let Some(m) = context.rigid_mut() {
@@ -402,7 +411,9 @@ impl PhysicsHooks for Mixer<'_> {
             }
             let corners = if belt == Vector::ZERO { corners } else { 0 };
             *m.restitution = restitution;
-            if *m.restitution > 0.0 {
+            if held && m.normal.y.abs() > std::f32::consts::FRAC_1_SQRT_2 {
+                as_one(m.solver_contacts);
+            } else if *m.restitution > 0.0 {
                 land_as_one(m.solver_contacts);
             }
             if (*m.restitution > 0.0 || struck)

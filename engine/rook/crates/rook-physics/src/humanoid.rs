@@ -233,6 +233,7 @@ pub(crate) struct Controller {
     changes: Vec<(State, State)>,
     clear_jump: bool,
     clear_sit: bool,
+    stepped_from: f32,
 }
 
 impl Controller {
@@ -267,6 +268,7 @@ impl Controller {
             changes: Vec::new(),
             clear_jump: false,
             clear_sit: false,
+            stepped_from: 1.0,
         }
     }
 
