@@ -57,6 +57,7 @@ Rook goes -z in all of them, and no tie is changed to match.
 Beside a patch or a step no more than half a stud high, or a costed patch, a waypoint's height is not the surface under it.
 Each corner of the navigation polygon takes the top of the parts that touch it, rounded up to a whole stud, and the waypoint takes the height of the plane between the corners (the same four sets, and `terrain-navigation/core`).
 A patch 0.1 thick therefore gives 1 at its edge and less further out.
+A material named in `Costs` has its own polygons also at cost 1: the finish of a walk over a Grass patch 0.1 thick is then 0.38 up (set `BE-591/core`).
 
 Triangles merge into a polygon across their shortest shared edge first, and the height inside a polygon is read from the triangles that fan out from its first corner.
 The same order decides which way a walk goes around the part turned 15 degrees in `terrain-navigation/core`.

@@ -214,10 +214,17 @@ impl Scene {
     fn zone(&mut self, snapshot: &NavSnapshot, agent: &Agent) -> Option<()> {
         for block in &self.blocks {
             let rate = agent.rate(block.material);
-            if rate != 1.0 {
-                self.materials
-                    .insert(block.material, self.rates.zone(rate)?);
+            if !agent.costs.contains_key(block.material)
+                || self.materials.contains_key(block.material)
+            {
+                continue;
             }
+            let zone = if rate == 1.0 {
+                self.rates.apart()?
+            } else {
+                self.rates.zone(rate)?
+            };
+            self.materials.insert(block.material, zone);
         }
         for modifier in snapshot.modifiers() {
             if let Some(label) = modifier.label() {
