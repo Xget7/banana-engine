@@ -1406,3 +1406,13 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   `browser.wasm` goes from 28,624,676 to 28,630,948 bytes.
   The rows that count more differences are in the accepted list, each with its reason.
   `check.mjs --tier correct` passes 25 of 25.
+
+- Studio batch 117, 2026-12-29: simulation `013e1c6258e56f48` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch117`.
+  A light part gives way slowly under a heavy one, as in Studio, and a heavy part dropped onto it is held without being thrown back.
+  Towers settle further than before and less than Studio's.
+  A part set down exactly on a mesh face with many corners stays there.
+  A part a script moves off its joint, or whose anchored holder a script moves, comes back without speed as in Studio, so a lift or a crane moved every frame carries what hangs on it without lag.
+  1,000 stacked cubes kept awake take about 6% more processor time.
+  `browser.wasm` goes from 28,630,948 to 28,650,927 bytes.
+  The rows that count more differences are in the accepted list, each with its reason.
+  `check.mjs --tier correct` passes 25 of 25.
