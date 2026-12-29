@@ -5,9 +5,27 @@ use super::raster::{Area, Grid, Window};
 
 pub(super) const BORDER_REGION: u32 = 1 << 31;
 
+const CLIMB: i32 = 1;
+
+#[derive(Clone, Copy)]
+pub(super) struct Field<'a> {
+    pub(super) areas: &'a Grid<Area>,
+    pub(super) heights: Option<&'a Grid<i32>>,
+}
+
+impl Field<'_> {
+    pub(super) fn height(&self, cell: IVec2) -> i32 {
+        self.heights.map_or(0, |heights| heights.get(cell))
+    }
+
+    pub(super) fn joins(&self, from: IVec2, to: IVec2) -> bool {
+        self.areas.get(to).is_floor() && (self.height(from) - self.height(to)).abs() <= CLIMB
+    }
+}
+
 pub(super) struct Regions<'a> {
     pub(super) ids: Grid<u32>,
-    pub(super) areas: &'a Grid<Area>,
+    pub(super) field: Field<'a>,
 }
 
 impl Regions<'_> {
@@ -17,6 +35,14 @@ impl Regions<'_> {
             return region;
         }
         border(tile, cell)
+    }
+
+    pub(super) fn beyond(&self, tile: Window, from: IVec2, to: IVec2) -> u32 {
+        if self.field.joins(from, to) {
+            self.label(tile, to)
+        } else {
+            0
+        }
     }
 }
 
@@ -47,11 +73,11 @@ enum Above {
     Several,
 }
 
-pub(super) fn sweep(areas: &Grid<Area>, bounds: Window) -> Vec<Vec<IVec2>> {
+pub(super) fn sweep(field: Field, bounds: Window) -> Vec<Vec<IVec2>> {
     let mut regions: Vec<Vec<IVec2>> = Vec::new();
     let mut owner = Grid::<usize>::new(bounds);
     for z in bounds.lo.y..bounds.hi.y {
-        let runs = runs(areas, bounds, z);
+        let runs = runs(field, bounds, z);
         let mut beneath = vec![0; regions.len()];
         let mut sweeps = vec![Sweep::default(); runs.len()];
         for (sweep, run) in sweeps.iter_mut().zip(&runs) {
@@ -60,7 +86,7 @@ pub(super) fn sweep(areas: &Grid<Area>, bounds: Window) -> Vec<Vec<IVec2>> {
                 let Some(region) = owner.get(above).checked_sub(1) else {
                     continue;
                 };
-                if areas.get(above) != areas.get(cell) {
+                if field.areas.get(above) != field.areas.get(cell) || !field.joins(above, cell) {
                     continue;
                 }
                 if sweep.above == Above::Nothing || sweep.above == Above::One(region) {
@@ -89,13 +115,13 @@ pub(super) fn sweep(areas: &Grid<Area>, bounds: Window) -> Vec<Vec<IVec2>> {
     regions
 }
 
-fn runs(areas: &Grid<Area>, bounds: Window, z: i32) -> Vec<Vec<IVec2>> {
+fn runs(field: Field, bounds: Window, z: i32) -> Vec<Vec<IVec2>> {
     let mut runs: Vec<Vec<IVec2>> = Vec::new();
     let mut before = Area::default();
     for x in bounds.lo.x..bounds.hi.x {
         let cell = IVec2::new(x, z);
-        let area = areas.get(cell);
-        if area.is_floor() && area != before {
+        let area = field.areas.get(cell);
+        if area.is_floor() && (area != before || !field.joins(cell - IVec2::X, cell)) {
             runs.push(Vec::new());
         }
         if area.is_floor()
@@ -150,20 +176,19 @@ fn collapse(around: &mut Vec<u32>) {
     }
 }
 
-fn surroundings(label: impl Fn(IVec2) -> u32, cells: &[IVec2]) -> Vec<u32> {
+fn surroundings(own: u32, label: impl Fn(IVec2, IVec2) -> u32, cells: &[IVec2]) -> Vec<u32> {
     let Some(start) = cells.iter().find_map(|&cell| {
         (0..NEIGHBORS.len())
-            .find(|&side| label(cell + NEIGHBORS[side]) != label(cell))
+            .find(|&side| label(cell, cell + NEIGHBORS[side]) != own)
             .map(|side| (cell, side))
     }) else {
         return Vec::new();
     };
-    let own = label(start.0);
     let (mut cell, mut side) = start;
     let mut around = Vec::new();
     loop {
         let next = cell + NEIGHBORS[side];
-        let beyond = label(next);
+        let beyond = label(cell, next);
         if beyond == own {
             cell = next;
             side = (side + 3) % 4;
@@ -190,7 +215,7 @@ fn smallest_neighbor(regions: &[Region], region: &Region) -> Option<usize> {
 }
 
 pub(super) fn absorb(
-    areas: &Grid<Area>,
+    field: Field,
     tile: Window,
     swept: Vec<Vec<IVec2>>,
     limit: usize,
@@ -201,13 +226,13 @@ pub(super) fn absorb(
             ids.set(cell, id);
         }
     }
-    let label = |cell: IVec2| {
-        if tile.index(cell).is_some() {
-            ids.get(cell)
-        } else if !areas.get(cell).is_floor() {
+    let label = |from: IVec2, to: IVec2| {
+        if !field.joins(from, to) {
             0
+        } else if tile.index(to).is_some() {
+            ids.get(to)
         } else {
-            border(tile, cell)
+            border(tile, to)
         }
     };
     let mut regions: Vec<Region> = (1..)
@@ -216,8 +241,8 @@ pub(super) fn absorb(
             id,
             area: cells
                 .first()
-                .map_or(Area::default(), |&cell| areas.get(cell)),
-            around: surroundings(label, &cells),
+                .map_or(Area::default(), |&cell| field.areas.get(cell)),
+            around: surroundings(id, label, &cells),
             cells,
         })
         .collect();

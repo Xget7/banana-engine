@@ -418,6 +418,12 @@ pub(super) struct Support {
     pub(super) shaped: Option<f32>,
 }
 
+impl Support {
+    pub(super) fn height(&self) -> f32 {
+        self.shaped.unwrap_or(self.top)
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SnapshotPart {
     pub(super) id: InstanceId,

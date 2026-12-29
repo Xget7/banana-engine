@@ -1,3 +1,5 @@
+mod relief;
+
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -21,6 +23,7 @@ use super::{
 use crate::geometry::{NavSnapshot, SnapshotPart, Support};
 use crate::search::{Route, path_length};
 use crate::{Action, Agent, JUMP};
+use relief::Relief;
 
 const WALKABLE: f32 = 0.64;
 const RISE: f32 = 1.3;
@@ -59,16 +62,19 @@ pub(super) struct Sheet {
     size: IVec2,
     starts: Vec<u32>,
     faces: Vec<Face>,
+    triangles: Vec<TerrainTriangle>,
 }
 
 #[derive(Default)]
 pub(crate) struct Reading {
     found: Vec<(IVec2, Face)>,
     low: Option<(Vec2, Vec2)>,
+    triangles: Vec<TerrainTriangle>,
 }
 
 impl Reading {
     pub(super) fn add(&mut self, triangles: &[TerrainTriangle]) {
+        self.triangles.extend_from_slice(triangles);
         for triangle in triangles {
             for corner in triangle.corners.map(Vec3Swizzles::xz) {
                 let (low, high) = self.low.unwrap_or((corner, corner));
@@ -109,6 +115,7 @@ impl Reading {
             size,
             starts,
             faces,
+            triangles: self.triangles,
         }
     }
 }
@@ -196,6 +203,8 @@ pub(super) struct Ground {
     names: Vec<&'static str>,
     rates: Rates,
     linked: Mutex<Vec<Linked>>,
+    sheets: Vec<Arc<Sheet>>,
+    relief: Relief,
 }
 
 struct Linked {
@@ -376,6 +385,8 @@ impl Rastering {
             names: std::mem::take(&mut self.names),
             rates: std::mem::take(&mut self.rates),
             linked: Mutex::default(),
+            sheets: std::mem::take(&mut self.sheets),
+            relief: Relief::default(),
         };
         Some((self.key.clone(), ground))
     }
@@ -481,6 +492,13 @@ impl Ground {
         })
     }
 
+    fn waypoint(&self, point: Vec2) -> Option<Support> {
+        let support = self.support(point)?;
+        let floor = |cell| (self.level.floor.get(cell)).then(|| self.heights.get(cell));
+        let shaped = self.relief.height(&self.sheets, floor, point, support.top);
+        Some(Support { shaped, ..support })
+    }
+
     fn allowed_near(&self, point: Vec2) -> Option<Vec2> {
         let here = cell_of(point.as_dvec2());
         if !self.level.areas.get(here).is_barred() {
@@ -514,12 +532,12 @@ impl Ground {
     }
 }
 
-fn terrain_under(sheets: &[Arc<Sheet>], cell: IVec2, point: Vec3) -> Option<f32> {
+fn terrain_under(sheets: &[Arc<Sheet>], cell: IVec2, point: Vec3, above: f32) -> Option<f32> {
     sheets
         .iter()
         .flat_map(|sheet| sheet.faces(cell))
         .filter(|face| {
-            face.up && face.height >= point.y - BELOW_END && face.height <= point.y + ABOVE_END
+            face.up && face.height >= point.y - BELOW_END && face.height <= point.y + above
         })
         .map(|face| face.height)
         .reduce(f32::max)
@@ -692,6 +710,7 @@ impl Ramps {
         let mut reading = Reading {
             found: Vec::new(),
             low: Some((window.lo.as_vec2(), last.as_vec2())),
+            triangles: Vec::new(),
         };
         for triangle in &triangles {
             let limits = [RAMP_WALKABLE, FOOTHOLD];
@@ -859,11 +878,12 @@ pub(crate) fn on_ground(
     points: &[Vec3],
     supported: bool,
 ) -> Option<bool> {
+    let above = if supported { DRIFT } else { ABOVE_END };
     let mut found = false;
     for &point in points {
         let sheets = cache.sheets(&reaching(terrain, point.xz(), point.xz()))?;
         let cell = IVec2::new(point.x.floor() as i32, point.z.floor() as i32);
-        found |= terrain_under(&sheets, cell, point)
+        found |= terrain_under(&sheets, cell, point, above)
             .is_some_and(|ground| !supported || !stands_on_part(snapshot, cell, point, ground));
     }
     Some(found)
@@ -943,7 +963,11 @@ pub(crate) fn blocked(
         ground
             .floor_at(point.xz())
             .filter(|&cell| ground.level.walkable(cell))
-            .is_none_or(|cell| (ground.heights.get(cell) - point.y).abs() > DRIFT)
+            .is_none_or(|cell| {
+                (ground.heights.get(cell) - point.y).abs() > DRIFT
+                    && (ground.waypoint(point.xz()))
+                        .is_none_or(|support| (support.height() - point.y).abs() > DRIFT)
+            })
             && !(agent.can_jump
                 && footholds(&air, cell(point)).any(|face| (face.height - point.y).abs() <= DRIFT))
     };
@@ -1222,6 +1246,7 @@ fn footing(air: &Air, chain: &[Stance]) -> Option<Route> {
             air.agent.waypoint_spacing,
             limit,
             |_| true,
+            |_| 0.0,
         )?;
         for at in walked {
             if at.distance(from.xz()) < 1e-3 {
@@ -1262,12 +1287,16 @@ fn follow(ground: &Ground, storey: &Storey, legs: &[Vec<Vec2>], agent: &Agent) -
     let mut actions = Vec::new();
     for (index, corners) in legs.iter().enumerate() {
         let limit = MAX_WAYPOINTS.checked_sub(points.len())?;
-        let walked = corridor::subdivide(corners, agent.waypoint_spacing, limit, |point| {
-            storey.stands(flat(point))
-        })?;
+        let walked = corridor::subdivide(
+            corners,
+            agent.waypoint_spacing,
+            limit,
+            |point| storey.stands(flat(point)),
+            |point| ground.waypoint(point).as_ref().map_or(0.0, Support::height),
+        )?;
         for (step, at) in walked.into_iter().enumerate() {
-            let support = ground.support(at)?;
-            points.push(Vec3::new(at.x, support.top, at.y));
+            let support = ground.waypoint(at)?;
+            points.push(Vec3::new(at.x, support.height(), at.y));
             supports.push(Some(support));
             actions.push(if index > 0 && step == 0 {
                 Action::Jump

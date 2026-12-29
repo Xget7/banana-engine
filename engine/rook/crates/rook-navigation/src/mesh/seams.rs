@@ -1,38 +1,28 @@
 use glam::IVec2;
+use rustc_hash::FxHashMap;
 
-use super::TILE;
-use super::outline;
+use super::outline::{self, Rim};
 use super::polygons::{self, Polygon};
-use super::raster::{Area, Window};
-use super::regions::{BORDER_REGION, Regions};
-
-fn splits_border(regions: &Regions, tile: Window, corner: IVec2) -> bool {
-    let around = [IVec2::ONE, IVec2::Y, IVec2::ZERO, IVec2::X]
-        .map(|offset| corner - offset)
-        .map(|cell| (regions.label(tile, cell), regions.areas.get(cell)));
-    let border = |(region, _): (u32, Area)| region & BORDER_REGION != 0;
-    let inner = |(region, _): (u32, Area)| region != 0 && region & BORDER_REGION == 0;
-    (0..4).any(|i| {
-        border(around[i])
-            && around[i] == around[(i + 1) % 4]
-            && inner(around[(i + 2) % 4])
-            && inner(around[(i + 3) % 4])
-            && around[(i + 2) % 4].1 == around[(i + 3) % 4].1
-    })
-}
+use super::raster::Area;
 
 fn sides(polygon: &[IVec2]) -> impl Iterator<Item = (IVec2, IVec2)> + '_ {
     let n = polygon.len();
     (0..n).map(move |i| (polygon[(i + n - 1) % n], polygon[i]))
 }
 
-fn removable(polygons: &[Polygon], corner: IVec2) -> bool {
+fn holds(polygon: &Polygon, rim: Rim) -> bool {
+    (polygon.corners.iter().zip(&polygon.heights))
+        .any(|(&at, &height)| (at, height) == (rim.at, rim.height))
+}
+
+fn removable(polygons: &[Polygon], rim: Rim) -> bool {
+    let corner = rim.at;
     let mut spokes: Vec<(IVec2, usize)> = Vec::new();
     let mut remaining = 0;
     for polygon in polygons
         .iter()
+        .filter(|polygon| holds(polygon, rim))
         .map(|polygon| &polygon.corners)
-        .filter(|corners| corners.contains(&corner))
     {
         remaining += polygon.len() - 2;
         for (a, b) in sides(polygon) {
@@ -50,20 +40,31 @@ fn removable(polygons: &[Polygon], corner: IVec2) -> bool {
     remaining > 2 && spokes.iter().filter(|(_, uses)| *uses < 2).count() <= 2
 }
 
-fn cut(polygons: &mut Vec<Polygon>, corner: IVec2) -> (Vec<(IVec2, IVec2)>, Area) {
+struct Hole {
+    rim: Vec<(IVec2, IVec2)>,
+    heights: FxHashMap<IVec2, i32>,
+    area: Area,
+}
+
+fn cut(polygons: &mut Vec<Polygon>, center: Rim) -> Hole {
+    let corner = center.at;
     let mut rim = Vec::new();
+    let mut heights = FxHashMap::default();
     let mut area = Area::default();
     let mut i = 0;
     while i < polygons.len() {
-        if polygons[i].corners.contains(&corner) {
+        if holds(&polygons[i], center) {
             let polygon = polygons.swap_remove(i);
             area = polygon.area;
+            for (&at, &height) in polygon.corners.iter().zip(&polygon.heights) {
+                heights.entry(at).or_insert(height);
+            }
             rim.extend(sides(&polygon.corners).filter(|&(a, b)| a != corner && b != corner));
         } else {
             i += 1;
         }
     }
-    (rim, area)
+    Hole { rim, heights, area }
 }
 
 fn chain(mut rim: Vec<(IVec2, IVec2)>) -> Vec<IVec2> {
@@ -88,22 +89,18 @@ fn chain(mut rim: Vec<(IVec2, IVec2)>) -> Vec<IVec2> {
     }
 }
 
-pub(super) fn dissolve(
-    regions: &Regions,
-    tile: Window,
-    corners: &[IVec2],
-    polygons: &mut Vec<Polygon>,
-) {
-    for &corner in corners {
-        if !splits_border(regions, tile, corner) || !removable(polygons, corner) {
+pub(super) fn dissolve(tile: IVec2, rims: &[Rim], polygons: &mut Vec<Polygon>) {
+    for &rim in rims {
+        if !rim.splits || !removable(polygons, rim) {
             continue;
         }
-        let (rim, area) = cut(polygons, corner);
-        let pieces = polygons::merge(&outline::triangulate(&chain(rim)));
+        let hole = cut(polygons, rim);
+        let pieces = polygons::merge(&outline::triangulate(&chain(hole.rim)));
         polygons.extend(pieces.into_iter().map(|corners| Polygon {
-            tile: tile.lo / TILE,
+            tile,
+            heights: corners.iter().map(|at| hole.heights[at]).collect(),
             corners,
-            area,
+            area: hole.area,
             born: (i32::MAX, i32::MAX),
         }));
     }

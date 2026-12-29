@@ -267,14 +267,16 @@ pub(super) fn subdivide(
     spacing: f32,
     limit: usize,
     walkable: impl Fn(Vec2) -> bool,
+    height: impl Fn(Vec2) -> f32,
 ) -> Option<Vec<Vec2>> {
     let mut route = Vec::with_capacity(corners.len());
     route.extend(corners.first().copied());
     for pair in corners.windows(2) {
         let (mut at, to) = (pair[0], pair[1]);
+        let end = height(to);
         let mut steps = 0;
         loop {
-            let left = distance(at, to);
+            let left = distance(at, to).hypot(end - height(at));
             if left <= spacing + END_SLACK {
                 break;
             }

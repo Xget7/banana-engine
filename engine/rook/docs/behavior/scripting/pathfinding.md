@@ -58,8 +58,30 @@ Beside a patch or a step no more than half a stud high, or a costed patch, a way
 Each corner of the navigation polygon takes the top of the parts that touch it, rounded up to a whole stud, and the waypoint takes the height of the plane between the corners (the same four sets, and `terrain-navigation/core`).
 A patch 0.1 thick therefore gives 1 at its edge and less further out.
 
-On smooth terrain Studio gives heights from 0 to 1 stud where the surface is 2 studs up, and Rook gives 2 (set `navheight103`).
-A flat floor gives planes across each 64 stud tile with corners at 0, 0.5 and 1, and which value a corner takes is not explained: the two opposite edges of the same floor differ.
+Triangles merge into a polygon across their shortest shared edge first, and the height inside a polygon is read from the triangles that fan out from its first corner.
+The same order decides which way a walk goes around the part turned 15 degrees in `terrain-navigation/core`.
+
+On smooth terrain the polygons come from a second mesh, which Rook builds for a 64 stud tile when a waypoint falls in it:
+
+- Each 1 stud cell takes the top of the terrain that crosses any part of it, rounded up, and at least 1 stud above the bottom rounded down.
+  A flat surface at 2 therefore gives 3, and the rim around it gives less.
+- A cell counts when its surface has an upward normal of 0.4 or more.
+  The values 0.35 and 0.4 fit Studio, and 0.25 and 0.425 do not.
+- Two neighbouring cells connect when their tops are at most 1 stud apart, and only cells of one material share a polygon.
+- A corner takes the highest of the connected cells around it.
+  A corner that touches one cell takes the highest of that cell and its connected neighbours.
+
+With `WaypointSpacing`, the steps are measured in three dimensions, so a climb has more waypoints than its flat length gives.
+
+A model of these rules gives 485 of 486 heights Studio gave on six floors of sets `navheight103` and `pathfinding-terrain`, away from the 128 stud borders of the terrain.
+In `pathfinding-terrain` 61 of 107 rows match Studio.
+The rows that remain have these measured differences:
+
+- A floor whose edge lies on a multiple of 128 studs has its corner 1 stud further in, at height 1 instead of 0, in Studio.
+- On a 30 degree slope Rook is up to 3.2 studs off, on 45 degrees 1 stud, and on top of a 1 stud step 0.5.
+- Beside water, and where terrain meets a part, the polygons differ.
+- Around a wall, Mud or Sand, and in jumps up steep slopes, Studio walks another way, so its waypoints are not at the same places.
+  Studio also bends a walk at the border of Mud that has no cost.
 
 ## The radius around a refused material
 

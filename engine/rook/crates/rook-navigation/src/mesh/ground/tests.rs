@@ -368,8 +368,11 @@ fn no_jump_up_a_wedge_rises_more_than_a_jump() {
         let route = ground.route(top, &agent(true)).expect("a route");
         assert!(jumps(&route) > 0, "height {height}");
         assert!(!ground.blocked(&route, &agent(true)).contains(&true));
-        for (pair, action) in route.points.windows(2).zip(&route.actions[1..]) {
-            let rise = (pair[1].y - pair[0].y).abs();
+        let tops: Vec<f32> = (route.supports.iter())
+            .map(|support| support.expect("a surface under the waypoint").top)
+            .collect();
+        for (pair, action) in tops.windows(2).zip(&route.actions[1..]) {
+            let rise = (pair[1] - pair[0]).abs();
             assert!(
                 *action != Action::Jump || rise <= 6.0,
                 "height {height} run {run} jumps {rise} to {}",
@@ -484,4 +487,18 @@ fn a_floor_over_a_buried_wedge_is_not_a_ramp() {
     let crossing = |height: f32| [Vec3::new(1.0, height, 0.0), Vec3::new(9.0, height, 0.0)];
     assert!(mesh::on_ramp(&snapshot, &crossing(4.0)));
     assert!(!mesh::on_ramp(&snapshot, &crossing(11.0)));
+}
+
+#[test]
+fn a_waypoint_on_a_part_over_terrain_keeps_the_height_of_the_part() {
+    let mut ground = Ground::new(&floor(&[]));
+    for (from, to, top) in [(4.0, 8.0, 3.0), (8.0, 12.0, 4.0), (12.0, 32.0, 5.0)] {
+        let center = Vec3::new((from + to) / 2.0, top - 0.5, 0.0);
+        ground.part(center, Vec3::new(to - from, 1.0, 24.0), 0.0);
+    }
+    let route = ground
+        .route(ACROSS + Vec3::Y * 3.0, &agent(false))
+        .expect("a route up the steps");
+    let last = route.points.last().expect("a last waypoint");
+    assert!((last.y - 5.0).abs() < 1e-3, "{last}");
 }

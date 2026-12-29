@@ -675,9 +675,13 @@ impl Scene {
         for (index, leg) in legs.iter().enumerate() {
             let [from, to] = leg.storeys.map(|storey| &storeys[storey]);
             let limit = MAX_WAYPOINTS.checked_sub(points.len())?;
-            let walked = corridor::subdivide(&leg.corners, spacing, limit, |point| {
-                from.stands(flat(point))
-            })?;
+            let walked = corridor::subdivide(
+                &leg.corners,
+                spacing,
+                limit,
+                |point| from.stands(flat(point)),
+                |_| 0.0,
+            )?;
             if leg.storeys[0] != leg.storeys[1] && walked.len() != leg.corners.len() {
                 return None;
             }

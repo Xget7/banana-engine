@@ -17,6 +17,7 @@ const SLIDE_SLACK: f32 = 0.001;
 pub(super) struct Polygon {
     pub(super) tile: IVec2,
     pub(super) corners: Vec<IVec2>,
+    pub(super) heights: Vec<i32>,
     pub(super) area: Area,
     pub(super) born: (i32, i32),
 }
@@ -52,7 +53,13 @@ fn shared_edge(a: &[IVec2], b: &[IVec2]) -> Option<(usize, usize)> {
 fn mergeable(polygons: &[Vec<IVec2>]) -> Option<(usize, usize, usize, usize)> {
     (0..polygons.len())
         .flat_map(|i| (i + 1..polygons.len()).map(move |j| (i, j)))
-        .find_map(|(i, j)| shared_edge(&polygons[i], &polygons[j]).map(|(a, b)| (i, j, a, b)))
+        .filter_map(|(i, j)| shared_edge(&polygons[i], &polygons[j]).map(|(a, b)| (i, j, a, b)))
+        .min_by_key(|&(i, _, a, _)| {
+            let corners = &polygons[i];
+            (corners[(a + 1) % corners.len()] - corners[a])
+                .as_i64vec2()
+                .length_squared()
+        })
 }
 
 pub(super) fn merge(triangles: &[[IVec2; 3]]) -> Vec<Vec<IVec2>> {
@@ -211,34 +218,42 @@ impl Polygon {
     }
 }
 
-fn ears(corners: &[IVec2]) -> Vec<[IVec2; 3]> {
-    let mut left = corners.to_vec();
-    let mut ears = Vec::new();
-    let around = |left: &[IVec2], at: usize| {
-        let n = left.len();
-        [left[(at + n - 1) % n], left[at], left[(at + 1) % n]]
+fn fan_height(corners: &[IVec2], heights: &[i32], point: Vec2) -> Option<f32> {
+    let weights = |second: usize| {
+        let [a, b, c] = [0, second, second + 1].map(|at| corners[at].as_vec2());
+        let area = (b - a).perp_dot(c - a);
+        let to_second = (point - a).perp_dot(c - a) / area;
+        let to_third = (b - a).perp_dot(point - a) / area;
+        [1.0 - to_second - to_third, to_second, to_third]
     };
-    let shortest = |left: &[IVec2], at: usize| {
-        let [a, _, c] = around(left, at);
-        a.as_vec2().distance(c.as_vec2())
-    };
-    while left.len() > 3 {
-        let Some(at) = (0..left.len())
-            .filter(|&at| {
-                let [a, b, c] = around(&left, at);
-                cross(a, b, c) < 0
-            })
-            .min_by(|&a, &b| shortest(&left, a).total_cmp(&shortest(&left, b)))
-        else {
-            break;
+    let least = |weights: [f32; 3]| weights.into_iter().fold(f32::INFINITY, f32::min);
+    let second = (1..corners.len().checked_sub(1)?)
+        .filter(|&second| cross(corners[0], corners[second], corners[second + 1]) != 0)
+        .max_by(|&a, &b| least(weights(a)).total_cmp(&least(weights(b))))?;
+    let [first, near, far] = weights(second);
+    Some(
+        first * heights[0] as f32
+            + near * heights[second] as f32
+            + far * heights[second + 1] as f32,
+    )
+}
+
+impl Polygon {
+    pub(super) fn meets(&self, point: Vec2) -> Option<f32> {
+        if !self.within(point) {
+            return None;
+        }
+        let distance = if self.contains(point) {
+            0.0
+        } else {
+            self.boundary(point)?.0
         };
-        ears.push(around(&left, at));
-        left.remove(at);
+        (distance < SLIDE_SLACK).then_some(distance)
     }
-    if let [a, b, c] = left[..] {
-        ears.push([a, b, c]);
+
+    pub(super) fn height_at(&self, point: Vec2) -> Option<f32> {
+        fan_height(&self.corners, &self.heights, point)
     }
-    ears
 }
 
 pub(super) fn height(
@@ -248,40 +263,14 @@ pub(super) fn height(
 ) -> Option<f32> {
     let polygon = polygons
         .iter()
-        .filter(|polygon| polygon.within(point))
-        .filter_map(|polygon| {
-            let inside = polygon.contains(point);
-            let distance = if inside {
-                0.0
-            } else {
-                polygon.boundary(point)?.0
-            };
-            (distance < SLIDE_SLACK).then_some((distance, polygon))
-        })
+        .filter_map(|polygon| Some((polygon.meets(point)?, polygon)))
         .min_by(|a, b| a.0.total_cmp(&b.0))?
         .1;
     let heights: Vec<i32> = polygon.corners.iter().map(|&at| corner(at)).collect();
     if heights.iter().all(|&height| height == 0) {
         return None;
     }
-    let inward = |[a, b, c]: [IVec2; 3]| {
-        let [a, b, c] = [a, b, c].map(glam::IVec2::as_vec2);
-        let area = (b - a).perp_dot(c - a);
-        let second = (point - a).perp_dot(c - a) / area;
-        let third = (b - a).perp_dot(point - a) / area;
-        [1.0 - second - third, second, third]
-    };
-    let least = |weights: [f32; 3]| weights.into_iter().fold(f32::INFINITY, f32::min);
-    let ear = ears(&polygon.corners)
-        .into_iter()
-        .max_by(|&a, &b| least(inward(a)).total_cmp(&least(inward(b))))?;
-    let weights = inward(ear);
-    Some(
-        ear.into_iter()
-            .zip(weights)
-            .map(|(at, weight)| corner(at) as f32 * weight)
-            .sum(),
-    )
+    fan_height(&polygon.corners, &heights, point)
 }
 
 pub(super) fn above(rise: f32) -> f32 {
@@ -477,4 +466,33 @@ pub(super) fn nearest(
         }
     }
     best
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::outline::triangulate;
+    use super::*;
+
+    #[test]
+    fn a_merged_polygon_gives_the_heights_studio_gave_between_its_corners() {
+        let corners = [(49, 20), (13, 19), (12, 21), (12, 41), (53, 41), (52, 21)];
+        let outline = corners.map(|(x, z)| IVec2::new(x, z));
+        let raised = [outline[0], outline[3]];
+        let merged = merge(&triangulate(&outline));
+        let [polygon] = &merged[..] else {
+            panic!("{} polygons", merged.len());
+        };
+        let heights: Vec<i32> = (polygon.iter())
+            .map(|corner| i32::from(raised.contains(corner)))
+            .collect();
+        for (x, z, studio) in [
+            (14.0, 32.0, 0.63),
+            (49.99, 32.0, 0.06),
+            (43.97, 23.0, 0.95),
+            (34.97, 33.65, 0.43),
+        ] {
+            let height = fan_height(polygon, &heights, Vec2::new(x, z)).expect("a height");
+            assert!((height - studio).abs() < 0.0125, "{x} {z}: {height}");
+        }
+    }
 }

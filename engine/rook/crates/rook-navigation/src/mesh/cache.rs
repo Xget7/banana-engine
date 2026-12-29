@@ -7,13 +7,13 @@ use rustc_hash::FxHashMap;
 use super::TILE;
 pub(super) use super::ground::Sheet;
 use super::ground::{Ground, GroundKey, Rastering, Reading};
-use super::outline;
+use super::outline::{self, Rim};
 use super::polygons::{self, Polygon};
 use super::raster::{Area, Block, Grid, Window};
-use super::regions::{self, Regions};
+use super::regions::{self, Field, Regions};
 use super::seams;
 use super::storey::Storey;
-use super::{Level, MAX_OUTLINE, SMALL_REGION, TILE_BORDER};
+use super::{Level, MAX_OUTLINE, SMALL_REGION, STEP, TILE_BORDER};
 use crate::Agent;
 
 const MAX_TILES: usize = 1024;
@@ -88,9 +88,9 @@ struct Held {
     round: u64,
 }
 
-struct Tile {
+pub(super) struct Tile {
     patches: Vec<Vec<IVec2>>,
-    polygons: Vec<Polygon>,
+    pub(super) polygons: Vec<Polygon>,
 }
 
 pub(super) type Built = (Grid<u32>, Vec<Polygon>);
@@ -374,7 +374,14 @@ impl MeshCache {
             held.round = round;
             return held.tile.clone();
         }
-        let built = polygonise(areas, tile).map(Arc::new);
+        let built = polygonise(
+            Field {
+                areas,
+                heights: None,
+            },
+            tile,
+        )
+        .map(Arc::new);
         store.built += 1;
         if store.tiles.len() >= MAX_TILES {
             store.tiles.retain(|_, held| held.round == round);
@@ -403,7 +410,23 @@ fn packed(areas: &Grid<Area>, ring: Window) -> Vec<u16> {
     packed
 }
 
-fn polygonise(areas: &Grid<Area>, tile: IVec2) -> Option<Tile> {
+fn share(rims: &mut Vec<Rim>, rim: Rim) -> i32 {
+    let known = (rims.iter_mut().rev())
+        .find(|known| known.at == rim.at && (known.height - rim.height).abs() <= STEP);
+    match known {
+        Some(known) => {
+            known.splits |= rim.splits;
+            known.height
+        }
+        None => {
+            rims.push(rim);
+            rim.height
+        }
+    }
+}
+
+pub(super) fn polygonise(field: Field, tile: IVec2) -> Option<Tile> {
+    let areas = field.areas;
     let bounds = Window {
         lo: tile * TILE,
         hi: (tile + 1) * TILE,
@@ -418,37 +441,44 @@ fn polygonise(areas: &Grid<Area>, tile: IVec2) -> Option<Tile> {
             ids.set(cell, ELSEWHERE);
         }
     }
-    let mut regions = Regions { ids, areas };
-    let swept = regions::sweep(areas, bounds);
-    let patches = regions::absorb(areas, bounds, swept, SMALL_REGION);
+    let mut regions = Regions { ids, field };
+    let swept = regions::sweep(field, bounds);
+    let patches = regions::absorb(field, bounds, swept, SMALL_REGION);
     for (id, cells) in (1..).zip(&patches) {
         for &cell in cells {
             regions.ids.set(cell, id);
         }
     }
-    let mut corners: Vec<IVec2> = Vec::new();
+    let mut rims: Vec<Rim> = Vec::new();
     let mut pieces = Vec::new();
     for cells in &patches {
-        let outline = outline::outlines(&regions, cells, bounds, bounds.lo - TILE_BORDER)?;
+        let (outline, traced) =
+            outline::outlines(&regions, cells, bounds, bounds.lo - TILE_BORDER)?;
         if outline.len() > MAX_OUTLINE {
             return None;
+        }
+        let mut found = FxHashMap::<IVec2, Rim>::default();
+        for rim in traced {
+            found.entry(rim.at).or_insert(rim);
+        }
+        let mut heights = FxHashMap::<IVec2, i32>::default();
+        for at in &outline {
+            if !heights.contains_key(at) {
+                heights.insert(*at, share(&mut rims, *found.get(at)?));
+            }
         }
         let first = *cells.first()?;
         let area = areas.get(first);
         let merged = polygons::merge(&outline::triangulate(&outline));
         pieces.extend(merged.into_iter().map(|corners| Polygon {
             tile,
+            heights: corners.iter().map(|at| heights[at]).collect(),
             corners,
             area,
             born: (first.y, first.x),
         }));
-        for corner in outline {
-            if !corners.contains(&corner) {
-                corners.push(corner);
-            }
-        }
     }
-    seams::dissolve(&regions, bounds, &corners, &mut pieces);
+    seams::dissolve(tile, &rims, &mut pieces);
     Some(Tile {
         patches,
         polygons: pieces,

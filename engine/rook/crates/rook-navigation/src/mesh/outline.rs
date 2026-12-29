@@ -2,8 +2,8 @@ use std::cmp::Ordering;
 
 use glam::IVec2;
 
-use super::raster::{Grid, Window};
-use super::regions::Regions;
+use super::raster::{Area, Grid, Window};
+use super::regions::{BORDER_REGION, Regions};
 
 const SIMPLIFY_ERROR: f32 = 0.5;
 pub(super) const NEIGHBORS: [IVec2; 4] = [
@@ -26,6 +26,13 @@ struct Vertex {
     border: bool,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Rim {
+    pub(super) at: IVec2,
+    pub(super) height: i32,
+    pub(super) splits: bool,
+}
+
 pub(super) fn cross(a: IVec2, b: IVec2, c: IVec2) -> i64 {
     let (u, v) = ((b - a).as_i64vec2(), (c - a).as_i64vec2());
     u.x * v.y - v.x * u.y
@@ -35,28 +42,77 @@ fn order(a: IVec2, b: IVec2) -> Ordering {
     a.x.cmp(&b.x).then(a.y.cmp(&b.y))
 }
 
+fn rim(regions: &Regions, tile: Window, cell: IVec2, side: usize) -> Rim {
+    let field = regions.field;
+    let next = (side + 1) % 4;
+    let label = |cell: IVec2| (regions.label(tile, cell), regions.field.areas.get(cell));
+    let mut height = field.height(cell);
+    let mut around = [
+        label(cell),
+        Default::default(),
+        Default::default(),
+        Default::default(),
+    ];
+    let mut alone = true;
+    for (slot, first, second) in [(1, side, next), (3, next, side)] {
+        let beside = cell + NEIGHBORS[first];
+        if !field.joins(cell, beside) {
+            continue;
+        }
+        alone = false;
+        around[slot] = label(beside);
+        height = height.max(field.height(beside));
+        let across = beside + NEIGHBORS[second];
+        if field.joins(beside, across) {
+            around[2] = label(across);
+            height = height.max(field.height(across));
+        }
+    }
+    if alone {
+        height = (NEIGHBORS.into_iter())
+            .map(|step| cell + step)
+            .filter(|&beside| field.joins(cell, beside))
+            .map(|beside| field.height(beside))
+            .fold(height, i32::max);
+    }
+    let border = |(region, _): (u32, Area)| region & BORDER_REGION != 0;
+    let inner = |(region, _): (u32, Area)| region != 0 && region & BORDER_REGION == 0;
+    let splits = (0..4).any(|i| {
+        let [a, b, c, d] = [0, 1, 2, 3].map(|step| around[(i + step) % 4]);
+        border(a) && a == b && inner(c) && inner(d) && c.1 == d.1
+    });
+    Rim {
+        at: cell + CORNERS[side],
+        height,
+        splits,
+    }
+}
+
 fn trace(
     regions: &Regions,
     tile: Window,
     visited: &mut Grid<u8>,
     start: IVec2,
     side: usize,
+    rims: &mut Vec<Rim>,
 ) -> Vec<Vertex> {
     let region = regions.ids.get(start);
     let (mut cell, mut dir) = (start, side);
     let mut points = Vec::new();
     loop {
         let next = cell + NEIGHBORS[dir];
-        let beyond = regions.label(tile, next);
+        let beyond = regions.beyond(tile, cell, next);
         if beyond == region {
             cell = next;
             dir = (dir + 3) % 4;
         } else {
             visited.set(cell, visited.get(cell) | (1 << dir));
+            rims.push(rim(regions, tile, cell, dir));
             points.push(Vertex {
                 at: cell + CORNERS[dir],
                 beyond,
-                border: beyond != 0 && regions.areas.get(next) != regions.areas.get(cell),
+                border: beyond != 0
+                    && regions.field.areas.get(next) != regions.field.areas.get(cell),
             });
             dir = (dir + 1) % 4;
         }
@@ -155,17 +211,23 @@ pub(super) fn outlines(
     cells: &[IVec2],
     tile: Window,
     origin: IVec2,
-) -> Option<Vec<IVec2>> {
+) -> Option<(Vec<IVec2>, Vec<Rim>)> {
+    let mut rims = Vec::new();
     let mut visited = Grid::<u8>::new(regions.ids.window);
     let mut outer = None;
     let mut holes = Vec::new();
     for &cell in cells {
         let region = regions.ids.get(cell);
         for (side, &step) in NEIGHBORS.iter().enumerate() {
-            if regions.ids.get(cell + step) == region || visited.get(cell) & (1 << side) != 0 {
+            if regions.beyond(tile, cell, cell + step) == region
+                || visited.get(cell) & (1 << side) != 0
+            {
                 continue;
             }
-            let outline = simplify(&trace(regions, tile, &mut visited, cell, side), origin);
+            let outline = simplify(
+                &trace(regions, tile, &mut visited, cell, side, &mut rims),
+                origin,
+            );
             if outline.len() < 3 {
                 continue;
             }
@@ -178,7 +240,7 @@ pub(super) fn outlines(
             }
         }
     }
-    bridge(outer?, holes)
+    Some((bridge(outer?, holes)?, rims))
 }
 
 fn left(a: IVec2, b: IVec2, c: IVec2) -> bool {
