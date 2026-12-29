@@ -109,16 +109,26 @@ async function play() {
     await send({ advance: 2 });
     jump('entry');
     for (let i = 0; i < 21; i++) {
-      if (i === 10 || i === 15) {
+      if ([1, 5, 10, 15, 18].includes(i)) {
         worker.postMessage({
           server: false,
-          script: `local cam, body = workspace.CurrentCamera, workspace.Vehicle.Body.CFrame
+          script: `local cam, body = workspace.CurrentCamera, workspace.Booster.Origin.CFrame
           local half = math.tan(math.rad(cam.FieldOfView) * .5)
-          assert(cam.CFrame.Position.Y < 15 and half < .14, "entry left the ground telephoto")
-          for _, y in {-36,36} do
-            local p = cam.CFrame:PointToObjectSpace(body * Vector3.new(0, y, 0))
+          local function project(world)
+            local p = cam.CFrame:PointToObjectSpace(world)
             assert(math.max(math.abs(p.X), math.abs(p.Y)) < -p.Z * half * .92,
-              "descent cropped the booster during heating or relight")
+              "descent cropped the booster or the tower")
+            return Vector3.new(p.X, p.Y, 0) / (-2 * p.Z * half)
+          end
+          local tip = Vector3.new(0, 36, 0)
+          local axis = project(body * tip) - project(body * -tip)
+          assert(cam.CFrame.Position.Y < 15 and axis.Magnitude > .025 and axis.Magnitude < .20,
+            "entry lost the distant view from the ground")
+          if ${i} == 10 then
+            assert(math.abs(axis.X) > .35 * axis.Magnitude, "entry lost the diagonal approach")
+          elseif ${i} == 18 then
+            project(Vector3.new(-20, 0, 0))
+            assert(math.abs(axis.X) < .2 * axis.Y, "the camera hid the correction to upright")
           end`,
         });
       }

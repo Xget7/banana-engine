@@ -52,7 +52,7 @@ For the slowest shots, the engine rendered an extra view halfway between consecu
 The real-time player renders one view per frame.
 The standard flight takes about 49 seconds.
 The live cinematic replay spans 3 minutes and 12 seconds, including a 14-second camera pass from the factory to the launch pad.
-During [reentry](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema&chapters&onboardAudio&scene=entry), the view pulls back to a telephoto camera on the ground.
+A telephoto shot from the coast follows [reentry](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema&chapters&onboardAudio&scene=entry) and widens to reveal the tower as Super Heavy straightens.
 A glow builds around the skirt, then fades as the booster slows.
 The metal retains some heat when the engines restart.
 The [landing sequence](examples/starbase/CREDITS.md#starship-and-super-heavy) recreates a burn that steps down from twelve engines to five and finally two.

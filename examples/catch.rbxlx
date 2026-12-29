@@ -3761,36 +3761,29 @@ local function ground(t, p)
   return take(eye, aim, 14.3 + enter * 1.8 - lock * 8.1)
 end
 
-local returnEye, returnAim, returnFov = V(36, 58.5, -128), V(1, 2, 0), 53
-local returnHeight = (returnEye - returnAim).Magnitude * 2 * math.tan(math.rad(returnFov) * 0.5)
-
-local function trackDescent(t, cf, shore, focus, fov, roll)
-  local p = cf.Position
-  local pull = rise((t - 86.5) / 5.6)
-  local arc = rise((t - 91.5) / 8)
-  local zoom = rise((t - 88.5) / 11)
-  local station = V(1540, 5.8, -2470)
-  local near = returnEye:Lerp(V(96, 36, -224), pull)
-  local far = station - p
-  local direction = near.Unit:Lerp(far.Unit, arc).Unit
-  local range = near.Magnitude * (far.Magnitude / near.Magnitude) ^ zoom
-  local follow = rise((t - 116.5) / 8)
-  local observer = if t < 99.5 then p + direction * range else station
-  local eye = observer:Lerp(shore, follow)
-  local flame = rise((t - 107.5) / 5)
-  local lead = rise((t - 94) / 8.6)
-  local drift = returnAim + V(5 * arc - 9 * lead, -10 * lead + 3 * sin(3.4 * arc), 0)
-  local tracking = V(3.2 * sin(0.53 * t) + 1.7 * sin(t * 1.13), 2.3 * sin(t * 0.77), 0)
-  local aim = (p + drift + tracking * arc - cf.UpVector * (26 * flame)):Lerp(focus, follow)
-  local framing = returnHeight + (225 - returnHeight) * pull - 101 * lead + 126 * flame
-  local settle = (shore - focus).Magnitude * 2 * math.tan(math.rad(fov) * 0.5)
-  local height = framing + (settle - framing) * follow
-  local lens = math.deg(2 * math.atan(height * 0.5 / (eye - aim).Magnitude))
-  return take(eye, aim, lens, 0.049 * (1 - arc) + roll * follow)
+local function zoom(lens, target, progress)
+  return lens * (target / lens) ^ progress
 end
 
-local function fromShore(t, cf)
+local function trackDescent(t, cf)
   local p = cf.Position
+  local eye = V(1150, 7, -2650)
+  local acquire = rise((t - 86.5) / 16.5)
+  local lens = zoom(9.45, 3.5, acquire)
+  lens = zoom(lens, 21, rise((t - 103.5) / 14.7))
+  lens = zoom(lens, 4.1, rise((t - 119.6) / 11))
+  local half = math.tan(math.rad(lens) * 0.5)
+  local height = (p - eye).Magnitude * 2 * half
+  local lead = V(-0.12, -0.25, 0):Lerp(V(-0.02, -0.07, 0), acquire)
+  local aim = p + lead * height - cf.UpVector * (31 * rise((t - 106.5) / 6))
+  local coast = V(p.X * 0.55 - 7, p.Y * 0.7, p.Z)
+  local reveal = rise((t - 111.8) / 6)
+  local tower = rise((t - 122) / 9)
+  local focus = aim:Lerp(coast, reveal):Lerp(V(-9, 81, 0), tower)
+  return CFrame.lookAt(eye, focus), lens, half / math.tan(math.rad(15))
+end
+
+local function fromShore(t, p)
   local u = rise((t - 117) / 13.5)
   local yieldToTower = rise((t - 124.25) / 9)
   local settle = rise((t - 135.5) / 5.25)
@@ -3798,9 +3791,6 @@ local function fromShore(t, cf)
   local aim = p.Y - 29 + 13 * u
   local target = V(p.X - 4 - 10 * yieldToTower, aim + (77 - aim) * yieldToTower, p.Z)
   local fov, roll = 31 - 1.8 * u + 0.9 * settle, -0.006 * (1 - u)
-  if t < 124.5 then
-    return trackDescent(t, cf, eye, target, fov, roll)
-  end
   return take(eye, target, fov, roll)
 end
 
@@ -3881,12 +3871,12 @@ local function broadcast(t, phase)
     return take(aim + V(-r * 0.27, r * 0.23, -r * 0.96), aim, 59 - 6 * a, -0.08 + 0.076 * a)
   elseif t < 86.5 then
     local a = rise((t - 71) / 15.5)
-    return take(
-      p + V(-92, 5.5, -114):Lerp(returnEye, a),
-      p + returnAim,
-      50 + (returnFov - 50) * a,
-      -0.081 + 0.13 * a
-    )
+    local pull = rise((t - 77.5) / 9)
+    local near = V(-92, 5.5, -114):Lerp(V(36, 58.5, -128), a)
+    local eye = near:Lerp(V(13.5, 29.5, -144), pull)
+    local focus = V(1, 2, 0):Lerp(V(-16.75, -12.1, 0), pull)
+    local scale = 8 ^ pull
+    return take(p + eye * scale, p + focus * scale, 50 + 3 * a, (-0.081 + 0.13 * a) * (1 - pull))
   elseif camera == "vector" and t < 126.4 then
     local u = rise((t - 116.35) / 10.05)
     return take(
@@ -3911,8 +3901,10 @@ local function broadcast(t, phase)
   elseif t < 140.75 then
     if camera == "tower" then
       return fromTower(t, p)
+    elseif camera == "contact" or camera == "vector" then
+      return fromShore(t, p)
     end
-    return fromShore(t, cf)
+    return trackDescent(t, cf)
   end
   local u = rise((t - 141) / 12)
   return take(V(214 + 64 * u, 118 - 30 * u, -316 - 102 * u), V(-10, 72, 0), 28.4 - 3.1 * u, 0)
@@ -4740,11 +4732,11 @@ player.CharacterAdded:Connect(showCharacter)
 if player.Character then
   showCharacter(player.Character)
 end
-local function shake(t)
+local function shake(t, gain)
   local impactAt = vehicle:GetAttribute("ContactAt")
   local load = vehicle:GetAttribute("Power") or 0
-  local vibration = load * (t < 15.23 and 0.0029 or 0.0015)
-  local hit = impactAt and 0.00086 * math.exp(-8 * math.max(0, t - impactAt)) or 0
+  local vibration = gain * load * (t < 15.23 and 0.0029 or 0.0015)
+  local hit = impactAt and gain * 0.00086 * math.exp(-8 * math.max(0, t - impactAt)) or 0
   local jolt = hit * sin(50 * (t - (impactAt or t)))
   return R(
     math.noise(t * 12, 0.4) * (vibration + hit) - jolt * 0.65,
@@ -5507,9 +5499,9 @@ game:GetService("RunService"):BindToRenderStep("Recovery", 1000, function()
     cam.FieldOfView = zoom
     cam.CFrame = view
   else
-    local pose, fov = shot(t)
+    local pose, fov, gain = shot(t)
     cam.FieldOfView = fov
-    cam.CFrame = pose * shake(t)
+    cam.CFrame = pose * shake(t, gain or 1)
   end
 end)
 ]]></ProtectedString>
