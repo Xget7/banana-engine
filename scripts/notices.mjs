@@ -127,6 +127,19 @@ function vendored() {
   }));
 }
 
+function algorithms() {
+  const bullet = 'https://github.com/bulletphysics/bullet3';
+  return [
+    ['ConvexDecomposition, rewritten in Rust', 'BSD-3-Clause', 'convex-decomposition.txt'],
+    ['btConvexHullComputer, its grid rewritten in Rust', 'Zlib', 'convex-hull-computer.txt'],
+  ].map(([name, license, file]) => ({
+    name,
+    license,
+    home: bullet,
+    files: [join(root, 'scripts/licenses', file)],
+  }));
+}
+
 function licenseFiles({ name, license, folder, files }) {
   const found = files ?? texts(folder);
   if (found.length) return found;
@@ -164,7 +177,13 @@ if (process.argv.includes('--check')) {
   if (!existsSync(path) || !readFileSync(path, 'utf8').startsWith(stamp))
     throw Error(`${output} is older than the lockfiles: run npm run notices`);
 } else {
-  const all = [...builds.flatMap(crates), ...modules(), ...toolchain(), ...vendored()];
+  const all = [
+    ...builds.flatMap(crates),
+    ...modules(),
+    ...toolchain(),
+    ...vendored(),
+    ...algorithms(),
+  ];
   const unique = [...new Map(all.map((item) => [item.name, item])).values()];
   const packages = unique.sort((a, b) => a.name.localeCompare(b.name, 'en'));
   writeFileSync(path, stamp + render(packages));
