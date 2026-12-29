@@ -59,10 +59,11 @@ Each corner of the navigation polygon takes the top of the parts that touch it, 
 A patch 0.1 thick therefore gives 1 at its edge and less further out.
 A material named in `Costs` has its own polygons also at cost 1: the finish of a walk over a Grass patch 0.1 thick is then 0.38 up (set `BE-591/core`).
 
-Triangles merge into a polygon across their shortest shared edge first, and the height inside a polygon is read from the triangles that fan out from its first corner.
-The same order decides which way a walk goes around the part turned 15 degrees in `terrain-navigation/core`.
+The height inside a polygon is read from the triangles that fan out from its first corner.
+Triangles merge into the polygons a walk is searched on in the order they are found, the first pair that fits first.
+With the pair that shares the shortest edge first, 17 rows of `BE-594/jumpshift` and 8 of the corners in `terrain-navigation/routes` differ from Studio, against none, and only the walk around the part turned 15 degrees in `terrain-navigation/core` matches better.
 
-On smooth terrain the polygons come from a second mesh, which Rook builds for a 64 stud tile when a waypoint falls in it:
+On smooth terrain the heights come from a second mesh, which Rook builds for a 64 stud tile when a waypoint falls in it, and there the pair with the shortest shared edge merges first:
 
 - Each 1 stud cell takes the top of the terrain that crosses any part of it, rounded up, and at least 1 stud above the bottom rounded down.
   A flat surface at 2 therefore gives 3, and the rim around it gives less.
@@ -104,13 +105,12 @@ Those pieces are measured in three dimensions, with the raised corners described
 
 `Jump` costs 4 when an agent gives it no cost, and a cost the agent gives replaces that 4 instead of multiplying it.
 The same set asks when a jump over a 4 stud gap replaces a walk over an island 12 or 20 studs to the side.
-Studio jumps up to a `Jump` cost of 1.37 and 7.09, and Rook up to 1.31 and 7.71.
+Studio jumps up to a `Jump` cost of 1.37 and 7.09, and Rook up to the same costs.
 In `parity/BE-594/jumpplaces`, 21 gaps are asked at ten `Jump` costs from 0.5 to 11 where the path jumps (Studio 0.751, 2026-12-29).
-In 6 of them Rook jumps at the same place as Studio at every cost, and stops jumping between the same two costs.
-In 14 it jumps 1 to 10 studs along the gap from Studio's place, and in one at the same place up to a higher cost, so the price of the walk to the jump differs, not the price of the jump.
-The walk without the jump has the same length in all 21.
-The 5 gaps where a border of the 64 stud navigation tiles runs between the start and the strip that crosses the gap all match, and one of the other 16 does.
-Inference: Studio cuts a tile that holds such a strip into other navigation polygons, and the search goes through the middles of their edges.
+`jumpswitches` asks the same gaps for the cost at which each stops jumping, and `jumpshift` asks 20 more with the gap elsewhere in its tile.
+Rook matches 19 of the 21 gaps in place and in cost, and all 20 of `jumpshift`.
+Gaps `out 4 8` and `gap 5 16` still jump elsewhere, and the reason is not known.
+
 Climbing and dropping keep their price relative to a jump over a gap, and with a `Jump` cost that was not measured.
 
 ## A PassThrough volume above the floor

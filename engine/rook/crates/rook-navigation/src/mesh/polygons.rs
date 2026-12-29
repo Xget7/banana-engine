@@ -50,25 +50,34 @@ fn shared_edge(a: &[IVec2], b: &[IVec2]) -> Option<(usize, usize)> {
     convex.then_some((i, j))
 }
 
-fn mergeable(polygons: &[Vec<IVec2>]) -> Option<(usize, usize, usize, usize)> {
-    (0..polygons.len())
+#[derive(Clone, Copy)]
+pub(super) enum Joining {
+    First,
+    Shortest,
+}
+
+fn mergeable(polygons: &[Vec<IVec2>], joining: Joining) -> Option<(usize, usize, usize, usize)> {
+    let mut pairs = (0..polygons.len())
         .flat_map(|i| (i + 1..polygons.len()).map(move |j| (i, j)))
-        .filter_map(|(i, j)| shared_edge(&polygons[i], &polygons[j]).map(|(a, b)| (i, j, a, b)))
-        .min_by_key(|&(i, _, a, _)| {
+        .filter_map(|(i, j)| shared_edge(&polygons[i], &polygons[j]).map(|(a, b)| (i, j, a, b)));
+    match joining {
+        Joining::First => pairs.next(),
+        Joining::Shortest => pairs.min_by_key(|&(i, _, a, _)| {
             let corners = &polygons[i];
             (corners[(a + 1) % corners.len()] - corners[a])
                 .as_i64vec2()
                 .length_squared()
-        })
+        }),
+    }
 }
 
-pub(super) fn merge(triangles: &[[IVec2; 3]]) -> Vec<Vec<IVec2>> {
+pub(super) fn merge(triangles: &[[IVec2; 3]], joining: Joining) -> Vec<Vec<IVec2>> {
     let mut polygons: Vec<Vec<IVec2>> = triangles
         .iter()
         .filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2])
         .map(|t| t.to_vec())
         .collect();
-    while let Some((i, j, a, b)) = mergeable(&polygons) {
+    while let Some((i, j, a, b)) = mergeable(&polygons, joining) {
         let second = polygons.remove(j);
         let first = &polygons[i];
         let (n, m) = (first.len(), second.len());
@@ -486,7 +495,7 @@ mod tests {
         let corners = [(49, 20), (13, 19), (12, 21), (12, 41), (53, 41), (52, 21)];
         let outline = corners.map(|(x, z)| IVec2::new(x, z));
         let raised = [outline[0], outline[3]];
-        let merged = merge(&triangulate(&outline));
+        let merged = merge(&triangulate(&outline), Joining::Shortest);
         let [polygon] = &merged[..] else {
             panic!("{} polygons", merged.len());
         };

@@ -8,7 +8,7 @@ use super::TILE;
 pub(super) use super::ground::Sheet;
 use super::ground::{Ground, GroundKey, Rastering, Reading};
 use super::outline::{self, Rim};
-use super::polygons::{self, Polygon};
+use super::polygons::{self, Joining, Polygon};
 use super::raster::{Area, Block, Grid, Window};
 use super::regions::{self, Field, Regions};
 use super::seams;
@@ -427,6 +427,10 @@ fn share(rims: &mut Vec<Rim>, rim: Rim) -> i32 {
 
 pub(super) fn polygonise(field: Field, tile: IVec2) -> Option<Tile> {
     let areas = field.areas;
+    let joining = match field.heights {
+        None => Joining::First,
+        Some(_) => Joining::Shortest,
+    };
     let bounds = Window {
         lo: tile * TILE,
         hi: (tile + 1) * TILE,
@@ -469,7 +473,7 @@ pub(super) fn polygonise(field: Field, tile: IVec2) -> Option<Tile> {
         }
         let first = *cells.first()?;
         let area = areas.get(first);
-        let merged = polygons::merge(&outline::triangulate(&outline));
+        let merged = polygons::merge(&outline::triangulate(&outline), joining);
         pieces.extend(merged.into_iter().map(|corners| Polygon {
             tile,
             heights: corners.iter().map(|at| heights[at]).collect(),
@@ -478,7 +482,7 @@ pub(super) fn polygonise(field: Field, tile: IVec2) -> Option<Tile> {
             born: (first.y, first.x),
         }));
     }
-    seams::dissolve(tile, &rims, &mut pieces);
+    seams::dissolve(tile, &rims, joining, &mut pieces);
     Some(Tile {
         patches,
         polygons: pieces,

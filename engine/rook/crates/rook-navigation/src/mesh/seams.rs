@@ -2,7 +2,7 @@ use glam::IVec2;
 use rustc_hash::FxHashMap;
 
 use super::outline::{self, Rim};
-use super::polygons::{self, Polygon};
+use super::polygons::{self, Joining, Polygon};
 use super::raster::Area;
 
 fn sides(polygon: &[IVec2]) -> impl Iterator<Item = (IVec2, IVec2)> + '_ {
@@ -89,13 +89,13 @@ fn chain(mut rim: Vec<(IVec2, IVec2)>) -> Vec<IVec2> {
     }
 }
 
-pub(super) fn dissolve(tile: IVec2, rims: &[Rim], polygons: &mut Vec<Polygon>) {
+pub(super) fn dissolve(tile: IVec2, rims: &[Rim], joining: Joining, polygons: &mut Vec<Polygon>) {
     for &rim in rims {
         if !rim.splits || !removable(polygons, rim) {
             continue;
         }
         let hole = cut(polygons, rim);
-        let pieces = polygons::merge(&outline::triangulate(&chain(hole.rim)));
+        let pieces = polygons::merge(&outline::triangulate(&chain(hole.rim)), joining);
         polygons.extend(pieces.into_iter().map(|corners| Polygon {
             tile,
             heights: corners.iter().map(|at| hole.heights[at]).collect(),
