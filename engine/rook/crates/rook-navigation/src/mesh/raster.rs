@@ -47,6 +47,14 @@ impl Rates {
         u8::try_from(at).ok().filter(|&zone| zone != BARRED)
     }
 
+    pub(super) fn apart(&mut self) -> Option<u8> {
+        let at = u8::try_from(self.0.len())
+            .ok()
+            .filter(|&zone| zone != BARRED)?;
+        self.0.push(1.0);
+        Some(at)
+    }
+
     pub(super) fn of(&self, area: Area) -> f32 {
         self.0
             .get(usize::from(area.zone))

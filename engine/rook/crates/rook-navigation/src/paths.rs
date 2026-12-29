@@ -1472,11 +1472,11 @@ mod tests {
                     |_| true,
                 )
                 .unwrap();
-            assert_eq!(
-                !navigation.waypoints(path).is_empty(),
-                crosses,
-                "{gap} {width}"
-            );
+            let over = (navigation.waypoints(path).iter())
+                .filter(|waypoint| (waypoint.position.x - base.x).abs() < 2.0)
+                .map(|waypoint| waypoint.position.y - base.y)
+                .reduce(f32::max);
+            assert_eq!(over, crosses.then_some(gap.floor()), "{gap} {width}");
         }
     }
 }

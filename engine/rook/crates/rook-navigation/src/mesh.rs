@@ -17,6 +17,7 @@ use glam::{DVec2, IVec2, Vec2, Vec3};
 use rustc_hash::FxHashMap;
 
 use super::geometry::{Geometry, NavSnapshot, Support};
+use super::modifiers::Modifier;
 use super::search::Route;
 use super::{Action, Agent};
 use cache::{Built, LevelKey};
@@ -63,11 +64,15 @@ pub(super) enum Outcome {
 struct Zone {
     block: Block,
     solid: bool,
+    opening: bool,
     zone: u8,
 }
 
 impl Zone {
     fn marks(&self, top: i32) -> bool {
+        if self.opening {
+            return (0..=STEP).contains(&(self.block.bottom - top));
+        }
         lies_on(&self.block, top)
             || !self.solid && (self.block.bottom..self.block.top).contains(&top)
     }
@@ -202,6 +207,7 @@ impl Scene {
         if !agent.costs.is_empty() {
             scene.zone(snapshot, agent)?;
         }
+        scene.open(snapshot)?;
         Some(scene)
     }
 
@@ -218,9 +224,22 @@ impl Scene {
                 self.zones.push(Zone {
                     block: raster::solid(modifier.part())?.block(),
                     solid: modifier.is_solid(),
+                    opening: false,
                     zone: self.rates.zone(agent.rate(label))?,
                 });
             }
+        }
+        Some(())
+    }
+
+    fn open(&mut self, snapshot: &NavSnapshot) -> Option<()> {
+        for opening in snapshot.modifiers().iter().filter_map(Modifier::opening) {
+            self.zones.push(Zone {
+                block: raster::solid(opening)?.block(),
+                solid: false,
+                opening: true,
+                zone: self.rates.apart()?,
+            });
         }
         Some(())
     }

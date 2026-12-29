@@ -118,6 +118,9 @@ From 2 studs it answers `NoPath`.
 The volume's width, `AgentRadius` 1, 2 or 4 and the side that calls do not change that.
 An agent that cannot jump walks over a 1 stud sill, with or without a modifier.
 
+The navigation polygons end at the outline of the volume, also where the sill crosses the whole floor.
+A waypoint beside the sill is therefore 1 stud up, and beside a plain 1 stud step across the floor it is on the floor (set `BE-591/sill`, Studio 0.751).
+
 ## An end inside a refused patch
 
 A patch of grass 0.1 thick and 16 by 24 lies on a plastic floor, with Grass at an infinite cost.
