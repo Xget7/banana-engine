@@ -35,7 +35,7 @@ Behavior without a set is unverified, and [BE-500](#open-tickets) tracks the rev
 | [BE-614](https://github.com/Xget7/banana-engine/issues/7) | A curved or concave mesh is cut into other collision hulls. |
 | [BE-626](https://github.com/Xget7/banana-engine/issues/8) | A resting character fires `Touched` for fewer limbs. |
 | [BE-631](https://github.com/Xget7/banana-engine/issues/12) | A ball socket with friction settles at another angle in some cases, and the default rig keeps Motor6D joints when `AvatarJointUpgrade` is Default. |
-| BE-633 | An NPC on the ground stays with the server where Studio gives it to the nearest player, and a few dense or thrown parts change owner at another moment. |
+| [BE-633](https://github.com/Xget7/banana-engine/issues/16) | An NPC on the ground stays with the server where Studio gives it to the nearest player, and a few dense or thrown parts change owner at another moment. |
 | BE-636 | The current Studio templates have not been opened. |
 | [BE-646](https://github.com/Xget7/banana-engine/issues/13) | A character walking into a wall rests 0.01 studs further out than Studio's, and slides slower along a rough wall met at 52 to 75 degrees from head on. A character falling past a ledge it overlaps by 0.02 studs can be pushed 0.08 studs off it, where Studio's falls straight. |
 | [BE-649](https://github.com/Xget7/banana-engine/issues/9) | Some replicated animation tracks report other values when they start. |
