@@ -129,10 +129,25 @@ Measured in Studio (`floor_sensor_profile`, `floor_sensor_shape`):
 - Its edges and corners are rounded by about 0.01 studs inside the point's depth, so on a sloped floor the hit lies that far times the floor normal's horizontal part to the side (Fitted).
 - One more rim corner lies ahead on the look axis, 1.5 times as far out as the front edge.
 - `HitFrame` is where the pyramid touches and `HitNormal` is the normal of that contact.
-- Where the floor's edge lies flat on a side of the pyramid, the point moves along the edge as if the pyramid's three corners paired with its ends: the lower corner's weight times half the edge, divided by one plus half the edge over half the pyramid's width, and never past the pyramid's side (`floor_sensor_edge`, Fitted).
-- The lower corner takes the end nearer the middle, and the far end of the edge's axis when the edge sticks out past the side. The side with the extra corner keeps the middle.
-- Which end it takes does not repeat that rule on some centred edges, rolled parts and long edges near their end, where the point has the right distance from the middle and the other sign (Approximation).
-- On 224 further edges (set `floor-sensor-edge103`, 2026-12-28) Rook matches 160, and the other 64 have Studio's normal with the point elsewhere along the edge; taking the far end unless the whole edge lies past the middle fits more of the first set and fewer of these.
+
+Rook uses the contact rule inferred from `floor-sensor-edge` and `floor-sensor-edge103` (BE-608).
+
+- For a box floor, sweep the six corners of the pyramid's core, leaving a gap of 0.01 studs for the rounding.
+  Use the [shape cast](queries.md#where-a-shape-cast-reports-its-contact-2026-12-22) corner pairs to find the point on the floor and the last closing direction for the normal.
+  A box thinner than 0.05 studs presents a 0.05 stud face to the sensor.
+- When the floor's edge lies flat against a side of the pyramid, either end can pair with the lower corner.
+  The first support direction and the order of the edges of the nearest triangle decide which end.
+  Keep the sign of a zero component when selecting a corner of the floor.
+  For three retained differences `a`, `b` and `c` in insertion order, project the origin onto the plane through `b` with normal `(a - b) × (b - c)`.
+  Reversing an edge can change a zero's sign and mirror the point even on a long floor.
+  Use the triangle's signed areas for the weights to avoid cancellation when the edge is long and the triangle narrow.
+  Subtract the rounding radius along the current direction before projecting the remaining gap.
+  Close it to within four single-precision epsilons in studs.
+- Studio changed the end it takes between builds 7511598 and 7511605, on 52 of 124 short edges and 74 of 160 long edges of `floor-sensor-edge`.
+  Rook follows 7511605 and matches every row of both sets to the three decimal places the scripts report.
+  Normals near the corner of a thin box remain approximate.
+  In 140 further casts onto a 0.05 stud square where the magnitudes of the two horizontal offsets differed by at most 1/1024 stud, 123 normals differed at six decimal places.
+  The largest absolute error in a component was 0.018041.
 - Where a floor as steep as a side of the pyramid lies flat on it, Studio reports a point up to the whole side away, and Rook does not reproduce which (Approximation).
 
 Inference (`controller_sensing`, `controller_climb`):

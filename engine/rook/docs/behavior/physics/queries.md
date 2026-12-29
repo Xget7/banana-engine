@@ -226,14 +226,37 @@ Where many points touch at once, the corners the walk happens to keep decide whi
 That Studio walks this way is an Inference from the positions it reports.
 
 - The walk starts from the cast's corner furthest along its direction and the target's corner furthest against it, and does not keep that pair.
+  In a target box, a positive component picks the high end of that axis and a negative one picks the low end, including signed zeros.
+  When the sweep runs perpendicular to two box faces, or a rounded floor sensor sweeps a box, the sign of a zero in the target's frame is kept when the direction is reversed (Studio 0.751.0.7511605, Inference).
+  Build 7511598 behaved as if it negated the whole direction, so a transverse `+0` started at the low end.
+  In `blockcast-ties`, `-16 * Vector3.xAxis` gives negative transverse zeros and hits the middle of the shared span.
+  With `Vector3.new(-16, 0, 0)` it hits the high end.
+  Negating only one transverse zero leaves the result at the high end because the transformation into the box's frame adds a positive zero.
+  Oblique casts negate the whole direction.
+  The server cast `yaw-0.7854` still travels 8 studs, but its contact changes from `(1.0291, 1, 0.9433)` in 7511598 to `(1.3649, 1, -0.0791)` in 7511605.
+  Both sessions of each build agree.
+  The precise build where the choice changed between the two captures is unknown.
 - It ends when the fourth pair lies within 0.001 studs of the plane of three others, or when the four surround the contact.
   The first three then give `Position`.
 - If the cast has just moved and those three do not reach the contact, the walk goes on with the nearest face.
   Of the 24 captured casts where going on and stopping give different contacts, 21 match going on, none match stopping and 3 match neither.
 - A cast without a size gradient takes its distance from an exact sweep first, and keeps that result if the walk disagrees by more than 0.05 studs.
 
+In Workspace and WorldModel, when two sibling parts meet a block at the same distance, the one parented first wins.
+Removing it and parenting it again puts it last.
+Moving the other part 0.001 studs closer wins over that order (Studio 0.751.0.7511605, both directions).
+A growing cast can reach the same plane one float apart depending on the corners it kept.
+Rook treats adjacent representable distances as tied.
+For parts with different parents Rook falls back to creation order, which is unverified.
+
+A freshly generated union can have more than one corner furthest along the search direction.
+Rook keeps the first such vertex in each collision hull.
+Reversing the inputs to `UnionAsync` in Studio changed the contact in 41 of 72 paired casts even with the same size, pose and cast direction.
+The two Studio sessions agreed on all 144 casts.
+The order of the generated vertices remains unverified.
+
 For flat faces and edges that share a direction this gives a simple weight.
-With target width `W`, cast width `w` at the hit and center offset `d`, `Position` sits `d * W / (W + w)` from the target's center.
+When opposite ends of the two faces pair up, with target width `W`, cast width `w` at the hit and center offset `d`, `Position` sits `d * W / (W + w)` from the target's center.
 A margin does not widen `w`.
 
 Rows equal to Studio in every printed digit:

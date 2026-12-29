@@ -30,7 +30,7 @@ Behavior without a set is unverified, and [BE-500](#open-tickets) tracks the rev
 | [BE-591](https://github.com/Xget7/banana-engine/issues/4) | Path waypoints over smooth terrain take other heights near costed patches, and some routes go around the other side, among them two of exactly the same length. |
 | [BE-594](https://github.com/Xget7/banana-engine/issues/5) | A route that jumps a gap beside a bridge may jump at another place along it, up to 10 studs away, and so change at another `Jump` cost. |
 | [BE-607](https://github.com/Xget7/banana-engine/issues/14) | A tower of 20 cubes settles 0.66 studs in a second where Studio's settles 1.12, and a part moved away from its ball socket is pulled back too fast. |
-| [BE-608](https://github.com/Xget7/banana-engine/issues/6) | Contact points at the edge of a floor can fall on the other side, and a tied `Blockcast` can report another face. |
+| [BE-608](https://github.com/Xget7/banana-engine/issues/6) | A shape cast can report a different point along a face of a generated union or where two tilted edges cross. |
 | [BE-611](https://github.com/Xget7/banana-engine/issues/15) | A car whose sides turn at 7.5 and 3.75 studs per second goes half as fast again as in Studio, one driven on a single axle crawls, and one steered by a `VehicleSeat` for more than half a second drifts onto another path. |
 | [BE-614](https://github.com/Xget7/banana-engine/issues/7) | Under `Default` a few irregular meshes are still cut elsewhere, and under `PreciseConvexDecomposition` a mesh of more than 48 pieces is cut into fewer. |
 | [BE-626](https://github.com/Xget7/banana-engine/issues/8) | A resting character holds its floor contact where Studio begins it again, and with a `HipHeight` of 2 its feet fire `Touched` on the server. |

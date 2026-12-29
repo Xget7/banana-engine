@@ -1250,37 +1250,43 @@ fn a_ray_finds_a_fill_only_once_the_frame_has_ended() {
 }
 
 #[test]
-fn a_floor_sensor_picks_studios_point_on_a_floor_edge() {
-    let pin = Vec3::new(0.05, 2.0, 0.05);
-    let slab = Vec3::new(20.0, 2.0, 20.0);
-    let narrow = Vec3::new(2.0, 2.0, 1.0);
-    let square = Vec3::new(2.0, 2.0, 2.0);
-    let wide = Vec3::new(6.0, 2.0, 4.0);
-    for (size, floor, at, hit) in [
-        (narrow, pin, (-0.3, 0.0), (-0.275, 0.017)),
-        (narrow, pin, (0.0, 0.3), (0.01, 0.275)),
-        (narrow, pin, (0.7, 0.15), (0.675, 0.135)),
-        (narrow, pin, (-0.7, -0.15), (-0.675, -0.135)),
-        (wide, pin, (0.3, 0.0), (0.274, -0.022)),
-        (wide, pin, (0.0, -0.3), (0.0, -0.275)),
-        (square, slab, (10.3, 0.0), (0.3, 0.299)),
-        (narrow, slab, (10.75, -3.0), (0.75, -0.04)),
-    ] {
+fn sweeps_resolve_coplanar_hits_in_the_same_order_in_both_worlds() {
+    for gradient in [0.0, 0.25] {
         let mut dom = Dom::new();
-        let root = part(&mut dom, O, size, true);
-        let sensor = child(
-            &mut dom,
-            "ControllerPartSensor",
-            root,
-            &[("SearchDistance", Value::Float32(8.0))],
+        let size = Vec3::splat(2.0);
+        let second = fixed(&mut dom, Vec3::Y);
+        let first = fixed(&mut dom, Vec3::NEG_Y);
+        let ws = dom.get_service("Workspace").unwrap();
+        dom.set_parent(second, None).unwrap();
+        dom.set_parent(second, Some(ws)).unwrap();
+        let mut cast = Sweep::new(
+            CastShape::Block(size),
+            CFrame::from_position(O + Vec3::X * 8.0),
+            Vec3::NEG_X * 16.0,
         );
-        let under = Vec3::new(at.0, -5.0, at.1);
-        part(&mut dom, O + under, floor, true);
-        let felt = Physics::new().sense_part(&mut dom, sensor).unwrap();
-        let found = felt.position - O;
-        assert!(
-            (found.x - hit.0).abs() < 2e-3 && (found.z - hit.1).abs() < 2e-3,
-            "{size} {floor} {at:?}: {found}"
+        cast.gradient = gradient;
+        let mut physics = Physics::new();
+        let hit = physics.sweep(&mut dom, &cast, &all()).unwrap();
+        let storage = dom.get_service("ReplicatedStorage").unwrap();
+        let model = child(&mut dom, "WorldModel", storage, &[]);
+        for part in [first, second] {
+            dom.set_parent(part, Some(model)).unwrap();
+        }
+        let in_model = physics.model_sweep(&mut dom, model, &cast, &all()).unwrap();
+        assert_eq!(hit, in_model);
+        assert_eq!(hit.part, first);
+        set(
+            &mut dom,
+            second,
+            "CFrame",
+            Value::CFrame(CFrame::from_position(O + Vec3::Y + Vec3::X * 0.001)),
+        );
+        assert_eq!(
+            physics
+                .model_sweep(&mut dom, model, &cast, &all())
+                .unwrap()
+                .part,
+            second
         );
     }
 }

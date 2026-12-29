@@ -20,6 +20,7 @@ use rapier3d::prelude::*;
 use rook_dom::{Change, Dom, InstanceId};
 use rook_types::CFrame;
 
+use super::casts::PreparedSweep;
 use super::filter::Accepting;
 use super::{
     CastShape, Filter, Hit, MAX_RAY_LENGTH, OVERLAP, Region, Sweep, hit_position, surface_normal,
@@ -225,7 +226,7 @@ impl Physics {
         self.gather(dom, model);
         let cast = self.prepare_sweep(dom, sweep)?;
         let m = self.in_model(dom, model, filter)?;
-        let mut best = None;
+        let mut best: Option<Hit> = None;
         let mut reach = cast.length;
         for p in m.parts {
             if Some(p.part) == cast.source
@@ -235,10 +236,12 @@ impl Physics {
                 continue;
             }
             if let Some((distance, position, normal)) = cast.hit(&p.pose, &*p.shape, reach) {
-                if distance >= reach && best.is_some() {
+                if let Some(hit) = &best
+                    && !PreparedSweep::nearer(dom, distance, p.part, hit.distance, hit.part)
+                {
                     continue;
                 }
-                reach = distance;
+                reach = cast.limit(distance);
                 best = Some(Hit {
                     part: p.part,
                     position,

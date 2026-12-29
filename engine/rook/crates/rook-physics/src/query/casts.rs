@@ -5,8 +5,36 @@ use super::*;
 use glam::Mat3;
 
 const APART: f32 = 5e-3;
+const FARTHEST: f32 = 0.05;
 
 impl Physics {
+    pub(crate) fn sole_contact(
+        &self,
+        floor: &Collider,
+        frame: &CFrame,
+        sole: &dyn Shape,
+        distance: f32,
+    ) -> Option<(Vec3, Vec3)> {
+        let half = floor
+            .shape()
+            .as_cuboid()?
+            .half_extents
+            .max(Vec3::splat(0.025));
+        let target = Cuboid::new(half);
+        let pose = floor.position();
+        let into = Mat3::from_quat(pose.rotation).transpose();
+        let cast = Growing {
+            from: into * (frame.position - pose.translation),
+            turn: into * frame.rotation,
+            dir: into * Vec3::NEG_Y,
+            length: distance + FARTHEST,
+            gradient: 0.0,
+            margin: 0.0,
+        };
+        let (t, point, normal) = cast.meet((&Pose::IDENTITY, sole), &target, cast.length)?;
+        ((t - distance).abs() <= FARTHEST).then(|| (pose * point, pose.rotation * normal))
+    }
+
     /// The first part along a ray from `origin` covering `direction` (its
     /// length is the maximum distance, up to [`MAX_RAY_LENGTH`]).
     pub fn raycast(
@@ -160,7 +188,7 @@ impl Physics {
                 && starts_inside_terrain_piece(co, cast.start.translation)
         };
         // Retain the nearest-first query for ordinary fixed shapes.
-        let (h, position, normal, distance) =
+        let (bounds, mut best) =
             if cast.gradient == 0.0 && cast.margin == 0.0 && cast.shape.as_ball().is_none() {
                 let predicate = |h, co: &Collider| {
                     eligible(h)
@@ -180,22 +208,38 @@ impl Physics {
                 let t = hit.time_of_impact;
                 let (t, point, normal) =
                     cast.settled(co.position(), co.shape(), t, hit.witness1, hit.normal1);
-                (h, point, normal, t)
+                let at = Pose::from_translation(cast.dir * t) * cast.start;
+                (
+                    cast.shape.compute_aabb(&at).loosened(APART),
+                    Some((h, point, normal, t)),
+                )
             } else {
-                let pipeline = self.world.query_pipeline();
-                let mut best = None;
-                let mut reach = cast.length;
-                for (h, co) in pipeline.intersect_aabb_conservative(cast.bounds) {
-                    if eligible(h)
-                        && !starts_inside_terrain(h, co)
-                        && let Some((t, p, n)) = cast.hit(co.position(), co.shape(), reach)
-                    {
-                        best = Some((h, p, n, t));
-                        reach = t;
-                    }
-                }
-                best?
+                (cast.bounds, None)
             };
+        let pipeline = self.world.query_pipeline();
+        for (h, co) in pipeline.intersect_aabb_conservative(bounds) {
+            if best.is_some_and(|(current, ..)| h == current)
+                || !eligible(h)
+                || starts_inside_terrain(h, co)
+            {
+                continue;
+            }
+            let reach = best.map_or(cast.length, |(.., t)| cast.limit(t));
+            if let Some((t, p, n)) = cast.hit(co.position(), co.shape(), reach)
+                && best.is_none_or(|(current, _, _, distance)| {
+                    PreparedSweep::nearer(
+                        dom,
+                        t,
+                        self.colliders[&h],
+                        distance,
+                        self.colliders[&current],
+                    )
+                })
+            {
+                best = Some((h, p, n, t));
+            }
+        }
+        let (h, position, normal, distance) = best?;
         let normal =
             if self.terrain.material(h).is_some() && cast.shape.as_convex_polyhedron().is_some() {
                 self.face_met(h, position, cast.dir).unwrap_or(normal)
@@ -344,6 +388,32 @@ pub(super) struct PreparedSweep {
 }
 
 impl PreparedSweep {
+    pub(super) fn limit(&self, nearest: f32) -> f32 {
+        self.length.min(nearest + TOUCH)
+    }
+
+    pub(super) fn nearer(
+        dom: &Dom,
+        t: f32,
+        part: InstanceId,
+        nearest: f32,
+        current: InstanceId,
+    ) -> bool {
+        if t.to_bits().abs_diff(nearest.to_bits()) > 1 || part == current {
+            return t < nearest;
+        }
+        if let Some(parent) = dom.parent(part)
+            && dom.parent(current) == Some(parent)
+        {
+            return dom
+                .children(parent)
+                .iter()
+                .find(|&&id| id == part || id == current)
+                == Some(&part);
+        }
+        dom.creation_order(part) < dom.creation_order(current)
+    }
+
     fn starts_in(&self, pose: &Pose, other: &dyn Shape) -> bool {
         if self.margin == 0.0 {
             return parry::intersection_test(&self.start, &*self.shape, pose, other)
@@ -382,7 +452,6 @@ impl PreparedSweep {
         point: Vec3,
         normal: Vec3,
     ) -> (f32, Vec3, Vec3) {
-        const FARTHEST: f32 = 0.05;
         if other.as_support_map().is_none() {
             let mut local = pose.inverse_transform_point(point);
             if self.margin > 0.0 {
@@ -540,14 +609,22 @@ impl Growing {
         target: &dyn Shape,
         reach: f32,
     ) -> Option<(f32, Vec3, Vec3)> {
-        const CLOSED: f32 = 1e-6;
+        let rounded = cast.as_round_convex_polyhedron();
+        let closed = if rounded.is_some() {
+            4.0 * f32::EPSILON
+        } else {
+            1e-6
+        };
         const REPEATED: f32 = 1e-4;
         const STEPS: usize = 64;
         let offset = self.turn * cast_at.translation;
         let turn = self.turn * Mat3::from_quat(cast_at.rotation);
         let back = turn.transpose();
         let still_round = target.as_ball().map_or(0.0, |ball| ball.radius);
-        let moving_round = cast.as_ball().map_or(0.0, |ball| ball.radius);
+        let (cast, moving_round): (&dyn Shape, _) = match rounded {
+            Some(hull) => (&hull.inner_shape, hull.border_radius),
+            None => (cast, cast.as_ball().map_or(0.0, |ball| ball.radius)),
+        };
         let skin = |t: f32| self.margin + still_round + moving_round * self.scale(t);
         let growth = self.gradient / self.length;
         let corners = |toward: Vec3| {
@@ -557,23 +634,46 @@ impl Growing {
             (still, moving)
         };
         let apart = |still: Vec3, moving: Vec3, t: f32| {
-            (moving * self.scale(t) - still) + (self.from + self.dir * t)
+            let offset = self.from + self.dir * t;
+            let moving = moving * self.scale(t);
+            if rounded.is_some() {
+                (moving + offset) - still
+            } else {
+                (moving - still) + offset
+            }
         };
 
         let mut t = 0.0;
-        let (still, moving) = corners(-self.dir);
+        let face = |dir: Vec3| dir.cmpeq(Vec3::ZERO).bitmask().count_ones() == 2;
+        let opposed = cast.as_cuboid().is_some()
+            && target.as_cuboid().is_some()
+            && face(self.dir)
+            && face(back * self.dir);
+        let tied_face = rounded.is_some() || opposed;
+        let initial = if tied_face {
+            Vec3::select(self.dir.cmpeq(Vec3::ZERO), self.dir, -self.dir)
+        } else {
+            -self.dir
+        };
+        let (still, moving) = corners(initial);
         let mut nearest = apart(still, moving, t);
         let mut held: Vec<Corners> = Vec::with_capacity(4);
         let mut met = None;
         let mut point = still;
+        let weights_for = |held: &[Corners], solid| nearest_weights(held, solid, tied_face);
         for _ in 0..STEPS {
             let gap = nearest.length();
-            if gap <= CLOSED || gap - skin(t) <= CLOSED {
+            if gap - skin(t) <= closed {
                 break;
             }
             let (still, moving) = corners(nearest);
-            let left = nearest.dot(apart(still, moving, t)) - skin(t) * gap;
-            let advanced = left > CLOSED * gap;
+            let support = apart(still, moving, t);
+            let left = if rounded.is_some() {
+                nearest.dot(support - nearest * (skin(t) / gap))
+            } else {
+                nearest.dot(support) - skin(t) * gap
+            };
+            let advanced = left > closed * gap;
             if advanced {
                 let closing = nearest.dot(self.dir + moving * growth) - moving_round * growth * gap;
                 if closing >= 0.0 {
@@ -601,10 +701,10 @@ impl Growing {
             if !repeated {
                 held.push(next);
             }
-            let weights = match nearest_weights(&held, true) {
+            let weights = match weights_for(&held, true) {
                 Some(weights) => weights,
                 None if advanced && held.len() == 4 => {
-                    let Some(weights) = nearest_weights(&held[..3], true) else {
+                    let Some(weights) = weights_for(&held[..3], true) else {
                         break;
                     };
                     point = blend(&held, weights, |corner| corner.still);
@@ -612,7 +712,7 @@ impl Growing {
                     if nearest.length() - skin(t) <= FLAT {
                         break;
                     }
-                    let Some(weights) = nearest_weights(&held, false) else {
+                    let Some(weights) = weights_for(&held, false) else {
                         break;
                     };
                     weights
@@ -624,8 +724,12 @@ impl Growing {
             let mut kept = weights.into_iter().map(|weight| weight > 0.0);
             held.retain(|_| kept.next().unwrap_or(false));
             if let [a, b, c] = held[..] {
-                let out = (b.apart - a.apart).cross(c.apart - a.apart);
-                let plane = out * (out.dot(a.apart) / out.dot(out));
+                let (out, origin) = if rounded.is_some() {
+                    ((a.apart - b.apart).cross(b.apart - c.apart), b.apart)
+                } else {
+                    ((b.apart - a.apart).cross(c.apart - a.apart), a.apart)
+                };
+                let plane = out * (out.dot(origin) / out.dot(out));
                 if plane.is_finite() {
                     nearest = plane;
                 }
@@ -671,7 +775,7 @@ fn blend(held: &[Corners], weights: [f32; 4], of: impl Fn(&Corners) -> Vec3) -> 
 
 const FLAT: f32 = 1e-3;
 
-fn nearest_weights(held: &[Corners], solid: bool) -> Option<[f32; 4]> {
+fn nearest_weights(held: &[Corners], solid: bool, tied_face: bool) -> Option<[f32; 4]> {
     const FACES: [[usize; 4]; 4] = [[0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 3, 1], [1, 2, 3, 0]];
     let at = |i: usize| held[i].apart;
     match held.len() {
@@ -682,7 +786,7 @@ fn nearest_weights(held: &[Corners], solid: bool) -> Option<[f32; 4]> {
             Some([1.0 - along, along, 0.0, 0.0])
         }
         3 => {
-            let [a, b, c] = triangle_weights(at(0), at(1), at(2))?;
+            let [a, b, c] = triangle_weights(at(0), at(1), at(2), tied_face)?;
             Some([a, b, c, 0.0])
         }
         4 => {
@@ -697,7 +801,7 @@ fn nearest_weights(held: &[Corners], solid: bool) -> Option<[f32; 4]> {
                 if solid && (-b).dot(out) * height > 0.0 {
                     continue;
                 }
-                let Some(face) = triangle_weights(a, b, c) else {
+                let Some(face) = triangle_weights(a, b, c, tied_face) else {
                     continue;
                 };
                 let far = (a * face[0] + b * face[1] + c * face[2]).length_squared();
@@ -715,7 +819,7 @@ fn nearest_weights(held: &[Corners], solid: bool) -> Option<[f32; 4]> {
     }
 }
 
-fn triangle_weights(a: Vec3, b: Vec3, c: Vec3) -> Option<[f32; 3]> {
+fn triangle_weights(a: Vec3, b: Vec3, c: Vec3, tied_face: bool) -> Option<[f32; 3]> {
     let (ab, ac) = (b - a, c - a);
     let (ab_a, ac_a) = (ab.dot(-a), ac.dot(-a));
     if ab_a <= 0.0 && ac_a <= 0.0 {
@@ -745,8 +849,14 @@ fn triangle_weights(a: Vec3, b: Vec3, c: Vec3) -> Option<[f32; 3]> {
         let along = from_b / (from_b + from_c);
         return Some([0.0, 1.0 - along, along]);
     }
-    let share = 1.0 / (over_a + over_b + over_c);
-    let (b, c) = (over_b * share, over_c * share);
+    let (b, c) = if tied_face {
+        let out = ab.cross(ac);
+        let share = 1.0 / out.length_squared();
+        (ac.cross(a).dot(out) * share, a.cross(ab).dot(out) * share)
+    } else {
+        let share = 1.0 / (over_a + over_b + over_c);
+        (over_b * share, over_c * share)
+    };
     let weights = [1.0 - b - c, b, c];
     Vec3::from_array(weights).is_finite().then_some(weights)
 }
