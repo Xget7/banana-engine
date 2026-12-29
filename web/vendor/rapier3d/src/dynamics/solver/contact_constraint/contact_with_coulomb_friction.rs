@@ -48,6 +48,7 @@ pub(crate) struct ContactWithCoulombFrictionBuilder {
     /// The pair's restitution coefficient (needed by `update` to recompute the
     /// restitution rhs seed).
     restitution: SimdReal,
+    load_on_sleeper: [Real; SIMD_WIDTH],
 }
 
 impl ContactWithCoulombFrictionBuilder {
@@ -143,6 +144,7 @@ impl ContactWithCoulombFrictionBuilder {
         out_constraint.num_contacts = num_points as u8;
         out_builder.local_n1 = poses1.rotation.inverse() * force_dir1;
         out_builder.restitution = restitution;
+        out_builder.load_on_sleeper = array![|ii| manifolds[ii].data.load_on_sleeper];
         #[cfg(feature = "dim3")]
         {
             out_constraint.tangent1 = [Default::default(); MAX_MANIFOLD_POINTS];
@@ -376,22 +378,14 @@ impl ContactWithCoulombFrictionBuilder {
         // Contacts touching a fixed body (world-attached side ⇒ solver-vel id `u32::MAX`)
         // use a stiffer "static" softness so bodies are held more firmly
         // against static geometry. Blend per lane with a 0/1 mask.
-        let lane_static = |ii: usize| -> Real {
-            (constraint.solver_vel1[ii] == u32::MAX || constraint.solver_vel2[ii] == u32::MAX)
-                as u32 as Real
-        };
-        let is_static = SimdReal::from(array![lane_static]);
-        let dyn_cfm = params.contact_softness.cfm_factor(params.dt);
-        let static_cfm = params.static_contact_softness.cfm_factor(params.dt);
-        let dyn_erp = params.contact_softness.erp_inv_dt(params.dt);
-        let static_erp = params.static_contact_softness.erp_inv_dt(params.dt);
-        let cfm_factor =
-            SimdReal::splat(dyn_cfm) + is_static * SimdReal::splat(static_cfm - dyn_cfm);
-        constraint.give =
-            bodies.contact_give(params, constraint.solver_vel1, constraint.solver_vel2);
+        let (cfm_factor, erp_inv_dt, give) = bodies.contact_softness(
+            params,
+            constraint.solver_vel1,
+            constraint.solver_vel2,
+            self.load_on_sleeper,
+        );
+        constraint.give = give;
         let inv_dt = SimdReal::splat(params.inv_dt());
-        let erp_inv_dt =
-            SimdReal::splat(dyn_erp) + is_static * SimdReal::splat(static_erp - dyn_erp);
         let max_corrective_velocity = SimdReal::splat(params.max_corrective_velocity());
         let warmstart_coeff = SimdReal::splat(params.warmstart_coefficient);
 

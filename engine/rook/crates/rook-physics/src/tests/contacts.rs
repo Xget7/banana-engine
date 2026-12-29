@@ -1533,7 +1533,9 @@ fn a_resting_support_wakes_on_impact_or_when_its_floor_leaves() {
             assert!(end.y < rest.y - 0.1, "{density} {speed} {end}");
         } else {
             assert_eq!(rest, end, "{density} {speed}");
-            assert!(position(&dom, load).y > rest.y + 1.18);
+            let sunk = rest.y + 1.25 - position(&dom, load).y;
+            assert!(sunk < 0.07, "{density} {speed} {sunk}");
+            assert!(offset > 0.0 || sunk > 0.04, "{density} {speed} {sunk}");
             set(&mut dom, ground, "Anchored", Value::Bool(false));
             super::run(&mut physics, &mut dom, 0.2);
             assert!(position(&dom, plank).y < rest.y - 1.0);

@@ -747,6 +747,8 @@ pub struct ContactManifoldData {
     pub solver_contacts: SolverContacts,
     /// The relative dominance of the bodies involved in this contact manifold.
     pub relative_dominance: i16,
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub(crate) load_on_sleeper: Real,
     /// A user-defined piece of data.
     pub user_data: u32,
     /// The effective friction coefficient of this manifold's contacts (combined from
@@ -977,6 +979,7 @@ impl ContactManifoldData {
             normal: Vector::ZERO,
             solver_contacts: SolverContacts::new(),
             relative_dominance: 0,
+            load_on_sleeper: 0.0,
             user_data: 0,
             friction: 0.0,
             restitution: 0.0,

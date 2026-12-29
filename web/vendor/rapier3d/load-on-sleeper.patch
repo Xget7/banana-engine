@@ -1,0 +1,240 @@
+diff --git a/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs b/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs
+index b104ea30..8bf0bb0d 100644
+--- a/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs
++++ b/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs
+@@ -48,6 +48,7 @@ pub(crate) struct ContactWithCoulombFrictionBuilder {
+     /// The pair's restitution coefficient (needed by `update` to recompute the
+     /// restitution rhs seed).
+     restitution: SimdReal,
++    load_on_sleeper: [Real; SIMD_WIDTH],
+ }
+ 
+ impl ContactWithCoulombFrictionBuilder {
+@@ -143,6 +144,7 @@ impl ContactWithCoulombFrictionBuilder {
+         out_constraint.num_contacts = num_points as u8;
+         out_builder.local_n1 = poses1.rotation.inverse() * force_dir1;
+         out_builder.restitution = restitution;
++        out_builder.load_on_sleeper = array![|ii| manifolds[ii].data.load_on_sleeper];
+         #[cfg(feature = "dim3")]
+         {
+             out_constraint.tangent1 = [Default::default(); MAX_MANIFOLD_POINTS];
+@@ -376,22 +378,14 @@ impl ContactWithCoulombFrictionBuilder {
+         // Contacts touching a fixed body (world-attached side ⇒ solver-vel id `u32::MAX`)
+         // use a stiffer "static" softness so bodies are held more firmly
+         // against static geometry. Blend per lane with a 0/1 mask.
+-        let lane_static = |ii: usize| -> Real {
+-            (constraint.solver_vel1[ii] == u32::MAX || constraint.solver_vel2[ii] == u32::MAX)
+-                as u32 as Real
+-        };
+-        let is_static = SimdReal::from(array![lane_static]);
+-        let dyn_cfm = params.contact_softness.cfm_factor(params.dt);
+-        let static_cfm = params.static_contact_softness.cfm_factor(params.dt);
+-        let dyn_erp = params.contact_softness.erp_inv_dt(params.dt);
+-        let static_erp = params.static_contact_softness.erp_inv_dt(params.dt);
+-        let cfm_factor =
+-            SimdReal::splat(dyn_cfm) + is_static * SimdReal::splat(static_cfm - dyn_cfm);
+-        constraint.give =
+-            bodies.contact_give(params, constraint.solver_vel1, constraint.solver_vel2);
++        let (cfm_factor, erp_inv_dt, give) = bodies.contact_softness(
++            params,
++            constraint.solver_vel1,
++            constraint.solver_vel2,
++            self.load_on_sleeper,
++        );
++        constraint.give = give;
+         let inv_dt = SimdReal::splat(params.inv_dt());
+-        let erp_inv_dt =
+-            SimdReal::splat(dyn_erp) + is_static * SimdReal::splat(static_erp - dyn_erp);
+         let max_corrective_velocity = SimdReal::splat(params.max_corrective_velocity());
+         let warmstart_coeff = SimdReal::splat(params.warmstart_coefficient);
+ 
+diff --git a/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs b/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs
+index b7ee1207..0e52afdc 100644
+--- a/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs
++++ b/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs
+@@ -54,6 +54,7 @@ pub(crate) struct ContactWithTwistFrictionBuilder<N: ScalarType> {
+     /// The pair's restitution coefficient (needed by `update` to recompute the
+     /// restitution rhs seed).
+     restitution: N,
++    load_on_sleeper: [Real; SIMD_WIDTH],
+ }
+ 
+ impl ContactWithTwistFrictionBuilder<SimdReal> {
+@@ -155,6 +156,7 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
+         out_constraint.ii2 = poses2.ii;
+         out_builder.local_n1 = poses1.rotation.inverse() * force_dir1;
+         out_builder.restitution = restitution;
++        out_builder.load_on_sleeper = array![|ii| manifolds[ii].data.load_on_sleeper];
+         out_constraint.solver_vel1 = ids1;
+         out_constraint.solver_vel2 = ids2;
+         out_constraint.manifold_id = manifold_id;
+@@ -436,22 +438,14 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
+     ) {
+         // Contacts touching a fixed body (world-attached side ⇒ solver-vel id `u32::MAX`)
+         // use a stiffer "static" softness. Blend per lane with a 0/1 mask.
+-        let lane_static = |ii: usize| -> Real {
+-            (constraint.solver_vel1[ii] == u32::MAX || constraint.solver_vel2[ii] == u32::MAX)
+-                as u32 as Real
+-        };
+-        let is_static = SimdReal::from(array![lane_static]);
+-        let dyn_cfm = params.contact_softness.cfm_factor(params.dt);
+-        let static_cfm = params.static_contact_softness.cfm_factor(params.dt);
+-        let dyn_erp = params.contact_softness.erp_inv_dt(params.dt);
+-        let static_erp = params.static_contact_softness.erp_inv_dt(params.dt);
+-        let cfm_factor =
+-            SimdReal::splat(dyn_cfm) + is_static * SimdReal::splat(static_cfm - dyn_cfm);
+-        constraint.give =
+-            bodies.contact_give(params, constraint.solver_vel1, constraint.solver_vel2);
++        let (cfm_factor, erp_inv_dt, give) = bodies.contact_softness(
++            params,
++            constraint.solver_vel1,
++            constraint.solver_vel2,
++            self.load_on_sleeper,
++        );
++        constraint.give = give;
+         let inv_dt = SimdReal::splat(params.inv_dt());
+-        let erp_inv_dt =
+-            SimdReal::splat(dyn_erp) + is_static * SimdReal::splat(static_erp - dyn_erp);
+         let max_corrective_velocity = SimdReal::splat(params.max_corrective_velocity());
+         let warmstart_coeff = SimdReal::splat(params.warmstart_coefficient);
+ 
+diff --git a/src/dynamics/solver/solver_body.rs b/src/dynamics/solver/solver_body.rs
+index 1eb1dc54..1c864e79 100644
+--- a/src/dynamics/solver/solver_body.rs
++++ b/src/dynamics/solver/solver_body.rs
+@@ -82,48 +82,67 @@ impl SolverBodies {
+     }
+ 
+     #[inline]
+-    pub(crate) fn contact_give(
++    pub(crate) fn contact_softness(
+         &self,
+         params: &IntegrationParameters,
+         ids1: [u32; SIMD_WIDTH],
+         ids2: [u32; SIMD_WIDTH],
+-    ) -> ContactGive<SimdReal> {
+-        let plain: [Real; 3] = [1.0, 0.0, 0.0];
+-        let give = |sink: Option<ContactSink>, softness: &SpringCoefficients<Real>| {
+-            let Some(ContactSink { depth, share }) = sink else {
+-                return plain;
++        load_on_sleeper: [Real; SIMD_WIDTH],
++    ) -> (SimdReal, SimdReal, ContactGive<SimdReal>) {
++        let soften =
++            |sink: Option<ContactSink>, softness: &SpringCoefficients<Real>, load: Real| {
++                let cfm = softness.cfm_coeff(params.dt) * load;
++                let erp = softness.erp_inv_dt(params.dt);
++                let factor = 1.0 / (1.0 + cfm);
++                let (firm_factor, firm_from, slack) = sink.map_or((1.0, 0.0, 0.0), |sink| {
++                    let from = sink.depth * params.length_unit * erp;
++                    let slack = (params.max_corrective_velocity() - from).max(0.0);
++                    (
++                        1.0 / (1.0 + sink.share * cfm),
++                        from * (1.0 - sink.share),
++                        slack * (1.0 - sink.share),
++                    )
++                });
++                [factor, erp, firm_factor, firm_from, slack]
+             };
+-            let from = depth * params.length_unit * softness.erp_inv_dt(params.dt);
+-            let slack = (params.max_corrective_velocity() - from).max(0.0);
+-            [
+-                1.0 / (1.0 + share * softness.cfm_coeff(params.dt)),
+-                from * (1.0 - share),
+-                slack * (1.0 - share),
+-            ]
+-        };
+-        let fixed = give(params.static_contact_sink, &params.static_contact_softness);
+-        let moving = give(params.contact_sink, &params.contact_softness);
++        let on_moving = |load| soften(params.contact_sink, &params.contact_softness, load);
++        let moving = on_moving(1.0);
++        let fixed = soften(
++            params.static_contact_sink,
++            &params.static_contact_softness,
++            1.0,
++        );
+         let jointed = |id: u32| {
+             let flags = self.flags.get(id as usize).copied().unwrap_or_default();
+             flags & SOLVER_BODY_JOINTED != 0
+         };
+-        let lanes: [[Real; 3]; SIMD_WIDTH] = core::array::from_fn(|ii| {
++        let lanes: [[Real; 5]; SIMD_WIDTH] = core::array::from_fn(|ii| {
+             let (id1, id2) = (ids1[ii], ids2[ii]);
+-            if jointed(id1) || jointed(id2) {
+-                plain
++            let [factor, erp, firm @ ..] = if load_on_sleeper[ii] > 0.0 {
++                on_moving(load_on_sleeper[ii])
+             } else if id1 == u32::MAX || id2 == u32::MAX {
+                 fixed
+             } else {
+                 moving
+-            }
++            };
++            let [firm_factor, firm_from, slack] = if jointed(id1) || jointed(id2) {
++                [1.0, 0.0, 0.0]
++            } else {
++                firm
++            };
++            [factor, erp, firm_factor, firm_from, slack]
+         });
+-        let [firm_factor, firm_from, slack] =
+-            [0, 1, 2].map(|k| SimdReal::from(core::array::from_fn(|ii| lanes[ii][k])));
+-        ContactGive {
+-            firm_factor,
+-            firm_from,
+-            slack,
+-        }
++        let [cfm_factor, erp_inv_dt, firm_factor, firm_from, slack] =
++            [0, 1, 2, 3, 4].map(|k| SimdReal::from(core::array::from_fn(|ii| lanes[ii][k])));
++        (
++            cfm_factor,
++            erp_inv_dt,
++            ContactGive {
++                firm_factor,
++                firm_from,
++                slack,
++            },
++        )
+     }
+ 
+     // TODO: add a SIMD version?
+diff --git a/src/geometry/contact_pair.rs b/src/geometry/contact_pair.rs
+index 3758707f..4d684852 100644
+--- a/src/geometry/contact_pair.rs
++++ b/src/geometry/contact_pair.rs
+@@ -747,6 +747,8 @@ pub struct ContactManifoldData {
+     pub solver_contacts: SolverContacts,
+     /// The relative dominance of the bodies involved in this contact manifold.
+     pub relative_dominance: i16,
++    #[cfg_attr(feature = "serde-serialize", serde(default))]
++    pub(crate) load_on_sleeper: Real,
+     /// A user-defined piece of data.
+     pub user_data: u32,
+     /// The effective friction coefficient of this manifold's contacts (combined from
+@@ -977,6 +979,7 @@ impl ContactManifoldData {
+             normal: Vector::ZERO,
+             solver_contacts: SolverContacts::new(),
+             relative_dominance: 0,
++            load_on_sleeper: 0.0,
+             user_data: 0,
+             friction: 0.0,
+             restitution: 0.0,
+diff --git a/src/geometry/narrow_phase/pair_update.rs b/src/geometry/narrow_phase/pair_update.rs
+index 5d6cdcdb..187d6981 100644
+--- a/src/geometry/narrow_phase/pair_update.rs
++++ b/src/geometry/narrow_phase/pair_update.rs
+@@ -682,7 +682,15 @@ pub(super) fn process_pair(
+             }
+         }
+ 
++        let load_on_sleeper = match (rigid.sleeping_support, rb1, rb2) {
++            (Some(support), Some(a), Some(b)) => {
++                let (support, moving) = if Some(support) == rb_handle1 { (a, b) } else { (b, a) };
++                1.0 + moving.mass() / support.mass()
++            }
++            _ => 0.0,
++        };
+         for manifold in solver_manifolds {
++            manifold.data.load_on_sleeper = load_on_sleeper;
+             if let Some(support) = rigid.sleeping_support {
+                 manifold.data.relative_dominance = if Some(support) == rb_handle1 { 1 } else { -1 };
+             }

@@ -26,6 +26,10 @@ The pair still reports contact events and the solver checks it each step.
 When the support wakes, Rapier joins the islands without reporting a second contact start.
 The default hook wakes on contact as before.
 
+`load-on-sleeper.patch` goes on after the others and keeps such a contact as soft as one between two moving bodies.
+With the sleeper fixed, the effective mass of the contact is that of the load alone, which made a load of 100 times the support's mass sink 0.001 studs for the 0.056 of Studio.
+The softness is now multiplied by the sum of both masses over the support's.
+
 The measurements and the rule are in `engine/rook/docs/behavior/physics/sleeping.md`.
 The regression is `a_resting_support_wakes_on_impact_or_when_its_floor_leaves` in `engine/rook/crates/rook-physics/src/tests/contacts.rs`.
 

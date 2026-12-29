@@ -87,7 +87,7 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   Approximation: only between two convex shapes, so a floor made of a mesh or a several-piece union can still catch a body.
   Approximation: such a body also goes up a step of 0.05 or less at any speed, where Studio at 40 studs/s can tumble onto it.
 - Approximation: a ball or cylinder rolling over a seam ends a little behind one on a single floor: 0.02 studs for one seam at 10 studs/s, 0.17 for a wheel over 4-stud tiles at 20, and a car loses up to 0.3.
-- A light part holds a heavy one: a cube 100 times as heavy set on a 2-stud cube sinks 0.055 into it, where Studio's sinks 0.056, and the lower cube 0.011 into the floor ([below](#a-light-part-under-a-heavy-one)).
+- A light part holds a heavy one: a cube 100 times as heavy set on a 2-stud cube sinks 0.053 into it, where Studio's sinks 0.056, and the lower cube 0.001 into the floor ([below](#a-light-part-under-a-heavy-one)).
   Approximation: one dropped onto it from 5 studs still goes through it, and so does one 200 times as heavy set on it.
 
 - Rapier solves bounce after the step, one pass over a contact's points in
@@ -167,11 +167,11 @@ Measured 0.751, set `physics-overlap-load`, two sessions: a 2-stud cube of densi
 
 | Load | Lower cube in the floor, Studio | Rook | Upper cube in the lower, Studio | Rook |
 |---|---|---|---|---|
-| 1 | 0.005 | 0.003 | 0.007 | 0.002 |
-| 10 | 0.005 | 0.003 | 0.025 | 0.015 |
-| 100 | 0.005 | 0.011 | 0.056 | 0.055 |
+| 1 | 0.005 | 0.001 | 0.007 | 0.002 |
+| 10 | 0.005 | 0.001 | 0.025 | 0.014 |
+| 100 | 0.005 | 0.001 | 0.056 | 0.053 |
 
-A lower cube that already was 0.05 deep stays 0.050 deep in Studio under every load, and 0.052 to 0.061 in Rook.
+A lower cube that already was 0.05 deep stays 0.050 deep in Studio under every load, and 0.051 in Rook.
 One Studio session of the 100 times load ended 0.011 above the floor instead.
 
 A soft contact in Rapier gives way in proportion to its impulse over its own effective mass.

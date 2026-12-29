@@ -682,7 +682,15 @@ pub(super) fn process_pair(
             }
         }
 
+        let load_on_sleeper = match (rigid.sleeping_support, rb1, rb2) {
+            (Some(support), Some(a), Some(b)) => {
+                let (support, moving) = if Some(support) == rb_handle1 { (a, b) } else { (b, a) };
+                1.0 + moving.mass() / support.mass()
+            }
+            _ => 0.0,
+        };
         for manifold in solver_manifolds {
+            manifold.data.load_on_sleeper = load_on_sleeper;
             if let Some(support) = rigid.sleeping_support {
                 manifold.data.relative_dominance = if Some(support) == rb_handle1 { 1 } else { -1 };
             }

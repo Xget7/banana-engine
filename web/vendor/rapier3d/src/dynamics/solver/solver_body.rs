@@ -82,48 +82,67 @@ impl SolverBodies {
     }
 
     #[inline]
-    pub(crate) fn contact_give(
+    pub(crate) fn contact_softness(
         &self,
         params: &IntegrationParameters,
         ids1: [u32; SIMD_WIDTH],
         ids2: [u32; SIMD_WIDTH],
-    ) -> ContactGive<SimdReal> {
-        let plain: [Real; 3] = [1.0, 0.0, 0.0];
-        let give = |sink: Option<ContactSink>, softness: &SpringCoefficients<Real>| {
-            let Some(ContactSink { depth, share }) = sink else {
-                return plain;
+        load_on_sleeper: [Real; SIMD_WIDTH],
+    ) -> (SimdReal, SimdReal, ContactGive<SimdReal>) {
+        let soften =
+            |sink: Option<ContactSink>, softness: &SpringCoefficients<Real>, load: Real| {
+                let cfm = softness.cfm_coeff(params.dt) * load;
+                let erp = softness.erp_inv_dt(params.dt);
+                let factor = 1.0 / (1.0 + cfm);
+                let (firm_factor, firm_from, slack) = sink.map_or((1.0, 0.0, 0.0), |sink| {
+                    let from = sink.depth * params.length_unit * erp;
+                    let slack = (params.max_corrective_velocity() - from).max(0.0);
+                    (
+                        1.0 / (1.0 + sink.share * cfm),
+                        from * (1.0 - sink.share),
+                        slack * (1.0 - sink.share),
+                    )
+                });
+                [factor, erp, firm_factor, firm_from, slack]
             };
-            let from = depth * params.length_unit * softness.erp_inv_dt(params.dt);
-            let slack = (params.max_corrective_velocity() - from).max(0.0);
-            [
-                1.0 / (1.0 + share * softness.cfm_coeff(params.dt)),
-                from * (1.0 - share),
-                slack * (1.0 - share),
-            ]
-        };
-        let fixed = give(params.static_contact_sink, &params.static_contact_softness);
-        let moving = give(params.contact_sink, &params.contact_softness);
+        let on_moving = |load| soften(params.contact_sink, &params.contact_softness, load);
+        let moving = on_moving(1.0);
+        let fixed = soften(
+            params.static_contact_sink,
+            &params.static_contact_softness,
+            1.0,
+        );
         let jointed = |id: u32| {
             let flags = self.flags.get(id as usize).copied().unwrap_or_default();
             flags & SOLVER_BODY_JOINTED != 0
         };
-        let lanes: [[Real; 3]; SIMD_WIDTH] = core::array::from_fn(|ii| {
+        let lanes: [[Real; 5]; SIMD_WIDTH] = core::array::from_fn(|ii| {
             let (id1, id2) = (ids1[ii], ids2[ii]);
-            if jointed(id1) || jointed(id2) {
-                plain
+            let [factor, erp, firm @ ..] = if load_on_sleeper[ii] > 0.0 {
+                on_moving(load_on_sleeper[ii])
             } else if id1 == u32::MAX || id2 == u32::MAX {
                 fixed
             } else {
                 moving
-            }
+            };
+            let [firm_factor, firm_from, slack] = if jointed(id1) || jointed(id2) {
+                [1.0, 0.0, 0.0]
+            } else {
+                firm
+            };
+            [factor, erp, firm_factor, firm_from, slack]
         });
-        let [firm_factor, firm_from, slack] =
-            [0, 1, 2].map(|k| SimdReal::from(core::array::from_fn(|ii| lanes[ii][k])));
-        ContactGive {
-            firm_factor,
-            firm_from,
-            slack,
-        }
+        let [cfm_factor, erp_inv_dt, firm_factor, firm_from, slack] =
+            [0, 1, 2, 3, 4].map(|k| SimdReal::from(core::array::from_fn(|ii| lanes[ii][k])));
+        (
+            cfm_factor,
+            erp_inv_dt,
+            ContactGive {
+                firm_factor,
+                firm_from,
+                slack,
+            },
+        )
     }
 
     // TODO: add a SIMD version?
