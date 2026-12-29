@@ -1,4 +1,5 @@
 mod approximate;
+mod close;
 pub(crate) mod mesh;
 pub(crate) mod saved;
 mod split;

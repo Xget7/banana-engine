@@ -58,6 +58,9 @@ fn cut_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
     if let Some(pieces) = super::split::split_exact(triangles) {
         return pieces;
     }
+    if let Some(pieces) = super::close::split_close(triangles) {
+        return pieces;
+    }
     let faces: Vec<[u32; 3]> = (0..triangles.len() as u32)
         .map(|i| [3 * i, 3 * i + 1, 3 * i + 2])
         .collect();

@@ -14,17 +14,17 @@ const EXACT_WORK: usize = 100_000_000;
 const CONVEX_ERROR: f64 = 1e-4;
 
 #[derive(Clone, Copy)]
-struct Plane {
-    normal: DVec3,
-    offset: f64,
+pub(super) struct Plane {
+    pub(super) normal: DVec3,
+    pub(super) offset: f64,
 }
 
 impl Plane {
-    fn height(self, point: DVec3) -> f64 {
+    pub(super) fn height(self, point: DVec3) -> f64 {
         self.normal.dot(point) - self.offset
     }
 
-    fn sides(self, corners: &[DVec3], eps: f64) -> (bool, bool) {
+    pub(super) fn sides(self, corners: &[DVec3], eps: f64) -> (bool, bool) {
         corners.iter().fold((false, false), |(front, back), &p| {
             let height = self.height(p);
             (front || height > eps, back || height < -eps)
@@ -33,18 +33,22 @@ impl Plane {
 }
 
 #[derive(Clone)]
-struct Face {
-    corners: Vec<DVec3>,
-    plane: Plane,
+pub(super) struct Face {
+    pub(super) corners: Vec<DVec3>,
+    pub(super) plane: Plane,
 }
 
-type Cell = Vec<Vec<DVec3>>;
+pub(super) type Cell = Vec<Vec<DVec3>>;
 
-struct Surface {
-    faces: Vec<Face>,
-    low: DVec3,
-    high: DVec3,
+pub(super) struct Surface {
+    pub(super) faces: Vec<Face>,
+    pub(super) low: DVec3,
+    pub(super) high: DVec3,
     volume: f64,
+}
+
+pub(super) fn thickness(extent: f64) -> f64 {
+    THICKNESS * extent
 }
 
 pub(super) fn split_exact(triangles: &[[Vec3; 3]]) -> Option<Vec<Hull>> {
@@ -117,7 +121,7 @@ pub(super) fn merged(hulls: Vec<Hull>) -> Vec<Hull> {
 
 fn cut(triangles: &[[Vec3; 3]], limit: usize, budget: usize) -> Option<Vec<Hull>> {
     let surface = closed_surface(triangles)?;
-    let eps = THICKNESS * (surface.high - surface.low).max_element();
+    let eps = thickness((surface.high - surface.low).max_element());
     let bounds = box_cell(surface.low, surface.high);
     let pieces: Vec<Hull> = solid_cells(surface.faces, bounds, eps, limit, budget)?
         .into_iter()
@@ -146,7 +150,7 @@ pub(super) fn hull_volume(hull: &Hull) -> f64 {
         .abs()
 }
 
-fn closed_surface(triangles: &[[Vec3; 3]]) -> Option<Surface> {
+pub(super) fn closed_surface(triangles: &[[Vec3; 3]]) -> Option<Surface> {
     let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
     for &p in triangles.iter().flatten() {
         if !p.is_finite() {
@@ -226,7 +230,7 @@ fn closed_surface(triangles: &[[Vec3; 3]]) -> Option<Surface> {
     })
 }
 
-fn box_cell(low: DVec3, high: DVec3) -> Cell {
+pub(super) fn box_cell(low: DVec3, high: DVec3) -> Cell {
     let corner = |i: usize| {
         DVec3::select(
             glam::BVec3::new(i & 1 != 0, i & 2 != 0, i & 4 != 0),
@@ -326,7 +330,12 @@ fn splitter(faces: &[Face], eps: f64, work: &mut usize) -> usize {
     best.1
 }
 
-fn clip(corners: &[DVec3], plane: Plane, side: f64, eps: f64) -> (Vec<DVec3>, Vec<DVec3>) {
+pub(super) fn clip(
+    corners: &[DVec3],
+    plane: Plane,
+    side: f64,
+    eps: f64,
+) -> (Vec<DVec3>, Vec<DVec3>) {
     let (mut kept, mut on) = (Vec::new(), Vec::new());
     for (i, &a) in corners.iter().enumerate() {
         let b = corners[(i + 1) % corners.len()];
@@ -346,7 +355,7 @@ fn clip(corners: &[DVec3], plane: Plane, side: f64, eps: f64) -> (Vec<DVec3>, Ve
     (kept, on)
 }
 
-fn halve(cell: &Cell, plane: Plane, side: f64, eps: f64) -> Cell {
+pub(super) fn halve(cell: &Cell, plane: Plane, side: f64, eps: f64) -> Cell {
     let mut faces = Vec::new();
     let mut ring: Vec<DVec3> = Vec::new();
     for face in cell {
