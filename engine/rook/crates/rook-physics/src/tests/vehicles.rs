@@ -585,3 +585,36 @@ fn a_car_glides_on_wheels_a_strong_brake_shakes() {
         assert!((least..=most).contains(&speed), "torque {torque}: {speed}");
     }
 }
+
+#[test]
+fn a_car_whose_sides_turn_against_each_other_spins_where_it_stands() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let ground = Vec3::new(200.0, 1.0, 200.0);
+    part(&mut dom, Vec3::new(0.0, -0.5, 0.0), ground, true);
+    let middle = Vec3::new(0.0, 2.0, 0.0);
+    let body = part(&mut dom, middle, Vec3::new(5.8, 1.0, 14.0), false);
+    for (side, z) in [(-1.0, -6.0), (1.0, -6.0), (-1.0, 6.0), (1.0, 6.0)] {
+        let hub = Vec3::new(3.5 * side, 0.0, z);
+        let wheel = part(&mut dom, middle + hub, Vec3::new(1.0, 4.0, 4.0), false);
+        set(&mut dom, wheel, "Shape", Value::Enum(2));
+        let on_body = attachment(&mut dom, body, CFrame::from_position(hub));
+        let on_wheel = attachment(&mut dom, wheel, CFrame::IDENTITY);
+        constrain(
+            &mut dom,
+            "HingeConstraint",
+            on_body,
+            Some(on_wheel),
+            &[
+                ("ActuatorType", Value::Enum(1)),
+                ("MotorMaxTorque", Value::Float32(STRONG)),
+                ("AngularVelocity", Value::Float32(7.5 * side)),
+            ],
+        );
+    }
+    run(&mut physics, &mut dom, 6.0);
+    let handle = physics.body_of(body).unwrap();
+    let car = &physics.world.bodies[handle];
+    let (speed, yaw) = (car.linvel().length(), car.angvel().y.abs());
+    assert!(speed < 1.0 && yaw > 0.8, "{speed} studs/s, {yaw} rad/s");
+}

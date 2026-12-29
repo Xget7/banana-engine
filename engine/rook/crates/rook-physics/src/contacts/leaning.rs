@@ -14,6 +14,7 @@ struct Turning {
     part: InstanceId,
     carrier: RigidBodyHandle,
     slip: f32,
+    turn: Vector,
 }
 
 impl crate::Physics {
@@ -37,8 +38,15 @@ impl crate::Physics {
                     .any(|(a, b, ..)| slips.contains_key(if a == carrier { &b } else { &a }))
             })
             .collect();
+        let opposed: Vec<RigidBodyHandle> = (rolling.iter().enumerate())
+            .filter(|(i, one)| {
+                (rolling[..*i].iter())
+                    .any(|other| other.carrier == one.carrier && other.turn.dot(one.turn) < 0.0)
+            })
+            .map(|(_, one)| one.carrier)
+            .collect();
         for wheel in &rolling {
-            if steered.contains(&wheel.carrier) {
+            if steered.contains(&wheel.carrier) || opposed.contains(&wheel.carrier) {
                 continue;
             }
             let [least, worst] = slips[&wheel.carrier];
@@ -68,6 +76,7 @@ impl crate::Physics {
             part,
             carrier,
             slip: (travel + turn).length(),
+            turn,
         })
     }
 }

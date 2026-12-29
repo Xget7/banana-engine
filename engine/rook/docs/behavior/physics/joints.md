@@ -337,6 +337,7 @@ Measured in Studio 0.751 on 2026-12-29 with 7.5, 3.75 and wheel centers 7 studs 
 Those limits are the ones of a car whose faster wheels stand on their outer edge and whose slower ones stand on their inner edge (Inference): the faster side then carries less weight and pushes less, and the slower side holds more.
 A narrow wheel and a ball have no edge to move to.
 All four wheels sink to the depth of the one that slips most, 0.034 with 7.5, 3.75 and 0.014 with 11.25, 3.75, and the car's lean stays under 0.0001 radians.
+A car whose sides turn against each other keeps each wheel's own depth too, and spins where it stands.
 A car whose front wheels steer does neither: each of its wheels keeps its own depth.
 Studio turns such a car at 21 to 23.6 studs/s and 0.49 to 0.64 rad/s, to both sides alike (Studio 0.751, probe `be611-steered`), and Rook at 23.2 to 23.4 and 0.49 to 0.51.
 Sharing the depth between its rear wheels held it at 25.2 studs/s to one side and 21.2 to the other.
