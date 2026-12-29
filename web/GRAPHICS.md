@@ -1416,3 +1416,9 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   `browser.wasm` goes from 28,630,948 to 28,650,927 bytes.
   The rows that count more differences are in the accepted list, each with its reason.
   `check.mjs --tier correct` passes 25 of 25.
+
+- Studio batch 118, 2026-12-29: simulation `4b6ed3db69a3c6fc` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch118`.
+  A car whose sides turn at different speeds keeps the slower side's speed when it is long enough for the width of its wheels, as in Studio, and breaks away when it is not.
+  All its wheels sink to the depth of the one that slips most.
+  `browser.wasm` goes from 28,650,927 to 28,659,270 bytes.
+  `check.mjs --tier correct` passes 25 of 25.
