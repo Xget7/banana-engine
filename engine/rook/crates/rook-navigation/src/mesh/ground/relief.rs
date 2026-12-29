@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
-use glam::{DVec3, IVec2, Vec2, Vec3};
+use glam::{DVec3, IVec2, Vec2};
 use rook_physics::TerrainTriangle;
 use rustc_hash::FxHashMap;
 
@@ -13,6 +13,7 @@ use super::Sheet;
 
 const GENTLE: f64 = 0.4;
 const TOUCHING: f32 = 1e-3;
+const CORNER_STEPS: f64 = 10.0;
 
 #[derive(Clone, Copy)]
 struct Span {
@@ -68,7 +69,9 @@ fn stack(spans: &mut Vec<Span>, mut new: Span) {
 }
 
 fn rasterise(triangle: &TerrainTriangle, ring: Window, mut put: impl FnMut(IVec2, Span)) {
-    let corners = triangle.corners.map(Vec3::as_dvec3);
+    let corners = triangle
+        .corners
+        .map(|corner| (corner.as_dvec3() * CORNER_STEPS).round() / CORNER_STEPS);
     let [a, b, c] = corners;
     let normal = (b - a).cross(c - a).normalize_or_zero();
     if normal == DVec3::ZERO {

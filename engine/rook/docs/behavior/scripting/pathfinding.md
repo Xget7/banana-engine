@@ -65,6 +65,10 @@ With the pair that shares the shortest edge first, 17 rows of `BE-594/jumpshift`
 
 On smooth terrain the heights come from a second mesh, which Rook builds for a 64 stud tile when a waypoint falls in it, and there the pair with the shortest shared edge merges first:
 
+- The corners of the terrain triangles are first rounded to a tenth of a stud, so a triangle that crosses a cell by less than that does not count in it.
+  On a floor 2 studs above a cell border (`BE-591/rimrise`) this gives 138 of 140 heights within 0.03 of Studio, against 1 without it.
+  Rounding to a sixteenth loses 13 of 72 matching heights on a gentle slope.
+  The rounding is inferred from those heights, not read from Studio.
 - Each 1 stud cell takes the top of the terrain that crosses any part of it, rounded up, and at least 1 stud above the bottom rounded down.
   A flat surface at 2 therefore gives 3, and the rim around it gives less.
 - A cell counts when its surface has an upward normal of 0.4 or more.
@@ -83,6 +87,9 @@ The rows that remain have these measured differences:
 - On a 30 degree slope Rook is up to 3.2 studs off, on 45 degrees 1 stud, and on top of a 1 stud step 0.5.
 - Beside water, and where terrain meets a part, the polygons differ.
 - Across water, the floor Rook reads on the far bank stays at the flat height up to the water, so a walk ends 0.85 higher than in Studio.
+- On a floor 1 stud above a cell border, 18 of 146 heights match: Studio cuts the corners of that floor where Rook keeps them.
+- A region limit of 50 cells instead of 20 matches 32 more heights on that floor and loses 20 on a 45 degree slope.
+- Sampling 1 to 8 points along each side of a cell instead of clipping the triangles gives no more matching heights than the rounding, on 12 floors.
 - Another small region limit, merging across the longest edge first, 3 corners to a polygon and a looser outline all give fewer matching rows, so none of them is the cause.
 - Around a wall, Mud or Sand, and in jumps up steep slopes, Studio walks another way, so its waypoints are not at the same places.
   Studio also bends a walk at the border of Mud that has no cost.
