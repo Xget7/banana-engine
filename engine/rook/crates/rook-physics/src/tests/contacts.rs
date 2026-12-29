@@ -513,6 +513,64 @@ fn a_part_that_bounces_while_sliding_stays_level_as_in_studio() {
 }
 
 #[test]
+fn a_blow_that_turns_the_sliding_around_does_not_rub_as_in_studio() {
+    for (along, left, turn) in [(-22.0, -22.0, 1.3), (0.0, 0.0, 1.3), (22.0, 12.6, 4.1)] {
+        let mut dom = Dom::new();
+        let ground = floor(&mut dom);
+        let tilt = Mat3::from_rotation_x((-4.0_f32).to_radians());
+        let low = (tilt * Vec3::new(0.0, -0.5, -2.0)).y;
+        let at = Vec3::new(0.0, 0.8 - low, 0.0);
+        let plate = part(&mut dom, at, Vec3::new(4.0, 1.0, 4.0), false);
+        let top = part(
+            &mut dom,
+            at + tilt * Vec3::new(0.0, 2.0, 0.0),
+            Vec3::new(2.0, 3.0, 1.0),
+            false,
+        );
+        for p in [plate, top] {
+            let turned = CFrame {
+                position: position(&dom, p),
+                rotation: tilt,
+            };
+            set(&mut dom, p, "CFrame", Value::CFrame(turned));
+            custom(&mut dom, p, 0.7, 0.3, 0.5, 1.0, 1.0);
+        }
+        custom(&mut dom, ground, 2.4, 0.7, 0.2, 0.3, 1.0);
+        let ends = [
+            ("Part0", Value::Ref(Some(plate.to_ref()))),
+            ("Part1", Value::Ref(Some(top.to_ref()))),
+        ];
+        child(&mut dom, "WeldConstraint", plate, &ends);
+        let mut physics = Physics::new();
+        set(
+            &mut dom,
+            plate,
+            "AssemblyLinearVelocity",
+            v3(0.0, -11.0, along),
+        );
+        set(
+            &mut dom,
+            plate,
+            "AssemblyAngularVelocity",
+            v3(-22.0, 0.0, 0.0),
+        );
+        for _ in 0..2 {
+            run(&mut physics, &mut dom, 1.0 / 60.0);
+        }
+        let v = dom
+            .vector3_property(plate, "AssemblyLinearVelocity")
+            .unwrap();
+        let w = dom
+            .vector3_property(plate, "AssemblyAngularVelocity")
+            .unwrap();
+        assert!(
+            v.y > 0.0 && (v.z - left).abs() < 0.6 && (w.x - turn).abs() < 0.6,
+            "{along}: {v} {w}"
+        );
+    }
+}
+
+#[test]
 fn a_part_that_does_not_bounce_lands_flat_without_turning_as_in_studio() {
     for (speed, left) in [(30.0, 14.8), (8.0, 0.0)] {
         let size = Vec3::new(4.0, 1.0, 4.0);

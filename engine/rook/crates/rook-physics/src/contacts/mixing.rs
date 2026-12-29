@@ -204,10 +204,14 @@ pub(crate) struct Bounce {
 
 const IMPACT_ROUNDS: usize = 64;
 
+struct Corner {
+    arm: Vector,
+    target: f32,
+    friction: f32,
+}
+
 impl Bounce {
-    fn strike(&self, rb: &RigidBody, mut v: Vector, mut w: Vector, kept: f32) -> (Vector, Vector) {
-        let inverse_mass = 1.0 / rb.mass();
-        let inverse_inertia = rb.mass_properties().effective_world_inv_inertia;
+    fn strike(&self, rb: &RigidBody, v: Vector, w: Vector, kept: f32) -> (Vector, Vector) {
         let com = rb.center_of_mass();
         let n = self.out;
         let arms = self.patch.map(|p| p - com);
@@ -218,14 +222,41 @@ impl Bounce {
         } else {
             self.restitution
         };
-        let targets: Vec<f32> = arms
-            .iter()
-            .map(|&r| (-(v + w.cross(r)).dot(n)).max(0.0) * share)
+        let mut corners: Vec<Corner> = (arms.iter())
+            .map(|&arm| Corner {
+                arm,
+                target: (-(v + w.cross(arm)).dot(n)).max(0.0) * share,
+                friction: 0.0,
+            })
             .collect();
+        let unrubbed = self.push_apart(rb, &corners, v, w);
+        let slip = |(v, w): (Vector, Vector), arm: Vector| {
+            let moving = v + w.cross(arm);
+            moving - n * moving.dot(n)
+        };
+        for corner in &mut corners {
+            if slip((v, w), corner.arm).dot(slip(unrubbed, corner.arm)) >= 0.0 {
+                corner.friction = self.friction;
+            }
+        }
+        self.push_apart(rb, &corners, v, w)
+    }
+
+    fn push_apart(
+        &self,
+        rb: &RigidBody,
+        corners: &[Corner],
+        mut v: Vector,
+        mut w: Vector,
+    ) -> (Vector, Vector) {
+        let inverse_mass = 1.0 / rb.mass();
+        let inverse_inertia = rb.mass_properties().effective_world_inv_inertia;
+        let n = self.out;
         let mut given = [(0.0, Vector::ZERO); 4];
         let along = n.any_orthonormal_pair();
         for _ in 0..IMPACT_ROUNDS {
-            for ((&r, &target), (pushed, rubbed)) in arms.iter().zip(&targets).zip(&mut given) {
+            for (corner, (pushed, rubbed)) in corners.iter().zip(&mut given) {
+                let r = corner.arm;
                 let give =
                     |d: Vector| inverse_mass + d.dot((inverse_inertia * r.cross(d)).cross(r));
                 let push = |j: Vector, v: &mut Vector, w: &mut Vector| {
@@ -233,14 +264,14 @@ impl Bounce {
                     *w += inverse_inertia * r.cross(j);
                 };
                 let now = (v + w.cross(r)).dot(n);
-                let total = (*pushed + (target - now) / give(n)).max(0.0);
+                let total = (*pushed + (corner.target - now) / give(n)).max(0.0);
                 push(n * (total - *pushed), &mut v, &mut w);
                 *pushed = total;
                 let mut wanted = *rubbed;
                 for d in [along.0, along.1] {
                     wanted -= d * ((v + w.cross(r)).dot(d) / give(d));
                 }
-                let wanted = wanted.clamp_length_max(self.friction * *pushed);
+                let wanted = wanted.clamp_length_max(corner.friction * *pushed);
                 push(wanted - *rubbed, &mut v, &mut w);
                 *rubbed = wanted;
             }

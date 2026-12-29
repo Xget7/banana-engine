@@ -1,0 +1,43 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "client/probes/x": [
+   [
+    "BE-607 seatedge 20 11 0.49 0 Seated",
+    "BE-607 seatedge 20 11.5 0.50 0 Seated",
+    "BE-607 seatedge 20 11.9 0.49 0 Seated",
+    "BE-607 seatedge 20 12 0.49 0 Seated",
+    "BE-607 seatedge 20 12.1 0.49 0 Seated",
+    "BE-607 seatedge 20 12.5 0.49 0 Seated",
+    "BE-607 seatedge 20 13 0.50 0 Seated",
+    "BE-607 seatedge 15 12 0.50 0 Seated",
+    "BE-607 seatedge 18 12 0.50 0 Seated",
+    "BE-607 seatedge 22 12 0.50 0 Seated",
+    "BE-607 seatedge 25 12 0.49 0 Seated",
+    "done"
+   ],
+   [
+    "BE-607 seatedge 20 11 0.49 0 Seated",
+    "BE-607 seatedge 20 11.5 0.50 0 Seated",
+    "BE-607 seatedge 20 11.9 0.49 0 Seated",
+    "BE-607 seatedge 20 12 0.49 0 Seated",
+    "BE-607 seatedge 20 12.1 0.49 0 Seated",
+    "BE-607 seatedge 20 12.5 0.49 0 Seated",
+    "BE-607 seatedge 20 13 0.50 0 Seated",
+    "BE-607 seatedge 15 12 0.50 0 Seated",
+    "BE-607 seatedge 18 12 0.50 0 Seated",
+    "BE-607 seatedge 22 12 0.50 0 Seated",
+    "BE-607 seatedge 25 12 0.49 0 Seated",
+    "done"
+   ]
+  ],
+  "server/probes/x": [
+   [
+    "done"
+   ],
+   [
+    "done"
+   ]
+  ]
+ }
+}

@@ -81,6 +81,9 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   A ball whose center sits exactly on a face is left where it is, where Studio pushes it out.
 - A part that lands and bounces slows along the ground by its friction times the whole normal impulse, `(1 + elasticity)` times the speed it arrived at, and stays level while the line of that impulse stays inside what it touches with (Studio 0.751, set `landslide103`: 30 studs/s on friction 0.3 leaves 8.2 at elasticity 0.5 and 1.1 at 1; a 2 by 6 by 1 part at 20 tips at 1.8 rad/s).
   Rapier's bounce pass has no friction, which spun the same parts at up to 11 rad/s, so for a body bouncing alone off one anchored surface Rook solves all corners, bounce and friction together.
+  A blow that turns a corner's sliding around rubs nothing: with -22 studs/s along the ground before it, a tilted part turning at -22 rad/s keeps exactly -22 after it, and at +22, where the corner goes on sliding the same way, it drops to 12.6 (Studio 0.751, probe `be607-blow`, 10 of 10 cases follow this).
+  So each corner is first struck without friction, and only those that still slide the way they arrived are rubbed.
+  A 4 by 1 by 4 Seat with an R15 rider, dropped tilted 15 to 25 degrees, lands flat in 11 of 11 drops in Studio and in 10 of 11 in Rook, which tips over at 25 degrees (set `be607-seatedge`).
   A part of elasticity 0 is struck the same way with nothing coming back, so it lands flat without turning (Studio, set `landslide103`: a 4 by 1 by 4 part at 30 studs/s keeps 14.8, and one at 8 stops).
   Approximation: a body with joints, on two surfaces at once or on a conveyor keeps Rapier's solve.
 - A body resting on one floor sits a little below its top (0.0014 studs), and Rapier, solving the next floor alone, met its side face there and stopped the body dead.
