@@ -1432,3 +1432,7 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   A character of mass 32 or more rights itself with the stiffness measured in Studio.
   A curved mesh cut at run time under `PreciseConvexDecomposition` collides within 0.16 studs of its surface on an anchored part, 1.74 before and 0.12 in Studio.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 122, 2026-12-29: simulation `eb4dd9dfeda321cc` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch122`.
+  The corners of terrain triangles are rounded to a tenth of a stud before path heights are read, so 138 of 140 heights match Studio on a floor 2 studs above a cell border, 1 before.
+  A `VehicleSeat` turns its car by Studio's rule: the default car turns at 1.1 to 1.3 rad/s, where it spun at 7 since batch 117 and Studio's turns at 0.8 to 1.4.
+  A car whose two sides turn against each other stays in place again, where it drove a circle at 4.4 studs a second since batch 118.
