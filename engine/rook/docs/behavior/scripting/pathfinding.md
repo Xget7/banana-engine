@@ -81,6 +81,8 @@ The rows that remain have these measured differences:
 - A floor whose edge lies on a multiple of 128 studs has its corner 1 stud further in, at height 1 instead of 0, in Studio.
 - On a 30 degree slope Rook is up to 3.2 studs off, on 45 degrees 1 stud, and on top of a 1 stud step 0.5.
 - Beside water, and where terrain meets a part, the polygons differ.
+- Across water, the floor Rook reads on the far bank stays at the flat height up to the water, so a walk ends 0.85 higher than in Studio.
+- Another small region limit, merging across the longest edge first, 3 corners to a polygon and a looser outline all give fewer matching rows, so none of them is the cause.
 - Around a wall, Mud or Sand, and in jumps up steep slopes, Studio walks another way, so its waypoints are not at the same places.
   Studio also bends a walk at the border of Mud that has no cost.
 
