@@ -11,6 +11,9 @@ Measured in Studio 0.751 on 2026-12-25, with R6 and R15 characters, on the serve
 - Standing still reports nothing. Walking on an R15 rig reports many brief floor contacts, which Rook does not imitate.
 - A rig with HipHeight 0 or walking into a wall repeats its contacts in Studio, and Rook reports each once (set `joints-touched`).
   The states of a HipHeight 0 rig are the same in both, with and without leg parts (set `be626-hip0`).
+  Both rest at the same height, in Freefall, and neither jumps, so what repeats in Studio is the floor contact of a rig at rest.
+- In `joints-touched` the feet and lower legs of the HipHeight 2 rig end exactly on the floor's surface.
+  Rounding decides which of them touch: Studio names the lower legs, Rook also the feet.
 
 ## The floor a humanoid stands on
 
