@@ -242,11 +242,9 @@ pub struct Physics {
     landed: Vec<RigidBodyHandle>,
     /// Bodies moving across the ground, which [`contacts::Mixer`] keeps
     /// from catching on the side of the next floor.
-    sliding: FxHashSet<RigidBodyHandle>,
-    eased: contacts::Eased,
+    sliding: FxHashMap<RigidBodyHandle, f32>,
     placed_at: FxHashMap<RigidBodyHandle, rapier3d::math::Pose>,
     bounced: contacts::Bounced,
-    deadened: contacts::Deadened,
     kicked: Vec<(RigidBodyHandle, rapier3d::math::Vector)>,
     /// Which part each collider belongs to.
     pub(crate) colliders: FxHashMap<ColliderHandle, InstanceId>,
@@ -338,6 +336,9 @@ impl std::fmt::Debug for Physics {
     }
 }
 
+const SINK: f32 = 0.051;
+const SINKING_TIME: f32 = 1.75e-5;
+
 impl Default for Physics {
     fn default() -> Self {
         Self::new()
@@ -363,12 +364,19 @@ impl Physics {
             .static_contact_softness
             .natural_frequency;
         world.integration_parameters.contact_sink = Some(ContactSink {
-            depth: 0.028,
+            depth: SINK,
+            creep: SINKING_TIME,
             share: 0.25,
         });
         world.integration_parameters.static_contact_sink = Some(ContactSink {
-            depth: 0.003,
+            depth: SINK,
+            creep: SINKING_TIME,
             share: 0.06,
+        });
+        world.integration_parameters.contact_strike = Some(ContactStrike {
+            speed: 1.0,
+            depth: 3.0 * contacts::SKIN,
+            gain: 0.2,
         });
         world
             .narrow_phase
@@ -406,11 +414,9 @@ impl Physics {
             lost: Vec::new(),
             flying: FxHashSet::default(),
             landed: Vec::new(),
-            sliding: FxHashSet::default(),
-            eased: contacts::Eased::default(),
+            sliding: FxHashMap::default(),
             placed_at: FxHashMap::default(),
             bounced: contacts::Bounced::default(),
-            deadened: contacts::Deadened::default(),
             kicked: Vec::new(),
             colliders: FxHashMap::default(),
             groups: CollisionGroups::default(),

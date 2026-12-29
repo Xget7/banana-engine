@@ -509,8 +509,8 @@ impl Physics {
         let turns = !spec.slides()
             && matches!(
                 turn,
-                Some((_, Drive::Speed { speed, max_torque, .. }))
-                    if *speed != 0.0 && *max_torque > 0.0
+                Some((_, Drive::Speed { max_torque, .. }))
+                    if *max_torque > 0.0
             );
         if !turns {
             return Vec::new();

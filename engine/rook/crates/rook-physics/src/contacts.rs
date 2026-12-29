@@ -18,12 +18,11 @@ use rook_dom::InstanceId;
 use crate::contacts::materials::{Properties, mix};
 
 pub(crate) use mixing::{
-    Bounced, Deadened, Mixer, SKIN, SLIDING, friction, hooks_for, leave_bounces, pack,
-    pack_velocity, unpack_velocity,
+    Bounced, Mixer, SKIN, SLIDING, friction, hooks_for, leave_bounces, pack, pack_velocity,
+    unpack_velocity,
 };
 pub(crate) use passing::Passing;
 pub(crate) use rolling::Rolling;
 pub use summaries::CollisionSummary;
 pub use touches::Touch;
 pub(crate) use touches::{Collector, Tracker};
-pub(crate) use unsinking::Eased;

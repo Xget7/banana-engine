@@ -685,11 +685,13 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
                             linvel: vels.linear,
                             angvel: vels.angular,
                         };
-                        new_vels.integrate_linearized(
-                            params.dt,
-                            &mut pose.translation,
-                            &mut pose.rotation,
-                        );
+                        let mut moved = vs.solver_bodies.unrounded[i];
+                        new_vels.integrate_linearized(params.dt, &mut moved, &mut pose.rotation);
+                        let start = pose.translation;
+                        pose.translation += moved;
+                        if params.contact_sink.is_some() || params.static_contact_sink.is_some() {
+                            vs.solver_bodies.unrounded[i] = moved - (pose.translation - start);
+                        }
                     }
                     done += claimed_len;
                 }
@@ -973,6 +975,7 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
                 };
                 new_vels = new_vels.apply_damping(base_params.dt, &rb.damping);
                 rb.vels = new_vels;
+                rb.unrounded = vs.solver_bodies.unrounded[rb.ids.active_set_id as usize];
 
                 // NOTE: if it's a position-based kinematic body, don't writeback as we want
                 //       to preserve exactly the value given by the user (it might not be

@@ -79,6 +79,11 @@ pub struct ModifiableManifold<'a> {
     /// The restitution coefficient applied to every solver contact of this manifold,
     /// that can be modified.
     pub restitution: &'a mut Real,
+    /// Whether the contact gives way as [`IntegrationParameters::contact_sink`] says, or holds
+    /// from its surface on. `true` before each call.
+    ///
+    /// [`IntegrationParameters::contact_sink`]: crate::dynamics::IntegrationParameters::contact_sink
+    pub sinks: &'a mut bool,
     /// User-defined data attached to the manifold.
     // NOTE: we keep this a &'a mut u32 to emphasize the
     // fact that this can be modified.

@@ -28,7 +28,7 @@ The default hook wakes on contact as before.
 
 `load-on-sleeper.patch` goes on after the others and keeps such a contact as soft as one between two moving bodies.
 With the sleeper fixed, the effective mass of the contact is that of the load alone, which made a load of 100 times the support's mass sink 0.001 studs for the 0.056 of Studio.
-The softness is now multiplied by the sum of both masses over the support's.
+The softness and the creep of the contact sink are now multiplied by the sum of both masses over the support's.
 
 The measurements and the rule are in `engine/rook/docs/behavior/physics/sleeping.md`.
 The regression is `a_resting_support_wakes_on_impact_or_when_its_floor_leaves` in `engine/rook/crates/rook-physics/src/tests/contacts.rs`.
@@ -48,16 +48,26 @@ Only impulse joints are changed: multibody joints build their rows elsewhere, an
 A soft contact scales its impulse by `cfm_factor` in every substep, so at rest it gives way at `cfm_coeff * impulse / effective mass` and sinks until its bias makes up for that.
 The effective mass is that of the lighter body and the impulse carries the whole load, so a light body sank in proportion to the load over its own mass: 0.139 studs under 100 times it, at 60 Hz.
 
-`IntegrationParameters::contact_sink` and `static_contact_sink` bound that depth for contacts between moving bodies and with fixed ones.
+`IntegrationParameters::contact_sink` and `static_contact_sink` set how contacts between moving bodies and with fixed ones give way instead.
 Both are `None` by default, which solves every contact as before.
-With a bound, the velocity a contact gives way at follows the softness up to the bias of `depth`, then `share` of the softness, then the softness again, offset by what `max_corrective_velocity` answers.
-It is a rising function of the impulse in three straight parts, so `ContactGive::soften` still solves each point exactly, with one `max` and one `min`.
+Down to `depth` nothing pushes the bodies apart, and they sink at `creep` times the acceleration their contact holds back.
+Past `depth` the contact is the spring of its softness again, with `share` of its compliance.
+A physics hook turns the free depth off for one manifold with `sinks`.
 
-The last part and three exceptions keep impulses finite where no impulse satisfies a contact.
-A point stays plainly soft where a body of the contact has an active impulse joint, where its bias is at `max_corrective_velocity`, and in its first step, when it has no warm-start impulse.
-Multibody contacts and the `block-solver` feature ignore the bounds.
+`contact_strike` bounds what a struck contact gives back, for `FrictionModel::Coulomb`.
+A point still closing faster than `speed` after a substep is struck, and takes into the next substep the impulse it already carried plus what stops `gain` more of its speed.
+One past `depth` that was not closing at `speed` when the step began is wedged, not struck, and carries its whole impulse.
 
-`a_light_cube_holds_a_heavy_one_as_firmly_as_in_studio` in `engine/rook/crates/rook-physics/src/tests/contacts.rs` fails without the bounds and passes with them.
+A point stays plainly soft where a body of the contact has an active impulse joint and where its bias is at `max_corrective_velocity`, which keeps impulses finite where none satisfies the contact.
+Multibody contacts and the `block-solver` feature ignore both.
+
+`a_light_cube_holds_a_heavy_one_as_firmly_as_in_studio` in `engine/rook/crates/rook-physics/src/tests/contacts.rs` fails without them and passes with them.
+
+## Small motion
+
+`small-motion.patch` goes on last.
+A creeping contact moves its body 1e-5 studs in a step, which adding to a 32-bit position rounds away above about 100 studs.
+With a contact sink set, `RigidBody` keeps what each substep's addition lost and adds it to the next one.
 
 ## Friction at each point
 

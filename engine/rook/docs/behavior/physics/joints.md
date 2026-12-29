@@ -294,6 +294,7 @@ In Studio 0.751 a motored 4-stud wheel held at one speed (sets `be611-sink`, `be
 Above about 20 it hops between 0.03 deep and 0.02 clear of the floor.
 A wheel that spins in one place stays at 0.005, and one that rolls without slipping sinks slowly, about 0.011 studs a second.
 Rook follows the depths for a wheel that travels at 2 studs a second or more, keeps the depth of one that travels slower, and does not hop.
+A motored wheel that its motor holds still slides near the surface, like one that slips.
 
 ## Mass of an animated assembly
 

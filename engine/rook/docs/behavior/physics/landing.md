@@ -64,10 +64,10 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   Approximation: it stops after 512 rounds, so a stack of 20 or more parts made inside one another keeps some overlap.
   A part asleep before the step stays where it is if the other one can move.
   Approximation: Rapier's push within that step still moves it up to 0.02 studs first.
-  Each pair it leaves more than 0.01 studs deep keeps that depth until it comes apart: the contact hook tells Rapier the two faces meet there, so Rapier's push doesn't take them further out.
+  The pair then stays where that leaves it, because a contact less than 0.051 deep pushes nothing apart ([below](#a-light-part-under-a-heavy-one)).
   The speed and spin the first two steps added are taken back, the second for the impulse Rapier carries over.
   Approximation: a pair left that way stays that deep while it slides or tips, where Studio lets it rise part of the way, by no single rule.
-  Under a load of 1, 10 or 100 times its mass it is within 0.011 of Studio's depth.
+  Under a load of 1, 10 or 100 times its mass it is within 0.003 of Studio's depth.
   Contacts between moving parts are as stiff as those against anchored ones (60 Hz, set `physics-overlap-load`).
   A stack that sags under its load is not pushed apart.
 - A part freed inside an anchored one while a ball socket hangs it from an anchored part swings about the socket until its deepest corner is 0.05 deep, and stays there at rest.
@@ -83,12 +83,11 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   A part of elasticity 0 is struck the same way with nothing coming back, so it lands flat without turning (Studio, set `landslide103`: a 4 by 1 by 4 part at 30 studs/s keeps 14.8, and one at 8 stops).
   Approximation: a body with joints, on two surfaces at once or on a conveyor keeps Rapier's solve.
 - A body resting on one floor sits a little below its top (0.0014 studs), and Rapier, solving the next floor alone, met its side face there and stopped the body dead.
-  So a contact of a body moving across the ground faster than 0.2 studs/s is dropped where it points sideways and the two overlap in height by 0.05 or less (and by less than half of the thinner one), plus the depth a sunk body is kept at, so one kept 0.05 deep passes on too (Studio, the load probe's `slide` rows).
+  So a contact of a body moving across the ground faster than 0.2 studs/s is dropped where it points sideways and the two overlap in height by 0.05 or less (and by less than half of the thinner one), plus the depth the body already stands at, so one 0.05 deep passes on too (Studio, the load probe's `slide` rows).
   Approximation: only between two convex shapes, so a floor made of a mesh or a several-piece union can still catch a body.
-  Approximation: such a body also goes up a step of 0.05 or less at any speed, where Studio at 40 studs/s can tumble onto it.
+  Approximation: such a body passes a step of 0.05 or less at any speed and stays that much deeper in it, where Studio lifts it by up to 0.03 and at 40 studs/s can tumble onto it.
 - Approximation: a ball or cylinder rolling over a seam ends a little behind one on a single floor: 0.02 studs for one seam at 10 studs/s, 0.17 for a wheel over 4-stud tiles at 20, and a car loses up to 0.3.
-- A light part holds a heavy one: a cube 100 times as heavy set on a 2-stud cube sinks 0.053 into it, where Studio's sinks 0.056, and the lower cube 0.001 into the floor ([below](#a-light-part-under-a-heavy-one)).
-  Approximation: one dropped onto it from 5 studs still goes through it, and so does one 200 times as heavy set on it.
+- A light part holds a heavy one: a cube 100 times as heavy set on a 2-stud cube sinks 0.059 into it, where Studio's sinks 0.056, and the lower cube 0.002 into the floor ([below](#a-light-part-under-a-heavy-one)).
 
 - Rapier solves bounce after the step, one pass over a contact's points in
   turn, which can't be configured. The first points turn the body and the
@@ -137,7 +136,8 @@ A 2 stud Plastic box dropped on an anchored floor rebounds at about half its imp
 Without gravity it rebounds at elasticity times the impact speed, within 0.4%, for elasticity 0 to 1 and speeds of 1 to 80 studs a second, and not at all at 0.5 (probe `rest_bounce`).
 Rook's solver also rebounds at elasticity times the speed at the start of the impact step.
 A speed read after the frame is lower by the gravity of the frame's later steps.
-The 0.05 stud sink allowance held a small rebound inside the floor, so it applies only to grazing contacts and to ones slower than 2 studs a second, which settle a part as deep as Studio does (1.998 for a 2 stud box, against 2.000 without it).
+The 0.05 stud sink allowance held a small rebound inside the floor, so it applies only to contacts that graze a side.
+A part that lands slower than 2 studs a second settles by the depth every contact gives way to ([below](#a-light-part-under-a-heavy-one)).
 With no rebound to hold, every falling contact keeps the allowance below a combined elasticity of 0.01: a part of elasticity 0 dropped 2 or 4.5 studs on Plastic (combined 0.005) stays 0.050 deep in Studio, blocks and balls, all 8 copies in both sessions (set `rest-scenes`, probe `rs_bounce`).
 In the step it bounces, Studio also lifts the box out of the floor and moves it at the rebound speed: from 4.5 studs it rises 1.227, 0.342, 0.094 and 0.012.
 Rook does the same for a falling body that lands on anchored parts only, and rises 1.233, 0.349, 0.111 and 0.034.
@@ -167,21 +167,55 @@ Measured 0.751, set `physics-overlap-load`, two sessions: a 2-stud cube of densi
 
 | Load | Lower cube in the floor, Studio | Rook | Upper cube in the lower, Studio | Rook |
 |---|---|---|---|---|
-| 1 | 0.005 | 0.001 | 0.007 | 0.002 |
-| 10 | 0.005 | 0.001 | 0.025 | 0.014 |
-| 100 | 0.005 | 0.001 | 0.056 | 0.053 |
+| 1 | 0.005 | 0.002 | 0.007 | 0.004 |
+| 10 | 0.005 | 0.002 | 0.025 | 0.019 |
+| 100 | 0.005 | 0.002 | 0.056 | 0.059 |
 
 A lower cube that already was 0.05 deep stays 0.050 deep in Studio under every load, and 0.051 in Rook.
+A cube of 10 times the mass that fell onto the lower one ends 0.034 deep in Rook, and 0.025 in Studio.
 One Studio session of the 100 times load ended 0.011 above the floor instead.
 
-A soft contact in Rapier gives way in proportion to its impulse over its own effective mass.
-The mass is that of the light cube and the impulse that of the whole stack, so the depth grew with their ratio, to 0.139 at 100 times.
+Studio's contacts follow one rule in these sets and in `be607-long`:
 
-- A contact is as soft as before down to 0.003 studs against an anchored part and 0.028 between two moving ones, then keeps 0.06 and 0.25 of that softness.
-  Rigid contacts with the floor held the lower cube at 0.005, but with stiff ones above them the pair kept trembling: at up to 0.44 studs a second under 50 to 100 times the mass, and with these values not at all in 72 pairs of 15 to 100 times.
-  At 0.002 studs a wheel bouncing over the seams of a floor already met the stiff part: a quarter of 24 runs ended more than 0.45 studs from the same run on one floor, against 0.22 before and 0.21 with 0.003.
+- A contact less than 0.051 studs deep is not pushed apart.
+  It gives way slowly under its load, at about 0.0035 studs a second times 1 plus the load's mass over the support's.
+- Past 0.051 it is a stiff spring.
+
+Rook solves contacts by that rule ([Rapier changes](../../../../../web/vendor/rapier3d/VENDORED.md#contact-sink)).
+The depth no longer depends on how the solver shares the load, and a contact at rest needs no hook.
+Such speeds are 1e-5 studs in a step, less than a 32-bit position 100 studs up can hold, so a body carries what rounding left out to its next step.
+A slow drift that rounding used to hide far from the origin now shows there too: a frictionless block wedged half a stud deep between two walls moves 0.23 studs in a second at 33,000 studs, as it already did at 0, and Studio's stays (set `physics-overlap`).
+
+### Heavy parts dropped onto light ones
+
+Measured 0.751 on 2026-12-29, two sessions: a 2-stud cube asleep on an anchored floor, and a second one 3 to 200 times as heavy let go above it, after 5 seconds.
+"Holds" is a load at rest on the cube, "beside" one that slid off it, and "through" one that pushed the cube out of the world.
+
+| Load | Height | Studio | Rook |
+|---|---|---|---|
+| 3 | 0.5 to 15 | holds | holds |
+| 10 | 0.5 to 5 | holds | holds |
+| 10 | 15 | holds, through | holds |
+| 30 | 0.5 and 2 | holds | holds |
+| 30 | 5 | holds, through | holds |
+| 30 | 15 | through | beside |
+| 100 | 0 | holds | holds |
+| 100 | 0.5 | holds, beside | beside |
+| 100 | 2 | beside | beside |
+| 100 | 5 | through | beside |
+| 100 | 15 | through | through |
+| 200 | 0 | holds, beside | holds |
+| 200 | 0.5 | beside, through | beside |
+| 200 | 2 to 15 | through | beside |
+
+Where both hold, the two contacts end within 0.03 studs of Studio's and the load leaves the cube at up to 2.5 studs a second, against 3.8 in Studio.
+The exception is 10 times from 15 studs, which rebounds at 9.9 against 0.1.
+Before, the cube threw a load of 3 to 30 times back at 2 to 12 studs a second.
+
+- While two parts still close at more than 1 stud a second, the contact between them builds up its push over several solver steps, so stopping a heavy load does not throw it back.
+  A contact deeper than 0.15 studs that is not closing at a stud a second counts as wedged and is pushed out by the spring.
 - Some contacts have no impulse that satisfies them, such as a block squeezed between two anchored ones or a part whose joint holds it inside the floor.
-  There a rigid contact pushes harder every step until the body jumps out, so four kinds stay as soft as before: those of a body with a constraint, those deeper than Rapier's fastest push can answer (0.16 studs), those in their first step, and the part of a load past what that push answers.
+  A rigid contact would push harder every step until the body jumps out, so a contact stays as soft as before on a body with a constraint, and once its push is at Rapier's fastest.
 - A wheel has a constraint, so it rests and drives as before.
 
 ## Stacks under load
@@ -190,37 +224,16 @@ Measured 2026-12-25 (Studio 0.751, set `platform-stacks`, two sessions): towers 
 
 | Tower | Top cube after 1 s, Studio | Rook | Deepest contact after 1 s, Studio | Rook |
 |---|---|---|---|---|
-| 5 | 0.128 and 0.219 down | 0.031 | 0.050 and 0.048 | 0.011 |
-| 10 | 0.474 and 0.496 | 0.128 | 0.055 and 0.066 | 0.025 |
-| 20 | 1.12 and 1.15 | 0.438 | 0.061 and 0.062 | 0.034 |
+| 5 | 0.128 and 0.219 down | 0.039 | 0.050 and 0.048 | 0.016 |
+| 10 | 0.474 and 0.496 | 0.188 | 0.055 and 0.066 | 0.052 |
+| 20 | 1.12 and 1.15 | 0.660 | 0.061 and 0.062 | 0.063 |
 
 In Studio a contact stays near 0.05 deep whatever it carries, so a tower's height falls about in step with its number of cubes.
-In Rook a contact is a spring down to 0.028 deep: its depth grows by about 0.0026 studs for each cube it carries, so a tower ends higher than Studio's.
+In Rook the lowest contacts reach that depth within a second and the ones above, which carry less, are still on their way.
 The towers of 20 fall by themselves in Studio after about 1.4 s, at different times in the two sessions.
+In Rook they stand, 0.976 down after 2 s.
 
-The trials below were made on softer contacts between moving parts (30 Hz), where the towers ended 0.116, 0.502 and 2.105 down.
-No solver setting gave Studio's numbers:
+Inference: Studio's towers reach their depth in the first 0.1 s because its solver does not carry the whole load up the tower in one step, so the lower contacts start under a load they do not hold.
+Rapier's does, and more or fewer solver iterations, a stiffer spring (45, 60 or 90 Hz) or another allowed error did not give Studio's numbers.
 
-- A stiffer contact spring (45, 60 or 90 Hz for 30) shrinks every tower together: at 60 Hz the tower of 20 is 0.55 studs down but the tower of 10 only 0.14.
-- 8 or 16 solver iterations, or 4 internal iterations per solver iteration, leave the depths as they are.
-- The allowed linear error changes nothing.
-
-Inference: matching it takes a contact that gives way freely to about 0.05 and then stiffens, which would be a contact hook on resting pairs and is not built.
-
-### The stiffening contact hook, tried and not built
-
-Measured 2026-12-25 on Rook's towers: the hook made a resting contact deeper than a free depth push as if it were several times deeper past that depth.
-
-| Free depth, factor | Top drop of 10 at 1 s | Top drop of 20 at 1 s | Deepest contact of 20 |
-|---|---|---|---|
-| off | 0.502 | 2.107 | 0.207 |
-| 0.045, 4 | 0.386 | 1.151 | 0.086 |
-| 0.05, 6 | 0.396 | 1.097 | 0.077 |
-| 0.055, 6 | 0.415 | 1.160 | 0.081 |
-| 0.1, 8 | 0.502 | 1.603 | 0.114 |
-| Studio | 0.474 and 0.496 | 1.12 and 1.15 | 0.061 and 0.062 |
-
-The tower of 20 matches, the tower of 10 ends shallower than Studio's, and the tower of 5 is untouched.
-It fails on cost: a hooked pair loses Rapier's contact reuse, and the hook alone, with a factor of 1, took the median step of 1,000 stacked cubes (100 towers of 10) from 15.2 to 32.3 ms on a loaded machine.
-With 0.055 and 6 the medians of 12 interleaved runs were 20.7 ms for 13.3 (stacked), 2.0 for 1.8 (falling boxes) and 2.1 for 2.3 (sliding cubes), with runs spreading over a factor of 2 to 3.
-A free depth of 0.1 leaves towers of 10 unhooked, so the stacked scene costs the same within that spread, but only the taller towers change and not enough.
+Contacts between two moving parts take about 6% more processor time for 1,000 stacked cubes kept awake, and none for 1,000 sliding wedges.

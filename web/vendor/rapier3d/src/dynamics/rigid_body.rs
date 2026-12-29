@@ -46,6 +46,8 @@ use crate::num::Zero;
 // #[repr(C)]
 // #[repr(align(64))]
 pub struct RigidBody {
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub(crate) unrounded: Vector,
     pub(crate) ids: RigidBodyIds,
     pub(crate) pos: RigidBodyPosition,
     pub(crate) damping: RigidBodyDamping<Real>,
@@ -98,6 +100,7 @@ impl Default for RigidBody {
 impl RigidBody {
     fn new() -> Self {
         Self {
+            unrounded: Vector::ZERO,
             pos: RigidBodyPosition::default(),
             mprops: RigidBodyMassProps::default(),
             ccd_vels: RigidBodyVelocity::default(),
@@ -148,6 +151,7 @@ impl RigidBody {
         // NOTE: we deconstruct the rigid-body struct to be sure we don’t forget to
         //       add some copies here if we add more field to RigidBody in the future.
         let RigidBody {
+            unrounded,
             pos,
             mprops,
             ccd_vels: integrated_vels,
@@ -170,6 +174,7 @@ impl RigidBody {
             user_data,
         } = other;
 
+        self.unrounded = *unrounded;
         self.pos = *pos;
         self.mprops = mprops.clone();
         self.ccd_vels = *integrated_vels;

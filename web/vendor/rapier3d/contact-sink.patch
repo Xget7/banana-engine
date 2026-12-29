@@ -1,29 +1,47 @@
-diff --git a/src/dynamics/integration_parameters.rs b/src/dynamics/integration_parameters.rs
-index 8aa20eb0..e63c246b 100644
 --- a/src/dynamics/integration_parameters.rs
 +++ b/src/dynamics/integration_parameters.rs
-@@ -163,6 +163,16 @@ impl<N: SimdRealField<Element = Real> + Copy> SpringCoefficients<N> {
+@@ -163,6 +163,36 @@
      }
  }
  
-+/// How deep the softness of a contact lets it sink under a load.
++/// How a contact between two bodies pressed together gives way.
++///
++/// Down to `depth` nothing pushes the bodies apart, and they sink into each other at
++/// `creep` times the acceleration their contact holds back. Past `depth` the contact is the
++/// spring of its softness again, with `share` of its compliance.
 +#[derive(Copy, Clone, Debug, PartialEq)]
 +#[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
 +pub struct ContactSink {
 +    /// The depth, implicitly scaled by [`IntegrationParameters::length_unit`].
 +    pub depth: Real,
-+    /// The part of the softness left past `depth`, from 0 (rigid) to 1 (no limit).
++    /// The sinking speed over the acceleration held back, in seconds.
++    pub creep: Real,
++    /// The part of the compliance left past `depth`, from 0 (rigid) to 1. The contacts of a
++    /// body with an active impulse joint keep all of it.
 +    pub share: Real,
++}
++
++/// When a contact is struck rather than loaded, see [`IntegrationParameters::contact_strike`].
++#[derive(Copy, Clone, Debug, PartialEq)]
++#[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
++pub struct ContactStrike {
++    /// The closing speed left after a substep's solve above which a contact is struck.
++    pub speed: Real,
++    /// The depth, implicitly scaled by [`IntegrationParameters::length_unit`], past which a
++    /// contact that starts the step slower than `speed` is wedged and not struck.
++    pub depth: Real,
++    /// The closing speed the carried impulse of a struck contact may stop more in each substep.
++    pub gain: Real,
 +}
 +
  /// Configuration parameters that control the physics simulation quality and behavior.
  ///
  /// These parameters affect how the physics engine advances time, resolves collisions, and
-@@ -227,6 +237,14 @@ pub struct IntegrationParameters {
+@@ -227,6 +257,19 @@
      /// held firmly against static walls/floors; set equal to [`Self::contact_softness`] to disable.
      pub static_contact_softness: SpringCoefficients<Real>,
  
-+    /// How deep a load may sink a contact between two moving bodies (default: `None`).
++    /// How a contact between two moving bodies gives way (default: `None`, a plain spring).
 +    #[cfg_attr(feature = "serde-serialize", serde(default))]
 +    pub contact_sink: Option<ContactSink>,
 +
@@ -31,377 +49,425 @@ index 8aa20eb0..e63c246b 100644
 +    #[cfg_attr(feature = "serde-serialize", serde(default))]
 +    pub static_contact_sink: Option<ContactSink>,
 +
++    /// Keeps the impulse that stops a blow from being carried into the next substep, where
++    /// nothing is left for it to stop (default: `None`). Only with [`FrictionModel::Coulomb`].
++    #[cfg_attr(feature = "serde-serialize", serde(default))]
++    pub contact_strike: Option<ContactStrike>,
++
      /// The coefficient in `[0, 1]` applied to warmstart impulses, i.e., impulses that are used as the
      /// initial solution (instead of 0) at the next simulation step.
      ///
-@@ -410,6 +428,8 @@ impl Default for IntegrationParameters {
+@@ -410,6 +453,9 @@
              min_ccd_dt: 1.0 / 60.0 / 100.0,
              contact_softness: SpringCoefficients::contact_defaults(),
              static_contact_softness: SpringCoefficients::contact_static_defaults(),
 +            contact_sink: None,
 +            static_contact_sink: None,
++            contact_strike: None,
              warmstart_coefficient: 1.0,
              num_internal_pgs_iterations: 1,
              num_internal_stabilization_iterations: 1,
-diff --git a/src/dynamics/mod.rs b/src/dynamics/mod.rs
-index d255be29..3d7a023b 100644
 --- a/src/dynamics/mod.rs
 +++ b/src/dynamics/mod.rs
-@@ -5,7 +5,7 @@ pub use self::ccd::CCDSolver;
+@@ -5,7 +5,9 @@
  pub use self::coefficient_combine_rule::CoefficientCombineRule;
  #[cfg(feature = "dim3")]
  pub use self::integration_parameters::FrictionModel;
 -pub use self::integration_parameters::{IntegrationParameters, SpringCoefficients};
-+pub use self::integration_parameters::{ContactSink, IntegrationParameters, SpringCoefficients};
++pub use self::integration_parameters::{
++    ContactSink, ContactStrike, IntegrationParameters, SpringCoefficients,
++};
  #[cfg(feature = "alloc")]
  pub use self::island_manager::IslandManager;
  #[cfg(feature = "alloc")]
-diff --git a/src/dynamics/solver/contact_constraint/contact_constraint_element.rs b/src/dynamics/solver/contact_constraint/contact_constraint_element.rs
-index 011d81dc..3b2b921c 100644
 --- a/src/dynamics/solver/contact_constraint/contact_constraint_element.rs
 +++ b/src/dynamics/solver/contact_constraint/contact_constraint_element.rs
-@@ -13,6 +13,22 @@ use simba::simd::SimdValue;
- #[cfg(feature = "block-solver")]
- pub(crate) const BLOCK_SOLVER_MIN_CONDITION: crate::math::Real = 0.01;
- 
-+#[derive(Copy, Clone, Debug)]
-+pub(crate) struct ContactGive<N: ScalarType> {
-+    pub firm_factor: N,
-+    pub firm_from: N,
-+    pub slack: N,
-+}
-+
-+impl<N: ScalarType> ContactGive<N> {
-+    #[inline]
-+    pub fn soften(&self, impulse: N, r: N, cfm_factor: N, slack: N) -> N {
-+        (cfm_factor * impulse)
-+            .simd_max(self.firm_factor * (impulse - r * self.firm_from))
-+            .simd_min(cfm_factor * (impulse + r * slack))
-+    }
-+}
-+
- #[derive(Copy, Clone, Debug)]
- pub(crate) struct ContactConstraintTangentPart<N: ScalarType> {
-     pub torque_dir1: [N::AngVector; DIM - 1],
-@@ -189,6 +205,7 @@ pub(crate) struct ContactConstraintNormalPart<N: ScalarType> {
+@@ -189,6 +189,7 @@
      /// Per-point softness (see `ContactConstraintNormalPartSlim::cfm_factor`):
      /// separated (speculative) points are solved rigidly.
      pub cfm_factor: N,
-+    pub slack: N,
++    pub carried: N,
      // For coupled constraint pairs, even constraints store the
      // diagonal of the projected mass matrix. Odd constraints
      // store the off-diagonal element of the projected mass matrix,
-@@ -210,6 +227,7 @@ impl<N: ScalarType> ContactConstraintNormalPart<N> {
+@@ -210,11 +211,17 @@
              impulse_accumulator: N::zero(),
              r: N::zero(),
              cfm_factor: N::zero(),
-+            slack: N::zero(),
++            carried: N::zero(),
              #[cfg(feature = "block-solver")]
              r_mat_elts: [N::zero(); 2],
          }
-@@ -246,6 +264,7 @@ impl<N: ScalarType> ContactConstraintNormalPart<N> {
-         im2: &N::Vector,
-         solver_vel1: &mut SolverVel<N>,
-         solver_vel2: &mut SolverVel<N>,
-+        give: &ContactGive<N>,
-     ) where
-         N::AngVector: DotProduct<N::AngVector, Result = N>,
-     {
-@@ -253,7 +272,10 @@ impl<N: ScalarType> ContactConstraintNormalPart<N> {
-             - dir1.gdot(solver_vel2.linear)
-             + self.torque_dir2.gdot(solver_vel2.angular)
-             + self.rhs;
--        let new_impulse = self.cfm_factor * (self.impulse - self.r * dvel).simd_max(N::zero());
-+        let rigid_impulse = self.impulse - self.r * dvel;
-+        let new_impulse = give
-+            .soften(rigid_impulse, self.r, self.cfm_factor, self.slack)
-+            .simd_max(N::zero());
-         let dlambda = new_impulse - self.impulse;
-         self.impulse = new_impulse;
- 
-@@ -443,6 +465,7 @@ pub(crate) struct ContactConstraintNormalPartSlim<N: ScalarType> {
-     /// (`massScale = 1`, `impulseScale = 0`): perfectly inelastic touchdowns damp stack
-     /// rocking; a constraint-wide cfm under-stops each touchdown and pumps tall stacks.
-     pub cfm_factor: N,
-+    pub slack: N,
-     /// See [`ContactConstraintNormalPart::r_mat_elts`]: the 2×2 block-solve
-     /// elements coupling this point with its pair partner.
-     #[cfg(feature = "block-solver")]
-@@ -485,6 +508,7 @@ where
-         im2: &N::Vector,
-         solver_vel1: &mut SolverVel<N>,
-         solver_vel2: &mut SolverVel<N>,
-+        give: &ContactGive<N>,
-     ) where
-         N::AngVector: DotProduct<N::AngVector, Result = N>,
-     {
-@@ -492,7 +516,10 @@ where
-             - dir1.gdot(solver_vel2.linear)
-             + self.torque_dir2.gdot(solver_vel2.angular)
-             + self.rhs;
--        let new_impulse = self.cfm_factor * (self.impulse - self.r * dvel).simd_max(N::zero());
-+        let rigid_impulse = self.impulse - self.r * dvel;
-+        let new_impulse = give
-+            .soften(rigid_impulse, self.r, self.cfm_factor, self.slack)
-+            .simd_max(N::zero());
-         let dlambda = new_impulse - self.impulse;
-         self.impulse = new_impulse;
- 
-@@ -801,6 +828,7 @@ mod test {
-             impulse_accumulator: 0.0,
-             r,
-             cfm_factor,
-+            slack: 0.0,
-             r_mat_elts,
-         }
      }
-diff --git a/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs b/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs
-index 322d1b72..6f898135 100644
+ 
++    #[inline]
++    pub fn carried_impulse(&self) -> N {
++        self.impulse.simd_min(self.carried)
++    }
++
+     /// Total impulse applied during the step: the sum, over every solver substep, of the
+     /// impulse that substep ended on (the warm-start impulse it re-applied included).
+     #[inline]
 --- a/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs
 +++ b/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs
-@@ -1,4 +1,4 @@
--use super::{ContactConstraintNormalPart, ContactConstraintTangentPart};
-+use super::{ContactConstraintNormalPart, ContactConstraintTangentPart, ContactGive};
- #[cfg(feature = "block-solver")]
- use crate::dynamics::solver::contact_constraint::BLOCK_SOLVER_MIN_CONDITION;
- use crate::dynamics::solver::manifold_store::ManifoldStore;
-@@ -20,6 +20,7 @@ pub struct CoulombContactPointInfos<N: ScalarType> {
+@@ -20,6 +20,7 @@
      /// non-bouncy points (see [`crate::geometry::is_bouncy_simd`]). Negative while
      /// approaching: the end-of-step pass drives the normal velocity to `-restitution_seed`.
      pub restitution_seed: N,
-+    pub bore_load: N,
++    pub approach: N,
      pub local_p1: N::Vector,
      pub local_p2: N::Vector,
      pub dist: N,
-@@ -30,6 +31,7 @@ impl<N: ScalarType> Default for CoulombContactPointInfos<N> {
+@@ -30,6 +31,7 @@
          Self {
              tangent_vel: Default::default(),
              restitution_seed: N::zero(),
-+            bore_load: N::zero(),
++            approach: N::zero(),
              local_p1: Default::default(),
              local_p2: Default::default(),
              dist: N::zero(),
-@@ -306,6 +308,7 @@ impl ContactWithCoulombFrictionBuilder {
-             out_builder.infos[k].local_p1 = poses1.inverse_transform_point(world_com1 + dp1);
-             out_builder.infos[k].local_p2 = poses2.inverse_transform_point(world_com2 + dp2);
-             out_builder.infos[k].tangent_vel = solver_contact.tangent_velocity;
-+            out_builder.infos[k].bore_load = warmstart_impulse;
-             // Rebased so the per-substep tracking `info.dist + (p1 - p2)·n` is a pure delta
-             // from the build-time poses (a base separation): with frozen arms, `p1 - p2`
-             // is non-zero at build time on recycled pairs (drift since the freeze, already in `dist`).
-@@ -378,6 +381,8 @@ impl ContactWithCoulombFrictionBuilder {
-         let static_erp = params.static_contact_softness.erp_inv_dt(params.dt);
-         let cfm_factor =
-             SimdReal::splat(dyn_cfm) + is_static * SimdReal::splat(static_cfm - dyn_cfm);
-+        constraint.give =
-+            bodies.contact_give(params, constraint.solver_vel1, constraint.solver_vel2);
+@@ -46,6 +48,7 @@
+     /// The pair's restitution coefficient (needed by `update` to recompute the
+     /// restitution rhs seed).
+     restitution: SimdReal,
++    sinks: [bool; SIMD_WIDTH],
+ }
+ 
+ impl ContactWithCoulombFrictionBuilder {
+@@ -148,6 +151,7 @@
+         out_constraint.num_contacts = num_points as u8;
+         out_builder.local_n1 = poses1.rotation.inverse() * force_dir1;
+         out_builder.restitution = restitution;
++        out_builder.sinks = array![|ii| manifolds[ii].data.sinks];
+         #[cfg(feature = "dim3")]
+         {
+             out_constraint.tangent1 = tangents1[0];
+@@ -222,6 +226,7 @@
+ 
+             // Normal part.
+             let restitution_seed;
++            let approach;
+             {
+                 let torque_dir1 = dp1.gcross(force_dir1);
+                 let torque_dir2 = dp2.gcross(-force_dir1);
+@@ -237,12 +242,14 @@
+ 
+                 let projected_velocity = (vel1 - vel2).gdot(force_dir1);
+                 restitution_seed = is_bouncy * restitution * projected_velocity;
++                approach = projected_velocity;
+ 
+                 out_constraint.normal_part[k].torque_dir1 = torque_dir1;
+                 out_constraint.normal_part[k].torque_dir2 = torque_dir2;
+                 out_constraint.normal_part[k].ii_torque_dir1 = ii_torque_dir1;
+                 out_constraint.normal_part[k].ii_torque_dir2 = ii_torque_dir2;
+                 out_constraint.normal_part[k].impulse = warmstart_impulse;
++                out_constraint.normal_part[k].carried = warmstart_impulse;
+                 // The accumulator is written explicitly every step: the constraint buffers are
+                 // reused without zeroing (`reset_buffer_reusing`), so stale bytes survive in
+                 // fields `generate` doesn't write. It starts at minus the warm-start impulse so
+@@ -312,6 +319,7 @@
+             out_builder.infos[k].dist =
+                 dist - ((world_com1 + dp1) - (world_com2 + dp2)).gdot(force_dir1);
+             out_builder.infos[k].restitution_seed = restitution_seed;
++            out_builder.infos[k].approach = approach;
+         }
+ 
+         #[cfg(feature = "block-solver")]
+@@ -367,20 +375,13 @@
+         // Contacts touching a fixed body (world-attached side ⇒ solver-vel id `u32::MAX`)
+         // use a stiffer "static" softness so bodies are held more firmly
+         // against static geometry. Blend per lane with a 0/1 mask.
+-        let lane_static = |ii: usize| -> Real {
+-            (constraint.solver_vel1[ii] == u32::MAX || constraint.solver_vel2[ii] == u32::MAX)
+-                as u32 as Real
+-        };
+-        let is_static = SimdReal::from(array![lane_static]);
+-        let dyn_cfm = params.contact_softness.cfm_factor(params.dt);
+-        let static_cfm = params.static_contact_softness.cfm_factor(params.dt);
+-        let dyn_erp = params.contact_softness.erp_inv_dt(params.dt);
+-        let static_erp = params.static_contact_softness.erp_inv_dt(params.dt);
+-        let cfm_factor =
+-            SimdReal::splat(dyn_cfm) + is_static * SimdReal::splat(static_cfm - dyn_cfm);
++        let softness = bodies.contact_softness(
++            params,
++            constraint.solver_vel1,
++            constraint.solver_vel2,
++            self.sinks,
++        );
          let inv_dt = SimdReal::splat(params.inv_dt());
-         let erp_inv_dt =
-             SimdReal::splat(dyn_erp) + is_static * SimdReal::splat(static_erp - dyn_erp);
-@@ -424,6 +429,11 @@ impl ContactWithCoulombFrictionBuilder {
+-        let erp_inv_dt =
+-            SimdReal::splat(dyn_erp) + is_static * SimdReal::splat(static_erp - dyn_erp);
+         let max_corrective_velocity = SimdReal::splat(params.max_corrective_velocity());
+         let warmstart_coeff = SimdReal::splat(params.warmstart_coefficient);
+ 
+@@ -422,20 +423,24 @@
+                 // `allowed_linear_error` is geometric slop, not a solver deadzone. A deadzone
+                 // lets every loaded interface settle to its deep edge, and the accumulated
                  // penetration keeps large piles wedging and creeping instead of resting.
-                 let rhs_bias =
-                     (dist * erp_inv_dt).simd_clamp(-max_corrective_velocity, SimdReal::zero());
-+                normal_part.slack = constraint
-+                    .give
-+                    .slack
-+                    .select(rhs_bias.simd_gt(-max_corrective_velocity), SimdReal::zero())
-+                    .select(info.bore_load.simd_gt(SimdReal::zero()), SimdReal::zero());
+-                let rhs_bias =
+-                    (dist * erp_inv_dt).simd_clamp(-max_corrective_velocity, SimdReal::zero());
++                let rhs_bias = softness.bias(dist, max_corrective_velocity);
                  let new_rhs = rhs_wo_bias + rhs_bias;
  
                  normal_part.rhs_wo_bias = rhs_wo_bias;
-@@ -540,6 +550,7 @@ pub(crate) struct ContactWithCoulombFriction<N: ScalarType> {
-     pub im1: N::Vector,
-     pub im2: N::Vector,
-     pub cfm_factor: N,
-+    pub give: ContactGive<N>,
-     pub limit: N,
- 
-     #[cfg(feature = "dim3")]
-@@ -639,6 +650,7 @@ impl ContactWithCoulombFriction<SimdReal> {
-                         &self.im2,
-                         &mut solver_vel1,
-                         &mut solver_vel2,
-+                        &self.give,
-                     );
-                 }
+                 normal_part.rhs = new_rhs;
+                 // Separated (speculative) points are solved rigidly (see
+                 // the twist-friction `update`).
+-                normal_part.cfm_factor =
+-                    cfm_factor.select(dist.simd_le(SimdReal::zero()), SimdReal::splat(1.0));
++                normal_part.cfm_factor = softness.factor(dist, rhs_bias, max_corrective_velocity);
+                 // Bank the previous substep's impulse before the warm-start scaling: that full
+                 // value is what the substep applied (its warm-start included), whereas the
+                 // scaling only sets what this substep starts from.
+                 normal_part.impulse_accumulator += normal_part.impulse;
++                normal_part.impulse = normal_part.carried_impulse();
++                normal_part.carried = if params.contact_strike.is_some() {
++                    normal_part.impulse
++                } else {
++                    SimdReal::splat(Real::MAX)
++                };
+                 normal_part.impulse *= warmstart_coeff;
              }
-@@ -650,6 +662,7 @@ impl ContactWithCoulombFriction<SimdReal> {
-                     &self.im2,
-                     &mut solver_vel1,
-                     &mut solver_vel2,
-+                    &self.give,
-                 );
+ 
+@@ -451,7 +456,7 @@
              }
          }
-diff --git a/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs b/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs
-index baad2698..b7ee1207 100644
+ 
+-        constraint.cfm_factor = cfm_factor;
++        constraint.cfm_factor = softness.cfm_factor;
+     }
+ 
+     /// Relax-pass update: recompute the unbiased rhs (speculative term included)
+@@ -471,6 +476,15 @@
+         let normal_parts = &mut constraint.normal_part[..constraint.num_contacts as usize];
+         let tangent_parts = &mut constraint.tangent_part[..constraint.num_contacts as usize];
+         let solved_dt = SimdReal::splat(solved_dt);
++        let strike = params.contact_strike.map(|strike| {
++            (
++                SimdReal::splat(-strike.speed),
++                SimdReal::splat(strike.gain),
++                SimdReal::splat(-strike.depth * params.length_unit),
++                bodies.gather_vels(constraint.solver_vel1),
++                bodies.gather_vels(constraint.solver_vel2),
++            )
++        });
+ 
+         for ((info, normal_part), tangent_part) in all_infos
+             .iter()
+@@ -483,6 +497,16 @@
+             // See `update`: the restitution seed is applied by `apply_restitution`, not here.
+             normal_part.rhs = dist.simd_max(SimdReal::zero()) * inv_dt;
+             normal_part.cfm_factor = SimdReal::splat(1.0);
++            if let Some((speed, gain, depth, vel1, vel2)) = &strike {
++                let opening = constraint.dir1.gdot(vel1.linear) - constraint.dir1.gdot(vel2.linear)
++                    + normal_part.torque_dir1.gdot(vel1.angular)
++                    + normal_part.torque_dir2.gdot(vel2.angular);
++                let wedged = dist.simd_le(*depth) & info.approach.simd_ge(*speed);
++                normal_part.carried = (normal_part.carried + normal_part.r * *gain).select(
++                    opening.simd_lt(*speed) & !wedged,
++                    SimdReal::splat(Real::MAX),
++                );
++            }
+             tangent_part.rhs = tangent_part.rhs_wo_bias;
+         }
+ 
+@@ -689,7 +713,7 @@
+             // The stored impulses are serialized state: canonicalize signed zeros (see
+             // `utils::canonicalize_zero`) so snapshots stay cross-platform deterministic.
+             let warmstart_impulses: [_; SIMD_WIDTH] =
+-                utils::canonicalize_zero(self.normal_part[k].impulse).into();
++                utils::canonicalize_zero(self.normal_part[k].carried_impulse()).into();
+             let warmstart_tangent_impulses = utils::canonicalize_zero(self.tangent_part[k].impulse);
+             #[cfg(feature = "dim3")]
+             let warmstart_tangent_world = utils::canonicalize_zero(
 --- a/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs
 +++ b/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs
-@@ -1,6 +1,6 @@
- use super::{
-     ContactConstraintNormalPartSlim, ContactConstraintTangentPartSlim,
--    ContactConstraintTwistPartSlim,
-+    ContactConstraintTwistPartSlim, ContactGive,
- };
- #[cfg(feature = "block-solver")]
- use crate::dynamics::solver::contact_constraint::BLOCK_SOLVER_MIN_CONDITION;
-@@ -20,6 +20,7 @@ pub struct TwistContactPointInfos<N: ScalarType> {
-     // have the `tangent_vel` per-contact here.
-     /// See [`super::contact_with_coulomb_friction::CoulombContactPointInfos::restitution_seed`].
-     pub restitution_seed: N,
-+    pub bore_load: N,
-     pub local_p1: N::Vector,
-     pub local_p2: N::Vector,
-     pub dist: N,
-@@ -29,6 +30,7 @@ impl<N: ScalarType> Default for TwistContactPointInfos<N> {
-     fn default() -> Self {
-         Self {
-             restitution_seed: N::zero(),
-+            bore_load: N::zero(),
-             local_p1: Default::default(),
-             local_p2: Default::default(),
-             dist: N::zero(),
-@@ -296,6 +298,7 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
-             out_builder.infos[k].local_p2 = poses2.inverse_transform_point(world_com2 + dp2);
-             out_builder.infos[k].dist = dist - (point - (world_com2 + dp2)).gdot(force_dir1);
-             out_builder.infos[k].restitution_seed = restitution_seed;
-+            out_builder.infos[k].bore_load = warmstart_impulse;
-         }
+@@ -52,6 +52,7 @@
+     /// The pair's restitution coefficient (needed by `update` to recompute the
+     /// restitution rhs seed).
+     restitution: N,
++    sinks: [bool; SIMD_WIDTH],
+ }
  
-         /*
-@@ -444,6 +447,8 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
-         let static_erp = params.static_contact_softness.erp_inv_dt(params.dt);
-         let cfm_factor =
-             SimdReal::splat(dyn_cfm) + is_static * SimdReal::splat(static_cfm - dyn_cfm);
-+        constraint.give =
-+            bodies.contact_give(params, constraint.solver_vel1, constraint.solver_vel2);
+ impl ContactWithTwistFrictionBuilder<SimdReal> {
+@@ -153,6 +154,7 @@
+         out_constraint.ii2 = poses2.ii;
+         out_builder.local_n1 = poses1.rotation.inverse() * force_dir1;
+         out_builder.restitution = restitution;
++        out_builder.sinks = array![|ii| manifolds[ii].data.sinks];
+         out_constraint.solver_vel1 = ids1;
+         out_constraint.solver_vel2 = ids2;
+         out_constraint.manifold_id = manifold_id;
+@@ -433,20 +435,13 @@
+     ) {
+         // Contacts touching a fixed body (world-attached side ⇒ solver-vel id `u32::MAX`)
+         // use a stiffer "static" softness. Blend per lane with a 0/1 mask.
+-        let lane_static = |ii: usize| -> Real {
+-            (constraint.solver_vel1[ii] == u32::MAX || constraint.solver_vel2[ii] == u32::MAX)
+-                as u32 as Real
+-        };
+-        let is_static = SimdReal::from(array![lane_static]);
+-        let dyn_cfm = params.contact_softness.cfm_factor(params.dt);
+-        let static_cfm = params.static_contact_softness.cfm_factor(params.dt);
+-        let dyn_erp = params.contact_softness.erp_inv_dt(params.dt);
+-        let static_erp = params.static_contact_softness.erp_inv_dt(params.dt);
+-        let cfm_factor =
+-            SimdReal::splat(dyn_cfm) + is_static * SimdReal::splat(static_cfm - dyn_cfm);
++        let softness = bodies.contact_softness(
++            params,
++            constraint.solver_vel1,
++            constraint.solver_vel2,
++            self.sinks,
++        );
          let inv_dt = SimdReal::splat(params.inv_dt());
-         let erp_inv_dt =
-             SimdReal::splat(dyn_erp) + is_static * SimdReal::splat(static_erp - dyn_erp);
-@@ -487,6 +492,11 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
+-        let erp_inv_dt =
+-            SimdReal::splat(dyn_erp) + is_static * SimdReal::splat(static_erp - dyn_erp);
+         let max_corrective_velocity = SimdReal::splat(params.max_corrective_velocity());
+         let warmstart_coeff = SimdReal::splat(params.warmstart_coefficient);
+ 
+@@ -485,8 +480,7 @@
+                 // No slop deadzone on the bias:
+                 // `allowed_linear_error` is geometric slop, not a solver deadzone.
                  // A deadzone makes large piles settle deep, wedge, and creep.
-                 let rhs_bias =
-                     (dist * erp_inv_dt).simd_clamp(-max_corrective_velocity, SimdReal::zero());
-+                normal_part.slack = constraint
-+                    .give
-+                    .slack
-+                    .select(rhs_bias.simd_gt(-max_corrective_velocity), SimdReal::zero())
-+                    .select(info.bore_load.simd_gt(SimdReal::zero()), SimdReal::zero());
+-                let rhs_bias =
+-                    (dist * erp_inv_dt).simd_clamp(-max_corrective_velocity, SimdReal::zero());
++                let rhs_bias = softness.bias(dist, max_corrective_velocity);
                  let new_rhs = rhs_wo_bias + rhs_bias;
  
                  normal_part.rhs_wo_bias = rhs_wo_bias;
-@@ -609,6 +619,7 @@ pub(crate) struct ContactWithTwistFriction<N: ScalarType> {
-     pub ii1: N::AngInertia,
-     pub ii2: N::AngInertia,
-     pub cfm_factor: N,
-+    pub give: ContactGive<N>,
-     pub limit: N,
- 
-     #[cfg(feature = "dim3")]
-@@ -716,6 +727,7 @@ impl ContactWithTwistFriction<SimdReal> {
-                         &self.im2,
-                         &mut solver_vel1,
-                         &mut solver_vel2,
-+                        &self.give,
-                     );
-                 }
-             }
-@@ -727,6 +739,7 @@ impl ContactWithTwistFriction<SimdReal> {
-                     &self.im2,
-                     &mut solver_vel1,
-                     &mut solver_vel2,
-+                    &self.give,
-                 );
-             }
+@@ -494,8 +488,7 @@
+                 // Separated (speculative) points are solved rigidly: the
+                 // touchdown is perfectly inelastic, which is what damps stack
+                 // rocking. Only penetrating points get the soft treatment.
+-                normal_part.cfm_factor =
+-                    cfm_factor.select(dist.simd_le(SimdReal::zero()), SimdReal::splat(1.0));
++                normal_part.cfm_factor = softness.factor(dist, rhs_bias, max_corrective_velocity);
+                 // Bank the previous substep's impulse before the warm-start scaling (see the
+                 // coulomb-friction `update`).
+                 normal_part.impulse_accumulator += normal_part.impulse;
+@@ -518,7 +511,7 @@
+             twist_part.impulse *= warmstart_coeff;
          }
-diff --git a/src/dynamics/solver/contact_constraint/generic_contact_constraint.rs b/src/dynamics/solver/contact_constraint/generic_contact_constraint.rs
-index e5990621..0fdab279 100644
+ 
+-        constraint.cfm_factor = cfm_factor;
++        constraint.cfm_factor = softness.cfm_factor;
+     }
+ 
+     /// Relax-pass update: recompute the unbiased rhs (speculative term included)
 --- a/src/dynamics/solver/contact_constraint/generic_contact_constraint.rs
 +++ b/src/dynamics/solver/contact_constraint/generic_contact_constraint.rs
-@@ -236,6 +236,7 @@ impl GenericContactConstraintBuilder {
+@@ -236,6 +236,7 @@
                      rhs: Default::default(),
                      rhs_wo_bias: Default::default(),
                      cfm_factor: Default::default(),
-+                    slack: Default::default(),
++                    carried: Default::default(),
                      // Minus the warm-start impulse, so the first substep's `update` cancels it
                      // when it folds `impulse` in: that value belongs to the previous step (see
                      // the coulomb-friction `generate`).
-@@ -366,6 +367,7 @@ impl GenericContactConstraintBuilder {
+@@ -366,6 +367,7 @@
                  tangent_vel: manifold_point.tangent_velocity,
                  dist: dist - (point - point2).dot(force_dir1),
                  restitution_seed,
-+                bore_load: 0.0,
++                approach: 0.0,
              };
  
              out_builder.handle1 = handle1;
-diff --git a/src/dynamics/solver/solver_body.rs b/src/dynamics/solver/solver_body.rs
-index c9c5dde8..1eb1dc54 100644
 --- a/src/dynamics/solver/solver_body.rs
 +++ b/src/dynamics/solver/solver_body.rs
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,5 @@
  use crate::alloc_prelude::*;
 -use crate::dynamics::RigidBody;
-+use crate::dynamics::solver::contact_constraint::ContactGive;
 +use crate::dynamics::{ContactSink, IntegrationParameters, RigidBody, SpringCoefficients};
  use crate::math::{Real, SPATIAL_DIM, Vector};
  use crate::utils::{RotationOps, ScalarType};
  use core::ops::{AddAssign, Sub, SubAssign};
-@@ -37,6 +38,8 @@ macro_rules! scatter(
+@@ -37,6 +37,32 @@
  /// can read it without disturbing the SIMD-gathered `SolverVel`/`SolverPose` layouts.
  pub(crate) const SOLVER_BODY_ALLOW_FAST_ROTATION: u8 = 1;
  
 +pub(crate) const SOLVER_BODY_JOINTED: u8 = 2;
 +
++#[derive(Copy, Clone)]
++pub(crate) struct ContactSoftness<N: ScalarType> {
++    pub cfm_factor: N,
++    pub erp_inv_dt: N,
++    pub free_depth: N,
++    pub free_factor: N,
++    pub wedged_factor: N,
++}
++
++impl<N: ScalarType> ContactSoftness<N> {
++    #[inline]
++    pub fn bias(&self, dist: N, max_corrective_velocity: N) -> N {
++        ((dist + self.free_depth) * self.erp_inv_dt).simd_clamp(-max_corrective_velocity, N::zero())
++    }
++
++    #[inline]
++    pub fn factor(&self, dist: N, bias: N, max_corrective_velocity: N) -> N {
++        self.wedged_factor
++            .select(bias.simd_le(-max_corrective_velocity), self.cfm_factor)
++            .select(dist.simd_lt(-self.free_depth), self.free_factor)
++            .select(dist.simd_le(N::zero()), N::one())
++    }
++}
++
  #[derive(Default)]
  pub struct SolverBodies {
      pub vels: Vec<SolverVel<Real>>,
-@@ -78,12 +81,58 @@ impl SolverBodies {
+@@ -78,12 +104,66 @@
          }
      }
  
 +    #[inline]
-+    pub(crate) fn contact_give(
++    pub(crate) fn contact_softness(
 +        &self,
 +        params: &IntegrationParameters,
 +        ids1: [u32; SIMD_WIDTH],
 +        ids2: [u32; SIMD_WIDTH],
-+    ) -> ContactGive<SimdReal> {
-+        let plain: [Real; 3] = [1.0, 0.0, 0.0];
-+        let give = |sink: Option<ContactSink>, softness: &SpringCoefficients<Real>| {
-+            let Some(ContactSink { depth, share }) = sink else {
-+                return plain;
-+            };
-+            let from = depth * params.length_unit * softness.erp_inv_dt(params.dt);
-+            let slack = (params.max_corrective_velocity() - from).max(0.0);
-+            [
-+                1.0 / (1.0 + share * softness.cfm_coeff(params.dt)),
-+                from * (1.0 - share),
-+                slack * (1.0 - share),
-+            ]
-+        };
-+        let fixed = give(params.static_contact_sink, &params.static_contact_softness);
-+        let moving = give(params.contact_sink, &params.contact_softness);
++        sinks: [bool; SIMD_WIDTH],
++    ) -> ContactSoftness<SimdReal> {
 +        let jointed = |id: u32| {
 +            let flags = self.flags.get(id as usize).copied().unwrap_or_default();
 +            flags & SOLVER_BODY_JOINTED != 0
 +        };
-+        let lanes: [[Real; 3]; SIMD_WIDTH] = core::array::from_fn(|ii| {
++        let soften =
++            |softness: &SpringCoefficients<Real>, sink: Option<ContactSink>, held: bool| {
++                let cfm = softness.cfm_coeff(params.dt);
++                let share = sink.filter(|_| !held).map_or(1.0, |sink| sink.share);
++                let factor = 1.0 / (1.0 + share * cfm);
++                let (depth, free) = sink.map_or((0.0, factor), |sink| {
++                    let creep = sink.creep * params.inv_dt();
++                    (sink.depth * params.length_unit, 1.0 / (1.0 + creep))
++                });
++                let wedged = 1.0 / (1.0 + cfm);
++                [factor, softness.erp_inv_dt(params.dt), depth, free, wedged]
++            };
++        let lanes: [[Real; 5]; SIMD_WIDTH] = core::array::from_fn(|ii| {
 +            let (id1, id2) = (ids1[ii], ids2[ii]);
-+            if jointed(id1) || jointed(id2) {
-+                plain
-+            } else if id1 == u32::MAX || id2 == u32::MAX {
-+                fixed
++            let (softness, sink) = if id1 == u32::MAX || id2 == u32::MAX {
++                (&params.static_contact_softness, params.static_contact_sink)
 +            } else {
-+                moving
-+            }
++                (&params.contact_softness, params.contact_sink)
++            };
++            let sink = sink.map(|sink| ContactSink {
++                depth: if sinks[ii] { sink.depth } else { 0.0 },
++                ..sink
++            });
++            soften(softness, sink, jointed(id1) || jointed(id2))
 +        });
-+        let [firm_factor, firm_from, slack] =
-+            [0, 1, 2].map(|k| SimdReal::from(core::array::from_fn(|ii| lanes[ii][k])));
-+        ContactGive {
-+            firm_factor,
-+            firm_from,
-+            slack,
++        let [
++            cfm_factor,
++            erp_inv_dt,
++            free_depth,
++            free_factor,
++            wedged_factor,
++        ] = [0, 1, 2, 3, 4].map(|k| SimdReal::from(core::array::from_fn(|ii| lanes[ii][k])));
++        ContactSoftness {
++            cfm_factor,
++            erp_inv_dt,
++            free_depth,
++            free_factor,
++            wedged_factor,
 +        }
 +    }
 +
@@ -416,11 +482,9 @@ index c9c5dde8..1eb1dc54 100644
              SOLVER_BODY_ALLOW_FAST_ROTATION
          } else {
              0
-diff --git a/src/dynamics/solver/staged_island_solver/init.rs b/src/dynamics/solver/staged_island_solver/init.rs
-index 710c186c..a1debb88 100644
 --- a/src/dynamics/solver/staged_island_solver/init.rs
 +++ b/src/dynamics/solver/staged_island_solver/init.rs
-@@ -7,6 +7,7 @@ use core::sync::atomic::Ordering;
+@@ -7,6 +7,7 @@
  use crate::counters::Counters;
  use crate::dynamics::solver::manifold_store::ManifoldStore;
  use crate::dynamics::solver::reset_buffer_reusing;
@@ -428,7 +492,7 @@ index 710c186c..a1debb88 100644
  use crate::dynamics::solver::solver_contact_graph::{ContactRef, SolverContactGraph};
  use crate::dynamics::{
      IntegrationParameters, IslandManager, JointGraphEdge, JointIndex, MultibodyJointSet,
-@@ -162,6 +163,18 @@ impl StagedIslandSolver {
+@@ -162,6 +163,18 @@
              bodies,
              multibodies,
          );
@@ -447,3 +511,83 @@ index 710c186c..a1debb88 100644
          if num_soft_slots > 0 {
              let groups = &self.groups;
              let vs = &mut self.velocity_solver;
+--- a/src/geometry/contact_pair.rs
++++ b/src/geometry/contact_pair.rs
+@@ -681,6 +681,11 @@
+     }
+ }
+ 
++#[cfg(feature = "serde-serialize")]
++fn sinks_by_default() -> bool {
++    true
++}
++
+ #[derive(Clone, Debug)]
+ #[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
+ /// A contact manifold between two colliders.
+@@ -735,6 +740,8 @@
+     pub solver_contacts: SolverContacts,
+     /// The relative dominance of the bodies involved in this contact manifold.
+     pub relative_dominance: i16,
++    #[cfg_attr(feature = "serde-serialize", serde(default = "sinks_by_default"))]
++    pub(crate) sinks: bool,
+     /// A user-defined piece of data.
+     pub user_data: u32,
+     /// The effective friction coefficient of this manifold's contacts (combined from
+@@ -965,6 +972,7 @@
+             normal: Vector::ZERO,
+             solver_contacts: SolverContacts::new(),
+             relative_dominance: 0,
++            sinks: true,
+             user_data: 0,
+             friction: 0.0,
+             restitution: 0.0,
+--- a/src/geometry/narrow_phase/pair_update.rs
++++ b/src/geometry/narrow_phase/pair_update.rs
+@@ -618,6 +618,8 @@
+                 }
+             }
+ 
++            manifold.data.sinks = true;
++
+             // Apply the user-defined contact modification.
+             if active_hooks.contains(ActiveHooks::MODIFY_SOLVER_CONTACTS) {
+                 let mut modifiable_solver_contacts =
+@@ -626,6 +628,7 @@
+                 let mut modifiable_normal = manifold.data.normal;
+                 let mut modifiable_friction = manifold.data.friction;
+                 let mut modifiable_restitution = manifold.data.restitution;
++                let mut modifiable_sinks = true;
+ 
+                 let mut context = ContactModificationContext {
+                     bodies,
+@@ -640,6 +643,7 @@
+                         normal: &mut modifiable_normal,
+                         friction: &mut modifiable_friction,
+                         restitution: &mut modifiable_restitution,
++                        sinks: &mut modifiable_sinks,
+                         user_data: &mut modifiable_user_data,
+                     }),
+                 };
+@@ -650,6 +654,7 @@
+                 manifold.data.normal = modifiable_normal;
+                 manifold.data.friction = modifiable_friction;
+                 manifold.data.restitution = modifiable_restitution;
++                manifold.data.sinks = modifiable_sinks;
+                 manifold.data.user_data = modifiable_user_data;
+             }
+ 
+--- a/src/pipeline/physics_hooks.rs
++++ b/src/pipeline/physics_hooks.rs
+@@ -79,6 +79,11 @@
+     /// The restitution coefficient applied to every solver contact of this manifold,
+     /// that can be modified.
+     pub restitution: &'a mut Real,
++    /// Whether the contact gives way as [`IntegrationParameters::contact_sink`] says, or holds
++    /// from its surface on. `true` before each call.
++    ///
++    /// [`IntegrationParameters::contact_sink`]: crate::dynamics::IntegrationParameters::contact_sink
++    pub sinks: &'a mut bool,
+     /// User-defined data attached to the manifold.
+     // NOTE: we keep this a &'a mut u32 to emphasize the
+     // fact that this can be modified.

@@ -76,7 +76,7 @@ To approximate tipping, Rook estimates how far the contact would turn into the s
 It wakes the support if that displacement exceeds the 0.05 stud contact allowance.
 This predicts which loads tip the supports but wakes them earlier than Studio.
 On `physics-split2`, a new overlapping block moves out of a sleeping one without shifting the sleeper, including at mass ratios of 1 to 10 and 10 to 1.
-On `physics-overlap-load`, a block set on a sleeping one sinks 0.014 studs into it at 10 times its mass and 0.053 at 100 times.
+On `physics-overlap-load`, a block set on a sleeping one sinks 0.019 studs into it at 10 times its mass and 0.059 at 100 times.
 Studio measured 0.025 and 0.056, and the lower block keeps its depth in both.
 
 ## Rook today

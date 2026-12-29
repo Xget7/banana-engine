@@ -1,6 +1,6 @@
 use super::{
     ContactConstraintNormalPartSlim, ContactConstraintTangentPartSlim,
-    ContactConstraintTwistPartSlim, ContactGive,
+    ContactConstraintTwistPartSlim,
 };
 #[cfg(feature = "block-solver")]
 use crate::dynamics::solver::contact_constraint::BLOCK_SOLVER_MIN_CONDITION;
@@ -20,7 +20,6 @@ pub struct TwistContactPointInfos<N: ScalarType> {
     // have the `tangent_vel` per-contact here.
     /// See [`super::contact_with_coulomb_friction::CoulombContactPointInfos::restitution_seed`].
     pub restitution_seed: N,
-    pub bore_load: N,
     pub local_p1: N::Vector,
     pub local_p2: N::Vector,
     pub dist: N,
@@ -30,7 +29,6 @@ impl<N: ScalarType> Default for TwistContactPointInfos<N> {
     fn default() -> Self {
         Self {
             restitution_seed: N::zero(),
-            bore_load: N::zero(),
             local_p1: Default::default(),
             local_p2: Default::default(),
             dist: N::zero(),
@@ -54,6 +52,7 @@ pub(crate) struct ContactWithTwistFrictionBuilder<N: ScalarType> {
     /// The pair's restitution coefficient (needed by `update` to recompute the
     /// restitution rhs seed).
     restitution: N,
+    sinks: [bool; SIMD_WIDTH],
     load_on_sleeper: [Real; SIMD_WIDTH],
 }
 
@@ -156,6 +155,7 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
         out_constraint.ii2 = poses2.ii;
         out_builder.local_n1 = poses1.rotation.inverse() * force_dir1;
         out_builder.restitution = restitution;
+        out_builder.sinks = array![|ii| manifolds[ii].data.sinks];
         out_builder.load_on_sleeper = array![|ii| manifolds[ii].data.load_on_sleeper];
         out_constraint.solver_vel1 = ids1;
         out_constraint.solver_vel2 = ids2;
@@ -300,7 +300,6 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
             out_builder.infos[k].local_p2 = poses2.inverse_transform_point(world_com2 + dp2);
             out_builder.infos[k].dist = dist - (point - (world_com2 + dp2)).gdot(force_dir1);
             out_builder.infos[k].restitution_seed = restitution_seed;
-            out_builder.infos[k].bore_load = warmstart_impulse;
         }
 
         /*
@@ -438,13 +437,13 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
     ) {
         // Contacts touching a fixed body (world-attached side ⇒ solver-vel id `u32::MAX`)
         // use a stiffer "static" softness. Blend per lane with a 0/1 mask.
-        let (cfm_factor, erp_inv_dt, give) = bodies.contact_softness(
+        let softness = bodies.contact_softness(
             params,
             constraint.solver_vel1,
             constraint.solver_vel2,
+            self.sinks,
             self.load_on_sleeper,
         );
-        constraint.give = give;
         let inv_dt = SimdReal::splat(params.inv_dt());
         let max_corrective_velocity = SimdReal::splat(params.max_corrective_velocity());
         let warmstart_coeff = SimdReal::splat(params.warmstart_coefficient);
@@ -484,13 +483,7 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
                 // No slop deadzone on the bias:
                 // `allowed_linear_error` is geometric slop, not a solver deadzone.
                 // A deadzone makes large piles settle deep, wedge, and creep.
-                let rhs_bias =
-                    (dist * erp_inv_dt).simd_clamp(-max_corrective_velocity, SimdReal::zero());
-                normal_part.slack = constraint
-                    .give
-                    .slack
-                    .select(rhs_bias.simd_gt(-max_corrective_velocity), SimdReal::zero())
-                    .select(info.bore_load.simd_gt(SimdReal::zero()), SimdReal::zero());
+                let rhs_bias = softness.bias(dist, max_corrective_velocity);
                 let new_rhs = rhs_wo_bias + rhs_bias;
 
                 normal_part.rhs_wo_bias = rhs_wo_bias;
@@ -498,8 +491,7 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
                 // Separated (speculative) points are solved rigidly: the
                 // touchdown is perfectly inelastic, which is what damps stack
                 // rocking. Only penetrating points get the soft treatment.
-                normal_part.cfm_factor =
-                    cfm_factor.select(dist.simd_le(SimdReal::zero()), SimdReal::splat(1.0));
+                normal_part.cfm_factor = softness.factor(dist, rhs_bias, max_corrective_velocity);
                 // Bank the previous substep's impulse before the warm-start scaling (see the
                 // coulomb-friction `update`).
                 normal_part.impulse_accumulator += normal_part.impulse;
@@ -522,7 +514,7 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
             twist_part.impulse *= warmstart_coeff;
         }
 
-        constraint.cfm_factor = cfm_factor;
+        constraint.cfm_factor = softness.cfm_factor;
     }
 
     /// Relax-pass update: recompute the unbiased rhs (speculative term included)
@@ -613,7 +605,6 @@ pub(crate) struct ContactWithTwistFriction<N: ScalarType> {
     pub ii1: N::AngInertia,
     pub ii2: N::AngInertia,
     pub cfm_factor: N,
-    pub give: ContactGive<N>,
     pub limit: N,
 
     #[cfg(feature = "dim3")]
@@ -721,7 +712,6 @@ impl ContactWithTwistFriction<SimdReal> {
                         &self.im2,
                         &mut solver_vel1,
                         &mut solver_vel2,
-                        &self.give,
                     );
                 }
             }
@@ -733,7 +723,6 @@ impl ContactWithTwistFriction<SimdReal> {
                     &self.im2,
                     &mut solver_vel1,
                     &mut solver_vel2,
-                    &self.give,
                 );
             }
         }

@@ -123,9 +123,7 @@ impl Physics {
                 landed: &self.landed,
                 sliding: &self.sliding,
                 passing: &self.passing,
-                eased: &self.eased,
                 bounced: &self.bounced,
-                deadened: &self.deadened,
                 parts: &self.colliders,
                 wheels: &self.wheels,
             };
@@ -148,11 +146,6 @@ impl Physics {
             }
             self.keep_accelerating_awake(h);
             self.notice_flight(h);
-            self.release_parted();
-            let deadened = self.deadened.get_mut().map(std::mem::take);
-            for pair in deadened.unwrap_or_default() {
-                self.keep_deep(pair, contacts::SKIN);
-            }
             self.update_humanoids(h, last);
             if let (Some(before), Some(t)) = (before, clock) {
                 self.count_stages(before + t.elapsed());
@@ -198,20 +191,34 @@ impl Physics {
     }
 
     fn notice_sliding(&mut self) {
-        self.sliding.retain(|&b| self.world.bodies.get(b).is_some());
+        self.sliding
+            .retain(|&b, _| self.world.bodies.get(b).is_some());
         for i in 0..self.before_step.len() {
             let (handle, v, _) = self.before_step[i];
             let slides = Vec2::new(v.x, v.z).length_squared() > contacts::SLIDING.powi(2)
                 && self.world.bodies[handle].is_dynamic();
             let changed = if slides {
-                self.sliding.insert(handle)
+                let depth = self.standing_depth(handle);
+                self.sliding.insert(handle, depth).is_none()
             } else {
-                self.sliding.remove(&handle)
+                self.sliding.remove(&handle).is_some()
             };
             if changed {
                 self.set_body_hooks(handle);
             }
         }
+    }
+
+    fn standing_depth(&self, body: RigidBodyHandle) -> f32 {
+        let narrow = &self.world.narrow_phase;
+        let colliders = self.world.bodies[body].colliders().iter();
+        colliders
+            .flat_map(|&own| narrow.contact_pairs_with(own))
+            .flat_map(rapier3d::geometry::ContactPair::solver_manifolds)
+            .filter(|m| m.data.normal.y.abs() > 0.5)
+            .flat_map(|m| &m.points)
+            .fold(0.0, |deepest: f32, p| deepest.max(-p.dist))
+            .min(contacts::SKIN)
     }
 
     fn notice_quarantine(&mut self) {

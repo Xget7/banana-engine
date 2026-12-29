@@ -620,6 +620,8 @@ pub(super) fn process_pair(
                 }
             }
 
+            manifold.data.sinks = true;
+
             // Apply the user-defined contact modification.
             if active_hooks.contains(ActiveHooks::MODIFY_SOLVER_CONTACTS) {
                 let mut modifiable_solver_contacts =
@@ -628,6 +630,7 @@ pub(super) fn process_pair(
                 let mut modifiable_normal = manifold.data.normal;
                 let mut modifiable_friction = manifold.data.friction;
                 let mut modifiable_restitution = manifold.data.restitution;
+                let mut modifiable_sinks = true;
 
                 let mut context = ContactModificationContext {
                     bodies,
@@ -642,6 +645,7 @@ pub(super) fn process_pair(
                         normal: &mut modifiable_normal,
                         friction: &mut modifiable_friction,
                         restitution: &mut modifiable_restitution,
+                        sinks: &mut modifiable_sinks,
                         user_data: &mut modifiable_user_data,
                     }),
                 };
@@ -652,6 +656,7 @@ pub(super) fn process_pair(
                 manifold.data.normal = modifiable_normal;
                 manifold.data.friction = modifiable_friction;
                 manifold.data.restitution = modifiable_restitution;
+                manifold.data.sinks = modifiable_sinks;
                 manifold.data.user_data = modifiable_user_data;
             }
         }
@@ -684,7 +689,11 @@ pub(super) fn process_pair(
 
         let load_on_sleeper = match (rigid.sleeping_support, rb1, rb2) {
             (Some(support), Some(a), Some(b)) => {
-                let (support, moving) = if Some(support) == rb_handle1 { (a, b) } else { (b, a) };
+                let (support, moving) = if Some(support) == rb_handle1 {
+                    (a, b)
+                } else {
+                    (b, a)
+                };
                 1.0 + moving.mass() / support.mass()
             }
             _ => 0.0,

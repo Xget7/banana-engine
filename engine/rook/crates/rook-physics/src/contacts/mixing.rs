@@ -120,7 +120,7 @@ const SINK_LOST_TO_SLIP: f32 = 0.00267;
 const SETTLED_SINK: f32 = 0.0465;
 const SINKING: f32 = 0.011 / crate::STEP_HZ as f32;
 const TRAVELLING: f32 = 2.0;
-const TURNING: f32 = 0.01;
+const TURNING: f32 = 0.3;
 const SLIPPING: f32 = 0.75;
 
 fn wheel_sink(context: &ContactModificationContext, body: RigidBodyHandle, belt: Vector) -> f32 {
@@ -133,10 +133,12 @@ fn wheel_sink(context: &ContactModificationContext, body: RigidBodyHandle, belt:
     let normal = *m.normal;
     let along = |v: Vector| v - normal * v.dot(normal);
     let travel = along(body.linvel());
-    let turn = along(body.angvel().cross(contact.anchor1 - body.center_of_mass()));
+    let arm = contact.anchor1 - body.center_of_mass();
+    let turn = along(body.angvel().cross(arm));
+    let rolling = along((body.angvel() - normal * body.angvel().dot(normal)).cross(arm));
     let slip = (travel + turn + belt).length();
     let sunk = f32::from_bits(*m.user_data);
-    if travel.length() <= TRAVELLING || turn.length() <= TURNING {
+    if travel.length() <= TRAVELLING || rolling.length() <= TURNING {
         sunk
     } else if slip > SLIPPING {
         (ROLLING_SINK - SINK_LOST_TO_SLIP * slip).max(0.0)
@@ -149,15 +151,16 @@ const SETTLING: f32 = 2.0;
 
 const DEAD: f32 = 0.01;
 
-fn may_sink(context: &ContactModificationContext) -> bool {
+fn meets(context: &ContactModificationContext) -> (f32, bool) {
     let velocity = |body: Option<RigidBodyHandle>| {
         body.and_then(|b| context.bodies.get(b))
             .map_or(Vector::ZERO, RigidBody::linvel)
     };
     let relative = velocity(context.rigid_body1) - velocity(context.rigid_body2);
-    context.rigid().is_some_and(|m| {
-        relative.length() < SETTLING || relative.dot(*m.normal).abs() < 0.5 * relative.length()
-    })
+    let speed = relative.length();
+    let grazes = (context.rigid())
+        .is_some_and(|m| m.normal.y.abs() < 0.5 && relative.dot(*m.normal).abs() < 0.5 * speed);
+    (speed, grazes)
 }
 
 /// How fast a body must move across the ground, in studs a second, to pay
@@ -168,13 +171,13 @@ pub(crate) const SLIDING: f32 = 0.2;
 /// the two overlap in height by no more than [`SKIN`], as a body resting on
 /// one floor does with the side of the one beside it
 /// (docs/behavior/physics/landing.md#in-rook).
-fn across_a_seam(normal: Vector, a: Aabb, b: Aabb, kept: f32) -> bool {
+fn across_a_seam(normal: Vector, a: Aabb, b: Aabb, standing: f32) -> bool {
     if normal.y.abs() >= 0.5 {
         return false;
     }
     let overlap = a.maxs.y.min(b.maxs.y) - a.mins.y.max(b.mins.y);
     let thinnest = (a.maxs.y - a.mins.y).min(b.maxs.y - b.mins.y);
-    overlap <= SKIN + kept && overlap * 2.0 < thinnest
+    overlap <= SKIN + standing && overlap * 2.0 < thinnest
 }
 
 #[derive(Clone, Copy)]
@@ -247,8 +250,6 @@ impl Bounce {
 
 pub(crate) type Bounced = Mutex<FxHashMap<RigidBodyHandle, Bounce>>;
 
-pub(crate) type Deadened = Mutex<Vec<[ColliderHandle; 2]>>;
-
 pub(crate) fn leave_bounces(
     bounced: &mut Bounced,
     bodies: &mut RigidBodySet,
@@ -318,10 +319,8 @@ pub(crate) struct Mixer<'a> {
     pub(crate) flying: &'a FxHashSet<RigidBodyHandle>,
     pub(crate) upright: &'a FxHashSet<RigidBodyHandle>,
     pub(crate) landed: &'a [RigidBodyHandle],
-    pub(crate) sliding: &'a FxHashSet<RigidBodyHandle>,
+    pub(crate) sliding: &'a FxHashMap<RigidBodyHandle, f32>,
     pub(crate) passing: &'a Passing,
-    pub(crate) eased: &'a Eased,
-    pub(crate) deadened: &'a Deadened,
     pub(crate) bounced: &'a Bounced,
     pub(crate) parts: &'a FxHashMap<ColliderHandle, InstanceId>,
     pub(crate) wheels: &'a FxHashMap<InstanceId, InstanceId>,
@@ -358,8 +357,11 @@ impl Mixer<'_> {
             .or_insert(bounce);
     }
 
-    fn is_sliding(&self, body: Option<RigidBodyHandle>) -> bool {
-        body.is_some_and(|b| self.sliding.contains(&b))
+    fn standing_depth(&self, context: &ContactModificationContext) -> Option<f32> {
+        [context.rigid_body1, context.rigid_body2]
+            .into_iter()
+            .filter_map(|body| self.sliding.get(&body?).copied())
+            .reduce(f32::max)
     }
 }
 
@@ -403,17 +405,12 @@ impl PhysicsHooks for Mixer<'_> {
 
     fn modify_solver_contacts(&self, context: &mut ContactModificationContext) {
         let falling = self.is_flying(context.rigid_body1) || self.is_flying(context.rigid_body2);
-        if self.is_sliding(context.rigid_body1) || self.is_sliding(context.rigid_body2) {
+        if let Some(standing) = self.standing_depth(context) {
             let parts = [context.collider1, context.collider2].map(|c| &context.colliders[c]);
             if parts.iter().all(|c| c.shape().as_support_map().is_some()) {
                 let [a, b] = parts.map(Collider::compute_aabb);
-                let kept = [context.collider1, context.collider2]
-                    .iter()
-                    .filter_map(|c| self.eased.get(c))
-                    .flatten()
-                    .fold(0.0, |deepest: f32, &(_, depth)| deepest.max(depth));
                 if let Some(m) = context.rigid_mut()
-                    && across_a_seam(*m.normal, a, b, kept)
+                    && across_a_seam(*m.normal, a, b, standing)
                 {
                     m.solver_contacts.clear();
                     return;
@@ -425,8 +422,9 @@ impl PhysicsHooks for Mixer<'_> {
         let belt = surface_velocity(context, context.rigid_body1)
             - surface_velocity(context, context.rigid_body2);
         let restitution = mix(e1, ew1, e2, ew2);
-        let soft = falling && (restitution < DEAD || may_sink(context));
-        let struck = falling && restitution < DEAD && !may_sink(context);
+        let (speed, grazes) = meets(context);
+        let soft = falling && (restitution < DEAD || grazes);
+        let struck = falling && restitution < DEAD && !grazes && speed >= SETTLING;
         let landing = (struck || (falling && !soft))
             .then(|| Self::alone_against_fixed(context))
             .flatten()
@@ -436,19 +434,6 @@ impl PhysicsHooks for Mixer<'_> {
                 let approach = -context.bodies[body].linvel().dot(normal * sign);
                 (approach > 0.0).then_some((body, sign, approach))
             });
-        if struck
-            && Self::alone_against_fixed(context)
-                .is_some_and(|(body, _)| self.flying.contains(&body))
-            && let Ok(mut deadened) = self.deadened.lock()
-        {
-            deadened.push([context.collider1, context.collider2]);
-        }
-        let allowed = self
-            .eased
-            .get(&context.collider1)
-            .and_then(|pairs| pairs.iter().find(|(c, _)| *c == context.collider2))
-            .map_or(0.0, |&(_, depth)| depth)
-            .max(if soft { SKIN } else { 0.0 });
         let alone = Self::alone_against_fixed(context);
         let rolled = alone.is_some()
             && [context.collider1, context.collider2].iter().any(|c| {
@@ -459,7 +444,11 @@ impl PhysicsHooks for Mixer<'_> {
             Some((body, _)) if rolled => wheel_sink(context, body, belt),
             _ => 0.0,
         };
-        let allowed = if rolled { sunk } else { allowed };
+        let allowed = match soft {
+            _ if rolled => sunk,
+            true => SKIN,
+            false => 0.0,
+        };
         let weighted = [
             (context.collider1, context.rigid_body1),
             (context.collider2, context.rigid_body2),
@@ -474,13 +463,10 @@ impl PhysicsHooks for Mixer<'_> {
         let landed = [context.rigid_body1, context.rigid_body2]
             .into_iter()
             .any(|body| body.is_some_and(|b| self.landed.contains(&b)));
-        let eased = [context.collider1, context.collider2]
-            .iter()
-            .any(|c| self.eased.contains_key(c));
         let [held1, held2] = [context.rigid_body1, context.rigid_body2]
             .map(|body| body.is_some_and(|b| self.upright.contains(&b)));
         let held = held1 || held2;
-        if !(falling || landed || held || weighted || eased || rolled) {
+        if !(falling || landed || held || weighted || rolled) {
             return;
         }
         let centered = held && centered_load(context);
@@ -519,6 +505,7 @@ impl PhysicsHooks for Mixer<'_> {
                 }
             }
             if rolled {
+                *m.sinks = false;
                 let touching = m.solver_contacts.iter().any(|c| c.dist <= 0.0);
                 let loaded = m.manifold.points.iter().any(|p| p.data.impulse > 0.0);
                 let supported = touching && (loaded || *m.user_data != 0);

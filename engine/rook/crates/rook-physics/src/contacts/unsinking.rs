@@ -12,7 +12,6 @@ const SETTLED: f32 = 1e-5;
 const ALONG: f32 = 0.1;
 const BY_MASS: f32 = -0.3;
 const KEPT: f32 = 0.01;
-const GIVE: f32 = 0.002;
 const SWING_STEP: f32 = 1.0 / 64.0;
 const SWING_HALVINGS: usize = 16;
 const LINEAR: JointAxesMask = JointAxesMask::LIN_X
@@ -20,10 +19,8 @@ const LINEAR: JointAxesMask = JointAxesMask::LIN_X
     .union(JointAxesMask::LIN_Z);
 
 pub(crate) type Speeds = FxHashMap<RigidBodyHandle, (Vector, Vector)>;
-pub(crate) type Eased = FxHashMap<ColliderHandle, Vec<(ColliderHandle, f32)>>;
 
 struct Overlap {
-    colliders: [ColliderHandle; 2],
     handles: [Option<RigidBodyHandle>; 2],
     weights: [f32; 2],
     normal: Vector,
@@ -32,14 +29,12 @@ struct Overlap {
 
 struct Swing {
     body: RigidBodyHandle,
-    colliders: [ColliderHandle; 2],
     out: Vector,
     angle: f32,
     pose: Pose,
 }
 
 struct Sunk {
-    colliders: [ColliderHandle; 2],
     sides: [Option<usize>; 2],
     weights: [f32; 2],
     normal: Vector,
@@ -144,22 +139,6 @@ impl Physics {
         if placed.is_empty() {
             return;
         }
-        for &body in placed.keys() {
-            for collider in self
-                .world
-                .bodies
-                .get(body)
-                .into_iter()
-                .flat_map(RigidBody::colliders)
-            {
-                let others = self.eased.get_mut(collider).map(std::mem::take);
-                for (other, _) in others.unwrap_or_default() {
-                    if let Some(theirs) = self.eased.get_mut(&other) {
-                        theirs.retain(|(c, _)| c != collider);
-                    }
-                }
-            }
-        }
         self.undo_push(placed);
         self.swing_out(placed);
         let mut bodies = Vec::new();
@@ -170,7 +149,6 @@ impl Physics {
                 continue;
             };
             let Overlap {
-                colliders,
                 handles,
                 weights,
                 normal,
@@ -184,14 +162,13 @@ impl Physics {
                 }))
             });
             contacts.push(Sunk {
-                colliders,
                 sides,
                 weights,
                 normal,
                 dist,
             });
         }
-        if !contacts.iter().any(|c| c.dist < -KEPT) {
+        if !contacts.iter().any(|c| c.dist < -SUNK) {
             return;
         }
         let mut before = self.speeds_before();
@@ -206,22 +183,13 @@ impl Physics {
                 }
             }
         }
-        let mut moved = if contacts.iter().any(|c| c.dist < -SUNK) {
-            settle(&contacts, bodies.len())
-        } else {
-            vec![Vector::ZERO; bodies.len()]
-        };
-        let eased = self.ease(&contacts, &mut moved);
+        let moved = settle(&contacts, bodies.len());
         let pushed: Vec<(RigidBodyHandle, Vector)> = contacts
             .iter()
-            .zip(eased)
-            .filter(|(c, eased)| *eased || c.dist < -SUNK)
-            .flat_map(|(c, _)| c.directions())
+            .filter(|c| c.dist < -SUNK)
+            .flat_map(Sunk::directions)
             .map(|(body, out, _)| (bodies[body], out))
             .collect();
-        if pushed.is_empty() {
-            return;
-        }
         for (handle, moved) in bodies.into_iter().zip(moved) {
             let rb = &mut self.world.bodies[handle];
             rb.set_translation(rb.translation() + moved, false);
@@ -247,7 +215,6 @@ impl Physics {
             body.set_position(swing.pose, false);
             body.set_linvel(linear, false);
             body.set_angvel(angular, false);
-            self.keep_deep(swing.colliders, SUNK);
             self.kicked.push((handle, swing.out));
         }
     }
@@ -315,7 +282,6 @@ impl Physics {
         }
         Some(Swing {
             body,
-            colliders: handles,
             out,
             angle,
             pose: turned(angle),
@@ -402,73 +368,6 @@ impl Physics {
             let rb = &mut self.world.bodies[handle];
             rb.set_linvel(rb.linvel() - up - down, false);
             rb.set_angvel(before.get(&handle).map_or(Vector::ZERO, |b| b.1), false);
-        }
-    }
-
-    fn ease(&mut self, contacts: &[Sunk], moved: &mut [Vector]) -> Vec<bool> {
-        let mut eased = vec![false; contacts.len()];
-        let mut given = vec![Vector::ZERO; moved.len()];
-        for (i, contact) in contacts.iter().enumerate() {
-            let left = (contact.excess(moved) + SUNK).min(SUNK);
-            if left <= KEPT {
-                continue;
-            }
-            eased[i] = true;
-            let deeper = (left + GIVE).min(SUNK);
-            let sink = (deeper - left) * contact.normal.y.abs();
-            for (body, out, share) in contact.directions() {
-                let by = -out * sink * share;
-                if by.length_squared() > given[body].length_squared() {
-                    given[body] = by;
-                }
-            }
-            self.keep_deep(contact.colliders, deeper);
-        }
-        for (at, by) in moved.iter_mut().zip(given) {
-            *at += by;
-        }
-        eased
-    }
-
-    pub(crate) fn keep_deep(&mut self, [a, b]: [ColliderHandle; 2], depth: f32) {
-        for (own, other) in [(a, b), (b, a)] {
-            let pairs = self.eased.entry(own).or_default();
-            match pairs.iter_mut().find(|(c, _)| *c == other) {
-                Some((_, known)) => *known = known.max(depth),
-                None => pairs.push((other, depth)),
-            }
-            self.set_hooks(own);
-        }
-    }
-
-    pub(crate) fn release_parted(&mut self) {
-        if self.eased.is_empty() {
-            return;
-        }
-        let narrow = &self.world.narrow_phase;
-        let mut freed = Vec::new();
-        self.eased.retain(|&own, pairs| {
-            pairs.retain(|&(other, _)| {
-                narrow.contact_pair(own, other).is_some_and(|pair| {
-                    let mut points = pair.manifolds().iter().flat_map(|m| &m.points);
-                    points.any(|p| p.dist < 0.0)
-                })
-            });
-            if pairs.is_empty() {
-                freed.push(own);
-            }
-            !pairs.is_empty()
-        });
-        for collider in freed {
-            let parent = self
-                .world
-                .colliders
-                .get(collider)
-                .and_then(Collider::parent);
-            if let Some(body) = parent.filter(|&b| self.world.bodies[b].is_dynamic()) {
-                self.landed.push(body);
-                self.set_hooks(collider);
-            }
         }
     }
 
@@ -577,7 +476,6 @@ impl Physics {
             (dist, normal)
         };
         Some(Overlap {
-            colliders: [pair.collider1, pair.collider2],
             handles,
             weights,
             normal,

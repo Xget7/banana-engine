@@ -1,5 +1,4 @@
 use crate::alloc_prelude::*;
-use crate::dynamics::solver::contact_constraint::ContactGive;
 use crate::dynamics::{ContactSink, IntegrationParameters, RigidBody, SpringCoefficients};
 use crate::math::{Real, SPATIAL_DIM, Vector};
 use crate::utils::{RotationOps, ScalarType};
@@ -40,12 +39,37 @@ pub(crate) const SOLVER_BODY_ALLOW_FAST_ROTATION: u8 = 1;
 
 pub(crate) const SOLVER_BODY_JOINTED: u8 = 2;
 
+#[derive(Copy, Clone)]
+pub(crate) struct ContactSoftness<N: ScalarType> {
+    pub cfm_factor: N,
+    pub erp_inv_dt: N,
+    pub free_depth: N,
+    pub free_factor: N,
+    pub wedged_factor: N,
+}
+
+impl<N: ScalarType> ContactSoftness<N> {
+    #[inline]
+    pub fn bias(&self, dist: N, max_corrective_velocity: N) -> N {
+        ((dist + self.free_depth) * self.erp_inv_dt).simd_clamp(-max_corrective_velocity, N::zero())
+    }
+
+    #[inline]
+    pub fn factor(&self, dist: N, bias: N, max_corrective_velocity: N) -> N {
+        self.wedged_factor
+            .select(bias.simd_le(-max_corrective_velocity), self.cfm_factor)
+            .select(dist.simd_lt(-self.free_depth), self.free_factor)
+            .select(dist.simd_le(N::zero()), N::one())
+    }
+}
+
 #[derive(Default)]
 pub struct SolverBodies {
     pub vels: Vec<SolverVel<Real>>,
     pub poses: Vec<SolverPose<Real>>,
     /// Per-body flag bytes (see `SOLVER_BODY_ALLOW_FAST_ROTATION`), indexed like `vels`/`poses`.
     pub flags: Vec<u8>,
+    pub unrounded: Vec<Vector>,
 }
 
 impl SolverBodies {
@@ -53,12 +77,14 @@ impl SolverBodies {
         self.vels.clear();
         self.poses.clear();
         self.flags.clear();
+        self.unrounded.clear();
     }
 
     pub fn resize(&mut self, sz: usize) {
         self.vels.resize(sz, Default::default());
         self.poses.resize(sz, Default::default());
         self.flags.resize(sz, 0);
+        self.unrounded.resize(sz, Vector::ZERO);
     }
 
     pub fn len(&self) -> usize {
@@ -87,66 +113,64 @@ impl SolverBodies {
         params: &IntegrationParameters,
         ids1: [u32; SIMD_WIDTH],
         ids2: [u32; SIMD_WIDTH],
+        sinks: [bool; SIMD_WIDTH],
         load_on_sleeper: [Real; SIMD_WIDTH],
-    ) -> (SimdReal, SimdReal, ContactGive<SimdReal>) {
-        let soften =
-            |sink: Option<ContactSink>, softness: &SpringCoefficients<Real>, load: Real| {
-                let cfm = softness.cfm_coeff(params.dt) * load;
-                let erp = softness.erp_inv_dt(params.dt);
-                let factor = 1.0 / (1.0 + cfm);
-                let (firm_factor, firm_from, slack) = sink.map_or((1.0, 0.0, 0.0), |sink| {
-                    let from = sink.depth * params.length_unit * erp;
-                    let slack = (params.max_corrective_velocity() - from).max(0.0);
-                    (
-                        1.0 / (1.0 + sink.share * cfm),
-                        from * (1.0 - sink.share),
-                        slack * (1.0 - sink.share),
-                    )
-                });
-                [factor, erp, firm_factor, firm_from, slack]
-            };
-        let on_moving = |load| soften(params.contact_sink, &params.contact_softness, load);
-        let moving = on_moving(1.0);
-        let fixed = soften(
-            params.static_contact_sink,
-            &params.static_contact_softness,
-            1.0,
-        );
+    ) -> ContactSoftness<SimdReal> {
         let jointed = |id: u32| {
             let flags = self.flags.get(id as usize).copied().unwrap_or_default();
             flags & SOLVER_BODY_JOINTED != 0
         };
+        let soften = |softness: &SpringCoefficients<Real>,
+                      sink: Option<ContactSink>,
+                      held: bool,
+                      load: Real| {
+            let cfm = softness.cfm_coeff(params.dt) * load;
+            let share = sink.filter(|_| !held).map_or(1.0, |sink| sink.share);
+            let factor = 1.0 / (1.0 + share * cfm);
+            let (depth, free) = sink.map_or((0.0, factor), |sink| {
+                let creep = sink.creep * load * params.inv_dt();
+                (sink.depth * params.length_unit, 1.0 / (1.0 + creep))
+            });
+            let wedged = 1.0 / (1.0 + cfm);
+            [factor, softness.erp_inv_dt(params.dt), depth, free, wedged]
+        };
         let lanes: [[Real; 5]; SIMD_WIDTH] = core::array::from_fn(|ii| {
             let (id1, id2) = (ids1[ii], ids2[ii]);
-            let [factor, erp, firm @ ..] = if load_on_sleeper[ii] > 0.0 {
-                on_moving(load_on_sleeper[ii])
-            } else if id1 == u32::MAX || id2 == u32::MAX {
-                fixed
+            let on_sleeper = load_on_sleeper[ii] > 0.0;
+            let (softness, sink) = if !on_sleeper && (id1 == u32::MAX || id2 == u32::MAX) {
+                (&params.static_contact_softness, params.static_contact_sink)
             } else {
-                moving
+                (&params.contact_softness, params.contact_sink)
             };
-            let [firm_factor, firm_from, slack] = if jointed(id1) || jointed(id2) {
-                [1.0, 0.0, 0.0]
-            } else {
-                firm
-            };
-            [factor, erp, firm_factor, firm_from, slack]
+            let load = if on_sleeper { load_on_sleeper[ii] } else { 1.0 };
+            let share = params.static_contact_sink.map(|sink| sink.share);
+            let share = share.filter(|_| on_sleeper);
+            let sink = sink.map(|sink| ContactSink {
+                depth: if sinks[ii] { sink.depth } else { 0.0 },
+                share: share.unwrap_or(sink.share),
+                ..sink
+            });
+            soften(softness, sink, jointed(id1) || jointed(id2), load)
         });
-        let [cfm_factor, erp_inv_dt, firm_factor, firm_from, slack] =
-            [0, 1, 2, 3, 4].map(|k| SimdReal::from(core::array::from_fn(|ii| lanes[ii][k])));
-        (
+        let [
             cfm_factor,
             erp_inv_dt,
-            ContactGive {
-                firm_factor,
-                firm_from,
-                slack,
-            },
-        )
+            free_depth,
+            free_factor,
+            wedged_factor,
+        ] = [0, 1, 2, 3, 4].map(|k| SimdReal::from(core::array::from_fn(|ii| lanes[ii][k])));
+        ContactSoftness {
+            cfm_factor,
+            erp_inv_dt,
+            free_depth,
+            free_factor,
+            wedged_factor,
+        }
     }
 
     // TODO: add a SIMD version?
     pub fn copy_from(&mut self, i: usize, rb: &RigidBody) {
+        self.unrounded[i] = rb.unrounded;
         let poses = &mut self.poses[i];
         let vels = &mut self.vels[i];
 

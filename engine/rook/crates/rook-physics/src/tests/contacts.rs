@@ -1452,7 +1452,7 @@ fn a_body_crosses_from_one_floor_to_the_next_as_over_one_floor() {
 
 #[test]
 fn a_light_cube_holds_a_heavy_one_as_firmly_as_in_studio() {
-    for (density, under_floor, between) in [(10.0, 0.005, 0.03), (100.0, 0.015, 0.06)] {
+    for (density, under_floor, between) in [(10.0, 0.055, 0.06), (100.0, 0.065, 0.1)] {
         let mut dom = Dom::new();
         let mut physics = Physics::new();
         floor(&mut dom);

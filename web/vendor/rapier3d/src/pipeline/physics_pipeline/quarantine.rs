@@ -64,6 +64,7 @@ impl Quarantine {
 
     /// Neutralizes every non-finite value found in `rb`'s velocities and user forces.
     fn sanitize_body_dynamics(rb: &mut RigidBody) {
+        rb.unrounded = Vector::ZERO;
         rb.vels = RigidBodyVelocity::zero();
         rb.ccd_vels = RigidBodyVelocity::zero();
         rb.forces.force = Vector::ZERO;

@@ -163,14 +163,34 @@ impl<N: SimdRealField<Element = Real> + Copy> SpringCoefficients<N> {
     }
 }
 
-/// How deep the softness of a contact lets it sink under a load.
+/// How a contact between two bodies pressed together gives way.
+///
+/// Down to `depth` nothing pushes the bodies apart, and they sink into each other at
+/// `creep` times the acceleration their contact holds back. Past `depth` the contact is the
+/// spring of its softness again, with `share` of its compliance.
 #[derive(Copy, Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
 pub struct ContactSink {
     /// The depth, implicitly scaled by [`IntegrationParameters::length_unit`].
     pub depth: Real,
-    /// The part of the softness left past `depth`, from 0 (rigid) to 1 (no limit).
+    /// The sinking speed over the acceleration held back, in seconds.
+    pub creep: Real,
+    /// The part of the compliance left past `depth`, from 0 (rigid) to 1. The contacts of a
+    /// body with an active impulse joint keep all of it.
     pub share: Real,
+}
+
+/// When a contact is struck rather than loaded, see [`IntegrationParameters::contact_strike`].
+#[derive(Copy, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
+pub struct ContactStrike {
+    /// The closing speed left after a substep's solve above which a contact is struck.
+    pub speed: Real,
+    /// The depth, implicitly scaled by [`IntegrationParameters::length_unit`], past which a
+    /// contact that starts the step slower than `speed` is wedged and not struck.
+    pub depth: Real,
+    /// The closing speed the carried impulse of a struck contact may stop more in each substep.
+    pub gain: Real,
 }
 
 /// Configuration parameters that control the physics simulation quality and behavior.
@@ -237,13 +257,18 @@ pub struct IntegrationParameters {
     /// held firmly against static walls/floors; set equal to [`Self::contact_softness`] to disable.
     pub static_contact_softness: SpringCoefficients<Real>,
 
-    /// How deep a load may sink a contact between two moving bodies (default: `None`).
+    /// How a contact between two moving bodies gives way (default: `None`, a plain spring).
     #[cfg_attr(feature = "serde-serialize", serde(default))]
     pub contact_sink: Option<ContactSink>,
 
     /// The same as [`Self::contact_sink`] for a contact where one side is a fixed body.
     #[cfg_attr(feature = "serde-serialize", serde(default))]
     pub static_contact_sink: Option<ContactSink>,
+
+    /// Keeps the impulse that stops a blow from being carried into the next substep, where
+    /// nothing is left for it to stop (default: `None`). Only with [`FrictionModel::Coulomb`].
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub contact_strike: Option<ContactStrike>,
 
     /// The coefficient in `[0, 1]` applied to warmstart impulses, i.e., impulses that are used as the
     /// initial solution (instead of 0) at the next simulation step.
@@ -430,6 +455,7 @@ impl Default for IntegrationParameters {
             static_contact_softness: SpringCoefficients::contact_static_defaults(),
             contact_sink: None,
             static_contact_sink: None,
+            contact_strike: None,
             warmstart_coefficient: 1.0,
             num_internal_pgs_iterations: 1,
             num_internal_stabilization_iterations: 1,
