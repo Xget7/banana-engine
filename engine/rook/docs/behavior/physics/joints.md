@@ -313,18 +313,34 @@ Locked and freewheeling cars slide the same distance in both, so the friction co
 |---|---|---|
 | 7.5, -7.5 | 0.00, 1.11 | 0.33, 1.04 |
 | 3.75, 0 | 1.94, 0.21 | 1.86, 0.19 |
-| 7.5, 0 | 4.34, 0.44 | 4.57, 0.45 |
-| 15, 0 | 12.33, 1.13 | 10.90, 1.07 |
-| 7.5, 3.75 | 7.58, 0.03 | 11.36, 0.26 |
-| 7.5, 5.625 | 11.24, 0.02 | 13.03, 0.13 |
+| 7.5, 0 | 4.34, 0.44 | 4.51, 0.44 |
+| 15, 0 | 12.33, 1.13 | 13.09, 1.10 |
+| 7.5, 3.75 | 7.58, 0.03 | 7.47, 0.00 |
+| 7.5, 5.625 | 11.24, 0.02 | 11.16, 0.00 |
+| 15, 7.5 | 20.56, 0.55 | 16.26, 0.28 |
 
 The motor speeds are in rad/s on wheels of radius 2.
 Friction decides these, point by point: see [friction](friction.md).
 A car with one driven side breaks away from rest because its sliding wheels hold nothing sideways, and the wheels that hold still cannot balance the turn alone.
 Its slipping wheels then sink further than the ones that drag, so the car leans a few hundredths of a stud and each wheel stands on one edge.
 Studio's cars vary between sessions: with 7.5, 0 from rest one reached 3.6 studs/s in 4 s and another 4.2, and with 7.5, 3.75 one settled at 7.6 and another at 9.4 (set `be611-free`).
-When both sides drive forward, Studio's slower wheels stay up near the floor's surface and the car keeps the slower side's speed.
-In Rook they sink like a single wheel does, and why Studio's do not is unknown.
+When both sides drive forward, the car keeps the slower side's speed if it is long enough for the width of its wheels, and breaks away to the faster side's if it is not.
+Measured in Studio 0.751 on 2026-12-29 with 7.5, 3.75 and wheel centers 7 studs apart, by the distance from the middle of the car to an axle:
+
+| Wheel width | Breaks away at | Keeps the slower speed at |
+|---|---|---|
+| 0.2 | 6 | 8 |
+| 1 | 5 | 6 |
+| 2 | 3 | 4 |
+| Ball of 4 studs | 10 | 12 |
+
+Those limits are the ones of a car whose faster wheels stand on their outer edge and whose slower ones stand on their inner edge (Inference): the faster side then carries less weight and pushes less, and the slower side holds more.
+A narrow wheel and a ball have no edge to move to.
+All four wheels sink to the depth of the one that slips most, 0.034 with 7.5, 3.75 and 0.014 with 11.25, 3.75, and the car's lean stays under 0.0001 radians.
+Rook gives the wheels of one car that depth, and leans the car by sinking each rolling wheel 0.006 studs further for each stud a second it slips more than the wheel that slips least, up to 0.0225 (Approximation; `rook_physics::contacts::leaning`).
+It holds and breaks away in the same cases, and its lean of up to 0.003 radians is more than Studio's.
+A wheel that slips 19 studs a second or more has no depth left and the lean ends, which is also where Studio's cars break away: 11.25, 3.75 holds and 15, 3.75 does not.
+Rook still holds 15, 3.75 with 10 studs from the middle to an axle, where Studio breaks away.
 A `VehicleSeat` with torque 8, throttle and steer held, goes 9.2 studs/s at yaw 0.07 in Studio and 8.0 at 0.02 in Rook, and one with torque 2 goes 7.3 at 0.38 and 4.8 at 0 (Approximation, set `be611-seat`).
 Their first half second agrees, and after it the wheels that slip differ, as Studio's hop up to 0.08 studs.
 The seat's own rule is in [seats](../characters/seats.md).

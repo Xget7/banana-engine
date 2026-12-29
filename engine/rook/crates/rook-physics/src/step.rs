@@ -118,6 +118,7 @@ impl Physics {
             }
             let placed = self.take_placed();
             self.snap_joints(&placed);
+            self.lean_vehicles();
             let mixer = contacts::Mixer {
                 gravity: self.world.gravity,
                 flying: &self.flying,
@@ -128,6 +129,7 @@ impl Physics {
                 bounced: &self.bounced,
                 parts: &self.colliders,
                 wheels: &self.wheels,
+                leans: &self.leans,
             };
             let before = clock.map(|t| t.elapsed());
             self.world.step_with_events(&mixer, &events);

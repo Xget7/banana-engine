@@ -351,15 +351,20 @@ fn a_motored_wheel_rests_as_deep_as_in_studio() {
 }
 
 #[test]
-fn a_car_driven_on_one_side_breaks_away_and_circles() {
-    for (left, speeds, turns) in [(7.5, 3.3..5.0, 0.36..0.5), (15.0, 9.5..12.7, 0.98..1.36)] {
+fn a_car_with_uneven_sides_holds_or_circles_as_in_studio() {
+    for (left, right, half, speeds, turns) in [
+        (7.5, 0.0, 6.0, 3.3..5.0, 0.36..0.5),
+        (15.0, 0.0, 6.0, 9.5..13.7, 0.98..1.36),
+        (7.5, 3.75, 5.0, 9.5..12.0, 0.3..0.36),
+        (7.5, 3.75, 8.0, 7.3..8.2, 0.0..0.04),
+    ] {
         let mut dom = Dom::new();
         let shape = Car {
             body: Vec3::new(4.0, 1.0, 14.0),
-            axles: [3.5, 6.0],
+            axles: [3.5, half],
             diameter: 4.0,
             torque: 1e6,
-            spins: [left, 0.0],
+            spins: [left, right],
         };
         let (chassis, _) = car(&mut dom, Vec3::ZERO, &shape);
         run(&mut Physics::new(), &mut dom, 5.0);
@@ -367,7 +372,7 @@ fn a_car_driven_on_one_side_breaks_away_and_circles() {
         let turn = spin(&dom, chassis).y.abs();
         assert!(
             speeds.contains(&speed) && turns.contains(&turn),
-            "{left}: {speed} {turn}"
+            "{left} {right} {half}: {speed} {turn}"
         );
     }
 }

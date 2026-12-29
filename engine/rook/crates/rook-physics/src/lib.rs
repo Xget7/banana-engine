@@ -180,6 +180,7 @@ pub struct Physics {
     /// two).
     motored: FxHashSet<RigidBodyHandle>,
     wheels: FxHashMap<InstanceId, InstanceId>,
+    leans: FxHashMap<InstanceId, contacts::Lean>,
     /// Unanchored bodies this world simulates, and those another machine
     /// does, so a step knows whether anything can move without visiting
     /// every body.
@@ -391,6 +392,7 @@ impl Physics {
             bodies: FxHashMap::default(),
             motored: FxHashSet::default(),
             wheels: FxHashMap::default(),
+            leans: FxHashMap::default(),
             moving: [0; 2],
             parts: FxHashMap::default(),
             statics: FxHashMap::default(),

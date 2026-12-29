@@ -1,5 +1,6 @@
 mod faces;
 pub mod groups;
+mod leaning;
 pub mod materials;
 mod mixing;
 mod passing;
@@ -17,6 +18,7 @@ use rook_dom::InstanceId;
 
 use crate::contacts::materials::{Properties, mix};
 
+pub(crate) use leaning::Lean;
 pub(crate) use mixing::{
     Bounced, Mixer, SKIN, SLIDING, friction, hooks_for, leave_bounces, pack, pack_velocity,
     unpack_velocity,

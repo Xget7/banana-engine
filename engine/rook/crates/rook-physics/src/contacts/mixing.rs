@@ -119,11 +119,20 @@ const ROLLING_SINK: f32 = 0.0505;
 const SINK_LOST_TO_SLIP: f32 = 0.00267;
 const SETTLED_SINK: f32 = 0.0465;
 const SINKING: f32 = 0.011 / crate::STEP_HZ as f32;
-const TRAVELLING: f32 = 2.0;
-const TURNING: f32 = 0.3;
+pub(super) const TRAVELLING: f32 = 2.0;
+pub(super) const TURNING: f32 = 0.3;
 const SLIPPING: f32 = 0.75;
 
-fn wheel_sink(context: &ContactModificationContext, body: RigidBodyHandle, belt: Vector) -> f32 {
+pub(super) fn rolling_sink(slip: f32) -> f32 {
+    (ROLLING_SINK - SINK_LOST_TO_SLIP * slip).max(0.0)
+}
+
+fn wheel_sink(
+    context: &ContactModificationContext,
+    body: RigidBodyHandle,
+    belt: Vector,
+    lean: Option<Lean>,
+) -> f32 {
     let Some((m, body)) = context.rigid().zip(context.bodies.get(body)) else {
         return 0.0;
     };
@@ -136,12 +145,14 @@ fn wheel_sink(context: &ContactModificationContext, body: RigidBodyHandle, belt:
     let arm = contact.anchor1 - body.center_of_mass();
     let turn = along(body.angvel().cross(arm));
     let rolling = along((body.angvel() - normal * body.angvel().dot(normal)).cross(arm));
-    let slip = (travel + turn + belt).length();
+    let slip = (travel + turn + belt)
+        .length()
+        .max(lean.map_or(0.0, |l| l.worst));
     let sunk = f32::from_bits(*m.user_data);
     if travel.length() <= TRAVELLING || rolling.length() <= TURNING {
         sunk
     } else if slip > SLIPPING {
-        (ROLLING_SINK - SINK_LOST_TO_SLIP * slip).max(0.0)
+        rolling_sink(slip)
     } else {
         (sunk + SINKING).min(SETTLED_SINK)
     }
@@ -324,6 +335,7 @@ pub(crate) struct Mixer<'a> {
     pub(crate) bounced: &'a Bounced,
     pub(crate) parts: &'a FxHashMap<ColliderHandle, InstanceId>,
     pub(crate) wheels: &'a FxHashMap<InstanceId, InstanceId>,
+    pub(crate) leans: &'a FxHashMap<InstanceId, Lean>,
 }
 
 impl Mixer<'_> {
@@ -435,17 +447,20 @@ impl PhysicsHooks for Mixer<'_> {
                 (approach > 0.0).then_some((body, sign, approach))
             });
         let alone = Self::alone_against_fixed(context);
-        let rolled = alone.is_some()
-            && [context.collider1, context.collider2].iter().any(|c| {
-                let part = self.parts.get(c);
-                part.is_some_and(|p| self.wheels.contains_key(p))
-            });
+        let wheel = alone.and_then(|_| {
+            [context.collider1, context.collider2]
+                .iter()
+                .filter_map(|c| self.parts.get(c))
+                .find(|&p| self.wheels.contains_key(p))
+        });
+        let rolled = wheel.is_some();
+        let lean = wheel.and_then(|p| self.leans.get(p)).copied();
         let sunk = match alone {
-            Some((body, _)) if rolled => wheel_sink(context, body, belt),
+            Some((body, _)) if rolled => wheel_sink(context, body, belt, lean),
             _ => 0.0,
         };
         let allowed = match soft {
-            _ if rolled => sunk,
+            _ if rolled => sunk + lean.map_or(0.0, |l| l.extra),
             true => SKIN,
             false => 0.0,
         };
