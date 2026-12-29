@@ -127,6 +127,7 @@ pub(crate) static AREA: Area = Area {
         crate::animation::loaded(&mut w.area[AT].animation, asset, clip)
     },
     tool_holder: tools::holder,
+    heard: |lua, _| movement::written(lua),
     animation_memory: crate::animation::memory::clip_reports,
     ..Area::NONE
 };

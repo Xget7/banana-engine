@@ -1098,7 +1098,16 @@ fn server_humanoids_walk_and_characters_take_starter_settings() {
         task.wait(0.3)
         npc.Humanoid:MoveTo(Vector3.new(30, 0, -20))
         local ok = npc.Humanoid.MoveToFinished:Wait()
-        print(("npc %s %.1f"):format(tostring(ok), c.Humanoid.WalkSpeed))"#;
+        print(("npc %s %.1f"):format(tostring(ok), c.Humanoid.WalkSpeed))
+        local log = {}
+        npc.Humanoid.MoveToFinished:Connect(function(reached)
+            table.insert(log, "finished " .. tostring(reached))
+        end)
+        npc.Humanoid:MoveTo(Vector3.new(30, 0, 20))
+        task.wait(0.3)
+        npc:PivotTo(npc:GetPivot() + Vector3.new(0, 0, 2))
+        table.insert(log, "after")
+        print("moved " .. table.concat(log, ","))"#;
     let server = Server::new(&Options::default()).unwrap();
     add_script(
         &server,
@@ -1125,6 +1134,10 @@ fn a_standing_humanoid_damps_a_torque_about_the_vertical() {
             root.Size = Vector3.new(2, 2, 1)
             root.CustomPhysicalProperties = PhysicalProperties.new(case[2], 0.3, 0.5)
             root.Position = Vector3.new(20 * i, 3, 0)
+    assert!(
+        out.iter().any(|l| l == "moved finished false,after"),
+        "{out:?}"
+    );
             root.Parent = model
             local head = Instance.new("Part")
             head.Name = "Head"

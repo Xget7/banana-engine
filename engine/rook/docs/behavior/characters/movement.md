@@ -381,6 +381,7 @@ R6 steps were measured on a body from
   Every server `MoveTo`, also one to the same point, starts the walk and its 8 s again on both (measured, set `be633-walkagain`).
   A script on the server that writes the root's CFrame, directly or with `PivotTo`, ends the walk with `MoveToFinished(false)` on both.
   Writing a limb's CFrame, the velocity or the network owner leaves it going (measured, sets `be633-walkcut` and `be633-walkagain`).
+  `MoveToFinished(false)` fires inside the writing call (Studio 0.751, 2026-12-29, probe `npc118-a`, `PivotTo`, `CFrame` and `Model:MoveTo`, server and player owners).
   A server's `Move` with a direction on a player's NPC ends its walk on both sides without an event, and the player's client walks it that way.
   A client's own `MoveTo` stays on that client.
 - `Running`, `Climbing` and `Swimming` fire with their speeds on both sides too, from the velocity each one sees (measured, set `be633-speed`).

@@ -77,23 +77,27 @@ impl Movement {
     pub(crate) fn note_writes(&mut self, dom: &Dom) {
         let journal = dom.journal();
         let read = std::mem::replace(&mut self.walks_read, journal.end());
-        let walkers: FxHashMap<InstanceId, InstanceId> = (self.walks.iter())
-            .filter(|(_, walk)| walk.active)
-            .filter_map(|(&h, _)| Some((root_part(dom, dom.parent(h)?)?, h)))
-            .collect();
-        if walkers.is_empty() {
+        if !self.walks.values().any(|walk| walk.active) {
             return;
         }
+        let mut walkers: Option<FxHashMap<InstanceId, InstanceId>> = None;
         for (position, change) in (read..).zip(journal.since(read)) {
             if let Change::Property { id, property } = change
-                && let Some(&h) = walkers.get(id)
                 && dom.database().property(*property).name == "CFrame"
                 && !journal.is_motion(position)
+                && let Some(&h) = walkers.get_or_insert_with(|| self.walkers(dom)).get(id)
                 && !self.cut.contains(&h)
             {
                 self.cut.push(h);
             }
         }
+    }
+
+    fn walkers(&self, dom: &Dom) -> FxHashMap<InstanceId, InstanceId> {
+        (self.walks.iter())
+            .filter(|(_, walk)| walk.active)
+            .filter_map(|(&h, _)| Some((root_part(dom, dom.parent(h)?)?, h)))
+            .collect()
     }
 
     fn cut(&mut self, h: InstanceId) -> bool {

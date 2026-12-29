@@ -528,6 +528,10 @@ pub(crate) fn jump_request(
     })
 }
 
+pub(crate) fn written(lua: &Lua) {
+    walks::end_cut(lua, None);
+}
+
 fn arrived(to_target: glam::Vec3) -> bool {
     glam::Vec2::new(to_target.x, to_target.z).length() < ARRIVED
 }
