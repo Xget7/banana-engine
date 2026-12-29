@@ -368,17 +368,22 @@ R6 steps were measured on a body from
   (set `avatars/stream-return`), which Rook, having no streaming, does not
   do.
   A client reads the state of a Humanoid the server simulates, and hears its `StateChanged` and state events (measured, sets `npcfloor102` and `npcstate103`).
-  Rook sends the state the server's controller shows after each step, without the speed values of `Climbing` and `Swimming`, and does not send another player's states.
+  Rook sends the state the server's controller shows after each step, and does not send another player's states.
   It sends none for a Humanoid at zero health, so a client reads Running for an NPC born dead (measured, the arrival-state probe).
   A state the client that simulates a character reports is applied after the server's next step (measured, set `player-states`).
   The same holds for an NPC whose network owner is a player, and the step that ends its `Jump` on the client also sets it to false on the server, before the state events (measured, set `be642-owned`).
   A player's own character reads `Jump` false on the server just before its state changes (same set).
   `SetStateEnabled` stays on the side that called it: with a state disabled only on the server, the client that simulates the Humanoid still takes it (measured, set `be645-enabled`).
   The server drops each reported state it has disabled, so its events go from the last state it took to the next one, and the `Jump` of an NPC turns false with that next one (measured, sets `be642-owned` and `be645-refused`).
-- Setting `WalkToPoint` or `WalkToPart` starts a walk as `MoveTo` does,
-  so a server's `MoveTo` on a player's character reaches its client
-  (Inference), but `MoveToFinished` fires only where the walk is
-  simulated (M10).
+- Setting `WalkToPoint` or `WalkToPart` starts a walk as `MoveTo` does.
+- Each side ends a walk on its own, from the position it sees, whoever simulates the Humanoid.
+  So `MoveToFinished` fires on the server and on every client, for a server's NPC, a player's NPC and the player's character (measured, set `be633-walkdone`).
+  Every server `MoveTo`, also one to the same point, starts the walk and its 8 s again on both (measured, set `be633-walkagain`).
+  A script on the server that writes the root's CFrame, directly or with `PivotTo`, ends the walk with `MoveToFinished(false)` on both.
+  Writing a limb's CFrame, the velocity or the network owner leaves it going (measured, sets `be633-walkcut` and `be633-walkagain`).
+  A server's `Move` with a direction on a player's NPC ends its walk on both sides without an event, and the player's client walks it that way.
+  A client's own `MoveTo` stays on that client.
+- `Running`, `Climbing` and `Swimming` fire with their speeds on both sides too, from the velocity each one sees (measured, set `be633-speed`).
 - Spawned characters take StarterPlayer's `CharacterWalkSpeed`,
   `CharacterJumpPower`, `CharacterJumpHeight`, `CharacterUseJumpPower`,
   `CharacterMaxSlopeAngle` and `AutoJumpEnabled` (creator-docs

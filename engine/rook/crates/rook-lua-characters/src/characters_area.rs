@@ -396,6 +396,7 @@ pub trait CharactersWorld {
     fn set_default_scripts(&mut self, scripts: characters::DefaultScripts);
     fn camera_roll(&self, camera: InstanceId) -> f32;
     fn note_seats(&mut self);
+    fn note_walks(&mut self);
     fn replication_foci(&self, player: InstanceId) -> Vec<InstanceId>;
     fn pending_stream_requests(&self, player: InstanceId) -> Vec<(Vector3, f64)>;
 }
@@ -415,6 +416,12 @@ impl CharactersWorld for World {
 
     fn note_seats(&mut self) {
         self.area[AT].seats.note_changes(&self.dom);
+    }
+
+    fn note_walks(&mut self) {
+        if !self.is_client {
+            self.area[AT].movement.note_writes(&self.dom);
+        }
     }
 
     fn replication_foci(&self, player: InstanceId) -> Vec<InstanceId> {

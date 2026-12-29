@@ -4,6 +4,7 @@
 use super::waiting::{Call, Held, Unheard};
 use super::*;
 use rook_lua_characters::prelude::*;
+use rook_lua_characters::{WalkGoal, WalkOrder};
 use rook_lua_space::SpaceRuntime;
 
 /// A client end: its DataModel and how its instances map to the server's.
@@ -586,6 +587,24 @@ impl ClientHost {
                 for &(server, state) in states {
                     if let Some(humanoid) = self.sink.client_id(server) {
                         rt.state_replicated(humanoid, state);
+                    }
+                }
+            }
+            ToClient::Walks(orders) => {
+                for order in orders {
+                    let goal = match order.goal {
+                        WalkGoal::To { point, part } => WalkGoal::To {
+                            point,
+                            part: part.and_then(|part| self.sink.client_id(part)),
+                        },
+                        toward @ WalkGoal::Toward(_) => toward,
+                    };
+                    if let Some(humanoid) = self.sink.client_id(order.humanoid) {
+                        rt.walk_ordered(WalkOrder {
+                            humanoid,
+                            goal,
+                            ..*order
+                        });
                     }
                 }
             }

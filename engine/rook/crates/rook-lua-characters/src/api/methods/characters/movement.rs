@@ -23,6 +23,9 @@ use crate::types::enums::{enum_item, item_name};
 
 use super::root_part;
 
+pub(crate) mod walks;
+use walks::Walk;
+
 /// MoveTo gives up after this long (measured: MoveToFinished(false) 8 s
 /// after a walk into a wall).
 const WALK_TIMEOUT: f64 = 8.0;
@@ -38,15 +41,6 @@ const REST_SPEED: f32 = 0.5;
 const AIR: u32 = 1792;
 const JUMP_POWER_SCALE: f32 = 1.06;
 const FALLEN_ON_ARRIVAL: f64 = 3.5 / 60.0;
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Walk {
-    point: glam::Vec3,
-    part: Option<InstanceId>,
-    started: f64,
-    active: bool,
-    reached: bool,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OwnState {
@@ -72,6 +66,8 @@ pub(crate) struct Movement {
     arrived: rustc_hash::FxHashMap<InstanceId, InstanceId>,
     rising: Vec<(InstanceId, f64)>,
     walks: rustc_hash::FxHashMap<InstanceId, Walk>,
+    walks_read: u64,
+    cut: Vec<InstanceId>,
     /// States SetStateEnabled turned off, as `State::bit`s.
     disabled: rustc_hash::FxHashMap<InstanceId, u32>,
     stillborn: rustc_hash::FxHashMap<InstanceId, bool>,
@@ -105,6 +101,7 @@ impl Movement {
             joint.take_if(|joint| *joint == id);
         }
         self.walks.remove(&id);
+        self.cut.retain(|&h| h != id);
         self.disabled.remove(&id);
         self.stillborn.remove(&id);
         self.speeds.remove(&id);
@@ -135,6 +132,7 @@ fn set(dom: &mut Dom, id: InstanceId, name: &str, value: Value) -> Result<(), Do
 fn move_humanoid(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let direction = a.vector3(0)?.0;
     let relative = a.truthy(1);
+    walks::end_cut(lua, Some(this));
     mutate(lua, |w| walk_toward(w, this, direction, relative))?;
     Outcome::ret(lua, ())
 }
@@ -173,17 +171,7 @@ fn walk_toward(
     }
     d.y = 0.0;
     let d = d.clamp_length_max(1.0);
-    if d != glam::Vec3::ZERO
-        && let Some(walk) = w.area[AT].movement.walks.get_mut(&humanoid)
-    {
-        walk.active = false;
-    }
-    set(
-        &mut w.dom,
-        humanoid,
-        "MoveDirection",
-        Value::Vector3(Vector3(d)),
-    )
+    walks::head(w, humanoid, d)
 }
 
 fn current_camera(dom: &Dom) -> Option<rook_types::CFrame> {
@@ -198,24 +186,14 @@ fn current_camera(dom: &Dom) -> Option<rook_types::CFrame> {
 fn move_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let location = a.vector3(0)?.0;
     let part = a.opt_instance(1)?;
+    walks::end_cut(lua, Some(this));
     mutate(lua, |w| {
         let part = part.filter(|&p| w.dom.is_a(p, "BasePart"));
         let point = match part.and_then(|p| w.dom.cframe_property(p, "CFrame")) {
             Some(cf) => cf.point_to_object_space(Vector3(location)).0,
             None => location,
         };
-        let reached = (w.dom.parent(this))
-            .and_then(|model| root_part(&w.dom, model))
-            .and_then(|root| w.dom.cframe_property(root, "CFrame"))
-            .is_some_and(|root| arrived(location - root.position));
-        let walk = Walk {
-            point,
-            part,
-            started: w.scheduler.now(),
-            active: true,
-            reached,
-        };
-        w.area[AT].movement.walks.insert(this, walk);
+        walks::set_off(w, this, point, part);
         set(
             &mut w.dom,
             this,
@@ -396,7 +374,6 @@ pub fn disabled_states(w: &World, humanoid: InstanceId) -> u32 {
 
 pub fn drives(w: &mut World) -> Vec<Drive> {
     let ids = w.physics.humanoids(&w.dom);
-    let now = w.scheduler.now();
     let gravity = (w.dom.find_service("Workspace"))
         .and_then(|ws| w.dom.float_property(ws, "Gravity"))
         .unwrap_or(196.2);
@@ -410,6 +387,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             .stillborn
             .entry(humanoid)
             .or_insert(empty) &= empty;
+        let walk = walks::follow_goal(w, humanoid);
         let dom = &w.dom;
         let Some(model) = dom.parent(humanoid).filter(|&m| dom.is_a(m, "Model")) else {
             continue;
@@ -454,29 +432,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             continue;
         }
         let walk_speed = walk_speed(dom, humanoid);
-        // A changed WalkToPoint or WalkToPart starts a walk, as MoveTo does
-        // (Inference: both are writable, and replicate from a server).
-        let point = dom
-            .vector3_property(humanoid, "WalkToPoint")
-            .unwrap_or_default();
-        let part = dom.ref_property(humanoid, "WalkToPart");
-        let walk = w.area[AT].movement.walks.entry(humanoid).or_insert(Walk {
-            point,
-            part,
-            started: now,
-            active: false,
-            reached: false,
-        });
-        if walk.point != point || walk.part != part {
-            *walk = Walk {
-                point,
-                part,
-                started: now,
-                active: true,
-                reached: false,
-            };
-        }
-        let dir = intended_direction(dom, humanoid, Some(root_cf.position), Some(walk));
+        let dir = intended_direction(dom, humanoid, Some(root_cf.position), Some(&walk));
         let jump_speed = if b("UseJumpPower", true) {
             f("JumpPower", 50.0) * JUMP_POWER_SCALE
         } else {
@@ -587,6 +543,7 @@ fn walk_target(dom: &Dom, walk: &Walk) -> glam::Vec3 {
 /// Apply the controller's reports: FloorMaterial, Jump and Sit, finished
 /// walks, and the state events.
 pub(crate) fn stepped(lua: &Lua, reports: &[Report]) -> ApiResult<()> {
+    walks::end_cut(lua, None);
     for r in reports {
         let id = r.humanoid;
         let finished = mutate(lua, |w| {
@@ -614,38 +571,47 @@ pub(crate) fn stepped(lua: &Lua, reports: &[Report]) -> ApiResult<()> {
                     set(&mut w.dom, id, "Health_XML", Value::Float32(0.0))?;
                 }
             }
-            Ok(walk_finished(w, id))
+            Ok(walks::finished(w, id))
         })?;
         with_world(lua, |w| {
             (r.changes.iter()).try_for_each(|&(_, new)| collide_for_state(w, id, new))
         })
         .map_err(ScriptError::from)?;
         if let Some(reached) = finished {
-            fire(
-                lua,
-                &SignalKey::event(id, "MoveToFinished"),
-                &[LuaValue::Boolean(reached)],
-            );
+            walks::fire_finished(lua, id, reached);
         }
     }
-    mutate(lua, show_bystander_floors)
+    let speeds = mutate(lua, show_bystander_floors)?;
+    for (humanoid, state, speed) in speeds {
+        walks::tell_speed(lua, humanoid, state, at_rest(speed));
+    }
+    walks::finish_elsewhere(lua);
+    Ok(())
 }
 
-fn show_bystander_floors(w: &mut World) -> Result<(), DomError> {
-    for (humanoid, material) in w.physics.bystander_floors(&w.dom) {
+fn show_bystander_floors(w: &mut World) -> Result<Vec<(InstanceId, State, f32)>, DomError> {
+    let mut speeds = Vec::new();
+    for seen in w.physics.bystanders_seen(&w.dom) {
+        let humanoid = seen.humanoid;
+        if w.dom.get(humanoid).is_none() {
+            continue;
+        }
         let lies = !w.is_client
             && matches!(
                 w.area[AT].movement.reported.get(&humanoid),
                 Some(State::FallingDown | State::Dead)
             );
-        let material = material.filter(|_| !lies).unwrap_or(AIR);
-        if w.dom.get(humanoid).is_some()
-            && w.dom.enum_property(humanoid, "FloorMaterial") != Some(material)
-        {
+        let material = seen.floor_material.filter(|_| !lies).unwrap_or(AIR);
+        if w.dom.enum_property(humanoid, "FloorMaterial") != Some(material) {
             set(&mut w.dom, humanoid, "FloorMaterial", Value::Enum(material))?;
         }
+        speeds.push((humanoid, seen.state, seen.speed));
     }
-    Ok(())
+    Ok(speeds)
+}
+
+fn at_rest(speed: f32) -> f32 {
+    if speed.abs() < REST_SPEED { 0.0 } else { speed }
 }
 
 pub(crate) fn swimmers_yet_to_jump(lua: &Lua) -> Vec<InstanceId> {
@@ -773,28 +739,6 @@ fn collide_for_state(w: &mut World, h: InstanceId, state: State) -> Result<(), D
     Ok(())
 }
 
-/// Whether the Humanoid's walk ended this frame, arriving or not.
-fn walk_finished(w: &mut World, humanoid: InstanceId) -> Option<bool> {
-    let now = w.scheduler.now();
-    let dom = &w.dom;
-    let walk = w.area[AT]
-        .movement
-        .walks
-        .get_mut(&humanoid)
-        .filter(|w| w.active)?;
-    let model = dom.parent(humanoid)?;
-    let root = dom
-        .cframe_property(root_part(dom, model)?, "CFrame")?
-        .position;
-    let d = walk_target(dom, walk) - root;
-    let reached = walk.reached || arrived(d);
-    if reached || now - walk.started >= WALK_TIMEOUT {
-        walk.active = false;
-        return Some(reached);
-    }
-    None
-}
-
 /// StateChanged and each state's own event: the `active` events fire true
 /// on entering and false on leaving, and the speed events on entering and
 /// as the speed changes (Inference from creator-docs' event list).
@@ -816,11 +760,7 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
             );
         }
     });
-    let speed = if r.speed.abs() < REST_SPEED {
-        0.0
-    } else {
-        r.speed
-    };
+    let speed = at_rest(r.speed);
     for &(old, new) in &r.changes {
         let args = [state_item(lua, old)?, state_item(lua, new)?];
         let edges = [(old, false), (new, true)];
@@ -845,16 +785,7 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
         }
         fire(lua, &SignalKey::event(id, "StateChanged"), &args);
     }
-    let Some(event) = speed_event(r.state) else {
-        return Ok(());
-    };
-    let changed = with_world(lua, |w| {
-        let last = w.area[AT].movement.speeds.get(&id).copied();
-        last.is_none_or(|s| (s - speed).abs() > SPEED_CHANGE * s.abs())
-    });
-    if changed {
-        fire_speed(lua, id, event, speed);
-    }
+    walks::tell_speed(lua, id, r.state, speed);
     Ok(())
 }
 

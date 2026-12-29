@@ -196,6 +196,14 @@ pub struct Bystander {
     pub state: State,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct Seen {
+    pub humanoid: InstanceId,
+    pub state: State,
+    pub floor_material: Option<u32>,
+    pub speed: f32,
+}
+
 #[derive(Debug)]
 pub(crate) struct Controller {
     drive: Drive,

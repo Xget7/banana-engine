@@ -41,6 +41,7 @@ pub use api::methods::characters::movement::OwnState;
 pub use api::methods::characters::movement::disabled_states as humanoid_disabled_states;
 pub use api::methods::characters::movement::drives as humanoid_drives;
 pub use api::methods::characters::movement::face_camera;
+pub use api::methods::characters::movement::walks::{Goal as WalkGoal, Told, WalkOrder};
 pub use api::methods::characters::{
     Avatar, BuildDefaultScript, BuildRig, DefaultScript, DefaultScripts, Dressed, RigSource, Scales,
 };

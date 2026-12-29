@@ -33,6 +33,7 @@ pub(super) struct Link {
     held: Held,
     told_dead: FxHashSet<InstanceId>,
     told_states: FxHashMap<InstanceId, State>,
+    told_walks: FxHashMap<InstanceId, rook_lua_characters::Told>,
     focus: Option<rook_types::Vector3>,
 }
 
@@ -381,6 +382,7 @@ impl ServerHost {
             held: Held::default(),
             told_dead: FxHashSet::default(),
             told_states: FxHashMap::default(),
+            told_walks: FxHashMap::default(),
             focus: None,
             told_tracks: FxHashMap::default(),
             told_clips: FxHashSet::default(),
@@ -547,6 +549,7 @@ impl ServerHost {
         self.tell_tracks(&mut out);
         self.tell_deaths(&mut out);
         self.tell_states(&mut out);
+        self.tell_walks(&mut out);
         self.written.clear();
         self.settle_left();
         self.server.trim_journal();
@@ -626,6 +629,29 @@ impl ServerHost {
             link.told_states = told;
             if !new.is_empty() {
                 out.push((i, ToClient::HumanoidStates(new)));
+            }
+        }
+    }
+
+    fn tell_walks(&mut self, out: &mut Vec<(usize, ToClient)>) {
+        let orders = self.server.runtime().walk_orders();
+        let w = self.server.runtime().world();
+        for (i, link) in self.clients.iter_mut().enumerate() {
+            if link.player.is_none() || orders.is_empty() {
+                link.told_walks.clear();
+                continue;
+            }
+            let before = std::mem::take(&mut link.told_walks);
+            let mut news = Vec::new();
+            for &(told, order) in &orders {
+                let h = order.humanoid;
+                if link.source.visible(&w.dom, h) {
+                    news.extend(told.news(before.get(&h).copied(), order));
+                    link.told_walks.insert(h, told);
+                }
+            }
+            if !news.is_empty() {
+                out.push((i, ToClient::Walks(news)));
             }
         }
     }

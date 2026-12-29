@@ -95,6 +95,7 @@ pub enum ToClient {
     },
     Died(Vec<InstanceId>),
     HumanoidStates(Vec<(InstanceId, State)>),
+    Walks(Vec<rook_lua_characters::WalkOrder>),
     /// Effect methods the server's scripts called (`ParticleEmitter:Emit`
     /// and the like), which show on every client.
     Effects(Vec<(InstanceId, EffectCall)>),

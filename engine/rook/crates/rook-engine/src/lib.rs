@@ -324,6 +324,7 @@ impl DataModel {
             w.gui.note_changes(&w.dom);
             w.note_style_changes();
             w.note_seats();
+            w.note_walks();
             w.note_audio_graph();
             w.note_functional_tests();
         }

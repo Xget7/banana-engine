@@ -825,3 +825,52 @@ fn a_loose_part_no_streamed_client_holds_is_the_servers_however_far_a_reach_grow
         ["0 nil"]
     );
 }
+
+#[test]
+fn a_players_npc_ends_its_walks_and_tells_its_speed_on_both_sides() {
+    let mut s = session_with(SETUP, &["A"], 1.0, &Options::default());
+    s.server()
+        .run_extra_script(
+            r#"
+            local players = game:GetService("Players")
+            local rig = players:CreateHumanoidModelFromDescription(
+                Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+            rig.Name = "Guard"
+            rig:PivotTo(CFrame.new(players.A.Character.HumanoidRootPart.Position + Vector3.new(8, 0, 0)))
+            rig.Parent = workspace
+            "#,
+        )
+        .unwrap();
+    s.run_for(1.0);
+    let listen = r#"
+        local humanoid = workspace.Guard.Humanoid
+        local ends, fastest = {}, 0
+        humanoid.MoveToFinished:Connect(function(reached) table.insert(ends, tostring(reached)) end)
+        humanoid.Running:Connect(function(speed) fastest = math.max(fastest, speed) end)
+        task.wait(4)
+        print(table.concat(ends, " "), math.round(fastest))
+    "#;
+    s.client(0).unwrap().run_extra_script(listen).unwrap();
+    s.server().run_extra_script(listen).unwrap();
+    s.run_for(0.2);
+    s.server()
+        .run_extra_script(
+            r#"
+            local rig = workspace.Guard
+            local humanoid, root = rig.Humanoid, rig.HumanoidRootPart
+            local away = root.Position + Vector3.new(0, 0, 12)
+            humanoid:MoveTo(away)
+            task.wait(1.5)
+            humanoid:MoveTo(root.Position)
+            task.wait(0.5)
+            humanoid:MoveTo(away - Vector3.new(0, 0, 30))
+            task.wait(0.5)
+            print(root:GetNetworkOwner())
+            rig:PivotTo(rig:GetPivot() + Vector3.new(0, 1, 0))
+            "#,
+        )
+        .unwrap();
+    s.run_for(4.0);
+    assert_eq!(lines(s.server()), ["A", "true true false 16"]);
+    assert_eq!(lines(s.client(0).unwrap()), ["true true false 16"]);
+}

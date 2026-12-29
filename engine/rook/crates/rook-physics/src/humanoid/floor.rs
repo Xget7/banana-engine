@@ -1,3 +1,4 @@
+use super::controllers::speed_in;
 use super::*;
 
 const RESTING_SINK: f32 = 0.05;
@@ -107,13 +108,19 @@ impl Physics {
         self.touch.stand(pairs, |p| parts.contains_key(&p));
     }
 
-    pub fn bystander_floors(&self, dom: &Dom) -> Vec<(InstanceId, Option<u32>)> {
+    pub fn bystanders_seen(&self, dom: &Dom) -> Vec<Seen> {
         self.bystanders
             .iter()
             .map(|&b| {
                 let floor = self.floor_of_remote(b);
-                let material = floor.map(|f| self.material_of(dom, f.collider, f.part));
-                (b.humanoid, material)
+                let carried = floor.as_ref().map_or(glam::Vec3::ZERO, |f| f.velocity);
+                let velocity = crate::assembly::part_velocity(dom, self, b.root);
+                Seen {
+                    humanoid: b.humanoid,
+                    state: b.state,
+                    floor_material: floor.map(|f| self.material_of(dom, f.collider, f.part)),
+                    speed: speed_in(b.state, velocity, carried),
+                }
             })
             .collect()
     }

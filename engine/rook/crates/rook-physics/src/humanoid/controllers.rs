@@ -348,11 +348,15 @@ impl Physics {
         };
         let v = self.world.bodies[r.body].linvel();
         let floor = c.floor.as_ref().map_or(glam::Vec3::ZERO, |f| f.velocity);
-        match c.state {
-            State::Climbing => v.y,
-            State::Swimming => v.length(),
-            _ => horizontal(v - floor).length(),
-        }
+        speed_in(c.state, v, floor)
+    }
+}
+
+pub(super) fn speed_in(state: State, velocity: glam::Vec3, floor: glam::Vec3) -> f32 {
+    match state {
+        State::Climbing => velocity.y,
+        State::Swimming => velocity.length(),
+        _ => horizontal(velocity - floor).length(),
     }
 }
 

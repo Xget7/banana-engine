@@ -1,8 +1,8 @@
 //! Players and their characters: spawning, teams, SpawnLocations and the
 //! Humanoid controller's reports.
 
-use crate::OwnState;
 use crate::characters_area::AT;
+use crate::{OwnState, Told, WalkOrder};
 use rook_dom::InstanceId;
 use rook_types::Value;
 
@@ -44,6 +44,8 @@ pub trait CharactersRuntime {
     fn leave_seat(&self, player: InstanceId, seat: InstanceId);
     fn take_own_states(&self) -> Vec<OwnState>;
     fn client_humanoid_state(&self, player: InstanceId, reported: OwnState);
+    fn walk_orders(&self) -> Vec<(Told, WalkOrder)>;
+    fn walk_ordered(&self, order: WalkOrder);
     fn driving(&self) -> Option<(InstanceId, [f32; 2])>;
     fn drive_seat(&self, player: InstanceId, seat: InstanceId, controls: [f32; 2]);
     fn humanoids_stepped(&self, reports: &[rook_physics::humanoid::Report]);
@@ -433,6 +435,21 @@ impl CharactersRuntime for Runtime {
 
     fn take_own_states(&self) -> Vec<OwnState> {
         self.world_mut().area[AT].movement.take_own_states()
+    }
+
+    fn walk_orders(&self) -> Vec<(Told, WalkOrder)> {
+        crate::api::methods::characters::movement::walks::orders(&self.world())
+    }
+
+    fn walk_ordered(&self, order: WalkOrder) {
+        use crate::api::methods::characters::movement::walks;
+        self.guarded(|| {
+            if let Err(e) = walks::follow_order(self.lua(), order) {
+                self.world_mut()
+                    .push_log(MessageType::Error, format!("MoveTo: {e}"));
+            }
+            crate::runtime::threads::drain_deferred(self.lua());
+        });
     }
 
     fn client_humanoid_state(&self, player: InstanceId, reported: OwnState) {
