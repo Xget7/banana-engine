@@ -256,6 +256,7 @@ A model with only that rule and no fitted number gives the turning points of a 1
 | Rook | 161.4 | 28.9 | 144.6 | 40.6 |
 | Rook without the rule | 178.1 | 3.7 | 174.6 | 7.1 |
 
+- `parity/BE-631/be631-swing` compares 40 turning and resting angles, rounded to 2 degrees, and 3 of them fall on the other side of the rounding, by less than 1 degree.
 - With friction of 0.3, 0.5, 0.6 and 0.7 of the load's torque the cube rests at 87.8, 105.3, 93.2 and 79.8 degrees, and in Rook at 88.2, 104.8, 92.7 and 79.6.
 - Two loose parts hinged together lose speed by the same rule: sent apart at 10 rad/s they turn at 3.44, 2.75 and 2.24 after 0.25, 1 and 2 s, and in Rook at 3.43, 2.77 and 2.23.
 - Rook steps at 240 Hz in 4 substeps, so before each step it adds the torque `(H/2) (ω × r) × F` that the longer step amounts to, with `r` from the center of mass to the pivot and `F` the pivot's force that turns the parts.
