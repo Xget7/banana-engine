@@ -57,6 +57,8 @@ pub(crate) enum ClipState {
     Failed,
 }
 
+const FETCH_FRAMES: u64 = 2;
+
 #[derive(Debug, Default)]
 pub(crate) struct Animations {
     /// By AnimationTrack.
@@ -68,6 +70,7 @@ pub(crate) struct Animations {
     /// taken when it was registered.
     pub(crate) registered_clips: FxHashMap<String, InstanceId>,
     pub(crate) length_from: FxHashMap<ClipKey, u64>,
+    fetched: FxHashMap<ClipKey, u64>,
     pub(crate) ik: FxHashMap<InstanceId, crate::api::methods::characters::ik::Control>,
     pub(crate) log: Vec<replication::TrackChanged>,
     pub(crate) clip_holders: FxHashMap<String, clips::Holders>,
@@ -97,7 +100,8 @@ impl Animations {
         frame: u64,
         is_client: bool,
     ) -> Option<&Arc<Clip>> {
-        let from = (self.tracks.get(&track)?.clip).and_then(|key| self.length_from.get(&key));
+        let held = self.tracks.get(&track).filter(|t| frame >= t.read_from)?;
+        let from = held.clip.and_then(|key| self.length_from.get(&key));
         self.track_clip(track)
             .filter(|_| is_client || from.is_none_or(|&first| frame >= first))
     }
@@ -108,12 +112,21 @@ impl Animations {
         frame: u64,
         is_client: bool,
     ) -> Option<&Arc<Clip>> {
-        let held = self.tracks.get(&track)?;
+        let held = self.tracks.get(&track).filter(|t| frame >= t.read_from)?;
         let from = held.clip.and_then(|key| self.length_from.get(&key));
         self.track_clip(track).filter(|_| match from {
             Some(&first) => frame >= first || (is_client && held.playing),
             None => held.stepped || is_client,
         })
+    }
+
+    pub(crate) fn fetch_replica(&mut self, track: InstanceId, frame: u64) {
+        let Some(t) = self.tracks.get_mut(&track) else {
+            return;
+        };
+        if let Some(key @ ClipKey::Registered(_)) = t.clip {
+            t.read_from = *self.fetched.entry(key).or_insert(frame + FETCH_FRAMES);
+        }
     }
 
     /// The tracks of `animator` a script can still reach, and destroyed

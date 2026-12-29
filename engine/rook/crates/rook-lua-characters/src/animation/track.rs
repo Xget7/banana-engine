@@ -98,6 +98,7 @@ pub(crate) struct Track {
     pub(crate) active: bool,
     pub(crate) moved: bool,
     pub(crate) stepped: bool,
+    pub(crate) read_from: u64,
     weight: Fade,
     /// Set by a change with no fade that takes the weight to nothing: the
     /// joints keep their pose and `WeightCurrent` then reads this.
@@ -135,6 +136,7 @@ impl Track {
             active: false,
             moved: false,
             stepped: false,
+            read_from: 0,
             weight: Fade {
                 from: 0.0,
                 to: 0.0,

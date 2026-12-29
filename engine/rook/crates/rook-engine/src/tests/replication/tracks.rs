@@ -325,3 +325,41 @@ fn a_registered_clip_reaches_the_other_side_and_is_bounded() {
         "dropped with its player"
     );
 }
+
+#[test]
+fn a_received_registered_clip_reads_unloaded_only_until_first_fetched() {
+    let setup = format!("{NPC}{REGISTER}");
+    let mut session = session_with(&setup, &["A"], 0.5, &Options::default());
+    let listen = format!(
+        r#"{NPC_ANIMATOR}.AnimationPlayed:Connect(function(t)
+            print(t.Looped)
+            task.wait(0.5)
+            print(t.Looped)
+        end)"#
+    );
+    session
+        .client(0)
+        .unwrap()
+        .run_extra_script(&listen)
+        .unwrap();
+    for script in [
+        "_G.id = register(3, 1) _G.track = play(animator, _G.id)",
+        "_G.track:Stop(0)",
+        "_G.track:Play(0)",
+    ] {
+        run_on(
+            &mut session,
+            &format!("local animator = {NPC_ANIMATOR} {script}"),
+        );
+    }
+    let heard = lines(session.client(0).unwrap());
+    assert_eq!(heard, ["false", "true", "true", "true"]);
+}
+
+fn run_on(session: &mut Session, script: &str) {
+    session
+        .server()
+        .run_extra_script(&format!("{REGISTER}{script}"))
+        .unwrap();
+    session.run_for(1.0);
+}

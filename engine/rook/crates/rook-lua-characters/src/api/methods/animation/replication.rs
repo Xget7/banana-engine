@@ -63,7 +63,10 @@ pub(crate) fn apply(lua: &Lua, from: Option<InstanceId>, message: &TrackMessage)
                 return Ok(());
             };
             with_world(lua, |w| {
-                if let Some(t) = w.area[AT].animation.tracks.get_mut(&track) {
+                let frame = w.scheduler.frame();
+                let a = &mut w.area[AT].animation;
+                a.fetch_replica(track, frame);
+                if let Some(t) = a.tracks.get_mut(&track) {
                     t.looped = looped;
                     t.priority = priority;
                 }

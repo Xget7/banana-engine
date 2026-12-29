@@ -172,7 +172,8 @@ Rook sends what is done to a track, with the track's settings at that moment, an
 - `Play`, `Stop` with its fade, `AdjustSpeed`, `AdjustWeight` and writes of `TimePosition`, `Looped` and `Priority` cross, and the receiver's track fires its own events (measured).
 - The receiver's track is named `Animation` and its Animation has no parent (measured).
   A `Play` of a track that was not playing gives the receiver a new track (measured, set `npc-tracks-reg`).
-  In `AnimationPlayed` Studio's receiver reads some new tracks with `Looped` false and `Priority` Action and others with the clip's values; the cause is unknown and Rook reads the clip's values (measured, set `npc-tracks-rep`).
+  A registered clip the receiver has not fetched for another side's track reads `Looped` false, `Priority` Action and `Length` 0 in `AnimationPlayed` and one frame after it, also when the receiver registered the same clip itself (measured, set `be649-cold`).
+  Approximation: Rook reads it from the second frame on, and Studio's two sessions differ on when it arrives.
 - A client that joins, or that a rig reaches later, starts a running track at `TimePosition` 0 with its current weight, speed, priority and looping (measured).
 - A client's tracks reach the server only from an Animator the server made in that player's own character: not from an NPC, even one the client owns, and not from an Animator the client made (measured).
 - The server passes them on to the other clients and never back to their player (Inference: Studio runs one player here).
