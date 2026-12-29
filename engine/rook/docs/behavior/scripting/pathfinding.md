@@ -139,9 +139,23 @@ A finish inside a refused material projects onto the nearest allowed polygon, wh
 The simplified outline of a patch can cut across the edge of a cell.
 Rook uses the polygons for material restrictions and checks the cells for gaps in the floor.
 
+On tiles with a level material boundary, the outside edge of the floor can affect which side of the patch a walk takes.
+When all materials in the tile and its one-stud border are traversable, the search includes faces whose upward normal exceeds 0.2, the foothold threshold.
+The height calculation and the search beside a forbidden material keep the 0.4 threshold.
+Including footholds in the latter search lost the infinite-cost Mud route.
+The choice of threshold is inferred from routes, and the walk still needs physical support for each leg.
+
+For the 16 by 24 patch on a 64 by 64 floor, Studio 0.751.0.7511605 gave the same routes for Sand and Mud when each was tested at both positions.
+The positions differ in the location of the tile boundary.
+With the floor centre 16 studs past the X tile edge and 48 past the Z edge, cost 4 takes the positive Z side and cost 16 takes the negative Z side.
+In a sweep in increments of 0.25 from cost 5, the first negative Z route was at 6.5 in Studio and 5.5 in Rook.
+With the centre 16 studs past both tile edges it was at 12 in Studio and 9.75 in Rook.
+Across 372 paths with both materials at both positions and another 274 with closer cost intervals, the foothold rule reduced the number of different paths from 127 to 65.
+Every previously matching path still matched.
+
 ## Remaining differences on smooth terrain
 
-In `BE-591/pathfinding-terrain` 82 of 107 rows match Studio.
+In `BE-591/pathfinding-terrain` 83 of 107 rows match Studio.
 
 - On a 30 degree slope Rook is up to 3.2 studs off, on 45 degrees 1 stud, and on top of a 1 stud step 0.5.
 - On a floor 1 stud above a cell border, Studio cuts the corners of the floor where Rook keeps them.
@@ -149,9 +163,8 @@ In `BE-591/pathfinding-terrain` 82 of 107 rows match Studio.
 - Changing the small region limit from 20 to 50 matches 32 more heights on the first floor and loses 20 on a 45 degree slope.
   Changing the rounding or the diagonal of every terrain quad also loses matches.
   Sampling 1 to 8 points along each side of a cell instead of clipping the triangles gives no more matching heights on 12 floors.
-- Studio chooses different routes around the wall, across water at cost 20, around Mud at cost 4 and on jumps up steep slopes.
-  At Mud cost 4 Studio passes on the positive Z side and Rook on the negative Z side.
-  Including the height of each portal in the cost calculation did not change that choice.
+- Studio chooses different routes around the wall, across water at cost 20 and on jumps up steep slopes.
+  Including the height of each portal in the material cost calculation did not resolve the different switching costs.
 - The tunnel surface readings, the low agent in the tunnel and the occlusion results after terrain edits also differ.
 
 ## The radius around a refused material

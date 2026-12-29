@@ -10,7 +10,7 @@ use super::super::polygons::{Joining, Polygon};
 use super::super::raster::{Area, Block, Grid, Window};
 use super::super::regions::Field;
 use super::super::{OPEN, TILE};
-use super::{Ground, WATER};
+use super::{FOOTHOLD, Ground, WATER};
 
 const GENTLE: f64 = 0.4;
 const TOUCHING: f32 = 1e-3;
@@ -76,7 +76,12 @@ fn stack(spans: &mut Vec<Span>, mut new: Span) {
     spans.insert(i, new);
 }
 
-fn rasterise(triangle: &TerrainTriangle, ring: Window, mut put: impl FnMut(IVec2, Span)) {
+fn rasterise(
+    triangle: &TerrainTriangle,
+    ring: Window,
+    minimum_up: f64,
+    mut put: impl FnMut(IVec2, Span),
+) {
     let corners = triangle
         .corners
         .map(|corner| (corner.as_dvec3() * CORNER_STEPS).round() / CORNER_STEPS);
@@ -107,7 +112,7 @@ fn rasterise(triangle: &TerrainTriangle, ring: Window, mut put: impl FnMut(IVec2
                     bottom,
                     top: top.max(bottom + 1),
                     surface: top,
-                    gentle: normal.y > GENTLE,
+                    gentle: normal.y > minimum_up,
                     material: triangle.material,
                 },
             );
@@ -149,12 +154,21 @@ fn polygons(ground: &Ground, tile: IVec2, joining: Joining) -> Option<cache::Til
     let overlaps = |sheet: &&Arc<super::Sheet>| {
         sheet.origin.cmplt(ring.hi).all() && (sheet.origin + sheet.size).cmpgt(ring.lo).all()
     };
+    let minimum_up = if matches!(joining, Joining::First)
+        && !ring
+            .iter()
+            .any(|cell| ground.level.areas.get(cell).is_barred())
+    {
+        f64::from(FOOTHOLD)
+    } else {
+        GENTLE
+    };
     for triangle in sheets
         .iter()
         .filter(overlaps)
         .flat_map(|sheet| &sheet.triangles)
     {
-        rasterise(triangle, ring, |cell, span| {
+        rasterise(triangle, ring, minimum_up, |cell, span| {
             if let Some(at) = ring.index(cell) {
                 stack(&mut spans[at], span);
             }
