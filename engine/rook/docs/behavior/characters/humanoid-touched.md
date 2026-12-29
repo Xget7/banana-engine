@@ -9,7 +9,9 @@ Measured in Studio 0.751 on 2026-12-25, with R6 and R15 characters, on the serve
 - `CanTouch` off on either part reports nothing. `CanCollide` off on the limb changes nothing.
 - A dead Humanoid still reports.
 - Standing still reports nothing. Walking on an R15 rig reports many brief floor contacts, which Rook does not imitate.
-- A rig with HipHeight 0 or walking into a wall repeats its contacts in Studio, and Rook reports each once (set `joints-touched`).
+- A rig with HipHeight 0 repeats its floor contacts in Studio, and Rook reports each once.
+- A rig walking into a wall touches it with the same limbs in both.
+  How many times each limb repeats differs, also between two sessions of Studio (set `joints-touched`).
   The states of a HipHeight 0 rig are the same in both, with and without leg parts (set `be626-hip0`).
   Both rest at the same height, in Freefall, and neither jumps, so what repeats in Studio is the floor contact of a rig at rest.
 - In `joints-touched` the feet and lower legs of the HipHeight 2 rig end exactly on the floor's surface.
