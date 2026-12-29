@@ -1437,3 +1437,6 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   The corners of terrain triangles are rounded to a tenth of a stud before path heights are read, so 138 of 140 heights match Studio on a floor 2 studs above a cell border, 1 before.
   A `VehicleSeat` turns its car by Studio's rule: the default car turns at 1.1 to 1.3 rad/s, where it spun at 7 since batch 117 and Studio's turns at 0.8 to 1.4.
   A car whose two sides turn against each other stays in place again, where it drove a circle at 4.4 studs a second since batch 118.
+- Studio batch 123, 2026-12-29: simulation `5f6cc2546744c65e` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch123`.
+  `GetTouchingParts` names a wall that a character pushes against, as Studio does.
+  When a weld joins or leaves an assembly, its touches end and begin again, so a script on `Touched` runs again when a character equips a tool.
