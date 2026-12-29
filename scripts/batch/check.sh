@@ -97,8 +97,7 @@ if [ "$mode" = merge ] && [ -n "$simulation" ] && [ $# = 0 ]; then
 fi
 if [ "$mode" = merge ] && [ -n "$simulation" ] && ! grep -qx rook-scene <<<"$crates"; then packages="$packages -p rook-scene"; fi
 if [ "$mode" = merge ] && grep -qE '^rook-(lua|physics|navigation|net)' <<<"$crates"; then
-  areas=rook-engine
-  ! grep -qx rook-lua <<<"$crates" || areas="$areas $(cd engine/rook/crates && echo rook-lua-*)"
+  areas="rook-engine $(cd engine/rook/crates && echo rook-lua-*)"
   for c in $areas; do grep -qx "$c" <<<"$crates" || packages="$packages -p $c"; done
 fi
 echo "$mode: ${packages:-no crate}; Studio: ${*:-none}"
