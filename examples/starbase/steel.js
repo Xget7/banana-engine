@@ -273,11 +273,9 @@ fn stagnation(rgb:vec3f,p:vec4f,n:vec3f,view:vec3f)->vec3f{
 fn weather(input: Finish)->@location(0) vec4f{
   let p=vec4f(input.local,input.body);
   let base=textureLoad(uncoated,vec2i(input.position.xy),0);
-  if(p.w>3.5 && p.w<4.5){return vec4f(tidalFlat(base.rgb,p.xyz),base.a);}
-  if(${tracing ? 'p.w>3.5 && p.w<5.5' : 'p.w>=2.'}){return base;}
+  var rgb=base.rgb;
   let n=input.normal*inverseSqrt(max(.000001,dot(input.normal,input.normal)));
   let view=ray(input.position.xy/vec2f(f.width,f.height));
-  var rgb=base.rgb;
   if(p.w<.5){
     let worldNormal=hullBasis(false)*n;
     rgb=heatStain(rgb,p.xyz,n,abs(dot(view,worldNormal)));
@@ -287,6 +285,7 @@ fn weather(input: Finish)->@location(0) vec4f{
     rgb=mix(rgb,orbitLight(rgb,p,n,view),airless);
   }
   ${tracing ? 'rgb=traceLighting(rgb,p,n,view,input.position,input.nozzle);' : ''}
+  if(p.w>3.5 && p.w<4.5){rgb=tidalFlat(rgb,p.xyz);}
   if(p.w<2.){rgb=stagnation(rgb,p,n,view);}
   if(input.nozzle<39u && f.sky.x>=0.){
     rgb=chamber(rgb,p.xyz,n,input.nozzle);
@@ -478,7 +477,7 @@ export function weatherPass(device, format, uniform, noise, repeat, full, tracin
       if (both) sunPass(encoder, 1, stack);
     }
     if (visibility) resizeLight(target.width, target.height);
-    if (visibility && values[236] >= 0 && time >= -4.9) {
+    if (visibility && values[236] >= 0) {
       const visible = encoder.beginRenderPass({
         colorAttachments: [],
         depthStencilAttachment: {

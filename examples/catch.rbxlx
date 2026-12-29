@@ -2807,7 +2807,7 @@ end
 local chapter, takeId, clock
 local flight, senseBurn = (function()
   local starts = {
-    starbase = -14,
+    starbase = -10,
     launch = 0,
     solar = 0,
     engines = 20,
@@ -2829,7 +2829,7 @@ local flight, senseBurn = (function()
   end
 
   local timing = {
-    { -14, -18.8, 0 },
+    { starts.starbase, starts.starbase - 4.8, 0 },
     { 0, -4.8, 0 },
     { 3.62, -1.18, 2.56 },
     { 4.8, 0, 3.84 },
@@ -3386,7 +3386,7 @@ local flight, senseBurn = (function()
     airspeed(met, altitude, jump)
     report("Time", elapsed)
     if clock < 0 then
-      workspace:SetAttribute("Flyover", 1 + clock / 14)
+      workspace:SetAttribute("Flyover", 1 - clock / starts.starbase)
     elseif jump or workspace:GetAttribute("Flyover") then
       workspace:SetAttribute("Flyover", nil)
     end
@@ -3744,13 +3744,13 @@ local function rise(x)
 end
 
 local coastPath = {
-  { -14, V(-4050, 249, 1418), V(-3180, 40, 1018), 31 },
-  { -11.3, V(-3860, 260, 1298), V(-2830, 24, 908), 33.2 },
-  { -9, V(-3360, 320, 985), V(-1530, 45, 515), 36.4 },
-  { -6, V(-1450, 357, 355), V(-8, 68, 4), 32.5 },
-  { -4, V(-637, 209, -55), V(-10, 75, 0), 30.5 },
-  { -2.6, V(-305, 123, -201), V(-9, 79, 0), 37.25 },
-  { -1.35, V(-65, 63, -229), V(-7, 78, 0), 42.4 },
+  { -10, V(-4050, 249, 1418), V(-3180, 40, 1018), 31 },
+  { -8.25, V(-3860, 260, 1298), V(-2830, 24, 908), 33.2 },
+  { -6.75, V(-3360, 320, 985), V(-1530, 45, 515), 36.4 },
+  { -4.7, V(-1450, 357, 355), V(-8, 68, 4), 32.5 },
+  { -3.3, V(-637, 209, -55), V(-10, 75, 0), 30.5 },
+  { -2.16, V(-305, 123, -201), V(-9, 79, 0), 37.25 },
+  { -1.14, V(-65, 63, -229), V(-7, 78, 0), 42.4 },
   { 0, V(74, 24, -211), V(-6, 78, 0), 45.4 },
   { 1, V(75.9, 24.63, -211.45), V(-6, 78, 0), 45.4 },
 }
@@ -3772,7 +3772,7 @@ local function flyby(t)
     end
     return a[k] + rise(u) * (b[k] - a[k]) + d * u * (1 - u) * ((1 - u) * m - u * n)
   end
-  return take(path(2), path(3), path(4), -0.018 * sin(pi * (t + 14) / 14))
+  return take(path(2), path(3), path(4), -0.018 * sin(pi * t / coastPath[1][1]))
 end
 
 local function fromTower(t, p)
@@ -4314,7 +4314,7 @@ do
         })
       end
       if program.IsLoaded and not cuedProgram then
-        program.TimePosition = math.max(0, 14 + playback)
+        program.TimePosition = math.max(0, playback - coastPath[1][1])
         program:Play()
         cuedProgram = true
       end
@@ -4325,7 +4325,7 @@ do
     prepare()
     local travel = workspace:GetAttribute("Flyover")
     if travel then
-      drive(lagoon, 0.19 * math.clamp((1 - travel) * 6, 0, 1), 0.87)
+      drive(lagoon, 0.115 * math.clamp((1 - travel) * 6, 0, 1), 0.87)
     elseif lagoon.Volume > 0 then
       drive(lagoon, 0, 0)
     end

@@ -20,11 +20,16 @@ async function probe() {
         vertices.push(x, y, z, 0, 0, 0, 1);
       }
     }
+    const roof = [
+      [-40, -40],
+      [40, -40],
+      [0, 40],
+    ].flatMap(([x, y]) => [x, y, 1, 0, 0, 0, 1]);
     const module = device.createShaderModule({
       code:
         intersection +
         `
-      @group(0) @binding(0) var<storage,read_write> distances:array<f32,6>;
+      @group(0) @binding(0) var<storage,read_write> distances:array<f32,8>;
       @compute @workgroup_size(1) fn examine(){
         let o=vec3f(.2,.5,0.);
         let d=vec3f(0.,0.,1.);
@@ -34,6 +39,8 @@ async function probe() {
         distances[3]=f32(intersectRay(2u,o,d,.95,true).facet);
         distances[4]=f32(intersectRay(2u,o,d,1.05,true).facet);
         distances[5]=intersectRay(2u,o+3.25*d,d,30.,false).distance;
+        distances[6]=campusOcclusion(o,d,0.);
+        distances[7]=campusOcclusion(o+2.*d,d,0.);
       }
     `,
     });
@@ -47,18 +54,21 @@ async function probe() {
       compute: { module, entryPoint: 'examine' },
     });
     const target = device.createBuffer({
-      size: 24,
+      size: 32,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
     });
     const readable = device.createBuffer({
-      size: 24,
+      size: 32,
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
     const group = device.createBindGroup({
       layout: pipeline.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: target } },
-        ...bindGeometry(device, [{ body: 2, vertices, indices }]),
+        ...bindGeometry(device, [
+          { body: 2, vertices, indices },
+          { body: 5, vertices: roof, indices: [0, 1, 2] },
+        ]),
       ],
     });
     const encoder = device.createCommandEncoder();
@@ -67,7 +77,7 @@ async function probe() {
     pass.setBindGroup(0, group);
     pass.dispatchWorkgroups(1);
     pass.end();
-    encoder.copyBufferToBuffer(target, 0, readable, 0, 24);
+    encoder.copyBufferToBuffer(target, 0, readable, 0, 32);
     device.queue.submit([encoder.finish()]);
     await readable.mapAsync(GPUMapMode.READ);
     return Array.from(new Float32Array(readable.getMappedRange()));
@@ -97,9 +107,10 @@ test('secondary rays find the nearest surface on either face and stop at the lig
     });
     if (exceptionDetails)
       assert.fail(exceptionDetails.exception?.description || exceptionDetails.text);
-    const [front, back, miss, before, behind, inside] = result.value;
+    const [front, back, miss, before, behind, inside, sheltered, exposed] = result.value;
     assert.deepEqual([front, back, miss, before, inside], [1, 1, 30, 0, 0.75]);
     assert.ok(behind > 0);
+    assert.ok(sheltered > 0.9 && exposed === 0, 'campus roof must occlude the yard below it only');
   } finally {
     await tab.close();
   }

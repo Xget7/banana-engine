@@ -57,9 +57,9 @@ fn tidalFlat(source:vec3f,position:vec3f)->vec3f{
   let fresnel=.024+.976*pow(1.-facing,5.);
   let skyHeight=saturate(reflect(-sight,n).y);
   let sky=mix(vec3f(.44,.528,.612),vec3f(.16,.252,.32),sqrt(skyHeight));
-  let sediment=mix(vec3f(.067,.132,.128),vec3f(.211,.198,.116),smoothstep(.12,.215,source.g));
+  let sediment=mix(vec3f(.104,.178,.17),vec3f(.222,.213,.144),smoothstep(.22,.52,map.g));
   let diffuse=.74+.26*dot(n,light);
-  let lagoon=mix(.57*land+.43*sediment,sky,.23+fresnel*.67)*diffuse;
+  let lagoon=mix(sediment,sky,.23+fresnel*.67)*diffuse;
   let ripple=.096*dot(n.xz,light.xz);
   let sunFlash=vec3f(1.,.83,.58)*glitter*.27;
   return mix(land,lagoon+sunFlash+vec3f(ripple),bank*smoothstep(.02,.98,map.b));

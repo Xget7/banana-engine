@@ -51,7 +51,7 @@ For the slowest shots, the engine rendered an extra view halfway between consecu
 
 The real-time player renders one view per frame.
 The standard flight takes about 49 seconds.
-The live cinematic replay spans 3 minutes and 12 seconds, including a 14-second camera pass from the factory to the launch pad.
+The live cinematic replay spans 3 minutes and 8 seconds, including a 10-second camera pass from the factory to the launch pad.
 A telephoto shot from the coast follows [reentry](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema&chapters&onboardAudio&scene=entry) and widens to reveal the tower as Super Heavy straightens.
 Scattered clouds drift between the observer and the booster until it drops below them.
 Distance softens the rumble and high frequencies of the engines while radio calls stay clear.
@@ -61,6 +61,8 @@ The [landing sequence](examples/starbase/CREDITS.md#starship-and-super-heavy) re
 The **Tres Raptor** chapter shows the three-engine approach.
 
 In the replay, [WebGPU shaders](examples/starbase/rays.js) trace reflected and shadow rays against the vehicle, the moving arms and the launch site.
+During the flyover, the factory casts shadows across the yard.
+Ambient occlusion darkens the joints between girders and the foot of each hangar where nearby surfaces block the sky.
 The [material pass](examples/starbase/steel.js) uses depth to reconstruct this light at the canvas resolution from one sample per 2 × 2 pixels.
 The ray tracer runs in shaders and needs no hardware ray tracing API.
 

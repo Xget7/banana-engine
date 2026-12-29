@@ -7,9 +7,7 @@ const albedo = {
   Mount: [0.22, 0.24, 0.28],
 };
 
-function hierarchy(models) {
-  const groups = [0, 1, 2, 3, 6, 7];
-  const world = models.filter(({ body }) => groups.includes(body));
+function hierarchy(world) {
   const faces = world.reduce((n, m) => n + m.indices.length / 3, 0);
   const bounds = new Float32Array(8 + 16 * faces);
   const links = new Uint32Array(bounds.buffer);
@@ -128,7 +126,7 @@ function hierarchy(models) {
   }
 
   let count = 0;
-  for (const body of groups) {
+  for (let body = 0; body < 8; body++) {
     const begin = count;
     for (const [m, model] of world.entries()) {
       if (model.body !== body) continue;
@@ -212,6 +210,24 @@ fn intersectRay(body:u32,origin:vec3f,direction:vec3f,maximum:f32,shadowOnly:boo
     }
   }
   return hit;
+}
+
+fn campusOcclusion(origin:vec3f,n:vec3f,phase:f32)->f32{
+  let axis=select(vec3f(0.,1.,0.),vec3f(1.,0.,0.),abs(n.y)>.92);
+  let tangent=normalize(cross(axis,n));
+  let bitangent=cross(n,tangent);
+  var blocked=0.;
+  for(var i=0;i<10;i++){
+    let r=(f32(i)+.5)*.1;
+    let a=phase+f32(i)*2.399963;
+    let dir=n*sqrt(1.-r)+(cos(a)*tangent+sin(a)*bitangent)*sqrt(r);
+    var d=intersectRay(5u,origin,dir,24.,false).distance;
+    if(dir.y<0.){
+      d=intersectRay(4u,origin,dir,d,false).distance;
+    }
+    blocked+=1.-smoothstep(0.,24.,d);
+  }
+  return blocked*.1;
 }
 `;
 
@@ -317,10 +333,16 @@ fn illuminate(input:Finish)->@location(0) vec4f{
   let p=vec4f(input.local,input.body);
   let hull=p.w<2.;
   let shield=p.w==1.125;
-  if(p.w>3.5 && p.w<5.5){return vec4f(0.);}
   let view=normalize(relative(p,f.eye));
   let n=visibleNormal(p,input.normal*inverseSqrt(max(.000001,dot(input.normal,input.normal))),view);
   let sunlight=normalize(f.sun.xyz);
+  if(p.w>3.5 && p.w<5.5){
+    let origin=p.xyz+.036*n;
+    let phase=6.283185*fract(52.982*fract(dot(input.position.xy,vec2f(.06711056,.00583715))));
+    let occlusion=campusOcclusion(origin,n,phase);
+    let shadow=dot(n,sunlight)>.025 && intersectRay(5u,origin,sunlight,320.,true).facet>0u;
+    return vec4f(occlusion,0.,0.,select(0.,1.,shadow));
+  }
   if(input.nozzle<36u){return castBell(input,view,n,sunlight);}
   let ndotl=dot(n,sunlight);
   let glossy=hull && !shield;
@@ -370,12 +392,13 @@ fn illuminate(input:Finish)->@location(0) vec4f{
 }
 
 fn traceLighting(base:vec3f,p:vec4f,normal:vec3f,view:vec3f,screenPos:vec4f,nozzle:u32)->vec3f{
-  if(f.sky.x<0. || f.time< -4.9){return base;}
+  let campus=p.w>3.5 && p.w<5.5;
+  if(f.sky.x<0. || (!campus && f.time< -4.9)){return base;}
   let glossy=p.w<2. && p.w!=1.125;
   let sunlight=normalize(f.sun.xyz);
   let n=visibleNormal(p,normal,view);
   let light=smoothstep(.025,.19,dot(n,sunlight));
-  if(!glossy && light<=0.){return base;}
+  if(!campus && !glossy && light<=0.){return base;}
   let dims=textureDimensions(secondary);
   let at=screenPos.xy*vec2f(dims)/vec2f(f.width,f.height)-.5;
   let near=vec2i(floor(at));
@@ -395,6 +418,12 @@ fn traceLighting(base:vec3f,p:vec4f,normal:vec3f,view:vec3f,screenPos:vec4f,nozz
     weight+=factor;
   }
   color/=max(.0001,weight);
+  if(campus){
+    let direct=light*color.a;
+    let shade=vec3f(.34,.30,.245)*direct;
+    let ambient=color.r*(.69-.32*light*(1.-direct));
+    return base*(1.-smoothstep(.015,.25,weight)*(shade+(1.-shade)*ambient));
+  }
   let contribution=smoothstep(-4.9,-2.4,f.time);
   let shade=color.a*light*smoothstep(.03,.28,weight)*contribution;
   let ambient=base*(1.-shade*vec3f(.352,.303,.241));
