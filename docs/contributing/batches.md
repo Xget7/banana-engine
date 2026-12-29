@@ -20,6 +20,7 @@ Use temporary copies of `page.sh` and `ship.sh` only where the editor runs.
 
 1. Group ready commits in the integration checkout and run `batch.sh <name> <filter>...` once before merging.
    It checks the changed area against both `relay-coverage` and `studio/sets` using saved Studio traces.
+   `touched.py` adds the sets of `studio/sets` whose scenes use what the changed files implement, so a filter only has to name what it misses.
    Report each collection's counts, exclusions and worse rows separately.
    Continue only when `/data/runner/integrate/<name>-gate` says `ok` with the checked commit.
 2. Build the simulation in the graphics checkout with `npm run build:sim` and create `<name>-built` in the integration directory.

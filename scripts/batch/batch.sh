@@ -17,7 +17,8 @@ python3 "$T/replay.py" --select "$@" || end "red no set in relay-coverage matche
 bash $T/check.sh merge origin/main "$PWD" "$@" > "$I/$n-check.log" 2>&1 || end "red check"
 [ "$(cat $I/merge/checked.commit)" = "$head" ] || end "red another commit was checked"
 cp $I/merge/checked "$I/$n-checked" || end "red copy failed"
-ACCEPT="$I/$n-accept" ONLY="$tickets $*" AHEAD=1 timeout 2400 python3 /data/runner/studio/regress.py "$I/$n-checked" > "$I/$n-regress.log" 2>&1 || end "red studio"
+touched=$(set -o pipefail; git diff --name-only origin/main HEAD | python3 "$T/touched.py") || end "red touched"
+ACCEPT="$I/$n-accept" ONLY="$tickets $* $touched" AHEAD=1 timeout 2400 python3 /data/runner/studio/regress.py "$I/$n-checked" > "$I/$n-regress.log" 2>&1 || end "red studio"
 changed=$(git diff --name-only origin/main HEAD) || end "red diff"
 export CARGO_INCREMENTAL=0 CARGO_NET_OFFLINE=true CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_TARGET_DIR=/build/banana/check
 if grep -qE 'rook-client|window' <<<"$changed"; then
