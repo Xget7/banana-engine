@@ -22,6 +22,8 @@ Use temporary copies of `page.sh` and `ship.sh` only where the editor runs.
    It checks the changed area against both `relay-coverage` and `studio/sets` using saved Studio traces.
    `touched.py` adds the sets of `studio/sets` whose scenes use what the changed files implement, so a filter only has to name what it misses.
    Report each collection's counts, exclusions and worse rows separately.
+   A row that already differed from Studio counts once however far it moves, so also read `<name>-further.log`, where `drift.py` lists the rows that moved further from Studio than its two sessions are apart.
+   Fix or explain each one before publishing.
    Continue only when `/data/runner/integrate/<name>-gate` says `ok` with the checked commit.
 2. Build the simulation in the graphics checkout with `npm run build:sim` and create `<name>-built` in the integration directory.
    Set `BANANA_RUNNER` to the SSH host, `BANANA_ENGINE` to the editor repository, `CHECKOUT` to a clean checkout with fixtures and `WORK` to the results folder.
