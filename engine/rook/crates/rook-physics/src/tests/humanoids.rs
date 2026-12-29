@@ -524,18 +524,24 @@ fn a_sitter_feels_no_floor() {
 /// and stays up only because that box sits flat, feeling no floor.
 #[test]
 fn sitting_on_the_floor_drops_onto_the_root() {
-    let mut dom = Dom::new();
-    let mut physics = Physics::new();
-    let mut drive = standing(&mut dom, &mut physics);
-    drive.sit = true;
-    frames(&mut dom, &mut physics, &drive, 60);
-    assert_eq!(physics.humanoid_state(drive.humanoid), Some(State::Seated));
-    let height = position(&dom, drive.root).y;
-    assert!((height - 1.5).abs() < 0.05, "root at {height}");
-    let lean = lean(&dom, drive.root);
-    assert!(lean < 0.1, "leaning {lean} degrees");
-    let report = physics.humanoid_reports(&dom).remove(0);
-    assert_eq!(report.floor_material, None);
+    for (stood, platform) in [(0, false), (180, false), (180, true)] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        let mut drive = standing(&mut dom, &mut physics);
+        frames(&mut dom, &mut physics, &drive, stood);
+        (drive.sit, drive.platform_stand) = (!platform, platform);
+        frames(&mut dom, &mut physics, &drive, 60);
+        let case = format!("stood {stood} frames, platform {platform}");
+        let height = position(&dom, drive.root).y;
+        assert!((height - 1.5).abs() < 0.05, "root at {height}, {case}");
+        let lean = lean(&dom, drive.root);
+        assert!(lean < 0.1, "leaning {lean} degrees, {case}");
+        if !platform {
+            assert_eq!(physics.humanoid_state(drive.humanoid), Some(State::Seated));
+            let report = physics.humanoid_reports(&dom).remove(0);
+            assert_eq!(report.floor_material, None);
+        }
+    }
 }
 
 /// Measured: leaned past where its box tips, a sitter lies where it falls,

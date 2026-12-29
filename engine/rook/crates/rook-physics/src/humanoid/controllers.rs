@@ -145,7 +145,8 @@ impl Physics {
         let held = upright && !floats;
         let gravity = if held { 0.0 } else { 1.0 };
         if rb.gravity_scale() != gravity {
-            rb.set_gravity_scale(gravity, true);
+            rb.set_gravity_scale(gravity, false);
+            rb.wake_up(true);
         }
         let changed = if upright {
             self.upright.insert(body)
