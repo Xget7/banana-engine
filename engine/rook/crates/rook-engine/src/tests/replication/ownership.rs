@@ -14,7 +14,7 @@ const SETUP: &str = r#"
     local crate = Instance.new("Part")
     crate.Name = "Crate"
     crate.Size = Vector3.new(2, 2, 2)
-    crate.Position = Vector3.new(20, 1, 20)
+    crate.Position = Vector3.new(34, 1, 20)
     crate.Parent = workspace
 "#;
 
@@ -171,7 +171,7 @@ fn a_client_cant_move_what_it_doesnt_own() {
     s.client(0).unwrap().run_extra_script(DRAG).unwrap();
     s.run_for(1.0);
     let at = position(s.server(), crate_of(s.server()));
-    assert!(at.distance(glam::Vec3::new(20.0, 1.0, 20.0)) < 0.1, "{at}");
+    assert!(at.distance(glam::Vec3::new(34.0, 1.0, 20.0)) < 0.1, "{at}");
 }
 
 /// The ownership API's answers and errors (measured in Studio 0.747).
@@ -516,7 +516,7 @@ fn the_owner_simulates_the_whole_mechanism() {
             local crate = workspace.Crate
             local trailer = crate:Clone()
             trailer.Name = "Trailer"
-            trailer.Position = Vector3.new(20, 1, 24)
+            trailer.Position = Vector3.new(34, 1, 24)
             trailer.Parent = workspace
             local rope = Instance.new("RopeConstraint")
             local x, y = Instance.new("Attachment"), Instance.new("Attachment")
@@ -539,7 +539,7 @@ fn the_owner_simulates_the_whole_mechanism() {
             mover.P = 25000
             mover.D = 1500
             mover.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-            mover.Position = Vector3.new(20, 5, 24)
+            mover.Position = Vector3.new(34, 5, 24)
             mover.Parent = workspace.Trailer
             "#,
         )
@@ -551,7 +551,7 @@ fn the_owner_simulates_the_whole_mechanism() {
     drop(w);
     let held = position(s.server(), trailer);
     assert!(
-        held.distance(glam::Vec3::new(20.0, 5.0, 24.0)) < 0.5,
+        held.distance(glam::Vec3::new(34.0, 5.0, 24.0)) < 0.5,
         "the server sees the client lift the trailer: {held}"
     );
 }
@@ -586,7 +586,7 @@ fn replacing_an_owned_part_starts_afresh_and_outlives_its_owner() {
         local crate = workspace.Crate
         local trailer = crate:Clone()
         trailer.Name = "Trailer"
-        trailer.Position = Vector3.new(20, 1, 24)
+        trailer.Position = Vector3.new(34, 1, 24)
         trailer.Parent = workspace
         local rope = Instance.new("RopeConstraint")
         local x, y = Instance.new("Attachment"), Instance.new("Attachment")
@@ -612,7 +612,7 @@ fn replacing_an_owned_part_starts_afresh_and_outlives_its_owner() {
         r#"
         local crate = workspace.Trailer:Clone()
         crate.Name = "Crate"
-        crate.Position = Vector3.new(20, 1, 20)
+        crate.Position = Vector3.new(34, 1, 20)
         crate.Parent = workspace
         "#,
     );
