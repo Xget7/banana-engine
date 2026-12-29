@@ -536,6 +536,9 @@ impl Piece {
                     .motor_max_force(axis, friction);
             }
         }
+        if matches!(self, Self::Hinge { .. }) {
+            b.0.bearing_friction = BEARING_FRICTION;
+        }
         let [f1, f2] = self.aimed(ends, bodies).unwrap_or(ends);
         b.local_frame1(f1)
             .local_frame2(f2)
@@ -611,6 +614,7 @@ pub(crate) enum Drive {
 /// 0.1 s to close the last 9 degrees).
 pub(crate) const SERVO_GAIN: f32 = 20.0;
 
+pub(super) const BEARING_FRICTION: [f32; 2] = [0.02, 0.03];
 const USUAL_RESPONSIVENESS: f32 = 45.0;
 
 fn gain(responsiveness: f32) -> f32 {
@@ -637,6 +641,7 @@ fn winch_drive(dom: &Dom, id: InstanceId) -> Option<Drive> {
 /// gains, high enough that motors reach their speed or angle within a step
 /// or two, as Roblox's do (Approximation).
 const MOTOR_DAMPING: f32 = 1.0e4;
+const HINGE_MOTOR_DAMPING: f32 = 1.0e5;
 const ANGLE_STIFFNESS: f32 = 1.0e6;
 const ANGLE_DAMPING: f32 = 1.0e3;
 
@@ -722,7 +727,12 @@ pub(crate) fn apply_drive(
         Drive::Speed {
             speed, max_torque, ..
         } => {
-            j.set_motor(axis, 0.0, speed, 0.0, MOTOR_DAMPING);
+            let damping = if j.bearing_friction != [0.0; 2] {
+                HINGE_MOTOR_DAMPING
+            } else {
+                MOTOR_DAMPING
+            };
+            j.set_motor(axis, 0.0, speed, 0.0, damping);
             j.set_motor_max_force(axis, max_torque.max(0.0));
         }
         Drive::Servo {

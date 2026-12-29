@@ -106,8 +106,15 @@ pub(super) unsafe fn solve_pass(
         // overflow stage) touch bodies no other concurrent constraint touches.
         let vs = unsafe { &mut *ctx.velocity_solver };
         let joints = unsafe { &mut *ctx.joint_constraints };
-        for row in ctx.joint_rows[joint_id].clone() {
-            let c = &mut joints.velocity_constraints[row];
+        let rows = &mut joints.velocity_constraints[ctx.joint_rows[joint_id].clone()];
+        let bearing = rows.last().is_some_and(|r| {
+            matches!(
+                r.writeback_id,
+                crate::dynamics::solver::WritebackId::Friction(_)
+            )
+        });
+        let count = rows.len() - usize::from(bearing);
+        for c in &mut rows[..count] {
             if wo_bias {
                 c.remove_bias_from_rhs();
             }
@@ -115,6 +122,11 @@ pub(super) unsafe fn solve_pass(
                 c.warmstart(&mut vs.solver_bodies);
             }
             c.solve(&mut vs.solver_bodies);
+        }
+        #[cfg(feature = "dim3")]
+        if bearing {
+            joints.velocity_constraints_builder[joint_id]
+                .solve_bearing(&mut vs.solver_bodies, rows);
         }
     };
     let solve_joint_chunk = |chunk_id: usize| {

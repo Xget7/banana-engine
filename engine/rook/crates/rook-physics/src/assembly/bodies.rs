@@ -502,13 +502,16 @@ impl Physics {
         let sliding = c.parent().is_some_and(|b| self.sliding.contains_key(&b));
         let rolled =
             (self.colliders.get(&collider)).is_some_and(|part| self.wheels.contains_key(part));
-        let mut hooks = if flying || held || sliding || rolled {
+        let cylinder = c.shape().as_cylinder().is_some();
+        let round = cylinder
+            && c.parent()
+                .is_some_and(|b| self.world.bodies[b].is_dynamic());
+        let mut hooks = if flying || held || sliding || rolled || round {
             ActiveHooks::MODIFY_SOLVER_CONTACTS
         } else {
             contacts::hooks_for(c.user_data, body)
         };
-        if c.shape().as_cylinder().is_some()
-            || (self.colliders.get(&collider)).is_some_and(|&part| self.passing.holds(part))
+        if cylinder || (self.colliders.get(&collider)).is_some_and(|&part| self.passing.holds(part))
         {
             hooks |= ActiveHooks::FILTER_CONTACT_PAIRS;
         }

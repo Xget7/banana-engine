@@ -350,6 +350,18 @@ impl JointConstraint<Real, 1> {
             );
             len += 1;
         }
+        #[cfg(feature = "dim3")]
+        if joint.has_bearing() {
+            out[len] = builder.motor_angular(
+                [joint_id],
+                body1,
+                body2,
+                0,
+                &MotorParameters::default(),
+                WritebackId::Friction(DIM),
+            );
+            len += 1;
+        }
         JointConstraintHelper::finalize_constraints(&mut out[start..len]);
 
         len

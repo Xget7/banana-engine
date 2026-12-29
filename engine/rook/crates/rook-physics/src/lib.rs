@@ -243,7 +243,7 @@ pub struct Physics {
     landed: Vec<RigidBodyHandle>,
     /// Bodies moving across the ground, which [`contacts::Mixer`] keeps
     /// from catching on the side of the next floor.
-    sliding: FxHashMap<RigidBodyHandle, f32>,
+    sliding: FxHashMap<RigidBodyHandle, step::Slide>,
     placed_at: FxHashMap<RigidBodyHandle, rapier3d::math::Pose>,
     rehung: FxHashSet<RigidBodyHandle>,
     bounced: contacts::Bounced,

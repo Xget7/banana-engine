@@ -119,7 +119,8 @@ const ROLLING_SINK: f32 = 0.0505;
 const SINK_LOST_TO_SLIP: f32 = 0.00267;
 const SETTLED_SINK: f32 = 0.0465;
 const SINKING: f32 = 0.011 / crate::STEP_HZ as f32;
-pub(super) const TRAVELLING: f32 = 2.0;
+const SPINNING_SINK: f32 = 0.017;
+const TRAVELLING: f32 = 2.0;
 pub(super) const TURNING: f32 = 0.3;
 const SLIPPING: f32 = 0.75;
 
@@ -149,13 +150,75 @@ fn wheel_sink(
         .length()
         .max(lean.map_or(0.0, |l| l.worst));
     let sunk = f32::from_bits(*m.user_data);
-    if travel.length() <= TRAVELLING || rolling.length() <= TURNING {
+    if rolling.length() <= TURNING {
         sunk
+    } else if travel.length() <= TRAVELLING {
+        sunk.max((sunk + SINKING).min(SPINNING_SINK))
     } else if slip > SLIPPING {
         rolling_sink(slip)
     } else {
         (sunk + SINKING).min(SETTLED_SINK)
     }
+}
+
+fn cylinder_support(context: &mut ContactModificationContext, sign: f32, powered: bool) {
+    let [wheel, floor] = if sign < 0.0 {
+        [context.collider1, context.collider2]
+    } else {
+        [context.collider2, context.collider1]
+    }
+    .map(|c| &context.colliders[c]);
+    let Some((cylinder, block)) = wheel.shape().as_cylinder().zip(floor.shape().as_cuboid()) else {
+        return;
+    };
+    let axis = wheel.position().rotation * Vector::Y;
+    let half = cylinder.half_height;
+    let projected = (floor.position().rotation.inverse() * axis)
+        .abs()
+        .dot(block.half_extents);
+    let offset = (floor.position().translation - wheel.position().translation).dot(axis);
+    if offset.abs() + half >= projected {
+        return;
+    }
+    let Some(body) = wheel.parent().and_then(|h| context.bodies.get(h)) else {
+        return;
+    };
+    let Some(m) = context.rigid_mut() else {
+        return;
+    };
+    let tilt = if powered { 0.001 } else { 0.02 };
+    if m.normal.dot(axis).abs() >= tilt {
+        return;
+    }
+    let out = *m.normal * sign;
+    let center = wheel.position().translation;
+    let turn = body.angvel().cross(-out * cylinder.radius);
+    if !powered
+        && turn.length() > TRAVELLING
+        && (body.velocity_at_point(center) + turn).length() < SLIPPING
+    {
+        for c in m.solver_contacts.iter_mut() {
+            let lever = out.dot(center - (c.anchor1 + c.anchor2) * 0.5);
+            let shift = out * (lever - cylinder.radius + SKIN * 0.5);
+            c.anchor1 += shift;
+            c.anchor2 += shift;
+        }
+    }
+    if body.angvel().dot(out).abs() < DEAD {
+        return;
+    }
+    let [one, two] = &mut m.solver_contacts[..] else {
+        return;
+    };
+    let (edge, support) = if (two.anchor1 - one.anchor1).dot(axis) * offset >= 0.0 {
+        (one, two)
+    } else {
+        (two, one)
+    };
+    let inward = 0.5 * (1.0 - offset.abs() / (projected + half));
+    support.anchor1 = support.anchor1.lerp(edge.anchor1, inward);
+    support.anchor2 = support.anchor2.lerp(edge.anchor2, inward);
+    support.dist += (edge.dist - support.dist) * inward;
 }
 
 const SETTLING: f32 = 2.0;
@@ -361,7 +424,7 @@ pub(crate) struct Mixer<'a> {
     pub(crate) flying: &'a FxHashSet<RigidBodyHandle>,
     pub(crate) upright: &'a FxHashSet<RigidBodyHandle>,
     pub(crate) landed: &'a [RigidBodyHandle],
-    pub(crate) sliding: &'a FxHashMap<RigidBodyHandle, f32>,
+    pub(crate) sliding: &'a FxHashMap<RigidBodyHandle, crate::step::Slide>,
     pub(crate) passing: &'a Passing,
     pub(crate) bounced: &'a Bounced,
     pub(crate) parts: &'a FxHashMap<ColliderHandle, InstanceId>,
@@ -403,7 +466,7 @@ impl Mixer<'_> {
     fn standing_depth(&self, context: &ContactModificationContext) -> Option<f32> {
         [context.rigid_body1, context.rigid_body2]
             .into_iter()
-            .filter_map(|body| self.sliding.get(&body?).copied())
+            .filter_map(|body| self.sliding.get(&body?).map(|s| s.depth))
             .reduce(f32::max)
     }
 }
@@ -485,6 +548,11 @@ impl PhysicsHooks for Mixer<'_> {
                 .find(|&p| self.wheels.contains_key(p))
         });
         let rolled = wheel.is_some();
+        if let Some((_, sign)) = alone
+            && !falling
+        {
+            cylinder_support(context, sign, rolled);
+        }
         let lean = wheel.and_then(|p| self.leans.get(p)).copied();
         let sunk = match alone {
             Some((body, _)) if rolled => wheel_sink(context, body, belt, lean),

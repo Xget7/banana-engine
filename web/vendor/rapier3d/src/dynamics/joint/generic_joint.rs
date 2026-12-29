@@ -303,6 +303,9 @@ pub struct GenericJoint {
     /// For coupled degrees of freedoms (DoF), only the first linear (resp. angular) coupled DoF motor and `motor_axes`
     /// bitmask is applied to the coupled linear (resp. angular) axes.
     pub motors: [JointMotor; SPATIAL_DIM],
+    #[doc(hidden)]
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub bearing_friction: [Real; 2],
     /// The coefficients controlling the joint constraints’ softness.
     pub softness: SpringCoefficients<Real>,
     /// Are contacts between the attached rigid-bodies enabled?
@@ -324,6 +327,7 @@ impl Default for GenericJoint {
             coupled_axes: JointAxesMask::empty(),
             limits: [JointLimits::default(); SPATIAL_DIM],
             motors: [JointMotor::default(); SPATIAL_DIM],
+            bearing_friction: [0.0; 2],
             softness: SpringCoefficients::joint_defaults(),
             contacts_enabled: true,
             enabled: JointEnabled::Enabled,
@@ -333,6 +337,12 @@ impl Default for GenericJoint {
 }
 
 impl GenericJoint {
+    pub(crate) fn has_bearing(&self) -> bool {
+        cfg!(feature = "dim3")
+            && self.locked_axes == JointAxesMask::LOCKED_REVOLUTE_AXES
+            && self.bearing_friction != [0.0; 2]
+    }
+
     /// Creates a new generic joint that locks the specified degrees of freedom.
     #[must_use]
     pub fn new(locked_axes: JointAxesMask) -> Self {
@@ -352,7 +362,8 @@ impl GenericJoint {
             (self.motor_axes.bits() & !self.locked_axes.bits() & JointAxesMask::LIN_AXES.bits())
                 == 0;
         #[cfg(feature = "dim3")]
-        let motors_ok = (self.motor_axes.bits() & !self.locked_axes.bits()) == 0;
+        let motors_ok =
+            (self.motor_axes.bits() & !self.locked_axes.bits()) == 0 && !self.has_bearing();
         motors_ok && (self.limit_axes & self.coupled_axes).is_empty()
     }
 

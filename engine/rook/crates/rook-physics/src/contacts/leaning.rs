@@ -1,13 +1,18 @@
 use super::*;
 use crate::assembly::bodies::Home;
 
-const LEAN: f32 = 0.006;
+const LEAN: f32 = 1.0 / 60.0;
+const HOPPING: f32 = 25.0;
 const DEEPEST_LEAN: f32 = 0.0225;
+const ROCKING_DEPTH: f32 = 0.03;
+const SETTLE: f32 = 2.0 / crate::STEP_HZ as f32;
+const REBOUND: f32 = 1.25;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Lean {
     pub(crate) worst: f32,
     pub(crate) extra: f32,
+    mean: f32,
 }
 
 struct Turning {
@@ -15,20 +20,28 @@ struct Turning {
     carrier: RigidBodyHandle,
     slip: f32,
     turn: Vector,
+    mean: f32,
 }
 
 impl crate::Physics {
     pub(crate) fn lean_vehicles(&mut self) {
-        self.leans.clear();
         if self.wheels.len() < 2 {
+            self.leans.clear();
             return;
         }
         let rolling: Vec<Turning> = (self.wheels.iter())
             .filter_map(|(&part, &hinge)| self.rolling(part, hinge))
             .collect();
-        let mut slips: FxHashMap<RigidBodyHandle, [f32; 2]> = FxHashMap::default();
+        self.leans.clear();
+        let mut slips: FxHashMap<RigidBodyHandle, [f32; 4]> = FxHashMap::default();
         for wheel in &rolling {
-            let [least, worst] = slips.entry(wheel.carrier).or_insert([wheel.slip; 2]);
+            let [least, worst, slowest, fastest] =
+                slips
+                    .entry(wheel.carrier)
+                    .or_insert([wheel.slip, wheel.slip, f32::INFINITY, 0.0]);
+            let speed = wheel.turn.length();
+            *slowest = slowest.min(speed);
+            *fastest = fastest.max(speed);
             *least = least.min(wheel.slip);
             *worst = worst.max(wheel.slip);
         }
@@ -49,13 +62,21 @@ impl crate::Physics {
             if steered.contains(&wheel.carrier) || opposed.contains(&wheel.carrier) {
                 continue;
             }
-            let [least, worst] = slips[&wheel.carrier];
-            let extra = if mixing::rolling_sink(worst) > 0.0 {
-                (LEAN * (wheel.slip - least)).min(DEEPEST_LEAN)
+            let [least, worst, slowest, fastest] = slips[&wheel.carrier];
+            if fastest > HOPPING {
+                continue;
+            }
+            let depth = LEAN * (wheel.slip - least);
+            let (extra, mean) = if mixing::rolling_sink(worst) == 0.0 {
+                (0.0, 0.0)
+            } else if fastest - slowest < mixing::TURNING {
+                let depth = depth.min(ROCKING_DEPTH);
+                let mean = wheel.mean + SETTLE * (depth - wheel.mean);
+                (depth - REBOUND * mean, mean)
             } else {
-                0.0
+                (depth.min(DEEPEST_LEAN), 0.0)
             };
-            self.leans.insert(wheel.part, Lean { worst, extra });
+            self.leans.insert(wheel.part, Lean { worst, extra, mean });
         }
     }
 
@@ -72,11 +93,12 @@ impl crate::Physics {
         let along = |v: Vector| v - up * v.dot(up);
         let travel = along(body.linvel());
         let turn = along(body.angvel().cross(-up * radius));
-        (travel.length() > mixing::TRAVELLING && turn.length() > mixing::TURNING).then(|| Turning {
+        (turn.length() > mixing::TURNING).then(|| Turning {
             part,
             carrier,
             slip: (travel + turn).length(),
             turn,
+            mean: self.leans.get(&part).map_or(0.0, |l| l.mean),
         })
     }
 }

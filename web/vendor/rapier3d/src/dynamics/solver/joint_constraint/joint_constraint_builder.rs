@@ -31,6 +31,48 @@ pub struct JointConstraintBuilder {
 }
 
 impl JointConstraintBuilder {
+    fn num_rows(&self) -> usize {
+        joint_data_num_constraints(&self.joint) + usize::from(self.joint.has_bearing())
+    }
+
+    #[cfg(feature = "dim3")]
+    pub fn solve_bearing(&self, bodies: &mut SolverBodies, rows: &mut [JointConstraint<Real, 1>]) {
+        let (brake, reactions) = rows.split_last_mut().unwrap();
+        let first = self.body2 == u32::MAX
+            || (self.body1 != u32::MAX
+                && self.joint.local_frame1.translation.length_squared()
+                    <= self.joint.local_frame2.translation.length_squared());
+        let (body, frame) = if first {
+            (self.body1, self.joint.local_frame1)
+        } else {
+            (self.body2, self.joint.local_frame2)
+        };
+        let rotation = bodies.get_pose(body).rotation;
+        let arm = rotation * frame.translation;
+        let axis = rotation * frame.rotation * crate::math::Vector::X;
+        let moment = reactions
+            .iter()
+            .fold(crate::math::Vector::ZERO, |sum, row| {
+                let angular = if first { row.ang_jac1 } else { row.ang_jac2 };
+                sum + (angular - arm.cross(row.lin_jac)) * row.impulse
+            });
+        let load = moment.cross(axis).length();
+        let [moving, resting] = self.joint.bearing_friction;
+        let v1 = bodies.get_vel(self.body1);
+        let v2 = bodies.get_vel(self.body2);
+        let slip = brake.lin_jac.dot(v2.linear - v1.linear) + brake.ang_jac2.dot(v2.angular)
+            - brake.ang_jac1.dot(v1.angular);
+        brake.remove_bias_from_rhs();
+        let demand = brake.impulse + brake.inv_lhs * (slip + brake.rhs);
+        let limit = if demand.abs() <= resting * load {
+            resting
+        } else {
+            moving
+        } * load;
+        brake.impulse_bounds = [-limit, limit];
+        brake.solve(bodies);
+    }
+
     pub fn generate(
         joint: &ImpulseJoint,
         bodies: &RigidBodySet,
@@ -62,8 +104,7 @@ impl JointConstraintBuilder {
         // stripped (the reserved row count must match the stripped lowering).
         super::strip_soft_frame_angular_axes(&mut out_builder.joint, rb1, rb2);
 
-        *out_constraint_id +=
-            crate::dynamics::solver::joint_data_num_constraints(&out_builder.joint);
+        *out_constraint_id += out_builder.num_rows();
     }
 
     /// Updates the warm-start seeds (the impulses written back at the end of

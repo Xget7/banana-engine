@@ -235,12 +235,13 @@ impl Physics {
             return;
         }
         let (c0, c1) = joints::hinge_frames(dom, &j);
-        let joint = GenericJointBuilder::new(JointAxesMask::LOCKED_REVOLUTE_AXES)
+        let mut joint = GenericJointBuilder::new(JointAxesMask::LOCKED_REVOLUTE_AXES)
             .local_frame1(hinge_pose(off0 * c0))
             .local_frame2(hinge_pose(off1 * c1))
             // Inference: hinged parts touch face to face and still turn
             // freely in Roblox, so they mustn't rub.
             .contacts_enabled(false);
+        joint.0.bearing_friction = constraints::BEARING_FRICTION;
         let handle = self.world.insert_impulse_joint(b0, b1, joint);
         self.hinges.insert(id, handle);
         if let Some(input) = hinge_input(dom, &j) {

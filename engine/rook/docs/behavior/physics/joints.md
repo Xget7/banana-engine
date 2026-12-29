@@ -281,6 +281,33 @@ A model with only that rule and no fitted number gives the turning points of a 1
   From a horizontal start 3 studs out it turns at 165.7, 23.4 and 150.3 degrees in Studio, and in Rook at 165.5, 23.6 and 150.1.
   From 8 studs it first turns at 174.2 in Studio and at 172.1 in Rook, because Studio changes [its steps](timestepping.md#observed) later than Rook when a part speeds up and slows down.
 
+### Friction at a hinge
+
+A hinge supports a bending moment about the two axes perpendicular to its pin.
+The magnitude of that moment sets the torque the hinge can resist about the pin.
+From rest it holds up to 3 percent of the bending moment.
+While turning it opposes the relative spin with 2 percent, in addition to each part's ordinary angular damping.
+This applies to both `Rotate` and `HingeConstraint`, even in the air.
+
+Measured in Studio 0.751 with a horizontal pin and a cylinder of radius 2 starting at 40 rad/s (BE-611, `be611-axleload`).
+Moving the pivot along the axle changes the bending moment by the wheel's weight times the offset.
+
+| Pivot offset in studs | Studio spin after about 1 s in rad/s | Rook spin after 1 s in rad/s |
+|---|---|---|
+| 0 | 38.008 | 38.000 |
+| 0.5 | 37.055 | 37.044 |
+| 1 | 36.102 | 36.088 |
+| 2 | 34.197 | 34.174 |
+
+Lifting the wheel by its weight or turning the pin vertical leaves 38.008 at every measured offset.
+The load is the length of the vector sum (`be611-axletorque`).
+An applied torque that cancels gravity's moment also cancels the extra drag.
+Bending torques of 0.6 and 0.8 about perpendicular axes give the same drag as 1 about either axis.
+With an offset of 0.5, a drive torque of 0.015 times the weight holds the wheel still, and 0.016 starts it and gives 0.58 rad/s after a second (`be611-axlehold`).
+
+Rook takes the reaction torque about the joint anchor from the constraint impulses on each solver pass.
+The brake is separate from the motor, so a free hinge can hold a load and a driven one still has its own torque limit.
+
 ### Motored wheels
 
 Measured in Studio 0.751 (set `car-speeds`): a car on four 3-stud cylinder wheels, `HingeConstraint` motors at w rad/s, 8 copies each.
@@ -301,7 +328,14 @@ A wheel that slips sinks less.
 In Studio 0.751 a motored 4-stud wheel held at one speed (sets `be611-sink`, `be611-roll` and `be611-fine`) settles at 0.055 - 0.00267 times its slip in studs a second, whichever way it slips: 0.048 at 2.5, 0.035 at 7.5, 0.015 at 15.
 Above about 20 it hops between 0.03 deep and 0.02 clear of the floor.
 A wheel that spins in one place stays at 0.005, and one that rolls without slipping sinks slowly, about 0.011 studs a second.
-Rook follows the depths for a wheel that travels at 2 studs a second or more, keeps the depth of one that travels slower, and does not hop.
+Rook follows the measured depths above 2 studs/s.
+At lower travel speeds Rook lets the contact deepen at the same 0.011 studs/s as a rolling wheel until it has sunk 0.017 studs.
+In `be611-launch`, with just one side turning at 1.875 rad/s, the powered wheels were about 0.002 studs deep after 0.27 s and 0.004 to 0.008 after 1 s.
+In the other session the car settled at a lean of 0.0024 radians, a difference of 0.017 studs across the 7 studs between the wheels.
+Rook uses this difference as an approximate upper bound on the depth during launch.
+It can overestimate how far a single spinning wheel sinks.
+Giving the wheels the full depth immediately let the car accelerate too early.
+This approximates the difference in support between a spinning wheel and a stationary one during launch.
 A motored wheel that its motor holds still slides near the surface, like one that slips.
 
 ## Mass of an animated assembly
@@ -314,20 +348,27 @@ The inertia follows the same pose (Inference).
 
 ### Skid steering and driven wheels that disagree
 
-Measured in Studio 0.751 (sets `vehicle-turn103` and `vehicle-friction103`): a 4 by 1 by 14 body on four 4-stud wheels, averaged from 4 to 8 seconds or later, where identical cars give identical values.
-Locked and freewheeling cars slide the same distance in both, so the friction coefficient and the loads are not the difference.
+The car in `vehicle-turn103` and `vehicle-friction103` has a 4 by 1 by 14 body and four 4-stud wheels.
+The table gives averages starting after 4 seconds, with speed in studs/s and yaw in rad/s.
+The Studio column uses the first recording in Studio 0.751.
+Locked and freewheeling cars lose speed at the same rate in a sideways slide.
+Their stopping distance also depends on the [length of each step](friction.md#reading-the-vehicle-sets).
 
 | Motor speed left, right | Studio speed, yaw | Rook speed, yaw |
 |---|---|---|
-| 7.5, -7.5 | 0.00, 1.11 | 0.33, 1.04 |
-| 3.75, 0 | 1.94, 0.21 | 1.86, 0.19 |
-| 7.5, 0 | 4.34, 0.44 | 4.51, 0.44 |
-| 15, 0 | 12.33, 1.13 | 13.09, 1.10 |
-| 7.5, 3.75 | 7.58, 0.03 | 7.47, 0.00 |
-| 7.5, 5.625 | 11.24, 0.02 | 11.16, 0.00 |
-| 15, 7.5 | 20.56, 0.55 | 16.26, 0.28 |
+| 7.5, -7.5 | 0.00, 1.11 | 0.30, 1.09 |
+| 1.875, 0 | 0.15, 0.02 | 0.19, 0.02 |
+| 3.75, 0 | 1.94, 0.21 | 1.85, 0.20 |
+| 7.5, 0 | 4.34, 0.44 | 4.73, 0.46 |
+| 15, 0 | 12.33, 1.13 | 10.54, 1.07 |
+| 7.5, 3.75 | 7.58, 0.03 | 7.45, 0.00 |
+| 7.5, 5.625 | 11.24, 0.02 | 11.14, 0.00 |
+| 15, 7.5 | 20.56, 0.55 | 22.24, 0.56 |
 
 The motor speeds are in rad/s on wheels of radius 2.
+For 15 and 7.5 the second Studio run reached 21.92 studs/s and 0.588 rad/s.
+The low speed case with only one side powered depends on the load at launch.
+Rook can still creep faster as the car changes heading.
 Friction decides these, point by point: see [friction](friction.md).
 A car with one driven side breaks away from rest because its sliding wheels hold nothing sideways, and the wheels that hold still cannot balance the turn alone.
 Its slipping wheels then sink further than the ones that drag, so the car leans a few hundredths of a stud and each wheel stands on one edge.
@@ -349,12 +390,57 @@ A car whose sides turn against each other keeps each wheel's own depth too, and 
 A car whose front wheels steer does neither: each of its wheels keeps its own depth.
 Studio turns such a car at 21 to 23.6 studs/s and 0.49 to 0.64 rad/s, to both sides alike (Studio 0.751, probe `be611-steered`), and Rook at 23.2 to 23.4 and 0.49 to 0.51.
 Sharing the depth between its rear wheels held it at 25.2 studs/s to one side and 21.2 to the other.
-Rook gives the wheels of one car that depth, and leans the car by sinking each rolling wheel 0.006 studs further for each stud a second it slips more than the wheel that slips least, up to 0.0225 (Approximation; `rook_physics::contacts::leaning`).
-It holds and breaks away in the same cases, and its lean of up to 0.003 radians is more than Studio's.
-A wheel that slips 19 studs a second or more has no depth left and the lean ends, which is also where Studio's cars break away: 11.25, 3.75 holds and 15, 3.75 does not.
-Rook still holds 15, 3.75 with 10 studs from the middle to an axle, where Studio breaks away.
-A `VehicleSeat` with torque 8, throttle and steer held, goes 9.2 studs/s at yaw 0.07 in Studio and 8.0 at 0.02 in Rook, and one with torque 2 goes 7.3 at 0.38 and 4.8 at 0 (Approximation, set `be611-seat`).
-Their first half second agrees, and after it the wheels that slip differ, as Studio's hop up to 0.08 studs.
+Rook approximates the transfer of load across each axle by changing the contact depth.
+It shares the largest slip on an unsteered car whose wheels drive the same way, including when starting from rest.
+When the wheels are driven at different speeds it adds the distance each turning wheel slips relative to the wheel with least slip in one 60 Hz frame, up to 0.0225 studs.
+This can lean the car up to 0.003 radians, more than in Studio.
+When the largest slip leaves no depth, at about 19 studs/s, the extra depth ends.
+
+Driving one axle against a locked axle gives a different motion.
+In `be611-launch`, with both front wheels at 7.5 rad/s, Studio moved forward at 1.41, 1.09 and 1.76 studs/s after 4, 5 and 6 seconds.
+At those instants it also slid sideways at -1.97, 2.13 and -1.22 studs/s and turned at 0.32, -0.35 and 0.23 rad/s.
+Its lean changed sign with the turn.
+The low average yaw in `vehicle-friction103` includes large turns in both directions.
+Studio averaged 2.09 studs/s at 0.074 rad/s, and Rook 1.92 studs/s at 0.002 rad/s.
+
+Rook approximates this rocking when the turning wheels have nearly the same rim speed, within 0.3 studs/s.
+It limits the extra depth to 0.03 studs and subtracts 1.25 times its running mean with a time constant of half a second.
+This lets the load move back across the car.
+Without recovery, the same car settled into one turn at about 0.31 rad/s, to the left or right depending on its starting position.
+The depth limit, time constant and amount of recovery are estimates.
+The timing and size of each swing still vary.
+
+Wheel speed matters even when the slip alone would keep the car level.
+In `b611-pace` a car with the two sides at 11.25 and 3.75 rad/s holds the slower speed, while 13 and 7.5 break away.
+The latter has less difference in speed between the tires.
+Rook lets the wheels find their own depths above a rim speed of 25 studs/s, between the two fastest rim speeds of 22.5 and 26.
+This approximates the loss of shared support as the wheels start to hop.
+It also lets a car with the sides at 15 and 3.75 rad/s break away with 10 studs from the middle to an axle.
+
+The constants were fitted on that one car, so two cars of other sizes were measured afterwards in both engines (Studio 0.751.0.7511605, probe `be611-held`).
+The small one has a 5 by 1 by 9 body on wheels 3 studs across, and the big one a 6 by 2 by 16 body on wheels 5 studs across.
+The driven values are rim speeds in studs/s, and the rest is the speed of the seat in studs/s.
+
+| Driven | Small, Studio | Small, Rook | Big, Studio | Big, Rook |
+|---|---|---|---|---|
+| sides 4, 0 | 1.57 | 1.52 | 1.36 | 1.29 |
+| sides 16, 0 | 6.29 | 6.47 | 5.63 | 5.66 |
+| sides 16, 8 | 11.17 | 11.01 | 10.65 | 10.01 |
+| sides 30, 15 | 20.47 | 22.23 | 20.35 | 21.86 |
+| axles 14, 0 | 2.07 and 2.22 | 3.20 | 2.72 and 2.24 | 2.66 |
+| axles 20, 10 | 11.86 and 12.25 | 12.86 | 10.08 and 11.38 | 12.10 |
+
+The approximation loses motion when a whole axle spins fast against a locked one.
+At 15 rad/s the two Studio sessions gave 1.49 and 4.75 studs/s with opposite yaw, and Rook gave 0.37.
+In `be611-launch` the spinning axle kept moving sideways even when the rim speed reached 30 studs/s.
+At that speed Rook has already stopped transferring load between the wheels.
+At the other end, with one axle at 1.875 rad/s, Rook crept at 0.24 studs/s and both Studio cars at 0.07.
+
+Small changes in the turning radius also change whether the car crosses a distance threshold.
+At 7.5 and 0 in `vehicle-turn103`, Studio's radius was 9.6 studs, so the car stayed within 20 studs of the start.
+Rook's radius was 10.2 and all four cars crossed 20 studs.
+Turning the sides against each other also leaves about 0.3 studs/s of drift in Rook.
+
 The seat's own rule is in [seats](../characters/seats.md).
 
 ### A part moved off its joint

@@ -6,6 +6,10 @@ const TORQUE_PER_TORQUE: f32 = 1000.0;
 const BRAKE_PER_TORQUE: f32 = 100.0;
 const UNDER_MAX_SPEED: f32 = 0.5;
 const TOP_SPIN: f32 = 240.0;
+const REVERSE_SPIN: f32 = 4.5;
+const HOLDING_TORQUE: f32 = 1.0 * TORQUE_PER_TORQUE;
+const ROLLING_TORQUE: f32 = 1.5 * TORQUE_PER_TORQUE;
+const ROLLING_LOSS: f32 = 0.05;
 const VEER: f32 = 5.0;
 const BESIDE: f32 = 0.1;
 
@@ -95,13 +99,23 @@ impl Controls {
             (self.steering_share(yaw), 0.0)
         };
         if speed >= self.max_speed || direction == 0.0 {
+            let steering =
+                speed < self.max_speed && self.steer != 0.0 && self.throttle != 0.0 && turns != 0.0;
+            let brake = if steering {
+                let rolling = (self.torque - HOLDING_TORQUE) / (ROLLING_TORQUE - HOLDING_TORQUE);
+                1.0 - ROLLING_LOSS * rolling.clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
             return Drive::Speed {
                 speed: if turns == 0.0 {
                     0.0
+                } else if steering {
+                    -REVERSE_SPIN.copysign(turns)
                 } else {
                     -TOP_SPIN.copysign(turns)
                 },
-                max_torque: self.torque * (whole + extra),
+                max_torque: self.torque * (whole + extra) * brake,
                 acceleration: f32::INFINITY,
             };
         }

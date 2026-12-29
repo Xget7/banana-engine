@@ -274,3 +274,27 @@ fn angular_damping_leaves_linear_anchored_and_remote_bodies_alone() {
     assert_eq!(dom.cframe_property(remote, "CFrame").unwrap(), remote_start);
     assert_eq!(spin(&dom, remote), Vec3::new(0.0, 1.5, 0.0));
 }
+
+#[test]
+fn a_hinge_resists_spin_in_proportion_to_the_bending_moment() {
+    use super::aligners::{attachment, constrain};
+    for (arm, expected) in [(0.0, 38.0), (0.5, 37.04), (1.0, 36.09)] {
+        let mut dom = Dom::new();
+        let hub = block(&mut dom, Vec3::NEG_X * 3.0, true);
+        let wheel = part(&mut dom, Vec3::ZERO, Vec3::new(1.0, 4.0, 4.0), false);
+        set(&mut dom, wheel, "Shape", Value::Enum(2));
+        let along = |x| CFrame::from_position(Vec3::X * x);
+        let a = attachment(&mut dom, hub, along(3.0 - arm));
+        let b = attachment(&mut dom, wheel, along(-arm));
+        constrain(&mut dom, "HingeConstraint", a, Some(b), &[]);
+        set(
+            &mut dom,
+            wheel,
+            "AssemblyAngularVelocity",
+            v3(40.0, 0.0, 0.0),
+        );
+        run(&mut Physics::new(), &mut dom, 1.0);
+        let speed = spin(&dom, wheel).x;
+        assert!((speed - expected).abs() < 0.03, "{arm}: {speed}");
+    }
+}

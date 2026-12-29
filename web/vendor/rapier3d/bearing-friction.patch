@@ -1,0 +1,129 @@
+diff --git a/src/dynamics/joint/generic_joint.rs b/src/dynamics/joint/generic_joint.rs
+index b1c6d2658..c6c7874fe 100644
+--- a/src/dynamics/joint/generic_joint.rs
++++ b/src/dynamics/joint/generic_joint.rs
+@@ -305,2 +305,5 @@ pub struct GenericJoint {
+     pub motors: [JointMotor; SPATIAL_DIM],
++    #[doc(hidden)]
++    #[cfg_attr(feature = "serde-serialize", serde(default))]
++    pub bearing_friction: [Real; 2],
+     /// The coefficients controlling the joint constraints’ softness.
+@@ -326,2 +329,3 @@ impl Default for GenericJoint {
+             motors: [JointMotor::default(); SPATIAL_DIM],
++            bearing_friction: [0.0; 2],
+             softness: SpringCoefficients::joint_defaults(),
+@@ -335,2 +339,8 @@ impl Default for GenericJoint {
+ impl GenericJoint {
++    pub(crate) fn has_bearing(&self) -> bool {
++        cfg!(feature = "dim3")
++            && self.locked_axes == JointAxesMask::LOCKED_REVOLUTE_AXES
++            && self.bearing_friction != [0.0; 2]
++    }
++
+     /// Creates a new generic joint that locks the specified degrees of freedom.
+@@ -354,3 +364,4 @@ impl GenericJoint {
+         #[cfg(feature = "dim3")]
+-        let motors_ok = (self.motor_axes.bits() & !self.locked_axes.bits()) == 0;
++        let motors_ok =
++            (self.motor_axes.bits() & !self.locked_axes.bits()) == 0 && !self.has_bearing();
+         motors_ok && (self.limit_axes & self.coupled_axes).is_empty()
+diff --git a/src/dynamics/solver/joint_constraint/joint_constraint_builder.rs b/src/dynamics/solver/joint_constraint/joint_constraint_builder.rs
+index 924f52c8e..c8ea3d9e2 100644
+--- a/src/dynamics/solver/joint_constraint/joint_constraint_builder.rs
++++ b/src/dynamics/solver/joint_constraint/joint_constraint_builder.rs
+@@ -33,2 +33,44 @@ pub struct JointConstraintBuilder {
+ impl JointConstraintBuilder {
++    fn num_rows(&self) -> usize {
++        joint_data_num_constraints(&self.joint) + usize::from(self.joint.has_bearing())
++    }
++
++    #[cfg(feature = "dim3")]
++    pub fn solve_bearing(&self, bodies: &mut SolverBodies, rows: &mut [JointConstraint<Real, 1>]) {
++        let (brake, reactions) = rows.split_last_mut().unwrap();
++        let first = self.body2 == u32::MAX
++            || (self.body1 != u32::MAX
++                && self.joint.local_frame1.translation.length_squared()
++                    <= self.joint.local_frame2.translation.length_squared());
++        let (body, frame) = if first {
++            (self.body1, self.joint.local_frame1)
++        } else {
++            (self.body2, self.joint.local_frame2)
++        };
++        let rotation = bodies.get_pose(body).rotation;
++        let arm = rotation * frame.translation;
++        let axis = rotation * frame.rotation * crate::math::Vector::X;
++        let moment = reactions
++            .iter()
++            .fold(crate::math::Vector::ZERO, |sum, row| {
++                let angular = if first { row.ang_jac1 } else { row.ang_jac2 };
++                sum + (angular - arm.cross(row.lin_jac)) * row.impulse
++            });
++        let load = moment.cross(axis).length();
++        let [moving, resting] = self.joint.bearing_friction;
++        let v1 = bodies.get_vel(self.body1);
++        let v2 = bodies.get_vel(self.body2);
++        let slip = brake.lin_jac.dot(v2.linear - v1.linear) + brake.ang_jac2.dot(v2.angular)
++            - brake.ang_jac1.dot(v1.angular);
++        brake.remove_bias_from_rhs();
++        let demand = brake.impulse + brake.inv_lhs * (slip + brake.rhs);
++        let limit = if demand.abs() <= resting * load {
++            resting
++        } else {
++            moving
++        } * load;
++        brake.impulse_bounds = [-limit, limit];
++        brake.solve(bodies);
++    }
++
+     pub fn generate(
+@@ -64,4 +106,3 @@ impl JointConstraintBuilder {
+
+-        *out_constraint_id +=
+-            crate::dynamics::solver::joint_data_num_constraints(&out_builder.joint);
++        *out_constraint_id += out_builder.num_rows();
+     }
+diff --git a/src/dynamics/solver/joint_constraint/joint_velocity_constraint.rs b/src/dynamics/solver/joint_constraint/joint_velocity_constraint.rs
+index 6b9dbddfa..c7a4235b0 100644
+--- a/src/dynamics/solver/joint_constraint/joint_velocity_constraint.rs
++++ b/src/dynamics/solver/joint_constraint/joint_velocity_constraint.rs
+@@ -352,2 +352,14 @@ impl JointConstraint<Real, 1> {
+         }
++        #[cfg(feature = "dim3")]
++        if joint.has_bearing() {
++            out[len] = builder.motor_angular(
++                [joint_id],
++                body1,
++                body2,
++                0,
++                &MotorParameters::default(),
++                WritebackId::Friction(DIM),
++            );
++            len += 1;
++        }
+         JointConstraintHelper::finalize_constraints(&mut out[start..len]);
+diff --git a/src/dynamics/solver/staged_island_solver/solve.rs b/src/dynamics/solver/staged_island_solver/solve.rs
+index 955f79bc5..56f03994e 100644
+--- a/src/dynamics/solver/staged_island_solver/solve.rs
++++ b/src/dynamics/solver/staged_island_solver/solve.rs
+@@ -108,4 +108,11 @@ pub(super) unsafe fn solve_pass(
+         let joints = unsafe { &mut *ctx.joint_constraints };
+-        for row in ctx.joint_rows[joint_id].clone() {
+-            let c = &mut joints.velocity_constraints[row];
++        let rows = &mut joints.velocity_constraints[ctx.joint_rows[joint_id].clone()];
++        let bearing = rows.last().is_some_and(|r| {
++            matches!(
++                r.writeback_id,
++                crate::dynamics::solver::WritebackId::Friction(_)
++            )
++        });
++        let count = rows.len() - usize::from(bearing);
++        for c in &mut rows[..count] {
+             if wo_bias {
+@@ -118,2 +125,7 @@ pub(super) unsafe fn solve_pass(
+         }
++        #[cfg(feature = "dim3")]
++        if bearing {
++            joints.velocity_constraints_builder[joint_id]
++                .solve_bearing(&mut vs.solver_bodies, rows);
++        }
+     };

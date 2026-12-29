@@ -79,6 +79,17 @@ Contacts of multibodies follow the same rule.
 
 `a_part_spinning_as_it_slides_is_slowed_at_each_contact` and `a_car_driven_on_one_side_breaks_away_and_circles` in `engine/rook/crates/rook-physics/src/tests/powered.rs` fail on the registry source and pass here.
 
+## Bearing friction
+
+Apply `bearing-friction.patch` after the joint motor changes.
+A revolute impulse joint may supply moving and resting coefficients in `GenericJoint::bearing_friction`.
+The default is zero for both.
+A joint that opts in uses a scalar row along the pin, after the locks, motor and limits.
+For each reaction row, subtract the torque of the linear impulse about the center of mass to recover the couple at the anchor.
+The magnitude of the sum perpendicular to the pin gives the load, even when the lock rows have been orthogonalized.
+The row can stop the spin within the resting limit and otherwise opposes it at the moving limit.
+Rook's measurements and coefficients are in [joints](../../../engine/rook/docs/behavior/physics/joints.md#friction-at-a-hinge).
+
 ## Checking it
 
 ```sh

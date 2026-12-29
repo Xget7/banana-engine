@@ -93,9 +93,26 @@ The torque was then measured on cars held in the air at a set velocity, with whe
 - A held wheel in the air shakes by what the torque turns it in 1/240 s, and one on the floor by what it turns it in 1/60 s: its spin changes sign every frame, 7.6 rad/s apart at `Torque` 8 and 10.6 with steer (sets `be611-drag` and `be611-shake`).
   A car sliding on such wheels is slowed as on locked ones until its speed is near that shake, and glides on from there: at 9.9 and 11.3 studs a second for those two, where Rook glides at 4.4 and 8.3.
   Rook keeps a held wheel's torque turned one way for the whole frame while the wheel touches something, and holds it still in the air.
+  When steering under power below `MaxSpeed`, the brake can reverse a rolling wheel before the next frame.
+  Rook approximates that reversal with a reverse target of 4.5 rad/s and a holding torque of 100 percent up to `Torque` 1 and 95 percent from 1.5, in a straight line between them.
+  At `Torque` 1 the steered car stays under 0.5 studs/s in Studio and in Rook (Studio 0.751, set `physics-player`), and the line between 1 and 1.5 was not measured.
+  These are estimates from the motion in `be611-launch` and `vehicle-turn103`.
+  The individual wheel speeds still vary more in Studio as the wheels hop and make contact again.
 - A joint turns about the seat's right axis, and one across that axis, as a steering column is, is left alone.
 - A wheel within 0.1 studs of the seat's middle follows the throttle alone (Approximation, unmeasured).
-- Studio's wheels also lose about 1 rad/s and 5 percent of their spin each second, and Rook's about 1 (Approximation).
+- With the drive released in the air a wheel loses 5 percent of its spin each second and slows further from [friction at the hinge](../physics/joints.md#friction-at-a-hinge).
+  For a uniform wheel hung from its inside face this extra deceleration is 0.02 times gravity times the width divided by the radius squared, about 0.98 rad/s² at width 1 and radius 2 (`be611-bearing`).
+
+With `MaxSpeed` 8 in `vehicle-turn103`, holding throttle and steer gave these averages over four cars after 4 seconds.
+The two Studio sessions disagree most at the lowest and highest torque.
+For example the other run at 1.5 reached 4.13 studs/s, and the one at 8 turned at -0.04 rad/s.
+
+| Torque | Studio speed in studs/s | Rook speed | Studio yaw in rad/s | Rook yaw |
+|---|---|---|---|---|
+| 1.5 | 3.68 | 4.04 | 0.00 | 0.00 |
+| 2 | 7.54 | 7.65 | 0.38 | 0.39 |
+| 3 | 7.72 | 7.80 | 0.30 | 0.31 |
+| 8 | 8.23 | 8.08 | 0.35 | 0.17 |
 
 ### How fast a steered car turns
 

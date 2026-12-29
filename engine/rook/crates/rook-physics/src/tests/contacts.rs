@@ -1017,6 +1017,34 @@ fn collision_summaries_include_terrain_contacts() {
 }
 
 #[test]
+fn moving_a_spinning_cylinder_across_the_floor_center_reverses_its_roll() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    part(&mut dom, -Vec3::Y * 0.5, Vec3::new(400.0, 1.0, 60.0), true);
+    let wheels = [-20.0, 20.0].map(|x| {
+        let wheel = part(&mut dom, Vec3::new(x, 2.0, 0.0), Vec3::splat(4.0), false);
+        set(&mut dom, wheel, "Shape", Value::Enum(2));
+        wheel
+    });
+    run(&mut physics, &mut dom, 2.0);
+    for wheel in wheels {
+        set(
+            &mut dom,
+            wheel,
+            "AssemblyAngularVelocity",
+            v3(0.0, 2.0, 0.0),
+        );
+    }
+    run(&mut physics, &mut dom, 0.05);
+    let [left, right] =
+        wheels.map(|w| dom.vector3_property(w, "AssemblyLinearVelocity").unwrap().z);
+    assert!(
+        left > 0.05 && (left + right).abs() < 0.01,
+        "{left}, {right}"
+    );
+}
+
+#[test]
 fn a_cylinder_at_rest_on_a_flat_floor_stays_there() {
     for (size, x) in [
         (Vec3::new(1.0, 4.0, 4.0), 0.0f32),

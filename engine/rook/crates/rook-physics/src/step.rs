@@ -18,6 +18,15 @@ pub(crate) enum Quarantined {
     Collider,
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct Slide {
+    pub(crate) depth: f32,
+    steady: u32,
+    remainder: Vector,
+}
+
+const STEADY_BRAKING: u32 = STEP_HZ as u32 / 4;
+const FAST_SLIDE: f32 = 20.0;
 const SWEPT_PAST: f32 = 400.0;
 
 pub(crate) fn look_ahead(speed: f32, h: f32) -> f32 {
@@ -133,6 +142,7 @@ impl Physics {
             };
             let before = clock.map(|t| t.elapsed());
             self.world.step_with_events(&mixer, &events);
+            self.brake_sliding_wheels(h);
             let gravity = self.world.gravity;
             contacts::leave_bounces(
                 &mut self.bounced,
@@ -203,13 +213,82 @@ impl Physics {
                 && self.world.bodies[handle].is_dynamic();
             let changed = if slides {
                 let depth = self.standing_depth(handle);
-                self.sliding.insert(handle, depth).is_none()
+                let entry = self.sliding.entry(handle);
+                let new = matches!(entry, std::collections::hash_map::Entry::Vacant(_));
+                entry.or_default().depth = depth;
+                new
             } else {
                 self.sliding.remove(&handle).is_some()
             };
             if changed {
                 self.set_body_hooks(handle);
             }
+        }
+    }
+
+    fn brake_sliding_wheels(&mut self, h: f32) {
+        if self.sliding.is_empty() || self.world.impulse_joints.is_empty() {
+            return;
+        }
+        let substep = h / self.world.integration_parameters.num_solver_iterations as f32;
+        for &(body, before, spin) in &self.before_step {
+            let Some(slide) = self.sliding.get_mut(&body) else {
+                continue;
+            };
+            let rb = &self.world.bodies[body];
+            let after = rb.linvel();
+            let loss = (before - after).with_y(0.0);
+            if spin.length() > 0.1
+                || before.y.abs() > 0.1
+                || after.y.abs() > 0.1
+                || before.dot(loss) <= 0.0
+                || loss.length() > self.world.gravity.length() * h
+            {
+                slide.steady = 0;
+                continue;
+            }
+            let supported_wheel = |b: RigidBodyHandle| {
+                let wheel = &self.world.bodies[b];
+                wheel.angvel().length() <= 0.1
+                    && wheel.colliders().iter().any(|&c| {
+                        self.world.colliders[c].shape().as_cylinder().is_some()
+                            && self
+                                .world
+                                .narrow_phase
+                                .contact_pairs_with(c)
+                                .flat_map(rapier3d::geometry::ContactPair::solver_manifolds)
+                                .any(|m| {
+                                    m.data.normal.y.abs() > 0.5
+                                        && !m.data.solver_contacts.is_empty()
+                                })
+                    })
+            };
+            if !self
+                .world
+                .impulse_joints
+                .attached_joints(body)
+                .any(|(a, b, _, j)| {
+                    j.data.locked_axes == JointAxesMask::LOCKED_REVOLUTE_AXES
+                        && (supported_wheel(a) || supported_wheel(b))
+                })
+            {
+                slide.steady = 0;
+                continue;
+            }
+            if before.length() > FAST_SLIDE {
+                slide.steady = 0;
+            }
+            let span = if !self.fixed_stepping && slide.steady > STEADY_BRAKING {
+                4.0 * h
+            } else {
+                h
+            };
+            slide.steady = slide.steady.saturating_add(1);
+            let correction = slide.remainder - loss * (0.5 * (span - substep));
+            let start = rb.translation();
+            let end = start + correction;
+            slide.remainder = correction - (end - start);
+            self.world.bodies[body].set_translation(end, false);
         }
     }
 
