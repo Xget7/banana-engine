@@ -1451,16 +1451,54 @@ fn a_body_crosses_from_one_floor_to_the_next_as_over_one_floor() {
 }
 
 #[test]
-fn a_cube_under_a_tenfold_load_keeps_it_on_top() {
-    let mut dom = Dom::new();
-    let mut physics = Physics::new();
-    floor(&mut dom);
-    let under = block(&mut dom, Vec3::new(0.0, 1.5, 0.0), false);
-    let load = block(&mut dom, Vec3::new(0.0, 3.5, 0.0), false);
-    for (id, density) in [(under, 1.0), (load, 10.0)] {
-        custom(&mut dom, id, density, 0.3, 0.0, 1.0, 1.0);
+fn a_light_cube_holds_a_heavy_one_as_firmly_as_in_studio() {
+    for (density, under_floor, between) in [(10.0, 0.005, 0.03), (100.0, 0.015, 0.06)] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        floor(&mut dom);
+        let under = block(&mut dom, Vec3::new(0.0, 1.5, 0.0), false);
+        let load = block(&mut dom, Vec3::new(0.0, 3.5, 0.0), false);
+        for (id, density) in [(under, 1.0), (load, density)] {
+            custom(&mut dom, id, density, 0.3, 0.0, 1.0, 1.0);
+        }
+        super::run(&mut physics, &mut dom, 2.0);
+        let (low, high) = (position(&dom, under).y, position(&dom, load).y);
+        assert!(1.5 - low < under_floor, "{density}: {}", 1.5 - low);
+        let sunk = 2.0 - (high - low);
+        assert!(sunk < between, "{density}: {sunk}");
+        let speed = super::movers::velocity(&dom, load).length();
+        assert!(speed < 0.05, "{density}: {speed}");
     }
-    super::run(&mut physics, &mut dom, 2.0);
-    let sunk = 2.0 - (position(&dom, load).y - position(&dom, under).y);
-    assert!(sunk < 0.03, "{sunk}");
+}
+
+#[test]
+fn a_part_freed_on_a_socket_swings_out_of_a_wall_as_in_studio() {
+    for (depth, x, y) in [(0.2, 0.199, 0.005), (1.0, 1.205, 0.186)] {
+        let mut dom = Dom::new();
+        super::aligners::weightless(&mut dom);
+        let at = Vec3::new(0.0, 50.0, 0.0);
+        part(&mut dom, at, Vec3::splat(2.0), true);
+        let into = at + Vec3::X * (2.0 - depth);
+        let hold = part(&mut dom, into + Vec3::Y * 8.0, Vec3::ONE, true);
+        let free = part(&mut dom, into, Vec3::splat(2.0), false);
+        custom(&mut dom, free, 1.0, 0.0, 0.0, 1.0, 1.0);
+        let [a, b] = [(hold, -4.0), (free, 4.0)].map(|(parent, y)| {
+            let frame = Value::CFrame(CFrame::from_position(Vec3::Y * y));
+            child(&mut dom, "Attachment", parent, &[("CFrame", frame)])
+        });
+        let ends = [
+            ("Attachment0", Value::Ref(Some(a.to_ref()))),
+            ("Attachment1", Value::Ref(Some(b.to_ref()))),
+        ];
+        child(&mut dom, "BallSocketConstraint", free, &ends);
+        let mut physics = Physics::new();
+        super::run(&mut physics, &mut dom, 0.5);
+        let moved = position(&dom, free) - into;
+        let speed = super::movers::velocity(&dom, free).length();
+        assert!(
+            (moved - Vec3::new(x, y, 0.0)).length() < 0.003,
+            "{depth}: {moved}"
+        );
+        assert!(speed < 0.01, "{depth}: {speed}");
+    }
 }

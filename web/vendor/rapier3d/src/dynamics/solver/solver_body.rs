@@ -1,5 +1,6 @@
 use crate::alloc_prelude::*;
-use crate::dynamics::RigidBody;
+use crate::dynamics::solver::contact_constraint::ContactGive;
+use crate::dynamics::{ContactSink, IntegrationParameters, RigidBody, SpringCoefficients};
 use crate::math::{Real, SPATIAL_DIM, Vector};
 use crate::utils::{RotationOps, ScalarType};
 use core::ops::{AddAssign, Sub, SubAssign};
@@ -36,6 +37,8 @@ macro_rules! scatter(
 /// `SolverBodies.flags` byte parallel to `vels`/`poses` so the scalar integrate-positions loop
 /// can read it without disturbing the SIMD-gathered `SolverVel`/`SolverPose` layouts.
 pub(crate) const SOLVER_BODY_ALLOW_FAST_ROTATION: u8 = 1;
+
+pub(crate) const SOLVER_BODY_JOINTED: u8 = 2;
 
 #[derive(Default)]
 pub struct SolverBodies {
@@ -78,12 +81,58 @@ impl SolverBodies {
         }
     }
 
+    #[inline]
+    pub(crate) fn contact_give(
+        &self,
+        params: &IntegrationParameters,
+        ids1: [u32; SIMD_WIDTH],
+        ids2: [u32; SIMD_WIDTH],
+    ) -> ContactGive<SimdReal> {
+        let plain: [Real; 3] = [1.0, 0.0, 0.0];
+        let give = |sink: Option<ContactSink>, softness: &SpringCoefficients<Real>| {
+            let Some(ContactSink { depth, share }) = sink else {
+                return plain;
+            };
+            let from = depth * params.length_unit * softness.erp_inv_dt(params.dt);
+            let slack = (params.max_corrective_velocity() - from).max(0.0);
+            [
+                1.0 / (1.0 + share * softness.cfm_coeff(params.dt)),
+                from * (1.0 - share),
+                slack * (1.0 - share),
+            ]
+        };
+        let fixed = give(params.static_contact_sink, &params.static_contact_softness);
+        let moving = give(params.contact_sink, &params.contact_softness);
+        let jointed = |id: u32| {
+            let flags = self.flags.get(id as usize).copied().unwrap_or_default();
+            flags & SOLVER_BODY_JOINTED != 0
+        };
+        let lanes: [[Real; 3]; SIMD_WIDTH] = core::array::from_fn(|ii| {
+            let (id1, id2) = (ids1[ii], ids2[ii]);
+            if jointed(id1) || jointed(id2) {
+                plain
+            } else if id1 == u32::MAX || id2 == u32::MAX {
+                fixed
+            } else {
+                moving
+            }
+        });
+        let [firm_factor, firm_from, slack] =
+            [0, 1, 2].map(|k| SimdReal::from(core::array::from_fn(|ii| lanes[ii][k])));
+        ContactGive {
+            firm_factor,
+            firm_from,
+            slack,
+        }
+    }
+
     // TODO: add a SIMD version?
     pub fn copy_from(&mut self, i: usize, rb: &RigidBody) {
         let poses = &mut self.poses[i];
         let vels = &mut self.vels[i];
 
-        self.flags[i] = if rb.ccd.allow_fast_rotation {
+        self.flags[i] &= SOLVER_BODY_JOINTED;
+        self.flags[i] |= if rb.ccd.allow_fast_rotation {
             SOLVER_BODY_ALLOW_FAST_ROTATION
         } else {
             0

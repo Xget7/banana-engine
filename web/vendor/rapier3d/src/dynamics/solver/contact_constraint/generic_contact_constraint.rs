@@ -236,6 +236,7 @@ impl GenericContactConstraintBuilder {
                     rhs: Default::default(),
                     rhs_wo_bias: Default::default(),
                     cfm_factor: Default::default(),
+                    slack: Default::default(),
                     // Minus the warm-start impulse, so the first substep's `update` cancels it
                     // when it folds `impulse` in: that value belongs to the previous step (see
                     // the coulomb-friction `generate`).
@@ -366,6 +367,7 @@ impl GenericContactConstraintBuilder {
                 tangent_vel: manifold_point.tangent_velocity,
                 dist: dist - (point - point2).dot(force_dir1),
                 restitution_seed,
+                bore_load: 0.0,
             };
 
             out_builder.handle1 = handle1;

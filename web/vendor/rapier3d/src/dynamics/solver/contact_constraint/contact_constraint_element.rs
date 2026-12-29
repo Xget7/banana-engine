@@ -14,6 +14,22 @@ use simba::simd::SimdValue;
 pub(crate) const BLOCK_SOLVER_MIN_CONDITION: crate::math::Real = 0.01;
 
 #[derive(Copy, Clone, Debug)]
+pub(crate) struct ContactGive<N: ScalarType> {
+    pub firm_factor: N,
+    pub firm_from: N,
+    pub slack: N,
+}
+
+impl<N: ScalarType> ContactGive<N> {
+    #[inline]
+    pub fn soften(&self, impulse: N, r: N, cfm_factor: N, slack: N) -> N {
+        (cfm_factor * impulse)
+            .simd_max(self.firm_factor * (impulse - r * self.firm_from))
+            .simd_min(cfm_factor * (impulse + r * slack))
+    }
+}
+
+#[derive(Copy, Clone, Debug)]
 pub(crate) struct ContactConstraintTangentPart<N: ScalarType> {
     pub torque_dir1: [N::AngVector; DIM - 1],
     pub torque_dir2: [N::AngVector; DIM - 1],
@@ -189,6 +205,7 @@ pub(crate) struct ContactConstraintNormalPart<N: ScalarType> {
     /// Per-point softness (see `ContactConstraintNormalPartSlim::cfm_factor`):
     /// separated (speculative) points are solved rigidly.
     pub cfm_factor: N,
+    pub slack: N,
     // For coupled constraint pairs, even constraints store the
     // diagonal of the projected mass matrix. Odd constraints
     // store the off-diagonal element of the projected mass matrix,
@@ -210,6 +227,7 @@ impl<N: ScalarType> ContactConstraintNormalPart<N> {
             impulse_accumulator: N::zero(),
             r: N::zero(),
             cfm_factor: N::zero(),
+            slack: N::zero(),
             #[cfg(feature = "block-solver")]
             r_mat_elts: [N::zero(); 2],
         }
@@ -246,6 +264,7 @@ impl<N: ScalarType> ContactConstraintNormalPart<N> {
         im2: &N::Vector,
         solver_vel1: &mut SolverVel<N>,
         solver_vel2: &mut SolverVel<N>,
+        give: &ContactGive<N>,
     ) where
         N::AngVector: DotProduct<N::AngVector, Result = N>,
     {
@@ -253,7 +272,10 @@ impl<N: ScalarType> ContactConstraintNormalPart<N> {
             - dir1.gdot(solver_vel2.linear)
             + self.torque_dir2.gdot(solver_vel2.angular)
             + self.rhs;
-        let new_impulse = self.cfm_factor * (self.impulse - self.r * dvel).simd_max(N::zero());
+        let rigid_impulse = self.impulse - self.r * dvel;
+        let new_impulse = give
+            .soften(rigid_impulse, self.r, self.cfm_factor, self.slack)
+            .simd_max(N::zero());
         let dlambda = new_impulse - self.impulse;
         self.impulse = new_impulse;
 
@@ -443,6 +465,7 @@ pub(crate) struct ContactConstraintNormalPartSlim<N: ScalarType> {
     /// (`massScale = 1`, `impulseScale = 0`): perfectly inelastic touchdowns damp stack
     /// rocking; a constraint-wide cfm under-stops each touchdown and pumps tall stacks.
     pub cfm_factor: N,
+    pub slack: N,
     /// See [`ContactConstraintNormalPart::r_mat_elts`]: the 2×2 block-solve
     /// elements coupling this point with its pair partner.
     #[cfg(feature = "block-solver")]
@@ -485,6 +508,7 @@ where
         im2: &N::Vector,
         solver_vel1: &mut SolverVel<N>,
         solver_vel2: &mut SolverVel<N>,
+        give: &ContactGive<N>,
     ) where
         N::AngVector: DotProduct<N::AngVector, Result = N>,
     {
@@ -492,7 +516,10 @@ where
             - dir1.gdot(solver_vel2.linear)
             + self.torque_dir2.gdot(solver_vel2.angular)
             + self.rhs;
-        let new_impulse = self.cfm_factor * (self.impulse - self.r * dvel).simd_max(N::zero());
+        let rigid_impulse = self.impulse - self.r * dvel;
+        let new_impulse = give
+            .soften(rigid_impulse, self.r, self.cfm_factor, self.slack)
+            .simd_max(N::zero());
         let dlambda = new_impulse - self.impulse;
         self.impulse = new_impulse;
 
@@ -801,6 +828,7 @@ mod test {
             impulse_accumulator: 0.0,
             r,
             cfm_factor,
+            slack: 0.0,
             r_mat_elts,
         }
     }

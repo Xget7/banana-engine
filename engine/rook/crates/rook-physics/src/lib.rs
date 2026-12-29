@@ -358,6 +358,14 @@ impl Physics {
             .integration_parameters
             .static_contact_softness
             .natural_frequency;
+        world.integration_parameters.contact_sink = Some(ContactSink {
+            depth: 0.028,
+            share: 0.25,
+        });
+        world.integration_parameters.static_contact_sink = Some(ContactSink {
+            depth: 0.003,
+            share: 0.06,
+        });
         world
             .narrow_phase
             .set_query_dispatcher(contacts::Rolling::default());

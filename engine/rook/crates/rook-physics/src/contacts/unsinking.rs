@@ -1,6 +1,6 @@
 use rapier3d::prelude::{
     Collider, ColliderHandle, ContactPair, JointAxesMask, Pose, RigidBody, RigidBodyHandle,
-    SolverFlags, Vector,
+    Rotation, SolverFlags, Vector,
 };
 use rustc_hash::FxHashMap;
 
@@ -13,6 +13,8 @@ const ALONG: f32 = 0.1;
 const BY_MASS: f32 = -0.3;
 const KEPT: f32 = 0.01;
 const GIVE: f32 = 0.002;
+const SWING_STEP: f32 = 1.0 / 64.0;
+const SWING_HALVINGS: usize = 16;
 const LINEAR: JointAxesMask = JointAxesMask::LIN_X
     .union(JointAxesMask::LIN_Y)
     .union(JointAxesMask::LIN_Z);
@@ -26,6 +28,14 @@ struct Overlap {
     weights: [f32; 2],
     normal: Vector,
     dist: f32,
+}
+
+struct Swing {
+    body: RigidBodyHandle,
+    colliders: [ColliderHandle; 2],
+    out: Vector,
+    angle: f32,
+    pose: Pose,
 }
 
 struct Sunk {
@@ -91,6 +101,26 @@ fn settle(contacts: &[Sunk], bodies: usize) -> Vec<Vector> {
     moved
 }
 
+fn deepest(pair: &ContactPair, [first, second]: [Pose; 2]) -> Option<(f32, Vector)> {
+    pair.solver_manifolds()
+        .iter()
+        .filter(|m| {
+            m.data
+                .solver_flags
+                .contains(SolverFlags::COMPUTE_RIGID_IMPULSES)
+        })
+        .flat_map(|m| {
+            let normal = m.data.normal;
+            let first = first * m.subshape_pos1().copied().unwrap_or_default();
+            let second = second * m.subshape_pos2().copied().unwrap_or_default();
+            m.points.iter().map(move |p| {
+                let dist = (second * p.local_p2 - first * p.local_p1).dot(normal);
+                (dist, normal)
+            })
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
 impl Physics {
     pub(crate) fn take_placed(&mut self) -> Speeds {
         let bodies = &self.world.bodies;
@@ -131,6 +161,7 @@ impl Physics {
             }
         }
         self.undo_push(placed);
+        self.swing_out(placed);
         let mut bodies = Vec::new();
         let mut index = FxHashMap::default();
         let mut contacts = Vec::new();
@@ -196,7 +227,124 @@ impl Physics {
             rb.set_translation(rb.translation() + moved, false);
         }
         self.take_back(&pushed, &before);
-        self.kicked = pushed;
+        self.kicked.extend(pushed);
+    }
+
+    fn swing_out(&mut self, placed: &Speeds) {
+        let mut swings: FxHashMap<RigidBodyHandle, Swing> = FxHashMap::default();
+        for pair in self.pairs_of(placed) {
+            let Some(swing) = self.swing(pair, placed) else {
+                continue;
+            };
+            let furthest = swings.get(&swing.body).map_or(0.0, |known| known.angle);
+            if swing.angle > furthest {
+                swings.insert(swing.body, swing);
+            }
+        }
+        for (handle, swing) in swings {
+            let (linear, angular) = placed[&handle];
+            let body = &mut self.world.bodies[handle];
+            body.set_position(swing.pose, false);
+            body.set_linvel(linear, false);
+            body.set_angvel(angular, false);
+            self.keep_deep(swing.colliders, SUNK);
+            self.kicked.push((handle, swing.out));
+        }
+    }
+
+    fn swing(&self, pair: &ContactPair, placed: &Speeds) -> Option<Swing> {
+        let handles = [pair.collider1, pair.collider2];
+        let colliders = [
+            self.world.colliders.get(handles[0])?,
+            self.world.colliders.get(handles[1])?,
+        ];
+        if !self.may_part(handles, colliders) {
+            return None;
+        }
+        let dynamic = |c: &Collider| {
+            c.parent()
+                .filter(|&b| self.world.bodies[b].is_dynamic() && self.world.bodies[b].mass() > 0.0)
+        };
+        let (own, body) = match colliders.map(dynamic) {
+            [Some(body), None] => (0, body),
+            [None, Some(body)] => (1, body),
+            _ => return None,
+        };
+        placed.get(&body)?;
+        let was = *self.placed_at.get(&body)?;
+        let pivot = self.pivot_of(body, was)?;
+        let poses = colliders.map(|c| match c.position_wrt_parent() {
+            Some(local) if c.parent() == Some(body) => was * *local,
+            _ => *c.position(),
+        });
+        let (_, normal) = deepest(pair, poses)?;
+        let out = if own == 0 { -normal } else { normal };
+        let [mine, wall] = [own, 1 - own].map(|i| colliders[i].shape().as_support_map());
+        let (mine, wall) = (mine?, wall?);
+        let face = wall.support_point(&poses[1 - own], out).dot(out);
+        let local = colliders[own].position_wrt_parent().copied()?;
+        let rb = &self.world.bodies[body];
+        let arm = was * rb.mass_properties().local_mprops.local_com - pivot;
+        let axis = arm.cross(out).try_normalize()?;
+        let turned = |angle: f32| {
+            let turn = Rotation::from_axis_angle(axis, angle);
+            Pose::from_parts(
+                pivot + turn * (was.translation - pivot),
+                turn * was.rotation,
+            )
+        };
+        let too_deep = |angle: f32| {
+            let corner = mine.support_point(&(turned(angle) * local), -out);
+            corner.dot(out) - face < -SUNK
+        };
+        if !too_deep(0.0) {
+            return None;
+        }
+        let most = (std::f32::consts::FRAC_PI_2 / SWING_STEP) as usize;
+        let clear = (1..=most)
+            .map(|step| step as f32 * SWING_STEP)
+            .find(|&angle| !too_deep(angle))?;
+        let (mut low, mut angle) = (clear - SWING_STEP, clear);
+        for _ in 0..SWING_HALVINGS {
+            let middle = (low + angle) * 0.5;
+            if too_deep(middle) {
+                low = middle;
+            } else {
+                angle = middle;
+            }
+        }
+        Some(Swing {
+            body,
+            colliders: handles,
+            out,
+            angle,
+            pose: turned(angle),
+        })
+    }
+
+    fn pivot_of(&self, body: RigidBodyHandle, at: Pose) -> Option<Vector> {
+        let mut joints = self.world.impulse_joints.attached_joints(body);
+        let (first, second, _, joint) = joints.next()?;
+        if joints.next().is_some()
+            || joint.data.locked_axes != LINEAR
+            || !joint.data.limit_axes.is_empty()
+        {
+            return None;
+        }
+        let (other, own, theirs) = if first == body {
+            (second, joint.data.local_frame1, joint.data.local_frame2)
+        } else {
+            (first, joint.data.local_frame2, joint.data.local_frame1)
+        };
+        let holder = &self.world.bodies[other];
+        let pivot = (*holder.position() * theirs).translation;
+        let met = (at * own).translation;
+        (!holder.is_dynamic() && met.distance(pivot) < KEPT).then_some(pivot)
+    }
+
+    fn may_part(&self, handles: [ColliderHandle; 2], colliders: [&Collider; 2]) -> bool {
+        (handles.iter()).all(|&c| self.terrain.material(c).is_none())
+            && colliders.iter().all(|c| !c.is_sensor())
     }
 
     fn undo_push(&mut self, placed: &Speeds) {
@@ -393,11 +541,7 @@ impl Physics {
         if handles[0] == handles[1] || !handles.iter().flatten().any(|h| placed.contains_key(h)) {
             return None;
         }
-        let plain = |c: &Collider| !c.is_sensor();
-        let terrain = [pair.collider1, pair.collider2]
-            .iter()
-            .any(|&c| self.terrain.material(c).is_some());
-        if terrain || !plain(co1) || !plain(co2) {
+        if !self.may_part([pair.collider1, pair.collider2], [co1, co2]) {
             return None;
         }
         let [r1, r2] = handles.map(|h| h.map(|h| &self.world.bodies[h]));
@@ -416,25 +560,8 @@ impl Physics {
         };
         let (first, second) = (at(r1, co1), at(r2, co2));
         let outward = second.translation - first.translation;
-        let (dist, normal) = pair
-            .solver_manifolds()
-            .iter()
-            .filter(|m| {
-                m.data
-                    .solver_flags
-                    .contains(SolverFlags::COMPUTE_RIGID_IMPULSES)
-            })
-            .flat_map(|m| {
-                let normal = m.data.normal;
-                let first = first * m.subshape_pos1().copied().unwrap_or_default();
-                let second = second * m.subshape_pos2().copied().unwrap_or_default();
-                m.points.iter().map(move |p| {
-                    let dist = (second * p.local_p2 - first * p.local_p1).dot(normal);
-                    (dist, normal)
-                })
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .filter(|(_, normal)| normal.dot(outward) >= 0.0)?;
+        let (dist, normal) =
+            deepest(pair, [first, second]).filter(|(_, normal)| normal.dot(outward) >= 0.0)?;
         let (dist, normal) = if handles
             .iter()
             .flatten()

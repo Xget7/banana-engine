@@ -29,7 +29,7 @@ Behavior without a set is unverified, and [BE-500](#open-tickets) tracks the rev
 | BE-527 | `LogService:GetLogHistoryAsync` for another participant has not been checked with two people. |
 | [BE-591](https://github.com/Xget7/banana-engine/issues/4) | Path waypoints over smooth terrain take other heights near costed patches, and some routes go around the other side. |
 | [BE-594](https://github.com/Xget7/banana-engine/issues/5) | The cost of a `PathfindingLink` and of a material patch changes the route at other values. |
-| [BE-607](https://github.com/Xget7/banana-engine/issues/14) | A light part under a stack 100 times its weight sinks 0.13 to 0.19 studs into the floor where Studio's sinks 0.005 to 0.05, and a freed socket joint drifts further. |
+| [BE-607](https://github.com/Xget7/banana-engine/issues/14) | A cube under one 10 times its weight sinks 0.015 studs into it where Studio's sinks 0.025, and a part moved away from its ball socket is pulled back too fast. |
 | [BE-608](https://github.com/Xget7/banana-engine/issues/6) | Contact points at the edge of a floor can fall on the other side, and a tied `Blockcast` can report another face. |
 | [BE-611](https://github.com/Xget7/banana-engine/issues/15) | A car whose sides turn at different speeds follows another curve, and at high torque a `VehicleSeat` turns about twice as tight. |
 | [BE-614](https://github.com/Xget7/banana-engine/issues/7) | A curved or concave mesh is cut into other collision hulls. |

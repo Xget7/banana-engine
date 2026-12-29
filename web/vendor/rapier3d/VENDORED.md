@@ -1,6 +1,6 @@
-# rapier3d 0.36.1, with two changes
+# rapier3d 0.36.1, with three changes
 
-This is the `rapier3d 0.36.1` package from crates.io (Apache-2.0, see `LICENSE-APACHE`; source at https://github.com/dimforge/rapier), with the changes in `pose-on-parent.patch` and `motors-after-locks.patch` applied.
+This is the `rapier3d 0.36.1` package from crates.io (Apache-2.0, see `LICENSE-APACHE`; source at https://github.com/dimforge/rapier), with the changes in `pose-on-parent.patch`, `motors-after-locks.patch` and `contact-sink.patch` applied.
 `web/host/Cargo.toml` and `engine/rook/Cargo.toml` put it in place of the registry crate.
 
 ## Poses on the parent
@@ -28,6 +28,22 @@ Only impulse joints are changed: multibody joints build their rows elsewhere, an
 
 `a_joint_holds_a_load_out_on_its_arm_up_to_its_torque_limit` in `engine/rook/crates/rook-physics/src/tests/limits.rs` fails on the registry source and passes here.
 
+## Contact sink
+
+A soft contact scales its impulse by `cfm_factor` in every substep, so at rest it gives way at `cfm_coeff * impulse / effective mass` and sinks until its bias makes up for that.
+The effective mass is that of the lighter body and the impulse carries the whole load, so a light body sank in proportion to the load over its own mass: 0.139 studs under 100 times it, at 60 Hz.
+
+`IntegrationParameters::contact_sink` and `static_contact_sink` bound that depth for contacts between moving bodies and with fixed ones.
+Both are `None` by default, which solves every contact as before.
+With a bound, the velocity a contact gives way at follows the softness up to the bias of `depth`, then `share` of the softness, then the softness again, offset by what `max_corrective_velocity` answers.
+It is a rising function of the impulse in three straight parts, so `ContactGive::soften` still solves each point exactly, with one `max` and one `min`.
+
+The last part and three exceptions keep impulses finite where no impulse satisfies a contact.
+A point stays plainly soft where a body of the contact has an active impulse joint, where its bias is at `max_corrective_velocity`, and in its first step, when it has no warm-start impulse.
+Multibody contacts and the `block-solver` feature ignore the bounds.
+
+`a_light_cube_holds_a_heavy_one_as_firmly_as_in_studio` in `engine/rook/crates/rook-physics/src/tests/contacts.rs` fails without the bounds and passes with them.
+
 ## Checking it
 
 ```sh
@@ -36,6 +52,6 @@ cargo test --manifest-path web/vendor/rapier3d/Cargo.toml
 
 ## Moving to a newer Rapier
 
-Copy the new package from the cargo registry over this folder without its `.cargo-ok`, apply both patches with `patch -p1`, and run the tests.
-`VENDORED.md`, `LICENSE-APACHE` and the two patches are the only files here that the package does not hold.
-Drop this folder and the two `[patch.crates-io]` lines once a Rapier release carries both changes.
+Copy the new package from the cargo registry over this folder without its `.cargo-ok`, apply the three patches with `patch -p1`, and run the tests.
+`VENDORED.md`, `LICENSE-APACHE` and the three patches are the only files here that the package does not hold.
+Drop this folder and the two `[patch.crates-io]` lines once a Rapier release carries the three changes.

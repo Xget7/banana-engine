@@ -7,6 +7,7 @@ use core::sync::atomic::Ordering;
 use crate::counters::Counters;
 use crate::dynamics::solver::manifold_store::ManifoldStore;
 use crate::dynamics::solver::reset_buffer_reusing;
+use crate::dynamics::solver::solver_body::SOLVER_BODY_JOINTED;
 use crate::dynamics::solver::solver_contact_graph::{ContactRef, SolverContactGraph};
 use crate::dynamics::{
     IntegrationParameters, IslandManager, JointGraphEdge, JointIndex, MultibodyJointSet,
@@ -162,6 +163,18 @@ impl StagedIslandSolver {
             bodies,
             multibodies,
         );
+        if params.contact_sink.is_some() || params.static_contact_sink.is_some() {
+            let flags = &mut self.velocity_solver.solver_bodies.flags;
+            for ji in joint_indices {
+                let joint = &impulse_joints[*ji].weight;
+                for handle in [joint.body1, joint.body2] {
+                    let slot = bodies.get(handle).map(|rb| rb.ids.active_set_id as usize);
+                    if let Some(slot) = slot.filter(|&s| island_bodies.get(s) == Some(&handle)) {
+                        flags[slot] |= SOLVER_BODY_JOINTED;
+                    }
+                }
+            }
+        }
         if num_soft_slots > 0 {
             let groups = &self.groups;
             let vs = &mut self.velocity_solver;

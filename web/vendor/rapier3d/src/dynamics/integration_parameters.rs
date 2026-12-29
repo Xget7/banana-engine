@@ -163,6 +163,16 @@ impl<N: SimdRealField<Element = Real> + Copy> SpringCoefficients<N> {
     }
 }
 
+/// How deep the softness of a contact lets it sink under a load.
+#[derive(Copy, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
+pub struct ContactSink {
+    /// The depth, implicitly scaled by [`IntegrationParameters::length_unit`].
+    pub depth: Real,
+    /// The part of the softness left past `depth`, from 0 (rigid) to 1 (no limit).
+    pub share: Real,
+}
+
 /// Configuration parameters that control the physics simulation quality and behavior.
 ///
 /// These parameters affect how the physics engine advances time, resolves collisions, and
@@ -226,6 +236,14 @@ pub struct IntegrationParameters {
     /// Stiffer than [`Self::contact_softness`] by default so bodies are
     /// held firmly against static walls/floors; set equal to [`Self::contact_softness`] to disable.
     pub static_contact_softness: SpringCoefficients<Real>,
+
+    /// How deep a load may sink a contact between two moving bodies (default: `None`).
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub contact_sink: Option<ContactSink>,
+
+    /// The same as [`Self::contact_sink`] for a contact where one side is a fixed body.
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub static_contact_sink: Option<ContactSink>,
 
     /// The coefficient in `[0, 1]` applied to warmstart impulses, i.e., impulses that are used as the
     /// initial solution (instead of 0) at the next simulation step.
@@ -410,6 +428,8 @@ impl Default for IntegrationParameters {
             min_ccd_dt: 1.0 / 60.0 / 100.0,
             contact_softness: SpringCoefficients::contact_defaults(),
             static_contact_softness: SpringCoefficients::contact_static_defaults(),
+            contact_sink: None,
+            static_contact_sink: None,
             warmstart_coefficient: 1.0,
             num_internal_pgs_iterations: 1,
             num_internal_stabilization_iterations: 1,

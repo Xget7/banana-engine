@@ -1,6 +1,6 @@
 use super::{
     ContactConstraintNormalPartSlim, ContactConstraintTangentPartSlim,
-    ContactConstraintTwistPartSlim,
+    ContactConstraintTwistPartSlim, ContactGive,
 };
 #[cfg(feature = "block-solver")]
 use crate::dynamics::solver::contact_constraint::BLOCK_SOLVER_MIN_CONDITION;
@@ -20,6 +20,7 @@ pub struct TwistContactPointInfos<N: ScalarType> {
     // have the `tangent_vel` per-contact here.
     /// See [`super::contact_with_coulomb_friction::CoulombContactPointInfos::restitution_seed`].
     pub restitution_seed: N,
+    pub bore_load: N,
     pub local_p1: N::Vector,
     pub local_p2: N::Vector,
     pub dist: N,
@@ -29,6 +30,7 @@ impl<N: ScalarType> Default for TwistContactPointInfos<N> {
     fn default() -> Self {
         Self {
             restitution_seed: N::zero(),
+            bore_load: N::zero(),
             local_p1: Default::default(),
             local_p2: Default::default(),
             dist: N::zero(),
@@ -296,6 +298,7 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
             out_builder.infos[k].local_p2 = poses2.inverse_transform_point(world_com2 + dp2);
             out_builder.infos[k].dist = dist - (point - (world_com2 + dp2)).gdot(force_dir1);
             out_builder.infos[k].restitution_seed = restitution_seed;
+            out_builder.infos[k].bore_load = warmstart_impulse;
         }
 
         /*
@@ -444,6 +447,8 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
         let static_erp = params.static_contact_softness.erp_inv_dt(params.dt);
         let cfm_factor =
             SimdReal::splat(dyn_cfm) + is_static * SimdReal::splat(static_cfm - dyn_cfm);
+        constraint.give =
+            bodies.contact_give(params, constraint.solver_vel1, constraint.solver_vel2);
         let inv_dt = SimdReal::splat(params.inv_dt());
         let erp_inv_dt =
             SimdReal::splat(dyn_erp) + is_static * SimdReal::splat(static_erp - dyn_erp);
@@ -487,6 +492,11 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
                 // A deadzone makes large piles settle deep, wedge, and creep.
                 let rhs_bias =
                     (dist * erp_inv_dt).simd_clamp(-max_corrective_velocity, SimdReal::zero());
+                normal_part.slack = constraint
+                    .give
+                    .slack
+                    .select(rhs_bias.simd_gt(-max_corrective_velocity), SimdReal::zero())
+                    .select(info.bore_load.simd_gt(SimdReal::zero()), SimdReal::zero());
                 let new_rhs = rhs_wo_bias + rhs_bias;
 
                 normal_part.rhs_wo_bias = rhs_wo_bias;
@@ -609,6 +619,7 @@ pub(crate) struct ContactWithTwistFriction<N: ScalarType> {
     pub ii1: N::AngInertia,
     pub ii2: N::AngInertia,
     pub cfm_factor: N,
+    pub give: ContactGive<N>,
     pub limit: N,
 
     #[cfg(feature = "dim3")]
@@ -716,6 +727,7 @@ impl ContactWithTwistFriction<SimdReal> {
                         &self.im2,
                         &mut solver_vel1,
                         &mut solver_vel2,
+                        &self.give,
                     );
                 }
             }
@@ -727,6 +739,7 @@ impl ContactWithTwistFriction<SimdReal> {
                     &self.im2,
                     &mut solver_vel1,
                     &mut solver_vel2,
+                    &self.give,
                 );
             }
         }
