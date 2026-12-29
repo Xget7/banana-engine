@@ -1440,3 +1440,6 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
 - Studio batch 123, 2026-12-29: simulation `5f6cc2546744c65e` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch123`.
   `GetTouchingParts` names a wall that a character pushes against, as Studio does.
   When a weld joins or leaves an assembly, its touches end and begin again, so a script on `Touched` runs again when a character equips a tool.
+- Studio batch 124, 2026-12-29: simulation `262650aacfc4d2ee` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch124`.
+  Paths on smooth terrain go around Sand and Mud on the side Studio takes for most costs, and keep the height of the bed on the far bank of a river.
+  `BE-591/pathfinding-terrain` differs in 28 rows instead of 46.
