@@ -1446,3 +1446,6 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
 - Studio batch 126, 2026-12-29: simulation `77204a45652c4c58` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch126`.
   Paths over smooth terrain take the height Studio gives on one-stud steps at a tile edge and at the outer edge of the terrain, and pass a patch of Mud at cost 4 on the side Studio does (BE-591).
   `BE-591/pathfinding-terrain` differs in 20 rows instead of 28.
+- Studio batch 129, 2026-12-29: simulation `f24d3a08a5a8f96b` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch129`.
+  The floor sensor reports the point Studio reports on every measured floor edge, and a block cast that meets two parts at once returns the one Studio returns (BE-608).
+  Free wheels slow down with the load on their hinge, a cylinder turning on its side rolls as in Studio, and a car with one axle driven no longer stays almost still (BE-611).
