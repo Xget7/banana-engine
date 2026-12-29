@@ -261,6 +261,25 @@ fn parts_rest_anywhere_on_a_face_with_many_corners() {
 }
 
 #[test]
+fn parts_placed_exactly_on_a_face_with_many_corners_stay_there() {
+    for class in ["Part", "WedgePart"] {
+        let mut dom = Dom::new();
+        let mut placed = Vec::new();
+        for i in 0..441 {
+            let (row, column) = ((i / 21) as f32, (i % 21) as f32);
+            let lid = Vec3::new(16.0 * row, 0.0, 16.0 * column);
+            let sides = [prism(8, 6.0, Vec3::ZERO)];
+            hulled(&mut dom, lid, Vec3::new(12.0, 2.0, 12.0), &sides, true);
+            let at = O + lid + Vec3::new(0.3 * row - 3.0, 1.5, 0.3 * column - 3.0);
+            placed.push((part_of(&mut dom, class, at, Vec3::ONE, false), at));
+        }
+        run(&mut Physics::new(), &mut dom, 0.6);
+        let fell = |&&(id, at): &&(InstanceId, Vec3)| position(&dom, id).distance(at) > 0.1;
+        assert_eq!(placed.iter().filter(fell).count(), 0, "{class}");
+    }
+}
+
+#[test]
 fn a_cylinder_rests_anywhere_on_a_face_with_many_corners() {
     let spots = [(0.0, 0.0), (-3.0, 0.0), (3.0, 1.0), (0.0, -3.0), (0.0, 3.0)];
     for (stance, rotation) in [

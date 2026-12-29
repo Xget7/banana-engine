@@ -6,6 +6,7 @@ mod passing;
 mod rolling;
 mod summaries;
 mod touches;
+mod touching;
 mod unsinking;
 
 use rustc_hash::{FxHashMap, FxHashSet};

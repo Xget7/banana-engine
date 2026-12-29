@@ -12,7 +12,7 @@ use rapier3d::prelude::{
     ContactData, ContactManifoldData, Pose, Real, ShapeType, TrackedContact, Vector,
 };
 
-use super::faces;
+use super::{faces, touching};
 
 const TURNED: Real = 1.0e-5;
 const ROLLING: Real = 0.1;
@@ -244,7 +244,7 @@ impl PersistentQueryDispatcher<ContactManifoldData, ContactData> for Rolling {
                 (None, None) => {}
             }
         }
-        if faces::needs_whole_faces(g1, g2) {
+        if faces::needs_whole_faces(g1, g2) || touching::searched(g1, g2) {
             if manifolds.is_empty() {
                 manifolds.push(Manifold::new());
             }
@@ -274,7 +274,12 @@ impl PersistentQueryDispatcher<ContactManifoldData, ContactData> for Rolling {
         if !self.of_pieces && rolls(g1, g2) {
             refresh_if_turned(pos12, manifold);
         }
-        let old = faces::needs_whole_faces(g1, g2).then(|| manifold.points.clone());
+        let searched = touching::searched(g1, g2)
+            && normal_constraints1.is_none()
+            && normal_constraints2.is_none();
+        let whole = faces::needs_whole_faces(g1, g2);
+        let before = manifold.local_n1;
+        let old = (whole || searched).then(|| manifold.points.clone());
         DefaultQueryDispatcher.contact_manifold_convex_convex(
             pos12,
             g1,
@@ -284,7 +289,25 @@ impl PersistentQueryDispatcher<ContactManifoldData, ContactData> for Rolling {
             prediction,
             manifold,
         )?;
-        if let Some(old) = old {
+        let Some(old) = old else {
+            return Ok(());
+        };
+        if searched && let Some(moved) = touching::apart(pos12, g1, g2, before, manifold) {
+            let mut clear = Manifold::new();
+            clear.local_n1 = moved;
+            DefaultQueryDispatcher.contact_manifold_convex_convex(
+                &Pose::from_parts(pos12.translation + moved, pos12.rotation),
+                g1,
+                g2,
+                None,
+                None,
+                prediction + moved.length(),
+                &mut clear,
+            )?;
+            touching::measured_from(manifold, clear, moved);
+            manifold.match_contacts(&old);
+        }
+        if whole {
             faces::whole_faces(pos12, g1, g2, prediction, &old, manifold);
         }
         Ok(())
