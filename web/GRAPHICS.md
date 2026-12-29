@@ -1422,3 +1422,13 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   All its wheels sink to the depth of the one that slips most.
   `browser.wasm` goes from 28,650,927 to 28,659,270 bytes.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 121, 2026-12-29: simulation `f532e8629fab6344` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch121`.
+  It takes the place of batches 119 and 120, which were not published.
+  Navigation triangles merge in the order they are found again: jumps match Studio in 39 of 41 measured gaps, and corners in all 26 rows of `terrain-navigation/routes`.
+  Two tracks of one animation on one character reach the other side as one track, and a track played while its rig is in ServerStorage does not reach a client, as in Studio.
+  A navigation polygon ends at the outline of a PassThrough volume, and a material named in `Costs` has its own polygons at cost 1.
+  An NPC's walk ends inside the call that moves it, a Humanoid standing still in front of a truss climbs it at once, and a part that comes loose stays with the server for a moment.
+  A tilted seat with a rider lands flat again, in 10 of 11 drops for 1 of 11 in batch 118 and 11 of 11 in Studio, and a car that steers turns at one speed to both sides.
+  A character of mass 32 or more rights itself with the stiffness measured in Studio.
+  A curved mesh cut at run time under `PreciseConvexDecomposition` collides within 0.16 studs of its surface on an anchored part, 1.74 before and 0.12 in Studio.
+  `check.mjs --tier correct` passes 25 of 25.
