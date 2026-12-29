@@ -497,64 +497,91 @@ fn a_destroyed_seat_reports_no_hinges() {
 }
 
 #[test]
-fn a_steering_seat_with_any_turn_speed_holds_its_inner_wheels() {
-    for (turn_speed, held) in [(0.0, 0), (0.25, 2), (1.0, 2)] {
+fn a_seat_drives_its_wheels_by_how_fast_the_car_goes() {
+    let still = Vec3::ZERO;
+    let back = |speed: f32| Vec3::Z * speed;
+    for (going, throttle, steer, turn_speed, spun, left, right) in [
+        (still, 1, 0, 1.0, 0.0, 13.4, 13.4),
+        (still, -1, 0, 1.0, 0.0, -13.4, -13.4),
+        (back(7.0), 1, 0, 1.0, 0.0, 6.7, 6.7),
+        (Vec3::X * 7.0, 1, 0, 1.0, 0.0, 6.7, 6.7),
+        (back(7.7), 1, 0, 1.0, 10.0, 10.0, 10.0),
+        (back(8.1), 1, 0, 1.0, 10.0, 0.0, 0.0),
+        (Vec3::new(6.0, 0.0, 6.0), 1, 0, 1.0, 10.0, 0.0, 0.0),
+        (still, 1, 1, 1.0, 0.0, 18.9, 0.0),
+        (still, 1, -1, 4.0, 0.0, 0.0, 18.9),
+        (still, -1, 1, 1.0, 0.0, -18.9, 0.0),
+        (still, 0, 1, 1.0, 0.0, 18.9, -18.9),
+        (back(7.7), 1, 1, 1.0, 0.0, 18.9, 0.0),
+        (back(8.1), 1, 1, 1.0, 10.0, 0.0, 0.0),
+        (still, 1, 1, 0.0, 0.0, 13.4, 13.4),
+        (still, -1, 1, 0.0, 0.0, -13.4, 13.4),
+        (still, 1, 0, 1.0, 50.0, 63.4, 63.4),
+        (still, 0, 0, 1.0, 50.0, 36.6, 36.6),
+        (still, 0, 0, 1.0, 5.0, 1.3, 1.3),
+    ] {
         let mut dom = Dom::new();
         let mut physics = Physics::new();
         let wheels = cars(&mut dom, 1, 3.5, 6.0);
         weightless(&mut dom);
         let home = dom.parent(wheels[0]).unwrap();
         for part in dom.children(home).to_vec() {
-            if dom.bool_property(part, "Anchored") == Some(true) {
-                set(&mut dom, part, "CanCollide", Value::Bool(false));
+            set(&mut dom, part, "CanCollide", Value::Bool(false));
+            let light = dom.bool_property(part, "Anchored") != Some(true);
+            if light && !wheels.contains(&part) {
+                set(&mut dom, part, "Size", v3(6.0, 6.0, 40.0));
             }
         }
         run(&mut physics, &mut dom, 1.0 / 60.0);
         let seat = *physics.vehicles.keys().next().unwrap();
+        for (part, turning) in wheels.iter().map(|&w| (w, spun)).chain([(seat, 0.0)]) {
+            let body = physics.body_of(part).unwrap();
+            let body = &mut physics.world.bodies[body];
+            body.set_linvel(going, true);
+            body.set_angvel(Vec3::X * turning, true);
+        }
+        set(&mut dom, seat, "MaxSpeed", Value::Float32(8.0));
+        set(&mut dom, seat, "Torque", Value::Float32(1.0));
         set(&mut dom, seat, "TurnSpeed", Value::Float32(turn_speed));
-        set(&mut dom, seat, "Throttle", Value::Int32(1));
-        set(&mut dom, seat, "Steer", Value::Int32(1));
-        run(&mut physics, &mut dom, 0.3);
+        set(&mut dom, seat, "Throttle", Value::Int32(throttle));
+        set(&mut dom, seat, "Steer", Value::Int32(steer));
+        run(&mut physics, &mut dom, 0.4);
         let spin = |part| {
             let body = physics.body_of(part).unwrap();
-            physics.world.bodies[body].angvel()
+            physics.world.bodies[body].angvel().x
         };
-        let still = wheels
-            .iter()
-            .filter(|&&wheel| (spin(wheel) - spin(seat)).length() < 1.0)
-            .count();
-        assert_eq!(still, held, "TurnSpeed {turn_speed}");
+        let found = [spin(wheels[0]) - spin(seat), spin(wheels[1]) - spin(seat)];
+        for (found, wanted) in found.into_iter().zip([left, right]) {
+            assert!(
+                (found - wanted).abs() < 1.5,
+                "{going} throttle {throttle} steer {steer}/{turn_speed}: {found} for {wanted}"
+            );
+        }
     }
 }
 
 #[test]
-fn a_seat_that_cannot_turn_drives_at_its_max_speed_while_steered() {
-    for (steer, speed) in [(0, 7.5), (1, 8.0), (-1, 8.0)] {
+fn a_car_glides_on_wheels_a_strong_brake_shakes() {
+    for (torque, least, most) in [(1.0, 0.0, 1.0), (8.0, 4.0, 11.0)] {
         let mut dom = Dom::new();
         let mut physics = Physics::new();
         let wheels = cars(&mut dom, 1, 3.5, 6.0);
-        weightless(&mut dom);
-        let home = dom.parent(wheels[0]).unwrap();
-        for part in dom.children(home).to_vec() {
-            if dom.bool_property(part, "Anchored") == Some(true) {
-                set(&mut dom, part, "CanCollide", Value::Bool(false));
-            }
+        for &wheel in &wheels {
+            set(&mut dom, wheel, "Shape", Value::Enum(2));
         }
-        run(&mut physics, &mut dom, 1.0 / 60.0);
+        run(&mut physics, &mut dom, 0.5);
         let seat = *physics.vehicles.keys().next().unwrap();
-        set(&mut dom, seat, "MaxSpeed", Value::Float32(8.0));
-        set(&mut dom, seat, "Torque", Value::Float32(10.0));
+        for part in wheels.iter().copied().chain([seat]) {
+            let body = physics.body_of(part).unwrap();
+            physics.world.bodies[body].set_linvel(Vec3::Z * 30.0, true);
+        }
+        set(&mut dom, seat, "MaxSpeed", Value::Float32(0.0));
+        set(&mut dom, seat, "Torque", Value::Float32(torque));
         set(&mut dom, seat, "TurnSpeed", Value::Float32(0.0));
         set(&mut dom, seat, "Throttle", Value::Int32(1));
-        set(&mut dom, seat, "Steer", Value::Int32(steer));
-        run(&mut physics, &mut dom, 0.5);
-        let spin = |part| {
-            let body = physics.body_of(part).unwrap();
-            physics.world.bodies[body].angvel()
-        };
-        for &wheel in &wheels {
-            let rolls = (spin(wheel) - spin(seat)).length() * 2.0;
-            assert!((rolls - speed).abs() < 0.05, "Steer {steer}: {rolls}");
-        }
+        run(&mut physics, &mut dom, 1.0);
+        let body = physics.body_of(seat).unwrap();
+        let speed = physics.world.bodies[body].linvel().length();
+        assert!((least..=most).contains(&speed), "torque {torque}: {speed}");
     }
 }

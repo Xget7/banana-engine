@@ -290,8 +290,9 @@ Its slipping wheels then sink further than the ones that drag, so the car leans 
 Studio's cars vary between sessions: with 7.5, 0 from rest one reached 3.6 studs/s in 4 s and another 4.2, and with 7.5, 3.75 one settled at 7.6 and another at 9.4 (set `be611-free`).
 When both sides drive forward, Studio's slower wheels stay up near the floor's surface and the car keeps the slower side's speed.
 In Rook they sink like a single wheel does, and why Studio's do not is unknown.
-A `VehicleSeat` with torque 8, throttle and steer held, settles at yaw 0.35 and radius 23 in Studio, and at 0.66 and 12 in Rook (Approximation).
-In Studio the seat's driven wheels spin up freely until the car itself reaches `MaxSpeed`, 121 rad/s after 0.28 s, where Rook limits each wheel's own speed.
+A `VehicleSeat` with torque 8, throttle and steer held, goes 9.2 studs/s at yaw 0.07 in Studio and 8.0 at 0.02 in Rook, and one with torque 2 goes 7.3 at 0.38 and 4.8 at 0 (Approximation, set `be611-seat`).
+Their first half second agrees, and after it the wheels that slip differ, as Studio's hop up to 0.08 studs.
+The seat's own rule is in [seats](../characters/seats.md).
 
 ## Constraint outputs
 

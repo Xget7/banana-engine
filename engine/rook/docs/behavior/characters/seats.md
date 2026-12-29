@@ -66,21 +66,36 @@ Measured in Studio 2026-12-23 (`studio-queue-20/seatdrive`, probes `seat_drives_
 
 The floor of `seat_drive_law` is inside each car's model, so its `air` cars are lifted with their floor and are on the ground.
 
-A car's wheels sit about 0.05 studs deep in the floor while it drives, so its speed is the wheels' spin times 0.025 less than their radius: 7.39 studs/s for `MaxSpeed` 8 at radius 2, where Rook, whose wheels sit 0.001 deep, reaches 7.50 (`seat_settled`, Approximation).
+The torque was then measured on cars held in the air at a set velocity, with wheels spinning at a set speed (Studio 0.751, sets `be611-law` and `be611-law2`, 2026-12-29):
 
-Inferred, from those rows:
+- What limits the drive is the speed of the car, not of its wheels: `|velocity|` of the seat's assembly in any direction, so a fall or a slide counts too.
+  The wheels of a car that slips or hangs in the air spin up to 240 rad/s.
+- Each joint gets 1000 × `Torque`, whatever the size of its wheel.
+- Without steer that torque falls to 0 over the last stud a second before `MaxSpeed` - 0.5: half of it at 7 for a `MaxSpeed` of 8, and a tenth at 7.4.
+  From there to `MaxSpeed` the wheels roll free, and from `MaxSpeed` on the same torque holds them still.
+- With steer the torque is √2 times as large unless `TurnSpeed` is 0, and it stays whole up to `MaxSpeed`.
+- `TurnSpeed` counts only by its sign, as 0.5, 1, 2 and 4 give the same rows.
 
-- Each joint turns at (`MaxSpeed` - 0.5) over the wheel's radius, half the wheel's larger size across the axle, with at most 1000 × `Torque` of torque.
-  Only radius 2 reached its speed, and a car with radius 3 wheels accelerates about 16% faster than Studio's.
+| `TurnSpeed` | Throttle | Steer | Left, right |
+|---|---|---|---|
+| above 0 | 1 | 1 | forward, held |
+| above 0 | 1 | -1 | held, forward |
+| above 0 | -1 | 1 | back, held |
+| above 0 | -1 | -1 | held, back |
+| above 0 | 0 | 1 | forward, back |
+| above 0 | 0 | -1 | back, forward |
+| 0 or less | 1 | any | forward, forward |
+| 0 or less | -1 | -1 | back, back |
+| 0 or less | -1 | 1 | back, forward |
+| 0 or less | 0 | any | held, held |
+
+- With no throttle and no steer the joints brake with 100 × `Torque` for each radian a second they turn, up to 1000 × `Torque`.
+- A held wheel in the air shakes by what the torque turns it in 1/240 s, and one on the floor by what it turns it in 1/60 s: its spin changes sign every frame, 7.6 rad/s apart at `Torque` 8 and 10.6 with steer (sets `be611-drag` and `be611-shake`).
+  A car sliding on such wheels is slowed as on locked ones until its speed is near that shake, and glides on from there: at 9.9 and 11.3 studs a second for those two, where Rook glides at 5.3 and 8.4.
+  Rook keeps a held wheel's torque turned one way for the whole frame while the wheel touches something, and holds it still in the air.
 - A joint turns about the seat's right axis, and one across that axis, as a steering column is, is left alone.
-- With steer and throttle each side's share of the speed is throttle -/+ steer × `TurnSpeed` (right/left), and a side that would turn against the throttle holds still.
-  A `TurnSpeed` above 0 and under 1 counts as 1: at `Torque` 0.3 a steering car stalls the same at 0.25, 1 and 4, and at 0 drives straight on both sides (`physics-settled`, probe `seat_settled`, 2026-12-25).
-  At `TurnSpeed` 0 with forward throttle, steering either way turns both sides at `MaxSpeed` over the radius, without the 0.5 taken off: Studio's car reached 7.99 for `MaxSpeed` 8, 3.99 for 4 and 24.77 for 25, and 7.39 and 24.23 without steer (probe `seat_turn_zero`, 2026-12-25).
-  Reverse throttle with `Steer` 1 at `TurnSpeed` 0 left Studio's car still and steer alone crept at 0.05 studs/s, where Rook's reverses at 7.5 and stands (Approximation: reverse with the other steer is unmeasured).
-  Steer alone turns the sides opposite ways.
-  Studio turns harder than this at every `TurnSpeed` measured (Approximation).
-  Its turning rows do not settle the wheel targets, as the wheel spins change sign between samples and between sessions while the car turns steadily.
-- The brake is 110 × `Torque` of torque for each radian a second the joint turns, measured at one `Torque`.
+- A wheel within 0.1 studs of the seat's middle follows the throttle alone (Approximation, unmeasured).
+- Studio's wheels also lose about 1 rad/s and 5 percent of their spin each second, and Rook's about 1 (Approximation).
 
 ## Who simulates the car
 

@@ -1,10 +1,13 @@
+use std::f32::consts::SQRT_2;
+
 use crate::joints::constraints::{Drive, apply_drive};
 use crate::joints::{held_frame, part_joints};
 use crate::*;
 
 const TORQUE_PER_TORQUE: f32 = 1000.0;
-const BRAKE_PER_TORQUE: f32 = 110.0;
+const BRAKE_PER_TORQUE: f32 = 100.0;
 const UNDER_MAX_SPEED: f32 = 0.5;
+const TOP_SPIN: f32 = 240.0;
 const BESIDE: f32 = 0.1;
 
 #[derive(Debug)]
@@ -19,7 +22,7 @@ pub(crate) struct Vehicle {
 pub(crate) struct Wheel {
     joint: ImpulseJointHandle,
     side: f32,
-    turn_per_stud: f32,
+    onward: f32,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -27,7 +30,7 @@ struct Controls {
     throttle: f32,
     steer: f32,
     turn_speed: f32,
-    top: f32,
+    max_speed: f32,
     torque: f32,
 }
 
@@ -38,18 +41,11 @@ impl Controls {
             dom.number_property(seat, name)
                 .map_or(0.0, |v| (v as f32).clamp(-1.0, 1.0))
         };
-        let (throttle, steer) = (whole("Throttle"), whole("Steer"));
-        let turn_speed = number("TurnSpeed");
-        let under = if turn_speed <= 0.0 && throttle > 0.0 && steer != 0.0 {
-            0.0
-        } else {
-            UNDER_MAX_SPEED
-        };
         Self {
-            throttle,
-            steer,
-            turn_speed,
-            top: (number("MaxSpeed") - under).max(0.0),
+            throttle: whole("Throttle"),
+            steer: whole("Steer"),
+            turn_speed: number("TurnSpeed"),
+            max_speed: number("MaxSpeed"),
             torque: number("Torque").max(0.0) * TORQUE_PER_TORQUE,
         }
     }
@@ -58,17 +54,51 @@ impl Controls {
         self.throttle == 0.0 && self.steer == 0.0
     }
 
-    fn share(&self, side: f32) -> f32 {
-        let turn = if self.turn_speed > 0.0 {
-            self.turn_speed.max(1.0)
+    fn direction(&self, side: f32) -> f32 {
+        if self.steer == 0.0 || side == 0.0 {
+            return self.throttle;
+        }
+        if self.turn_speed <= 0.0 {
+            let apart = self.throttle < 0.0 && self.steer > 0.0 && side > 0.0;
+            return if apart { 1.0 } else { self.throttle };
+        }
+        let turn = -side * self.steer;
+        if self.throttle == 0.0 {
+            turn
+        } else if turn > 0.0 {
+            self.throttle
         } else {
             0.0
+        }
+    }
+
+    fn drive(&self, wheel: Wheel, speed: f32, turns: f32) -> Drive {
+        let strength = if self.steer != 0.0 && self.turn_speed != 0.0 {
+            self.torque * SQRT_2
+        } else {
+            self.torque
         };
-        let share = self.throttle - side * self.steer * turn;
-        if share * self.throttle < 0.0 {
-            0.0
+        let direction = self.direction(wheel.side);
+        if speed >= self.max_speed || direction == 0.0 {
+            return Drive::Speed {
+                speed: if turns == 0.0 {
+                    0.0
+                } else {
+                    -TOP_SPIN.copysign(turns)
+                },
+                max_torque: strength,
+                acceleration: f32::INFINITY,
+            };
+        }
+        let share = if self.steer == 0.0 {
+            (self.max_speed - UNDER_MAX_SPEED - speed).clamp(0.0, 1.0)
         } else {
-            share
+            1.0
+        };
+        Drive::Speed {
+            speed: direction * TOP_SPIN * wheel.onward,
+            max_torque: strength * share,
+            acceleration: f32::INFINITY,
         }
     }
 }
@@ -182,22 +212,11 @@ impl Physics {
                     (j.part0, "C0")
                 };
                 let held = held_frame(dom, j.id, frame_name);
-                let (Some(cf), Some(size)) = (
-                    dom.cframe_property(wheel, "CFrame"),
-                    dom.vector3_property(wheel, "Size"),
-                ) else {
+                let Some(cf) = dom.cframe_property(wheel, "CFrame") else {
                     continue;
                 };
-                let along = held.rotation.z_axis.abs();
-                let across = if along.x >= along.y && along.x >= along.z {
-                    size.y.max(size.z)
-                } else if along.y >= along.z {
-                    size.x.max(size.z)
-                } else {
-                    size.x.max(size.y)
-                };
                 let facing = (cf.rotation * held.rotation.z_axis).dot(right).round();
-                if facing == 0.0 || across <= 0.0 {
+                if facing == 0.0 {
                     continue;
                 }
                 let beside = (cf
@@ -213,12 +232,21 @@ impl Physics {
                     } else {
                         beside.signum()
                     },
-                    turn_per_stud: facing * part0_turns / (across * 0.5),
+                    onward: facing * part0_turns,
                 });
                 found.push((j.id, wheel));
             }
         }
         found
+    }
+
+    fn touches(&self, body: RigidBodyHandle) -> bool {
+        self.world.bodies.get(body).is_some_and(|b| {
+            b.colliders().iter().any(|&own| {
+                (self.world.narrow_phase.contact_pairs_with(own))
+                    .any(ContactPair::has_any_active_contact)
+            })
+        })
     }
 
     pub(crate) fn drive_wheels(&mut self) {
@@ -228,28 +256,39 @@ impl Physics {
                 if controls.idle() != idle {
                     continue;
                 }
+                let going = (vehicle.body)
+                    .and_then(|b| self.world.bodies.get(b))
+                    .map_or(0.0, |b| b.linvel().length());
                 for wheel in &vehicle.wheels {
                     let Some(j) = self.world.impulse_joints.get(wheel.joint) else {
                         continue;
                     };
-                    let max_torque = if idle {
-                        let (Some(b1), Some(b2)) = (
-                            self.world.bodies.get(j.body1()),
-                            self.world.bodies.get(j.body2()),
-                        ) else {
-                            continue;
-                        };
-                        let axis =
-                            b1.position().rotation * j.data.local_frame1.rotation * Vector::X;
-                        let turns = (b2.angvel() - b1.angvel()).dot(axis).abs();
-                        controls.torque * (BRAKE_PER_TORQUE / TORQUE_PER_TORQUE) * turns
-                    } else {
-                        controls.torque
+                    let (Some(b1), Some(b2)) = (
+                        self.world.bodies.get(j.body1()),
+                        self.world.bodies.get(j.body2()),
+                    ) else {
+                        continue;
                     };
-                    let drive = Drive::Speed {
-                        speed: controls.share(wheel.side) * controls.top * wheel.turn_per_stud,
-                        max_torque,
-                        acceleration: f32::INFINITY,
+                    let axis = b1.position().rotation * j.data.local_frame1.rotation * Vector::X;
+                    let turns = (b2.angvel() - b1.angvel()).dot(axis);
+                    let drive = if idle {
+                        let share = (turns.abs() * BRAKE_PER_TORQUE / TORQUE_PER_TORQUE).min(1.0);
+                        Drive::Speed {
+                            speed: 0.0,
+                            max_torque: controls.torque * share,
+                            acceleration: f32::INFINITY,
+                        }
+                    } else {
+                        let rolls = (vehicle.body)
+                            .map(|body| {
+                                if body == j.body1() {
+                                    j.body2()
+                                } else {
+                                    j.body1()
+                                }
+                            })
+                            .is_some_and(|wheel| self.touches(wheel));
+                        controls.drive(*wheel, going, if rolls { turns } else { 0.0 })
                     };
                     if let Some(new) = apply_drive(&j.data, JointAxis::AngX, drive, 0.0)
                         && let Some(j) = self.world.impulse_joints.get_mut(wheel.joint, !idle)
