@@ -172,6 +172,7 @@ pub(super) struct GroundKey {
     height: u32,
     layer: i32,
     chunks: Vec<TerrainChunk>,
+    terrain_min_z: Option<i32>,
     blocks: Vec<(Block, bool)>,
     costs: Vec<(String, u32)>,
 }
@@ -185,6 +186,7 @@ impl GroundKey {
             height: 5.0_f32.to_bits(),
             layer: 0,
             chunks: Vec::new(),
+            terrain_min_z: None,
             blocks: std::iter::repeat_n((part, true), parts.max(0) as usize).collect(),
             costs: Vec::new(),
         }
@@ -192,6 +194,7 @@ impl GroundKey {
 
     pub(super) fn covers(&self, other: &Self) -> bool {
         (self.window, self.height, self.layer) == (other.window, other.height, other.layer)
+            && self.terrain_min_z == other.terrain_min_z
             && self.chunks == other.chunks
             && self.costs == other.costs
     }
@@ -398,7 +401,7 @@ impl Rastering {
             sheets: std::mem::take(&mut self.sheets),
             zones,
             painted,
-            relief: Relief::new(&self.key.blocks),
+            relief: Relief::new(&self.key.blocks, self.key.terrain_min_z),
         };
         Some((self.key.clone(), ground))
     }
@@ -648,6 +651,10 @@ fn over(
         window,
         height: scene.height.to_bits(),
         layer: (level / LAYER).floor() as i32,
+        terrain_min_z: chunks
+            .first()
+            .map(|chunk| chunk.terrain_min_z())
+            .filter(|&z| (window.lo.y..window.hi.y).contains(&z)),
         chunks: chunks.into_iter().cloned().collect(),
         blocks: known
             .chain(unknown)
@@ -793,6 +800,7 @@ pub(crate) fn find_ramp_route(
         height: height.to_bits(),
         layer: (start.y / LAYER).floor() as i32,
         chunks: Vec::new(),
+        terrain_min_z: None,
         blocks: ramps.blocks.clone(),
         costs: Vec::new(),
     };

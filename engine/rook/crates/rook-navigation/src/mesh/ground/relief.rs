@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use glam::{DVec3, IVec2, Vec2};
 use rook_physics::TerrainTriangle;
+use rook_terrain::VOXEL_STUDS;
 use rustc_hash::FxHashMap;
 
 use super::super::cache;
@@ -27,6 +28,7 @@ struct Span {
 
 pub(super) struct Relief {
     blocks: Vec<Block>,
+    terrain_min_z: Option<i32>,
     tiles: Mutex<FxHashMap<IVec2, Arc<Vec<Polygon>>>>,
 }
 
@@ -113,6 +115,27 @@ fn rasterise(triangle: &TerrainTriangle, ring: Window, mut put: impl FnMut(IVec2
     }
 }
 
+fn trim_edge(spans: &mut [Vec<Span>], width: usize) {
+    let (outside, inside) = spans.split_at_mut(width);
+    for column in outside {
+        column.clear();
+    }
+    for strip in inside[1..width - 1]
+        .as_chunks_mut::<{ VOXEL_STUDS as usize }>()
+        .0
+    {
+        let tops: Vec<_> = strip
+            .iter()
+            .flatten()
+            .filter(|span| span.gentle)
+            .map(|span| span.top)
+            .collect();
+        for column in strip {
+            column.retain(|span| !tops.contains(&(span.top + 1)));
+        }
+    }
+}
+
 fn polygons(ground: &Ground, tile: IVec2, joining: Joining) -> Option<cache::Tile> {
     let sheets = &ground.sheets;
     let ring = Window {
@@ -136,6 +159,9 @@ fn polygons(ground: &Ground, tile: IVec2, joining: Joining) -> Option<cache::Til
                 stack(&mut spans[at], span);
             }
         });
+    }
+    if ground.relief.terrain_min_z == Some(tile.y * TILE) {
+        trim_edge(&mut spans, (ring.hi.x - ring.lo.x) as usize);
     }
     for block in &ground.relief.blocks {
         for cell in block.cells(ring) {
@@ -212,8 +238,9 @@ fn polygons(ground: &Ground, tile: IVec2, joining: Joining) -> Option<cache::Til
 }
 
 impl Relief {
-    pub(super) fn new(blocks: &[(Block, bool)]) -> Self {
+    pub(super) fn new(blocks: &[(Block, bool)], terrain_min_z: Option<i32>) -> Self {
         Self {
+            terrain_min_z,
             blocks: blocks
                 .iter()
                 .filter_map(|&(block, known)| known.then_some(block))

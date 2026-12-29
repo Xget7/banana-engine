@@ -10,6 +10,7 @@ pub struct TerrainChunk {
     chunk: IVec3,
     revision: u64,
     voxels: Grid,
+    min_z: i32,
 }
 
 impl PartialEq for TerrainChunk {
@@ -40,6 +41,10 @@ pub struct TerrainTriangle {
 
 impl TerrainChunk {
     pub const SLABS: usize = (CHUNK_VOXELS / SLAB) as usize;
+
+    pub fn terrain_min_z(&self) -> i32 {
+        self.min_z
+    }
 
     pub fn reaches(&self, min: Vec2, max: Vec2) -> bool {
         let low = self.chunk.as_vec3().xz() * SPAN;
@@ -79,6 +84,7 @@ impl Physics {
         let grid = &self.terrain.grid;
         let first = (min / SPAN).floor().as_ivec3();
         let last = (max / SPAN).floor().as_ivec3();
+        let min_z = grid.chunks().map(|chunk| chunk.z).min().unwrap_or(0) * SPAN as i32;
         chunks_to_mesh(grid)
             .into_iter()
             .filter(|chunk| chunk.cmpge(first).all() && chunk.cmple(last).all())
@@ -86,6 +92,7 @@ impl Physics {
                 chunk,
                 revision: self.terrain.revision_of(chunk),
                 voxels: grid.around(chunk),
+                min_z,
             })
             .collect()
     }

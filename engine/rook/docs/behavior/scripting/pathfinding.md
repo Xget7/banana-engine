@@ -89,6 +89,26 @@ At a seam where the two heights are equally close to the supporting surface with
 With `WaypointSpacing`, the steps are measured in three dimensions, so a climb has more waypoints than its flat length gives.
 A point on a cell edge can continue along either walkable cell.
 
+## The outer Z edge
+
+A terrain chunk spans 128 studs and contains two navigation tiles along each horizontal axis.
+At the lowest occupied chunk boundary along Z, the first tile has a different height mesh.
+To reproduce this in Studio 0.751.0.7511605, fill a Grass block 64 by 8 by 32 with its top centre at (400, 200, 400).
+With jumping off and infinite spacing, walk from (−24, 3, −6) to (24, 3, 6) relative to that centre.
+The endpoint heights are 1 and 0.3268.
+Repeat with a second block centred 1,024 studs farther along Z and the second pair is 0.8345 and 0.3125.
+Build the farther block first and query it before adding the nearer one, and it too gives 1 and 0.3268.
+Adding the nearer block kept the already queried path at those heights in Studio.
+The first pair held at nine X positions and fifteen elevations in separate sweeps.
+
+Rook uses the minimum Z of the occupied chunks across the whole terrain when building the height mesh.
+At that edge it drops the overhang outside the first row.
+Within each four-stud voxel along the row it leaves out the lower lip where a neighbouring surface is one stud higher.
+This is an approximation inferred from the waypoint planes.
+It matches the recorded walks on the 64 by 32 floor, including the spaced walk along its centre.
+The comparison uses the current terrain bounds, so a distant edit that changes those bounds can rebuild an earlier tile in Rook.
+The planes at interior chunk boundaries and on partly filled edges still differ.
+
 ## Materials on a level surface
 
 The material on a path can change within a four-stud terrain voxel.
@@ -121,10 +141,8 @@ Rook uses the polygons for material restrictions and checks the cells for gaps i
 
 ## Remaining differences on smooth terrain
 
-In `BE-591/pathfinding-terrain` 79 of 107 rows match Studio.
+In `BE-591/pathfinding-terrain` 82 of 107 rows match Studio.
 
-- The flat floor at a tile boundary has a different plane in Studio.
-  Moving the floor by a multiple of 128 studs did not always reproduce that plane.
 - On a 30 degree slope Rook is up to 3.2 studs off, on 45 degrees 1 stud, and on top of a 1 stud step 0.5.
 - On a floor 1 stud above a cell border, Studio cuts the corners of the floor where Rook keeps them.
   On floors 2 and 3 studs up the outermost walks still differ at corners.
