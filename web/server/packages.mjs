@@ -16,9 +16,39 @@ const needed = [
   'sounds',
   'textures',
 ];
+const patch = 'ExtraContent/models/DataModelPatch/DataModelPatch.rbxm';
+const available = process.env.ROBLOX_PACKAGES
+  ? existsSync(packages)
+  : existsSync(join(packages, patch));
+const studio =
+  !available &&
+  [join(homedir(), 'Applications'), '/Applications']
+    .map((dir) => join(dir, 'RobloxStudio.app/Contents/Resources'))
+    .find((root) => existsSync(join(root, patch)));
+const mounts = studio
+  ? [
+      ...needed,
+      'configs',
+      'fonts',
+      'models',
+      'sky',
+      'ExtraContent/translations',
+      'PlatformContent/pc/fonts',
+      'PlatformContent/pc/terrain',
+      'PlatformContent/pc/shared_compression_dictionaries',
+      'StudioContent/textures',
+    ].map((name) => [name + '/', join(studio, name.includes('/') ? '' : 'content', name)])
+  : [['', packages]];
+function packagePath(path) {
+  const mount = mounts.find(([prefix]) => path.startsWith(prefix));
+  if (!mount) return;
+  const [prefix, root] = mount;
+  const at = resolve(root, path.slice(prefix.length));
+  if (at === root || at.startsWith(root + sep)) return at;
+}
 const held = (folder) => {
   try {
-    return readdirSync(join(packages, folder)).length > 0;
+    return readdirSync(packagePath(folder + '/')).length > 0;
   } catch {
     return false;
   }
@@ -34,14 +64,14 @@ export function packageIndex() {
       else if (entry.isFile()) out.push([name, statSync(at).size]);
     }
   };
-  if (existsSync(packages)) walk(packages, '');
+  for (const [prefix, root] of mounts) if (existsSync(root)) walk(root, prefix);
   return out;
 }
 
 /** A package file's bytes, or nothing for a path outside the folder or not there. */
 export function packageFile(path) {
-  const at = resolve(packages, path);
-  if (!at.startsWith(packages + sep)) return;
+  const at = packagePath(path);
+  if (!at) return;
   try {
     return readFileSync(at);
   } catch {}
@@ -51,6 +81,6 @@ if (import.meta.main) {
   const missing = needed.filter((folder) => !held(folder));
   if (missing.length)
     console.error(
-      `Content will fail to load. Client packages missing in ${packages}: ${missing.join(', ')}`,
+      `Content will fail to load. Client packages missing in ${studio || packages}: ${missing.join(', ')}`,
     );
 }

@@ -44,6 +44,9 @@ No failed job is waived.
 ## Prepare client packages
 
 Pin `ROBLOX_PACKAGES` to the same private package directory for every web run.
+If that directory is missing or the default Rook cache lacks DataModelPatch, the web server looks for Roblox Studio in the user's Applications folder and then in /Applications.
+An existing explicit directory stays authoritative for replay.
+[The package test](../../web/tests/packages.test.mjs) exercises the Studio layout with a missing directory.
 The browser mounts these files locally and never asks the deployment server for missing packages.
 If an existing package set is missing Studio textures or sounds, use Rook's native resolver on a private copy.
 Rook can replace packages when the client version changes, so finish preparation before collecting either baseline.
