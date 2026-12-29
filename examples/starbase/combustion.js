@@ -47,7 +47,7 @@ fn clustered(j:Jet,section:vec2f,view:vec2f,s:f32,air:f32)->vec3f{
 }
 
 fn blending()->f32{
-  if(!scoped() || f.engines!=33.){return 0.;}
+  if(!scoped()){return 0.;}
   let rate=min(min(f.wake[0].x,f.wake[1].x),min(min(f.wake[3].x,f.wake[4].x),f.wake[13].x));
   let full=select(smoothstep(4.,5.8,f.time),smoothstep(1.,4.,f.sky.z)*(1.-smoothstep(130.,134.,f.sky.z)),f.sky.x>=0.);
   return smoothstep(.52,.84,rate)*full;
@@ -59,12 +59,13 @@ fn plumeScreen(i:u32)->Jet{
   let axis=-f.axis;
   let origin=f.booster+35.66*axis;
   let air=rarefied();
-  let span=88.+74.*air;
-  let len=select(span,min(span,max(1.,origin.y+.3)),f.time<8.96);
+  let span=82.+14.*air;
+  let clearance=(origin.y-1.86)/max(.5,-axis.y);
+  let len=select(span,min(span,max(1.,clearance)),f.time<8.96);
   let uv=select(vec2f(0.),v,weight>.001 && distance(origin,f.eye)<1300. && i<3u);
   let pos=vec4f(2.*uv-1.,.0,1.);
   let supply=(f.wake[0]+2.*f.wake[1]+3.*f.wake[3]+7.*f.wake[4]+20.*f.wake[13])/33.;
-  return Jet(pos,vec2f(uv.x,1.-uv.y),vec4f(origin,4.66),vec4f(axis,len),vec4f(weight,air,.063+.167*air*air,-1.),f.lateral,supply);
+  return Jet(pos,vec2f(uv.x,1.-uv.y),vec4f(origin,4.66),vec4f(axis,len),vec4f(weight,air,.065+.215*air*air,-1.),f.lateral,supply);
 }
 
 fn mixZone(j:Jet)->vec4f{
@@ -145,7 +146,7 @@ fn mixZone(j:Jet)->vec4f{
     let light=mix(vec3f(.69,.4,1.18),vec3f(1.33,.76,.9),.35+noise);
     let slender=field(vec3f((v+.19*(wave.xy-.5))*13.1+cell.zy*2.18,12.47*wake+.79*ribbons.w+.86*wave.z));
     let clump=smoothstep(.24,.82,slender.r+.56*(ribbons.x-.5)+.2*noise);
-    let streak=(.25+1.21*clump+.42*hot)*(.72+.55*ribbons.z);
+    let streak=(.09+1.49*clump*clump+.42*hot)*(.72+.55*ribbons.z);
     let plume=(inner*light+skin*peripheral+hot*(inner+skin)*vec3f(1.14,1.09,1.))*streak;
     let gas=transport(j.feed,z,air);
     let fade=blend*gas*(1.-smoothstep(1.1,1.35,rr));
@@ -153,7 +154,98 @@ fn mixZone(j:Jet)->vec4f{
     color+=plume*(thickness*throughput);
     throughput*=exp(-.28*(inner+skin)*thickness);
   }
-  return vec4f(color*j.state.x*open,0.);
+  return vec4f(daylit(color,air)*j.state.x*open,0.);
+}
+
+fn kindling()->f32{
+  if(!scoped() || f.sky.x<0. || !braking()){return 0.;}
+  let age=f.sky.z-367.6;
+  if(age<=0. || age>=2.2){return 0.;}
+  let first=f.wake[1];
+  let ring=f.wake[4];
+  let pressure=max(dot(first,vec4f(.3,.4,.3,0.)),dot(ring,vec4f(.3,.4,.3,0.)));
+  return smoothstep(.015,.56,pressure)*(1.-smoothstep(.6,1.75,age));
+}
+
+fn emberScreen(i:u32)->Jet{
+  let power=kindling();
+  if(power<=.001){return plumeScreen(i);}
+  let down=-f.axis;
+  let center=f.booster+37.6*down;
+  let radius=13.;
+  let index=array<vec2f,6>(vec2f(-1.,-1.),vec2f(1.,-1.),vec2f(1.,1.),vec2f(-1.,-1.),vec2f(1.,1.),vec2f(-1.,1.));
+  let reach=distance(center,f.eye);
+  let p=pixel(center);
+  let half=radius/(sqrt(max(1.,reach*reach-radius*radius))*f.lens)*vec2f(1./f.aspect,1.)*.62;
+  let wide=reach<radius*2.5;
+  let ahead=dot(center-f.eye,f.forward)>0.;
+  let uv=select(vec2f(0.),select(p.xy+index[i]*half,.5+.5*index[i],wide),(ahead || wide) && reach<4200.);
+  let pos=vec4f((uv-.5)*vec2f(2.,-2.),0.,1.);
+  return Jet(pos,uv,vec4f(center,radius),vec4f(down,1.),vec4f(power,rarefied(),f.sky.z-367.6,-2.),f.lateral,f.wake[1]);
+}
+
+fn blossom(j:Jet)->vec4f{
+  let d=ray(j.uv);
+  let q=f.eye-j.mouth.xyz;
+  let limit=j.mouth.w;
+  let travel=dot(q,d);
+  let inside=travel*travel-dot(q,q)+limit*limit;
+  if(inside<=0.){discard;}
+  let root=sqrt(inside);
+  let a=max(0.,-travel-root);
+  let b=min(vehicleDepth(d,j.uv),-travel+root);
+  if(a>=b){discard;}
+  let down=j.plume.xyz;
+  let power=j.state.x;
+  let age=j.state.z;
+  let grown=1.-exp(-2.7*age);
+  let stream=smoothstep(.42,1.55,age);
+  let ringRadius=2.5+4.5*grown-2.1*stream;
+  let ringHeight=.9-4.6*smoothstep(.02,.72,age)+12.5*stream;
+  let girth=.95+1.45*grown+.8*stream;
+  let steps=select(10,15,f.detail>.5);
+  let stride=(b-a)/f32(steps);
+  let first=a+stride*(.5+.8*(hash(floor(j.position.xy))-.5));
+  let spin=6.4*(1.-exp(-1.5*age));
+  var color=vec3f(0.);
+  var clear=1.;
+  for(var i=0;i<steps;i++){
+    let p=q+(first+f32(i)*stride)*d;
+    let h=dot(p,down);
+    let side=p-h*down;
+    let r=length(side);
+    let height=h-ringHeight;
+    let bearing=side/max(.05,r);
+    let lobes=field(bearing*1.7+down*(2.3*age)+vec3f(3.1,7.4,1.8))-.5;
+    let away=r-ringRadius*(1.+.42*lobes.x);
+    let lift=height+2.9*lobes.y;
+    let m=length(vec2f(away,lift*(1.-.45*stream)))/(girth*(1.+.7*lobes.z));
+    let slab=abs(h-.4-2.6*stream)<2.1*(1.3+2.2*stream) && r<1.6*ringRadius;
+    let shaft=age>.18 && h> -3.3 && r<1.85*(3.5+.16*max(h,0.));
+    if(m>2.1 && !slab && !shaft){continue;}
+    let turn=spin/(1.+.9*m*m);
+    let cs=cos(turn);
+    let sn=sin(turn);
+    let source=bearing*(ringRadius+away*cs-lift*sn)+down*(lift*cs+away*sn-3.4*age-9.*stream);
+    let broad=eddies(source*.36+vec3f(4.7,1.2,8.3));
+    let curls=eddies(source*.93+1.9*broad.xyz);
+    let fine=field(source*2.35+2.3*curls.yzw-vec3f(0.,1.6*age,0.));
+    let rough=.5*(broad.x-.5)+.33*(curls.y-.5)+.2*(fine.z-.5);
+    let ring=1.-smoothstep(.3,1.14,m-1.9*rough);
+    let below=smoothstep(-2.2,.6,h+1.9*rough);
+    let sheet=(1.-smoothstep(.55,1.1,r/ringRadius-rough))*exp(-sq((h-.4-2.6*stream)/(1.3+2.2*stream)));
+    let column=(1.-smoothstep(.5,1.15,r/(3.5+.16*max(h,0.))-1.3*rough))*below*smoothstep(.18,.8,age);
+    let gas=max(ring,max(.75*sheet,.62*column))*(1.-smoothstep(.72,.98,length(p)/limit));
+    if(gas<=.002){continue;}
+    let torn=smoothstep(.24+.2*stream,.86,.46+1.75*rough+.3*(1.-stream)*gas);
+    let heat=saturate(.94-.42*age+1.5*rough+.22*(1.-m)*ring+.26*sheet);
+    let glow=mix(mix(vec3f(.36,.052,.012),vec3f(1.5,.4,.045),smoothstep(.08,.5,heat)),vec3f(2.35,1.42,.48),smoothstep(.5,1.,heat));
+    let density=gas*torn*power;
+    let opacity=1.-exp(-density*stride*.4);
+    color+=clear*opacity*glow;
+    clear*=1.-.8*opacity;
+  }
+  return vec4f(color*1.12,0.);
 }
 
 fn vacuumFlow(j:Jet,delta:vec3f,z:f32,phase:f32,air:f32)->vec3f{
@@ -197,7 +289,7 @@ fn vacuumFlow(j:Jet,delta:vec3f,z:f32,phase:f32,air:f32)->vec3f{
   let glow=mix(vec3f(.61,.86,1.51),far,.24+.73*loose)*film;
   let roll=1.-smoothstep(.12,1.,phase);
   let decay=(.04+.96*radius/base)*roll*(1.-smoothstep(1.26,1.6,rr));
-  let scale=.52-.08*big;
+  let scale=(.52-.08*big)*(1.-.54*air);
   let flowFront=field(vec3f(.72*size+rush,.155*seed+release*6.29));
   let gust=smoothstep(.22,.79,flowFront.z+.24*flow+.31*(twist.x-.5));
   let activity=mix(1.,.061+1.34*gust*gust+.21*streak.r,loose);
@@ -205,7 +297,9 @@ fn vacuumFlow(j:Jet,delta:vec3f,z:f32,phase:f32,air:f32)->vec3f{
   let flicker=(.87+.37*twist.g+.26*seam)*activity;
   let light=(near+glow+edge)*decay*flicker;
   let flare=vec3f(1.63,.53,.13)*decay*(core+.18*film+flange);
-  return mix(light,flare,.72*j.state.y)*scale;
+  let tone=dot(light,vec3f(.34,.41,.25));
+  let pale=mix(light,tone*vec3f(.93,.97,1.16),.42*air);
+  return mix(pale,flare,.72*j.state.y)*scale;
 }
 
 fn jetLight(j:Jet, fallback:vec3f, d:vec3f, q:vec3f, near:f32, axial:f32, depth:f32, air:f32, index:u32)->vec3f{
@@ -243,17 +337,18 @@ fn jetLight(j:Jet, fallback:vec3f, d:vec3f, q:vec3f, near:f32, axial:f32, depth:
   let rate=vec2f(dot(dir,bitangent),dot(dir,tangent));
   let clock=flowClock();
   let lining=f.thermal[index];
-  let packed=index<33u && f.engines>16.;
+  let packing=select(0.,packing(),index<33u);
+  let packed=packing>.5;
   let braking=index<33u && f.time>23.;
   let feed=saturate(lining.x);
   let fluct=field(vec3f(seed*.74,6.87,clock*6.1));
   let cell=radius*(3.79+1.5*feed+.28*(fluct.y-.5))*(1.+air*1.7);
   let speed=clock*(8.74+.213*cos(seed*2.716));
   let start=vec2f(1.276,-.467)*seed;
-  let ignition=select(j.state.y,1.-smoothstep(111.96,116.31,clock),braking && f.sky.x>=0.);
+  let ignition=select(j.state.y,flaring(chamberAge(seed)),braking && f.sky.x>=0.);
   let wide=select(.032+.089*air,.112+.026*air,index>=33u);
   let power=mix(.88,1.1,lining.w)*(.88+.23*fluct.a);
-  let weight=select(select(select(.68,.78,f.engines<=3.),.241,packed),.455,index>=33u);
+  let weight=select(mix(mix(.78,.68,smoothstep(3.,5.,crewed())),.241,packing),.455,index>=33u);
   let glare=mix(vec3f(.26,.55,1.91),vec3f(1.17,.64,1.47),select(.71,.051,braking));
   let tint=mix(glare,vec3f(2.18,.92,.23),ignition);
   let rim=mix(mix(vec3f(.098,.47,2.13),vec3f(.57,.17,1.24),select(.56,.11,braking)),vec3f(2.31,.32,.065),ignition);
@@ -269,7 +364,7 @@ fn jetLight(j:Jet, fallback:vec3f, d:vec3f, q:vec3f, near:f32, axial:f32, depth:
     let z=max(.0,along+pitch*at);
     let x=z/radius;
     let run=z*.525-speed;
-    let narrow=select(1.,.94-.148*smoothstep(.06,1.84,x)+.19*smoothstep(4.,15.,x),packed);
+    let narrow=mix(1.,.94-.148*smoothstep(.06,1.84,x)+.19*smoothstep(4.,15.,x),packing);
     let width=(radius*(.94+select(.85,.097,index>=33u)*air*(1.-exp(-.48*x)))+wide*z)*narrow;
     let local=(origin+at*rate)/width;
     if(dot(local,local)>2.37){continue;}
@@ -309,7 +404,7 @@ fn jetLight(j:Jet, fallback:vec3f, d:vec3f, q:vec3f, near:f32, axial:f32, depth:
   }
   let energy=weight*power*mix(1.1,.55,abs(pitch)*abs(pitch));
   let medium=sum*energy*select(1.,j.state.x,index<33u);
-  return mix(fallback,medium,resolve*select(select(.69,.62,packed),.48,index>=33u));
+  return mix(fallback,medium,resolve*select(mix(.69,.62,packing),.48,index>=33u));
 }
 `;
 
@@ -333,7 +428,7 @@ fn heatHaze(uv:vec2f,emission:vec4f)->Distortion{
   let luma=vec3f(.3,.44,.26);
   let strength=dot(luma,emission.rgb+.23*near+.08*halo);
   let wall=1.-saturate(emission.a);
-  let fog=smoothstep(.013,.322,strength)*wall;
+  let fog=smoothstep(.009,.21,strength)*wall;
   let air=exp(-max(0.,f.sky.x-1300.)*.000082);
   if(fog<.002 || air<.008){return Distortion(aura,vec2f(0.),vec2f(0.));}
   let mouth=f.booster-f.axis*35.66;

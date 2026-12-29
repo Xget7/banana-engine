@@ -18,6 +18,24 @@ local function combustion()
     readings[i] = string.format(" %.5f %.5f %.5f", a.X, a.Y, a.Z)
     readings[#banks + i] = string.format(" %.5f %.5f %.5f", exhaust.X, exhaust.Y, exhaust.Z)
   end
+  local air = vehicle:GetAttribute("Airflow")
+  if air then
+    local wind = vehicle:GetAttribute("RelativeWind") or Vector3.zero
+    readings[2 * #banks + 1] = string.format(
+      " %.4f %.2f %.7f %.4f %.5f %.3f %.3f %.3f %.7f",
+      air.X,
+      air.Y,
+      air.Z,
+      vehicle:GetAttribute("Downrange") or 0,
+      vehicle:GetAttribute("Playback") or 0,
+      wind.X,
+      wind.Y,
+      wind.Z,
+      vehicle:GetAttribute("SkinHeat") or 0
+    )
+  else
+    readings[2 * #banks + 1] = nil
+  end
   return table.concat(readings)
 end
 local function basis(part)
@@ -69,6 +87,7 @@ RunService:BindToRenderStep("StarbaseLens", 1200, function()
   local sun = lighting:GetSunDirection()
   local stop = vehicle:GetAttribute("Cutoff") or -10
   local live = vehicle:GetAttribute("Live")
+  local jet = vehicle:GetAttribute("JetAt") or -10
   local bank = live and vehicle:GetAttribute("Bank") or 0
   local mission = vehicle:GetAttribute("MissionTime") or 0
   if live then
@@ -97,7 +116,7 @@ RunService:BindToRenderStep("StarbaseLens", 1200, function()
       trim,
       hotStage,
       stop,
-      vehicle:GetAttribute("JetAt") or -10,
+      jet,
       vehicle:GetAttribute("JetSide") or 0,
       vehicle:GetAttribute("CenterPower") or 0,
       vehicle:GetAttribute("VacuumPower") or 0,

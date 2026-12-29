@@ -59,8 +59,44 @@ fn braking()->bool{
   return select(f.time>23.,f.sky.z>360.,f.sky.x>=0.);
 }
 
+fn settled(bank:vec4f)->f32{
+  return dot(bank,vec4f(.34,.28,.22,.16));
+}
+
+fn crewed()->f32{
+  if(!scoped()){return f.engines;}
+  let level=array<f32,5>(settled(f.wake[0]),settled(f.wake[1]),settled(f.wake[3]),settled(f.wake[4]),settled(f.wake[13]));
+  let size=array<f32,5>(1.,2.,3.,7.,20.);
+  var total=0.;
+  for(var i=0;i<5;i++){total+=size[i]*smoothstep(0.,.42,level[i]);}
+  return total;
+}
+
+fn packing()->f32{
+  return smoothstep(13.5,24.,crewed());
+}
+
 fn firstRing()->f32{
-  return select(1.-descent(),1.-smoothstep(116.98,117.65,f.sky.y),f.sky.x>=0.);
+  if(!scoped()){return 1.-descent();}
+  return smoothstep(.02,.68,settled(f.wake[4]));
+}
+
+fn gathered()->f32{
+  if(braking() || f.sky.x<0.){return firstRing();}
+  if(!scoped()){return saturate(.5*f.firing.y+1.04*f.firing.z);}
+  return saturate(.5*settled(f.wake[4])+1.04*settled(f.wake[13]));
+}
+
+fn flaring(age:f32)->f32{
+  return 1.-smoothstep(.52,1.85,age);
+}
+
+fn daylit(c:vec3f,air:f32)->vec3f{
+  let landing=braking();
+  let tone=dot(c,vec3f(.34,.41,.25));
+  let pale=tone*mix(vec3f(1.1,.98,1.03),vec3f(.92,.97,1.16),air);
+  let calm=mix(c,pale,select(.35+.17*air,.2,landing));
+  return calm*select(mix(.6,.42,air),.82,landing);
 }
 
 fn chamberAge(seed:f32)->f32{
@@ -74,21 +110,21 @@ fn chamberAge(seed:f32)->f32{
   }
   var start=select(select(-1.18,-1.06,middle),-.84,outer);
   if(met>146. && middle){start=select(147.5,148.4,outer);}
-  if(met>360.){start=select(367.6,367.72,middle);}
+  if(met>360.){start=select(367.6,367.76,middle);}
   return met-start-.078*fract(seed*2.176+.26);
 }
 
 fn transported(feed:vec4f,age:f32)->f32{
-  let throat=mix(feed.x,feed.y,saturate(age/.042));
-  let core=mix(throat,feed.z,saturate((age-.042)/.078));
-  return mix(core,feed.w,saturate((age-.12)/.17));
+  let throat=mix(feed.x,feed.y,saturate(age/.078));
+  let core=mix(throat,feed.z,saturate((age-.078)/.157));
+  return mix(core,feed.w,saturate((age-.235)/.305));
 }
 
 fn transport(history:vec4f,s:f32,air:f32)->f32{
   let age=s/(757.+air*338.)*(1.+.013*s);
   let peak=max(max(history.x,history.y),max(history.z,history.w));
   let parcel=transported(history,age)/max(.001,peak);
-  return min(1.,parcel)*(1.-smoothstep(.29,.44,age));
+  return min(1.,parcel)*(1.-smoothstep(.54,.67,age));
 }
 
 fn impulse(epoch:f32,seed:f32)->f32{
@@ -110,30 +146,24 @@ fn radiance(j:Jet,section:vec2f,view:vec2f,s:f32,h:f32,air:f32,foot:f32,skin:Ski
   let radius=j.mouth.w;
   let feed=j.feed;
   let landing=braking();
-  let crowd=select(1.,firstRing(),landing);
-  let staged=select(f.time>14.,f.sky.y>46.75,f.sky.x>=0.) && !landing;
-  let overlap=select(crowd,saturate(.5*f.firing.y+1.04*f.firing.z),staged);
+  let peak=max(max(feed.x,feed.y),max(feed.z,feed.w));
+  let spent=1.-saturate(feed.x/max(.001,peak));
+  let overlap=max(gathered(),max(.82*spent*smoothstep(0.,.5,max(f.wake[4].w,f.wake[13].w)),select(0.,.85,seed>22. && !landing)));
   let solo=1.-overlap;
   let size=fract(seed*.727+0.11);
   let mixRatio=fract(seed*.389+.43);
   let velocity=mix(8.5,12.3,size)*(1.+.59*overlap+.38*air);
   let rr=length(section);
+  let border=2.06-.46*overlap*air;
+  if(rr>=border || h>=.995){return vec3f(0.);}
   let layer=smoothstep(.18,1.22,rr);
   let travel=(.53*s+3.29*log(1.+s/7.))/velocity+.12*layer*s/(s+9.);
-  let transit=min(.29,s/max(134.,j.plume.w/.266)*(.96+.03*size+.092*min(1.,rr*rr)));
+  let transit=min(.54,s/max(83.,j.plume.w/.515)*(.96+.03*size+.092*min(1.,rr*rr)));
   let start=chamberAge(seed)-transit;
-  var rate=transported(feed,transit);
-  var detached=0.;
-  if(f.events.w>0. && landing){
-    let phase=max(.0,f.time-f.events.w);
-    let elapsed=phase/(.42+.32*phase);
-    let release=smoothstep(0.,.012+.026*h,transit-elapsed);
-    rate=mix(rate,feed.w,.78)*release;
-    detached=smoothstep(0.,.246,elapsed);
-  }
-  rate*=smoothstep(-.014,.122,start);
-  if(rate<=.0001){return vec3f(0.);}
-  let fresh=1.-smoothstep(.13,.75,start);
+  let uneven=.062*smoothstep(0.,.16,h);
+  let bound=max(transported(feed,transit),max(transported(feed,max(0.,transit-uneven)),transported(feed,transit+uneven)));
+  if(bound*smoothstep(-.014,.122,start)<=.0001){return vec3f(0.);}
+  let fresh=(1.-smoothstep(.13,.75,start))*(1.-.5*air);
   let release=t-travel;
   let blend=smoothstep(2.1,16.,s);
   let gather=select(overlap*(1.-air),0.,landing);
@@ -146,6 +176,11 @@ fn radiance(j:Jet,section:vec2f,view:vec2f,s:f32,h:f32,air:f32,foot:f32,skin:Ski
   let warp=(roll.z-.5)*.94+rr*.23;
   let curl=flowField(lane*1.72+port*.77,release*6.32+warp);
   let rotation=vec2f(.5-curl.y,curl.x-.5);
+  let parcel=clamp(transit+2.4*uneven*(.62*(roll.y-.5)+.38*(curl.z-.5)),max(0.,transit-uneven),transit+uneven);
+  let rate=transported(feed,parcel)*smoothstep(-.014,.122,start);
+  if(rate<=.0001){return vec3f(0.);}
+  let waning=1.-saturate(rate/max(.001,peak));
+  let detached=waning*smoothstep(0.,.35,spent);
   let vortex=(curl.xy-.5)*.43+(roll.yx-.5)*.24+rotation*(.2+.44*blend);
   let filament=lane+vortex;
   let braid=flowField(filament*3.71+port,release*8.16+warp+.64*curl.w);
@@ -157,10 +192,10 @@ fn radiance(j:Jet,section:vec2f,view:vec2f,s:f32,h:f32,air:f32,foot:f32,skin:Ski
   }
   let face=release*6.17-.057*s+.46*curl.z;
   let twist=vec2f(.72*roll.y-.36,.75*roll.x-.375);
-  let border=vec3f((section+.24*view+twist)*3.08+port,face+seed+rr*.26);
-  let rotor=flowField(border.xy+vortex*1.6,border.z+.8*roll.z);
-  let vein=mix(vec4f(.5),field(vec3f(border.xy*2.73+rotor.zw*2.46+vortex*5.6,
-    border.z*1.59+1.57*rotor.x+.62*braid.w)),1.-smoothstep(.048,.36,foot));
+  let rolling=vec3f((section+.24*view+twist)*3.08+port,face+seed+rr*.26);
+  let rotor=flowField(rolling.xy+vortex*1.6,rolling.z+.8*roll.z);
+  let vein=mix(vec4f(.5),field(vec3f(rolling.xy*2.73+rotor.zw*2.46+vortex*5.6,
+    rolling.z*1.59+1.57*rotor.x+.62*braid.w)),1.-smoothstep(.048,.36,foot));
   let gust=impulse(release*(2.72+.72*mixRatio)+seed+.44*warp+.13*curl.y,seed);
   let pulse=gust*exp(-2.55*h)*(1.-.71*detached);
   var thermal=.42*(roll.w-.5)+.26*(curl.y-.5)+.15*(braid.x-.5)+.12*(rotor.x-.5)+.05*(silk.z-.5);
@@ -176,7 +211,7 @@ fn radiance(j:Jet,section:vec2f,view:vec2f,s:f32,h:f32,air:f32,foot:f32,skin:Ski
     let billow=flowField(wakeShift*4.47+cloud.xy*2.63,wake*6.5+cloud.z*.86);
     let rake=field(vec3f(skin.place*10.2+2.11*billow.yz+2.1*cloud.xy,wake*9.04+billow.g+cloud.z));
     let large=.52*(cloud.y-.5)+.35*(billow.y-.5)+.25*(rake.g-.5);
-    thermal=mix(thermal,large+.32*gather*(crosswind.z-.5),.89*combined);
+    thermal=mix(thermal,large+.32*gather*(crosswind.z-.5),(.89-.5*air)*combined);
     shift=mix(shift,cloud.w-.5,.89*combined);
     contour+=combined*(.39*(billow.r-.5)+.24*(rake.w-.5));
     lobe=mix(lobe,impulse(wake*2.95+.4*(cloud.z-.5)+.2*billow.x,4.5)*exp(-1.63*h),.76*combined);
@@ -216,8 +251,8 @@ fn radiance(j:Jet,section:vec2f,view:vec2f,s:f32,h:f32,air:f32,foot:f32,skin:Ski
   let shredded=smoothstep(.105+.42*h,.56+.43*h,bright+.33*(braid.r-.5)+.61*whirl);
   let exhaustAge=h+.15*(.48-bright)-.055*lobe;
   let decay=(1.-smoothstep(.39,.98,exhaustAge))*(1.-smoothstep(.8,1.,h));
-  let halo=(1.-smoothstep(1.37,2.06,rr))*decay;
-  let broad=surround*mix(.86+.45*thermal,.09+.19*air+1.18*tongue,blend);
+  let halo=(1.-smoothstep(border-.69,border,rr))*decay;
+  let broad=surround*mix(.86+.45*thermal,.09+.38*air+(1.18-.45*air)*tongue,blend);
   let throat=exp(-3.9*y*y-s/(radius*3.6));
   let veil=exp(-rim*rim)*ease;
   let core=hot*(.29+.7*front+.28*ridge+.75*lobe);
@@ -231,17 +266,18 @@ fn radiance(j:Jet,section:vec2f,view:vec2f,s:f32,h:f32,air:f32,foot:f32,skin:Ski
   let ash=(1.-air)*overlap*smoothstep(4.,37.,s+shift*6.);
   let edge=smoothstep(.44,.98,skin.rim+.33*contour);
   let warm=ash*smoothstep(.12,1.08,.13+edge*.61+.43*shift+.28*bright+.22*rich);
-  let flare=select(fresh,1.-smoothstep(1.59,3.44,start),landing);
+  let flare=select(fresh,flaring(start),landing);
   let flush=select(warm,flare*smoothstep(.08,.65,bright+.87*mixIn+.22*rich),landing);
   let amber=mix(gold,vec3f(2.37,1.92,.84),saturate(.13+.53*front+.28*lean));
   let burnt=mix(ion,lilac,mixIn);
-  let tint=mix(burnt,mix(gold,amber,smoothstep(.29,1.11,start)),max(fresh,flush));
-  let single=mix(.61,.86,smoothstep(130.9,131.4,t))+.08*step(3.5,f.sky.w);
+  let fire=mix(gold,amber,smoothstep(.29,1.11,start)*(1.-.7*h))*mix(vec3f(1.),vec3f(.74,.43,.34),smoothstep(.12,.8,h));
+  let tint=mix(burnt,fire,max(fresh,flush));
+  let single=mix(.86,.61,select(1.,smoothstep(.0,.6,settled(f.wake[3])),scoped()))+.08*step(3.5,f.sky.w);
   let bank=mix(mix(.395,.31,step(5.,seed)),single,solo);
   let load=mix(mix(.267,.127,mixIn),mix(.67,.54,mixIn),solo);
   let intensity=select(load,mix(bank,bank*mix(.56,.81,solo),mixIn),landing);
-  let strength=select(intensity*(1.-.39*air),intensity,landing);
-  let density=mix(1.,mix(.17+1.35*shredded,.43+.95*shredded,air),smoothstep(.32,8.,s));
+  let strength=select(intensity*(1.-.39*air)*(1.-.42*air*overlap*mixIn),intensity,landing);
+  let density=mix(1.,mix(.17+1.35*shredded,.6+.62*shredded,air),smoothstep(.32,8.,s));
   let near=1.-smoothstep(1.8,19.,s);
   var c=(broad*.63+core*.66+side*.45)*tint*density*broken;
   let edgeLight=surround*(.15+.79*front+.48*lobe)*(.11+.71*lean+.77*tendril);
@@ -255,12 +291,13 @@ fn radiance(j:Jet,section:vec2f,view:vec2f,s:f32,h:f32,air:f32,foot:f32,skin:Ski
   c+=mix(ice,tint,.5+.42*fresh)*flamelet*surround*detail*(.23+.49*front+.24*lobe)*density;
   c+=tint*hot*(.11+.3*combined)*(1.-.48*h);
   c+=mix(vec3f(1.36,1.61,1.81),gold,fresh)*throat*(.82+.38*front);
-  return c*halo*loaded*strength*(1.-.68*detached);
+  let wisps=smoothstep(.0,.42,1.-waning-.5*(1.-saturate(.18+.62*shredded+.55*(roll.z-.5)+.3*(braid.x-.5))));
+  return c*halo*loaded*strength*mix(1.,wisps,smoothstep(.04,.3,waning))*(1.-.15*detached);
 }
 
 @vertex
 fn nozzle(@builtin(instance_index) i:u32, @builtin(vertex_index) vertex:u32)->Jet{
-  if(i==39u){return plumeScreen(vertex);}
+  if(i==39u){return emberScreen(vertex);}
   let ship=i>=33u;
   let spec=f.ports[i];
   let axis=select(f.axis,f.nose,ship);
@@ -300,11 +337,12 @@ fn nozzle(@builtin(instance_index) i:u32, @builtin(vertex_index) vertex:u32)->Je
   if(live){
     let recovery=braking();
     let cluster=firstRing();
-    let span=mix(59.,121.,cluster)-14.*smoothstep(130.,134.,clock);
-    let returnBurn=smoothstep(48.1,50.,clock);
-    let reach=mix(88.,mix(162.,112.,returnBurn),air);
+    let cushion=1.-smoothstep(105.,190.,origin.y);
+    let span=mix(59.+37.*cushion,121.,cluster)-10.*smoothstep(386.,390.,f.sky.z);
+    let returnBurn=smoothstep(138.3,141.1,f.sky.z);
+    let reach=mix(82.,mix(96.,88.,returnBurn),air);
     len=select(reach,span,recovery)*(.92+.16*seed);
-    grow=select(mix(.054,mix(.155,.122,returnBurn),air*air),mix(.029,.057,cluster),recovery);
+    grow=select(mix(.056,mix(.196,.172,returnBurn),air*air),mix(.029,.057,cluster),recovery);
     direction=normalize(-axisJet+crossSection*mix(.0025,.015,air));
     let age=chamberAge(start);
     ignition=1.-smoothstep(.16,.79,age);
@@ -321,22 +359,29 @@ fn nozzle(@builtin(instance_index) i:u32, @builtin(vertex_index) vertex:u32)->Je
     direction=normalize(-axisJet+crossSection*select(.0025,.012,ship)+wander);
     let separation=distance(f.booster+34.2*f.axis,f.ship-25.94*f.nose);
     len=select(mix(63.,46.,settled),clamp(separation*1.5,1.,57.),ship);
-    grow=select(select(.062,mix(.064,.034,settled),f.time>15.36),select(.115,.16,spec.w>.9),ship);
+    grow=select(select(.062,mix(.064,.034,settled),f.time>15.36),select(.115+.075*rarefied(),.16+.085*rarefied(),spec.w>.9),ship);
     energy=mixLevel*flicker*(.69+.39*sqrt(strength));
     if(!ship && f.time<8.96){len=min(len,max(1.,origin.y+.3));}
     len*=(.79+.24*seed)*flicker*sqrt(mixLevel)*mix(.66,1.12,sqrt(strength))*select(1.,mix(1.,.2,smoothstep(.0,.24,f.time-f.events.w)),residual>0.);
   }
   if(live && f.time<8.96){len=min(len,max(1.,origin.y+.3));}
   let pa=pixel(origin);
-  let limit=select(len,mixEnd,blending()>=.999 && !ship);
+  let combined=blending()>=.999 && !ship;
+  let limit=select(len,mixEnd,combined);
   let pb=pixel(origin+direction*limit);
-  let ra=select(2.35,2.35+2.2*air,live)*spec.w/(pa.z*f.lens);
-  let rb=select(spec.w+grow*limit,0.9*(spec.w*(1.0+1.1*air)+grow*limit),live)*2.5/(pb.z*f.lens);
-  let aspect=vec2f(1.0/f.aspect,1.0);
-  let minimum=min(pa.xy-ra*aspect,pb.xy-rb*aspect);
-  let maximum=max(pa.xy+ra*aspect,pb.xy+rb*aspect);
+  let scale=vec2f(1./f.aspect,1.)*(.5/f.lens);
+  let flare=select(0.,1.15*flaring(chamberAge(start)),live && scoped() && braking());
+  let expansion=select(select(0.,1.1*rarefied(),ship && scoped()),.11*air+flare,live);
+  let width=spec.w*(1.+expansion);
+  let border=select(select(2.6,2.25,live),1.6,combined);
+  let a=border*width;
+  let b=border*(width+grow*limit);
+  let ra=(scale+abs(pa.xy-.5))*a/max(.001,pa.z-a);
+  let rb=(scale+abs(pb.xy-.5))*b/max(.001,pb.z-b);
+  let minimum=min(pa.xy-ra,pb.xy-rb);
+  let maximum=max(pa.xy+ra,pb.xy+rb);
   let index=array<vec2f,6>(vec2f(0,0),vec2f(1,0),vec2f(1,1),vec2f(0,0),vec2f(1,1),vec2f(0,1));
-  let uv=mix(minimum,maximum,index[vertex]);
+  let uv=mix(saturate(minimum),saturate(maximum),index[vertex]);
   let pos=vec4f((uv-0.5)*vec2f(2,-2),0.0,1.0);
   return Jet(pos,uv,vec4f(origin,spec.w),vec4f(direction,len),vec4f(energy,ignition,grow,start),lateral,feed);
 }
@@ -412,6 +457,7 @@ fn curtain(place:vec2f,r:f32,s:f32,h:f32,seed:f32,n:f32)->vec3f{
 
 @fragment
 fn gases(j:Jet)->@location(0) vec4f{
+  if(j.state.w< -1.5){return blossom(j);}
   if(j.state.w<0.){return mixZone(j);}
   let origin=j.mouth.xyz;
   let radius=j.mouth.w;
@@ -438,7 +484,8 @@ fn gases(j:Jet)->@location(0) vec4f{
   let orbital=ship && scoped();
   let air=select(0.0,rarefied(),live || orbital);
   let delta=q+near*d-distanceAlong*axis;
-  let width=radius*(1.0+select(1.1,.11,orbital)*air*(1.0-exp(-distanceAlong/(2.6*radius))))+j.state.z*distanceAlong;
+  let width=radius*(1.0+select(1.1,.11,orbital)*air*(1.0-exp(-distanceAlong/(2.6*radius))))+j.state.z*distanceAlong
+    +select(0.,1.15*radius*flaring(chamberAge(seed))*(1.-exp(-distanceAlong/2.2))*exp(-distanceAlong/16.),live && scoped() && braking());
   let norm=length(delta)/width;
   if(norm>select(select(2.6,2.25,live),1.6,merge>=.999)){discard;}
   let depth=vehicleDepth(d,j.uv);
@@ -448,7 +495,8 @@ fn gases(j:Jet)->@location(0) vec4f{
   if(visible<.001){discard;}
   let height=distanceAlong/l;
   let gate=1.0-smoothstep(0.21,1.0,height);
-  let packed=!ship && f.engines>16.0;
+  let packing=select(packing(),0.,ship);
+  let packed=packing>0.;
   let brake=!ship && f.time>23.0;
   let inner=smoothstep(-radius*0.9,0.03,u);
   var c=vec3f(0.0);
@@ -457,7 +505,7 @@ fn gases(j:Jet)->@location(0) vec4f{
     let view=vec2f(dot(d,j.across),dot(d,cross(axis,j.across)))/sqrt(v);
     if(merge<.999){
       var skin=Skin(vec2f(0.),distanceAlong,norm*.5);
-      if(f.engines>6. || (braking() && firstRing()>0.)){skin=envelope(d,j.state.z+mix(.0025,.015,air)*4.2,distanceAlong,fract(seed*.727+.11));}
+      if(gathered()>.001 || seed>22.){skin=envelope(d,j.state.z+mix(.0025,.015,air)*4.2,distanceAlong,fract(seed*.727+.11));}
       let footprint=2.*f.lens*near/(f.height*width);
       c=radiance(j,section,view,distanceAlong,height,air,footprint,skin);
     }
@@ -498,10 +546,10 @@ fn gases(j:Jet)->@location(0) vec4f{
       let spear=exp(-3.65*radial*radial)*(.62+.32*pulse+.28*n);
       let fringe=exp(-38.*(radial-.73)*(radial-.73))*(.59+.41*spin.x);
       let line=(vec3f(.14,.405,1.34)*fringe+vec3f(.6,.83,1.18)*spear)*root;
-      c=c*(1.-.47*root)+line*select(.68,.49,packed);
-      c*=select(2.1,1.0,packed);
+      c=c*(1.-.47*root)+line*mix(.68,.49,packing);
+      c*=mix(2.1,1.,packing);
       let light=exp(-2.0*whorl*whorl)*gate*(0.25+1.2*n);
-      c=mix(c,light*vec3f(1.05,0.43,0.12)*select(1.0,0.32,packed),0.85*j.state.y);
+      c=mix(c,light*vec3f(1.05,0.43,0.12)*mix(1.0,.32,packing),0.85*j.state.y);
     }else{
       let split=max(0.0,0.5-n);
       let rr=whorl+(0.49-n)*(0.26+1.02*height);
@@ -537,9 +585,16 @@ fn gases(j:Jet)->@location(0) vec4f{
     let index=u32(round(seed/1.763));
     c=jetLight(j,c,d,q,near,distanceAlong,depth,air,index);
   }
+  if(!ship && f.booster.y<175.){
+    let point=f.eye+near*d;
+    let floorLevel=select(.8,1.86,dot(point.xz,point.xz)<1267.);
+    c*=smoothstep(floorLevel,floorLevel+1.5,point.y);
+  }
   c*=1.-merge*smoothstep(mixStart,mixEnd,distanceAlong);
+  if(live && scoped()){c=daylit(c,air);}
   var radiant=0.0;
-  if(source>0. && parallel>0.0 && pitch< -0.001 && -parallel/pitch<depth+.085){
+  let ending=select(0.,max(max(j.feed.x,j.feed.y),max(j.feed.z,j.feed.w)),live && scoped());
+  if((source>0. || ending>0.) && parallel>0.0 && pitch< -0.001 && -parallel/pitch<depth+.085){
     let face=-parallel/pitch;
     let disk=(q+face*d)/radius;
     let radial=length(disk);
@@ -563,7 +618,7 @@ fn gases(j:Jet)->@location(0) vec4f{
     let scorch=smoothstep(0.52,0.78,leak.r+0.25*(grain.g-0.5)+0.1*(vent-0.5));
     let sun=mix(vec3f(3.25,2.5,1.42),vec3f(3.0,2.52,1.75),age);
     let ice=vec3f(2.35,2.85,3.6);
-    let tint=mix(mix(sun,ice,select(0.0,0.72,brake)),vec3f(3.3,1.5,0.42),0.45*j.state.y*select(1.0,0.0,packed));
+    let tint=mix(mix(sun,ice,select(0.0,0.72,brake)),vec3f(3.3,1.5,0.42),0.45*j.state.y*(1.-packing));
     let tone=1.035+.16*(vent-.5)+.11*tubes+.40*(grain.b-.5)-.15*scorch;
     let lip=1.0-0.3*smoothstep(0.8,0.95,radial);
     let hot=1.0-smoothstep(rootRadius-0.059-edgeSize,rootRadius+0.067+edgeSize,bore);
@@ -608,6 +663,7 @@ fn gases(j:Jet)->@location(0) vec4f{
       let ring=mix(.91,.64+.17*age,recess)*(1.-.44*edge);
       interior=mix(interior,ceramic,.49*recess+.48*edge)*ring+hotCore;
       if(packed){
+        let sparse=interior;
         let charge=field(vec3f(.813*seed,clock*7.36,seed*.24));
         let root=clamp(.98+.46*(charge.x-.5)+.31*(charge.z-.5),.64,1.38);
         let veil=smoothstep(.236,.88,splash.b+.43*(leak.w-.5)+.23*(splash.x-.5));
@@ -626,12 +682,19 @@ fn gases(j:Jet)->@location(0) vec4f{
         interior*=root*mix(coreTint,wallShade,spray)*axial;
         interior+=sleeve+wallTint*(.13+1.42*eddy)*pit+vec3f(1.91,.87,.21)*strand*spray;
         interior+=chamber*vec3f(1.26,1.31,1.49)*(.78+.4*ripple);
+        interior=mix(sparse,interior,packing);
       }
     }
     c*=1.-select(.81,.946,live)*aperture;
-    c+=source*aperture*interior*select(1.,1.075,packed);
+    c+=source*aperture*interior*mix(1.,1.075,packing);
     let halo=mix(vec3f(1.0,.66,.32),vec3f(.12,.5,1.2),select(0.0,1.0,brake));
-    c+=source*halo*exp(-.83*radial*radial)*(.05+.2*burst)*select(1.,.67,scoped() && packed);
+    c+=source*halo*exp(-.83*radial*radial)*(.05+.2*burst)*select(1.,mix(1.,.67,packing),scoped());
+    if(ending>0.){
+      let liner=f.thermal[u32(round(seed/1.763))].y;
+      let cooling=smoothstep(0.,.3,ending)*(1.-smoothstep(0.,.42,source));
+      let ember=mix(vec3f(.42,.055,.012),vec3f(1.02,.31,.06),liner*(.62+.5*leak.r));
+      c+=aperture*cooling*liner*liner*ember*(.42+.58*smoothstep(.2,.8,bore))*(1.+.2*tubes);
+    }
   }
   return vec4f(max(vec3f(0),c)*select(j.state.x,1.,live),radiant);
 }

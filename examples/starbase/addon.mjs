@@ -11,6 +11,7 @@ export default function starbase() {
       'optics.js',
       'planet.js',
       'ports.js',
+      'rays.js',
       'temper.js',
       'steel.js',
       'coast.js',

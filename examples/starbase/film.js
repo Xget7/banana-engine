@@ -82,13 +82,133 @@ fn seatShade(dir:vec3f)->f32{
   return 1.-term*min(.93,contact+broad+.22*direct)*(1.-blocker);
 }
 
+fn photograph(uv:vec2f,offset:vec2f,pixelSize:vec2f,intensity:f32,depth:f32)->vec3f{
+  let center=textureSampleLevel(scene,bilinear,uv+offset,0.).rgb;
+  let focus=distance(f.booster,f.eye);
+  let nearField=1.-smoothstep(1250.,2300.,eyeHeight());
+  let pupil=smoothstep(-3.,0.,f.time)*nearField;
+  let coc=saturate(1.-(focus+20.)/max(.1,depth));
+  let radius=coc*pupil*f.height*.0018;
+  if(f.detail>.5 && f.sky.x>=0. && radius>.32){
+    let lens=vec2f(1.,.91)*pixelSize*max(.6,radius);
+    let disk=array<vec2f,6>(vec2f(.94,.22),vec2f(.31,.92),vec2f(-.63,.7),
+      vec2f(-.94,-.22),vec2f(-.31,-.92),vec2f(.63,-.7));
+    var color=center*1.45;
+    var weight=1.45;
+    for(var i=0;i<6;i++){
+      let at=clamp(uv+offset+disk[i]*lens,.5*pixelSize,vec2f(1.)-.5*pixelSize);
+      let inv=textureLoad(silhouettes,vec2i(at*vec2f(f.width,f.height)),0);
+      let far=1.-smoothstep(.046,.055,inv*focus);
+      color+=textureSampleLevel(scene,bilinear,at,0.).rgb*far;
+      weight+=far;
+    }
+    return mix(center,color/weight,smoothstep(.32,1.15,radius));
+  }
+  let average=(textureSampleLevel(scene,bilinear,uv+pixelSize*vec2f(1.,0.),0.).rgb+
+               textureSampleLevel(scene,bilinear,uv-pixelSize*vec2f(1.,0.),0.).rgb+
+               textureSampleLevel(scene,bilinear,uv+pixelSize*vec2f(0.,1.),0.).rgb+
+               textureSampleLevel(scene,bilinear,uv-pixelSize*vec2f(0.,1.),0.).rgb)*.25;
+  let clarity=clamp((center-average)*.22,vec3f(-.015),vec3f(.015));
+  return center+clarity*(1.-min(1.,intensity*6.));
+}
+
+fn compression(d:vec3f,depth:f32,px:vec2f)->vec4f{
+  if(f.sky.x<0. || f.air.z<.026 || f.air.x<1.22 || f.wind.y<=0.){return vec4f(0.);}
+  let wind=normalize(f.wind.xyz);
+  let power=smoothstep(1.22,2.68,f.air.x)*smoothstep(.026,.455,f.air.z);
+  let axis=f.axis;
+  let origin=f.eye-f.booster+35.7*axis;
+  let view=origin-10.*axis;
+  let near=-dot(view,d);
+  let closest=view+near*d;
+  let chord=18.*18.-dot(closest,closest);
+  if(chord<=0. || near<0. || depth<near-18.){return vec4f(0.);}
+  let half=sqrt(chord);
+  let end=min(half,depth-near);
+  if(end<=-half){return vec4f(0.);}
+  let side=wind-axis*dot(axis,wind);
+  let dt=(half+end)/26.;
+  let start=-half+dt*(.5+.39*(hash(floor(px))-.5));
+  let t=flowClock();
+  var red=0.;
+  var amber=0.;
+  for(var i=0;i<26;i++){
+    let p=closest+10.*axis+d*(start+f32(i)*dt);
+    let y=dot(p,axis);
+    if(y< -3. || y>26.){continue;}
+    let run=max(0.,y);
+    let off=p-axis*y;
+    let r=length(off-side*run*.72);
+    if(r>7.+.34*run){continue;}
+    let uvw=vec3f((off-side*.72*run).xz*.46,y*.255-6.9*t);
+    let eddy=field(uvw);
+    let thread=field(uvw*vec3f(2.8,2.8,1.82)+eddy.zyw*1.37+t*.7);
+    let fine=field(uvw*vec3f(6.2,6.2,3.7)+thread.gba*1.64-eddy.gbr);
+    let grain=eddy.x+.62*(thread.y-.5)+.43*(fine.w-.5);
+    let flank=dot(side,off);
+    let front=y+1.48-.06*r*r+flank*.87+.38*(grain-.5);
+    let leading=exp(-3.*front*front)*smoothstep(3.,4.75,r)*(1.-smoothstep(5.07,6.,r));
+    let life=12.+11.*power;
+    let mixout=smoothstep(-1.,2.,front)*(1.-smoothstep(3.,life+6.*(grain-.5),run));
+    let radius=4.76+.13*run+(.65+.16*run)*(grain-.5);
+    let ring=(r-radius)/(.53+run*.081);
+    let rim=exp(-ring*ring)*mixout;
+    let core=leading*(.36+.65*grain)+rim*exp(-.165*run)*(.17+.88*thread.z);
+    let tail=rim*smoothstep(.25,.88,grain+.33*(thread.y-.5));
+    let facing=clamp(.86-.47*flank,.36,1.21);
+    red+=dt*(.46*core+.34*tail)*facing;
+    amber+=dt*(.28*core+.084*tail*fine.b)*facing;
+  }
+  let color=vec3f(1.18*red,.94*amber,.142*amber)*power;
+  return vec4f(color,1.-exp(-.78*red*power));
+}
+
+fn slipstream(d:vec3f,depth:f32)->vec3f{
+  if(f.sky.x<0. || f.air.y<1000. || f.air.x<.8){return vec3f(0.);}
+  let climb=rising();
+  let transonic=smoothstep(.81,.975,f.air.x)*(1.-smoothstep(1.06,1.31,f.air.x));
+  let pressure=smoothstep(18000.,32000.,f.air.y);
+  let fog=transonic*pressure*select(.28,1.,climb);
+  let heating=smoothstep(.042,.42,f.air.z);
+  if(fog+heating<.001){return vec3f(0.);}
+  let along=select(f.axis,-f.nose,climb);
+  let origin=f.eye-select(f.booster,f.ship,climb)+along*select(35.7,26.,climb);
+  let across=d-along*dot(along,d);
+  let lateral=dot(across,across);
+  if(lateral<.09){return vec3f(0.);}
+  let t=-dot(origin,across)/lateral;
+  if(t<0. || t>depth+23.){return vec3f(0.);}
+  let q=origin+t*d;
+  let y=dot(q,along);
+  let r=length(q-along*y);
+  if(y< -5. || y>64. || r>24.){return vec3f(0.);}
+  let run=y-select(2.,11.8,climb);
+  let thread=vec3f(r*.59,run*.28-21.*flowClock(),t*.16);
+  let fine=field(thread*2.1);
+  let gust=field(thread*.56+fine.yzx*.51);
+  let boundary=4.75+.46*run+1.6*(gust.r-.5);
+  let thickness=1.4+.23*max(0.,run);
+  let rim=(r-boundary)/thickness;
+  let radial=exp(-rim*rim)+.24*(1.-smoothstep(.7,1.05,r/max(4.8,boundary)));
+  let wall=smoothstep(-1.,6.,run)*(1.-smoothstep(9.,34.,run));
+  let front=smoothstep(-1.3,2.,depth-t+.84*boundary);
+  let vapor=fog*wall*radial*front*(.119+.224*gust.r+.095*fine.a);
+  let nose=select(4.68,4.62*smoothstep(-4.,13.,y),climb);
+  let band=exp(-.64*abs(r-nose-.33))*smoothstep(-2.,0.,y)*(1.-smoothstep(3.,26.,y));
+  let distortion=heating*band*vec2f(6./f.width,6./f.height)*(fine.zy+gust.xw-1.);
+  return vec3f(distortion,vapor);
+}
+
 @fragment
 fn finish(in:Screen)->@location(0) vec4f{
   let uv=in.uv;
   let pixelSize=1.0/vec2f(f.width,f.height);
   let emission=textureSampleLevel(fire,bilinear,uv,0.0);
   let haze=heatHaze(uv,emission);
-  let offset=haze.offset;
+  let d=ray(uv);
+  let depth=vehicleDepth(d,uv);
+  let air=slipstream(d,depth);
+  let offset=haze.offset+air.xy;
   let aura=haze.glow;
   var gas=hot(uv+haze.bend);
   if(!scoped() && f.engines>16. && f.time>4.2 && !rising() && gas.b>.005){
@@ -96,13 +216,7 @@ fn finish(in:Screen)->@location(0) vec4f{
   }
   let vapor=textureSampleLevel(smoke,bilinear,uv+.72*offset,0.0)*(1.0-0.87*min(1.0,emission.a));
   let intensity=dot(gas+aura,vec3f(0.42,0.44,0.14));
-  let screenColor=textureSampleLevel(scene,bilinear,uv+offset,0.0).rgb;
-  let average=(textureSampleLevel(scene,bilinear,uv+pixelSize*vec2f(1.0,0.0),0.0).rgb+
-               textureSampleLevel(scene,bilinear,uv-pixelSize*vec2f(1.0,0.0),0.0).rgb+
-               textureSampleLevel(scene,bilinear,uv+pixelSize*vec2f(0.0,1.0),0.0).rgb+
-               textureSampleLevel(scene,bilinear,uv-pixelSize*vec2f(0.0,1.0),0.0).rgb)*0.25;
-  let clarity=clamp((screenColor-average)*0.22,vec3f(-0.015),vec3f(0.015));
-  var color=screenColor+clarity*(1.0-min(1.0,intensity*6.0));
+  var color=photograph(uv,offset,pixelSize,intensity,depth);
   if(f.time<0.){
     let view=ray(uv);
     let existing=color;
@@ -111,8 +225,8 @@ fn finish(in:Screen)->@location(0) vec4f{
     let shore=smoothstep(.0,.083,elevation);
     let sky=vec3f(.628,.766,.885)+vec3f(.154,.078,-.025)*(.6+.4*dot(view,normalize(f.sun.xyz)));
     let luma=dot(color,vec3f(.2126,.7152,.0722));
-    let exposure=1.+.575*(1.-smoothstep(.17,.79,luma));
-    let land=saturate((color*vec3f(1.05,1.075,1.05)-.031)*exposure+vec3f(.073,.071,.068));
+    let exposure=1.+.274*(1.-smoothstep(.17,.79,luma));
+    let land=saturate((color*vec3f(1.05,1.075,1.05)-.031)*exposure+vec3f(.034,.033,.027));
     let air=1.-exp(-max(0.,distance-400.)*.000049);
     let haze=pow(max(0.,1.-abs(view.y)*7.4),2.);
     let moist=field(vec3f(view.xz*16.,view.y*10.)).x;
@@ -128,9 +242,7 @@ fn finish(in:Screen)->@location(0) vec4f{
     color*=seatShade(ray(uv));
   }
   if(f.sky.x>=0.){
-    let d=ray(uv);
     let h=eyeHeight()*.001;
-    let depth=vehicleDepth(d,uv);
     if(h>1.6 && depth>82000.){
       color=aloft(ray(uv+offset),h,color);
     }
@@ -138,8 +250,6 @@ fn finish(in:Screen)->@location(0) vec4f{
     if(h<14.){color=sunlight(uv,d,color);}
   }
   if(f.sky.x<0. && f.time>=12.35 && f.time<24.37){
-    let v=ray(uv);
-    let depth=vehicleDepth(v,uv);
     if(depth>550.){
       let air=select(.32,.69,f.time<17.4);
       let cloud=smoothstep(.44,.92,dot(color,vec3f(.3,.48,.22)));
@@ -150,11 +260,14 @@ fn finish(in:Screen)->@location(0) vec4f{
   }
   let background=textureSampleLevel(weather,bilinear,uv+offset,0.);
   color=background.rgb+color*(1.-background.a);
+  let shock=compression(d,depth,in.position.xy);
+  color=1.-(1.-color*mix(vec3f(1.),vec3f(.98,.51,.34),shock.a))*exp(-shock.rgb);
+  color=mix(color,vec3f(.909,.943,.995),air.z);
   if(f.time>23.){
     let opacity=1.-exp(-.98*max(0.,gas.b-.3*gas.r));
     color*=mix(vec3f(1.),vec3f(.28,.556,.893),opacity*(1.-min(1.,emission.a)));
   }
-  if(f.sky.x>=0. && f.sky.y>111.){
+  if(f.sky.x>=0. && f.sky.z>360.){
     let fuel=1.-exp(-1.15*max(0.,gas.r-1.45*gas.b));
     color*=mix(vec3f(1.),vec3f(.95,.5,.1),fuel*(1.-min(1.,emission.a)));
   }
@@ -176,8 +289,8 @@ fn finish(in:Screen)->@location(0) vec4f{
     color*=mix(vec3f(1.),mix(vec3f(.58,.54,.78),vec3f(.93,.58,.34),warmth),veil);
   }
   let flare=gas+aura*vec3f(0.45,0.416,0.4);
-  if(scoped() && rising() && f.engines>16.){
-    let hood=smoothstep(.15,.77,emission.a);
+  if(scoped() && rising()){
+    let hood=smoothstep(.15,.77,emission.a)*smoothstep(.02,.46,f.wake[13].x);
     let transmission=mix(vec3f(1.),vec3f(.7,.68,.567),hood);
     let discharge=mix(vec3f(1.),vec3f(.982,.901,.777),hood);
     color=vec3f(1.)-(1.-color*transmission)*exp(-flare*discharge);
@@ -262,7 +375,8 @@ export function attach(api) {
     });
   }
   const maps = atlas(device);
-  const patina = weatherPass(device, format, uniform, noise, repeat, full);
+  const tracing = options.has('raytrace') ? options.get('raytrace') !== '0' : full;
+  const patina = weatherPass(device, format, uniform, noise, repeat, full, tracing);
   const cover = depthPass(device, uniform);
   let shared, depth, mask;
   const layers = device.createBindGroupLayout({

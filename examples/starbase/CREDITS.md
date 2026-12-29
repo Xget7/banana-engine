@@ -18,7 +18,15 @@ The [flight 5 catch](https://www.spacex.com/launches/starship-flight-5) informed
 The live descent follows the timing and camera references from [Flight 16](https://spaceflightnow.com/2026/12/20/live-coverage-spacex-attempts-full-rocket-recovery-with-starship-flight-16/).
 The reconstruction uses 12, then five, then two operating engines during the landing burn.
 The Tres Raptor chapter shows the nominal three-engine finish.
-The flight path uses interpolated observations with compressed time and distance.
+The [SpaceX flight timeline](https://www.spacex.com/launches/starship-flight-16/Starship) and observations from the footage informed the flight path.
+The replay interpolates between estimates and compresses time and distance for the camera.
+It calculates speed from the uncompressed path and uses the [standard atmosphere](https://www.pdas.com/atmosTable1SI.html) to estimate Mach number and [dynamic pressure](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/dynamic-pressure-2/).
+The vapor near Mach 1 is an artistic interpretation.
+An estimate of [convective heating](https://ntrs.nasa.gov/api/citations/19710015225/downloads/19710015225.pdf#page=195) scales with the square root of air density times the cube of speed.
+The shader uses this estimate and the relative wind to animate a glow around the skirt before the landing burn.
+The metal cools more slowly than the surrounding air.
+The glow is an artistic representation of heating during unpowered descent.
+Its color and brightness are not temperature measurements.
 The simulation estimates propellant flow, liner heating and cooling for each bank of engines.
 These estimates drive the visible exhaust, metal reflections and heat tint.
 
@@ -32,7 +40,8 @@ The inner terrain uses USDA Farm Service Agency [National Agriculture Imagery Pr
 The dune and wetland elevations use the U.S. Geological Survey [3D Elevation Program](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer).
 The Earth seen behind the stages uses [Suomi NPP VIIRS corrected reflectance](https://worldview.earthdata.nasa.gov/?v=-103.5,20.25,-90,33.75&t=2024-10-13&l=VIIRS_SNPP_CorrectedReflectance_TrueColor) from October 13, 2024, provided by NASA EOSDIS GIBS.
 
-These layers were cropped, resampled and color matched.
+The coastal textures use infrared and visible light to distinguish plants, tidal flats and shallow water.
+The views from altitude and the ground share a color grade and overlap near the coast.
 The daylight sky uses [Kloofendal 43d Clear (Pure Sky)](https://polyhaven.com/a/kloofendal_43d_clear_puresky) by Greg Zaal, released under CC0 by Poly Haven.
 The star field uses [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851) by Ernie Wright, NASA’s Goddard Space Flight Center Scientific Visualization Studio.
 The renderer changes their projection and exposure, and adds atmospheric scattering, clouds and wave crests.
@@ -53,10 +62,11 @@ The place stores the resulting camera movement in Luau.
 
 ## Sound and picture
 
-OpenAI Sound generated the original score, engine roar, gas releases and metal impacts.
+OpenAI Sound generated the original score, countdown, radio calls, engine roar, gas releases and metal impacts.
 The mix adds synthesized combustion, turbine whine, wind, hydraulics, surf, bird calls and crowd reactions.
 Live engine state controls the sound and light of each burn.
 The catch and settling sounds follow contact with the tower.
+The live mix reprises the opening theme as the engines wind down.
 
 Banana Engine rendered the world, characters, flight cameras and WebGPU effects.
 The edit pairs audio from the flight with surf, gulls, valve sounds timed to the control jets and an original orchestral score.

@@ -26,11 +26,13 @@ function sensor(i, failure) {
 const thermal = 92 + ports.length * 4;
 const reflections = thermal + ports.length * 4;
 const wake = reflections + ports.length * 4;
-export const lensSize = wake + ports.length * 4;
+const airflow = wake + ports.length * 4;
+const wind = airflow + 4;
+export const lensSize = wind + 4;
 
 export function streaming(values) {
   if (values[wake] < 0) return values[47] > 0 && values[3] - values[47] < 0.46;
-  for (let k = wake; k < values.length; k++) if (values[k] > 0.001) return true;
+  for (let k = wake; k < airflow; k++) if (values[k] > 0.001) return true;
   return false;
 }
 
@@ -40,7 +42,7 @@ function irradiance(values, sample) {
     values[wake] = -1;
     return;
   }
-  const t = sample[66] >= 0 ? sample[67] : sample[0];
+  const t = sample[66] >= 0 ? (sample[118] ?? sample[67]) : sample[0];
   for (let i = 0; i < ports.length; i++) {
     const k = thermal + 4 * i;
     const offset = 72 + 3 * sensor(i, sample[35]);
@@ -99,7 +101,9 @@ struct Flight {
   hinge: vec4f,
   thermal: array<vec4f,39>,
   reflections: array<vec4f,39>,
-  wake: array<vec4f,39>
+  wake: array<vec4f,39>,
+  air: vec4f,
+  wind: vec4f
 }
 @group(0) @binding(0) var<uniform> f: Flight;
 @group(0) @binding(1) var randomField: texture_3d<f32>;
@@ -110,11 +114,11 @@ fn scoped()->bool{
 }
 
 fn flowClock()->f32{
-  return select(f.time,f.sky.y,f.sky.x>=0.);
+  return select(f.time,f.air.w,f.sky.x>=0.);
 }
 
 fn rising()->bool{
-  return f.sky.x>=0. && f.sky.y<46.75;
+  return f.sky.x>=0. && f.sky.z<134.;
 }
 
 fn directs(i:u32)->bool{
@@ -168,8 +172,15 @@ fn pixel(p:vec3f)->vec3f{
 }
 @group(0) @binding(3) var silhouettes: texture_depth_2d;
 fn eyeHeight()->f32{
-  let remote=f.eye.y<155. && distance(f.booster,f.eye)>665.;
-  return select(max(0.,f.sky.x+48.+f.eye.y-f.booster.y),max(0.,f.eye.y),remote);
+  let y=max(0.,f.eye.y);
+  let delta=f.booster.y-f.eye.y;
+  let local=max(0.,f.sky.x+48.-delta);
+  if(f.sky.x>=0. && f.sky.y>=86.5){
+    let t=clamp((y-1142.4)/1125.,0.,4.55);
+    let altitude=y+1125.*(exp(t)-1.-t);
+    return mix(local,altitude,smoothstep(180.,700.,delta));
+  }
+  return select(local,y,f.eye.y<155. && distance(f.booster,f.eye)>665.);
 }
 fn mapOrigin()->vec2f{
   return f.eye.xz*.001+(f.chart.xy-f.booster.xz*.001)*smoothstep(1600.,6500.,eyeHeight());
@@ -188,7 +199,9 @@ export function readLens(lines, uniforms, width, height) {
     if (!lines[i].startsWith(prefix)) continue;
     const v = lines[i].slice(prefix.length).trim().split(/\s+/).map(Number);
     if (
-      (v.length !== 114 &&
+      (v.length !== 123 &&
+        v.length !== 119 &&
+        v.length !== 114 &&
         v.length !== 93 &&
         v.length !== 72 &&
         v.length !== 70 &&
@@ -235,6 +248,9 @@ export function readLens(lines, uniforms, width, height) {
     const zTurn = v[71] ?? 0;
     uniforms.set([Math.sin(xTurn), Math.cos(xTurn), Math.sin(zTurn), Math.cos(zTurn)], 244);
     irradiance(uniforms, v);
+    uniforms[240] = (v[117] ?? 0) * 0.001;
+    uniforms.set([v[114] ?? 0, v[115] ?? 0, v[116] ?? 0, v[118] ?? v[67] ?? 0], airflow);
+    uniforms.set([v[119] ?? 0, v[120] ?? 0, v[121] ?? 0, v[122] ?? 0], wind);
     return true;
   }
 }

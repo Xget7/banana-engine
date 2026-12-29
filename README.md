@@ -51,9 +51,16 @@ For the slowest shots, the engine rendered an extra view halfway between consecu
 
 The real-time player renders one view per frame.
 The standard flight takes about 49 seconds.
-The live cinematic replay spans 2 minutes and 46 seconds, including a 14-second camera pass from the factory to the launch pad.
-Its [landing sequence](examples/starbase/CREDITS.md#starship-and-super-heavy) recreates a burn that steps down from twelve engines to five and finally two.
+The live cinematic replay spans 3 minutes and 12 seconds, including a 14-second camera pass from the factory to the launch pad.
+During [reentry](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema&chapters&onboardAudio&scene=entry), the view pulls back to a telephoto camera on the ground.
+A glow builds around the skirt, then fades as the booster slows.
+The metal retains some heat when the engines restart.
+The [landing sequence](examples/starbase/CREDITS.md#starship-and-super-heavy) recreates a burn that steps down from twelve engines to five and finally two.
 The **Tres Raptor** chapter shows the three-engine approach.
+
+In the replay, [WebGPU shaders](examples/starbase/rays.js) trace reflected and shadow rays against the vehicle, the moving arms and the launch site.
+The [material pass](examples/starbase/steel.js) uses depth to reconstruct this light at the canvas resolution from one sample per 2 × 2 pixels.
+The ray tracer runs in shaders and needs no hardware ray tracing API.
 
 The world uses one stud per meter and gravity of 9.81 studs per second squared.
 Flight distances and times are compressed.
@@ -94,15 +101,17 @@ It serves the [local meshes, textures and audio](examples/starbase/packages/) al
 The [live replay](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema&chapters&onboardAudio) opens over the high bays.
 The chapter menu jumps to individual scenes, including the 33 engines at liftoff, hot staging and the side view of the catch.
 In replay mode, **Space** pauses the flight and **R** restarts the selected chapter.
+The [replay without ray tracing](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema&chapters&onboardAudio&raytrace=0) keeps the same cameras and effects.
 The [raw view](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&raw) skips the exhaust, vapor, heat stains and color grade.
 The player uses a fallback avatar when the standard character packages are absent.
 
 With [Chrome configured](web/chrome.mjs), the flight test runs the physics in a worker.
-The [replay test](examples/replay.test.mjs) checks engine steering, cutoff and capture across scene changes.
-The [WebGPU test](examples/raptors.test.mjs) checks plume motion, ignition through clouds, nozzle counts and heat stains.
+The [replay test](examples/replay.test.mjs) checks the ground camera framing, engine steering, cutoff and capture across scene changes.
+The [exhaust test](examples/raptors.test.mjs) checks plume motion, ignition through clouds, nozzle counts, entry heating and heat stains.
+The [ray tracing test](examples/rays.test.mjs) checks which triangles the GPU hits and whether they are close enough to block the light.
 
 ```sh
-node --test examples/catch.test.mjs examples/replay.test.mjs examples/raptors.test.mjs
+node --test examples/catch.test.mjs examples/replay.test.mjs examples/raptors.test.mjs examples/rays.test.mjs
 ```
 
 ## Open another place

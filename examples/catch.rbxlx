@@ -1738,7 +1738,7 @@
         <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
         <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool>
         <float name="Transparency">0.012</float><token name="Material">1088</token>
-        <Color3uint8 name="Color3uint8">4285370279</Color3uint8>
+        <Color3uint8 name="Color3uint8">4281228123</Color3uint8>
         <Content name="MeshId"><url>rbxasset://avatar/GulfChop.mesh</url></Content>
         <Vector3 name="InitialSize"><X>3683.084473</X><Y>0.791835</Y><Z>8300.287109</Z></Vector3>
         <Vector3 name="size"><X>3683.084473</X><Y>0.791835</Y><Z>8300.287109</Z></Vector3>
@@ -1752,7 +1752,7 @@
         <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool>
         <bool name="CastShadow">false</bool><bool name="DoubleSided">true</bool>
         <float name="Transparency">0.12</float><token name="Material">1088</token>
-        <Color3uint8 name="Color3uint8">4288656329</Color3uint8>
+        <Color3uint8 name="Color3uint8">4282610802</Color3uint8>
         <Content name="MeshId"><url>rbxasset://avatar/GulfSwell.mesh</url></Content>
         <Vector3 name="InitialSize"><X>2837.455322</X><Y>0.935287</Y><Z>8302.082031</Z></Vector3>
         <Vector3 name="size"><X>2837.455322</X><Y>0.935287</Y><Z>8302.082031</Z></Vector3>
@@ -2434,10 +2434,10 @@ local function fireJets(dt, turn, live)
     assembly:SetAttribute("JetSide", jetSide)
   end
   local age = now - jetAt
-  if age >= 0.24 or turn * jetSide <= 0 or gas <= 0 then
-    return
+  if age >= (live and 0.19 or 0.24) or turn * jetSide <= 0 or gas <= 0 then
+    return 0
   end
-  local rate = math.min(math.abs(turn), 0.077, gas / dt) * jetSide
+  local rate = math.min(math.abs(turn), live and 0.119 or 0.077, gas / dt) * jetSide
   local frame = root.CFrame
   local delta = rate * dt
   local radius = 27
@@ -2446,6 +2446,7 @@ local function fireJets(dt, turn, live)
   root:ApplyImpulseAtPosition(-impulse, frame * V(0, radius, 0))
   root:ApplyImpulseAtPosition(impulse, frame * V(0, -radius, 0))
   gas -= math.abs(delta)
+  return delta
 end
 local moment = V()
 local function steer(part, pitch, lean, rate, limit, dt)
@@ -2461,7 +2462,7 @@ local function steer(part, pitch, lean, rate, limit, dt)
   local principal = V(square.Y + square.Z, square.X + square.Z, square.X + square.Y)
   local impulse = d * principal * (dt * part.AssemblyMass / 12)
   part:ApplyAngularImpulse(frame:VectorToWorldSpace(impulse))
-  if part == root and separated then
+  if part == root and separated and not assembly:GetAttribute("Live") then
     if elapsed < ignition then
       fireJets(dt, turn.Z)
     else
@@ -2762,6 +2763,13 @@ local function checkSupport(dt)
   end
   impactSpeed = root.AssemblyLinearVelocity.Y
   local weight = loaded and workspace.Gravity * stackMass() / dryMass * math.min(a, b) or 0
+  if weight > 0 then
+    local span = nearShoe.Position + farShoe.Position - near.PrimaryPart.Position - far.PrimaryPart.Position
+    local v = root.AssemblyLinearVelocity
+    local shear = V(1.65 * v.X, 0, 4.8 * v.Z + 7 * span.Z)
+    local grip = math.min(1, 0.28 * weight / math.max(0.001, shear.Magnitude))
+    root:ApplyImpulse(-shear * (grip * root.AssemblyMass * dt))
+  end
 
   local contact = assembly:GetAttribute("ContactAt")
   local age = contact and elapsed - contact or 0
@@ -2792,16 +2800,21 @@ local flight, senseBurn = (function()
     solar = 0,
     engines = 20,
     ascent = 26,
-    separation = 46.9,
-    turn = 60,
-    entry = 88,
-    field = 90.7,
-    tower = 110.35,
-    contact = 126,
-    vector = 117.9,
-    shutdown = 128.15,
-    control = 139.4,
+    separation = 61.15,
+    turn = 77,
+    entry = 109,
+    field = 112,
+    tower = 136.35,
+    contact = 152,
+    vector = 142.35,
+    shutdown = 154.15,
+    control = 165.4,
   }
+
+  local function cameraTime(seconds)
+    return seconds - 14 * ease((seconds - 27) / 33) - 3 * ease((seconds - 60) / 9)
+      - 4 * ease((seconds - 89) / 10) - 5 * ease((seconds - 108) / 27)
+  end
 
   local timing = {
     { -14, -18.8, 0 },
@@ -2865,28 +2878,28 @@ local flight, senseBurn = (function()
     { 162, 72700, 2687, 94, 0 },
     { 170, 77100, 2721, 105, 0 },
     { 183.5, 83200, 2697, 112, 0 },
-    { 214, 90300, 2560, 99, 0 },
-    { 237, 92100, 2370, 72, 0 },
-    { 253, 90000, 2170, 42, 0 },
-    { 282, 76300, 1770, 6, 0 },
-    { 310, 54200, 1370, -17, 0 },
-    { 337, 28600, 994, -23, 0 },
-    { 353, 11820, 1065, -24.2, 0 },
-    { 360, 5920, 793, -28.2, 0 },
-    { 365, 2920, 598, -32.3, 0 },
-    { 367.6, 1810, 492, -33.7, 0 },
-    { 369.2, 1336, 420, -33.1, 0 },
-    { 371.18, 896, 346.8, -29.3, 0 },
-    { 372.18, 719, 274.7, -24.1, 0 },
-    { 373.18, 583, 218.4, -18.1, 0 },
-    { 374.18, 501, 188.7, -10.9, 0 },
-    { 375.18, 436, 171.2, -5, 0 },
-    { 376.05, 379, 156.3, 0, 0 },
-    { 377.18, 310, 136, 3, 0 },
-    { 377.81, 275, 124, 3.1, 0 },
-    { 379.18, 199.3, 96.8, 2.4, 0 },
-    { 380.66, 137.5, 68.9, 0, 0 },
-    { 381.68, 102.8, 51.5, -3.1, 0 },
+    { 214, 90300, 2560, 99, 15 },
+    { 237, 92100, 2370, 72, 44 },
+    { 253, 90000, 2170, 42, 76 },
+    { 282, 76300, 1820, 6, 110 },
+    { 310, 54200, 1568, -17, 131 },
+    { 337, 28600, 1327, -23, 116 },
+    { 353, 11820, 1065, -24.2, 83 },
+    { 360, 5920, 793, -28.2, 56 },
+    { 365, 2920, 598, -32.3, 39 },
+    { 367.6, 1810, 492, -33.7, 31 },
+    { 369.2, 1336, 420, -33.1, 25 },
+    { 371.18, 896, 346.8, -29.3, 20 },
+    { 372.18, 719, 274.7, -24.1, 18 },
+    { 373.18, 583, 218.4, -18.1, 16 },
+    { 374.18, 501, 188.7, -10.9, 14 },
+    { 375.18, 436, 171.2, -5, 12 },
+    { 376.05, 379, 156.3, 0, 10 },
+    { 377.18, 310, 136, 3, 8 },
+    { 377.81, 275, 124, 3.1, 7 },
+    { 379.18, 199.3, 96.8, 2.4, 4 },
+    { 380.66, 137.5, 68.9, 0, 1.4 },
+    { 381.68, 102.8, 51.5, -3.1, 0.45 },
     { 382.68, 73.6, 35.3, -6, -0.2 },
     { 383.68, 50.3, 22.1, -9.5, -0.45 },
     { 384.78, 31.9, 11.8, -10.6, -0.62 },
@@ -2935,6 +2948,91 @@ local flight, senseBurn = (function()
       + u * v * d * (v * slope(points, i, k) - u * slope(points, i + 1, k))
   end
 
+  local east = {
+    { 0, 0 },
+    { 19.5, 0 },
+    { 39.5, 412 },
+    { 59.5, 2572 },
+    { 79.5, 7692 },
+    { 99.5, 17604 },
+    { 119.5, 33740 },
+    { 139.5, 56418 },
+    { 143.1, 60980 },
+    { 158, 79000 },
+    { 172, 84100 },
+    { 184, 80300 },
+    { 237, 52600 },
+    { 282, 31100 },
+    { 310, 19350 },
+    { 337, 9120 },
+    { 353, 4370 },
+    { 360, 2510 },
+    { 367.6, 1070 },
+    { 378, 126 },
+    { 389, 0 },
+  }
+
+  local atmosphere = {
+    { 0, 1.225, 340.3 },
+    { 6000, 0.6601, 316.5 },
+    { 10000, 0.4135, 299.5 },
+    { 12000, 0.3119, 295.1 },
+    { 20000, 0.08891, 295.1 },
+    { 32000, 0.01355, 303 },
+    { 46000, 0.001714, 327.5 },
+    { 52000, 0.0008055, 328.8 },
+    { 72000, 0.00006236, 293.4 },
+    { 86000, 0.000006955, 274.1 },
+  }
+
+  local function at(points, x)
+    return sample(points, interval(points, x), x, 2)
+  end
+
+  local function datum(met)
+    return (landingY - start.Y) * ease((met - 160) / 80)
+  end
+
+  local function airAt(met, h)
+    local up = at(track, met + 0.5) - at(track, met - 0.5)
+    local across = at(east, met + 0.5) - at(east, met - 0.5)
+    local flow = V(-across, -up, -across * 0.358)
+    local v = flow.Magnitude
+    local i = interval(atmosphere, h)
+    local a, b = atmosphere[i], atmosphere[i + 1]
+    local fraction = (h - a[1]) / (b[1] - a[1])
+    local density = a[2] * (b[2] / a[2]) ^ fraction
+    local mach = v / (a[3] + (b[3] - a[3]) * fraction)
+    local pressure = 0.5 * density * v * v
+    local heating = math.sqrt(density / 1.225) * (0.001 * v) ^ 3
+    return V(mach, pressure, heating), flow
+  end
+
+  local skin, lastMet
+  local function absorb(heating, dt)
+    local tau = heating > skin and 1.85 or 4.2
+    skin += (heating - skin) * (1 - math.exp(-dt / tau))
+  end
+
+  local function airspeed(met, h, jump)
+    local air, flow = airAt(met, h)
+    if jump then
+      skin = 0
+      for step = 128, 1, -1 do
+        local before = met - (step - 0.5) * 0.25
+        local prior = airAt(before, at(track, before) + datum(before))
+        absorb(prior.Z, 0.25)
+      end
+    else
+      absorb(air.Z, math.max(0, met - lastMet))
+    end
+    lastMet = met
+    report("Airflow", air)
+    report("RelativeWind", flow)
+    report("SkinHeat", skin)
+    report("Downrange", at(east, met))
+  end
+
   local function position(t)
     local k = interval(timing, t)
     local mission = sample(timing, k, t, 2) + math.max(0, t - 152)
@@ -2943,13 +3041,12 @@ local flight, senseBurn = (function()
     local h = sample(track, j, mission, 2)
     local z = sample(track, j, mission, 5)
     local angle = math.rad(sample(track, j, mission, 4))
-    local altitude = h + (landingY - start.Y) * ease((mission - 160) / 80)
+    local offset = datum(mission)
     local y = h
     if h > 1050 then
       y = 1050 + 1125 * math.log(1 + (h - 1050) / 1125)
     end
-    local base = start.Y + (landingY - start.Y) * ease((mission - 160) / 80)
-    return V(sample(track, j, mission, 3), y + base, z), angle, mission, phase, altitude
+    return V(sample(track, j, mission, 3), y + start.Y + offset, z), angle, mission, phase, h + offset
   end
 
   local banks = { "BellSolo", "BellPair", "BellTrim", "BellInner", "BellOuter", "ShipBell", "VacuumBell" }
@@ -2964,27 +3061,27 @@ local flight, senseBurn = (function()
   local boosterSeconds, shipSeconds = 5010, 2250
 
   local function valves(met, flow)
-    local function on(at, stop, span)
-      return ease((met - at) / span) * (1 - ease((met - stop) / span))
+    local function on(at, stop, opening, closing)
+      return ease((met - at) / opening) * (1 - ease((met - stop) / (closing or opening)))
     end
     local lift = 0.94 + 0.06 * ease(met / 10) - 0.19 * on(43, 73, 14)
-    local landing = on(367.6, 390, 0.38)
-    local inner = on(367.72, 373.18, 0.36)
-    local center = lift * on(-1.18, 183.3, 0.47) + landing * (0.84 - 0.19 * ease((met - 383) / 7))
-    local middle = lift * on(-1.06, 138, 0.52) + 0.79 * on(147.5, 169.6, 0.42) + 0.89 * inner
-    local outer = lift * on(-0.84, 139, 0.64) + 0.58 * on(148.4, 159.8, 0.54)
+    local landing = on(367.6, 389.46, 0.67, 0.73)
+    local inner = on(367.76, 372.64, 0.76, 0.99)
+    local center = lift * on(-1.18, 182.42, 0.47, 1.46) + landing * (0.84 - 0.19 * ease((met - 383) / 7))
+    local middle = lift * on(-1.06, 137.61, 0.52, 1.08) + 0.79 * on(147.5, 168.96, 0.74, 1.38) + 0.89 * inner
+    local outer = lift * on(-0.84, 138.69, 0.64, 1.24) + 0.58 * on(148.4, 159.22, 0.78, 1.52)
     local nominal = chapter == "vector"
     local failed = met > 367 and not nominal
     local trim = failed and met >= 373.55 and met < 387.25
-    local assist = failed and 0.86 * center * on(372.8, 386.94, 0.31) or 0
+    local assist = failed and 0.86 * center * on(372.45, 386.32, 0.84, 1.01) or 0
     local feeding = met < boosterStop
     flow[1] = feeding and not failed and center or 0
     flow[2] = feeding and center or 0
     flow[3] = feeding and math.max(middle, assist) or 0
     flow[4] = feeding and middle or 0
     flow[5] = feeding and outer or 0
-    flow[6] = met < shipStop and on(142.18, 196, 0.53) or 0
-    flow[7] = met < shipStop and on(142.05, 196, 0.51) or 0
+    flow[6] = met < shipStop and on(142.18, 196, 0.53, 0.97) or 0
+    flow[7] = met < shipStop and on(142.05, 196, 0.51, 0.97) or 0
     return nominal and 4 or trim and 2 or met >= 387.25 and 3 or failed and 1 or 0
   end
 
@@ -3065,12 +3162,12 @@ local flight, senseBurn = (function()
     end
     pivot(command, dt)
     table.insert(history, flow)
-    while #history > 1 and history[2].time <= elapsed - 0.29 do
+    while #history > 1 and history[2].time <= elapsed - 0.54 do
       table.remove(history, 1)
     end
-    delayed(throat, 0.042)
-    delayed(coreFlow, 0.12)
-    delayed(fringe, 0.29)
+    delayed(throat, 0.078)
+    delayed(coreFlow, 0.235)
+    delayed(fringe, 0.54)
     for i = 1, #banks do
       warm(i, flow[i], dt)
       sendBank(i, flow[i])
@@ -3122,9 +3219,9 @@ local flight, senseBurn = (function()
     oxygen = methane * mixture
     shipMethane = shipLoad * shipFuel / (1 + mixture)
     shipOxygen = shipMethane * mixture
-    valves(met - 0.042, throat)
-    valves(met - 0.12, coreFlow)
-    valves(met - 0.29, fringe)
+    valves(met - 0.078, throat)
+    valves(met - 0.235, coreFlow)
+    valves(met - 0.54, fringe)
     local bank = valves(met, outputs)
     local count, demand = 0, 0
     for i = 1, #banks do
@@ -3171,12 +3268,43 @@ local flight, senseBurn = (function()
     pivot(command, dt)
   end
 
+  local vents = {
+    { 55.85, 1 },
+    { 58.36, -1 },
+    { 64.7, 1 },
+    { 77.3, -1 },
+    { 81.53, -1 },
+    { 87.88, -1 },
+    { 90.03, 1 },
+    { 92.83, -1 },
+    { 95.29, 1 },
+    { 98.39, -1 },
+  }
+  local trimAngle, trimRate
+  local function trimFlight(t, dt)
+    local pulse = vents[interval(vents, t)]
+    if t >= vents[#vents][1] then
+      pulse = vents[#vents]
+    end
+    local age = t - pulse[1]
+    if age >= 0 and age < 0.34 then
+      trimRate += fireJets(dt, pulse[2], clock)
+    end
+    trimRate -= (0.52 * trimAngle + 1.26 * trimRate) * dt
+    trimAngle += trimRate * dt
+  end
+
   local function drive(part, target, nextTarget, angle, nextAngle, mass, dt)
     local velocity = (nextTarget - target) / dt
     local want = velocity + (target - part.Position) * 3.8
     local correction = (want - part.AssemblyLinearVelocity) / dt + V(0, workspace.Gravity, 0)
     push(part, correction * mass, mass, dt)
-    steer(part, angle, 0, (nextAngle - angle) / dt, 1.3, dt)
+    local rate = (nextAngle - angle) / dt
+    if part == root then
+      angle += trimAngle
+      rate += trimRate
+    end
+    steer(part, angle, 0, rate, 1.3, dt)
   end
 
   local axis = V(sin(math.rad(57.4)), cos(math.rad(57.4)), 0)
@@ -3204,6 +3332,7 @@ local flight, senseBurn = (function()
       takeId = seek
       chapter = workspace:GetAttribute("Chapter")
       clock = starts[chapter]
+      trimAngle, trimRate = 0, 0
       tilt = V()
       if clock then
         reset("normal")
@@ -3214,18 +3343,22 @@ local flight, senseBurn = (function()
     if not clock then
       return false
     end
-    local point, angle, met, phase, altitude = position(clock)
+    local live = cameraTime(clock)
+    local following = cameraTime(clock + dt)
+    local point, angle, met, phase, altitude = position(live)
     elapsed = phase
-    report("Live", clock)
+    report("Live", live)
+    report("Playback", clock)
     report("MissionTime", met)
     report("Altitude", altitude)
+    airspeed(met, altitude, jump)
     report("Time", elapsed)
     if clock < 0 then
       workspace:SetAttribute("Flyover", 1 + clock / 14)
     elseif jump or workspace:GetAttribute("Flyover") then
       workspace:SetAttribute("Flyover", nil)
     end
-    local nextPoint, nextAngle = position(clock + dt)
+    local nextPoint, nextAngle = position(following)
     if jump then
       if met >= 143.1 then
         separate()
@@ -3235,8 +3368,8 @@ local flight, senseBurn = (function()
       root.AssemblyLinearVelocity = (nextPoint - point) / dt
       root.AssemblyAngularVelocity = V(0, 0, (nextAngle - angle) / dt)
       if separated then
-        local a, pitch = away(clock)
-        local b = away(clock + dt)
+        local a, pitch = away(live)
+        local b = away(following)
         upper.CFrame = C(a) * R(0, 0, pitch)
         upper.AssemblyLinearVelocity = (b - a) / dt
       end
@@ -3245,9 +3378,9 @@ local flight, senseBurn = (function()
       separate()
     end
     if separated then
-      if clock < 80 then
-        local a, pitch = away(clock)
-        local b, tilt = away(clock + dt)
+      if live < 80 then
+        local a, pitch = away(live)
+        local b, tilt = away(following)
         drive(upper, a, b, pitch, tilt, shipMass(), dt)
       elseif not upper.Anchored then
         upper.Anchored = true
@@ -3264,12 +3397,8 @@ local flight, senseBurn = (function()
     local rating = power(met, jump)
     if not cutoff then
       gimbal(met, rating, dt)
-      if met > 146 and met < 355 then
-        local window = (met > 147 and met < 148.4) or (met > 156.1 and met < 158.7)
-          or (met > 240 and met < 250) or (met > 288 and met < 299) or (met > 316 and met < 327)
-        if window then
-          fireJets(dt, nextAngle > angle and 0.42 or -0.42, clock)
-        end
+      if live > 55 then
+        trimFlight(live, dt)
       end
       if met > 0 then
         drive(root, point, nextPoint, angle, nextAngle, stackMass() + (separated and 0 or shipMass()), dt)
@@ -3299,6 +3428,9 @@ replay.OnServerEvent:Connect(function(_, choice)
     else
       clock = nil
       report("Live", nil)
+      report("Playback", nil)
+      report("Airflow", nil)
+      report("Downrange", nil)
       report("Take", nil)
       report("Chapter", nil)
       report("MissionTime", nil)
@@ -3629,13 +3761,47 @@ local function ground(t, p)
   return take(eye, aim, 14.3 + enter * 1.8 - lock * 8.1)
 end
 
-local function fromShore(t, p)
+local returnEye, returnAim, returnFov = V(36, 58.5, -128), V(1, 2, 0), 53
+local returnHeight = (returnEye - returnAim).Magnitude * 2 * math.tan(math.rad(returnFov) * 0.5)
+
+local function trackDescent(t, cf, shore, focus, fov, roll)
+  local p = cf.Position
+  local pull = rise((t - 86.5) / 5.6)
+  local arc = rise((t - 91.5) / 8)
+  local zoom = rise((t - 88.5) / 11)
+  local station = V(1540, 5.8, -2470)
+  local near = returnEye:Lerp(V(96, 36, -224), pull)
+  local far = station - p
+  local direction = near.Unit:Lerp(far.Unit, arc).Unit
+  local range = near.Magnitude * (far.Magnitude / near.Magnitude) ^ zoom
+  local follow = rise((t - 116.5) / 8)
+  local observer = if t < 99.5 then p + direction * range else station
+  local eye = observer:Lerp(shore, follow)
+  local flame = rise((t - 107.5) / 5)
+  local lead = rise((t - 94) / 8.6)
+  local drift = returnAim + V(5 * arc - 9 * lead, -10 * lead + 3 * sin(3.4 * arc), 0)
+  local tracking = V(3.2 * sin(0.53 * t) + 1.7 * sin(t * 1.13), 2.3 * sin(t * 0.77), 0)
+  local aim = (p + drift + tracking * arc - cf.UpVector * (26 * flame)):Lerp(focus, follow)
+  local framing = returnHeight + (225 - returnHeight) * pull - 101 * lead + 126 * flame
+  local settle = (shore - focus).Magnitude * 2 * math.tan(math.rad(fov) * 0.5)
+  local height = framing + (settle - framing) * follow
+  local lens = math.deg(2 * math.atan(height * 0.5 / (eye - aim).Magnitude))
+  return take(eye, aim, lens, 0.049 * (1 - arc) + roll * follow)
+end
+
+local function fromShore(t, cf)
+  local p = cf.Position
   local u = rise((t - 117) / 13.5)
   local yieldToTower = rise((t - 124.25) / 9)
   local settle = rise((t - 135.5) / 5.25)
-  local eye = V(102 - 32 * u, 76 + 33 * u, -362 + 67 * u)
-  local target = V(p.X - 2 - 10 * yieldToTower, p.Y - 24 + 25 * u - settle * 12, p.Z)
-  return take(eye, target, 27.4 - 3.2 * u + 8.2 * settle, -0.009 * (1 - u))
+  local eye = V(126 - 56 * u, 71 + 30 * u, -389 + 54 * u - 44 * settle)
+  local aim = p.Y - 29 + 13 * u
+  local target = V(p.X - 4 - 10 * yieldToTower, aim + (77 - aim) * yieldToTower, p.Z)
+  local fov, roll = 31 - 1.8 * u + 0.9 * settle, -0.006 * (1 - u)
+  if t < 124.5 then
+    return trackDescent(t, cf, eye, target, fov, roll)
+  end
+  return take(eye, target, fov, roll)
 end
 
 local function lookUp(t, cf)
@@ -3716,13 +3882,13 @@ local function broadcast(t, phase)
   elseif t < 86.5 then
     local a = rise((t - 71) / 15.5)
     return take(
-      p + V(-92 + 128 * a, 5.5 + 53 * a, -114 - 14 * a),
-      p + V(1, 2, 0),
-      50 + 3 * a,
+      p + V(-92, 5.5, -114):Lerp(returnEye, a),
+      p + returnAim,
+      50 + (returnFov - 50) * a,
       -0.081 + 0.13 * a
     )
   elseif camera == "vector" and t < 126.4 then
-    local u = rise((t - 117.9) / 8.5)
+    local u = rise((t - 116.35) / 10.05)
     return take(
       cf * V(4.8 - 9.5 * u, -52.4 - 4.8 * u, -16.6 - 3 * u),
       cf * V(0, -36.6 - 1.3 * u, 0),
@@ -3742,33 +3908,14 @@ local function broadcast(t, phase)
     )
   elseif camera == "field" and t < 142 then
     return ground(t, p)
-  elseif t < 110.35 then
-    local approach = rise((t - 86.5) / 23.85)
-    local descend = rise((t - 98) / 12.35)
-    local turn = math.sin(math.pi * approach)
-    local radius = 134 + 104 * turn + 45 * approach
-    local azimuth = 1.08 + 0.93 * turn - 0.13 * approach
-    local pitch = 0.884 - 0.144 * turn - 0.41 * descend
-    local offset = V(math.cos(azimuth) * math.cos(pitch), math.sin(pitch), math.sin(azimuth) * math.cos(pitch))
-    local aim = V(-3.5 * descend, -4 - 10 * turn - 6 * descend, 0)
-    return take(p + radius * offset, p + aim, 49 + 3.8 * turn + 1.7 * descend, 0.048 - 0.083 * turn)
-  elseif t < 115.3 and camera ~= "tower" and camera ~= "contact" then
-    local a = rise((t - 110.35) / 4.95)
-    local nozzle = cf * V(0, -35.55, 0)
-    return take(
-      nozzle + V(44 + 9 * a, -17 + 12 * a, -88 - 23 * a),
-      nozzle + V(0, 9 - 4 * a, 0),
-      53 + 3.5 * a,
-      -0.086 + 0.073 * a
-    )
   elseif t < 140.75 then
     if camera == "tower" then
       return fromTower(t, p)
     end
-    return fromShore(t, p)
+    return fromShore(t, cf)
   end
   local u = rise((t - 141) / 12)
-  return take(V(224 + 61 * u, 119 - 37 * u, -289 - 105 * u), V(-9, 81, 0), 26.3 - 2.1 * u, 0)
+  return take(V(214 + 64 * u, 118 - 30 * u, -316 - 102 * u), V(-10, 72, 0), 28.4 - 3.1 * u, 0)
 end
 local function shot(t)
   local live = vehicle:GetAttribute("Live")
@@ -4007,12 +4154,14 @@ do
   local shore = pool(1, "shore")
   local lagoon = voice("shore")
   local score = voice("score")
-  local program, take, lastLive
+  local program, take, lastPlayback
+  local cuedProgram, primed = false, false
   local function soundtrack()
     local live = vehicle:GetAttribute("Live")
     local id = live and vehicle:GetAttribute("Take")
     if id ~= take then
       take = id
+      cuedProgram, primed = false, false
       if program then
         program:Stop()
       end
@@ -4100,9 +4249,10 @@ do
   game:GetService("RunService").Heartbeat:Connect(function(dt)
     local t = vehicle:GetAttribute("Time") or 0
     local live, changed = soundtrack()
+    local playback = vehicle:GetAttribute("Playback")
     if changed then
       restart()
-      previous, lastLive = t, live
+      previous, lastPlayback = t, playback
       if live then
         parted = vehicle:GetAttribute("Separated") == true
         started = (vehicle:GetAttribute("ShipPower") or 0) > 0
@@ -4112,7 +4262,7 @@ do
     else
       rewind(t)
     end
-    if live and live < 152 then
+    if playback and playback < 178 then
       if not program then
         program = make("Sound", hall, {
           Name = "Flight",
@@ -4121,9 +4271,10 @@ do
           SoundGroup = movie,
         })
       end
-      if program.IsLoaded and not program.Playing then
-        program.TimePosition = math.max(0, 14 + live)
+      if program.IsLoaded and not cuedProgram then
+        program.TimePosition = math.max(0, 14 + playback)
         program:Play()
+        cuedProgram = true
       end
     end
     if resting then
@@ -4150,8 +4301,9 @@ do
       return
     end
     local live = vehicle:GetAttribute("Live")
-    local dt = math.min(live and lastLive and live - lastLive or t - previous, 0.1)
-    lastLive = live
+    local playback = vehicle:GetAttribute("Playback")
+    local dt = math.min(playback and lastPlayback and playback - lastPlayback or t - previous, 0.1)
+    lastPlayback = playback
     if dt <= 0 or resting then
       return
     end
@@ -4218,12 +4370,16 @@ do
       tone.HighGain = -18
       tone.MidGain = -6
     end
-    held = math.max(thrust, held - dt * 1.6)
+    local mission = vehicle:GetAttribute("MissionTime")
+    if live and mission and not primed and mission >= 366.89 and mission < 367.6 then
+      primed = strike(bleed, 0.64, 1.19) ~= nil
+    end
+    held = math.max(thrust, held * math.exp(-dt / 0.69))
     if not lit and thrust > 0.03 and thrust > power then
       lit = true
       strike(ignite, 0.68 * attenuation * math.min(near, 1.05), t < 12.8 and 1 or 0.89)
       duck = 1
-    elseif lit and thrust < held * 0.35 then
+    elseif lit and thrust < 0.04 and thrust < held * 0.35 then
       lit = false
       strike(
         shutdown,
@@ -4233,7 +4389,8 @@ do
     end
     power = thrust
     local push = thrust ^ 0.7
-    drag = toward(drag, push, dt, push > drag and 0.16 or 0.05)
+    local decay = live and (0.48 + 0.25 * far) or 0.32
+    drag = toward(drag, push, dt, push > drag and 0.16 or decay)
     duck = toward(duck, 0, dt, 0.5)
     local room = (1 - 0.49 * duck) * attenuation * quiet
     local bounce = 1 - math.clamp(source.Y / 140, 0, 1)
@@ -4264,7 +4421,7 @@ do
       vented = strike(bleed, 0.37, 1.06) ~= nil
     end
     local jet = vehicle:GetAttribute("JetAt")
-    if jet and jet > lastJet and (live or t) - jet < 0.17 then
+    if jet and jet > lastJet and (playback or t) - jet < 0.17 then
       local side = vehicle:GetAttribute("JetSide") or 0
       if
         strike(
@@ -4363,7 +4520,7 @@ do
         strike(crash, 1.45 * force * close, 1.16 - 0.2 * force)
       end
     end
-    if not calm and altitude < 500 and finished and t - finished > 1.7 and pace < 1.6 and t - struck > 0.5 then
+    if not live and not calm and altitude < 500 and finished and t - finished > 1.7 and pace < 1.6 and t - struck > 0.5 then
       calm = strike(shore, 0.3) ~= nil
     end
 
@@ -4559,7 +4716,7 @@ local birds = (function()
   end
   return function(t)
     for _, bird in ipairs(flock) do
-      local aloft = pose(bird, t)
+      local aloft = (not vehicle:GetAttribute("Live") or bird.kind == gull) and pose(bird, t)
       if not aloft and bird.aloft ~= false then
         bird.trunk.CFrame = parked
         for _, wing in ipairs(bird.wings) do
@@ -5334,7 +5491,8 @@ game:GetService("RunService"):BindToRenderStep("Recovery", 1000, function()
   effects(t)
   waves(t)
   altitude(playing and t or 0, playing and vehicle:GetAttribute("Live"))
-  birds(t / 1.28 - 6)
+  local playback = vehicle:GetAttribute("Playback")
+  birds(playback and (playback < 12 and playback * 2.3 + 21 or -10) or t / 1.28 - 6)
   if t > 0 then
     audio(t)
   end

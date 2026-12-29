@@ -22,9 +22,60 @@ async function photograph() {
   );
   window.rookLoad = { frames: 0 };
   const lens = attach({ canvas, query: 'cinema' });
+  const axis = [0, 1, 0, 1, 0, 0];
+  function render(sample, gray) {
+    lens.frame();
+    const encoder = device.createCommandEncoder();
+    encoder
+      .beginRenderPass({
+        colorAttachments: [
+          {
+            view: gpu.getCurrentTexture().createView(),
+            loadOp: 'clear',
+            storeOp: 'store',
+            clearValue: [gray, gray, gray, 1],
+          },
+        ],
+      })
+      .end();
+    device.queue.submit([encoder.finish()]);
+    window.rookLoad.frames++;
+    lens.read([`client Output StarbaseLens ${sample.join(' ')}`]);
+    copy.drawImage(canvas, 0, 0);
+    return copy.getImageData(0, 0, n, n).data;
+  }
+  function shieldNoise() {
+    const camera = [
+      67, 11.577, 12.77, -6.92, -0.2601, 0.70746, 0.65715, -0.58001, 0.42964, -0.6921,
+    ];
+    const body = [0.83413, 0.55157, 0, 0, 0, -1];
+    const stages = [-51.51, -34.06, 0, ...body, 0, 0, 0, ...body];
+    const events = [0, 0, 0, 0, -10, -10, -10, -10, -10, 0, 0, 0];
+    const light = [119, 0.78659, 0.61594, 0.04357];
+    const arms = [0, 120, 6, ...axis, 0, 120, -6, ...axis];
+    const lens = [13.77, 0, 0, 0, ...camera, ...stages, ...events, ...light, ...arms];
+    const pixels = render([...lens, 52000, 47, 136, 0], 0.48);
+    let noise = 0;
+    for (let y = 145; y < 195; y++)
+      for (let x = 26; x < 86; x++) {
+        const k = (y * n + x) * 4 + 1;
+        if (Math.abs(pixels[k] - pixels[k + 4]) > 4) noise++;
+      }
+    return noise / 3000;
+  }
+  function entry(heat, t) {
+    const camera = [40, 0, 400, 130, ...axis];
+    const bodies = [0, 400, 0, ...axis, 0, 730, 0, ...axis];
+    const events = [0, 0, 0, 0, -10, -10, -10, -10, -10, 0, 0, 0];
+    const arms = [0, 120, 6, ...axis, 0, 120, -6, ...axis];
+    const air = [3.6, 109000, heat, 5300, t, 280, 1030, 100, heat];
+    const view = [23.6, 0, 0, 0, ...camera, ...bodies, ...events, 119, -0.75, 0.31, 0.58, ...arms];
+    const coast = [15300, 104, 349.6, 1, 0, 0, ...Array(42).fill(0)];
+    render([...view, ...coast, ...air], 0.48);
+    return copy.getImageData(283, 392, 11, 58).data;
+  }
   function apertures(time, count, ship = 0, side = 0, steel = false, live = 0) {
     const bank = [0, 3, 13].map((limit) => (count > limit ? 0.8 : 0));
-    const axis = [0, 1, 0, 1, 0, 0];
     const view = side ? [40, 0, side, 130, 0, 1, 0, 1, 0, 0] : [10, 0, 500, 0, 0, 0, 1, 1, 0, 0];
     if (live) view.splice(0, 7, 20, 0, 554, 94, 0, 1, 0);
     const relight = count === 12;
@@ -107,25 +158,7 @@ async function photograph() {
         ...flow.flatMap((x) => [x, x, x]),
       );
     }
-    lens.frame();
-    const encoder = device.createCommandEncoder();
-    encoder
-      .beginRenderPass({
-        colorAttachments: [
-          {
-            view: gpu.getCurrentTexture().createView(),
-            loadOp: 'clear',
-            storeOp: 'store',
-            clearValue: steel ? [0.48, 0.48, 0.48, 1] : [0, 0, 0, 1],
-          },
-        ],
-      })
-      .end();
-    device.queue.submit([encoder.finish()]);
-    window.rookLoad.frames++;
-    lens.read([`client Output StarbaseLens ${sample.join(' ')}`]);
-    copy.drawImage(canvas, 0, 0);
-    const pixels = copy.getImageData(0, 0, n, n).data;
+    const pixels = render(sample, steel ? 0.48 : 0);
     if (relight) {
       let amber = 0;
       for (let y = 289; y < 325; y++) {
@@ -216,13 +249,20 @@ async function photograph() {
   const patina = [1, 44, 1].map((time) => apertures(time, 0, 0, 400, true));
   const [a, b] = [23, 23.05].map((live) => apertures(10.98, 33, 0, 0, false, live));
   const [lit, later, off] = [121, 121.05, 123].map((t) => apertures(31, 1, 0, 0, false, t));
-  function change(first, second) {
+  function change(first, second, channel = 1) {
     let total = 0;
-    for (let i = 1; i < first.length; i += 4) total += Math.abs(first[i] - second[i]);
+    for (let i = channel; i < first.length; i += 4) total += Math.abs(first[i] - second[i]);
     return (4 * total) / first.length;
   }
+  const coast = entry(0, 129),
+    hot = entry(0.48, 129),
+    after = entry(0.48, 129.08);
+  const shield = shieldNoise();
   device.destroy();
   return {
+    shield,
+    compression: change(coast, hot, 0),
+    wake: change(hot, after, 0),
     rows,
     stray,
     patina,
@@ -257,6 +297,14 @@ test('flight separates the bells, confines the vapor and heats only exposed meta
       assert.fail(exceptionDetails.exception?.description || exceptionDetails.text);
     const { rows: banks, stray, patina } = result.value;
     const [clean, caught, reset] = patina;
+    assert.ok(
+      result.value.compression > 7 && result.value.wake > 2,
+      `missing or still air around the skirt during unpowered entry, heating ${result.value.compression} movement ${result.value.wake}`,
+    );
+    assert.ok(
+      result.value.shield < 0.013,
+      `sparkling heat shield at separation, variation ${result.value.shield}`,
+    );
     assert.ok(
       result.value.movement > 6,
       `stationary plume at fixed camera, change ${result.value.movement}`,

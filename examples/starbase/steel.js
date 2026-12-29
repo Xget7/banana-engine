@@ -1,5 +1,6 @@
 import { coast } from './coast.js';
 import { optics } from './optics.js';
+import { bindGeometry, lighting } from './rays.js';
 import { temper } from './temper.js';
 
 const parts = [
@@ -50,6 +51,8 @@ const parts = [
   ['GantryBase', 6, -9.76527, 6.095, -0.96858],
   ['GantryAccess', 6, -25.87632, 70.9, 0.21768],
   ['GantryServices', 6, -31.185, 71.4, 2.27262],
+  ['FarmTanks', 6, -25.74245, 3.91, -67.790816],
+  ['FarmWorks', 6, -23.018429, 3.775, -59.79],
   ['RaptorThree', 7, 0, 1.382855, -0.040117],
 ];
 
@@ -80,7 +83,7 @@ async function mesh([name, body, x, y, z, sign = 1]) {
     vertices[k + 5] = src[j + 4];
     vertices[k + 6] = src[j + 5] * sign;
   }
-  return { vertices, indices: new Uint32Array(data.slice(end)), body };
+  return { name, vertices, indices: new Uint32Array(data.slice(end)), body };
 }
 
 async function flatsMap() {
@@ -91,16 +94,17 @@ async function flatsMap() {
 
 const [models, tidal] = await Promise.all([Promise.all(parts.map(mesh)), flatsMap()]);
 
-const surface = `
+const surface = (tracing) => `
 @group(0) @binding(4) var uncoated: texture_2d<f32>;
 @group(0) @binding(6) var occluders: texture_depth_2d_array;
 @group(0) @binding(7) var sunTest: sampler_comparison;
 
 struct Finish {
   @builtin(position) position: vec4f,
-  @location(0) local: vec4f,
+  @location(0) local: vec3f,
   @location(1) normal: vec3f,
   @location(2) @interpolate(flat) nozzle: u32,
+  @location(3) @interpolate(flat) body: f32,
 }
 
 fn install(local:vec3f,i:u32)->vec3f{
@@ -156,7 +160,7 @@ fn project(@location(0) model:vec4f,@location(1) n:vec3f,@builtin(instance_index
   if(model.w==1.25){
     nozzle=select(select(36u,37u,model.x<0.),38u,model.z>1.);
   }
-  return Finish(clip,pos,normal,nozzle);
+  return Finish(clip,pos.xyz,normal,nozzle,pos.w);
 }
 
 fn sunlightOnHull(v:vec3f,n:vec3f,layer:i32,cosine:f32)->f32{
@@ -200,9 +204,10 @@ fn chamber(rgb:vec3f,p:vec3f,n:vec3f,i:u32)->vec3f{
   let soak=smoothstep(.09,.68,h)*(1.-smoothstep(.78,1.29,h));
   let heat=mix(vec3f(.7,.095,.025),vec3f(1.,.49,.145),smoothstep(.35,.97,glow*(.62+.57*soak)));
   let rim=glow*(.032*cone+.112*lip+(.185+.677*soak)*inner);
-  let w=f.sky.y;
-  let transient=select(3.62,111.5,w>100.);
-  let start=1.-smoothstep(.24,1.65,w-select(transient,51.,i>=33u));
+  let w=f.sky.z;
+  let relight=select(147.5,367.6,w>300.);
+  let transient=select(-1.18,relight,(w>146. && i>=3u) || w>300.);
+  let start=1.-smoothstep(.24,1.65,w-select(transient,142.05,i>=33u));
   let flame=mix(vec3f(.64,.76,1.),vec3f(1.,.44,.185),start);
   let bounce=clamp(dot(adjacent.xyz,n)+.21*adjacent.w,0.,1.);
   let spill=(.17+.4*cone+.07*fleck)*bounce;
@@ -242,30 +247,55 @@ fn orbitLight(rgb:vec3f,pos:vec4f,n:vec3f,view:vec3f)->vec3f{
   return diffuse+(flash+skyBounce)*(1.-diffuse);
 }
 
+fn stagnation(rgb:vec3f,p:vec4f,n:vec3f,view:vec3f)->vec3f{
+  let climb=rising();
+  if(max(f.air.z,f.wind.w)<.028 || climb!=(p.w>=1.) || f.sky.x<0.){return rgb;}
+  let y=select(35.7+p.y,26.-p.y,climb);
+  let tip=1.-smoothstep(1.,select(13.,19.,climb),y);
+  let heat=smoothstep(.028,select(.48,.15,climb),f.air.z);
+  let facing=abs(dot(view,hullBasis(climb)*n));
+  let edge=1.-smoothstep(.08,.69,facing);
+  let pressure=saturate(.21+edge*.57+select(-n.y,n.y,climb)*.23);
+  if(climb){return rgb+(1.-rgb)*vec3f(.161,.103,.062)*heat*tip*pressure;}
+  let load=smoothstep(.034,.463,f.wind.w);
+  let flow=f.wind.xyz/max(1.,length(f.wind.xyz));
+  let windward=saturate(-dot(flow,hullBasis(false)*n));
+  let wash=smoothstep(-.4,.6,windward);
+  let envelope=1.-smoothstep(.5,17.,y);
+  let mottling=field(p.xyz*vec3f(.47,.23,.47)).x;
+  let rim=smoothstep(2.18,4.36,length(p.xz));
+  let exposure=(.19+.35*wash+.56*pressure)*(.61+.55*mottling);
+  let energy=load*envelope*exposure*(.42+.58*rim);
+  return rgb+(1.-rgb)*vec3f(.83,.167,.023)*saturate(energy);
+}
+
 @fragment
 fn weather(input: Finish)->@location(0) vec4f{
+  let p=vec4f(input.local,input.body);
   let base=textureLoad(uncoated,vec2i(input.position.xy),0);
-  if(input.local.w>3.5 && input.local.w<4.5){return vec4f(tidalFlat(base.rgb,input.local.xyz),base.a);}
-  if(input.local.w>=2.){return base;}
+  if(p.w>3.5 && p.w<4.5){return vec4f(tidalFlat(base.rgb,p.xyz),base.a);}
+  if(${tracing ? 'p.w>3.5 && p.w<5.5' : 'p.w>=2.'}){return base;}
   let n=input.normal*inverseSqrt(max(.000001,dot(input.normal,input.normal)));
   let view=ray(input.position.xy/vec2f(f.width,f.height));
   var rgb=base.rgb;
-  if(input.local.w<.5){
+  if(p.w<.5){
     let worldNormal=hullBasis(false)*n;
-    rgb=heatStain(rgb,input.local.xyz,n,abs(dot(view,worldNormal)));
+    rgb=heatStain(rgb,p.xyz,n,abs(dot(view,worldNormal)));
   }
   let airless=smoothstep(2700.,18500.,f.sky.x);
-  if(airless>0.){
-    rgb=mix(rgb,orbitLight(rgb,input.local,n,view),airless);
+  if(airless>0. && p.w<2.){
+    rgb=mix(rgb,orbitLight(rgb,p,n,view),airless);
   }
+  ${tracing ? 'rgb=traceLighting(rgb,p,n,view,input.position,input.nozzle);' : ''}
+  if(p.w<2.){rgb=stagnation(rgb,p,n,view);}
   if(input.nozzle<39u && f.sky.x>=0.){
-    rgb=chamber(rgb,input.local.xyz,n,input.nozzle);
+    rgb=chamber(rgb,p.xyz,n,input.nozzle);
   }
   return vec4f(rgb,base.a);
 }
 `;
 
-export function weatherPass(device, format, uniform, noise, repeat, full) {
+export function weatherPass(device, format, uniform, noise, repeat, full, tracing) {
   function allocate(key, usage) {
     const size = models.reduce((sum, model) => sum + model[key].byteLength, 0);
     return device.createBuffer({ size, usage, mappedAtCreation: true });
@@ -296,8 +326,9 @@ export function weatherPass(device, format, uniform, noise, repeat, full) {
   });
   device.queue.copyExternalImageToTexture({ source: tidal }, { texture: atlas }, size);
   const flats = atlas.createView();
+  const acceleration = tracing ? bindGeometry(device, models) : [];
   const module = device.createShaderModule({
-    code: optics + temper + coast + surface,
+    code: optics + temper + coast + surface(tracing) + (tracing ? lighting : ''),
     label: 'Starbase steel',
   });
   const buffers = [
@@ -309,13 +340,61 @@ export function weatherPass(device, format, uniform, noise, repeat, full) {
       ],
     },
   ];
+  const visibility = tracing
+    ? device.createRenderPipeline({
+        label: 'Starbase visible surfaces',
+        layout: 'auto',
+        vertex: { module, entryPoint: 'project', buffers },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' },
+      })
+    : null;
+  const surfaces = tracing
+    ? device.createBindGroup({
+        layout: visibility.getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer: uniform } }],
+      })
+    : null;
+  const field = noise.createView();
+  const rays = tracing
+    ? device.createRenderPipeline({
+        label: 'Starbase ray traced light',
+        layout: 'auto',
+        vertex: { module, entryPoint: 'project', buffers },
+        fragment: { module, entryPoint: 'illuminate', targets: [{ format: 'rgba8unorm' }] },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'equal' },
+      })
+    : null;
+  const geometry = tracing
+    ? device.createBindGroup({
+        layout: rays.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: uniform } },
+          { binding: 1, resource: field },
+          { binding: 2, resource: repeat },
+          ...acceleration,
+        ],
+      })
+    : null;
+  let lightingTarget, lightingDepth, sampleLight;
+  function resizeLight(width, height) {
+    const size = [Math.ceil(width / 2), Math.ceil(height / 2)];
+    if (lightingTarget?.width === size[0] && lightingTarget.height === size[1]) return;
+    lightingTarget?.destroy();
+    lightingDepth?.destroy();
+    const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
+    lightingTarget = device.createTexture({ size, format: 'rgba8unorm', usage });
+    lightingDepth = device.createTexture({ size, format: 'depth32float', usage });
+    sampleLight = [
+      { binding: 10, resource: lightingTarget.createView() },
+      { binding: 11, resource: lightingDepth.createView() },
+    ];
+  }
   const pipeline = device.createRenderPipeline({
     layout: 'auto',
     vertex: { module, entryPoint: 'project', buffers },
     fragment: { module, entryPoint: 'weather', targets: [{ format }] },
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' },
   });
-  const field = noise.createView();
   const shade = device.createRenderPipeline({
     label: 'Solar depth',
     layout: 'auto',
@@ -377,6 +456,17 @@ export function weatherPass(device, format, uniform, noise, repeat, full) {
     }
     pass.end();
   }
+  function submit(pass, time) {
+    if (time < 0) {
+      pass.drawIndexed(end[5] - end[3], 1, end[3]);
+    }
+    if (time >= -4.9) {
+      pass.drawIndexed(time < 20.95 ? end[1] : end[0]);
+      pass.drawIndexed(end[7] - end[6], time < 20.95 ? 36 : 33, end[6]);
+      if (time < 10.86 || time > 28.5) pass.drawIndexed(end[3] - end[1], 1, end[1]);
+    }
+    if (time < 10.86 || time > 28.5) pass.drawIndexed(end[6] - end[5], 1, end[5]);
+  }
   return (encoder, target, source, depth, values) => {
     const time = values[3];
     if (values[236] > 2700) {
@@ -386,6 +476,35 @@ export function weatherPass(device, format, uniform, noise, repeat, full) {
         Math.hypot(values[16] - values[28], values[17] - values[29], values[18] - values[30]) < 207;
       sunPass(encoder, 0, stack);
       if (both) sunPass(encoder, 1, stack);
+    }
+    if (visibility) resizeLight(target.width, target.height);
+    if (visibility && values[236] >= 0 && time >= -4.9) {
+      const visible = encoder.beginRenderPass({
+        colorAttachments: [],
+        depthStencilAttachment: {
+          view: sampleLight[1].resource,
+          depthLoadOp: 'clear',
+          depthClearValue: 0,
+          depthStoreOp: 'store',
+        },
+      });
+      begin(visible, visibility, surfaces);
+      submit(visible, time);
+      visible.end();
+      const light = encoder.beginRenderPass({
+        colorAttachments: [
+          {
+            view: sampleLight[0].resource,
+            loadOp: 'clear',
+            storeOp: 'store',
+            clearValue: [0, 0, 0, 0],
+          },
+        ],
+        depthStencilAttachment: { view: sampleLight[1].resource, depthReadOnly: true },
+      });
+      begin(light, rays, geometry);
+      submit(light, time);
+      light.end();
     }
     const inputs = device.createBindGroup({
       layout: pipeline.getBindGroupLayout(0),
@@ -397,6 +516,7 @@ export function weatherPass(device, format, uniform, noise, repeat, full) {
         { binding: 5, resource: flats },
         { binding: 6, resource: shadows },
         { binding: 7, resource: compare },
+        ...(sampleLight ?? []),
       ],
     });
     const pass = encoder.beginRenderPass({
@@ -409,15 +529,7 @@ export function weatherPass(device, format, uniform, noise, repeat, full) {
       },
     });
     begin(pass, pipeline, inputs);
-    if (time < 0) {
-      pass.drawIndexed(end[5] - end[3], 1, end[3]);
-    }
-    if (time >= -4.9) {
-      pass.drawIndexed(time < 20.95 ? end[1] : end[0]);
-      pass.drawIndexed(end[7] - end[6], time < 20.95 ? 36 : 33, end[6]);
-      if (time < 10.86 || time > 28.5) pass.drawIndexed(end[3] - end[1], 1, end[1]);
-    }
-    if (time < 10.86 || time > 28.5) pass.drawIndexed(end[6] - end[5], 1, end[5]);
+    submit(pass, time);
     pass.end();
   };
 }
