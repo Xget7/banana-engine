@@ -1356,3 +1356,12 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   Rows different from Studio: streaming around grid points at targets of 256, 200 and 96 studs goes from 32, 20 and 20 to 0, and leaving and returning from 56 to 21.
   44 sets of the changed areas against Studio before the batch: none worse.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 111, 2026-12-28: simulation `8153d929dc0ffddf` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch111`.
+  A loose part near a player is simulated by that player's client, as in Studio, when the client holds it.
+  The reach starts at 24 studs when the player joins, grows 5 percent a second and stops at 1000.
+  `browser.wasm` goes from 28,480,474 to 28,517,949 bytes.
+  68 sets of the changed areas against Studio: the first distance set goes from 24 to 3 of 37 and `physics-awake` from 4 to 0 of 26.
+  One set counts one more row: Studio keeps a spinning cube of 24 studs on the server at 72 studs, and the engine gives it to the player.
+  When the owner of a loose part leaves, the nearest remaining player takes it, as Studio does with two clients.
+  The whole collection of batch 110 played after it was published: 513 sets, none worse.
+  `check.mjs --tier correct` passes 25 of 25.
