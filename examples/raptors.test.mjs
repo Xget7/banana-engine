@@ -21,11 +21,11 @@ async function photograph() {
   );
   window.rookLoad = { frames: 0 };
   const lens = attach({ canvas, query: 'cinema' });
-  function apertures(time, count, ship = 0) {
+  function apertures(time, count, ship = 0, side = 0, steel = false) {
     const bank = [0, 3, 13].map((limit) => (count > limit ? 0.8 : 0));
     const axis = [0, 1, 0, 1, 0, 0];
-    const view = [10, 0, 500, 0, 0, 0, 1, 1, 0, 0];
-    const heavy = [0, ship ? 350 : 600, 0, ...axis];
+    const view = side ? [40, 0, side, 130, 0, 1, 0, 1, 0, 0] : [10, 0, 500, 0, 0, 0, 1, 1, 0, 0];
+    const heavy = [0, side || (ship ? 350 : 600), 0, ...axis];
     const stage = [0, ship ? 590 : 730, 0, ...axis];
     const sample = [
       time,
@@ -46,7 +46,19 @@ async function photograph() {
       ship ? 0.9 : 0,
       ship === 6 ? 0.9 : 0,
       119.52,
+      -0.75072,
+      0.31128,
+      0.58269,
+      2.6,
+      431,
+      6,
+      ...axis,
+      2.6,
+      431,
+      -6,
+      ...axis,
     ];
+    lens.frame();
     const encoder = device.createCommandEncoder();
     encoder
       .beginRenderPass({
@@ -55,7 +67,7 @@ async function photograph() {
             view: gpu.getCurrentTexture().createView(),
             loadOp: 'clear',
             storeOp: 'store',
-            clearValue: [0, 0, 0, 1],
+            clearValue: steel ? [0.48, 0.48, 0.48, 1] : [0, 0, 0, 1],
           },
         ],
       })
@@ -65,6 +77,24 @@ async function photograph() {
     lens.read([`client Output StarbaseLens ${sample.join(' ')}`]);
     copy.drawImage(canvas, 0, 0);
     const pixels = copy.getImageData(0, 0, n, n).data;
+    if (steel) {
+      function green(x, y) {
+        let sum = 0;
+        for (let i = x - 3; i <= x + 3; i++) {
+          for (let j = y - 1; j <= y + 1; j++) sum += pixels[4 * (i + n * j) + 1];
+        }
+        return sum / 21;
+      }
+      return [green(256, 422), green(256, 256), green(194, 422), green(256, 77)];
+    }
+    if (side) {
+      const rows = side < 100 ? n : Math.floor(n * 0.8);
+      let stray = 0;
+      for (let i = 0; i < n * rows; i++) {
+        if (pixels[4 * i + 1] > 25) stray++;
+      }
+      return stray;
+    }
     const lit = Uint8Array.from({ length: n * n }, (_, i) => Number(pixels[4 * i + 1] >= 235));
     const areas = [];
     for (let i = 0; i < lit.length; i++) {
@@ -90,15 +120,20 @@ async function photograph() {
     apertures(18.1, 0, 6),
     apertures(41, 0),
   ];
+  const stray = [apertures(1.1, 0, 0, 48), apertures(10.5, 33, 0, 500)];
+  const patina = [1, 44, 1].map((time) => apertures(time, 0, 0, 400, true));
   device.destroy();
-  return rows;
+  return { rows, stray, patina };
 }
 
-test('engine banks resolve into separate bright mouths through the vapor', async () => {
+test('flight separates the bells, confines the vapor and heats only exposed metal', async () => {
   const tab = await openTab({
     pagePath: 'play.js',
     profiles: tmpdir(),
-    env: { ADDON: fileURLToPath(new URL('starbase/', import.meta.url)) },
+    env: {
+      ROBLOX_PACKAGES: fileURLToPath(new URL('starbase/packages/', import.meta.url)),
+      ADDON: fileURLToPath(new URL('starbase/', import.meta.url)),
+    },
   });
   try {
     await tab.until(
@@ -112,7 +147,14 @@ test('engine banks resolve into separate bright mouths through the vapor', async
     });
     if (exceptionDetails)
       assert.fail(exceptionDetails.exception?.description || exceptionDetails.text);
-    const banks = result.value;
+    const { rows: banks, stray, patina } = result.value;
+    const [clean, caught, reset] = patina;
+
+    assert.ok(caught[0] < clean[0] - 22, 'steel beside the engines stayed clean');
+    assert.deepEqual(reset, clean, 'new flight carried over the previous burn');
+    for (const i of [1, 2, 3])
+      assert.ok(Math.abs(clean[i] - caught[i]) < 3, 'staining reached cold steel or foreground');
+    assert.deepEqual(stray, [0, 0], 'steam before ignition or above the engine bay');
     assert.deepEqual(
       banks.map((row) => row.length),
       [33, 13, 3, 3, 6, 0],

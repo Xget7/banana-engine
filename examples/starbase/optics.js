@@ -1,4 +1,5 @@
 export const optics = `
+struct Arm {origin:vec4f,up:vec4f,right:vec4f}
 struct Flight {
   eye: vec3f, time: f32,
   right: vec3f, lens: f32,
@@ -13,6 +14,8 @@ struct Flight {
   firing: vec4f,
   events: vec4f,
   control: vec4f,
+  sun: vec4f,
+  arms: array<Arm,2>,
   ports: array<vec4f,39>
 }
 @group(0) @binding(0) var<uniform> f: Flight;
@@ -65,7 +68,7 @@ export function readLens(lines, uniforms, width, height) {
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!lines[i].startsWith(prefix)) continue;
     const v = lines[i].slice(prefix.length).trim().split(/\s+/).map(Number);
-    if (v.length !== 45 || !v.every(Number.isFinite)) continue;
+    if (v.length !== 66 || !v.every(Number.isFinite)) continue;
     const [time, boost, thrust, count, fov, x, y, z, ux, uy, uz, rx, ry, rz] = v;
     uniforms.set([
       x,
@@ -95,6 +98,11 @@ export function readLens(lines, uniforms, width, height) {
     uniforms[35] = height;
     uniforms[39] = v[44];
     uniforms.set(v.slice(32, 44), 40);
+    uniforms.set(v.slice(45, 48), 52);
+    for (let j = 0; j < 6; j++) {
+      const i = 48 + j * 3;
+      uniforms.set(v.slice(i, i + 3), 56 + j * 4);
+    }
     return true;
   }
   return false;

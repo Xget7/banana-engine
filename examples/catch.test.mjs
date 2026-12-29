@@ -69,7 +69,22 @@ async function fly() {
     server: false,
     script: `local pad = workspace.NearArm.Saddle
       local home = pad.Position.Y
+      local crest, trough = 0, 0
       game:GetService("RunService"):BindToRenderStep("Contact", 1500, function()
+        local vehicle = workspace.Vehicle
+        local touch = vehicle:GetAttribute("ContactAt")
+        for _, arm in ipairs({pad, workspace.FarArm.Saddle}) do
+          local angle = arm.CFrame.RightVector.Y
+          if touch and vehicle:GetAttribute("Time") - touch < 1.35 then
+            crest, trough = math.max(crest, angle), math.min(trough, angle)
+            assert(math.abs(angle) < 0.005)
+          else
+            assert(math.abs(angle) < 0.0001)
+            if touch then
+              assert(crest > 0.0005 and trough < -0.0005, "no recoil under load")
+            end
+          end
+        end
         if pad.CanCollide and pad.Position.Y < home - 0.001 then
           local foot = workspace.Booster:GetPivot() * Vector3.new(0, 27, 6)
           local gap = foot.Y - pad.Position.Y - pad.Size.Y / 2

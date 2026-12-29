@@ -19,9 +19,9 @@ function hulls() {
   }
   function lathe(stage, profile, x = 0, z = 0, slices = 96) {
     function point(i, j) {
-      const [y, r] = profile[j];
+      const [y, r, cx = x, cz = z] = profile[j];
       const angle = (2 * Math.PI * i) / slices;
-      return [x + r * Math.cos(angle), y, z + r * Math.sin(angle), stage];
+      return [cx + r * Math.cos(angle), y, cz + r * Math.sin(angle), stage];
     }
     for (let j = 1; j < profile.length; j++) {
       for (let i = 0; i < slices; i++) {
@@ -30,7 +30,10 @@ function hulls() {
     }
   }
   lathe(0, [
-    [-32.44, 0],
+    [-33.28, 0],
+    [-33.28, 3.34],
+    [-32.78, 3.34],
+    [-32.78, 4.45],
     [-32.44, 4.47],
     [32.74, 4.48],
     [34.12, 3.88],
@@ -61,7 +64,52 @@ function hulls() {
       wing(2.5, 22.7, -1.9),
     );
   }
+  const pivots = [
+    [0.6673, -0.3227],
+    [-0.676, -0.3227],
+    [-0.0261, 0.8056],
+    [0.7555, 2.1143],
+    [1.7985, 1.2745],
+    [2.3334, 0.0022],
+    [1.7985, -1.2903],
+    [0.7568, -2.1579],
+    [-0.7688, -2.1579],
+    [-1.8019, -1.2903],
+    [-2.3368, 0.0022],
+    [-1.8019, 1.2745],
+    [-0.7701, 2.1142],
+  ];
   for (const [i, [x, y, z, radius]] of ports.entries()) {
+    if (i < 33) {
+      const [px, pz] = pivots[i] ?? [x, z];
+      const shroud =
+        i < 13
+          ? [
+              [-34.44, 0.45],
+              [-33.28, 0.505],
+            ]
+          : [
+              [-34.33, 0.37],
+              [-34.15, 0.45],
+              [-33.68, 0.47],
+              [-33.45, 0.35],
+              [-32.79, 0.31],
+            ];
+      lathe(
+        0,
+        [
+          [y, radius * 1.045],
+          [y + 0.44, 0.539, x * 0.76 + px * 0.24, z * 0.76 + pz * 0.24],
+          [y + 0.75, 0.451, x * 0.37 + px * 0.63, z * 0.37 + pz * 0.63],
+          [y + 1.03, 0.337, px, pz],
+          ...shroud.map(([level, r]) => [level, r, px, pz]),
+        ],
+        x,
+        z,
+        24,
+      );
+      continue;
+    }
     const vacuum = radius > 1;
     const liner = vacuum
       ? [
@@ -80,7 +128,7 @@ function hulls() {
           [1.43, 0.25],
         ];
     lathe(
-      i >= 33 ? 1 : 0,
+      1,
       liner.map(([h, r]) => [y + h, r * radius]),
       x,
       z,

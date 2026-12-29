@@ -34,12 +34,18 @@ Losing both drops the booster.
 The [server script](examples/catch.rbxlx) tracks methane, liquid oxygen and the mass of each stage.
 It applies impulses for thrust, drag and steering.
 Opposing jets fire at either end of the booster during the turn.
-The client uses that same flight state to drive the cameras, [exhaust and vapor](examples/starbase/film.js), and sound.
+The client uses the same flight state to drive the cameras, [exhaust and vapor](examples/starbase/film.js), and sound.
+A [WebGPU shader](examples/starbase/temper.js) darkens the steel around the engines and the separation ring as the flight progresses.
+It tracks the [moving meshes](examples/starbase/steel.js) so the marks stay on the booster when the arms close.
 The 302 people in the control room are custom R15 characters, each with a Humanoid and 15 Motor6D joints.
 
-Banana Engine captured 2,520 WebGPU frames at 3840 × 2160 with 4× MSAA.
-The 84-second film slows selected parts of the 49.2-second run, including the separation and contact with the tower.
-The playable world runs at simulation speed.
+The 114-second film opens over the production site and follows State Highway 4 to the tower.
+For each of the 3,420 frames, Banana Engine rendered eight slightly offset views of the same instant at 3840 × 2160 with 4× MSAA.
+The recorder averaged them in linear light on the GPU.
+The real-time player renders one view per frame.
+The playable flight lasts 49.2 seconds, plus the optional six-second flyover.
+The film slows the separation, return and catch.
+For the slowest shots, the engine renders an extra view halfway between consecutive physics steps.
 
 The world uses one stud per meter and gravity of 9.81 studs per second squared.
 Flight distances and times are compressed.
@@ -77,11 +83,11 @@ Open [Starbase](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covere
 
 The launcher waits for assets to load before liftoff.
 It serves the [local meshes, textures and audio](examples/starbase/packages/) alongside the place.
-The [cinema setting](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema) takes more samples through the vapor.
-The [raw view](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&raw) skips the exhaust, vapor and color grade.
+The [cinema setting](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema) starts over the high bays, renders the [lagoon](examples/starbase/coast.js) and takes more samples through the vapor.
+The [raw view](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&raw) skips the exhaust, vapor, heat stains and color grade.
 The player uses a fallback avatar when the standard character packages are absent.
 
-With [Chrome configured](web/chrome.mjs), the flight test runs the physics in a worker and the [exhaust test](examples/raptors.test.mjs) counts the lit nozzles in WebGPU frames.
+With [Chrome configured](web/chrome.mjs), the flight test runs the physics in a worker and the [WebGPU test](examples/raptors.test.mjs) checks the lit nozzles, vapor and heat stains.
 
 ```sh
 node --test examples/catch.test.mjs examples/raptors.test.mjs
@@ -137,6 +143,7 @@ The pad area uses USDA National Agriculture Imagery Program aerial imagery from 
 Elevation comes from [USGS 3DEP](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer) and the Earth backdrop uses NASA EOSDIS GIBS imagery.
 The facility layout, terrain heights and descent are approximations.
 The simulation builds on the work of the [Rook contributors](engine/rook/NOTICE).
+The [lagoon shader](examples/starbase/coast.js) adapts Infinite Ocean by KashTheKing under the [MIT license](examples/starbase/Infinite-Ocean-LICENSE.txt).
 The [third-party notices](THIRD_PARTY_NOTICES.txt) list every package in the builds with its license.
 The vendored sources retain their licenses for [Rook](engine/rook/LICENSE), [meshoptimizer](web/vendor/meshoptimizer/LICENSE.md) and [Rapier](web/vendor/rapier3d/LICENSE-APACHE).
 

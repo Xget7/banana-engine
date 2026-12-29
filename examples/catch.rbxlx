@@ -75,6 +75,166 @@
       </Properties>
 
     </Item>
+    <Item class="MeshPart" referent="BocaDistrict">
+      <Properties>
+        <string name="Name">BocaDistrict</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="Massless">true</bool>
+        <bool name="CastShadow">false</bool><bool name="DoubleSided">false</bool><token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/BocaDistrict.mesh</url></Content>
+        <Content name="TextureID"><url>rbxasset://textures/boca_district.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>2160.000000</X><Y>3.860805</Y><Z>1620.000000</Z></Vector3>
+        <Vector3 name="size"><X>2160.000000</X><Y>3.860805</Y><Z>1620.000000</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-3220.000000</X><Y>0.030401</Y><Z>1050.000000</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+      <Item class="SurfaceAppearance" referent="BocaDistrictSurface">
+        <Properties><string name="Name">Surface</string><token name="AlphaMode">0</token><Content name="ColorMap"><url>rbxasset://textures/boca_district.jpg</url></Content><Content name="RoughnessMap"><url>rbxasset://textures/boca_tidal.jpg</url></Content></Properties>
+      </Item>
+    </Item>
+    <Item class="MeshPart" referent="Starfactory">
+      <Properties>
+        <string name="Name">Starfactory</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="Massless">true</bool>
+        <bool name="CastShadow">true</bool><bool name="DoubleSided">false</bool><token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Starfactory.mesh</url></Content>
+        <Content name="TextureID"><url>rbxasset://textures/district_color.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>362.328002</X><Y>26.180000</Y><Z>369.887684</Z></Vector3>
+        <Vector3 name="size"><X>362.328002</X><Y>26.180000</Y><Z>369.887684</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-3214.341505</X><Y>11.300000</Y><Z>1004.082161</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+      <Item class="SurfaceAppearance" referent="StarfactorySurface">
+        <Properties><string name="Name">Surface</string><token name="AlphaMode">0</token><Content name="ColorMap"><url>rbxasset://textures/district_color.jpg</url></Content><Content name="MetalnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content><Content name="RoughnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content></Properties>
+      </Item>
+    </Item>
+    <Item class="MeshPart" referent="BocaHighBays">
+      <Properties>
+        <string name="Name">BocaHighBays</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="Massless">true</bool>
+        <bool name="CastShadow">true</bool><bool name="DoubleSided">false</bool><token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/BocaHighBays.mesh</url></Content>
+        <Content name="TextureID"><url>rbxasset://textures/district_color.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>115.204284</X><Y>107.100000</Y><Z>150.129272</Z></Vector3>
+        <Vector3 name="size"><X>115.204284</X><Y>107.100000</Y><Z>150.129272</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-3397.655732</X><Y>52.760000</Y><Z>1095.397497</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+      <Item class="SurfaceAppearance" referent="BocaHighBaysSurface">
+        <Properties><string name="Name">Surface</string><token name="AlphaMode">0</token><Content name="ColorMap"><url>rbxasset://textures/district_color.jpg</url></Content><Content name="MetalnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content><Content name="RoughnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content></Properties>
+      </Item>
+    </Item>
+    <Item class="MeshPart" referent="BocaGirders">
+      <Properties>
+        <string name="Name">BocaGirders</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="Massless">true</bool>
+        <bool name="CastShadow">false</bool><bool name="DoubleSided">false</bool><token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/BocaGirders.mesh</url></Content>
+        <Content name="TextureID"><url>rbxasset://textures/district_color.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>145.704023</X><Y>73.000000</Y><Z>145.828902</Z></Vector3>
+        <Vector3 name="size"><X>145.704023</X><Y>73.000000</Y><Z>145.828902</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-3312.737596</X><Y>35.710000</Y><Z>1199.631288</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+      <Item class="SurfaceAppearance" referent="BocaGirdersSurface">
+        <Properties><string name="Name">Surface</string><token name="AlphaMode">0</token><Content name="ColorMap"><url>rbxasset://textures/district_color.jpg</url></Content><Content name="MetalnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content><Content name="RoughnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content></Properties>
+      </Item>
+    </Item>
+    <Item class="MeshPart" referent="Stargate">
+      <Properties>
+        <string name="Name">Stargate</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="Massless">true</bool>
+        <bool name="CastShadow">true</bool><bool name="DoubleSided">false</bool><token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/Stargate.mesh</url></Content>
+        <Content name="TextureID"><url>rbxasset://textures/district_color.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>109.940654</X><Y>18.680000</Y><Z>104.738620</Z></Vector3>
+        <Vector3 name="size"><X>109.940654</X><Y>18.680000</Y><Z>104.738620</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-3004.026342</X><Y>6.990000</Y><Z>904.446063</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+      <Item class="SurfaceAppearance" referent="StargateSurface">
+        <Properties><string name="Name">Surface</string><token name="AlphaMode">0</token><Content name="ColorMap"><url>rbxasset://textures/district_color.jpg</url></Content><Content name="MetalnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content><Content name="RoughnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content></Properties>
+      </Item>
+    </Item>
+    <Item class="MeshPart" referent="RocketGarden">
+      <Properties>
+        <string name="Name">RocketGarden</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="Massless">true</bool>
+        <bool name="CastShadow">true</bool><bool name="DoubleSided">false</bool><token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/RocketGarden.mesh</url></Content>
+        <Content name="TextureID"><url>rbxasset://textures/district_color.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>146.899956</X><Y>73.000000</Y><Z>115.198281</Z></Vector3>
+        <Vector3 name="size"><X>146.899956</X><Y>73.000000</Y><Z>115.198281</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-3511.887959</X><Y>33.200000</Y><Z>1202.253472</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+      <Item class="SurfaceAppearance" referent="RocketGardenSurface">
+        <Properties><string name="Name">Surface</string><token name="AlphaMode">0</token><Content name="ColorMap"><url>rbxasset://textures/district_color.jpg</url></Content><Content name="MetalnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content><Content name="RoughnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content></Properties>
+      </Item>
+    </Item>
+    <Item class="MeshPart" referent="BocaService">
+      <Properties>
+        <string name="Name">BocaService</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="Massless">true</bool>
+        <bool name="CastShadow">true</bool><bool name="DoubleSided">false</bool><token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/BocaService.mesh</url></Content>
+        <Content name="TextureID"><url>rbxasset://textures/district_color.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1122.680564</X><Y>94.760000</Y><Z>1330.037378</Z></Vector3>
+        <Vector3 name="size"><X>1122.680564</X><Y>94.760000</Y><Z>1330.037378</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-3096.324753</X><Y>45.230000</Y><Z>1022.135315</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+      <Item class="SurfaceAppearance" referent="BocaServiceSurface">
+        <Properties><string name="Name">Surface</string><token name="AlphaMode">0</token><Content name="ColorMap"><url>rbxasset://textures/district_color.jpg</url></Content><Content name="MetalnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content><Content name="RoughnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content></Properties>
+      </Item>
+    </Item>
+    <Item class="MeshPart" referent="BocaCommons">
+      <Properties>
+        <string name="Name">BocaCommons</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="Massless">true</bool>
+        <bool name="CastShadow">false</bool><bool name="DoubleSided">false</bool><token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/BocaCommons.mesh</url></Content>
+        <Content name="TextureID"><url>rbxasset://textures/district_color.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>1043.687472</X><Y>7.810700</Y><Z>1380.754567</Z></Vector3>
+        <Vector3 name="size"><X>1043.687472</X><Y>7.810700</Y><Z>1380.754567</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-3171.380022</X><Y>1.072764</Y><Z>1003.808442</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+      <Item class="SurfaceAppearance" referent="BocaCommonsSurface">
+        <Properties><string name="Name">Surface</string><token name="AlphaMode">0</token><Content name="ColorMap"><url>rbxasset://textures/district_color.jpg</url></Content><Content name="MetalnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content><Content name="RoughnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content></Properties>
+      </Item>
+    </Item>
+    <Item class="MeshPart" referent="BocaVillage">
+      <Properties>
+        <string name="Name">BocaVillage</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="Massless">true</bool>
+        <bool name="CastShadow">false</bool><bool name="DoubleSided">false</bool><token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/BocaVillage.mesh</url></Content>
+        <Content name="TextureID"><url>rbxasset://textures/district_color.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>515.655644</X><Y>14.255529</Y><Z>430.095890</Z></Vector3>
+        <Vector3 name="size"><X>515.655644</X><Y>14.255529</Y><Z>430.095890</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-2942.311646</X><Y>3.551674</Y><Z>517.978859</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+      <Item class="SurfaceAppearance" referent="BocaVillageSurface">
+        <Properties><string name="Name">Surface</string><token name="AlphaMode">0</token><Content name="ColorMap"><url>rbxasset://textures/district_color.jpg</url></Content><Content name="MetalnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content><Content name="RoughnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content></Properties>
+      </Item>
+    </Item>
+    <Item class="MeshPart" referent="BocaTraffic">
+      <Properties>
+        <string name="Name">BocaTraffic</string>
+        <bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="Massless">true</bool>
+        <bool name="CastShadow">false</bool><bool name="DoubleSided">false</bool><token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+        <Content name="MeshId"><url>rbxasset://avatar/BocaTraffic.mesh</url></Content>
+        <Content name="TextureID"><url>rbxasset://textures/district_color.jpg</url></Content>
+        <Vector3 name="InitialSize"><X>2844.953713</X><Y>4.261857</Y><Z>1794.036544</Z></Vector3>
+        <Vector3 name="size"><X>2844.953713</X><Y>4.261857</Y><Z>1794.036544</Z></Vector3>
+        <CoordinateFrame name="CFrame"><X>-2293.052728</X><Y>0.801466</Y><Z>920.515539</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      </Properties>
+      <Item class="SurfaceAppearance" referent="BocaTrafficSurface">
+        <Properties><string name="Name">Surface</string><token name="AlphaMode">0</token><Content name="ColorMap"><url>rbxasset://textures/district_color.jpg</url></Content><Content name="MetalnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content><Content name="RoughnessMap"><url>rbxasset://textures/district_surface.jpg</url></Content></Properties>
+      </Item>
+    </Item>
     <Item class="MeshPart" referent="BocaCore">
       <Properties>
         <string name="Name">BocaCore</string>
@@ -422,9 +582,9 @@
           <bool name="DoubleSided">true</bool><token name="Material">1088</token>
           <Color3uint8 name="Color3uint8">4284242263</Color3uint8>
           <Content name="MeshId"><url>rbxasset://avatar/HeavyRaptor.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/raptor.png</url></Content>
-          <Vector3 name="InitialSize"><X>9.67599</X><Y>2.83670</Y><Z>9.63898</Z></Vector3>
-          <Vector3 name="size"><X>9.67599</X><Y>2.83670</Y><Z>9.63898</Z></Vector3>
-          <CoordinateFrame name="CFrame"><X>-0.00385</X><Y>-34.35605</Y><Z>0.00001</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <Vector3 name="InitialSize"><X>9.67599</X><Y>2.84507</Y><Z>9.63898</Z></Vector3>
+          <Vector3 name="size"><X>9.67599</X><Y>2.84507</Y><Z>9.63898</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>-0.00385</X><Y>-34.36024</Y><Z>0.00001</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
         </Properties>
       </Item>
       <Item class="MeshPart" referent="HeavyMouthCenter">
@@ -434,9 +594,9 @@
           <bool name="DoubleSided">true</bool><token name="Material">1088</token>
           <Color3uint8 name="Color3uint8">4281018148</Color3uint8>
           <Content name="MeshId"><url>rbxasset://avatar/HeavyMouthCenter.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/raptor.png</url></Content>
-          <Vector3 name="InitialSize"><X>2.51607</X><Y>1.57800</Y><Z>2.30091</Z></Vector3>
-          <Vector3 name="size"><X>2.51607</X><Y>1.57800</Y><Z>2.30091</Z></Vector3>
-          <CoordinateFrame name="CFrame"><X>-0.00438</X><Y>-34.96340</Y><Z>0.24134</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <Vector3 name="InitialSize"><X>2.58119</X><Y>1.58637</Y><Z>2.50530</Z></Vector3>
+          <Vector3 name="size"><X>2.58119</X><Y>1.58637</Y><Z>2.50530</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>-0.09117</X><Y>-34.96759</Y><Z>0.14161</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
         </Properties>
       </Item>
       <Item class="MeshPart" referent="HeavyMouthMiddle">
@@ -446,9 +606,9 @@
           <bool name="DoubleSided">true</bool><token name="Material">1088</token>
           <Color3uint8 name="Color3uint8">4281018148</Color3uint8>
           <Content name="MeshId"><url>rbxasset://avatar/HeavyMouthMiddle.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/raptor.png</url></Content>
-          <Vector3 name="InitialSize"><X>5.84320</X><Y>1.66350</Y><Z>5.44344</Z></Vector3>
-          <Vector3 name="size"><X>5.84320</X><Y>1.66350</Y><Z>5.44344</Z></Vector3>
-          <CoordinateFrame name="CFrame"><X>-0.00170</X><Y>-34.90315</Y><Z>-0.02189</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <Vector3 name="InitialSize"><X>6.08956</X><Y>1.56752</Y><Z>5.76555</Z></Vector3>
+          <Vector3 name="size"><X>6.08956</X><Y>1.56752</Y><Z>5.76555</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>-0.00053</X><Y>-34.85516</Y><Z>-0.00855</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
         </Properties>
       </Item>
       <Item class="MeshPart" referent="HeavyMouthOuter">
@@ -458,9 +618,9 @@
           <bool name="DoubleSided">true</bool><token name="Material">1088</token>
           <Color3uint8 name="Color3uint8">4281018148</Color3uint8>
           <Content name="MeshId"><url>rbxasset://avatar/HeavyMouthOuter.mesh</url></Content><Content name="TextureID"><url>rbxasset://textures/raptor.png</url></Content>
-          <Vector3 name="InitialSize"><X>9.61499</X><Y>1.89310</Y><Z>9.57798</Z></Vector3>
-          <Vector3 name="size"><X>9.61499</X><Y>1.89310</Y><Z>9.57798</Z></Vector3>
-          <CoordinateFrame name="CFrame"><X>-0.00385</X><Y>-34.77425</Y><Z>0.00002</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <Vector3 name="InitialSize"><X>9.61499</X><Y>1.62880</Y><Z>9.57798</Z></Vector3>
+          <Vector3 name="size"><X>9.61499</X><Y>1.62880</Y><Z>9.57798</Z></Vector3>
+          <CoordinateFrame name="CFrame"><X>-0.00385</X><Y>-34.64210</Y><Z>0.00002</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
         </Properties>
       </Item>
         <Item class="MeshPart" referent="HeavyAlloy">
@@ -1940,12 +2100,14 @@ local function support(side)
   return arm
 end
 local near, far = support(1), support(-1)
-local stroke, sink = 0, 0
+local stroke, sink, recoil, flex = 0, 0, 0, 0
 local function closeArms(closure)
   carriage:PivotTo(carriageHome - V(0, stroke, 0))
   local spread = math.atan2(6, 16.5) * (1 - ease(closure))
-  near:PivotTo(C(-16.5, landingY + 26 - stroke, 0) * R(0, -spread, 0) * C(19.1, 0, 6))
-  far:PivotTo(C(-16.5, landingY + 26 - stroke, 0) * R(0, spread, 0) * C(19.1, 0, -6))
+  local hinge = C(-16.5, landingY + 26 - stroke, 0)
+  local seat = C(0, 1, 0) * R(0, 0, flex) * C(2.6, -1, 0)
+  near:PivotTo(hinge * R(0, -spread, 0) * C(16.5, 0, 6) * seat)
+  far:PivotTo(hinge * R(0, spread, 0) * C(16.5, 0, -6) * seat)
 end
 local start, tilt = V(0, 48.05, 0), 0
 local mount = box(world, "LaunchSeat", C(0, 11.75, 0), V(11, 1, 11), dark, true)
@@ -2038,17 +2200,17 @@ local function dragOn(part, scale)
 end
 local jetAt, jetSide, gas
 local function fireJets(dt, turn)
-  if elapsed - jetAt > 0.36 and math.abs(turn) > 0.65 and gas > 0 then
+  if elapsed - jetAt > 0.69 and math.abs(turn) > 0.41 and gas > 0 then
     jetAt = elapsed
     jetSide = math.sign(turn)
     assembly:SetAttribute("JetAt", jetAt)
     assembly:SetAttribute("JetSide", jetSide)
   end
   local age = elapsed - jetAt
-  if age >= 0.16 or turn * jetSide <= 0 or gas <= 0 then
+  if age >= 0.24 or turn * jetSide <= 0 or gas <= 0 then
     return
   end
-  local rate = math.min(math.abs(turn), 0.56, gas / dt) * jetSide
+  local rate = math.min(math.abs(turn), 0.077, gas / dt) * jetSide
   local frame = root.CFrame
   local delta = rate * dt
   local radius = 27
@@ -2131,7 +2293,7 @@ local function reset(nextMode)
   report("Separated", false)
   restingSince, loaded, impactSpeed = nil, false, 0
   report("ContactAt", nil)
-  stroke, sink = 0, 0
+  stroke, sink, recoil, flex = 0, 0, 0, 0
   report("CaughtAt", nil)
   report("ShipPower", 0)
   report("VacuumPower", 0)
@@ -2224,7 +2386,7 @@ local function ascent(t, mass)
 end
 local function boostback(t, mass)
   local pitch = climbPitch(t)
-  pitch += (1.71 - pitch) * ease((t - 15.8) / 3.54)
+  pitch += (1.71 - pitch) * ease((t - 15.57) / 3.95)
   if t < 17.7 then
     return pitch, 0, 1
   end
@@ -2235,7 +2397,7 @@ local function boostback(t, mass)
   end
   local v = root.AssemblyLinearVelocity
   local back = math.clamp(math.atan2(v.X, -v.Y), -0.6, 0.6)
-  return 1.71 + (back - 1.71) * ease((t - 20.75) / 3.16), 0, 0
+  return 1.71 + (back - 1.71) * ease((t - 20.75) / 3.65), 0, 0
 end
 local function landing(t, mass, drag, share)
   local p, v = root.Position, root.AssemblyLinearVelocity
@@ -2320,7 +2482,7 @@ local function burn(dt)
     if t >= ignition then
       pitch = lastPitch + math.clamp(pitch - lastPitch, -0.23 * dt, 0.23 * dt)
     end
-    local rate = math.clamp((pitch - lastPitch) / dt, -1.41, 1.41)
+    local rate = math.clamp((pitch - lastPitch) / dt, -1.04, 1.04)
     local p, v = root.Position, root.AssemblyLinearVelocity
     local lean = force > 0
         and math.clamp((-0.31 * p.Z - 1.09 * v.Z) / math.max(6.1, force / mass), -0.05, 0.05)
@@ -2362,14 +2524,18 @@ local function checkSupport(dt)
   if loaded and not assembly:GetAttribute("ContactAt") then
     report("ContactAt", elapsed)
     sink = math.clamp(-impactSpeed * 0.03, 0, 0.82)
+    recoil = math.clamp(-impactSpeed * stackMass() / dryMass * 0.00155, 0, 0.0032)
   end
   impactSpeed = root.AssemblyLinearVelocity.Y
   local weight = loaded and workspace.Gravity * stackMass() / dryMass * math.min(a, b) or 0
 
-  local travel = stroke
+  local contact = assembly:GetAttribute("ContactAt")
+  local age = contact and elapsed - contact or 0
+  local travel, angle = stroke, flex
+  flex = age < 1.35 and -recoil * math.exp(-3.8 * age) * sin(23 * age) or 0
   sink = math.clamp(sink + dt * (0.26 * (weight - 88 * stroke) - 9.4 * sink), -1.8, 1.8)
   stroke = math.clamp(stroke + dt * sink, 0, 0.19)
-  if math.abs(travel - stroke) > 1e-5 then
+  if math.abs(travel - stroke) > 1e-5 or angle ~= flex then
     closeArms(1)
   end
   if
@@ -2480,14 +2646,17 @@ local function effects(t)
   local pulse = 1 + 0.14 * math.noise(t * 39, 2)
   local flash = math.clamp(1 - (t - 15.26) * 1.68, 0, 1)
   local brake = power * math.clamp(1 - (t - 25.1) * 1.74, 0, 1)
-  mainLamp.Brightness = (3.5 + 1.1 * brake) * pulse * power
+  local landing = t > 23.17
+  mainLamp.Color = landing and Color3.fromHex("a4bcff") or Color3.fromHex("ffc78a")
+  mainLamp.Brightness = (landing and 0.69 + 0.94 * brake or 3.5) * pulse * power
   lamp.Brightness = flame * (0.5 + 6.2 * flash)
   chamber.Brightness = (1 - flash) * flame * pulse * 5.1
   local stage = flame * flash
-  local halo = t > 23.17 and brake * 4.5 + power * 0.34 or power * 1.45
+  local halo = landing and brake * 1.95 + power * 0.135 or power * 1.24
   for j, lights in ipairs(reflected) do
     local flicker = 1 + 0.28 * math.noise(t * 13, j * 1.21)
     lights[1].Brightness = stage * 7.6 * flicker
+    lights[2].Color = landing and Color3.fromHex("a7bded") or Color3.fromHex("ffa164")
     lights[2].Brightness = halo * flicker
   end
 end
@@ -2498,13 +2667,13 @@ local function descent()
   local zenith = cold + V(0, 2980, 0)
   local active = false
   return function(t)
-    local entering = t >= 23.35 and t < 27.5
+    local entering = t >= 24.37 and t < 27.85
     if entering ~= active then
       active = entering
       sky.CFrame = active and zenith or cold
     end
     if entering then
-      local a = math.clamp((t - 24.86) / 2.64, 0, 1)
+      local a = math.clamp((t - 24.86) / 2.99, 0, 1)
       sky.Transparency = 0.61 * a * a * (3 - 2 * a)
     end
   end
@@ -2544,7 +2713,7 @@ local function horizon()
   local previous = 0
   return function(t)
     reentry(t)
-    local shot = t < 12.35 and 0 or t < 17.4 and 1 or t < 23.35 and 2 or 0
+    local shot = t < 12.35 and 0 or t < 17.4 and 1 or t < 24.37 and 2 or 0
     if previous == shot then
       return
     end
@@ -2562,10 +2731,10 @@ local function horizon()
       part.LocalTransparencyModifier = high and 1 or home
     end
     lighting.ColorShift_Top = high and Color3.new(1, 0.965, 0.934) or tint
-    lighting.OutdoorAmbient = high and Color3.new(0.395, 0.47, 0.59) or ambient
+    lighting.OutdoorAmbient = high and Color3.new(0.314, 0.381, 0.488) or ambient
     if atmosphere then
-      atmosphere.Density = high and 0.008 or 0.22
-      atmosphere.Haze = high and 0 or 0.28
+      atmosphere.Density = high and 0.008 or 0.18
+      atmosphere.Haze = high and 0 or 0.21
     end
   end
 end
@@ -2602,6 +2771,13 @@ local function onboard(t)
   )
 end
 local function shot(t)
+  local travel = workspace:GetAttribute("Flyover")
+  if travel then
+    local start = CFrame.lookAt(V(-4041, 258, 1446), V(-2970, -33, 916)) * R(0, 0, 0.005)
+    local finish = CFrame.lookAt(V(-3841, 242, 1170), V(-2285, -46, 765)) * R(0, 0, -0.007)
+    local view = start:Lerp(finish, 0.5 - 0.5 * cos(pi * travel))
+    return view + view.LookVector * (147 * travel), 30.8 + 2.7 * travel
+  end
   local p, cf = body.Position, body.CFrame
   local other = upper.Position
   local mode = vehicle:GetAttribute("Mode")
@@ -2619,8 +2795,8 @@ local function shot(t)
   elseif t < 8.09 then
     local a = (t - 5.48) / 2.61
     return take(V(-7.5, 155.5, -15.1), V(0, 129.8 + 7 * a, 0), 64, 0.049 - 0.05 * a)
-  elseif t < 10.81 then
-    local a = (t - 8.09) / 2.72
+  elseif t < 10.86 then
+    local a = (t - 8.09) / 2.77
     return take(
       V(40 - a * 28, p.Y + 116 - a * 53, -144),
       V(1 + a * 7, p.Y + 26 + 2 * a, 0),
@@ -2628,14 +2804,25 @@ local function shot(t)
       0.11 - a * 0.13
     )
   elseif t < 12.35 then
-    local a = (t - 10.81) / 1.54
-    local theta = 4.47 - 0.38 * a
-    local dist = 21.8 - 4.16 * a
+    local a = math.clamp((t - 11.25) / 1.1, 0, 1)
+    local coast = a * a * (2 - a)
+    local open = a * a * (3 - 2 * a)
+    local theta = 4.57 - 0.037 * (t - 10.86) - 0.095 * coast
+    local reach = 40 - 7 * coast
     return take(
-      cf * V(dist * cos(theta), -46.3 - 1.76 * a, dist * sin(theta)),
-      cf * V(0, -35.61 + a * 0.23, 0),
-      30.3 + 0.68 * a,
-      0.072 - 0.126 * a
+      cf * V(reach * cos(theta), -65.58 - 57 * coast, reach * sin(theta)),
+      cf * V(0, -34.49 - open * 4.65 + coast * coast * 14, 0),
+      13.1 + open * 23.4,
+      0.032 - 0.05 * open,
+      cf.UpVector
+    )
+  elseif t < 13.7 then
+    local a = (t - 12.35) / 1.35
+    return take(
+      p + V(-74 - 28 * a, 89 + 18 * a, -171 + 29 * a),
+      p + V(6, 21, 0),
+      48 - 1.9 * a,
+      -0.073 + 0.034 * a
     )
   elseif t < 17.4 then
     return onboard(t)
@@ -2665,39 +2852,52 @@ local function shot(t)
     local focus = p:Lerp(other, 0.515)
     local d = (p - other).Magnitude * 0.87 + 59
     return take(focus + V(-39 - a * 43, d * 0.44, -d * 0.87), focus, 56, -0.21 + 0.13 * a)
-  elseif t < 23.35 then
-    local a = (t - 20.95) / 2.4
+  elseif t < 22.76 then
+    local a = (t - 20.95) / 1.81
     return take(
-      p + V(-44 + 54 * a, 68 - 32 * a, 65 + 14 * a),
+      p + V(-48 + 39 * a, 62 - 26 * a, 72 + 14 * a),
       p + V(0, -3, 0),
-      54,
-      -0.20 + 0.25 * a
+      53.5,
+      -0.18 + 0.17 * a
     )
-  elseif t < 27.5 then
-    local a = (t - 23.35) / 4.15
+  elseif t < 24.37 then
+    local a = (t - 22.76) / 1.61
+    return take(
+      p + V(57 - a * 9, 80 + 20 * a, -91 - 9 * a),
+      p + V(0, -3 - 5 * a, 0),
+      44 - 2 * a,
+      0.095 - 0.14 * a
+    )
+  elseif t < 27.85 then
+    local a = (t - 24.37) / 3.48
     local nozzle = cf * V(0, -35.55, 0)
     return take(
       nozzle + V(25 - a * 6, -22 + 9 * a, -41 + 14 * a),
       nozzle + V(1.82, 2.25 - 5.9 * a, 0),
       34 + 3 * a,
-      -0.40 - 0.29 * a
+      -0.33 - 0.135 * a
     )
-  elseif t < 29.95 then
-    local a = (t - 27.5) / 2.45
-    local bell = cf * V(0, -35.55, 0)
+  elseif t < 28.5 then
+    local a = (t - 27.85) / 0.65
     return take(
-      bell + V(-12 - 15 * a, -33 + 5 * a, 84 - 21 * a),
-      bell + V(0, -2.62 + 0.7 * a, 0),
-      21 - 1.0 * a,
-      -1.53 + 0.38 * a
+      p + V(-19 - 7 * a, -34 + 4 * a, 94 + 19 * a),
+      p + V(0, -11 + 2 * a, 0),
+      52 + 0.81 * a,
+      -0.16 + 0.08 * a
     )
+  elseif t < 32.6 then
+    local a = (t - 28.5) / 4.1
+    local open = a * a * (3 - 2 * a)
+    local eye = p + V(17 + 60 * open, 57 + 71 * open, -23 - 95 * open)
+    local target = p:Lerp(V(-20, 68, 0), open * 0.38)
+    return take(eye, target + V(0, 29.45 * (1 - open), 0), 41 + 12 * open, -0.044 + 0.045 * a)
   elseif t < 35.92 then
-    local a = (t - 29.95) / 5.97
-    local aim = p:Lerp(V(-20, 71, 0), 0.14 + 0.24 * a)
+    local a = (t - 32.6) / 3.32
+    local aim = p:Lerp(V(-20, 71, 0), 0.18 + 0.19 * a)
     return take(
-      V(238 + 20 * a, 132 - 17 * a, -348 + 19 * a),
+      V(232 + 16 * a, 125 - 11 * a, -326 + 11 * a),
       aim,
-      22.6 - a * 0.75,
+      19.5 + 2.5 * a,
       0.005 - 0.012 * a
     )
   elseif t < 38.35 then
@@ -2797,6 +2997,7 @@ do
   local settle = pool(2, "settle")
   local crash = pool(3, "crash")
   local shore = pool(1, "shore")
+  local lagoon = voice("shore")
   local score = voice("score")
   local arms, last = {}, {}
   local previous, frames, idle = -1, 0, 0
@@ -2881,6 +3082,12 @@ do
       return
     end
     prepare()
+    local travel = workspace:GetAttribute("Flyover")
+    if travel then
+      drive(lagoon, 0.19 * math.clamp((1 - travel) * 6, 0, 1), 0.87)
+    elseif lagoon.Volume > 0 then
+      drive(lagoon, 0, 0)
+    end
     idle += dt
     if idle > 0.5 then
       for _, sound in ipairs(voices) do
@@ -2920,8 +3127,8 @@ do
     local enginePower = vehicle:GetAttribute("Power") or 0
     local thrust = math.min(1, output ^ 0.57)
     local engines = vehicle:GetAttribute("ActiveRaptors") or 0
-    local outside = t >= 23.35 and t < 30.9
-    local horizon = t >= 12.35 and t < 23.35
+    local outside = t >= 24.37 and t < 30.9
+    local horizon = t >= 12.35 and t < 24.37
     local attenuation = outside
         and 0.17 + 0.29 * math.clamp((t - 24.05) / 0.65, 0, 1) + 0.54 * math.clamp(
           (t - 27.67) / 1.56,
@@ -2945,7 +3152,7 @@ do
       tone.LowGain = 2 * height
       tone.MidGain -= 3 * height
       tone.HighGain -= 11 * height
-    elseif t < 12.35 or t >= 23.35 then
+    elseif t < 12.35 or t >= 24.37 then
       tone.LowGain = 0
     else
       tone.LowGain = 2
@@ -3003,7 +3210,7 @@ do
       if
         strike(
           trim,
-          (0.32 + 0.037 * sin(31 * jet)) * near,
+          (0.15 + 0.019 * sin(31 * jet)) * near,
           1.11 + 0.087 * side + 0.10 * sin(28 * jet)
         )
       then
@@ -3318,7 +3525,7 @@ local function shake(t)
   local impactAt = vehicle:GetAttribute("ContactAt")
   local load = vehicle:GetAttribute("Power") or 0
   local vibration = load * (t < 15.23 and 0.0029 or 0.0015)
-  local hit = impactAt and 0.015 * math.exp(-8 * math.max(0, t - impactAt)) or 0
+  local hit = impactAt and 0.00086 * math.exp(-8 * math.max(0, t - impactAt)) or 0
   local jolt = hit * sin(50 * (t - (impactAt or t)))
   return R(
     math.noise(t * 12, 0.4) * (vibration + hit) - jolt * 0.65,
@@ -4241,11 +4448,11 @@ end)
       </Item>
     </Item>
   </Item>
-  <Item class="Lighting" referent="L"><Properties><string name="Name">Lighting</string><bool name="GlobalShadows">true</bool><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><Color3 name="Ambient"><R>0.31</R><G>0.34</G><B>0.39</B></Color3><Color3 name="OutdoorAmbient"><R>0.31</R><G>0.34</G><B>0.39</B></Color3><Color3 name="ColorShift_Top"><R>1</R><G>0.85</G><B>0.64</B></Color3><float name="Brightness">2.41</float><float name="ExposureCompensation">0</float><float name="EnvironmentDiffuseScale">1</float><float name="EnvironmentSpecularScale">1</float><float name="ShadowSoftness">0.35</float><float name="GeographicLatitude">59.14</float><string name="TimeOfDay">16:29:55</string></Properties>
+  <Item class="Lighting" referent="L"><Properties><string name="Name">Lighting</string><bool name="GlobalShadows">true</bool><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><Color3 name="Ambient"><R>0.186</R><G>0.216</G><B>0.277</B></Color3><Color3 name="OutdoorAmbient"><R>0.186</R><G>0.216</G><B>0.277</B></Color3><Color3 name="ColorShift_Top"><R>1</R><G>0.85</G><B>0.64</B></Color3><float name="Brightness">2.28</float><float name="ExposureCompensation">-0.14</float><float name="EnvironmentDiffuseScale">0.58</float><float name="EnvironmentSpecularScale">0.88</float><float name="ShadowSoftness">0.3</float><float name="GeographicLatitude">59.14</float><string name="TimeOfDay">16:29:55</string></Properties>
     <Item class="Sky" referent="Sky"><Properties><string name="Name">Sky</string><bool name="CelestialBodiesShown">false</bool><int name="StarCount">0</int><Content name="SkyboxUp"><url>rbxasset://textures/starbase_sky_up.jpg</url></Content><Content name="SkyboxBk"><url>rbxasset://textures/starbase_sky_bk.jpg</url></Content><Content name="SkyboxFt"><url>rbxasset://textures/starbase_sky_ft.jpg</url></Content><Content name="SkyboxLf"><url>rbxasset://textures/starbase_sky_lf.jpg</url></Content><Content name="SkyboxRt"><url>rbxasset://textures/starbase_sky_rt.jpg</url></Content><Content name="SkyboxDn"><url>rbxasset://textures/starbase_sky_dn.jpg</url></Content></Properties></Item>
-    <Item class="Atmosphere" referent="Atmosphere"><Properties><string name="Name">Atmosphere</string><float name="Density">0.22</float><float name="Offset">0.23</float><Color3 name="Color"><R>0.77</R><G>0.86</G><B>0.985</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.68</G><B>0.85</B></Color3><float name="Glare">0.3</float><float name="Haze">0.28</float></Properties></Item>
+    <Item class="Atmosphere" referent="Atmosphere"><Properties><string name="Name">Atmosphere</string><float name="Density">0.18</float><float name="Offset">0.23</float><Color3 name="Color"><R>0.77</R><G>0.86</G><B>0.985</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.68</G><B>0.85</B></Color3><float name="Glare">0.18</float><float name="Haze">0.21</float></Properties></Item>
     <Item class="BloomEffect" referent="BloomEffect"><Properties><string name="Name">Bloom</string><float name="Intensity">0.32</float><float name="Size">18</float><float name="Threshold">1.8</float><bool name="Enabled">true</bool></Properties></Item>
-    <Item class="ColorCorrectionEffect" referent="ColorCorrection"><Properties><string name="Name">ColorCorrection</string><float name="Brightness">0.018</float><float name="Contrast">0.068</float><float name="Saturation">0.055</float><Color3 name="TintColor"><R>1</R><G>0.99</G><B>0.97</B></Color3><bool name="Enabled">true</bool></Properties></Item>
+    <Item class="ColorCorrectionEffect" referent="ColorCorrection"><Properties><string name="Name">ColorCorrection</string><float name="Brightness">0.004</float><float name="Contrast">0.089</float><float name="Saturation">0.055</float><Color3 name="TintColor"><R>1</R><G>0.99</G><B>0.97</B></Color3><bool name="Enabled">true</bool></Properties></Item>
     <Item class="SunRaysEffect" referent="SunRays"><Properties><string name="Name">SunRays</string><float name="Intensity">0.004</float><float name="Spread">0.068</float><bool name="Enabled">true</bool></Properties></Item>
   </Item>
   <Item class="Players" referent="P"><Properties><string name="Name">Players</string></Properties></Item>
