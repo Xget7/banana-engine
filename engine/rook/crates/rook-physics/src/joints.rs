@@ -15,6 +15,7 @@ pub(crate) mod movers;
 mod pivots;
 pub(crate) mod power;
 pub(crate) mod readings;
+mod snapping;
 pub(crate) mod soft;
 pub mod surfaces;
 pub(crate) mod vehicle;

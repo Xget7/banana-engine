@@ -244,6 +244,7 @@ pub struct Physics {
     /// from catching on the side of the next floor.
     sliding: FxHashMap<RigidBodyHandle, f32>,
     placed_at: FxHashMap<RigidBodyHandle, rapier3d::math::Pose>,
+    rehung: FxHashSet<RigidBodyHandle>,
     bounced: contacts::Bounced,
     kicked: Vec<(RigidBodyHandle, rapier3d::math::Vector)>,
     /// Which part each collider belongs to.
@@ -416,6 +417,7 @@ impl Physics {
             landed: Vec::new(),
             sliding: FxHashMap::default(),
             placed_at: FxHashMap::default(),
+            rehung: FxHashSet::default(),
             bounced: contacts::Bounced::default(),
             kicked: Vec::new(),
             colliders: FxHashMap::default(),

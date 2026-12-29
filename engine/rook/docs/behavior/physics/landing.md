@@ -73,7 +73,8 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
 - A part freed inside an anchored one while a ball socket hangs it from an anchored part swings about the socket until its deepest corner is 0.05 deep, and stays there at rest.
   In Studio one 0.2 deep with the socket 4 studs above moves (0.199, 0.005) and one 1 deep (1.205, 0.186), which is that turn (set `physics-overlap-kinds`).
   Rapier's push left it swinging at 1.9 to 2.9 studs a second.
-  Approximation: only with one joint, no limits and the two attachments together, so a part moved away from its socket is still pulled back too fast.
+  Approximation: only with one joint and no limits.
+  A part moved away from its socket comes back [by its joint's rule](joints.md#a-part-moved-off-its-joint) first.
 - Approximation: assemblies held by any other joint or constraint, terrain and shapes made of several pieces (meshes, unions) keep Rapier's slow push.
   Characters are parted like parts, as is a union or mesh whose saved collision is one hull.
   Approximation: the two-cube bar `UnionAsync` makes offline is not one, so it keeps Rapier's push where Studio parts it like a part.

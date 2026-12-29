@@ -59,6 +59,7 @@ impl Physics {
         let h = self.world.integration_parameters.dt;
         if !self.simulates_anything() {
             self.placed.clear();
+            self.rehung.clear();
             self.play_only(steps, h);
             return;
         }
@@ -116,6 +117,7 @@ impl Physics {
                 self.prepare_collision_summaries();
             }
             let placed = self.take_placed();
+            self.snap_joints(&placed);
             let mixer = contacts::Mixer {
                 gravity: self.world.gravity,
                 flying: &self.flying,

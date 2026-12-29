@@ -329,6 +329,25 @@ A `VehicleSeat` with torque 8, throttle and steer held, goes 9.2 studs/s at yaw 
 Their first half second agrees, and after it the wheels that slip differ, as Studio's hop up to 0.08 studs.
 The seat's own rule is in [seats](../characters/seats.md).
 
+### A part moved off its joint
+
+Measured in Studio 0.751 on 2026-12-29 (`parity/BE-607`, sets `b607-snap`, `b607-snap2` and `b607-snap3`); `rook_physics::joints::snapping`.
+
+When a script moves a part away from the joint that holds it, or moves the anchored part it hangs from, Studio closes the gap by moving the parts.
+Their speeds stay as they were.
+
+- A 2-stud cube hung 4 studs under a ball socket and moved 1 stud aside ends 0.541 aside, 0.037 up and turned 7.78 degrees.
+  Hung 1 stud under it ends 0.069 aside, and 8 studs under it 0.824.
+- Each part gives way by its mass to the power -0.3, as when two parts overlap, and turns as if its inertia were 20 times larger.
+  Fitted: 27 cases of one joint end within 0.055 studs and 0.9 degrees, and 24 of them within 0.003 studs.
+- A hinge, a slider and a plane constraint follow the same rule on the axes they lock, so a hinge or a slider comes back exactly.
+- What hangs on the part moves too: a 6 by 1 by 8 body moved 2 studs away from its four hinged wheels ends 0.639 studs from where it started, and so do the wheels (0.69 in Rook).
+- An anchored part moved 0.2 studs a frame takes a hinged or sliding part 0.2 studs with it in the same frame.
+- Studio closes at most 0.375 studs, or 3 degrees, in each step of 1/240 s, so 4 studs take 4 frames.
+  Rook closes the gap in one step, and what is left of the difference in the first frames is that (Approximation).
+- In Studio the part the script moved starts a step before the loose parts tied to it, so it ends up to 0.06 studs nearer to the joint than in Rook (Inference).
+- The angle a UniversalConstraint holds, a limit and a constraint whose Attachment a script moves are left to the solver (not measured).
+
 ## Constraint outputs
 
 Added 2026-12-22 from the Creator Hub class references; not compared in Studio.

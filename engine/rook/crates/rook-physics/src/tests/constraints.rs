@@ -1,7 +1,7 @@
 //! Attachment constraints and driven hinges (HingeConstraint actuators,
 //! RotateV, RotateP). Expected values were observed in Studio 0.742.
 
-use glam::Vec3;
+use glam::{Quat, Vec3};
 use rook_dom::{Dom, InstanceId};
 use rook_types::{CFrame, CustomPhysicalProperties, PhysicalProperties, Value};
 
@@ -943,4 +943,162 @@ fn parts_joined_by_a_nested_ball_socket_pass_each_other_and_stay_tied() {
         }
         assert!((apart(&dom) - before).abs() > 0.05, "collides again {case}");
     }
+}
+
+#[test]
+fn parts_a_script_pulls_off_their_joint_come_back_without_speed_as_in_studio() {
+    let away = |x: f32, y: f32| CFrame::from_position(Vec3::new(x, y, 0.0));
+    let turned = CFrame {
+        rotation: glam::Mat3::from_rotation_z(20f32.to_radians()),
+        ..CFrame::IDENTITY
+    };
+    let slider = "PrismaticConstraint";
+    for (class, moves_holder, by, moved, angle) in [
+        (
+            "BallSocketConstraint",
+            false,
+            away(-0.2, 0.0),
+            [-0.109, 0.001],
+            1.562,
+        ),
+        (
+            "BallSocketConstraint",
+            false,
+            away(-1.0, 0.0),
+            [-0.541, 0.037],
+            7.777,
+        ),
+        (
+            "BallSocketConstraint",
+            false,
+            away(-2.2, 0.0),
+            [-1.156, 0.171],
+            16.796,
+        ),
+        (
+            "BallSocketConstraint",
+            false,
+            away(0.0, 2.0),
+            [0.0, 0.0],
+            0.0,
+        ),
+        ("BallSocketConstraint", false, turned, [0.637, 0.051], 9.161),
+        (
+            "BallSocketConstraint",
+            true,
+            away(1.0, 0.0),
+            [0.459, 0.037],
+            7.777,
+        ),
+        ("HingeConstraint", false, away(-2.2, 0.0), [0.0, 0.0], 0.0),
+        ("HingeConstraint", false, turned, [0.0, 0.0], 0.0),
+        (
+            "PlaneConstraint",
+            false,
+            away(-1.0, 0.0),
+            [-0.545, 0.0],
+            7.826,
+        ),
+        ("PlaneConstraint", false, away(0.0, -1.0), [0.0, -1.0], 0.0),
+        (slider, false, away(-1.0, 0.0), [-1.0, 0.0], 0.0),
+        (slider, false, away(0.0, -1.0), [0.0, 0.0], 0.0),
+        (slider, true, away(0.0, 0.2), [0.0, 0.2], 0.0),
+    ] {
+        let case = format!("{class} {moves_holder} {}", by.position);
+        let mut dom = Dom::new();
+        super::aligners::weightless(&mut dom);
+        let at = Vec3::Y * 50.0;
+        let holder = part(&mut dom, at + Vec3::Y * 12.0, Vec3::ONE, true);
+        let free = part(&mut dom, at, Vec3::splat(2.0), false);
+        joined(
+            &mut dom,
+            class,
+            [(holder, Vec3::Y * -8.0), (free, Vec3::Y * 4.0)],
+        );
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.1);
+        let target = if moves_holder { holder } else { free };
+        let was = dom.cframe_property(target, "CFrame").unwrap();
+        let goal = CFrame::from_position(was.position) * by;
+        set(&mut dom, target, "CFrame", Value::CFrame(goal));
+        run(&mut physics, &mut dom, 0.1);
+        let end = dom.cframe_property(free, "CFrame").unwrap();
+        let off = end.position - at - Vec3::new(moved[0], moved[1], 0.0);
+        let turn = Quat::from_mat3(&end.rotation).to_axis_angle().1;
+        assert!(off.length() < 0.015, "{case}: {}", end.position - at);
+        assert!((turn.to_degrees() - angle).abs() < 0.2, "{case}: {turn}");
+        assert!(speed(&dom, free) < 0.01, "{case}: {}", speed(&dom, free));
+    }
+}
+
+#[test]
+fn a_part_pulled_off_loose_ones_shares_the_way_back_with_them_as_in_studio() {
+    let cube = Vec3::splat(2.0);
+    let wheel = Vec3::new(1.0, 2.0, 2.0);
+    let side = |x: f32, z: f32| (wheel, Vec3::new(x, 0.0, z), Vec3::new(x, 0.0, z));
+    for (class, body, others, by, ends) in [
+        (
+            "BallSocketConstraint",
+            cube,
+            vec![(Vec3::splat(4.0), Vec3::Y * 6.0, Vec3::Y * 3.0)],
+            Vec3::NEG_X,
+            [-0.544, -0.195],
+        ),
+        (
+            "HingeConstraint",
+            Vec3::new(6.0, 1.0, 8.0),
+            vec![
+                side(-4.0, -3.0),
+                side(-4.0, 3.0),
+                side(4.0, -3.0),
+                side(4.0, 3.0),
+            ],
+            Vec3::Z * -2.0,
+            [-0.639, -0.639],
+        ),
+    ] {
+        let mut dom = Dom::new();
+        super::aligners::weightless(&mut dom);
+        let at = Vec3::Y * 50.0;
+        let body = part(&mut dom, at, body, false);
+        set(&mut dom, body, "CanCollide", Value::Bool(false));
+        let others: Vec<_> = others
+            .into_iter()
+            .map(|(size, spot, joint)| {
+                let other = part(&mut dom, at + spot, size, false);
+                set(&mut dom, other, "CanCollide", Value::Bool(false));
+                let ends = [(body, joint), (other, joint - spot)];
+                joined(&mut dom, class, ends);
+                (other, at + spot)
+            })
+            .collect();
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.1);
+        set(
+            &mut dom,
+            body,
+            "CFrame",
+            Value::CFrame(CFrame::from_position(at + by)),
+        );
+        run(&mut physics, &mut dom, 0.1);
+        let along = by.normalize();
+        let moved = |p, from: Vec3| (position(&dom, p) - from).dot(along);
+        for (p, from, end) in std::iter::once((body, at, ends[0]))
+            .chain(others.iter().map(|&(p, from)| (p, from, ends[1])))
+        {
+            let off = moved(p, from) + end;
+            assert!(off.abs() < 0.06, "{class}: {}", moved(p, from));
+            assert!(speed(&dom, p) < 0.01, "{class}: {}", speed(&dom, p));
+        }
+    }
+}
+
+fn joined(dom: &mut Dom, class: &str, ends: [(InstanceId, Vec3); 2]) {
+    let [a, b] =
+        ends.map(|(part, at)| super::aligners::attachment(dom, part, CFrame::from_position(at)));
+    super::aligners::constrain(dom, class, a, Some(b), &[]);
+}
+
+fn speed(dom: &Dom, part: InstanceId) -> f32 {
+    super::movers::velocity(dom, part).length()
 }

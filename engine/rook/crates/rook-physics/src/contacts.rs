@@ -26,3 +26,4 @@ pub(crate) use rolling::Rolling;
 pub use summaries::CollisionSummary;
 pub use touches::Touch;
 pub(crate) use touches::{Collector, Tracker};
+pub(crate) use unsinking::{BY_MASS, Speeds};

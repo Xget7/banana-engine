@@ -165,6 +165,8 @@ impl Physics {
         };
         c.offsets = offsets;
         c.ends = c.spec.ends(offsets);
+        let loose = |b: &RigidBodyHandle| self.world.bodies[*b].is_dynamic();
+        self.rehung.extend(c.bodies.into_iter().filter(loose));
         for (piece, &joint) in c.spec.pieces.iter().zip(&c.joints) {
             let sides = piece.sides();
             let mut data = piece.joint(
