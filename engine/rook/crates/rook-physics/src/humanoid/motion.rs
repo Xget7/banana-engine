@@ -38,6 +38,11 @@ const FACE_RATE: f32 = 240.0;
 
 const UPRIGHT_STIFFNESS: f32 = 5540.0;
 const UPRIGHT_DAMPING: f32 = 79.0;
+const GET_UP_STIFFNESS: f32 = 2250.0;
+const GET_UP_DAMPING: f32 = 50.0;
+const RISE_TIME: f32 = 0.1;
+const RISE_STIFFNESS: f32 = 7000.0;
+const RISE_DAMPING: f32 = 100.0;
 const MAX_RISE: f32 = 35.0;
 const STOOD: f32 = 1e-4;
 
@@ -68,6 +73,7 @@ impl Physics {
         let fall = gravity * h;
         c.carried = false;
         match c.state {
+            State::GettingUp => v += fall,
             s if s.grounded() => {
                 let felt = c.floor.filter(|_| !c.dropped).and_then(|f| {
                     let e = root.position.y - (f.y + c.drive.standing_height);
@@ -98,8 +104,7 @@ impl Physics {
                             let hv = horizontal(v) + gained;
                             v = glam::Vec3::new(hv.x, v.y, hv.z);
                         }
-                        let rises = c.rising || c.state == State::GettingUp;
-                        if states::legless(&c.drive) && !rises {
+                        if states::legless(&c.drive) && !c.rising {
                             v += fall;
                         } else {
                             let rel = v.y - floor.velocity.y;
@@ -176,15 +181,25 @@ impl Physics {
         (self.movers.values()).any(|m| m.turns_about_vertical(body))
     }
 
-    pub(super) fn balance(&mut self, r: &Rooted) {
+    pub(super) fn balance(&mut self, r: &Rooted, c: &Controller, h: f32) {
         let up = self.root_pose(r).rotation * glam::Vec3::Y;
         let mut toward = up.cross(glam::Vec3::Y);
-        if up.y < 0.0 {
+        let getting_up = c.state == State::GettingUp;
+        if up.y < 0.0 && (!getting_up || c.floor.is_some()) {
             toward = toward.try_normalize().unwrap_or(glam::Vec3::X);
         }
         let rb = &mut self.world.bodies[r.body];
         let spin = rb.angvel();
         let tilt = glam::Vec3::new(spin.x, 0.0, spin.z);
+        if getting_up || c.righting && c.time < RISE_TIME {
+            let push = if getting_up {
+                toward * GET_UP_STIFFNESS - tilt * GET_UP_DAMPING
+            } else {
+                toward * RISE_STIFFNESS - tilt * RISE_DAMPING
+            };
+            rb.set_angvel(spin + push * h, true);
+            return;
+        }
         if tilt.length() > MAX_RISE {
             let held = tilt.clamp_length_max(MAX_RISE);
             rb.set_angvel(Vector::new(held.x, spin.y, held.z), true);

@@ -50,7 +50,6 @@ const CLIMB_AFTER: f32 = 7.0 / 60.0 - 1e-3;
 
 const FALLING_DOWN_TIME: f32 = 3.0;
 const RAGDOLL_TIME: f32 = 1.0 / 60.0 - 1e-3;
-const TIPPED_GETTING_UP_TIME: f32 = 0.05;
 
 /// A Running Humanoid whose root's up vector has less Y than this falls
 /// down (measured: it rights itself from 45 degrees, falls from 46, either
@@ -232,10 +231,10 @@ impl Controller {
         self.dropped &= !matches!(next, State::Landed | State::Jumping);
         self.rising = self.state == State::Seated;
         self.unseated |= self.rising;
+        self.righting = self.state == State::GettingUp && next == State::Running;
         self.state = next;
         self.time = 0.0;
         self.forced = false;
-        self.tipped = false;
         true
     }
 }
@@ -313,20 +312,7 @@ impl Physics {
             State::Ragdoll => {
                 (c.time >= RAGDOLL_TIME && c.floor.is_some()).then_some(State::GettingUp)
             }
-            // Measured: it stays GettingUp while rising from upside down.
-            State::GettingUp => {
-                c.tipped |= fallen();
-                let long = if c.tipped {
-                    TIPPED_GETTING_UP_TIME
-                } else {
-                    HELD
-                };
-                let root = self.root_pose(r).position.y;
-                let stood = c
-                    .floor
-                    .is_none_or(|f| f.y + d.standing_height - root <= STOOD_UP);
-                (c.time >= long && !fallen() && (stood || !c.tipped)).then_some(State::Running)
-            }
+            State::GettingUp => (c.time >= HELD && !fallen()).then_some(State::Running),
             State::Jumping => Some(State::Freefall),
             State::Freefall if in_water => Some(State::Swimming),
             State::Freefall if climbable && d.walk != glam::Vec3::ZERO => Some(State::Climbing),

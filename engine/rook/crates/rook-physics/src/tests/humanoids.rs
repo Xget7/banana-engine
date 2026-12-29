@@ -436,6 +436,28 @@ fn a_humanoid_walking_into_a_wall_leans_until_its_root_touches_too() {
     assert!((lean - 2.2).abs() < 0.4, "leaning {lean} degrees");
 }
 
+#[test]
+fn a_fallen_humanoid_turns_before_lifting_and_brakes_as_it_stands() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let drive = standing(&mut dom, &mut physics);
+    let height = position(&dom, drive.root).y;
+    lean_over(&mut dom, drive.root, 90.0);
+    physics.change_humanoid_state(drive.humanoid, State::GettingUp);
+    physics.advance_humanoids(&dom, |_| 0);
+    frames(&mut dom, &mut physics, &drive, 1);
+    let angle = lean(&dom, drive.root);
+    assert!((angle - 72.0).abs() < 1.0, "{angle}");
+    assert!(position(&dom, drive.root).y < height);
+    let body = physics.body_of(drive.root).unwrap();
+    for _ in 0..10 {
+        frames(&mut dom, &mut physics, &drive, 1);
+        let rebound = physics.world.bodies[body].angvel().x;
+        assert!(rebound < 2.0, "{rebound}");
+    }
+    assert!(lean(&dom, drive.root) < 0.5);
+}
+
 /// Measured: 46 degrees is too far. It lies down for 3 s, then stands.
 #[test]
 fn leaning_past_45_degrees_falls_down_and_gets_up() {

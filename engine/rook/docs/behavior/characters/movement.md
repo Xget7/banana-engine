@@ -236,15 +236,12 @@ R6 steps were measured on a body from
   Jumping off one lying over goes to FallingDown
   (Seated, Running, FallingDown, as a body leaning past 45 degrees does);
   from the floor, the root rises to standing height in about 0.1 s.
-- `ChangeState(FallingDown)` goes on to GettingUp after 3.0 s, and `Ragdoll`
-  after one 60 Hz frame (set `fall/states`); an upright rig goes from GettingUp to Running after one
-  frame (16 of 16 transitions), without waiting to stand after
-  `FallingDown`, and a fallen one takes three or
-  more: 3 to 5 from lying on the back or side, 11 to 33 for R6 and R15 from
-  upside down, and longer for a rig with no legs
-  (Approximation: Rook also waits for a fallen root to
-  reach standing height, a few frames); `Physics` stays until
-  another `ChangeState`.
+- `ChangeState(FallingDown)` goes on to GettingUp after 3.0 s, and `Ragdoll` after one 60 Hz frame (set `fall/states`).
+  An upright rig goes from GettingUp to Running after one frame (16 of 16 transitions).
+  A fallen one takes 3 to 5 frames from lying on the back or side, 11 to 33 for R6 and R15 upside down, and longer for a rig with no legs.
+  Gravity and contact with the ground move the body while it turns, and the legs lift it to standing height once it resumes Running (set `be624-right`).
+  Rook resumes Running once a frame has passed and the body can stand without tipping back into FallingDown.
+  `Physics` stays until another `ChangeState`.
 
 ## In Rook
 
@@ -302,7 +299,12 @@ R6 steps were measured on a body from
   Difference: against a wall Studio's character rests 0.01 studs inside the face and leans 2.35 degrees, and Rook's rests on the face and leans 2.11.
   Difference: rigs of 28 mass and more (part density 1.4 and up, or scale 1.6) are 1.264 times stiffer in Studio than this, and why is not known.
   Difference: after a push is let go Rook swings back about one 60 Hz frame later than Studio (remaining lean .453, -.071, -.141 by frame against .248, -.058, -.042).
-  A body that becomes upright again is stood up by the same torque, at no more than about 2,000 degrees a second, about its root part.
+  In GettingUp the angular acceleration toward vertical is 2250 times the sine of the lean less 50 times the tilt rate.
+  After four 240 Hz steps a body turning freely from its back still leans 71.9 degrees and turns at 27.1 radians a second (sets `be624-right` and `be624-air`).
+  As it returns to Running the factors rise to 7000 and 100, slowing the swing back through vertical.
+  Rook changes the angular velocity before solving contacts.
+  It uses the stronger damping for the first 0.1 s of Running after GettingUp, an approximation.
+  An inverted body over a floor gets the full turning acceleration in Rook, so it gets up sooner than one balanced on its head in Studio.
   Seated isn't stood
   up: it leans as its seat does (measured on 30 and 60 degrees).
 - Approximation: the same Seat tilted about Z with R6 matches (y 2.06,

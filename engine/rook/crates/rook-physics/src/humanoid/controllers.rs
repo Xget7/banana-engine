@@ -180,7 +180,7 @@ impl Physics {
                 self.launch(c, &r);
                 self.steer(c, &r, h);
                 if c.state.upright() {
-                    self.balance(&r);
+                    self.balance(&r, c, h);
                 }
             }
         }
