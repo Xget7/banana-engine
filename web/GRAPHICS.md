@@ -1077,7 +1077,8 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
 - Studio batch 73, 2026-12-27: simulation `493556164df31272` installed, with the previous files in `graphics-before-batch73`; the renderer stays `33debc4c6278f175`.
   UnionAsync cuts a ball only where the two surfaces cross; Default collision still differs from Studio, and two blocks 100 studs apart with one rotated still overflow the stack, as in batch 72 (BE-024).
   Paths jump terrain gaps when walking finds no route, and kept jump links no longer hold their navigation mesh in memory (BE-002).
-  Against Studio on terrain slopes, 16 of 27 jumping paths match, up from 6, and walking stays at 20 of 27; no path succeeds where Studio finds none. The combined slope walk still times out.
+  Against Studio on terrain slopes, 16 of 27 jumping paths match, up from 6, and walking stays at 20 of 27; no path succeeds where Studio finds none.
+  The combined slope walk still times out.
   A binary file with a `Color3uint8` property the reflection database does not know opens and keeps its colors (BE-011).
   The 31 saved Studio sets of these areas show none worse; the whole collection plays after publishing.
   `check.mjs --tier correct` passes 24 of 24, and the new version holds 60 fps in three runs of the test place.
@@ -1432,7 +1433,7 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   A character of mass 32 or more rights itself with the stiffness measured in Studio.
   A curved mesh cut at run time under `PreciseConvexDecomposition` collides within 0.16 studs of its surface on an anchored part, 1.74 before and 0.12 in Studio.
   `check.mjs --tier correct` passes 25 of 25.
-- Studio batch 122, 2026-12-29: simulation `eb4dd9dfeda321cc` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch122`.
+- Studio batch 122, 2026-12-29: simulation `2409161b9318cc16` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch122`.
   The corners of terrain triangles are rounded to a tenth of a stud before path heights are read, so 138 of 140 heights match Studio on a floor 2 studs above a cell border, 1 before.
   A `VehicleSeat` turns its car by Studio's rule: the default car turns at 1.1 to 1.3 rad/s, where it spun at 7 since batch 117 and Studio's turns at 0.8 to 1.4.
   A car whose two sides turn against each other stays in place again, where it drove a circle at 4.4 studs a second since batch 118.
