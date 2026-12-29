@@ -25,7 +25,8 @@ impl Physics {
         }
         let way = match (c.state, c.climb) {
             (State::Climbing, Some(climb)) => -climb.normal,
-            _ => c.drive.walk.normalize_or_zero(),
+            _ if c.drive.walk != glam::Vec3::ZERO => c.drive.walk.normalize_or_zero(),
+            _ => horizontal(root.rotation * glam::Vec3::NEG_Z).normalize_or_zero(),
         };
         if way == glam::Vec3::ZERO {
             return None;

@@ -179,6 +179,8 @@ R6 steps were measured on a body from
   With no
   input it holds still, still Climbing.
   A Humanoid that sets off within reach of a truss takes it 8 to 10 frames after `MoveTo` (measured, set `player-states` and a probe at walk speed 2).
+  An idle Humanoid facing a truss takes it 2 to 3 frames after it is placed there, turned to it or given the truss (Studio 0.751, 2026-12-29, probes `npc118-b` and `npc118-e`, R15 NPCs and the player's character).
+  It takes one up to 1.8 studs from its face, turned 30 degrees from it, but not at 2.2 studs, 60 degrees or facing away.
   At the top it goes to `Running` for a frame and then `Freefall` (measured, set `player-states`).
   Rook waits its usual 6 frames without a floor before that `Freefall`, so it stays `Running` when it lands sooner (Approximation).
 - A 2-stud truss lying on the floor is climbed in hops (Observed
@@ -323,8 +325,10 @@ R6 steps were measured on a body from
   between them).
   A gap is a ray that hits nothing or hits 0.29 studs or
   more behind the nearest hit, so rungs on a board climb.
+  They go along the walk, or the way the root faces when it isn't walking.
   Approximation:
   Roblox's sensor isn't documented.
+  Unmeasured: an idle Humanoid at a ladder of rungs (Rook climbs it as a truss).
 - Swimming starts when the root's center is in a voxel of water (or a
   solid voxel's water), and ends when the point 1.2 studs below it is out
   (see [swimming](#swimming)).

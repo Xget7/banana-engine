@@ -968,6 +968,18 @@ fn trusses_are_climbed() {
     assert!(out.iter().any(|l| l.ends_with("Climbing")), "{out:?}");
     assert!(near(numbers(&out, "climb")[0], 11.2, 0.1), "{out:?}");
     assert!(near(numbers(&out, "hold")[0], 0.0, 0.01), "{out:?}");
+    let idle = r#"frames(10)
+        print("idle " .. h:GetState().Name)"#;
+    for (start, state) in [
+        ("CFrame.new(0, 3, -4.4)", "idle Climbing"),
+        (
+            "CFrame.new(0, 3, -4.4) * CFrame.Angles(0, math.pi, 0)",
+            "idle Running",
+        ),
+    ] {
+        let out = drive(setup, start, idle, 1.0);
+        assert!(out.iter().any(|l| l == state), "{start}: {out:?}");
+    }
 }
 
 /// Measured: rungs on a board are climbed when their faces stand 0.30
@@ -1122,6 +1134,10 @@ fn server_humanoids_walk_and_characters_take_starter_settings() {
     session.run_for(3.0);
     let out = lines(session.server());
     assert!(out.iter().any(|l| l == "npc true 24.0"), "{out:?}");
+    assert!(
+        out.iter().any(|l| l == "moved finished false,after"),
+        "{out:?}"
+    );
 }
 
 #[test]
@@ -1134,10 +1150,6 @@ fn a_standing_humanoid_damps_a_torque_about_the_vertical() {
             root.Size = Vector3.new(2, 2, 1)
             root.CustomPhysicalProperties = PhysicalProperties.new(case[2], 0.3, 0.5)
             root.Position = Vector3.new(20 * i, 3, 0)
-    assert!(
-        out.iter().any(|l| l == "moved finished false,after"),
-        "{out:?}"
-    );
             root.Parent = model
             local head = Instance.new("Part")
             head.Name = "Head"

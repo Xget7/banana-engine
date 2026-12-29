@@ -323,7 +323,9 @@ impl Physics {
                     Some(State::FallingDown)
                 } else if in_water {
                     Some(State::Swimming)
-                } else if climbable && c.walked >= CLIMB_AFTER {
+                } else if climbable
+                    && (c.walked >= CLIMB_AFTER || d.walk == glam::Vec3::ZERO && c.time > HELD)
+                {
                     Some(State::Climbing)
                 } else {
                     (c.unsupported >= COYOTE && c.time > HELD).then_some(State::Freefall)
