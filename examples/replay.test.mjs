@@ -108,6 +108,37 @@ async function play() {
     });
     await send({ advance: 2 });
     jump('entry');
+    worker.postMessage({
+      server: false,
+      script: `local v, hall = workspace.Vehicle, game:GetService("SoundService")
+        local last, outlet, burst, loudest = -1, nil, false, 0
+        local sources = hall:GetChildren()
+        for _, sound in ipairs(workspace.Booster.Origin:GetDescendants()) do
+          if sound.Name == "trim" then table.insert(sources, sound) end
+        end
+        game:GetService("RunService"):BindToRenderStep("Listen", 1500, function()
+          if v:GetAttribute("Chapter") ~= "entry" then return end
+          local at = v:GetAttribute("JetAt")
+          if at and at > last then
+            local port = v:GetAttribute("JetPort")
+            if port and outlet and at - last < .5 and (outlet.Position-port.Position).Magnitude > 2 then
+              burst = true
+            end
+            last, outlet = at, port
+          end
+          if v:GetAttribute("MissionTime") < 380 then
+            for _, sound in ipairs(sources) do
+              if sound.Name == "trim" or sound.Name == "bleed" or sound.Name == "wind" then
+                loudest = math.max(loudest, sound.Volume)
+              end
+            end
+          else
+            assert(loudest < .06, "close gas or wind in the coast shot: " .. loudest)
+            assert(burst, "no short corrections from distinct gas outlets")
+            game:GetService("RunService"):UnbindFromRenderStep("Listen")
+          end
+        end)`,
+    });
     for (let i = 0; i < 21; i++) {
       if ([1, 5, 10, 15, 18].includes(i)) {
         worker.postMessage({

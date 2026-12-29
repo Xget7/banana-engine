@@ -36,6 +36,21 @@ local function combustion()
   else
     readings[2 * #banks + 1] = nil
   end
+  local port = vehicle:GetAttribute("JetPort")
+  if port then
+    local p, n = port.Position, port.LookVector
+    return table.concat(readings)
+      .. string.format(
+        " %.5f %.5f %.5f %.4f %.6f %.6f %.6f",
+        p.X,
+        p.Y,
+        p.Z,
+        vehicle:GetAttribute("JetDuration"),
+        n.X,
+        n.Y,
+        n.Z
+      )
+  end
   return table.concat(readings)
 end
 local function basis(part)

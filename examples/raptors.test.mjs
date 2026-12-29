@@ -63,6 +63,18 @@ async function photograph() {
       }
     return noise / 3000;
   }
+  function cloudCover() {
+    const camera = [9.1, 1150, 7, -2650, -0.2707, 0.4427, -0.8548, -0.9534, 0, 0.3019];
+    const bodies = [2138, 6066, 80, ...axis, 6489, 8373, 0, ...axis];
+    const light = [119, 0.79, 0.62, 0.04];
+    const arms = [0, 120, 6, ...axis, 0, 120, -6, ...axis];
+    const coast = [89432, 88.4, 255.5, 0];
+    const view = [21.83, 0, 0, 0, ...camera, ...bodies, ...Array(12).fill(0), ...light, ...arms];
+    const pixels = render([...view, ...coast], 0);
+    let bright = 0;
+    for (let i = 1; i < pixels.length; i += 4) if (pixels[i] > 48) bright++;
+    return bright / (n * n);
+  }
   function entry(heat, t) {
     const camera = [40, 0, 400, 130, ...axis];
     const bodies = [0, 400, 0, ...axis, 0, 730, 0, ...axis];
@@ -257,10 +269,12 @@ async function photograph() {
   const coast = entry(0, 129),
     hot = entry(0.48, 129),
     after = entry(0.48, 129.08);
+  const clouds = cloudCover();
   const shield = shieldNoise();
   device.destroy();
   return {
     shield,
+    clouds,
     compression: change(coast, hot, 0),
     wake: change(hot, after, 0),
     rows,
@@ -297,6 +311,10 @@ test('flight separates the bells, confines the vapor and heats only exposed meta
       assert.fail(exceptionDetails.exception?.description || exceptionDetails.text);
     const { rows: banks, stray, patina } = result.value;
     const [clean, caught, reset] = patina;
+    assert.ok(
+      result.value.clouds > 0.01 && result.value.clouds < 0.45,
+      `expected scattered clouds above the coast, cover ${result.value.clouds}`,
+    );
     assert.ok(
       result.value.compression > 7 && result.value.wake > 2,
       `missing or still air around the skirt during unpowered entry, heating ${result.value.compression} movement ${result.value.wake}`,

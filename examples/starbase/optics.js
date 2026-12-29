@@ -28,7 +28,8 @@ const reflections = thermal + ports.length * 4;
 const wake = reflections + ports.length * 4;
 const airflow = wake + ports.length * 4;
 const wind = airflow + 4;
-export const lensSize = wind + 4;
+const vent = wind + 4;
+export const lensSize = vent + 8;
 
 export function streaming(values) {
   if (values[wake] < 0) return values[47] > 0 && values[3] - values[47] < 0.46;
@@ -103,7 +104,9 @@ struct Flight {
   reflections: array<vec4f,39>,
   wake: array<vec4f,39>,
   air: vec4f,
-  wind: vec4f
+  wind: vec4f,
+  outlet: vec4f,
+  discharge: vec4f
 }
 @group(0) @binding(0) var<uniform> f: Flight;
 @group(0) @binding(1) var randomField: texture_3d<f32>;
@@ -198,17 +201,9 @@ export function readLens(lines, uniforms, width, height) {
     if (lines[i] === 'client Output StarbaseInterior') return false;
     if (!lines[i].startsWith(prefix)) continue;
     const v = lines[i].slice(prefix.length).trim().split(/\s+/).map(Number);
-    if (
-      (v.length !== 123 &&
-        v.length !== 119 &&
-        v.length !== 114 &&
-        v.length !== 93 &&
-        v.length !== 72 &&
-        v.length !== 70 &&
-        v.length !== 66) ||
-      !v.every(Number.isFinite)
-    )
-      continue;
+    if (!v.every(Number.isFinite)) continue;
+    const port = v.length === 130 || v.length === 121 ? v.splice(-7) : null;
+    if (![66, 70, 72, 93, 114, 119, 123].includes(v.length)) continue;
     const [time, boost, thrust, count, fov, x, y, z, ux, uy, uz, rx, ry, rz] = v;
     uniforms.set([
       x,
@@ -251,6 +246,7 @@ export function readLens(lines, uniforms, width, height) {
     uniforms[240] = (v[117] ?? 0) * 0.001;
     uniforms.set([v[114] ?? 0, v[115] ?? 0, v[116] ?? 0, v[118] ?? v[67] ?? 0], airflow);
     uniforms.set([v[119] ?? 0, v[120] ?? 0, v[121] ?? 0, v[122] ?? 0], wind);
+    uniforms.set(port ?? [4.606 * v[41], 27, 0, 0.2, v[41], 0, 0], vent);
     return true;
   }
 }

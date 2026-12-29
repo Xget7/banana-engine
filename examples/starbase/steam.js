@@ -546,7 +546,7 @@ fn bleed(origin:vec3f,axis:vec3f,tangent:vec3f,age:f32,duration:f32,speed:f32,
   let front=age*speed;
   let tail=max(0.,age-duration)*speed;
   let brisk=duration<.5;
-  let fade=1.-smoothstep(duration*select(1.,.55,brisk),duration+select(.19,.14,brisk),age);
+  let fade=1.-smoothstep(duration*select(1.,.55,brisk),duration+select(.19,.12,brisk),age);
   let local=f.eye-origin;
   let normal=cross(tangent,axis);
   let eye=vec3f(dot(local,axis),dot(local,tangent),dot(local,normal));
@@ -581,13 +581,14 @@ fn bleed(origin:vec3f,axis:vec3f,tangent:vec3f,age:f32,duration:f32,speed:f32,
 fn attitude(dir:vec3f,dist:f32,jitter:f32)->vec4f{
   let elapsed=flowClock()-f.control.x;
   var gas=vec4f(0.);
-  if(elapsed>=0. && elapsed<.34 && abs(f.control.y)>.5){
-    for(var k=0;k<2;k++){
-      let side=select(1.,-1.,k==1);
-      let axis=f.lateral*(side*f.control.y);
-      let port=f.booster+f.axis*(27.*side)+axis*4.61;
-      gas+=(1.-gas.a)*bleed(port,axis,f.axis,elapsed,.2,47.,dir,dist,jitter);
-    }
+  let duration=f.outlet.w;
+  if(elapsed>=0. && elapsed<duration+.12 && abs(f.control.y)>.5){
+    let basis=mat3x3f(f.lateral,f.axis,cross(f.lateral,f.axis));
+    let axis=basis*f.discharge.xyz;
+    let tangent=normalize(f.axis-axis*dot(axis,f.axis));
+    let port=f.booster+basis*f.outlet.xyz;
+    let speed=mix(77.,104.,smoothstep(.065,.14,duration));
+    gas=bleed(port,axis,tangent,elapsed,duration,speed,dir,dist,jitter);
   }
   let trim=f.time-13.55;
   if(trim>0. && trim<1.0 && f.second==0.){
@@ -609,10 +610,13 @@ fn plumeDepth(d:vec3f)->f32{
 fn cloudBed(rayDir:vec3f, limit:f32, jitter:f32, foreground:ptr<function,vec4f>)->vec4f{
   let height=eyeHeight();
   let range=distance(f.booster,f.eye);
-  let tele=smoothstep(1400.,2700.,range)*(1.-smoothstep(.056,.103,f.lens))*smoothstep(.13,.47,rayDir.y);
-  if((height<300. && tele<=0.) || height>29400.){return vec4f(0.);}
+  let distant=smoothstep(1400.,2700.,range);
+  let tele=distant*(1.-smoothstep(.056,.103,f.lens))*smoothstep(.13,.47,rayDir.y);
+  let coast=height<300. && f.sky.y>=86.5;
+  let scattered=select(0.,distant*smoothstep(.074,.235,rayDir.y),coast);
+  if((height<300. && max(tele,scattered)<=0.) || height>29400.){return vec4f(0.);}
   let boundary=plumeDepth(rayDir);
-  let layerBlend=smoothstep(300.,1650.,height);
+  let layerBlend=max(smoothstep(300.,1650.,height),.71*scattered);
   var highFront=vec4f(0.);
   let sun=normalize(f.sun.xyz);
   let uy=select(rayDir.y,select(-.0001,.0001,rayDir.y>=0.),abs(rayDir.y)<.0001);
@@ -624,8 +628,8 @@ fn cloudBed(rayDir:vec3f, limit:f32, jitter:f32, foreground:ptr<function,vec4f>)
   var veil=vec4f(0.);
   let thin=mix(vec3f(.768,.845,.94),vec3f(1.,.947,.85),shine);
   let through=max(tele,layerBlend)*(1.-smoothstep(15300.,28800.,height));
-  let far=tele*max(0.,f.sky.x+48.-f.booster.y)/uy;
-  let reach=limit+far*smoothstep(range-62.,range-44.,limit);
+  let shift=max(tele,scattered)*max(0.,f.sky.x+48.-f.booster.y)/uy;
+  let reach=limit+shift*smoothstep(range-62.,range-44.,limit);
   for(var i=0;i<3;i++){
     let k=f32(i);
     let ice=(8790.+1230.*k-height)/uy;
@@ -641,19 +645,25 @@ fn cloudBed(rayDir:vec3f, limit:f32, jitter:f32, foreground:ptr<function,vec4f>)
     let soft=smoothstep(-150.,150.,reach-ice);
     let alpha=through*film*scatter*(.063+.049*fiber.g+.057*tele)*smoothstep(.28,.48,warp.x)*soft;
     let wisps=(1.-veil.a)*vec4f(thin,1.)*alpha;
-    highFront+=wisps*smoothstep(-115.,115.,boundary+far-ice);
+    highFront+=wisps*smoothstep(-115.,115.,boundary+shift-ice);
     veil+=wisps;
   }
-  let bounds=(vec2f(1310.,4110.)-height)/uy;
+  let base=select(1310.,1860.,coast);
+  let thickness=select(2800.,144.,coast);
+  let bounds=(vec2f(base,base+thickness)-height)/uy;
   let entry=max(0.,min(bounds.x,bounds.y));
-  let exit=min(min(24000.,limit),max(bounds.x,bounds.y));
+  let exit=min(min(24000.,reach),max(bounds.x,bounds.y));
   *foreground=highFront;
   if(entry>=exit || height>19600. || layerBlend<=0.){return veil;}
   var lowFront=vec4f(0.);
   let portion=1.-smoothstep(7900.,19600.,height);
-  let steps=select(10,select(13,24,height>900. && height<6700.),f.detail>.5);
-  let ds=min(24000.,2800./abs(uy))/f32(steps);
-  let dirLight=sun*vec3f(.00106,.00142,.00106);
+  let fine=select(13,24,height>900. && height<6700.);
+  let steps=select(10,select(fine,16,coast),f.detail>.5);
+  let ds=min(24000.,thickness/abs(uy))/f32(steps);
+  let frequency=select(vec3f(.00106,.00142,.00106),vec3f(.0092),coast);
+  let dirLight=sun*frequency*select(1.,.16,coast);
+  let density=select(.00104,.029*uy,coast);
+  let threshold=select(.455,.535,coast);
   let bottom=vec3f(.351,.422,.544);
   let rim=vec3f(1.,.948,.869);
   var sum=vec4f(0.);
@@ -662,9 +672,9 @@ fn cloudBed(rayDir:vec3f, limit:f32, jitter:f32, foreground:ptr<function,vec4f>)
     if(d>=exit){break;}
     let y=height+d*rayDir.y;
     let uv=horizontal+d*rayDir.xz;
-    let q=vec3f(uv.x,y,uv.y)*vec3f(.00106,.00142,.00106)+vec3f(18.78,6.4,13.67);
+    let q=vec3f(uv.x,y,uv.y)*frequency+vec3f(18.78,6.4,13.67);
     let strat=smoothField(q*vec3f(.31,.09,.31));
-    let z=(y-1310.)/2800.;
+    let z=(y-base)/thickness;
     let profile=smoothstep(0.,.13,z)*(1.-smoothstep(.43+.28*strat.y,1.,z));
     let coverage=.60*strat.z+.4*strat.x;
     if(profile*.68+coverage*.45<.48){continue;}
@@ -675,10 +685,10 @@ fn cloudBed(rayDir:vec3f, limit:f32, jitter:f32, foreground:ptr<function,vec4f>)
     if(mass*profile<.359){continue;}
     let curl=field(whirl*(loc*2.24)+lumps.yzw);
     let shred=field(loc*6.17+2.03*curl.bag);
-    let foam=mass+.134*(curl.r-.54)+.083*(shred.z-.57);
-    let body=smoothstep(.455,.701,foam*profile);
+    let foam=mass+select(1.,1.38,coast)*(.134*(curl.r-.54)+.083*(shred.z-.57));
+    let body=smoothstep(threshold,.701,foam*profile);
     let far=1.-smoothstep(9400.,23990.,d);
-    let alpha=1.-exp(-.00104*ds*body*far*portion);
+    let alpha=1.-exp(-density*ds*body*far*portion);
     let along=smoothField(q+440.*dirLight).y;
     let high=field(loc+240.*dirLight).r;
     let shade=saturate(.53+.69*z+.58*(swell.y-along)+.31*(lumps.r-high)-.13*body-.135*along);
@@ -686,7 +696,7 @@ fn cloudBed(rayDir:vec3f, limit:f32, jitter:f32, foreground:ptr<function,vec4f>)
     let light=mix(color,vec3f(.78,.825,.909),.53*smoothstep(5100.,21000.,d));
     let scatter=(1.-sum.a)*vec4f(light,1.)*alpha;
     let band=min(54.,ds*.48);
-    lowFront+=scatter*(1.-smoothstep(boundary-band,boundary+band,d));
+    lowFront+=scatter*(1.-smoothstep(boundary-band,boundary+band,d-shift));
     sum+=scatter;
     if(sum.a>.99){break;}
   }

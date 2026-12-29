@@ -21,6 +21,9 @@ The Tres Raptor chapter shows the nominal three-engine finish.
 The [SpaceX flight timeline](https://www.spacex.com/launches/starship-flight-16/Starship) and observations from the footage informed the flight path.
 The replay interpolates between estimates and compresses time and distance for the camera.
 It calculates speed from the uncompressed path and uses the [standard atmosphere](https://www.pdas.com/atmosTable1SI.html) to estimate Mach number and [dynamic pressure](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/dynamic-pressure-2/).
+The [Super Heavy reference](https://abovetenthousand.com/en/rockets/super-heavy/?gallery=all) describes four gas outlets near the interstage and angled vents below the common dome.
+The model uses two lower vents.
+Their exact positions, angles and firing times are estimates.
 The vapor near Mach 1 is an artistic interpretation.
 An estimate of [convective heating](https://ntrs.nasa.gov/api/citations/19710015225/downloads/19710015225.pdf#page=195) scales with the square root of air density times the cube of speed.
 The shader uses this estimate and the relative wind to animate a glow around the skirt before the landing burn.
@@ -73,3 +76,5 @@ The edit pairs audio from the flight with surf, gulls, valve sounds timed to the
 FFmpeg encoded the final picture and stereo mix.
 The private review cut includes radio excerpts from the supplied recordings.
 The playable world uses the original score and sound effects.
+The private replay can mix in a separate engine recording from the supplied footage.
+The player filters it with the exterior sounds and applies a shortened delay for the coast view.

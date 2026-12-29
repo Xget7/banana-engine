@@ -22,6 +22,14 @@ export function chapters({ canvas, fire, pause, wake }, options) {
     scenes.findIndex(([name]) => name === options.get('scene')),
   );
   let started = false;
+  let onboard = false;
+  const recording =
+    cinema && options.has('onboardAudio')
+      ? fetch('packages/index')
+          .then((response) => response.json())
+          .then((files) => files.some(([path]) => path === 'sounds/onboard.mp3'))
+          .catch(() => false)
+      : false;
   let paused = false;
   let menu, button, timer, panel;
   function toggle(on) {
@@ -37,7 +45,7 @@ export function chapters({ canvas, fire, pause, wake }, options) {
     if (paused) toggle(false);
     selected = index;
     const name = scenes[index][0];
-    fire('Launch', cinema, name, options.has('onboardAudio'));
+    fire('Launch', cinema, name, onboard);
     if (menu) {
       menu.selectedIndex = index;
       const url = new URL(location.href);
@@ -88,8 +96,12 @@ export function chapters({ canvas, fire, pause, wake }, options) {
     toggle(false);
   }
   return {
-    progress({ state }) {
+    async progress({ state }) {
       if (started || state === 'loading') return;
+      if (recording) {
+        onboard = await recording;
+        if (started) return;
+      }
       started = true;
       if (cinema && options.has('chapters') && canvas.isConnected) controls();
       select(selected);

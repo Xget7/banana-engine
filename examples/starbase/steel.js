@@ -4,7 +4,7 @@ import { bindGeometry, lighting } from './rays.js';
 import { temper } from './temper.js';
 
 const parts = [
-  ['HeavyVents', 0, 0.0, 1.705, 0.0],
+  ['HeavyVents', 0, 0.0, 18.105, 0.0],
   ['HeavySteel', 0, -0.00013, 0.79306, -0.17924],
   ['HeavyBody', 0, -0.00013, 11.82875, -0.00425],
   ['HeavyDark', 0, 1.93634, -1.46958, 0.00013],
