@@ -63,7 +63,8 @@ The height inside a polygon is read from the triangles that fan out from its fir
 Triangles merge into the polygons a walk is searched on in the order they are found, the first pair that fits first.
 With the pair that shares the shortest edge first, 17 rows of `BE-594/jumpshift` and 8 of the corners in `terrain-navigation/routes` differ from Studio, against none, and only the walk around the part turned 15 degrees in `terrain-navigation/core` matches better.
 
-On smooth terrain the heights come from a second mesh, which Rook builds for a 64 stud tile when a waypoint falls in it, and there the pair with the shortest shared edge merges first:
+On smooth terrain Rook builds a height mesh for each 64 stud tile visited by a waypoint.
+The pair with the shortest shared edge merges first on this mesh.
 
 - The corners of the terrain triangles are first rounded to a tenth of a stud, so a triangle that crosses a cell by less than that does not count in it.
   On a floor 2 studs above a cell border (`BE-591/rimrise`) this gives 138 of 140 heights within 0.03 of Studio, against 1 without it.
@@ -77,22 +78,63 @@ On smooth terrain the heights come from a second mesh, which Rook builds for a 6
 - A corner takes the highest of the connected cells around it.
   A corner that touches one cell takes the highest of that cell and its connected neighbours.
 
+Where a river and its bed overlap, the higher rounded surface determines the material.
+Water wins a tie.
+The comparison uses the surface height before thickening thin spans to one stud.
+On the river in `BE-591/pathfinding-terrain` that puts the waypoint in the water at 1 and the one on the far bank at 0.35.
+
+A part beside terrain contributes its top and material to the same contours.
+When the part supports the waypoint, the waypoint keeps the height of the part.
+At a seam where the two heights are equally close to the supporting surface within 0.01 stud, Rook prefers the higher one.
 With `WaypointSpacing`, the steps are measured in three dimensions, so a climb has more waypoints than its flat length gives.
+A point on a cell edge can continue along either walkable cell.
 
-A model of these rules gives 485 of 486 heights Studio gave on six floors of sets `navheight103` and `pathfinding-terrain`, away from the 128 stud borders of the terrain.
-In `pathfinding-terrain` 61 of 107 rows match Studio.
-The rows that remain have these measured differences:
+## Materials on a level surface
 
-- A floor whose edge lies on a multiple of 128 studs has its corner 1 stud further in, at height 1 instead of 0, in Studio.
+The material on a path can change within a four-stud terrain voxel.
+In Studio, the centre line through a patch of Sand or Mud from −8 to 8 along X and −12 to 12 along Z on Grass enters the patch at X = −4 and leaves at X = 8.
+The two ends of the patch along Z have triangular edges.
+Swapping the inner and outer materials changes which side owns the boundary.
+In Studio 0.751.0.7511605, walks from X = −24, Z = 0 ended at the centres of 1,120 one-stud cells across these two patches.
+Another 840 walks used seven other pairs drawn from Grass, Mud, Sand, Concrete and Snow.
+Rook matches the final labels of all 1,960 walks.
+At three decimal places 31 final heights differ by up to 0.093 stud.
+
+Rook uses the following rule on level ground.
+
+- At a corner of the four-stud square, use the most frequent material among the four touching cells.
+  Break a tie by the lower terrain material index.
+- Number the columns and rows of the square from 0 to 3 along increasing X and Z.
+  Normally, the triangle where the column is smaller than the row takes the material at the low-X, high-Z corner.
+  The rest takes the low-X, low-Z corner.
+- When the low-X, low-Z and high-X, high-Z corners differ and the other two agree, use the other diagonal.
+  Where the column and row sum to at least 3, use the high-X, high-Z corner.
+  Elsewhere use the high-X, low-Z corner.
+
+For a walk across these boundaries, the route search uses the contours of the surface and keeps separate polygons even at equal cost.
+As for parts, the first pair that fits merges first for the search.
+The height mesh still uses the shortest shared edge.
+A turn keeps the label of the polygon entered before the agent radius displaces the waypoint.
+A finish inside a refused material projects onto the nearest allowed polygon, which puts it at −4 on the centre line of either patch.
+The simplified outline of a patch can cut across the edge of a cell.
+Rook uses the polygons for material restrictions and checks the cells for gaps in the floor.
+
+## Remaining differences on smooth terrain
+
+In `BE-591/pathfinding-terrain` 79 of 107 rows match Studio.
+
+- The flat floor at a tile boundary has a different plane in Studio.
+  Moving the floor by a multiple of 128 studs did not always reproduce that plane.
 - On a 30 degree slope Rook is up to 3.2 studs off, on 45 degrees 1 stud, and on top of a 1 stud step 0.5.
-- Beside water, and where terrain meets a part, the polygons differ.
-- Across water, the floor Rook reads on the far bank stays at the flat height up to the water, so a walk ends 0.85 higher than in Studio.
-- On a floor 1 stud above a cell border, 18 of 146 heights match: Studio cuts the corners of that floor where Rook keeps them.
-- A region limit of 50 cells instead of 20 matches 32 more heights on that floor and loses 20 on a 45 degree slope.
-- Sampling 1 to 8 points along each side of a cell instead of clipping the triangles gives no more matching heights than the rounding, on 12 floors.
-- Another small region limit, merging across the longest edge first, 3 corners to a polygon and a looser outline all give fewer matching rows, so none of them is the cause.
-- Around a wall, Mud or Sand, and in jumps up steep slopes, Studio walks another way, so its waypoints are not at the same places.
-  Studio also bends a walk at the border of Mud that has no cost.
+- On a floor 1 stud above a cell border, Studio cuts the corners of the floor where Rook keeps them.
+  On floors 2 and 3 studs up the outermost walks still differ at corners.
+- Changing the small region limit from 20 to 50 matches 32 more heights on the first floor and loses 20 on a 45 degree slope.
+  Changing the rounding or the diagonal of every terrain quad also loses matches.
+  Sampling 1 to 8 points along each side of a cell instead of clipping the triangles gives no more matching heights on 12 floors.
+- Studio chooses different routes around the wall, across water at cost 20, around Mud at cost 4 and on jumps up steep slopes.
+  At Mud cost 4 Studio passes on the positive Z side and Rook on the negative Z side.
+  Including the height of each portal in the cost calculation did not change that choice.
+- The tunnel surface readings, the low agent in the tunnel and the occlusion results after terrain edits also differ.
 
 ## The radius around a refused material
 

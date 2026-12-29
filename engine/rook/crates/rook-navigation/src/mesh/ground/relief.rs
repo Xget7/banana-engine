@@ -5,26 +5,28 @@ use rook_physics::TerrainTriangle;
 use rustc_hash::FxHashMap;
 
 use super::super::cache;
-use super::super::polygons::Polygon;
-use super::super::raster::{Area, Grid, Window};
+use super::super::polygons::{Joining, Polygon};
+use super::super::raster::{Area, Block, Grid, Window};
 use super::super::regions::Field;
 use super::super::{OPEN, TILE};
-use super::Sheet;
+use super::{Ground, WATER};
 
 const GENTLE: f64 = 0.4;
 const TOUCHING: f32 = 1e-3;
+const SEAM: f32 = 0.01;
 const CORNER_STEPS: f64 = 10.0;
 
 #[derive(Clone, Copy)]
 struct Span {
     bottom: i32,
     top: i32,
+    surface: i32,
     gentle: bool,
     material: &'static str,
 }
 
-#[derive(Default)]
 pub(super) struct Relief {
+    blocks: Vec<Block>,
     tiles: Mutex<FxHashMap<IVec2, Arc<Vec<Polygon>>>>,
 }
 
@@ -57,6 +59,10 @@ fn stack(spans: &mut Vec<Span>, mut new: Span) {
         if known.top < new.bottom {
             i += 1;
             continue;
+        }
+        if (known.surface, known.material == WATER) > (new.surface, new.material == WATER) {
+            new.surface = known.surface;
+            new.material = known.material;
         }
         new.bottom = new.bottom.min(known.bottom);
         new.top = new.top.max(known.top);
@@ -98,6 +104,7 @@ fn rasterise(triangle: &TerrainTriangle, ring: Window, mut put: impl FnMut(IVec2
                 Span {
                     bottom,
                     top: top.max(bottom + 1),
+                    surface: top,
                     gentle: normal.y > GENTLE,
                     material: triangle.material,
                 },
@@ -106,38 +113,75 @@ fn rasterise(triangle: &TerrainTriangle, ring: Window, mut put: impl FnMut(IVec2
     }
 }
 
-fn polygons(
-    sheets: &[Arc<Sheet>],
-    tile: IVec2,
-    floor: impl Fn(IVec2) -> Option<f32>,
-) -> Vec<Polygon> {
+fn polygons(ground: &Ground, tile: IVec2, joining: Joining) -> Option<cache::Tile> {
+    let sheets = &ground.sheets;
     let ring = Window {
         lo: tile * TILE - 1,
         hi: (tile + 1) * TILE + 1,
     };
+    if !sheets.iter().any(|sheet| !sheet.triangles.is_empty()) {
+        return None;
+    }
     let mut spans: Vec<Vec<Span>> = vec![Vec::new(); ring.cells()];
-    for triangle in sheets.iter().flat_map(|sheet| &sheet.triangles) {
+    let overlaps = |sheet: &&Arc<super::Sheet>| {
+        sheet.origin.cmplt(ring.hi).all() && (sheet.origin + sheet.size).cmpgt(ring.lo).all()
+    };
+    for triangle in sheets
+        .iter()
+        .filter(overlaps)
+        .flat_map(|sheet| &sheet.triangles)
+    {
         rasterise(triangle, ring, |cell, span| {
             if let Some(at) = ring.index(cell) {
                 stack(&mut spans[at], span);
             }
         });
     }
+    for block in &ground.relief.blocks {
+        for cell in block.cells(ring) {
+            let span = Span {
+                bottom: block.bottom,
+                top: block.top,
+                surface: block.top,
+                gentle: true,
+                material: block.material,
+            };
+            if let Some(at) = ring.index(cell) {
+                stack(&mut spans[at], span);
+            }
+        }
+    }
     let mut areas = Grid::new(ring);
     let mut heights = Grid::new(ring);
     let mut materials: Vec<&'static str> = Vec::new();
     for (cell, spans) in ring.iter().zip(&spans) {
-        let span = match floor(cell) {
-            Some(height) => (spans.iter())
+        let surface = ground.level.floor.get(cell).then(|| {
+            (
+                ground.heights.get(cell),
+                ground.names[usize::from(ground.materials.get(cell))],
+            )
+        });
+        let span = match surface {
+            Some((height, _)) => (spans.iter())
                 .find(|span| span.bottom as f32 <= height && height <= span.top as f32),
             None => spans.last(),
         };
         let Some(span) = span.filter(|span| span.gentle) else {
             continue;
         };
-        let known = materials.iter().position(|&known| known == span.material);
+        let material = match surface {
+            Some((_, material))
+                if ground.painted.contains(&tile)
+                    && material != WATER
+                    && span.material != WATER =>
+            {
+                material
+            }
+            _ => span.material,
+        };
+        let known = materials.iter().position(|&known| known == material);
         let zone = known.unwrap_or_else(|| {
-            materials.push(span.material);
+            materials.push(material);
             materials.len() - 1
         });
         areas.set(
@@ -153,17 +197,53 @@ fn polygons(
         areas: &areas,
         heights: Some(&heights),
     };
-    cache::polygonise(field, tile).map_or_else(Vec::new, |tile| tile.polygons)
+    let mut built = cache::polygonise(field, tile, joining)?;
+    if matches!(joining, Joining::First) {
+        for polygon in &mut built.polygons {
+            let material = materials[usize::from(polygon.area.zone)];
+            if let Some(index) = ground.names.iter().position(|&name| name == material) {
+                polygon.area.zone = ground.zones[index];
+            } else {
+                polygon.area = Area::default();
+            }
+        }
+    }
+    Some(built)
 }
 
 impl Relief {
-    pub(super) fn height(
-        &self,
-        sheets: &[Arc<Sheet>],
-        floor: impl Fn(IVec2) -> Option<f32>,
-        point: Vec2,
-        surface: f32,
-    ) -> Option<f32> {
+    pub(super) fn new(blocks: &[(Block, bool)]) -> Self {
+        Self {
+            blocks: blocks
+                .iter()
+                .filter_map(|&(block, known)| known.then_some(block))
+                .collect(),
+            tiles: Mutex::default(),
+        }
+    }
+
+    pub(super) fn prepare(ground: &Ground, cache: &cache::MeshCache) {
+        if !ground.zones.is_empty() {
+            ground.level.mesh.get_or_init(|| {
+                cache::MeshCache::build(&ground.level.areas, |tile| {
+                    if ground.painted.contains(&tile) {
+                        polygons(ground, tile, Joining::First).map(Arc::new)
+                    } else {
+                        cache.tile(&ground.level.areas, tile)
+                    }
+                })
+            });
+        }
+    }
+
+    pub(super) fn height(&self, ground: &Ground, point: Vec2, surface: f32) -> Option<f32> {
+        if self
+            .blocks
+            .iter()
+            .any(|block| block.surface == surface && block.covers(point.floor().as_ivec2()))
+        {
+            return None;
+        }
         let mut tiles = [
             Vec2::new(-TOUCHING, -TOUCHING),
             Vec2::new(TOUCHING, -TOUCHING),
@@ -176,9 +256,12 @@ impl Relief {
         let mut kept = self.tiles.lock().unwrap_or_else(PoisonError::into_inner);
         let mut best: Option<(f32, f32)> = None;
         for tile in tiles {
-            let known = kept
-                .entry(tile)
-                .or_insert_with(|| Arc::new(polygons(sheets, tile, &floor)));
+            let known = kept.entry(tile).or_insert_with(|| {
+                Arc::new(
+                    polygons(ground, tile, Joining::Shortest)
+                        .map_or_else(Vec::new, |tile| tile.polygons),
+                )
+            });
             for polygon in known.iter() {
                 let Some(distance) = polygon.meets(point) else {
                     continue;
@@ -187,7 +270,19 @@ impl Relief {
                     continue;
                 };
                 let off = distance + (height - surface).abs();
-                if best.is_none_or(|(least, _)| off < least) {
+                if best.is_none_or(|(least, previous)| {
+                    if (least - off).abs() < SEAM
+                        && self.blocks.iter().any(|block| {
+                            block.top as f32 == previous.max(height)
+                                && super::corner_cells(point.round().as_ivec2())
+                                    .any(|cell| block.covers(cell))
+                        })
+                    {
+                        height > previous
+                    } else {
+                        off < least
+                    }
+                }) {
                     best = Some((off, height));
                 }
             }

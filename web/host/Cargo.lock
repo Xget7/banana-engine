@@ -2178,6 +2178,7 @@ dependencies = [
  "rook-dom",
  "rook-physics",
  "rook-reflection",
+ "rook-terrain",
  "rook-types",
  "rustc-hash 2.1.3",
 ]

@@ -226,10 +226,10 @@ pub(super) fn displace(
     clearance: f64,
     walkable: impl Fn(DVec2) -> bool,
     slide: impl Fn(Corner, DVec2) -> DVec2,
-) -> Vec<DVec2> {
+) -> Vec<Corner> {
     let mut route = Vec::with_capacity(corners.len());
-    route.extend(corners.first().map(|corner| corner.at));
-    let shifted = |corner: Corner, heading: DVec2, side: f64| {
+    route.extend(corners.first().copied());
+    let shift = |corner: Corner, heading: DVec2, side: f64| {
         let moved = corner.at + heading.perp() * clearance * side;
         if walkable(moved) {
             return moved;
@@ -240,6 +240,10 @@ pub(super) fn displace(
         } else {
             corner.at
         }
+    };
+    let shifted = |corner, heading, side| Corner {
+        at: shift(corner, heading, side),
+        ..corner
     };
     for step in corners.windows(3) {
         let (from, corner, to) = (step[0].at, step[1], step[2].at);
@@ -257,7 +261,7 @@ pub(super) fn displace(
         }
     }
     if corners.len() > 1 {
-        route.extend(corners.last().map(|corner| corner.at));
+        route.extend(corners.last().copied());
     }
     route
 }

@@ -1,3 +1,4 @@
+mod material;
 mod relief;
 
 use std::cmp::Reverse;
@@ -7,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use glam::{DVec2, IVec2, Vec2, Vec3, Vec3Swizzles};
 use rook_physics::{TerrainChunk, TerrainTriangle};
 use rook_types::PartShape;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::cache::MeshCache;
 use super::corridor::{self, Corner};
@@ -40,7 +41,7 @@ const BELOW_END: f32 = 8.0;
 const OFF_FLOOR: f32 = 3.0;
 const LAYER: f32 = 4.0;
 const SKIN: f32 = 0.05;
-const RELOCATE: i32 = 32;
+const RELOCATE: f32 = 32.0;
 const SAMPLE: f32 = 1.0;
 const DRIFT: f32 = 4.0;
 const WATER: &str = "Water";
@@ -202,6 +203,8 @@ pub(super) struct Ground {
     materials: Grid<u8>,
     names: Vec<&'static str>,
     rates: Rates,
+    painted: FxHashSet<IVec2>,
+    zones: Vec<u8>,
     linked: Mutex<Vec<Linked>>,
     sheets: Vec<Arc<Sheet>>,
     relief: Relief,
@@ -353,6 +356,13 @@ impl Rastering {
             return None;
         }
         let window = self.key.window;
+        let mut zones = Vec::new();
+        let painted = self.paint();
+        if !painted.is_empty() {
+            for &name in &self.names {
+                zones.push(self.rates.separate(self.agent.rate(name))?);
+            }
+        }
         let mut floor = std::mem::replace(&mut self.floor, Grid::new(window));
         let mut walls = std::mem::replace(&mut self.walls, Grid::new(window));
         let mut areas = std::mem::replace(&mut self.areas, Grid::new(window));
@@ -386,7 +396,9 @@ impl Rastering {
             rates: std::mem::take(&mut self.rates),
             linked: Mutex::default(),
             sheets: std::mem::take(&mut self.sheets),
-            relief: Relief::default(),
+            zones,
+            painted,
+            relief: Relief::new(&self.key.blocks),
         };
         Some((self.key.clone(), ground))
     }
@@ -484,7 +496,9 @@ impl Ground {
     }
 
     fn support(&self, point: Vec2) -> Option<Support> {
-        let cell = self.floor_at(point)?;
+        let cell = touching(point)
+            .find(|&cell| self.level.walkable(cell))
+            .or_else(|| self.floor_at(point))?;
         Some(Support {
             top: self.heights.get(cell),
             material: self.names.get(usize::from(self.materials.get(cell)))?,
@@ -494,35 +508,19 @@ impl Ground {
 
     fn waypoint(&self, point: Vec2) -> Option<Support> {
         let support = self.support(point)?;
-        let floor = |cell| (self.level.floor.get(cell)).then(|| self.heights.get(cell));
-        let shaped = self.relief.height(&self.sheets, floor, point, support.top);
+        let shaped = self.relief.height(self, point, support.top);
         Some(Support { shaped, ..support })
     }
 
-    fn allowed_near(&self, point: Vec2) -> Option<Vec2> {
-        let here = cell_of(point.as_dvec2());
-        if !self.level.areas.get(here).is_barred() {
-            return Some(point);
-        }
-        let reach = Window {
-            lo: here - RELOCATE,
-            hi: here + RELOCATE,
-        };
-        reach
-            .iter()
-            .filter(|&cell| self.level.walkable(cell))
-            .map(|cell| cell.as_vec2() + 0.5)
-            .min_by(|a, b| {
-                a.distance_squared(point)
-                    .total_cmp(&b.distance_squared(point))
-            })
-    }
-
     fn end(&self, storey: &Storey, query: Vec3, height: f32) -> Option<Hit> {
-        let allowed = self.allowed_near(query.xz())?;
-        let level = Vec3::new(allowed.x, 0.0, allowed.y);
-        let hit = storey.nearest(level, height)?;
-        if hit.point.distance(allowed) > OFF_FLOOR {
+        let cell = cell_of(query.xz().as_dvec2());
+        let reach = if self.level.areas.get(cell).is_barred() {
+            RELOCATE
+        } else {
+            OFF_FLOOR
+        };
+        let hit = storey.nearest(query.with_y(0.0), height)?;
+        if hit.point.distance(query.xz()) > reach {
             return None;
         }
         let rise = query.y - self.support(hit.point)?.top;
@@ -991,6 +989,11 @@ pub(crate) fn blocked(
         .collect()
 }
 
+fn touching(point: Vec2) -> impl Iterator<Item = IVec2> {
+    let low = point.ceil().as_ivec2() - 1;
+    corner_cells(point.floor().as_ivec2()).filter(move |cell| cell.cmpge(low).all())
+}
+
 fn walk(
     cache: &MeshCache,
     ground: &Ground,
@@ -999,6 +1002,7 @@ fn walk(
     agent: &Agent,
     height: f32,
 ) -> Option<Route> {
+    Relief::prepare(ground, cache);
     let storey = cache.storey(&ground.level, &[])?;
     let first = ground.end(&storey, start, height)?;
     let last = ground.end(&storey, finish, height)?;
@@ -1008,7 +1012,7 @@ fn walk(
         at: flat(hit.point),
         polygon: hit.polygon,
     };
-    let corners = storey.trace(
+    let corners = storey.turns(
         body,
         end(&first),
         end(&last),
@@ -1016,7 +1020,36 @@ fn walk(
         [flat(first.point), flat(last.point)],
         [flat(first.point), flat(last.point)],
     );
-    follow(ground, &storey, &[corners], agent)
+    let painted = |index: usize| ground.painted.contains(&storey.polygons[index].tile);
+    let mixed = !ground.painted.is_empty()
+        && (painted(first.polygon) || crossed.iter().any(|portal| painted(portal.to)));
+    if mixed
+        && corners.windows(2).any(|leg| {
+            let (from, to) = (leg[0].at, leg[1].at);
+            let samples = (from.distance(to) * 2.0).ceil().max(1.0) as usize;
+            (1..samples).any(|n| {
+                let point = from.lerp(to, n as f64 / samples as f64).as_vec2();
+                !touching(point).any(|cell| ground.level.floor.get(cell))
+            })
+        })
+    {
+        return None;
+    }
+    let points = corners.iter().map(|corner| corner.at.as_vec2()).collect();
+    let mut route = follow(ground, &[points], agent)?;
+    if mixed {
+        let mut turns = corners.iter().peekable();
+        for (point, support) in route.points.iter().zip(&mut route.supports) {
+            if let Some(corner) = turns.next_if(|corner| corner.at.as_vec2() == point.xz())
+                && painted(corner.polygon)
+            {
+                let zone = storey.polygons[corner.polygon].area.zone;
+                let index = ground.zones.iter().position(|&known| known == zone)?;
+                support.as_mut()?.material = ground.names[index];
+            }
+        }
+    }
+    Some(route)
 }
 
 struct Air<'a> {
@@ -1078,7 +1111,7 @@ fn jump(
     let body = ground.body(agent, height, true);
     let legs = ground.links(&storey, air, body).legs(&storey, ends, body)?;
     let legs: Vec<Vec<Vec2>> = legs.into_iter().map(|leg| leg.corners).collect();
-    follow(ground, &storey, &legs, agent)
+    follow(ground, &legs, agent)
 }
 
 type Stance = (i32, i32, u32);
@@ -1281,7 +1314,7 @@ fn footing(air: &Air, chain: &[Stance]) -> Option<Route> {
     })
 }
 
-fn follow(ground: &Ground, storey: &Storey, legs: &[Vec<Vec2>], agent: &Agent) -> Option<Route> {
+fn follow(ground: &Ground, legs: &[Vec<Vec2>], agent: &Agent) -> Option<Route> {
     let mut points = Vec::new();
     let mut supports = Vec::new();
     let mut actions = Vec::new();
@@ -1291,7 +1324,13 @@ fn follow(ground: &Ground, storey: &Storey, legs: &[Vec<Vec2>], agent: &Agent) -
             corners,
             agent.waypoint_spacing,
             limit,
-            |point| storey.stands(flat(point)),
+            |point| {
+                if corners.last() == Some(&point) {
+                    ground.level.walkable(point.floor().as_ivec2())
+                } else {
+                    touching(point).any(|cell| ground.level.walkable(cell))
+                }
+            },
             |point| ground.waypoint(point).as_ref().map_or(0.0, Support::height),
         )?;
         for (step, at) in walked.into_iter().enumerate() {

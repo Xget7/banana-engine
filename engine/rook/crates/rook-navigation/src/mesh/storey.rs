@@ -205,6 +205,21 @@ impl Storey {
         facing: [DVec2; 2],
         shown: [DVec2; 2],
     ) -> Vec<Vec2> {
+        self.turns(body, start, finish, portals, facing, shown)
+            .into_iter()
+            .map(|corner| corner.at.as_vec2())
+            .collect()
+    }
+
+    pub(super) fn turns(
+        &self,
+        body: Body,
+        start: Corner,
+        finish: Corner,
+        portals: &[Portal],
+        facing: [DVec2; 2],
+        shown: [DVec2; 2],
+    ) -> Vec<Corner> {
         let clearance = f64::from(body.radius) + CORNER_MARGIN;
         let slide = |corner: Corner, to: DVec2| {
             polygons::slide(
@@ -221,8 +236,8 @@ impl Storey {
         (corners[0].at, corners[last].at) = facing.into();
         let mut route = corridor::displace(&corners, clearance, |point| self.stands(point), slide);
         let last = route.len() - 1;
-        (route[0], route[last]) = shown.into();
-        route.into_iter().map(DVec2::as_vec2).collect()
+        (route[0].at, route[last].at) = shown.into();
+        route
     }
 
     pub(super) fn settle(&self, from: DVec2, offset: DVec2) -> DVec2 {

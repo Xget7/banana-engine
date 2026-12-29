@@ -48,10 +48,17 @@ impl Rates {
     }
 
     pub(super) fn apart(&mut self) -> Option<u8> {
+        self.separate(1.0)
+    }
+
+    pub(super) fn separate(&mut self, rate: f32) -> Option<u8> {
+        if !rate.is_finite() {
+            return Some(BARRED);
+        }
         let at = u8::try_from(self.0.len())
             .ok()
             .filter(|&zone| zone != BARRED)?;
-        self.0.push(1.0);
+        self.0.push(rate);
         Some(at)
     }
 

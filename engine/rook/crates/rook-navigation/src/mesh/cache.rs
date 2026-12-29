@@ -325,10 +325,16 @@ impl MeshCache {
     }
 
     pub(super) fn built<'a>(&self, level: &'a Level) -> Option<&'a Built> {
-        level.mesh.get_or_init(|| self.build(&level.areas)).as_ref()
+        level
+            .mesh
+            .get_or_init(|| Self::build(&level.areas, |tile| self.tile(&level.areas, tile)))
+            .as_ref()
     }
 
-    fn build(&self, areas: &Grid<Area>) -> Option<Built> {
+    pub(super) fn build(
+        areas: &Grid<Area>,
+        get: impl Fn(IVec2) -> Option<Arc<Tile>>,
+    ) -> Option<Built> {
         let window = areas.window;
         let mut ids = Grid::new(window);
         let mut polygons = Vec::new();
@@ -347,7 +353,7 @@ impl MeshCache {
             if !floored {
                 continue;
             }
-            let built = self.tile(areas, tile)?;
+            let built = get(tile)?;
             for cells in &built.patches {
                 next += 1;
                 for &cell in cells {
@@ -359,7 +365,7 @@ impl MeshCache {
         Some((ids, polygons))
     }
 
-    fn tile(&self, areas: &Grid<Area>, tile: IVec2) -> Option<Arc<Tile>> {
+    pub(super) fn tile(&self, areas: &Grid<Area>, tile: IVec2) -> Option<Arc<Tile>> {
         let ring = Window {
             lo: tile * TILE - 1,
             hi: (tile + 1) * TILE + 1,
@@ -380,6 +386,7 @@ impl MeshCache {
                 heights: None,
             },
             tile,
+            Joining::First,
         )
         .map(Arc::new);
         store.built += 1;
@@ -425,12 +432,8 @@ fn share(rims: &mut Vec<Rim>, rim: Rim) -> i32 {
     }
 }
 
-pub(super) fn polygonise(field: Field, tile: IVec2) -> Option<Tile> {
+pub(super) fn polygonise(field: Field, tile: IVec2, joining: Joining) -> Option<Tile> {
     let areas = field.areas;
-    let joining = match field.heights {
-        None => Joining::First,
-        Some(_) => Joining::Shortest,
-    };
     let bounds = Window {
         lo: tile * TILE,
         hi: (tile + 1) * TILE,

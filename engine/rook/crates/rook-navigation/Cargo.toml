@@ -11,6 +11,7 @@ rust-version.workspace = true
 [dependencies]
 glam.workspace = true
 rustc-hash.workspace = true
+rook-terrain.workspace = true
 rook-types.workspace = true
 rook-reflection.workspace = true
 rook-dom.workspace = true
@@ -18,7 +19,6 @@ rook-physics.workspace = true
 
 [dev-dependencies]
 rook-platform = { workspace = true, features = ["native"] }
-rook-terrain.workspace = true
 
 [lints]
 workspace = true
