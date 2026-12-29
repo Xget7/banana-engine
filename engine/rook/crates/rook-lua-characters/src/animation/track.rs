@@ -94,6 +94,7 @@ pub(crate) struct Track {
     pub(crate) time: f64,
     /// `IsPlaying`: from `Play` until `Stop` or a non-looped end.
     pub(crate) playing: bool,
+    pub(crate) sent: bool,
     /// Moving a joint: playing, or fading out after stopping.
     pub(crate) active: bool,
     pub(crate) moved: bool,
@@ -133,6 +134,7 @@ impl Track {
             speed: 1.0,
             time: 0.0,
             playing: false,
+            sent: false,
             active: false,
             moved: false,
             stepped: false,

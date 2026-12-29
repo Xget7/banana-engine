@@ -93,6 +93,44 @@ fn a_server_track_poses_the_npc_for_clients_there_and_late() {
 }
 
 #[test]
+fn clients_hold_one_track_per_animation_and_none_played_out_of_their_sight() {
+    let dir = std::env::temp_dir().join(format!("rook-tracks-shared-{}", std::process::id()));
+    let mut session = session_with(&format!("{NPC}{PLAY}"), &["A"], 0.2, &clip_options(&dir));
+    settle(&mut session, |s| yaw(s.client(0).unwrap()) > 0.2);
+    let storage = r#"game:GetService("ServerStorage")"#;
+    let load = format!(
+        r#"
+        local animation = Instance.new("Animation")
+        animation.AnimationId = "rbxassetid://5"
+        _G.other = {NPC_ANIMATOR}:LoadAnimation(animation)
+        _G.other:Play(0, 1, 3)
+        "#
+    );
+    for (change, expected) in [
+        (load, "3"),
+        ("_G.track:AdjustSpeed(2)".to_owned(), "2"),
+        ("_G.other:Stop(0)".to_owned(), ""),
+        (
+            format!(
+                "_G.npc = workspace.NPC _G.npc.Parent = {storage} _G.track:Play(0) _G.npc.Parent = workspace"
+            ),
+            "",
+        ),
+        ("_G.track:Play(0)".to_owned(), "1"),
+        (format!("_G.npc.Parent = {storage}"), "gone"),
+        ("_G.npc.Parent = workspace".to_owned(), "1"),
+    ] {
+        session.server().run_extra_script(&change).unwrap();
+        session.run_for(0.3);
+        let client = session.client(0).unwrap();
+        if expected != "gone" {
+            assert_eq!(playing(client, NPC_ANIMATOR), expected, "{change}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn only_a_players_own_character_tracks_reach_the_others() {
     let mut session = session_with(NPC, &["A", "B"], 1.0, &Options::default());
     let play = format!(
@@ -202,13 +240,21 @@ fn the_server_bounds_what_a_client_says_about_tracks() {
 
     for n in 0..300 {
         host.deliver(b, play(100 + n, of_b, asset(), 1.0, 1.0, 0.0));
+        if n % 100 == 99 {
+            for _ in 0..60 {
+                host.step();
+                let _ = host.updates();
+            }
+        }
     }
-    let held = playing(host.server(), &own("B"));
-    assert_eq!(held.split(' ').count(), 256, "tracks of one client");
+    host.deliver(b, change(399, TrackChange::Stop { fade: 0.0 }));
+    host.step();
+    assert_eq!(playing(host.server(), &own("B")), "1", "past the limit");
     host.deliver(b, change(100, TrackChange::Stop { fade: 0.0 }));
+    host.step();
+    assert_eq!(playing(host.server(), &own("B")), "");
     host.deliver(b, play(500, of_b, asset(), 1.0, 1.0, 0.0));
-    let held = playing(host.server(), &own("B"));
-    assert_eq!(held.split(' ').count(), 256, "a stopped track makes room");
+    assert_eq!(playing(host.server(), &own("B")), "1", "room again");
 
     for n in 0..150 {
         host.deliver(

@@ -79,6 +79,22 @@ pub struct TrackChanged {
     pub message: TrackMessage,
 }
 
+pub(crate) fn reaches_clients(dom: &Dom, animator: InstanceId) -> bool {
+    let mut top = None;
+    for ancestor in dom.ancestors(animator) {
+        if ancestor == dom.root() {
+            return top.is_some_and(|service| {
+                !matches!(
+                    dom.class_name(service),
+                    "ServerStorage" | "ServerScriptService"
+                )
+            });
+        }
+        top = Some(ancestor);
+    }
+    false
+}
+
 impl Animations {
     pub(crate) fn record(&mut self, track: InstanceId, change: TrackChange) {
         let Some(animator) = self.tracks.get(&track).map(|t| t.animator) else {
@@ -92,6 +108,18 @@ impl Animations {
             from: self.replica_from.get(&track).copied(),
             message: TrackMessage { track, change },
         });
+    }
+
+    pub(crate) fn playing_replica(
+        &self,
+        from: Option<InstanceId>,
+        animator: InstanceId,
+        animation: &str,
+    ) -> Option<InstanceId> {
+        self.animators.get(&animator)?.iter().copied().find(|id| {
+            self.replica_from.get(id) == Some(&from)
+                && (self.tracks.get(id)).is_some_and(|t| t.playing && t.animation_id == animation)
+        })
     }
 
     pub(crate) fn play_of(&self, track: InstanceId, time: f32) -> Option<TrackChange> {
@@ -115,7 +143,7 @@ impl Animations {
         (animators.iter())
             .flat_map(|animator| self.animators.get(animator).into_iter().flatten())
             .filter_map(|&track| {
-                let t = self.tracks.get(&track).filter(|t| t.playing)?;
+                let t = self.tracks.get(&track).filter(|t| t.playing && t.sent)?;
                 Some(TrackChanged {
                     animator: t.animator,
                     from: self.replica_from.get(&track).copied(),

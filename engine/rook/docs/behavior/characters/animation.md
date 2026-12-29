@@ -174,6 +174,9 @@ Rook sends what is done to a track, with the track's settings at that moment, an
   A `Play` of a track that was not playing gives the receiver a new track (measured, set `npc-tracks-reg`).
   A registered clip the receiver has not fetched for another side's track reads `Looped` false, `Priority` Action and `Length` 0 in `AnimationPlayed` and one frame after it, also when the receiver registered the same clip itself (measured, set `be649-cold`).
   Approximation: Rook reads it from the second frame on, and Studio's two sessions differ on when it arrives.
+- Playing two tracks of one animation id on one Animator gives the receiver one track, and the sender keeps both (measured, sets `be649-late` and `be649-two`, both ways).
+  Each `Play` fires `AnimationPlayed` on the receiver, the last change to either track holds, and stopping either one stops it.
+- A track played while its rig is in ServerStorage or outside the DataModel never reaches a client, also when the rig enters Workspace in the same frame (measured, set `be649-two`).
 - A client that joins, or that a rig reaches later, starts a running track at `TimePosition` 0 with its current weight, speed, priority and looping (measured).
 - A client's tracks reach the server only from an Animator the server made in that player's own character: not from an NPC, even one the client owns, and not from an Animator the client made (measured).
 - The server passes them on to the other clients and never back to their player (Inference: Studio runs one player here).

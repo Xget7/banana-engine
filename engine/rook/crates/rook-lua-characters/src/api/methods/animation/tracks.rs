@@ -6,7 +6,7 @@ use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
 
-use crate::animation::replication::TrackChange;
+use crate::animation::replication::{TrackChange, reaches_clients};
 use crate::animation::track::{DEFAULT_FADE, Event, ParameterKey, Track};
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
@@ -69,7 +69,10 @@ pub(super) fn start(
         let track = a.tracks.get_mut(&this)?;
         track.play(fade, weight, speed);
         let animator = track.animator;
-        if let Some(play) = a.play_of(this, 0.0) {
+        track.sent = reaches_clients(&w.dom, animator);
+        if track.sent
+            && let Some(play) = a.play_of(this, 0.0)
+        {
             a.record(this, play);
         }
         Some(animator)

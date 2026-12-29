@@ -1,0 +1,31 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "client/probes/fade": [
+   [
+    "BE-649 late Same 0.6>0.6 | played, played",
+    "BE-649 late Other 0.6>0.6 0.8>0.8 | played, played",
+    "BE-649 late First  | played stopped, played stopped",
+    "BE-649 late Second  | played stopped, played stopped",
+    "BE-649 late Both 0.4>0.4 | played, played",
+    "done"
+   ],
+   [
+    "BE-649 late Same 0.6>0.6 | played, played",
+    "BE-649 late Other 0.6>0.6 0.8>0.8 | played, played",
+    "BE-649 late First  | played stopped, played stopped",
+    "BE-649 late Second  | played stopped, played stopped",
+    "BE-649 late Both 0.4>0.4 | played, played",
+    "done"
+   ]
+  ],
+  "server/probes/fade": [
+   [
+    "done"
+   ],
+   [
+    "done"
+   ]
+  ]
+ }
+}

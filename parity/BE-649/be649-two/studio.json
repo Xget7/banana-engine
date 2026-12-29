@@ -1,0 +1,27 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "client/probes/fade": [
+   [
+    "BE-649 own 0.6 played 2",
+    "BE-649 rig Away  0",
+    "BE-649 rig Quick  0",
+    "done"
+   ],
+   [
+    "BE-649 own 0.6 played 2",
+    "BE-649 rig Away  0",
+    "BE-649 rig Quick  0",
+    "done"
+   ]
+  ],
+  "server/probes/fade": [
+   [
+    "done"
+   ],
+   [
+    "done"
+   ]
+  ]
+ }
+}

@@ -49,15 +49,13 @@ pub(crate) fn apply(lua: &Lua, from: Option<InstanceId>, message: &TrackMessage)
             }) {
                 return Ok(());
             }
-            let same = local.filter(|&track| {
-                with_world(lua, |w| {
-                    (w.area[AT].animation.tracks.get(&track)).is_some_and(|t| {
-                        t.playing && t.animator == animator && t.animation_id == *animation
-                    })
-                })
+            let same = with_world(lua, |w| {
+                let a = &w.area[AT].animation;
+                a.playing_replica(from, animator, animation)
             });
             let Some(track) = (match same {
-                Some(track) => Some(track),
+                Some(track) if local == same => Some(track),
+                Some(track) => join(lua, key, animation, track),
                 None => load(lua, from, key, animator, animation)?,
             }) else {
                 return Ok(());
@@ -116,6 +114,37 @@ pub(crate) fn release_clips(lua: &Lua, player: InstanceId) -> ApiResult<()> {
     loading::drop_animation_clips(lua, &gone)
 }
 
+fn join(
+    lua: &Lua,
+    key: (Option<InstanceId>, InstanceId),
+    animation: &str,
+    track: InstanceId,
+) -> Option<InstanceId> {
+    if !with_world(lua, |w| admit(w, key.0, animation)) {
+        return None;
+    }
+    release(lua, key);
+    with_world(lua, |w| {
+        w.area[AT].animation.replicas.insert(key, track);
+    });
+    Some(track)
+}
+
+fn release(lua: &Lua, key: (Option<InstanceId>, InstanceId)) {
+    let playing = with_world(lua, |w| {
+        let a = &mut w.area[AT].animation;
+        let old = a.replicas.remove(&key)?;
+        a.tracks.get(&old).is_some_and(|t| t.playing).then_some(old)
+    });
+    if let Some(old) = playing {
+        tracks::halt(lua, old, 0.0);
+        with_world(lua, |w| {
+            w.area[AT].animation.forget(old);
+            w.dom.destroy(old).ok();
+        });
+    }
+}
+
 fn load(
     lua: &Lua,
     from: Option<InstanceId>,
@@ -133,18 +162,7 @@ fn load(
             .set_property_by_name(holder, "AnimationContent", content)?;
         Ok(holder)
     })?;
-    let playing = with_world(lua, |w| {
-        let a = &mut w.area[AT].animation;
-        let old = a.replicas.remove(&key)?;
-        a.tracks.get(&old).is_some_and(|t| t.playing).then_some(old)
-    });
-    if let Some(old) = playing {
-        tracks::halt(lua, old, 0.0);
-        with_world(lua, |w| {
-            w.area[AT].animation.forget(old);
-            w.dom.destroy(old).ok();
-        });
-    }
+    release(lua, key);
     let track = loading::load_track(lua, animator, holder)?;
     with_world(lua, |w| {
         let a = &mut w.area[AT].animation;
@@ -165,7 +183,7 @@ fn admit(w: &mut crate::runtime::world::World, from: Option<InstanceId>, animati
             ids.insert(animation.to_owned());
         }
     }
-    if a.replica_from.values().filter(|&&f| f == from).count() < TRACK_LIMIT {
+    if a.replicas.keys().filter(|key| key.0 == from).count() < TRACK_LIMIT {
         return true;
     }
     let done = a.replica_from.iter().find_map(|(&track, &held)| {
