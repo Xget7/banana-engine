@@ -1,18 +1,14 @@
-local run = game:GetService("RunService")
 local event = Instance.new("BindableEvent")
 event.Name = "Launch"
 event.Parent = game:GetService("ServerStorage")
 workspace:SetAttribute("Holding", true)
-event.Event:Once(function(cinema)
-  workspace.Celebration:SetAttribute("Cinema", cinema == true)
-  if cinema then
-    local duration = 6
-    local elapsed = 0
-    while elapsed < duration do
-      workspace:SetAttribute("Flyover", elapsed / duration)
-      elapsed += run.Heartbeat:Wait()
-    end
-    workspace:SetAttribute("Flyover", nil)
+local generation = 0
+event.Event:Connect(function(cinema, scene, onboard)
+  if cinema == true then
+    generation += 1
+    workspace:SetAttribute("OnboardAudio", onboard == true)
+    workspace:SetAttribute("Chapter", type(scene) == "string" and scene or "starbase")
+    workspace:SetAttribute("Take", generation)
   end
   workspace:SetAttribute("Holding", false)
 end)

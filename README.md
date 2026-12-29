@@ -11,13 +11,13 @@ Banana Engine opens `.rbxl` and `.rbxlx` places, runs server and client Luau, an
 ## Can the tower catch Super Heavy?
 
 At Boca Chica, 33 engines lift Starship and Super Heavy off the pad.
-While the stages are still joined, Starship lights its three center engines, then its three vacuum engines.
+Starship lights six engines while the stages are still joined.
 The weld releases.
 Starship keeps climbing.
 Short bursts of gas help turn Super Heavy back toward the coast.
 
-Thirteen engines brake the booster.
-Three stay lit for the final approach.
+In the standard flight, thirteen engines brake the booster.
+Three stay lit and pivot to steer the final approach.
 The tower arms swing in as the booster moves between them.
 When the engines cut out, gravity closes the last gap.
 Two steel fittings land on the rails and the carriage dips under the load.
@@ -35,17 +35,25 @@ The [server script](examples/catch.rbxlx) tracks methane, liquid oxygen and the 
 It applies impulses for thrust, drag and steering.
 Opposing jets fire at either end of the booster during the turn.
 The client uses the same flight state to drive the cameras, [exhaust and vapor](examples/starbase/film.js), and sound.
-A [WebGPU shader](examples/starbase/temper.js) darkens the steel around the engines and the separation ring as the flight progresses.
-It tracks the [moving meshes](examples/starbase/steel.js) so the marks stay on the booster when the arms close.
-The 302 people in the control room are custom R15 characters, each with a Humanoid and 15 Motor6D joints.
 
-The 114-second film opens over the production site and follows State Highway 4 to the tower.
+The [combustion shader](examples/starbase/combustion.js) tracks how much propellant has just passed through each bank of engines.
+Each [exhaust jet](examples/starbase/exhaust.js) starts at a moving nozzle, expands and mixes with its neighbors.
+When a valve closes, the last gas travels away from the nozzle while the metal cools.
+[Heat stains](examples/starbase/steel.js) follow the steel as the booster turns.
+Eight R15 operators in the control room react when both arms take the load.
+
+### Film and live replay
+
+The original 114-second film opens over the production site and follows State Highway 4 to the tower.
 For each of the 3,420 frames, Banana Engine rendered eight slightly offset views of the same instant at 3840 × 2160 with 4× MSAA.
 The recorder averaged them in linear light on the GPU.
+For the slowest shots, the engine rendered an extra view halfway between consecutive physics steps.
+
 The real-time player renders one view per frame.
-The playable flight lasts 49.2 seconds, plus the optional six-second flyover.
-The film slows the separation, return and catch.
-For the slowest shots, the engine renders an extra view halfway between consecutive physics steps.
+The standard flight takes about 49 seconds.
+The live cinematic replay spans 2 minutes and 46 seconds, including the flight from the factory to the launch pad.
+Its [landing sequence](examples/starbase/CREDITS.md#starship-and-super-heavy) recreates a burn that steps down from twelve engines to five and finally two.
+The **Tres Raptor** chapter shows the three-engine approach.
 
 The world uses one stud per meter and gravity of 9.81 studs per second squared.
 Flight distances and times are compressed.
@@ -83,14 +91,18 @@ Open [Starbase](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covere
 
 The launcher waits for assets to load before liftoff.
 It serves the [local meshes, textures and audio](examples/starbase/packages/) alongside the place.
-The [cinema setting](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema) starts over the high bays, renders the [lagoon](examples/starbase/coast.js) and takes more samples through the vapor.
+The [live replay](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema&chapters&onboardAudio) opens over the high bays.
+The chapter menu jumps to individual scenes, including the 33 engines at liftoff, hot staging and the side view of the catch.
+In replay mode, **Space** pauses the flight and **R** restarts the selected chapter.
 The [raw view](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&raw) skips the exhaust, vapor, heat stains and color grade.
 The player uses a fallback avatar when the standard character packages are absent.
 
-With [Chrome configured](web/chrome.mjs), the flight test runs the physics in a worker and the [WebGPU test](examples/raptors.test.mjs) checks the lit nozzles, vapor and heat stains.
+With [Chrome configured](web/chrome.mjs), the flight test runs the physics in a worker.
+The [replay test](examples/replay.test.mjs) checks engine steering, cutoff and capture across scene changes.
+The [WebGPU test](examples/raptors.test.mjs) checks plume motion, ignition through clouds, nozzle counts and heat stains.
 
 ```sh
-node --test examples/catch.test.mjs examples/raptors.test.mjs
+node --test examples/catch.test.mjs examples/replay.test.mjs examples/raptors.test.mjs
 ```
 
 ## Open another place

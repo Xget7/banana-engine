@@ -169,9 +169,8 @@ export function depthPass(device, uniform) {
       colorAttachments: [],
       depthStencilAttachment: {
         view,
-        depthLoadOp: 'clear',
+        depthLoadOp: 'load',
         depthStoreOp: 'store',
-        depthClearValue: 0,
       },
     });
     pass.setPipeline(pipeline);

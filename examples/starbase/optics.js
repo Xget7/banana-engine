@@ -1,3 +1,79 @@
+import { ports } from './ports.js';
+
+const couplings = ports.map(([x, y, z], i) => {
+  const beams = [];
+  for (const [j, [ax, ay, az, radius]] of ports.entries()) {
+    if (i === j || i < 33 !== j < 33) continue;
+    const dx = ax - x,
+      dy = ay - y - 0.51,
+      dz = az - z;
+    const d = Math.hypot(dx, dy, dz);
+    if (d >= 4.6) continue;
+    const energy = ((radius * radius) / (d * d)) * (1 - (d / 4.6) ** 2) ** 2;
+    beams.push([j, dx / d, dy / d, dz / d, energy]);
+  }
+  return beams;
+});
+
+function sensor(i) {
+  if (i < 3) return i === 0 ? 0 : 1;
+  if (i < 13) return i === 3 || i === 7 || i === 10 ? 2 : 3;
+  if (i < 33) return 4;
+  return i < 36 ? 5 : 6;
+}
+
+const thermal = 92 + ports.length * 4;
+const reflections = thermal + ports.length * 4;
+const wake = reflections + ports.length * 4;
+export const lensSize = wake + ports.length * 4;
+
+export function streaming(values) {
+  if (values[wake] < 0) return values[47] > 0 && values[3] - values[47] < 0.46;
+  for (let k = wake; k < values.length; k++) if (values[k] > 0.001) return true;
+  return false;
+}
+
+function irradiance(values, sample) {
+  if (sample.length < 93) {
+    values.fill(0, thermal);
+    values[wake] = -1;
+    return;
+  }
+  const t = sample[67];
+  for (let i = 0; i < ports.length; i++) {
+    const k = thermal + 4 * i;
+    const offset = 72 + 3 * sensor(i);
+    const slot = wake + 4 * i;
+    values[slot] = sample[offset];
+    for (let j = 1; j < 4; j++) values[slot + j] = sample[offset + 20 + j] ?? values[slot];
+    const feed = sample[offset];
+    const variation =
+      0.084 * Math.sin(t * 31.1 + 1.92 * i) + 0.068 * Math.sin(t * (46.3 + 0.27 * i) + 8.3 * i);
+    values[k] = feed;
+    values[k + 1] = sample[offset + 1];
+    values[k + 2] = sample[offset + 2];
+    values[k + 3] = feed * (1 + variation);
+  }
+  for (let i = 0; i < ports.length; i++) {
+    let x = 0,
+      y = 0,
+      z = 0,
+      power = 0;
+    for (const [j, dx, dy, dz, energy] of couplings[i]) {
+      const q = energy * values[thermal + 4 * j + 3];
+      x += dx * q;
+      y += dy * q;
+      z += dz * q;
+      power += q;
+    }
+    const k = reflections + 4 * i;
+    values[k] = x;
+    values[k + 1] = y;
+    values[k + 2] = z;
+    values[k + 3] = power;
+  }
+}
+
 export const optics = `
 struct Arm {origin:vec4f,up:vec4f,right:vec4f}
 struct Flight {
@@ -16,11 +92,45 @@ struct Flight {
   control: vec4f,
   sun: vec4f,
   arms: array<Arm,2>,
-  ports: array<vec4f,39>
+  ports: array<vec4f,39>,
+  sky: vec4f,
+  chart: vec4f,
+  hinge: vec4f,
+  thermal: array<vec4f,39>,
+  reflections: array<vec4f,39>,
+  wake: array<vec4f,39>
 }
 @group(0) @binding(0) var<uniform> f: Flight;
 @group(0) @binding(1) var randomField: texture_3d<f32>;
 @group(0) @binding(2) var repeatSampler: sampler;
+
+fn scoped()->bool{
+  return f.wake[0].x>=0.;
+}
+
+fn flowClock()->f32{
+  return select(f.time,f.sky.y,f.sky.x>=0.);
+}
+
+fn rising()->bool{
+  return f.sky.x>=0. && f.sky.y<46.75;
+}
+
+fn directs(i:u32)->bool{
+  return i<3u && !(i==0u && f.sky.w>=1. && f.sky.w<=3.);
+}
+
+fn swivel(v:vec3f)->vec3f{
+  let x=f.hinge.w*v.x-f.hinge.z*v.y;
+  let y=f.hinge.z*v.x+f.hinge.w*v.y;
+  return vec3f(x,f.hinge.y*y-f.hinge.x*v.z,f.hinge.x*y+f.hinge.y*v.z);
+}
+
+fn bell(p:vec3f,i:u32)->vec3f{
+  if(!directs(i)){return p;}
+  let pivot=vec3f(0.,2.69,0.);
+  return pivot+swivel(p-pivot);
+}
 
 fn field(q:vec3f)->vec4f{
   return textureSampleLevel(randomField,repeatSampler,q/64.0,0.0);
@@ -56,6 +166,13 @@ fn pixel(p:vec3f)->vec3f{
   return vec3f(0.5+0.5*vec2f(dot(d,f.right)/f.aspect,-dot(d,f.up))/(f.lens*k),k);
 }
 @group(0) @binding(3) var silhouettes: texture_depth_2d;
+fn eyeHeight()->f32{
+  let remote=f.eye.y<155. && distance(f.booster,f.eye)>665.;
+  return select(max(0.,f.sky.x+48.+f.eye.y-f.booster.y),max(0.,f.eye.y),remote);
+}
+fn mapOrigin()->vec2f{
+  return f.eye.xz*.001+(f.chart.xy-f.booster.xz*.001)*smoothstep(1600.,6500.,eyeHeight());
+}
 fn vehicleDepth(dir:vec3f,uv:vec2f)->f32{
   let coord=vec2i(uv*vec2f(f.width,f.height));
   let inverse=textureLoad(silhouettes,coord,0);
@@ -66,9 +183,18 @@ fn vehicleDepth(dir:vec3f,uv:vec2f)->f32{
 export function readLens(lines, uniforms, width, height) {
   const prefix = 'client Output StarbaseLens ';
   for (let i = lines.length - 1; i >= 0; i--) {
+    if (lines[i] === 'client Output StarbaseInterior') return false;
     if (!lines[i].startsWith(prefix)) continue;
     const v = lines[i].slice(prefix.length).trim().split(/\s+/).map(Number);
-    if (v.length !== 66 || !v.every(Number.isFinite)) continue;
+    if (
+      (v.length !== 114 &&
+        v.length !== 93 &&
+        v.length !== 72 &&
+        v.length !== 70 &&
+        v.length !== 66) ||
+      !v.every(Number.isFinite)
+    )
+      continue;
     const [time, boost, thrust, count, fov, x, y, z, ux, uy, uz, rx, ry, rz] = v;
     uniforms.set([
       x,
@@ -103,7 +229,11 @@ export function readLens(lines, uniforms, width, height) {
       const i = 48 + j * 3;
       uniforms.set(v.slice(i, i + 3), 56 + j * 4);
     }
+    uniforms.set(v.length >= 70 ? v.slice(66, 70) : [-1, 0, 0, 0], 236);
+    const xTurn = v[70] ?? 0;
+    const zTurn = v[71] ?? 0;
+    uniforms.set([Math.sin(xTurn), Math.cos(xTurn), Math.sin(zTurn), Math.cos(zTurn)], 244);
+    irradiance(uniforms, v);
     return true;
   }
-  return false;
 }

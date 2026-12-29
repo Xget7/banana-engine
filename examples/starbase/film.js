@@ -1,6 +1,9 @@
+import { chapters } from './chapters.js';
+import { combustion, refraction } from './combustion.js';
 import { depthPass } from './depth.js';
 import { exhaust } from './exhaust.js';
-import { optics, readLens } from './optics.js';
+import { lensSize, optics, readLens, streaming } from './optics.js';
+import { atlas, globe, locate } from './planet.js';
 import { ports } from './ports.js';
 import { steam } from './steam.js';
 import { weatherPass } from './steel.js';
@@ -10,11 +13,13 @@ const composite = `
 @group(1) @binding(1) var smoke: texture_2d<f32>;
 @group(1) @binding(2) var fire: texture_2d<f32>;
 @group(1) @binding(3) var bilinear: sampler;
+@group(1) @binding(9) var weather: texture_2d<f32>;
 
 fn hot(uv:vec2f)->vec3f {
   return textureSampleLevel(fire,bilinear,uv,0.0).rgb;
 }
 
+${refraction}
 fn wash(uv:vec2f,source:vec4f)->vec3f{
   let d=ray(uv);
   let p=f.eye-f.booster+35.75*f.axis;
@@ -28,12 +33,12 @@ fn wash(uv:vec2f,source:vec4f)->vec3f{
   let radius=4.65+.087*max(down,0.);
   let across=vec2f(dot(q,f.lateral),dot(q,transverse));
   let pan=length(across)/radius;
-  let ramp=smoothstep(-.02,3.06,down)*smoothstep(.37,.67,side);
+  let ramp=smoothstep(.54,8.06,down)*smoothstep(.37,.67,side);
   let amplitude=ramp*(1.-smoothstep(.96,1.2,pan));
   let base=source.rgb;
   if(t<=0. || amplitude<.001){return base;}
   let altitude=down/(1.+.032*down);
-  let flow=vec3f(across,.61*altitude-f.time*8.83);
+  let flow=vec3f(across,.61*altitude-flowClock()*8.83);
   let curls=field(flow*.83);
   let billow=field(1.74*flow+1.38*curls.rgb);
   let seam=field(vec3f(flow.xy*6.2,flow.z*2.11)+3.7*billow.zxy+2.1*curls.xyw);
@@ -47,7 +52,7 @@ fn wash(uv:vec2f,source:vec4f)->vec3f{
   let drift=mix(cold,warm,saturate(.95*falloff-.37+.77*billow.r+.22*(seam.r-.5)));
   let scale=(.26+.44*scatter+.54*ribbon)*(.75+.25*falloff);
   let g=base*drift*scale+glow*min(1.,base.b*2.);
-  return mix(base,g,amplitude);
+  return mix(base,g,amplitude*.54);
 }
 
 fn seatShade(dir:vec3f)->f32{
@@ -82,24 +87,15 @@ fn finish(in:Screen)->@location(0) vec4f{
   let uv=in.uv;
   let pixelSize=1.0/vec2f(f.width,f.height);
   let emission=textureSampleLevel(fire,bilinear,uv,0.0);
-  var gas=emission.rgb;
-  if(f.engines>16. && f.time>4.2 && gas.b>.005){
+  let haze=heatHaze(uv,emission);
+  let offset=haze.offset;
+  let aura=haze.glow;
+  var gas=hot(uv+haze.bend);
+  if(f.engines>16. && f.time>4.2 && !rising() && gas.b>.005){
     gas=wash(uv,emission)*(1.-.092*min(1.,emission.a));
   }
-  let vapor=textureSampleLevel(smoke,bilinear,uv,0.0)*(1.0-0.87*min(1.0,emission.a));
-  var aura=vec3f(0);
-  let delta=vec2f(1.0/f.aspect,1.0);
-  for(var i=0;i<13;i++){
-    let a=f32(i)*2.399963;
-    let p=uv+delta*vec2f(cos(a),sin(a))*(0.002+0.00021*f32(i*i));
-    aura+=min(hot(p),vec3f(1.7));
-  }
-  aura*=0.033;
+  let vapor=textureSampleLevel(smoke,bilinear,uv+.72*offset,0.0)*(1.0-0.87*min(1.0,emission.a));
   let intensity=dot(gas+aura,vec3f(0.42,0.44,0.14));
-  let heat=field(vec3f(uv*vec2f(230.0*f.aspect,64.0),f.time*23.0)).xy-0.5;
-  let boil=field(vec3f(uv*vec2f(88.*f.aspect,54.)+heat*.27,f.time*14.33)).zw-.5;
-  let shimmer=(heat+boil*1.4)*delta*(.00093+.00165*smoothstep(.23,.88,intensity));
-  let offset=shimmer*smoothstep(.01,.35,intensity);
   let screenColor=textureSampleLevel(scene,bilinear,uv+offset,0.0).rgb;
   let average=(textureSampleLevel(scene,bilinear,uv+pixelSize*vec2f(1.0,0.0),0.0).rgb+
                textureSampleLevel(scene,bilinear,uv-pixelSize*vec2f(1.0,0.0),0.0).rgb+
@@ -109,25 +105,39 @@ fn finish(in:Screen)->@location(0) vec4f{
   var color=screenColor+clarity*(1.0-min(1.0,intensity*6.0));
   if(f.time<0.){
     let view=ray(uv);
+    let existing=color;
     let elevation=max(0.,-view.y);
     let distance=min(25000.,f.eye.y/max(.001,elevation));
     let shore=smoothstep(.0,.083,elevation);
-    let sky=vec3f(.694,.762,.813)+vec3f(.143,.068,-.041)*(.6+.4*dot(view,normalize(f.sun.xyz)));
+    let sky=vec3f(.628,.766,.885)+vec3f(.154,.078,-.025)*(.6+.4*dot(view,normalize(f.sun.xyz)));
     let luma=dot(color,vec3f(.2126,.7152,.0722));
     let exposure=1.+.575*(1.-smoothstep(.17,.79,luma));
     let land=saturate((color*vec3f(1.05,1.075,1.05)-.031)*exposure+vec3f(.073,.071,.068));
-    let air=1.-exp(-max(0.,distance-315.)*.000079);
+    let air=1.-exp(-max(0.,distance-400.)*.000049);
     let haze=pow(max(0.,1.-abs(view.y)*7.4),2.);
     let moist=field(vec3f(view.xz*16.,view.y*10.)).x;
-    let horizon=(1.-smoothstep(-.05,.22,view.y))*(.39+.085*moist+.313*haze);
+    let horizon=(1.-smoothstep(-.05,.22,view.y))*(.235+.065*moist+.357*haze);
     let bank=smoothstep(.085,.24,elevation)*(1.-smoothstep(.32,.72,elevation));
     let bounce=vec3f(1.,.879,.74)*(.012*bank+.023*haze);
-    color=mix(mix(color,sky,horizon),mix(land,sky,air),shore)+bounce;
+    let finish=mix(mix(color,sky,horizon),mix(land,sky,air),shore)+bounce;
+    let approach=smoothstep(.0,4.6,-f.time);
+    let weight=select(approach,1.,f.sky.x<0.);
+    color=mix(existing,finish,weight);
   }
   if(f.time>32. && abs(f.eye.z)<28. && abs(f.booster.y+27.-f.railTop)<1.){
     color*=seatShade(ray(uv));
   }
-  if(f.time>=12.35 && f.time<24.37){
+  if(f.sky.x>=0.){
+    let d=ray(uv);
+    let h=eyeHeight()*.001;
+    let depth=vehicleDepth(d,uv);
+    if(h>1.6 && depth>82000.){
+      color=aloft(ray(uv+offset),h,color);
+    }
+    color=shorelineMist(d,h,depth,color);
+    if(h<14.){color=sunlight(uv,d,color);}
+  }
+  if(f.sky.x<0. && f.time>=12.35 && f.time<24.37){
     let v=ray(uv);
     let depth=vehicleDepth(v,uv);
     if(depth>550.){
@@ -138,38 +148,65 @@ fn finish(in:Screen)->@location(0) vec4f{
       color=mix(color,scatter,(1.-cloud*.46)*air);
     }
   }
+  let background=textureSampleLevel(weather,bilinear,uv+offset,0.);
+  color=background.rgb+color*(1.-background.a);
   if(f.time>23.){
     let opacity=1.-exp(-.98*max(0.,gas.b-.3*gas.r));
     color*=mix(vec3f(1.),vec3f(.28,.556,.893),opacity*(1.-min(1.,emission.a)));
   }
+  if(f.sky.x>=0. && f.sky.y>111.){
+    let fuel=1.-exp(-1.15*max(0.,gas.r-1.45*gas.b));
+    color*=mix(vec3f(1.),vec3f(.95,.5,.1),fuel*(1.-min(1.,emission.a)));
+  }
+  var foreground=vapor;
+  if(rising()){
+    if(f.sky.x>20. && f.sky.x<450. && vapor.a>.001){
+      let d=ray(uv);
+      let along=dot(f.booster.xz-f.eye.xz,d.xz)/max(.0001,dot(d.xz,d.xz));
+      let high=f.eye.y+max(along,0.)*d.y;
+      let reveal=smoothstep(29.,98.,high)*smoothstep(24.,78.,f.sky.x);
+      let share=clamp(reveal*vapor.a,0.,.988);
+      let back=share/max(.0001,1.-vapor.a+share);
+      color=mix(color,vapor.rgb/vapor.a,back);
+      foreground*=1.-reveal;
+    }
+    let glow=max(gas.r,max(gas.g,gas.b));
+    let warmth=saturate((gas.r-.8*gas.b)/max(.04,glow));
+    let veil=(1.-exp(-1.35*max(0.,glow-.04)))*(1.-min(1.,emission.a));
+    color*=mix(vec3f(1.),mix(vec3f(.58,.54,.78),vec3f(.93,.58,.34),warmth),veil);
+  }
   let flare=gas+aura*vec3f(0.45,0.416,0.4);
-  color=vec3f(1.0)-(1.0-color)*exp(-flare);
-  color=color*(1.0-vapor.a)+vapor.rgb;
+  if(scoped() && rising() && f.engines>16.){
+    let hood=smoothstep(.15,.77,emission.a);
+    let transmission=mix(vec3f(1.),vec3f(.7,.68,.567),hood);
+    let discharge=mix(vec3f(1.),vec3f(.982,.901,.777),hood);
+    color=vec3f(1.)-(1.-color*transmission)*exp(-flare*discharge);
+  }else{
+    color=vec3f(1.0)-(1.0-color)*exp(-flare);
+  }
+  color=color*(1.0-foreground.a)+foreground.rgb;
   let luma=dot(color,vec3f(0.2126,0.7152,0.0722));
   let shade=smoothstep(0.05,0.85,luma);
   let lift=mix(vec3f(0.012,0.022,0.039),vec3f(0.026,0.016,-0.003),shade);
   let edge=uv-vec2f(0.5);
-  let grain=(hash(in.position.xy+floor(f.time*48.0))-0.5)*0.0065;
+  let grain=(hash(in.position.xy+floor(flowClock()*48.0))-0.5)*0.0065;
   let graded=(color-0.36)*1.065+0.36+lift;
   let outColor=graded*(1.0-0.19*dot(edge,edge))+grain;
   return vec4f(saturate(outColor),1.0);
 }
 `;
 
-export function attach({ canvas, query, fire }) {
-  let started = false;
-  function progress({ state }) {
-    if (started || state === 'loading') return;
-    started = true;
-    fire('Launch', options.has('cinema'));
-  }
+export function attach(api) {
+  const { canvas, query } = api;
   const options = new URLSearchParams(query);
+  const controls = chapters(api, options);
+  const { key, progress } = controls;
   const context = canvas.getContext('webgpu');
   const config = context?.getConfiguration?.();
-  if (!config || options.has('raw')) return { progress };
+  if (!config || options.has('raw')) return { key, progress };
   const { device, format } = config;
   const full = options.has('cinema');
-  const values = new Float32Array(80 + ports.length * 4);
+  const values = new Float32Array(lensSize);
   values.set(ports.flat(), 80);
   values[27] = Number(full);
   const uniform = device.createBuffer({
@@ -196,7 +233,11 @@ export function attach({ canvas, query, fire }) {
     { bytesPerRow: 256, rowsPerImage: 64 },
     [64, 64, 64],
   );
-  const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+  const sampler = device.createSampler({
+    magFilter: 'linear',
+    minFilter: 'linear',
+    mipmapFilter: 'linear',
+  });
   const repeat = device.createSampler({
     magFilter: 'linear',
     minFilter: 'linear',
@@ -220,13 +261,15 @@ export function attach({ canvas, query, fire }) {
       entries: resources.map((resource, binding) => ({ resource, binding })),
     });
   }
-  const patina = weatherPass(device, format, uniform, noise, repeat);
+  const maps = atlas(device);
+  const patina = weatherPass(device, format, uniform, noise, repeat, full);
   const cover = depthPass(device, uniform);
   let shared, depth, mask;
   const layers = device.createBindGroupLayout({
     entries: [
       ...[0, 1, 2].map((binding) => ({ binding, visibility: fs, texture: {} })),
       { binding: 3, visibility: fs, sampler: {} },
+      ...[4, 5, 6, 7, 8, 9].map((binding) => ({ binding, visibility: fs, texture: {} })),
     ],
   });
   const add = { srcFactor: 'one', dstFactor: 'one', operation: 'add' };
@@ -239,25 +282,30 @@ export function attach({ canvas, query, fire }) {
       label: fragment,
       layout,
       vertex: { module, entryPoint: vertex },
-      fragment: { module, entryPoint: fragment, targets: [target] },
+      fragment: {
+        module,
+        entryPoint: fragment,
+        targets: Array.isArray(target) ? target : [target],
+      },
     });
   }
-  const mist = pipeline(steam, 'vapor', { format: 'rgba16float' });
+  const mist = pipeline(steam, 'vapor', [{ format: 'rgba16float' }, { format: 'rgba16float' }]);
   const jets = pipeline(
-    exhaust,
+    exhaust + combustion,
     'gases',
     { format: 'rgba16float', blend: { color: add, alpha: add } },
     'nozzle',
   );
-  const grade = pipeline(composite, 'finish', { format });
+  const grade = pipeline(globe + composite, 'finish', { format });
   let source,
     cloud,
+    weather,
     glow,
     images,
     frames = 0,
     valid = false;
   function resize(width, height) {
-    for (const image of [source, cloud, glow, depth]) image?.destroy();
+    for (const image of [source, cloud, weather, glow, depth]) image?.destroy();
     depth = device.createTexture({
       size: [width, height],
       format: 'depth32float',
@@ -281,10 +329,19 @@ export function attach({ canvas, query, fire }) {
       });
     }
     cloud = layer(full ? 2 : 3);
+    weather = layer(full ? 2 : 3);
     glow = layer(1);
-    images = group(layers, [source.createView(), cloud.createView(), glow.createView(), sampler]);
+    images = group(layers, [
+      source.createView(),
+      cloud.createView(),
+      glow.createView(),
+      sampler,
+      ...maps,
+      weather.createView(),
+    ]);
   }
   return {
+    key,
     progress,
     frame() {
       const state = context.getConfiguration();
@@ -294,25 +351,25 @@ export function attach({ canvas, query, fire }) {
       }
     },
     read(lines) {
-      valid = readLens(lines, values, canvas.width, canvas.height) || valid;
+      valid = readLens(lines, values, canvas.width, canvas.height) ?? valid;
       if (window.rookLoad.frames === frames || !valid) return;
+      if (window.rookLoad.state === 'loading' && window.rookLoad.pending) return;
       frames = window.rookLoad.frames;
       const target = context.getCurrentTexture();
       const { width, height } = target;
       if (!source || source.width !== width || source.height !== height) resize(width, height);
+      locate(values);
       device.queue.writeBuffer(uniform, 0, values);
       const encoder = device.createCommandEncoder();
       encoder.copyTextureToTexture({ texture: target }, { texture: source }, [width, height]);
-      function draw(output, program, count, instances = 1, material = null) {
+      function draw(outputs, program, count, instances = 1, material = null) {
         const pass = encoder.beginRenderPass({
-          colorAttachments: [
-            {
-              view: output.createView(),
-              loadOp: 'clear',
-              clearValue: [0, 0, 0, 0],
-              storeOp: 'store',
-            },
-          ],
+          colorAttachments: outputs.map((output) => ({
+            view: output.createView(),
+            loadOp: 'clear',
+            clearValue: [0, 0, 0, 0],
+            storeOp: 'store',
+          })),
         });
         if (instances) {
           pass.setPipeline(program);
@@ -322,12 +379,11 @@ export function attach({ canvas, query, fire }) {
         }
         pass.end();
       }
-      patina(encoder, target, source, mask, values[3]);
-      cover(encoder, mask);
-      draw(cloud, mist, 3);
-      const cooling = values[47] > 0 && values[3] - values[47] < 0.46;
-      draw(glow, jets, 6, values[15] > 0 || values[19] > 0 || cooling ? 39 : 0);
-      draw(target, grade, 3, 1, images);
+      patina(encoder, target, source, mask, values);
+      if (values[236] < 0) cover(encoder, mask);
+      draw([cloud, weather], mist, 3);
+      draw([glow], jets, 6, values[15] > 0 || values[19] > 0 || streaming(values) ? 40 : 0);
+      draw([target], grade, 3, 1, images);
       device.queue.submit([encoder.finish()]);
     },
   };

@@ -21,11 +21,33 @@ async function photograph() {
   );
   window.rookLoad = { frames: 0 };
   const lens = attach({ canvas, query: 'cinema' });
-  function apertures(time, count, ship = 0, side = 0, steel = false) {
+  function apertures(time, count, ship = 0, side = 0, steel = false, live = 0) {
     const bank = [0, 3, 13].map((limit) => (count > limit ? 0.8 : 0));
     const axis = [0, 1, 0, 1, 0, 0];
     const view = side ? [40, 0, side, 130, 0, 1, 0, 1, 0, 0] : [10, 0, 500, 0, 0, 0, 1, 1, 0, 0];
+    if (live) view.splice(0, 7, 20, 0, 554, 94, 0, 1, 0);
+    const relight = count === 12;
+    if (relight)
+      view.splice(
+        0,
+        10,
+        54.29,
+        468.2,
+        1450.54,
+        -96.45,
+        0.0279,
+        0.9812,
+        -0.1911,
+        -0.9011,
+        -0.0581,
+        -0.4297,
+      );
+    const bench = count === 1;
+    if (bench) view.splice(0, 4, 16, 0.61307, 563.45, 17);
+    const mount = side === 48 && count > 0;
+    if (mount) view[2] = 10;
     const heavy = [0, side || (ship ? 350 : 600), 0, ...axis];
+    if (relight) heavy.splice(0, 9, 440.47, 1492.81, 0, 0.5505, 0.8349, 0, 0.8349, -0.5505, 0);
     const stage = [0, ship ? 590 : 730, 0, ...axis];
     const sample = [
       time,
@@ -58,6 +80,24 @@ async function photograph() {
       -6,
       ...axis,
     ];
+    if (live || relight) {
+      let phase = [260, live, 16, 0];
+      let flow = [1, 1, 1, 1, 1, 0, 0];
+      if (relight) {
+        phase = [1505.4, 112.383, 368.727, 1];
+        flow = [0, 0.84, 0.89, 0.89, 0, 0, 0];
+      } else if (bench) {
+        phase = [550, live, 376, 4];
+        flow = [live > 122 ? 0 : 0.84, 0, 0, 0, 0, 0, 0];
+      }
+      sample.push(
+        ...phase,
+        0,
+        0,
+        ...flow.flatMap((x) => [x, 0.72, 0.6]),
+        ...flow.flatMap((x) => [x, x, x]),
+      );
+    }
     lens.frame();
     const encoder = device.createCommandEncoder();
     encoder
@@ -77,6 +117,19 @@ async function photograph() {
     lens.read([`client Output StarbaseLens ${sample.join(' ')}`]);
     copy.drawImage(canvas, 0, 0);
     const pixels = copy.getImageData(0, 0, n, n).data;
+    if (relight) {
+      let amber = 0;
+      for (let y = 289; y < 325; y++) {
+        const x = Math.round(268 + 0.59 * (y - 289));
+        for (let dx = -5; dx <= 5; dx++) {
+          const k = 4 * (y * n + x + dx);
+          amber += pixels[k] - pixels[k + 2];
+        }
+      }
+      return amber / (36 * 11);
+    }
+    if (bench) return copy.getImageData(204, 193, 104, 172).data;
+    if (live) return copy.getImageData(195, 192, 122, 215).data;
     if (steel) {
       function green(x, y) {
         let sum = 0;
@@ -86,6 +139,13 @@ async function photograph() {
         return sum / 21;
       }
       return [green(256, 422), green(256, 256), green(194, 422), green(256, 77)];
+    }
+    if (mount) {
+      let intensity = 0;
+      for (let x = 242; x < 270; x++) {
+        intensity = Math.max(intensity, pixels[(256 * n + x) * 4 + 1]);
+      }
+      return intensity;
     }
     if (side) {
       const rows = side < 100 ? n : Math.floor(n * 0.8);
@@ -121,9 +181,27 @@ async function photograph() {
     apertures(41, 0),
   ];
   const stray = [apertures(1.1, 0, 0, 48), apertures(10.5, 33, 0, 500)];
+  const relight = apertures(25.03, 12);
+  const mount = apertures(2.62, 33, 0, 48);
   const patina = [1, 44, 1].map((time) => apertures(time, 0, 0, 400, true));
+  const [a, b] = [23, 23.05].map((live) => apertures(10.98, 33, 0, 0, false, live));
+  const [lit, later, off] = [121, 121.05, 123].map((t) => apertures(31, 1, 0, 0, false, t));
+  function change(first, second) {
+    let total = 0;
+    for (let i = 1; i < first.length; i += 4) total += Math.abs(first[i] - second[i]);
+    return (4 * total) / first.length;
+  }
   device.destroy();
-  return { rows, stray, patina };
+  return {
+    rows,
+    stray,
+    patina,
+    mount,
+    relight,
+    movement: change(a, b),
+    near: change(lit, later),
+    dark: change(off, new Uint8Array(off.length)),
+  };
 }
 
 test('flight separates the bells, confines the vapor and heats only exposed metal', async () => {
@@ -149,6 +227,20 @@ test('flight separates the bells, confines the vapor and heats only exposed meta
       assert.fail(exceptionDetails.exception?.description || exceptionDetails.text);
     const { rows: banks, stray, patina } = result.value;
     const [clean, caught, reset] = patina;
+    assert.ok(
+      result.value.movement > 6,
+      `stationary plume at fixed camera, change ${result.value.movement}`,
+    );
+    assert.ok(
+      result.value.relight > 28,
+      `distant clouds obscured the ignition, color difference ${result.value.relight}`,
+    );
+    assert.ok(result.value.near > 12, `motionless gas at the nozzle, change ${result.value.near}`);
+    assert.ok(result.value.dark < 4, `spent jet kept glowing at ${result.value.dark}`);
+    assert.ok(
+      result.value.mount < 36,
+      `flames pierced the launch table at intensity ${result.value.mount}`,
+    );
 
     assert.ok(caught[0] < clean[0] - 22, 'steel beside the engines stayed clean');
     assert.deepEqual(reset, clean, 'new flight carried over the previous burn');

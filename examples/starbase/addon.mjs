@@ -3,10 +3,13 @@ export default function starbase() {
     title: 'Starbase',
     page: ['film.js'],
     files: [
+      'chapters.js',
+      'combustion.js',
       'depth.js',
       'exhaust.js',
       'steam.js',
       'optics.js',
+      'planet.js',
       'ports.js',
       'temper.js',
       'steel.js',
