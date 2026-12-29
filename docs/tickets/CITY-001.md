@@ -27,8 +27,6 @@ Keep the local user's controls independent.
 The [BananaEngine add-on](../../player) now runs on 127.0.0.1 port 4173.
 The editor shows Reef as Bubbles and Alma as Pixel.
 
-[Building](CITY-001-building.png) · [Review after zoom](CITY-001-review.png)
-
 The simulation creates a Player and calls LoadCharacter for each crew member.
 The initial placement uses PivotTo once per spawn.
 All travel uses Humanoid controls.
