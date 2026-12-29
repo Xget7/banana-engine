@@ -55,7 +55,7 @@ try {
     await click('.go');
     await until("typeof window.finish==='function'", 'drawing request');
   };
-  const tag = () => read("el('.chat-tag')?.innerText.trim() ?? null");
+  const tag = () => read("el('.recipient')?.innerText.trim() ?? null");
   await tab.playable();
   await until("el('.live-work .job b')?.innerText==='Coin counter'", 'screen in the sidebar');
   assert.equal(await read("document.querySelectorAll('#planner aside textarea').length"), 0);
@@ -68,7 +68,7 @@ try {
 
   const revise = `Array.from(document.querySelectorAll('#planner .live-work button')).find(button=>button.innerText==='Revise').click()`;
   await read(revise);
-  assert.equal(await tag(), 'Revise Coin counter');
+  assert.equal(await tag(), 'Editing Coin counter');
   assert.equal(await read("document.activeElement===el('.prompt textarea')"), true);
   await wait(400);
   await tab.keep('game-ui-revise');
@@ -77,7 +77,7 @@ try {
   assert.equal(await read("el('.go').disabled"), true);
   assert.deepEqual(await read('requests.at(-1).base'), { job: 'coins', path: 'ui/coins' });
   await read('finish()');
-  await until("!el('.chat-tag')", 'revision sent');
+  await until("!el('.recipient')", 'revision sent');
   assert.equal(await read("el('.build-message').dataset.state"), 'Ready');
 
   await read(revise);
@@ -85,12 +85,12 @@ try {
   await read('finish()');
   await until("el('.idea-heading')?.innerText==='Which value does it show?'", 'question');
   assert.equal(await read("el('.prompt textarea').value"), 'unclear');
-  assert.equal(await tag(), 'Revise Make it larger');
+  assert.equal(await tag(), 'Editing Make it larger');
   await draw('offline');
   await read('finish()');
   await until("el('#worker-list > [role=alert]')?.textContent==='Workflow unavailable'", 'failure');
   assert.equal(await read("el('.prompt textarea').value"), 'offline');
-  await click('.chat-tag');
+  await click('.recipient');
   assert.equal(await read("el('.idea-copy [role=alert]')"), null);
   assert.equal(await read("el('.idea-heading').innerText"), 'Where is the finish line?');
 
@@ -106,13 +106,13 @@ try {
     await wait(200);
     assert(
       await read(`{
-        const form=el('form'), box=form.getBoundingClientRect(), chip=el('.chat-tag').getBoundingClientRect();
+        const form=el('form'), box=form.getBoundingClientRect(), chip=el('.recipient').getBoundingClientRect();
         const grip=el('.chat-grip').getBoundingClientRect();
         box.left>=0 && box.right<=innerWidth && form.scrollWidth<=form.clientWidth && chip.right<=grip.left
       }`),
       'revision fits at ' + width,
     );
-    await click('.chat-tag');
+    await click('.recipient');
   }
   assert.deepEqual(
     tab.complaints.filter((text) => !text.includes('502')),

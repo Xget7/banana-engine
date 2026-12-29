@@ -59,6 +59,8 @@ export function validHud(hud) {
       (most) => most === undefined || (Number.isSafeInteger(most) && most > 0),
     ) &&
     (hud.omnibox.spots === undefined || typeof hud.omnibox.spots === 'boolean') &&
+    (hud.omnibox.specialists === undefined ||
+      list(hud.omnibox.specialists, ({ role, label }) => text(role) && text(label))) &&
     (hud.roster === undefined || validRoster(hud.roster)) &&
     (hud.model === undefined || (text(hud.model.id) && text(hud.model.label))) &&
     list(
@@ -79,6 +81,32 @@ export const targetName = (path) =>
     .slice(path.lastIndexOf('/') + 1)
     .replace(/^[A-Z][0-9a-f]{6,}_/, '')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+
+export const shortLabel = (label) => label.replace(/ Specialist$/, '');
+
+export function recipient({ specialists = [], chosen, replying, asker, editing }) {
+  if (editing) return { kind: 'revision', label: 'Editing ' + editing };
+  if (replying) return { kind: 'question', label: 'Replying' + (asker ? ' to ' + asker : '') };
+  const found = specialists.find(({ role }) => role === chosen);
+  return found
+    ? { kind: 'specialist', role: found.role, label: shortLabel(found.label) }
+    : { kind: 'auto', label: 'Auto' };
+}
+
+export function mention(text, caret) {
+  const found = /(?:^|\s)@([\p{L}\p{N}_-]*)$/u.exec(text.slice(0, caret));
+  if (!found) return null;
+  const query = found[1];
+  const start = caret - query.length - 1;
+  return { query, start, rest: text.slice(0, start) + text.slice(caret).trimStart() };
+}
+
+export const matching = (specialists, query) =>
+  specialists.filter(({ role, label }) =>
+    [role, ...label.split(/\s+/)].some((word) =>
+      word.toLowerCase().startsWith(query.toLowerCase()),
+    ),
+  );
 
 const notes = {
   stop: 'Stopped',

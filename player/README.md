@@ -106,7 +106,7 @@ Without it, the editor keeps the interview.
 
 | Workflow action | Sent when |
 | --- | --- |
-| `omnibox` | The creator sends a message, with `chip` set to `visuals`, `game-ui` or `null` and an optional scene path in `target`. Answering a `point` reply reuses its `id`. |
+| `omnibox` | The creator sends a message, with `chip` set to `visuals`, `game-ui` or `null` and an optional scene path in `target`. Answering a `point` reply reuses its `id`. A chosen specialist adds its role as `specialist`, never with `replyTo`, `offer` or `model`. |
 | `approve`, `cancel` | The creator approves or discards the preview |
 | `undo` | The creator undoes the accepted build |
 
@@ -114,7 +114,7 @@ Without it, the editor keeps the interview.
 | --- | --- |
 | `robots` | Each specialist with an open job, and every agent on the roster of the host, in the sidebar and in the world |
 | `model` | Name and effort of the model in use, beside the send button |
-| `omnibox` | Placeholder and the open question, as choices or a pick in the 3D view. A plan with nothing built offers `Build it`. |
+| `omnibox` | Placeholder and the open question, as choices or a pick in the 3D view. A plan with nothing built offers `Build it`. Optional `specialists`, each with `role` and `label`, can be chosen as the recipient. |
 | `todo` | Queued work and open decisions on the To-do board |
 
 A roster agent in the `playtesting` state holds a small console.

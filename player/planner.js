@@ -594,7 +594,8 @@ function planner(
       if (e.key === 'Escape' && interview.active && root.contains(e.target)) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (
+        if (interview.directed) interview.undirect();
+        else if (
           interview.idle ||
           form.querySelector('.chat-history:not([inert])') ||
           (interview.starting && form.dataset.interview === 'idea')

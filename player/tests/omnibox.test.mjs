@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describe, targetName, validHud } from '../interview/service/omnibox.js';
+import { prompt } from '../interview/runtime/omnibox.js';
+import {
+  describe,
+  matching,
+  mention,
+  recipient,
+  targetName,
+  validHud,
+} from '../interview/service/omnibox.js';
 import { queuedTicket } from '../ticket-model.js';
 
 const hud = {
@@ -32,6 +40,7 @@ test('only a complete hud turns on the single composer', () => {
     {},
     { ...hud, omnibox: undefined },
     { ...hud, omnibox: { ...hud.omnibox, images: 0 } },
+    { ...hud, omnibox: { ...hud.omnibox, specialists: [{ role: 'vfx' }] } },
     { ...hud, robots: [null] },
     { ...hud, robots: [{ role: 'vfx', label: 'VFX Specialist', status: 'asleep' }] },
     { ...hud, todo: undefined },
@@ -43,6 +52,61 @@ test('only a complete hud turns on the single composer', () => {
     pending({ id: 'a', candidates: [{}] }),
   ])
     assert.equal(validHud(invalid), false);
+});
+
+const specialists = [
+  { role: 'vfx', label: 'VFX Specialist' },
+  { role: 'map', label: 'Map & Environment Specialist' },
+];
+
+test('a message has one recipient, and only an offered specialist can be chosen', () => {
+  for (const [state, kind, label, role] of [
+    [{ specialists }, 'auto', 'Auto'],
+    [{ specialists, chosen: 'vfx' }, 'specialist', 'VFX', 'vfx'],
+    [{ chosen: 'vfx' }, 'auto', 'Auto'],
+    [{ specialists: [], chosen: 'vfx' }, 'auto', 'Auto'],
+    [
+      { specialists, chosen: 'vfx', replying: true, asker: 'Build Planner' },
+      'question',
+      'Replying to Build Planner',
+    ],
+    [{ specialists, replying: true }, 'question', 'Replying'],
+    [
+      { specialists, chosen: 'vfx', replying: true, editing: 'Try the gate' },
+      'revision',
+      'Editing Try the gate',
+    ],
+  ]) {
+    const found = recipient(state);
+    assert.deepEqual([found.kind, found.label, found.role], [kind, label, role]);
+  }
+});
+
+test('an @ mention filters specialists and leaves the rest of the draft', () => {
+  for (const [text, caret, expected] of [
+    ['@', 1, { query: '', start: 0, rest: '' }],
+    ['Make @vf', 8, { query: 'vf', start: 5, rest: 'Make ' }],
+    ['Make @vf sparks', 8, { query: 'vf', start: 5, rest: 'Make sparks' }],
+    ['me@vf', 5, null],
+    ['@vfx sparks', 11, null],
+  ])
+    assert.deepEqual(mention(text, caret), expected);
+  const roles = (query) => matching(specialists, query).map(({ role }) => role);
+  assert.deepEqual(['', 'VF', 'env', 'x'].map(roles), [['vfx', 'map'], ['vfx'], ['map'], []]);
+});
+
+test('a specialist never travels with a reply, an offered model or a command', async (t) => {
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (_, { body }) => {
+    sent.push(JSON.parse(body));
+    return Response.json({ kind: 'stopped' });
+  });
+  for (const extra of [{}, { replyTo: 'a' }, { model: '1', offer: 'a' }, { message: 'undo' }])
+    await prompt({ id: 'a', message: 'Sparks', specialist: 'vfx', ...extra });
+  assert.deepEqual(
+    sent.map(({ specialist }) => specialist),
+    ['vfx', undefined, undefined, undefined],
+  );
 });
 
 test('targets read as names, without the unit prefix', () => {

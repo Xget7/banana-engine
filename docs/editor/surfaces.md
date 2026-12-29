@@ -94,7 +94,11 @@ Return the images with the draft when sending fails.
 Use **Visuals** to insert a reference into the prompt.
 Ask for a screen in the same prompt, and the router sends it to the UI agent.
 **Revise** in the sidebar opens the same prompt for the selected screen.
-A tag beside **Visuals** shows the screen, object or pointing mode in use and clears it.
+A pill beside **Visuals** always names who gets the next message: **Auto**, a specialist, the robot whose question is open or the work being edited.
+**Auto** opens the list when the adapter reports `hud.omnibox.specialists`, and typing `@` opens it filtered by name.
+A specialist covers one message and returns with the draft when sending fails.
+Its close button and Escape go back to **Auto**.
+A second tag shows the object or pointing mode in use and clears it.
 Keep one prompt in the editor.
 The sidebar opens a robot's review and never asks for text about a new one.
 Keep one Accept, Edit, Reject and Test it, on the robot's card, and one Undo, in the sidebar.

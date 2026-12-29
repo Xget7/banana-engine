@@ -375,13 +375,22 @@
 #planner .chat-drag .chat-tag {
   min-width: 0;
 }
-#planner .chat-tag span {
+#planner :is(.chat-tag, .directed) span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 200px;
 }
-#planner .chat-tag svg {
+#planner .chat-drag .recipient {
+  min-width: 0;
+}
+#planner span.recipient {
+  flex: none;
+  padding: 4px 0;
+  color: var(--dim);
+  font: var(--type-meta);
+}
+#planner :is(.chat-tag, .directed) svg {
   flex: none;
   width: 14px;
   height: 14px;
@@ -413,7 +422,7 @@
   font: var(--type-body);
   color: var(--dim);
 }
-#planner .chat-drag :is(.visuals, .chat-tag):disabled {
+#planner .chat-drag :is(.visuals, .chat-tag, .directed):disabled {
   color: var(--dim);
   cursor: default;
 }
@@ -520,6 +529,14 @@
 #planner .chat-drag .add-menu span {
   color: var(--dim);
   font: var(--type-meta);
+}
+#planner .chat-drag .specialists button[aria-current] {
+  background: #ffffff14;
+}
+#planner .specialists .robot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
 }
 #planner .starters {
   display: flex;
@@ -1164,8 +1181,8 @@ body:has(canvas.pointing) #planner .chat-history {
     display: none;
   }
 }
-#planner .chat-drag :is(.chat-tag, .visuals[aria-pressed="true"]),
-#planner .chat-drag :is(.chat-tag, .visuals[aria-pressed="true"]):enabled:hover {
+#planner .chat-drag :is(.chat-tag, .directed, .visuals[aria-pressed="true"]),
+#planner .chat-drag :is(.chat-tag, .directed, .visuals[aria-pressed="true"]):enabled:hover {
   background: var(--primary);
   color: var(--primary-ink);
 }
@@ -1896,6 +1913,8 @@ body:has(canvas.pointing) #planner .chat-history {
 }
 #planner .chat-model {
   display: flex;
+  flex: none;
+  max-width: 50%;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -1924,6 +1943,23 @@ body:has(canvas.pointing) #planner .chat-history {
 @container (max-width: 430px) {
   #planner .idea-card:has(.idea-actions:empty) .idea-heading {
     grid-area: 1 / 1;
+  }
+}
+@container (max-width: 430px) {
+  #planner .chat-drag:has(.directed) {
+    flex-wrap: wrap;
+  }
+  #planner .chat-drag:has(.directed)::after {
+    content: "";
+    order: -1;
+    flex-basis: 100%;
+  }
+  #planner .chat-drag > :is(.directed, .chat-tag) {
+    order: -1;
+    max-width: calc(50% - 3px);
+  }
+  #planner .chat-drag > .directed:not(:has(+ .chat-tag)) {
+    max-width: 100%;
   }
 }
 @container (max-width: 320px) {

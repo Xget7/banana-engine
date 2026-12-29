@@ -72,7 +72,7 @@ const host = `
       status:host.active[role]?'working':stubs.includes(role)?'stub':'ready',
       ...(host.active[role]&&{activeTaskGoal:host.active[role],progress:host.progress}),
       ...(role==='models'&&host.modelProgress&&{progress:host.modelProgress})})),
-    omnibox:{images:host.images,targets:host.targets,spots:host.spots,placeholder:'Ask Banana anything',activeChip:null,selectedTarget:null,activeTopology:null,
+    omnibox:{images:host.images,targets:host.targets,specialists:host.specialists,spots:host.spots,placeholder:'Ask Banana anything',activeChip:null,selectedTarget:null,activeTopology:null,
       ...(host.pending&&{pendingClarification:host.pending})},
     todo:host.todo,
   });
@@ -1575,7 +1575,7 @@ try {
   await until("!document.querySelector('#test-world')", 'the test closes');
   const waiting = await read('host.reviews.at(-1).job');
   await press('Edit');
-  await until("el('.chat-tag')?.innerText.trim()==='Revise Try the gate'", 'the work to correct');
+  await until("el('.recipient')?.innerText.trim()==='Editing Try the gate'", 'the work to correct');
   await say('Make it taller');
   await until(
     "els('.reply-message').some(item=>item.innerText.includes('How tall?'))",
@@ -1584,8 +1584,8 @@ try {
   const first = await last();
   assert.deepEqual([first.action, first.job, first.message], ['revise', waiting, 'Make it taller']);
   assert.equal(
-    await read("el('.chat-tag')?.innerText.trim()"),
-    'Revise Try the gate',
+    await read("el('.recipient')?.innerText.trim()"),
+    'Editing Try the gate',
     'the answer still corrects this work',
   );
   await say('Twice as tall');
@@ -1820,6 +1820,76 @@ try {
   assert.deepEqual(await read(`requests.slice(${requestCount}).filter(r=>r.action!=='status')`), [
     { action: 'dismiss', id: pending },
   ]);
+  const to = () => read("el('.recipient').innerText.trim()");
+  const type = async (text) => {
+    await read("el('.prompt textarea').select()");
+    await send('Input.insertText', { text });
+  };
+  const listed = () => read("els('.specialists button').map(row=>row.innerText.trim())");
+  assert.deepEqual(await read("[el('.recipient').tagName,el('.recipient').innerText]"), [
+    'SPAN',
+    'Auto',
+  ]);
+  await type('@vf');
+  await wait(100);
+  assert.deepEqual(await listed(), [], 'an older adapter offers no specialists');
+  await read(
+    "host.specialists=order.filter(([role])=>['models','map','ui','vfx','sfx','animation'].includes(role)).map(([role,label])=>({role,label}));stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
+  );
+  await until("el('.recipient')?.tagName==='BUTTON'", 'specialists can be chosen');
+  await click('.recipient');
+  await until("els('.specialists button').length===6", 'every specialist');
+  await wait(300);
+  await tab.keep('omnibox-specialists');
+  await click('.recipient');
+  await until("!el('.specialists')", 'the same button closes the list');
+  await type('Break it @vf');
+  await until("els('.specialists button').length===1", 'filtered');
+  assert.deepEqual(await listed(), ['VFX']);
+  for (const type of ['rawKeyDown', 'keyUp'])
+    await send('Input.dispatchKeyEvent', {
+      type,
+      key: 'Enter',
+      code: 'Enter',
+      windowsVirtualKeyCode: 13,
+    });
+  await until("el('.recipient').innerText.trim()==='VFX'", 'chosen from the message');
+  assert.equal(await read("el('.prompt textarea').value"), 'Break it ');
+  await pressEscape();
+  await until("el('.recipient').innerText.trim()==='Auto'", 'Escape returns to Auto');
+  assert.equal(await read("el('.prompt textarea').value"), 'Break it ');
+  await click('.recipient');
+  await click('.specialists button:nth-child(4)');
+  await say('Break it');
+  await until("el('.prompt textarea').value==='Break it'", 'the draft returns');
+  assert.equal(await to(), 'VFX', 'a failed send keeps the specialist');
+  assert.equal((await last()).specialist, 'vfx');
+  await click('.idea-picker');
+  await click('.add-menu button');
+  await pick(1, 'white');
+  await carded('At Post', 'an object beside the specialist');
+  assert.deepEqual(
+    await read("els('.chat-drag > :is(.directed, .chat-tag)').map(item=>item.innerText.trim())"),
+    ['VFX', 'Post'],
+  );
+  await tab.keep('omnibox-specialist-object');
+  await say('Paint this blue');
+  await until("rows()[0]==='Ready to review Paint this blue'", 'sent to the specialist');
+  assert.deepEqual(await last(), {
+    action: 'omnibox',
+    message: 'Paint this blue',
+    chip: null,
+    target: 'Workspace/B1a2b3c_Post',
+    specialist: 'vfx',
+  });
+  assert.equal(await to(), 'Auto', 'a specialist covers one message');
+  await decide('Reject');
+  await until("rows()[0].startsWith('Removed')", 'discarded');
+  await say('Make it harder');
+  await until("els('.idea-choices button').length===2", 'question');
+  assert.equal(await to(), 'Replying to Gameplay Engineer');
+  await click('.recipient');
+  await until("!host.pending&&el('.recipient').innerText.trim()==='Auto'", 'question dismissed');
   await say('Make it harder');
   await until("els('.idea-choices button').length===2", 'question');
   assert.notEqual(await read('host.pending.id'), pending, 'the next prompt starts a fresh request');
@@ -1847,6 +1917,11 @@ try {
       await read("{const name=el('.chat-model b');name.scrollWidth<=name.clientWidth}"),
       true,
       'the whole model name shows at ' + width,
+    );
+    assert.ok(
+      width === 1280 ||
+        (await read("{const name=el('.recipient span');name.scrollWidth<=name.clientWidth}")),
+      'the whole recipient shows at ' + width,
     );
     await tab.keep('omnibox-' + width);
   }

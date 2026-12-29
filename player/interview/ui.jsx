@@ -31,9 +31,13 @@ import {
   correct,
   dismissQuestion,
   markObjects,
+  matching,
+  mention,
   moving,
   prompt,
   questions,
+  recipient,
+  shortLabel,
   targetName,
 } from './runtime/omnibox.js';
 import { revise, sections } from './runtime/sections.js';
@@ -676,8 +680,11 @@ function duration(ms) {
 }
 
 const interviewer = { role: 'interviewer', label: 'Game Interviewer' };
-const shortName = (robots, role) =>
-  robots.find((robot) => robot.role === role)?.label.replace(/ Specialist$/, '');
+function shortName(robots, role) {
+  const robot = robots.find((item) => item.role === role);
+  return robot && shortLabel(robot.label);
+}
+const askerName = (role, nameOf) => (role === 'models' ? '3D Agent' : nameOf(role));
 
 function Stuck({ item, name, retry, discard }) {
   const [busy, setBusy] = useState(false);
@@ -2498,7 +2505,7 @@ function Standing({ world, project, composer, player }) {
 }
 
 function QuestionAuthor({ role, nameOf, portrait = false }) {
-  const name = role === 'models' ? '3D Agent' : nameOf(role);
+  const name = askerName(role, nameOf);
   if (!name) return null;
   return (
     <span className="question-author">
@@ -2888,6 +2895,7 @@ const pollMs = 2000;
 const stops = /^(?:stop|cancel|par[aá]|detente|cancelar)[.!]?$/i;
 function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, setAimed }) {
   const [chip, setChip] = useState(null);
+  const [specialist, setSpecialist] = useState(null);
   const [picked, showPicked] = useState([]);
   const held = useRef(picked);
   function setPicked(objects) {
@@ -2922,6 +2930,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
 
   function clear() {
     setChip(null);
+    setSpecialist(null);
     setPicked([]);
     aimAtObjects(false);
   }
@@ -2995,7 +3004,8 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
       asker,
       pending: true,
     });
-    if (!aside) clear();
+    if (aside) setSpecialist(null);
+    else clear();
     setIssue('');
     setAsking((count) => count + 1);
     project.begin(shown);
@@ -3021,6 +3031,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
               (pending || targets === followUp.current?.targets)
                 ? shelf.id
                 : undefined,
+            specialist: stops.test(message) ? undefined : to.role,
           });
       const after = await project.refresh();
       settle(result.kind, before, after);
@@ -3058,8 +3069,12 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
       setPicked([{ ...targets[0], said: correction }]);
     if (!failure) return true;
     setIssue(failure);
-    if (aside) return false;
+    if (aside) {
+      setSpecialist(to.role);
+      return false;
+    }
     if (typed && restore(shown, false, images)) {
+      setSpecialist(to.role);
       // Without its screen, a revision is an ordinary request again.
       setChip(gone && using === 'game-ui' ? null : using);
       if (!gone && !pointed) setPicked(targets);
@@ -3085,6 +3100,19 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
         label: targetName(path),
       })),
     };
+  const prior =
+    shelf && followUp.current?.id === shelf.id && followUp.current.revision === work.revision
+      ? followUp.current.targets
+      : [];
+  const continuing = prior.length && !picked.length && chip !== 'game-ui' && !aimed?.path;
+  const asked = question ?? (continuing ? shelf : undefined);
+  const to = recipient({
+    specialists: hud?.omnibox.specialists,
+    chosen: specialist,
+    replying: !!asked,
+    asker: askerName(asked?.askedBy, project.nameOf),
+    editing: chip === 'game-ui' || picked[0]?.job ? picked[0]?.label : undefined,
+  });
   function answer(path) {
     const label = targetName(path);
     return send({ id: question.id, message: label, targets: [{ path, label }] });
@@ -3092,10 +3120,6 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
   const take = ({ id, name }) => send({ message: name, model: id });
   async function respond(message, images) {
     const usePoint = !picked.length && chip !== 'game-ui' && !stops.test(message);
-    const prior =
-      shelf && followUp.current?.id === shelf.id && followUp.current.revision === work.revision
-        ? followUp.current.targets
-        : [];
     const targets = usePoint ? (aimed?.path ? [aimed] : prior) : picked;
     if (!question?.steps || question.steps === 1 || stops.test(message))
       return send({ message, targets, using: chip, images, typed: true });
@@ -3152,7 +3176,10 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
     setPicked,
     working,
     question,
-    planned: free && !working && project.planned,
+    asked,
+    recipient: to,
+    direct: setSpecialist,
+    planned: free && to.kind === 'auto' && !working && project.planned,
     clear,
     answer,
     take,
@@ -3193,6 +3220,24 @@ function AddMenu({ point, gather, suggest, attach }) {
   );
 }
 
+function SpecialistMenu({ specialists, at, choose }) {
+  return (
+    <section className="add-menu specialists chat-popover" aria-label="Specialists">
+      {specialists.map(({ role, label }, index) => (
+        <button
+          type="button"
+          key={role}
+          aria-current={index === at || undefined}
+          onClick={() => choose(role)}
+        >
+          <Robot role={role} />
+          <strong>{shortLabel(label)}</strong>
+        </button>
+      ))}
+    </section>
+  );
+}
+
 function Composer({
   ref,
   beforeOpen,
@@ -3212,6 +3257,7 @@ function Composer({
     answer = useRef(null),
     panel = useRef(null);
   const [popup, setPopup] = useState(null);
+  const [search, setSearch] = useState({ query: '', at: 0 });
   const [historyOpen, setHistoryOpen] = useState(false);
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 920px)').matches);
   useEffect(() => {
@@ -3257,7 +3303,7 @@ function Composer({
       remember(next);
     },
   });
-  const { question } = omni && !screen ? omnibox : {};
+  const { question, asked } = omni && !screen ? omnibox : {};
   const correcting = omni && !!omnibox.picked[0]?.job;
   const imageLimit = (omni && !screen && !correcting && omnibox.hud.omnibox.images) || 0;
   const attached = imageLimit ? images : [];
@@ -3286,6 +3332,10 @@ function Composer({
           ? 'Ask the Interviewer'
           : 'Game idea';
   const tag = activeTag();
+  const to = screen ? recipient({ editing: screen.label }) : omni ? omnibox.recipient : null;
+  const specialists =
+    (omni && ['auto', 'specialist'].includes(to.kind) && omnibox.hud.omnibox.specialists) || [];
+  const matches = popup === 'specialists' ? matching(specialists, search.query) : [];
   const several = omni && !screen && (aiming === 'many' || omnibox.picked.length > 1);
   const objects = several ? omnibox.picked : [];
   const model = omni && omnibox.hud.model;
@@ -3318,6 +3368,37 @@ function Composer({
   const description = asking && card.description;
   const stopping = omni && omnibox.working && !hasInput;
   const details = active && asking && (description || card.example);
+  function findSpecialist() {
+    const { value, selectionStart } = answer.current;
+    const query = mention(value, selectionStart)?.query;
+    const found = query !== undefined && matching(specialists, query).length > 0;
+    if (found) setSearch({ query, at: 0 });
+    if (found || popup === 'specialists') setPopup(found ? 'specialists' : null);
+  }
+  function direct(role) {
+    const field = answer.current;
+    const typed = mention(field.value, field.selectionStart);
+    if (typed) {
+      field.value = typed.rest;
+      field.setSelectionRange(typed.start, typed.start);
+      syncSend();
+    }
+    omnibox.direct(role);
+    setIssue('');
+    setPopup(null);
+    focusAnswer();
+  }
+  function clearRecipient() {
+    if (to.kind === 'question') return closeQuestion();
+    if (screen) return target(null);
+    setIssue('');
+    if (to.kind === 'specialist') omnibox.direct(null);
+    else {
+      omnibox.setPicked([]);
+      omnibox.setChip(null);
+    }
+    focusAnswer();
+  }
   function syncSend() {
     const field = active ? answer.current : input.current;
     setHasInput(Boolean(field?.value.trim()));
@@ -3333,7 +3414,8 @@ function Composer({
       if (event.type === 'keydown') {
         if (event.key !== 'Escape') return;
         (active ? answer : input).current.focus({ preventScroll: true });
-      } else if (event.target.closest('.chat-popover,.visuals,.idea-picker,.point-card')) return;
+      } else if (event.target.closest('.chat-popover,.visuals,.idea-picker,.recipient,.point-card'))
+        return;
       setPopup(null);
     }
     document.addEventListener('pointerdown', close);
@@ -3394,14 +3476,14 @@ function Composer({
     setPopup(null);
   }
   async function closeQuestion() {
-    const { id } = question;
+    const { id, candidates } = asked;
     const draft = answer.current.value;
     if (!(await settle(() => dismissQuestion(id)))) return;
     const turn = turns.findLast((item) => item.question === id);
     if (turn) patchTurn(turn.id, { answers: omnibox.answers[id] ?? [] });
     omnibox.forget(id);
     const next = project.current()?.hud?.omnibox.pendingClarification;
-    if (question.candidates && !next?.candidates) aimAtObjects(false);
+    if (candidates && !next?.candidates) aimAtObjects(false);
     if (answer.current.value === draft) {
       answer.current.value = '';
       syncSend();
@@ -3489,25 +3571,30 @@ function Composer({
   }
 
   function activeTag() {
-    if (screen)
-      return { icon: 'layers', label: 'Revise ' + screen.label, clear: () => target(null) };
-    if (!omni) return null;
-    const { chip } = omnibox;
+    if (!omni || screen || omnibox.recipient.kind === 'revision') return null;
     const [picked, ...others] = omnibox.picked;
     if (picked && !others.length && aiming !== 'many') {
-      const revising = chip === 'game-ui' || !!picked.job;
       return {
-        icon: revising ? 'layers' : 'pin',
-        label: revising ? 'Revise ' + picked.label : picked.label,
+        icon: 'pin',
+        label: picked.label,
         title: picked.path,
         clear() {
           setIssue('');
           omnibox.setPicked([]);
-          if (revising) omnibox.setChip(null);
           focusAnswer();
         },
       };
     }
+    if (!aiming && aimed?.path && omnibox.recipient.kind === 'specialist')
+      return {
+        icon: 'pin',
+        label: aimed.label,
+        title: aimed.path,
+        clear() {
+          setAimed(null);
+          focusAnswer();
+        },
+      };
     if (!aiming) return null;
     const clear = () => aimAtObjects(false);
     return aiming === 'many'
@@ -3734,6 +3821,8 @@ function Composer({
       focusAnswer();
     },
     submit,
+    directed: omni && !screen && omnibox.recipient.kind === 'specialist',
+    undirect: () => omnibox.direct(null),
     retry: omnibox.retry,
     leave,
     settle,
@@ -3779,6 +3868,16 @@ function Composer({
     document.querySelector('#planner .interviewer').click();
   }
   function onKeyDown(event) {
+    if (matches.length && !event.nativeEvent.isComposing) {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+      const choosing = event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey);
+      if (step || choosing) {
+        event.preventDefault();
+        if (choosing) direct(matches[search.at].role);
+        else setSearch({ ...search, at: (search.at + step + matches.length) % matches.length });
+        return;
+      }
+    }
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       event.currentTarget.form.requestSubmit();
@@ -3973,6 +4072,7 @@ function Composer({
                 if (omni || screen || issue === sendFailure || issue === resumeFailure)
                   setIssue('');
                 syncSend();
+                findSpecialist();
               }}
               hidden={!active}
               rows={1}
@@ -4099,19 +4199,52 @@ function Composer({
               </span>
               Visuals
             </button>
+            {to?.kind === 'auto' &&
+              (specialists.length > 0 ? (
+                <button
+                  type="button"
+                  className="recipient"
+                  aria-label="Send to: Auto"
+                  aria-expanded={popup === 'specialists'}
+                  onClick={() => {
+                    setSearch({ query: '', at: 0 });
+                    setPopup(popup === 'specialists' ? null : 'specialists');
+                    focusAnswer();
+                  }}
+                >
+                  Auto
+                </button>
+              ) : (
+                <span className="recipient">Auto</span>
+              ))}
+            {to && to.kind !== 'auto' && (
+              <button
+                type="button"
+                className="recipient directed"
+                aria-label={'Clear ' + to.label}
+                title={to.label}
+                disabled={drawing && !!screen}
+                onClick={clearRecipient}
+              >
+                <span>{to.label}</span>
+                <Icon name="close" />
+              </button>
+            )}
             {tag && (
               <button
                 type="button"
                 className="chat-tag"
                 aria-label={'Clear ' + tag.label}
                 title={tag.title}
-                disabled={drawing && !!screen}
                 onClick={tag.clear}
               >
                 <Icon name={tag.icon} />
                 <span>{tag.label}</span>
                 <Icon name="close" />
               </button>
+            )}
+            {matches.length > 0 && (
+              <SpecialistMenu specialists={matches} at={search.at} choose={direct} />
             )}
             {popup === 'menu' && (
               <AddMenu
@@ -4294,6 +4427,10 @@ function mount(units, root, beforeOpen, freeze, localWorld) {
     get idle() {
       return ref.current.idle;
     },
+    get directed() {
+      return ref.current.directed;
+    },
+    undirect: () => ref.current.undirect(),
     selecting: (on) => ref.current.selecting(on),
     point: () => ref.current.point(),
     gather: () => ref.current.gather(),

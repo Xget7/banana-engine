@@ -1,7 +1,15 @@
-import { describe, questions, targetName } from '../service/omnibox.js';
+import {
+  describe,
+  matching,
+  mention,
+  questions,
+  recipient,
+  shortLabel,
+  targetName,
+} from '../service/omnibox.js';
 import { command } from '../service/turn.js';
 
-export { questions, targetName };
+export { matching, mention, questions, recipient, shortLabel, targetName };
 
 const resting = ['idle', 'review', 'waiting_for_user'];
 export const moving = (roster) => !!roster && !resting.includes(roster.phase);
@@ -38,13 +46,11 @@ export async function prompt({
   model,
   offer,
   replyTo,
+  specialist,
 }) {
   const one = targets.length < 2;
-  const locate =
-    model ||
-    (!targets.length &&
-      chip !== 'game-ui' &&
-      !/^(stop|undo|reject|deshacer|parar)$/i.test(message));
+  const control = /^(stop|undo|reject|deshacer|parar)$/i.test(message);
+  const locate = model || (!targets.length && chip !== 'game-ui' && !control);
   const { player, occupied } = (locate && (await placement())) || {};
   const outcome = await command({
     action: 'omnibox',
@@ -58,6 +64,7 @@ export async function prompt({
     model,
     offer,
     replyTo,
+    specialist: control || model || offer || replyTo ? undefined : specialist,
     player,
     occupied,
   });
