@@ -264,6 +264,7 @@ pub(crate) fn leave_bounces(
 /// has just landed keeps the hook one step more without the skin
 /// (`Physics::landed`), so the contacts Rapier goes on reusing are plain.
 pub(crate) struct Mixer<'a> {
+    pub(crate) gravity: Vector,
     /// [`crate::Physics::flying`]: the bodies only gravity moved.
     pub(crate) flying: &'a FxHashSet<RigidBodyHandle>,
     pub(crate) upright: &'a FxHashSet<RigidBodyHandle>,
@@ -314,6 +315,33 @@ impl Mixer<'_> {
 }
 
 impl PhysicsHooks for Mixer<'_> {
+    fn wake_on_contact(
+        &self,
+        sleeping: &RigidBody,
+        moving: &RigidBody,
+        normal: Vector,
+        manifold: &ContactManifold,
+        dt: f32,
+    ) -> bool {
+        let gravity = self.gravity * moving.gravity_scale();
+        let contacts = &manifold.data.solver_contacts;
+        let landing = -gravity.dot(normal) > gravity.length() * std::f32::consts::FRAC_1_SQRT_2
+            && manifold.points.iter().all(|p| p.data.impulse == 0.0);
+        let velocity = moving.linvel() + if landing { gravity * dt } else { Vector::ZERO };
+        if -velocity.dot(normal) > 1.0 {
+            return true;
+        }
+        let center = contacts
+            .iter()
+            .map(|c| (c.anchor1 + c.anchor2) * 0.5)
+            .sum::<Vector>()
+            / contacts.len() as f32;
+        let arm = center - sleeping.center_of_mass();
+        let weight = normal * gravity.dot(normal).min(0.0) * moving.mass();
+        let angular = sleeping.mass_properties().effective_world_inv_inertia * arm.cross(weight);
+        -angular.cross(arm).dot(normal) * (0.5 * dt * dt) > SKIN
+    }
+
     fn filter_contact_pair(&self, context: &PairFilterContext) -> Option<SolverFlags> {
         let [a, b] = [context.collider1, context.collider2].map(|c| self.parts.get(&c));
         let passes = a.zip(b).is_some_and(|(&a, &b)| self.passing.passes(a, b));

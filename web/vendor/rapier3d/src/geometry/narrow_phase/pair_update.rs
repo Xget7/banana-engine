@@ -42,6 +42,7 @@ pub(super) type PairTransition = (
     Option<crate::dynamics::RigidBodyHandle>,
     Option<crate::dynamics::RigidBodyHandle>,
     bool,
+    bool,
 );
 
 // Outcome tags returned by `process_pair` (statistics only).
@@ -175,6 +176,7 @@ pub(super) fn process_pair(
     }
 
     let had_any_active_contact = pair.has_any_active_contact();
+    let previous_support = pair.sleeping_support();
     let rb_handle1 = co1.parent.map(|p| p.handle);
     let rb_handle2 = co2.parent.map(|p| p.handle);
     let mut outcome = OUTCOME_SKIPPED;
@@ -520,7 +522,7 @@ pub(super) fn process_pair(
             &mut rigid.manifolds
         };
 
-        for manifold in solver_manifolds {
+        for manifold in solver_manifolds.iter_mut() {
             let world_pos1 = manifold.subshape_pos1().prepend_to(&co1.pos);
             let world_pos2 = manifold.subshape_pos2().prepend_to(&co2.pos);
             manifold.data.solver_contacts.clear();
@@ -652,7 +654,38 @@ pub(super) fn process_pair(
                 manifold.data.restitution = modifiable_restitution;
                 manifold.data.user_data = modifiable_user_data;
             }
+        }
 
+        rigid.sleeping_support = None;
+        if (!had_any_active_contact || previous_support.is_some())
+            && solver_flags.contains(SolverFlags::COMPUTE_RIGID_IMPULSES)
+            && let (Some(a), Some(b)) = (rb1, rb2)
+            && a.is_dynamic()
+            && b.is_dynamic()
+            && a.is_sleeping() != b.is_sleeping()
+        {
+            let (support, moving, handle, sign) = if a.is_sleeping() {
+                (a, b, rb_handle1, 1.0)
+            } else {
+                (b, a, rb_handle2, -1.0)
+            };
+            if (!had_any_active_contact || previous_support == handle)
+                && solver_manifolds
+                    .iter()
+                    .any(|m| !m.data.solver_contacts.is_empty())
+                && !solver_manifolds.iter().any(|m| {
+                    !m.data.solver_contacts.is_empty()
+                        && hooks.wake_on_contact(support, moving, m.data.normal * sign, m, dt)
+                })
+            {
+                rigid.sleeping_support = handle;
+            }
+        }
+
+        for manifold in solver_manifolds {
+            if let Some(support) = rigid.sleeping_support {
+                manifold.data.relative_dominance = if Some(support) == rb_handle1 { 1 } else { -1 };
+            }
             // Localize solver contacts: bake skins (and hook-written `dist`) into the anchors, then
             // express each in its body's CoM frame (world-attached/dominance-superior sides keep world
             // anchors, matching the solver's identity pose). Riding rigidly lets recycled steps skip updates.
@@ -703,7 +736,9 @@ pub(super) fn process_pair(
 
         // Remember the relative configuration this full update ran at, so
         // subsequent steps can recycle the pair while it stays close to it.
-        if contact_recycle_distance > 0.0 {
+        if rigid.sleeping_support.is_some() {
+            rigid.recycle_state = None;
+        } else if contact_recycle_distance > 0.0 {
             // Computing the local AABBs goes through a dyn Shape call per
             // collider per full update; the extents only change when a
             // shape does, so reuse the previous full update's value.
@@ -745,8 +780,16 @@ pub(super) fn process_pair(
      */
     let has_any_active_contact = pair.has_any_active_contact();
 
-    if has_any_active_contact != had_any_active_contact {
-        let transition = (edge_id, rb_handle1, rb_handle2, has_any_active_contact);
+    let resumed =
+        has_any_active_contact && previous_support.is_some() && pair.sleeping_support().is_none();
+    if has_any_active_contact != had_any_active_contact || resumed {
+        let transition = (
+            edge_id,
+            rb_handle1,
+            rb_handle2,
+            has_any_active_contact,
+            resumed,
+        );
         #[cfg(not(feature = "parallel"))]
         transitions.push(transition);
         #[cfg(feature = "parallel")]

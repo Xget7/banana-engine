@@ -1502,3 +1502,42 @@ fn a_part_freed_on_a_socket_swings_out_of_a_wall_as_in_studio() {
         assert!(speed < 0.01, "{depth}: {speed}");
     }
 }
+
+#[test]
+fn a_resting_support_wakes_on_impact_or_when_its_floor_leaves() {
+    for (offset, density, speed, wakes) in [
+        (0.0, 100.0, 0.0, false),
+        (3.0, 10.0, 0.0, false),
+        (3.0, 100.0, 0.0, true),
+        (3.0, 1.0, 3.0, true),
+    ] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        let ground = part(&mut dom, Vec3::ZERO, Vec3::new(3.0, 1.0, 4.0), true);
+        let plank = part(&mut dom, Vec3::Y * 0.75, Vec3::new(8.0, 0.5, 2.0), false);
+        custom(&mut dom, plank, 1.0, 0.5, 0.0, 1.0, 1.0);
+        super::run(&mut physics, &mut dom, 1.5);
+        assert!(physics.sleeps(plank));
+        let rest = position(&dom, plank);
+        let load = block(&mut dom, rest + Vec3::new(offset, 1.25, 0.0), false);
+        custom(&mut dom, load, density, 0.5, 0.0, 1.0, 1.0);
+        set(
+            &mut dom,
+            load,
+            "AssemblyLinearVelocity",
+            v3(0.0, -speed, 0.0),
+        );
+        super::run(&mut physics, &mut dom, 1.0);
+        let end = position(&dom, plank);
+        if wakes {
+            assert!(end.y < rest.y - 0.1, "{density} {speed} {end}");
+        } else {
+            assert_eq!(rest, end, "{density} {speed}");
+            assert!(position(&dom, load).y > rest.y + 1.18);
+            set(&mut dom, ground, "Anchored", Value::Bool(false));
+            super::run(&mut physics, &mut dom, 0.2);
+            assert!(position(&dom, plank).y < rest.y - 1.0);
+            assert!(position(&dom, load).y < rest.y);
+        }
+    }
+}

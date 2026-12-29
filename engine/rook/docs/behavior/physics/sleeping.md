@@ -53,6 +53,32 @@ Documented by Roblox (creator-docs, `physics/sleep-system.md`, read 2026-12-13),
   Below that it is checked for sleep on its own, so a mechanism at rest sleeps part by part.
 - An assembly holding a `VehicleSeat` with a seated character stays awake.
 
+## A new contact on a sleeping assembly
+
+Measured in two server sessions of Studio 0.751 on 2026-12-29 (`be607-wake103` and `be607-long`).
+The probes infer sleep from an unchanged pose and zero linear and angular velocity.
+
+- A frictionless block pushed from the side stayed still through 1 stud/s and moved at 1.01 studs/s and above.
+  Starting the pusher 0.08 studs away gave the same boundary.
+- A block dropped from 0.003 studs left its support still, while one dropped from 0.005 woke it.
+  A block set directly on top with a downward speed of 0.3 studs/s woke it too.
+- A plank on two supports and a block overhanging a ledge stayed still under off-center loads of 1 and 10 times their mass.
+  Both tipped under 100 times their mass, starting at frame 6 on the plank and frame 28 or 29 at the ledge.
+- Removing, moving or unanchoring the floor woke the resting block in the first frame.
+  Both blocks of a stack fell when its floor was removed or unanchored.
+- In the long run a centered load of 100 times the lower block's mass left that block in place through frame 1200.
+  In the frictionless test the same ratio woke the lower block in one of two runs.
+
+Rook keeps the sleeper fixed for a slow contact and lets the moving body sleep independently.
+For a landing it includes one 240 Hz step of gravity in the approach speed until the contact carries an impulse.
+After a fall it starts a fresh velocity average on landing so the fall does not keep restarting the sleep timer.
+To approximate tipping, Rook estimates how far the contact would turn into the support in one step under the load's weight.
+It wakes the support if that displacement exceeds the 0.05 stud contact allowance.
+This predicts which loads tip the supports but wakes them earlier than Studio.
+On `physics-split2`, a new overlapping block moves out of a sleeping one without shifting the sleeper, including at mass ratios of 1 to 10 and 10 to 1.
+On `be607-long`, the lower block holds its depth through frame 1200, but the upper block rests about 0.001 studs into it at both 10 and 100 times its mass.
+Studio measured 0.024 to 0.032 at 10 times and 0.056 at 100 times.
+
 ## Rook today
 
 Rapier puts a body to sleep when its farthest point moved less than twice

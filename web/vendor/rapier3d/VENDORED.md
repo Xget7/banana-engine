@@ -1,6 +1,6 @@
-# rapier3d 0.36.1, with three changes
+# rapier3d 0.36.1, with local changes
 
-This is the `rapier3d 0.36.1` package from crates.io (Apache-2.0, see `LICENSE-APACHE`; source at https://github.com/dimforge/rapier), with the changes in `pose-on-parent.patch`, `motors-after-locks.patch` and `contact-sink.patch` applied.
+This is the `rapier3d 0.36.1` package from crates.io (Apache-2.0, see `LICENSE-APACHE`; source at https://github.com/dimforge/rapier), with the patches in this folder applied.
 `web/host/Cargo.toml` and `engine/rook/Cargo.toml` put it in place of the registry crate.
 
 ## Poses on the parent
@@ -17,6 +17,17 @@ Nothing a pair filter reads changes with a pose, which is what the removal was f
 
 The patch also ends `Cargo.toml` with an empty `[workspace]` table.
 It compiles nothing differently: it keeps this folder out of the repository's root workspace, so the tests below run from here.
+
+## Sleeping supports
+
+`sleeping-support.patch` lets a physics hook decide whether an approaching body wakes a sleeping one.
+Until it does, the sleeper holds the load like a fixed body and the two keep separate sleep timers.
+The pair still reports contact events and the solver checks it each step.
+When the support wakes, Rapier joins the islands without reporting a second contact start.
+The default hook wakes on contact as before.
+
+The measurements and the rule are in `engine/rook/docs/behavior/physics/sleeping.md`.
+The regression is `a_resting_support_wakes_on_impact_or_when_its_floor_leaves` in `engine/rook/crates/rook-physics/src/tests/contacts.rs`.
 
 ## Motors after locks
 
@@ -52,6 +63,6 @@ cargo test --manifest-path web/vendor/rapier3d/Cargo.toml
 
 ## Moving to a newer Rapier
 
-Copy the new package from the cargo registry over this folder without its `.cargo-ok`, apply the three patches with `patch -p1`, and run the tests.
-`VENDORED.md`, `LICENSE-APACHE` and the three patches are the only files here that the package does not hold.
-Drop this folder and the two `[patch.crates-io]` lines once a Rapier release carries the three changes.
+Copy the new package from the cargo registry over this folder without its `.cargo-ok`, apply each patch in this folder with `patch -p1`, and run the tests.
+`VENDORED.md`, `LICENSE-APACHE` and the patches are the only files here that the package does not hold.
+Drop this folder and the two `[patch.crates-io]` lines once a Rapier release carries all the changes.

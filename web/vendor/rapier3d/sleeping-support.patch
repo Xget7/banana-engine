@@ -1,0 +1,188 @@
+diff --git a/src/geometry/contact_pair.rs b/src/geometry/contact_pair.rs
+index a7dc3b06..3758707f 100644
+--- a/src/geometry/contact_pair.rs
++++ b/src/geometry/contact_pair.rs
+@@ -288,2 +288,4 @@ pub struct RigidPairContacts {
+     pub(crate) recycle_state: Option<ContactRecycleState>,
++    #[cfg_attr(feature = "serde-serialize", serde(default))]
++    pub(crate) sleeping_support: Option<RigidBodyHandle>,
+     /// The soft contacts of a soft-rigid pair beside its manifolds (the predictive vertex
+@@ -305,2 +307,3 @@ impl RigidPairContacts {
+             recycle_state: None,
++            sleeping_support: None,
+             soft: None,
+@@ -335,2 +338,3 @@ impl RigidPairContacts {
+         self.recycle_state = None;
++        self.sleeping_support = None;
+         self.soft = None;
+@@ -420,2 +424,10 @@ impl Default for ContactPair {
+ impl ContactPair {
++    pub(crate) fn sleeping_support(&self) -> Option<RigidBodyHandle> {
++        self.rigid().and_then(|r| r.sleeping_support)
++    }
++
++    pub(crate) fn links_islands(&self) -> bool {
++        self.sleeping_support().is_none() && self.has_any_active_contact()
++    }
++
+     pub(crate) fn new(collider1: ColliderHandle, collider2: ColliderHandle) -> Self {
+diff --git a/src/geometry/narrow_phase/contacts.rs b/src/geometry/narrow_phase/contacts.rs
+index 65d72b08..f5d29fcd 100644
+--- a/src/geometry/narrow_phase/contacts.rs
++++ b/src/geometry/narrow_phase/contacts.rs
+@@ -342,5 +342,6 @@ impl NarrowPhase {
+         color_todo.clear();
+-        for &(edge_id, parent1, parent2, any_active_contact) in transitions.iter() {
+-            {
+-                let pair = &mut self.contact_graph.graph.edges[edge_id as usize].weight;
++        for &(edge_id, parent1, parent2, any_active_contact, resumed) in transitions.iter() {
++            let pair = &mut self.contact_graph.graph.edges[edge_id as usize].weight;
++            let deferred = pair.sleeping_support().is_some();
++            if !resumed {
+                 let co1 = &colliders[pair.collider1];
+@@ -360,2 +361,14 @@ impl NarrowPhase {
+                     clear_pair_solver_color(&mut self.body_solver_color_masks, pair);
++                } else {
++                    let body_info = |h: Option<crate::dynamics::RigidBodyHandle>| {
++                        h.map(|h| {
++                            let rb = &bodies[h];
++                            (h.into_raw_parts().0, rb.is_fixed())
++                        })
++                    };
++                    color_todo.push((
++                        edge_id,
++                        pack_color_body_info(body_info(parent1)),
++                        pack_color_body_info(body_info(parent2)),
++                    ));
+                 }
+@@ -363,2 +376,6 @@ impl NarrowPhase {
+
++            if deferred {
++                continue;
++            }
++
+             // Wake rule (whole-island sleep): starts wake unconditionally; stops
+@@ -368,15 +385,3 @@ impl NarrowPhase {
+                 strong_wake_sleeping_side(islands, bodies, parent1, parent2);
+-                let body_info = |h: Option<crate::dynamics::RigidBodyHandle>| {
+-                    h.map(|h| {
+-                        let rb = &bodies[h];
+-                        (h.into_raw_parts().0, rb.is_fixed())
+-                    })
+-                };
+-                color_todo.push((
+-                    edge_id,
+-                    pack_color_body_info(body_info(parent1)),
+-                    pack_color_body_info(body_info(parent2)),
+-                ));
+             }
+-
+             islands.interaction_changed(bodies, parent1, parent2, any_active_contact);
+diff --git a/src/geometry/narrow_phase/pair_update.rs b/src/geometry/narrow_phase/pair_update.rs
+index f4cc5de4..5d6cdcdb 100644
+--- a/src/geometry/narrow_phase/pair_update.rs
++++ b/src/geometry/narrow_phase/pair_update.rs
+@@ -44,2 +44,3 @@ pub(super) type PairTransition = (
+     bool,
++    bool,
+ );
+@@ -177,2 +178,3 @@ pub(super) fn process_pair(
+     let had_any_active_contact = pair.has_any_active_contact();
++    let previous_support = pair.sleeping_support();
+     let rb_handle1 = co1.parent.map(|p| p.handle);
+@@ -522,3 +524,3 @@ pub(super) fn process_pair(
+
+-        for manifold in solver_manifolds {
++        for manifold in solver_manifolds.iter_mut() {
+             let world_pos1 = manifold.subshape_pos1().prepend_to(&co1.pos);
+@@ -654,3 +656,34 @@ pub(super) fn process_pair(
+             }
++        }
+
++        rigid.sleeping_support = None;
++        if (!had_any_active_contact || previous_support.is_some())
++            && solver_flags.contains(SolverFlags::COMPUTE_RIGID_IMPULSES)
++            && let (Some(a), Some(b)) = (rb1, rb2)
++            && a.is_dynamic()
++            && b.is_dynamic()
++            && a.is_sleeping() != b.is_sleeping()
++        {
++            let (support, moving, handle, sign) = if a.is_sleeping() {
++                (a, b, rb_handle1, 1.0)
++            } else {
++                (b, a, rb_handle2, -1.0)
++            };
++            if (!had_any_active_contact || previous_support == handle)
++                && solver_manifolds
++                    .iter()
++                    .any(|m| !m.data.solver_contacts.is_empty())
++                && !solver_manifolds.iter().any(|m| {
++                    !m.data.solver_contacts.is_empty()
++                        && hooks.wake_on_contact(support, moving, m.data.normal * sign, m, dt)
++                })
++            {
++                rigid.sleeping_support = handle;
++            }
++        }
++
++        for manifold in solver_manifolds {
++            if let Some(support) = rigid.sleeping_support {
++                manifold.data.relative_dominance = if Some(support) == rb_handle1 { 1 } else { -1 };
++            }
+             // Localize solver contacts: bake skins (and hook-written `dist`) into the anchors, then
+@@ -705,3 +738,5 @@ pub(super) fn process_pair(
+         // subsequent steps can recycle the pair while it stays close to it.
+-        if contact_recycle_distance > 0.0 {
++        if rigid.sleeping_support.is_some() {
++            rigid.recycle_state = None;
++        } else if contact_recycle_distance > 0.0 {
+             // Computing the local AABBs goes through a dyn Shape call per
+@@ -747,4 +782,12 @@ pub(super) fn process_pair(
+
+-    if has_any_active_contact != had_any_active_contact {
+-        let transition = (edge_id, rb_handle1, rb_handle2, has_any_active_contact);
++    let resumed =
++        has_any_active_contact && previous_support.is_some() && pair.sleeping_support().is_none();
++    if has_any_active_contact != had_any_active_contact || resumed {
++        let transition = (
++            edge_id,
++            rb_handle1,
++            rb_handle2,
++            has_any_active_contact,
++            resumed,
++        );
+         #[cfg(not(feature = "parallel"))]
+diff --git a/src/geometry/narrow_phase/queries.rs b/src/geometry/narrow_phase/queries.rs
+index 0b6682f0..5f328da3 100644
+--- a/src/geometry/narrow_phase/queries.rs
++++ b/src/geometry/narrow_phase/queries.rs
+@@ -217,3 +217,3 @@ impl NarrowPhase {
+                 let pair = &edge.weight;
+-                if !pair.has_any_active_contact() {
++                if !pair.links_islands() {
+                     return None;
+@@ -243,3 +243,3 @@ impl NarrowPhase {
+             .flat_map(move |id| self.contact_graph.graph.edges(id))
+-            .filter(|edge| edge.weight().has_any_active_contact())
++            .filter(|edge| edge.weight().links_islands())
+             .map(move |edge| {
+diff --git a/src/pipeline/physics_hooks.rs b/src/pipeline/physics_hooks.rs
+index a4178e46..11384a60 100644
+--- a/src/pipeline/physics_hooks.rs
++++ b/src/pipeline/physics_hooks.rs
+@@ -236,2 +236,15 @@ impl Default for ActiveHooks {
+ pub trait PhysicsHooks: crate::utils::MaybeSync {
++    #[cfg(feature = "alloc")]
++    #[doc(hidden)]
++    fn wake_on_contact(
++        &self,
++        _sleeping: &crate::dynamics::RigidBody,
++        _moving: &crate::dynamics::RigidBody,
++        _normal: Vector,
++        _manifold: &ContactManifold,
++        _dt: Real,
++    ) -> bool {
++        true
++    }
++
+     /// Applies the contact pair filter.

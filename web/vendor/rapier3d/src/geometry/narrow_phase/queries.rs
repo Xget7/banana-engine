@@ -215,7 +215,7 @@ impl NarrowPhase {
             .enumerate()
             .filter_map(move |(edge_id, edge)| {
                 let pair = &edge.weight;
-                if !pair.has_any_active_contact() {
+                if !pair.links_islands() {
                     return None;
                 }
                 let parent = |co: crate::geometry::ColliderHandle| {
@@ -241,7 +241,7 @@ impl NarrowPhase {
             .map(|id| id.contact_graph_index)
             .into_iter()
             .flat_map(move |id| self.contact_graph.graph.edges(id))
-            .filter(|edge| edge.weight().has_any_active_contact())
+            .filter(|edge| edge.weight().links_islands())
             .map(move |edge| {
                 let pair = edge.weight();
                 let other = if pair.collider1 == collider {

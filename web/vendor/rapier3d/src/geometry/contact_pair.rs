@@ -286,6 +286,8 @@ pub struct RigidPairContacts {
     /// reference pose, or its first update recomputes manifolds (and re-derives the
     /// world-frozen solver anchors) where the uninterrupted run would have recycled.
     pub(crate) recycle_state: Option<ContactRecycleState>,
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub(crate) sleeping_support: Option<RigidBodyHandle>,
     /// The soft contacts of a soft-rigid pair beside its manifolds (the predictive vertex
     /// contacts and the volume patch, see `SoftRigidContacts`), rebuilt by every update; `None`
     /// for every other pair.
@@ -303,6 +305,7 @@ impl RigidPairContacts {
             solver_color_bodies: [u32::MAX; 2],
             workspace: None,
             recycle_state: None,
+            sleeping_support: None,
             soft: None,
         }
     }
@@ -333,6 +336,7 @@ impl RigidPairContacts {
         self.solver_clusters_prev.clear();
         self.workspace = None;
         self.recycle_state = None;
+        self.sleeping_support = None;
         self.soft = None;
     }
 
@@ -418,6 +422,14 @@ impl Default for ContactPair {
 }
 
 impl ContactPair {
+    pub(crate) fn sleeping_support(&self) -> Option<RigidBodyHandle> {
+        self.rigid().and_then(|r| r.sleeping_support)
+    }
+
+    pub(crate) fn links_islands(&self) -> bool {
+        self.sleeping_support().is_none() && self.has_any_active_contact()
+    }
+
     pub(crate) fn new(collider1: ColliderHandle, collider2: ColliderHandle) -> Self {
         Self {
             collider1,

@@ -114,6 +114,7 @@ impl Physics {
             }
             let placed = self.take_placed();
             let mixer = contacts::Mixer {
+                gravity: self.world.gravity,
                 flying: &self.flying,
                 upright: &self.upright,
                 landed: &self.landed,
@@ -371,6 +372,7 @@ impl Physics {
                 changed.push(handle);
             } else {
                 self.flying.remove(&handle);
+                self.steady.remove(&handle);
                 self.landed.push(handle);
             }
         }

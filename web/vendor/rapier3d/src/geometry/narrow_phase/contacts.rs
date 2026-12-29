@@ -340,9 +340,10 @@ impl NarrowPhase {
 
         let mut color_todo = core::mem::take(&mut self.solver_color_todo);
         color_todo.clear();
-        for &(edge_id, parent1, parent2, any_active_contact) in transitions.iter() {
-            {
-                let pair = &mut self.contact_graph.graph.edges[edge_id as usize].weight;
+        for &(edge_id, parent1, parent2, any_active_contact, resumed) in transitions.iter() {
+            let pair = &mut self.contact_graph.graph.edges[edge_id as usize].weight;
+            let deferred = pair.sleeping_support().is_some();
+            if !resumed {
                 let co1 = &colliders[pair.collider1];
                 let co2 = &colliders[pair.collider2];
                 let active_events = co1.flags.active_events | co2.flags.active_events;
@@ -358,7 +359,23 @@ impl NarrowPhase {
                 // its color first so that pass sees it.
                 if !any_active_contact {
                     clear_pair_solver_color(&mut self.body_solver_color_masks, pair);
+                } else {
+                    let body_info = |h: Option<crate::dynamics::RigidBodyHandle>| {
+                        h.map(|h| {
+                            let rb = &bodies[h];
+                            (h.into_raw_parts().0, rb.is_fixed())
+                        })
+                    };
+                    color_todo.push((
+                        edge_id,
+                        pack_color_body_info(body_info(parent1)),
+                        pack_color_body_info(body_info(parent2)),
+                    ));
                 }
+            }
+
+            if deferred {
+                continue;
             }
 
             // Wake rule (whole-island sleep): starts wake unconditionally; stops
@@ -366,19 +383,7 @@ impl NarrowPhase {
             // island is already awake — support loss can't strand a sleeping body).
             if any_active_contact {
                 strong_wake_sleeping_side(islands, bodies, parent1, parent2);
-                let body_info = |h: Option<crate::dynamics::RigidBodyHandle>| {
-                    h.map(|h| {
-                        let rb = &bodies[h];
-                        (h.into_raw_parts().0, rb.is_fixed())
-                    })
-                };
-                color_todo.push((
-                    edge_id,
-                    pack_color_body_info(body_info(parent1)),
-                    pack_color_body_info(body_info(parent2)),
-                ));
             }
-
             islands.interaction_changed(bodies, parent1, parent2, any_active_contact);
             // Persistent islands: a touching transition links/unlinks the
             // pair's contact edge (link merges the two islands).

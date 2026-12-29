@@ -234,6 +234,19 @@ impl Default for ActiveHooks {
 
 /// User-defined functions called by the physics engines during one timestep in order to customize its behavior.
 pub trait PhysicsHooks: crate::utils::MaybeSync {
+    #[cfg(feature = "alloc")]
+    #[doc(hidden)]
+    fn wake_on_contact(
+        &self,
+        _sleeping: &crate::dynamics::RigidBody,
+        _moving: &crate::dynamics::RigidBody,
+        _normal: Vector,
+        _manifold: &ContactManifold,
+        _dt: Real,
+    ) -> bool {
+        true
+    }
+
     /// Applies the contact pair filter.
     ///
     /// Note that this method will only be called if at least one of the colliders
