@@ -1375,3 +1375,13 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   A single-part character under a centered crate leans 5 degrees where Studio stays at 0, and a character falling past a ledge it overlaps by 0.02 studs is pushed 0.08 studs off it.
   The whole collection of batch 111 played after it was published: 515 sets, 2 worse, both the collision summaries this batch repairs.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 113, 2026-12-29: simulation `dfa3125509ff42fe` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch113`.
+  A character that stood still for a few seconds and then sits or gets `PlatformStand` drops to the floor again, which batch 112 had broken.
+  A wrapped coroutine that registered a finalizer raises Studio's error when it ends.
+  The native window lays its GUI out in logical pixels, checked with a click on a button at scale 1.5 and 2.
+  `browser.wasm` goes from 28,521,531 to 28,523,243 bytes.
+  The whole collection of batch 112 played after it was published: 519 sets, 2 worse.
+  `be641-unseat` is the fault this batch repairs and returns from 13 to 9 of 29.
+  `be624-right` counts 945 different values where it had 944: a character getting up is as far from Studio in tilt and place as before, and its spin meanwhile is further, 4.2 radians a second against 1.4.
+  The sets a batch plays before it is published now follow from the files it changes.
+  `check.mjs --tier correct` passes 25 of 25.
