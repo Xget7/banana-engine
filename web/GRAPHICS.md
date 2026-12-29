@@ -1365,3 +1365,13 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   When the owner of a loose part leaves, the nearest remaining player takes it, as Studio does with two clients.
   The whole collection of batch 110 played after it was published: 513 sets, none worse.
   `check.mjs --tier correct` passes 25 of 25.
+- Studio batch 112, 2026-12-29: simulation `d619df1a9a05c359` installed with renderer `9c1815e85f1bf631`, and the previous files in `graphics-before-batch112`.
+  A character held upright leans under a load, a torque or a wall with the strength measured in Studio, where it used to stay at 0 degrees.
+  A player's reach over loose parts is a box along the world's axes, so height counts.
+  The server reports the collision summaries of parts a client simulates, which batch 111 had lost.
+  `browser.wasm` goes from 28,517,949 to 28,521,531 bytes.
+  137 sets of the changed areas against Studio: `be646-lean` goes from 4 to 0 of 6, `be633-height` from 9 to 1 of 10, `be633-reach` from 8 to 2 of 13, and `physics` and `fixed-physics` return from 3 to 1 of 1924.
+  Two sets count one more row.
+  A single-part character under a centered crate leans 5 degrees where Studio stays at 0, and a character falling past a ledge it overlaps by 0.02 studs is pushed 0.08 studs off it.
+  The whole collection of batch 111 played after it was published: 515 sets, 2 worse, both the collision summaries this batch repairs.
+  `check.mjs --tier correct` passes 25 of 25.
