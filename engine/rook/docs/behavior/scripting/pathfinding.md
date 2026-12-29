@@ -89,6 +89,32 @@ At a seam where the two heights are equally close to the supporting surface with
 With `WaypointSpacing`, the steps are measured in three dimensions, so a climb has more waypoints than its flat length gives.
 A point on a cell edge can continue along either walkable cell.
 
+## One-stud steps at tile edges
+
+In `BE-591/pathfinding-terrain`, a Grass floor 64 by 24 with its top centred at (656, 200, 496) has a one-stud step covering the positive X half.
+Walk between X = −24 and X = 24 along the centre, starting and ending 3 studs above each level.
+With infinite spacing Studio gives endpoint heights of 0.07 and 2.77 relative to the floor, in both directions and with either value of `AgentCanJump`.
+Taking the highest point of every clipped triangle put the second endpoint at 2.27 in Rook.
+
+Rook infers which parts of the rim join the lower contour before building the height polygons.
+The search mesh keeps its original heights.
+
+- In the one-stud border of a tile, find a cell one stud above a four-stud voxel boundary beside a floor cell at that boundary on the same side.
+- Follow cells at the higher level, including diagonal neighbours.
+  Only adjust a group that meets a single side of the tile border.
+- Lower a cell in the group by one stud if the faces that reached its top cover less than one square stud in horizontal projection and none is walkable.
+  A face with an upward normal component of at least 0.64 counts as walkable.
+
+Following every connected rim into the interior also changed heights on isolated platforms.
+Requiring the lower floor to meet the same tile edge leaves those platforms alone.
+
+For a separate check, Studio 0.751.0.7511605 walked seven lines across each of 26 one-stud steps, varying the floor size, the position of the riser and the offset within the tile.
+With one-stud spacing and jumping off, the number of endpoints matching to three decimals rose from 128 to 198 out of 364.
+Every previously matching endpoint still matched.
+The mean absolute height error at the endpoints fell from 0.270 to 0.180 stud.
+On three layouts that reached or crossed a second tile edge, the mean error rose by up to 0.017 stud.
+All 182 paths still had at least one differing waypoint.
+
 ## The outer Z edge
 
 A terrain chunk spans 128 studs and contains two navigation tiles along each horizontal axis.
@@ -155,17 +181,26 @@ Every previously matching path still matched.
 
 ## Remaining differences on smooth terrain
 
-In `BE-591/pathfinding-terrain` 83 of 107 rows match Studio.
+In `BE-591/pathfinding-terrain` 87 of 107 rows match Studio.
 
-- On a 30 degree slope Rook is up to 3.2 studs off, on 45 degrees 1 stud, and on top of a 1 stud step 0.5.
+- Comparing the 14 spaced waypoints in order, the largest height differences are 3.47 studs on the 30 degree slope and 0.99 on the 45 degree slope.
+  On the latter, Studio reaches the level surface at height 16 by X = 10.29, where Rook is still climbing.
+  Extending the step correction to rims away from the tile border reduced the average error at 30 degrees but lost a match at X = 31, Z = −12.
 - On a floor 1 stud above a cell border, Studio cuts the corners of the floor where Rook keeps them.
   On floors 2 and 3 studs up the outermost walks still differ at corners.
+  On 40 by 24 Grass floors raised by 0 through 4 studs, vertical rays at quarter-stud intervals gave the same 920 hits out of 1,200 in both engines.
+  All hit heights agreed within 0.0001 stud at four decimal places, but some normals differed.
 - Changing the small region limit from 20 to 50 matches 32 more heights on the first floor and loses 20 on a 45 degree slope.
   Changing the rounding or the diagonal of every terrain quad also loses matches.
   Sampling 1 to 8 points along each side of a cell instead of clipping the triangles gives no more matching heights on 12 floors.
-- Studio chooses different routes around the wall, across water at cost 20 and on jumps up steep slopes.
+- Around the wall Studio gives six waypoints and Rook gives four.
+  Across water at cost 20 Studio goes to the edge of the river and Rook goes straight.
   Including the height of each portal in the material cost calculation did not resolve the different switching costs.
-- The tunnel surface readings, the low agent in the tunnel and the occlusion results after terrain edits also differ.
+- The 55 degree climb jumps near the centre in Studio and near the edge in Rook.
+  At 65 degrees Studio gives six waypoints and Rook gives nine.
+- The low agent gets a straight path through the 8 stud tunnel in both engines.
+  The final height is 1.15 in Studio and 0.96 in Rook.
+  The ray readings on both tunnel roofs and the occlusion results after terrain edits also differ.
 
 ## The radius around a refused material
 

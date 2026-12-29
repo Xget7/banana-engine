@@ -10,7 +10,7 @@ use super::super::polygons::{Joining, Polygon};
 use super::super::raster::{Area, Block, Grid, Window};
 use super::super::regions::Field;
 use super::super::{OPEN, TILE};
-use super::{FOOTHOLD, Ground, WATER};
+use super::{FOOTHOLD, Ground, WALKABLE, WATER};
 
 const GENTLE: f64 = 0.4;
 const TOUCHING: f32 = 1e-3;
@@ -23,6 +23,7 @@ struct Span {
     top: i32,
     surface: i32,
     gentle: bool,
+    top_coverage: f64,
     material: &'static str,
 }
 
@@ -66,6 +67,11 @@ fn stack(spans: &mut Vec<Span>, mut new: Span) {
             new.surface = known.surface;
             new.material = known.material;
         }
+        if known.top > new.top {
+            new.top_coverage = known.top_coverage;
+        } else if known.top == new.top {
+            new.top_coverage += known.top_coverage;
+        }
         new.bottom = new.bottom.min(known.bottom);
         new.top = new.top.max(known.top);
         if new.top - known.top <= 1 {
@@ -74,6 +80,19 @@ fn stack(spans: &mut Vec<Span>, mut new: Span) {
         spans.remove(i);
     }
     spans.insert(i, new);
+}
+
+fn top_coverage(piece: &[DVec3], up: f64, top: i32) -> f64 {
+    if up >= f64::from(WALKABLE) || top.rem_euclid(VOXEL_STUDS as i32) != 1 {
+        return 1.0;
+    }
+    let origin = piece[0];
+    piece[1..]
+        .windows(2)
+        .map(|edge| (edge[0] - origin).cross(edge[1] - origin).y)
+        .sum::<f64>()
+        .abs()
+        * 0.5
 }
 
 fn rasterise(
@@ -113,6 +132,7 @@ fn rasterise(
                     top: top.max(bottom + 1),
                     surface: top,
                     gentle: normal.y > minimum_up,
+                    top_coverage: top_coverage(&piece, normal.y, top.max(bottom + 1)),
                     material: triangle.material,
                 },
             );
@@ -137,6 +157,53 @@ fn trim_edge(spans: &mut [Vec<Span>], width: usize) {
             .collect();
         for column in strip {
             column.retain(|span| !tops.contains(&(span.top + 1)));
+        }
+    }
+}
+
+fn neighbours(cell: IVec2) -> impl Iterator<Item = IVec2> {
+    (-1..=1).flat_map(move |z| (-1..=1).map(move |x| cell + IVec2::new(x, z)))
+}
+
+fn lower_lips(areas: &Grid<Area>, heights: &mut Grid<i32>, lips: &Grid<bool>) {
+    let ring = heights.window;
+    let sides =
+        |cell: IVec2| cell.cmpeq(ring.lo).bitmask() | (cell.cmpeq(ring.hi - 1).bitmask() << 2);
+    let mut seen = Grid::<bool>::new(ring);
+    let mut run = Vec::new();
+    for start in ring.border() {
+        let top = heights.get(start);
+        if top.rem_euclid(VOXEL_STUDS as i32) != 1 || seen.get(start) {
+            continue;
+        }
+        let edge = sides(start);
+        if !neighbours(start)
+            .any(|p| sides(p) & edge != 0 && areas.get(p).is_floor() && heights.get(p) == top - 1)
+        {
+            continue;
+        }
+        let mut touched = edge;
+        run.clear();
+        run.push(start);
+        seen.set(start, true);
+        let mut i = 0;
+        while i < run.len() {
+            let cell = run[i];
+            i += 1;
+            touched |= sides(cell);
+            for next in neighbours(cell) {
+                if !seen.get(next) && heights.get(next) == top {
+                    seen.set(next, true);
+                    run.push(next);
+                }
+            }
+        }
+        if touched.count_ones() == 1 {
+            for &cell in &run {
+                if lips.get(cell) {
+                    heights.set(cell, top - 1);
+                }
+            }
         }
     }
 }
@@ -184,6 +251,7 @@ fn polygons(ground: &Ground, tile: IVec2, joining: Joining) -> Option<cache::Til
                 top: block.top,
                 surface: block.top,
                 gentle: true,
+                top_coverage: 1.0,
                 material: block.material,
             };
             if let Some(at) = ring.index(cell) {
@@ -193,6 +261,7 @@ fn polygons(ground: &Ground, tile: IVec2, joining: Joining) -> Option<cache::Til
     }
     let mut areas = Grid::new(ring);
     let mut heights = Grid::new(ring);
+    let mut lips = Grid::new(ring);
     let mut materials: Vec<&'static str> = Vec::new();
     for (cell, spans) in ring.iter().zip(&spans) {
         let surface = ground.level.floor.get(cell).then(|| {
@@ -232,6 +301,12 @@ fn polygons(ground: &Ground, tile: IVec2, joining: Joining) -> Option<cache::Til
             },
         );
         heights.set(cell, span.top);
+        if span.top_coverage < 1.0 - 1e-6 {
+            lips.set(cell, true);
+        }
+    }
+    if matches!(joining, Joining::Shortest) {
+        lower_lips(&areas, &mut heights, &lips);
     }
     let field = Field {
         areas: &areas,
