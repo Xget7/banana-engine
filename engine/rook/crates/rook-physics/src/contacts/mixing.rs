@@ -395,9 +395,9 @@ impl PhysicsHooks for Mixer<'_> {
         let eased = [context.collider1, context.collider2]
             .iter()
             .any(|c| self.eased.contains_key(c));
-        let held = [context.rigid_body1, context.rigid_body2]
-            .into_iter()
-            .any(|body| body.is_some_and(|b| self.upright.contains(&b)));
+        let [held1, held2] = [context.rigid_body1, context.rigid_body2]
+            .map(|body| body.is_some_and(|b| self.upright.contains(&b)));
+        let held = held1 || held2;
         if !(falling || landed || held || weighted || eased || rolled) {
             return;
         }
@@ -411,7 +411,8 @@ impl PhysicsHooks for Mixer<'_> {
             }
             let corners = if belt == Vector::ZERO { corners } else { 0 };
             *m.restitution = restitution;
-            if held && m.normal.y.abs() > std::f32::consts::FRAC_1_SQRT_2 {
+            let steep = std::f32::consts::FRAC_1_SQRT_2;
+            if held1 && m.normal.y < -steep || held2 && m.normal.y > steep {
                 as_one(m.solver_contacts);
             } else if *m.restitution > 0.0 {
                 land_as_one(m.solver_contacts);

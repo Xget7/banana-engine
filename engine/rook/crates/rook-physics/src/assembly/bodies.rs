@@ -197,6 +197,7 @@ impl Physics {
         profiling::scope!("Physics::remove_body");
         let body = self.bodies.remove(&h)?;
         self.motored.remove(&h);
+        self.upright.remove(&h);
         if !body.asm.anchored {
             self.moving[usize::from(body.remote)] -= 1;
         }

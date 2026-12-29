@@ -1,0 +1,53 @@
+{
+ "version": "0.751.0.7511605",
+ "scripts": {
+  "server/probes/crate": [
+   [
+    "BE-646 root centered load most lean 0",
+    "BE-646 root centered load lean 0",
+    "BE-646 root centered root most lean 0",
+    "BE-646 root centered load moved 0.0 -0.2",
+    "BE-646 root offset 0.3 load most lean 4",
+    "BE-646 root offset 0.3 load lean 3",
+    "BE-646 root offset 0.3 root most lean 4",
+    "BE-646 root offset 0.3 load moved 0.1 -0.2",
+    "BE-646 root offset 0.8 load most lean 86",
+    "BE-646 root offset 0.8 load lean 0",
+    "BE-646 root offset 0.8 root most lean 10",
+    "BE-646 root offset 0.8 load moved 0.9 -4.0",
+    "BE-646 rig centered load most lean 0",
+    "BE-646 rig centered load lean 0",
+    "BE-646 rig centered root most lean 0",
+    "BE-646 rig centered load moved 0.0 -0.1",
+    "BE-646 rig offset 0.2 load most lean 0",
+    "BE-646 rig offset 0.2 load lean 0",
+    "BE-646 rig offset 0.2 root most lean 0",
+    "BE-646 rig offset 0.2 load moved 0.0 -0.1",
+    "done"
+   ],
+   [
+    "BE-646 root centered load most lean 0",
+    "BE-646 root centered load lean 0",
+    "BE-646 root centered root most lean 0",
+    "BE-646 root centered load moved 0.0 -0.2",
+    "BE-646 root offset 0.3 load most lean 5",
+    "BE-646 root offset 0.3 load lean 5",
+    "BE-646 root offset 0.3 root most lean 4",
+    "BE-646 root offset 0.3 load moved 0.1 -0.3",
+    "BE-646 root offset 0.8 load most lean 13",
+    "BE-646 root offset 0.8 load lean 7",
+    "BE-646 root offset 0.8 root most lean 10",
+    "BE-646 root offset 0.8 load moved 0.2 -0.3",
+    "BE-646 rig centered load most lean 0",
+    "BE-646 rig centered load lean 0",
+    "BE-646 rig centered root most lean 0",
+    "BE-646 rig centered load moved 0.0 -0.1",
+    "BE-646 rig offset 0.2 load most lean 0",
+    "BE-646 rig offset 0.2 load lean 0",
+    "BE-646 rig offset 0.2 root most lean 0",
+    "BE-646 rig offset 0.2 load moved 0.0 -0.1",
+    "done"
+   ]
+  ]
+ }
+}

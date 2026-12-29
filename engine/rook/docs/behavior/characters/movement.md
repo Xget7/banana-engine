@@ -296,6 +296,8 @@ R6 steps were measured on a body from
   A standing character therefore gives way to what pushes it: walking into a wall it leans back until its root part touches too (set `be646-head`).
   A landing on flat ground does not tip it (measured: up stays 1.00000).
   Rook meets the floor under a held character at one point, because solving the four corners of a flat root one after another turns it.
+  Only the floor under it: a crate on its head keeps every contact, and leans 4 degrees with the character when it sits 0.3 studs off the middle, as in Studio (set `be646-crate`).
+  Difference: a crate resting on a character made of a single part slides off its middle at about 0.12 studs a second, and in Studio it stays; on an R15 rig it stays in both.
   Difference: against a wall Studio's character rests 0.01 studs inside the face and leans 2.35 degrees, and Rook's rests on the face and leans 2.11.
   Difference: rigs of 28 mass and more (part density 1.4 and up, or scale 1.6) are 1.264 times stiffer in Studio than this, and why is not known.
   Difference: after a push is let go Rook swings back about one 60 Hz frame later than Studio (remaining lean .453, -.071, -.141 by frame against .248, -.058, -.042).

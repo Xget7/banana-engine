@@ -888,3 +888,18 @@ fn a_humanoid_landing_on_its_root_stays_upright_and_comes_to_rest() {
     let spin = physics.world.bodies[body].angvel().length();
     assert!(spin < 1e-3, "{spin}");
 }
+
+#[test]
+fn a_humanoid_leans_under_a_crate_off_its_middle_as_studios_does() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let drive = standing(&mut dom, &mut physics);
+    let above = position(&dom, drive.root) + Vec3::new(0.3, 1.5, 0.0);
+    let crate_ = part(&mut dom, above, Vec3::new(3.0, 1.0, 3.0), false);
+    let mut most = 0f32;
+    for _ in 0..180 {
+        frames(&mut dom, &mut physics, &drive, 1);
+        most = most.max(lean(&dom, crate_));
+    }
+    assert!((most - 4.0).abs() < 0.5, "the crate leaned {most} degrees");
+}
