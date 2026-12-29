@@ -468,14 +468,14 @@ impl Mover {
 }
 
 pub(crate) struct State {
-    pose: CFrame,
-    com: Vec3,
+    pub(crate) pose: CFrame,
+    pub(crate) com: Vec3,
     pub(crate) v: Vec3,
     pub(crate) w: Vec3,
     pub(crate) mass: f32,
     inertia: AngularInertia,
     inv_inertia: AngularInertia,
-    dynamic: bool,
+    pub(crate) dynamic: bool,
     extents: Vec3,
     /// Awake and moving fast enough to wake what a mover joins it to.
     wakes: bool,
@@ -523,10 +523,14 @@ impl State {
         self.inertia * alpha
     }
 
+    pub(crate) fn turned_by(&self, torque: Vec3) -> Vec3 {
+        self.inv_inertia * torque
+    }
+
     /// The acceleration each unit of force gives the point the force is
     /// applied at: `p`, or the center of mass. Nothing for a body that
     /// forces don't move.
-    fn give(&self, p: Option<Vec3>) -> Mat3 {
+    pub(crate) fn give(&self, p: Option<Vec3>) -> Mat3 {
         if !self.dynamic {
             return Mat3::ZERO;
         }
@@ -695,7 +699,7 @@ const RIGID_SPEED: f32 = 400.0;
 const FLIPPING_HZ: f32 = 120.0;
 const PINNED_HZ: f32 = 240.0;
 
-fn steps_per_rocket_step(speed: f32, extent: f32) -> u32 {
+pub(crate) fn steps_per_step(speed: f32, extent: f32) -> u32 {
     if speed > 87.0 * extent + 56.0 {
         1
     } else if speed > 29.0 * extent + 14.0 {
@@ -705,7 +709,7 @@ fn steps_per_rocket_step(speed: f32, extent: f32) -> u32 {
     }
 }
 
-const FIXED_STEPPING: u32 = 1;
+pub(crate) const FIXED_STEPPING: u32 = 1;
 
 const FIXED_ROCKET_TURN: f32 = 0.8425;
 const MEASURED_TURN_P: f32 = 12000.0;
@@ -868,7 +872,7 @@ pub(crate) fn apply<'a>(
     }
 }
 
-fn extents(rb: &RigidBody, colliders: &ColliderSet) -> Vec3 {
+pub(crate) fn extents(rb: &RigidBody, colliders: &ColliderSet) -> Vec3 {
     rb.colliders()
         .iter()
         .filter_map(|&c| colliders.get(c))
@@ -1001,7 +1005,7 @@ fn pushes<'a>(
                     2
                 } else {
                     let along = world_frame.rotation.transpose() * s.v.normalize_or_zero();
-                    steps_per_rocket_step(s.v.length(), along.abs().dot(s.extents))
+                    steps_per_step(s.v.length(), along.abs().dot(s.extents))
                 };
                 let waits = held.waits.entry(m.id).or_default();
                 let acts = *waits == 0;

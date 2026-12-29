@@ -1,4 +1,4 @@
-use crate::joints::constraints::SERVO_GAIN;
+use crate::joints::constraints::{Piece, SERVO_GAIN};
 use crate::joints::held_frame;
 use crate::joints::power::power;
 use crate::joints::soft;
@@ -497,6 +497,7 @@ impl Physics {
         }
         self.changed_links.extend(old.bodies);
         self.stepped.remove(&id);
+        self.pivots.remove(&id);
         self.note_wheels(id, &[]);
     }
 
@@ -586,6 +587,9 @@ impl Physics {
             ends,
             joints,
         };
+        if built.spec.pieces.iter().any(Piece::pivots) {
+            self.pivots.insert(id);
+        }
         self.constraints.insert(id, built);
         self.changed_links.extend(bodies);
     }

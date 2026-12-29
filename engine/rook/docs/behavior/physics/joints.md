@@ -232,12 +232,39 @@ Inference, each to be measured by the queued probe named (harness `out/relay-cov
 - A hinge servo takes the shortest way to its target, through half a turn when that is nearer, unless limits are on (`hinge`).
   A target of 270 therefore settles at -90.
 - `MaxFrictionTorque` holds a ball socket against at most that torque about each axis of the joint (`ball_friction`).
+  Where a load comes to rest under it also depends on the speed its [pivot](#speed-lost-on-a-pivot) loses.
 - A part hinged between others (a steering knuckle) turns with at least half the inertia of the second heaviest of them (Approximation: with less, the solver can't pass a servo's torque through a 1-stud knuckle to a 4-stud wheel).
   Its mass stays its own.
 - A joint is as stiff as a contact at 250 radians a second, which leaves a hinged part 0.05 studs inside an anchored one, as Studio 0.742 recorded.
 
 Measured 2026-12 (`physics`, `ball_universal`): a BallSocketConstraint with `MaxFrictionTorque` 1e6 holds a bar pushed by its own weight where it was in Studio, and in Rook the bar turns 20 degrees in 4 seconds.
 A motor 10,000 times stiffer creeps as fast, so the creep is what Rapier's solver leaves behind, and it stays open.
+
+### Speed lost on a pivot
+
+Measured in Studio 0.751 on 2026-12-29 (`parity/BE-631`, set `socket-wait103` and probe `be631-swing`); `rook_physics::joints::pivots`.
+
+A part that swings on a BallSocketConstraint or a HingeConstraint loses speed in Studio without any friction, the same on both.
+Studio moves an assembly in one straight line for a whole step of its own length, 1/60 s for most, and then turns its velocity back onto the joint.
+Each step of length `H` so takes `(ω H)² / 2` of the velocity around the pivot, and none of the spin about the part's own center.
+A model with only that rule and no fitted number gives the turning points of a 1-stud cube 1 stud from its pivot, in degrees:
+
+| | 1st | 2nd | 3rd | 4th |
+|---|---|---|---|---|
+| Studio | 161.7 | 28.6 | 144.5 | 40.4 |
+| Model at 60 Hz | 161.8 | 28.4 | 144.8 | 40.1 |
+| Rook | 161.4 | 28.9 | 144.6 | 40.6 |
+| Rook without the rule | 178.1 | 3.7 | 174.6 | 7.1 |
+
+- With friction of 0.3, 0.5, 0.6 and 0.7 of the load's torque the cube rests at 87.8, 105.3, 93.2 and 79.8 degrees, and in Rook at 88.2, 104.8, 92.7 and 79.6.
+- Two loose parts hinged together lose speed by the same rule: sent apart at 10 rad/s they turn at 3.44, 2.75 and 2.24 after 0.25, 1 and 2 s, and in Rook at 3.43, 2.77 and 2.23.
+- Rook steps at 240 Hz in 4 substeps, so before each step it adds the torque `(H/2) (ω × r) × F` that the longer step amounts to, with `r` from the center of mass to the pivot and `F` the pivot's force that turns the parts.
+  It leaves out turns under 0.3 rad/s, which lose less than 0.1% a second.
+  It finds `F` over all the pivots that share a body, and takes from `H` the loss of its own substeps.
+- `H` follows the [speed against size](timestepping.md#observed) of the assembly, and is 1/240 s under `Fixed` stepping, where no swing was measured.
+- Not matched: a 1-stud cube 4 or 8 studs from its pivot loses less in Studio than its speed says, first turning at 171.7 and 176.9 degrees against 167.2 and 173.8.
+  Studio steps it faster than a lone cube of that speed, by a rule not found.
+- Not matched: a RodConstraint loses speed as a pivot does (165.7, 23.4 and 150.3 degrees at 3 studs), and in Rook it does not (178.6, 2.5 and 176.3).
 
 ### Motored wheels
 

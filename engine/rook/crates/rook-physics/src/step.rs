@@ -98,6 +98,9 @@ impl Physics {
             if !self.stepped.is_empty() {
                 self.step_constraints();
             }
+            if !self.pivots.is_empty() {
+                self.drag_pivots(h);
+            }
             self.play_remote(h);
             self.steer_humanoids(h);
             self.before_step.clear();

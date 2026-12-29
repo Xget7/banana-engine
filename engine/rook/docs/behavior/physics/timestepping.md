@@ -162,7 +162,9 @@ were simulated whole, so its cap lies between 0.118 and 0.121 s.
 
 Every assembly steps at 240 Hz (`rook-physics/src/lib.rs`, `STEP_HZ`), as
 `Fixed` does, but it moves each step in Rapier's 4 substeps. It reads
-`PhysicsSteppingMethod` only for a RocketPropulsion's turn (see [movers](movers.md)). A frame's time is capped at 0.1 s (24 steps; the player's
+`PhysicsSteppingMethod` only for a RocketPropulsion's turn (see [movers](movers.md)) and for the speed a swing loses.
+The speed a longer step takes from a part on a socket or a hinge is added as a torque: see [joints](joints.md#speed-lost-on-a-pivot).
+A frame's time is capped at 0.1 s (24 steps; the player's
 `App::update` and the bench), near the client's measured 0.12 s, so a long
 frame costs the next one at most 24 steps. Adaptive is deferred: see [physics design](../../design/architecture/physics.md)
 (*Adaptive timestepping*).

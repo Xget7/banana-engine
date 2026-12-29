@@ -281,6 +281,8 @@ impl Physics {
         if let Some(Value::Float32(g)) = dom.property(ws, props.gravity) {
             self.world.gravity = Vector::new(0.0, -g, 0.0);
         }
+        self.fixed_stepping =
+            dom.property(ws, props.stepping) == Some(Value::Enum(movers::FIXED_STEPPING));
         if let Some(Value::Float32(h)) = dom.property(ws, props.fallen_height) {
             let kept = dom.property(ws, props.fall_height_enabled) == Some(Value::Bool(false));
             self.fallen_height = if kept {

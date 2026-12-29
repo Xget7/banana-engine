@@ -17,6 +17,7 @@ mod limits;
 mod make_joints;
 mod movers;
 mod ownership;
+mod pivots;
 mod places;
 mod powered;
 mod queries;

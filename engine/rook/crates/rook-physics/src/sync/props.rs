@@ -24,6 +24,7 @@ pub(crate) struct Props {
     pub(crate) linear_velocity: PropertyId,
     pub(crate) angular_velocity: PropertyId,
     pub(crate) gravity: PropertyId,
+    pub(crate) stepping: PropertyId,
     pub(crate) fallen_height: PropertyId,
     pub(crate) fall_height_enabled: PropertyId,
     group_data: PropertyId,
@@ -70,6 +71,7 @@ impl Props {
             linear_velocity: p(base, "AssemblyLinearVelocity")?,
             angular_velocity: p(base, "AssemblyAngularVelocity")?,
             gravity: p(ws, "Gravity")?,
+            stepping: p(ws, "PhysicsSteppingMethod")?,
             fallen_height: p(ws, "FallenPartsDestroyHeight")?,
             fall_height_enabled: p(ws, "FallHeightEnabled")?,
             group_data: p(ws, "CollisionGroupData")?,
@@ -121,6 +123,7 @@ impl Props {
     /// Workspace properties physics reads.
     pub(crate) fn is_workspace(&self, p: PropertyId) -> bool {
         p == self.gravity
+            || p == self.stepping
             || p == self.fallen_height
             || p == self.fall_height_enabled
             || p == self.group_data

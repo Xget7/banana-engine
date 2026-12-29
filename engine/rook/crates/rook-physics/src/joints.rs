@@ -12,6 +12,7 @@ mod conditioning;
 pub(crate) mod constraints;
 pub(crate) mod drives;
 pub(crate) mod movers;
+mod pivots;
 pub(crate) mod power;
 pub(crate) mod readings;
 pub(crate) mod soft;
