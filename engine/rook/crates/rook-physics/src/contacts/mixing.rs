@@ -72,6 +72,27 @@ fn land_as_one(contacts: &mut Vec<SolverContact>) {
     }
 }
 
+fn centered_load(context: &ContactModificationContext) -> bool {
+    let Some(m) = context.rigid() else {
+        return false;
+    };
+    let contacts = &m.solver_contacts;
+    if m.normal.abs() != Vector::Y || contacts.len() < 2 {
+        return false;
+    }
+    let center = contacts.iter().map(|c| c.anchor1).sum::<Vector>() / contacts.len() as f32;
+    [context.rigid_body1, context.rigid_body2]
+        .into_iter()
+        .all(|body| {
+            body.is_some_and(|b| {
+                let rb = &context.bodies[b];
+                rb.is_dynamic()
+                    && rb.angvel() == Vector::ZERO
+                    && (center - rb.center_of_mass()).cross(Vector::Y) == Vector::ZERO
+            })
+        })
+}
+
 fn as_one(contacts: &mut Vec<SolverContact>) {
     let count = contacts.len();
     if count < 2 {
@@ -462,6 +483,7 @@ impl PhysicsHooks for Mixer<'_> {
         if !(falling || landed || held || weighted || eased || rolled) {
             return;
         }
+        let centered = held && centered_load(context);
         if let Some(m) = context.rigid_mut() {
             *m.friction = mix(f1, fw1, f2, fw2);
             let friction = *m.friction;
@@ -473,7 +495,7 @@ impl PhysicsHooks for Mixer<'_> {
             let corners = if belt == Vector::ZERO { corners } else { 0 };
             *m.restitution = restitution;
             let steep = std::f32::consts::FRAC_1_SQRT_2;
-            if held1 && m.normal.y < -steep || held2 && m.normal.y > steep {
+            if centered || held1 && m.normal.y < -steep || held2 && m.normal.y > steep {
                 as_one(m.solver_contacts);
             } else if *m.restitution > 0.0 {
                 land_as_one(m.solver_contacts);

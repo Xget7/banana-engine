@@ -896,6 +896,22 @@ fn a_humanoid_landing_on_its_root_stays_upright_and_comes_to_rest() {
 }
 
 #[test]
+fn a_centered_load_does_not_push_a_standing_humanoid_sideways() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let drive = standing(&mut dom, &mut physics);
+    frames(&mut dom, &mut physics, &drive, 54);
+    let above = position(&dom, drive.root) + Vec3::Y * 1.51;
+    let load = part(&mut dom, above, Vec3::new(3.0, 1.0, 3.0), false);
+    frames(&mut dom, &mut physics, &drive, 3);
+    for id in [drive.root, load] {
+        let body = &physics.world.bodies[physics.body_of(id).unwrap()];
+        assert!(body.angvel().length() < 1e-4, "{:?}", body.angvel());
+        assert!(body.linvel().reject_from_normalized(Vec3::Y).length() < 1e-4);
+    }
+}
+
+#[test]
 fn a_humanoid_leans_under_a_crate_off_its_middle_as_studios_does() {
     let mut dom = Dom::new();
     let mut physics = Physics::new();
