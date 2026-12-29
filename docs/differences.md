@@ -28,7 +28,7 @@ Behavior without a set is unverified, and [BE-500](#open-tickets) tracks the rev
 | BE-500 | The declared API has no complete count of matched, restricted, hosted and untested members. |
 | BE-527 | `LogService:GetLogHistoryAsync` for another participant has not been checked with two people. |
 | [BE-591](https://github.com/Xget7/banana-engine/issues/4) | Path waypoints over smooth terrain take other heights near costed patches, and some routes go around the other side, among them two of exactly the same length. |
-| [BE-594](https://github.com/Xget7/banana-engine/issues/5) | A route that crosses a gap changes at other values of the `Jump` cost, by 1 to 9 percent. |
+| [BE-594](https://github.com/Xget7/banana-engine/issues/5) | A route that jumps a gap beside a bridge may jump at another place along it, up to 10 studs away, and so change at another `Jump` cost. |
 | [BE-607](https://github.com/Xget7/banana-engine/issues/14) | A cube 10 times as heavy sinks 0.014 studs into the one it rests on where Studio's sinks 0.025, and a part moved away from its ball socket is pulled back too fast. |
 | [BE-608](https://github.com/Xget7/banana-engine/issues/6) | Contact points at the edge of a floor can fall on the other side, and a tied `Blockcast` can report another face. |
 | [BE-611](https://github.com/Xget7/banana-engine/issues/15) | A car whose sides turn at 7.5 and 3.75 studs per second goes half as fast again as in Studio, one driven on a single axle crawls, and one steered by a `VehicleSeat` for more than half a second drifts onto another path. |

@@ -102,8 +102,12 @@ Those pieces are measured in three dimensions, with the raised corners described
 `Jump` costs 4 when an agent gives it no cost, and a cost the agent gives replaces that 4 instead of multiplying it.
 The same set asks when a jump over a 4 stud gap replaces a walk over an island 12 or 20 studs to the side.
 Studio jumps up to a `Jump` cost of 1.37 and 7.09, and Rook up to 1.31 and 7.71.
-Over the 5 studs of the jump that is a price 0.3 studs too low and 3.1 too high.
-Where Studio puts the ends of a jump along the gap was not measured, so that difference is not explained.
+In `parity/BE-594/jumpplaces`, 21 gaps are asked at ten `Jump` costs from 0.5 to 11 where the path jumps (Studio 0.751, 2026-12-29).
+In 6 of them Rook jumps at the same place as Studio at every cost, and stops jumping between the same two costs.
+In 14 it jumps 1 to 10 studs along the gap from Studio's place, and in one at the same place up to a higher cost, so the price of the walk to the jump differs, not the price of the jump.
+The walk without the jump has the same length in all 21.
+The 5 gaps where a border of the 64 stud navigation tiles runs between the start and the strip that crosses the gap all match, and one of the other 16 does.
+Inference: Studio cuts a tile that holds such a strip into other navigation polygons, and the search goes through the middles of their edges.
 Climbing and dropping keep their price relative to a jump over a gap, and with a `Jump` cost that was not measured.
 
 ## A PassThrough volume above the floor
