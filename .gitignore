@@ -24,8 +24,6 @@ node_modules/
 /web/draw.d.ts
 /web/draw_bg.wasm
 /web/draw_bg.wasm.d.ts
-/web/compact.*
-/web/small.*
 /web/host/target/
 /web/draw/target/
 # Rollback copies of published builds, and what runs leave behind
@@ -38,7 +36,6 @@ node_modules/
 /web/chrome-*/
 # The lab's own empty world is no private place
 !/web/baseplate.rbxlx
-!/examples/harbor.rbxlx
 !/examples/catch.rbxlx
 !/scripts/fixtures/BananaPhysics.rbxlx
 !/parity/**/*.rbxl

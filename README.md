@@ -141,7 +141,6 @@ Missing packages or remote avatar items can trigger a content warning.
 | [Editor](player/README.md) | Handles selection, inspection and review of proposed changes. |
 | [Headless runner](engine/probe.mjs) | Runs checks against a place from Node and reports the result to the caller. |
 
-The [headless example](examples/harbor.md) checks movement on both the server and the client.
 The engine runs independently of any AI service.
 The [optional control adapter](player/README.md#optional-ai-control-adapter) connects the editor to an external agent.
 
