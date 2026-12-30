@@ -67,10 +67,6 @@ At a 1280 by 813 canvas the old governor reached 640 by 407 with four samples pe
 This spends additional GPU time on dense views.
 The GUI, shadow settings, sampling request and authored mesh fidelity stay independent.
 
-## Testing on another GPU
-
-Follow the [gameplay benchmark procedure](web/benchmark.md) for field reports and local A/B runs.
-For the optional coverage grid, see the [visibility experiment](web/visibility.md).
 
 ## Reproduce the measurements
 
@@ -89,5 +85,4 @@ It excludes off-camera geometry skipped by culling and savings from terrain ring
 The page draw time measures CPU work through submission.
 It does not measure GPU execution.
 
-See [Studio model imports](editor/studio-models.md) for file loading, compatibility diagnostics and tests.
 For startup, crew and editor tests, see the [BananaEngine player](../player/README.md).

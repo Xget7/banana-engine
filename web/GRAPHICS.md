@@ -110,7 +110,7 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   The six Clearview runs matched all three visual checkpoints.
   The isolated series exceeded the timing spread limit and both fixtures had failed content jobs.
   No promotion or installed renderer change.
-  See [the replay procedure](../docs/web-render-loop.md).
+  See the replay procedure.
 - Render lab integration on main, 2026-12-14.
   The replay harness uses the optional page path and Chrome process ID in `web/tab.mjs`.
   The live probe is opt-in through `web/checks/loading/bench.mjs`.
@@ -137,7 +137,7 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   The private WASM probe reproduced 2,528 packets across four tapes with identical canonical bytes.
   The Emscripten sender smoke test matched all 32 frames in Node.
   No shared binary replacement or GPU run for this experiment.
-  See [the transport experiment](../docs/web-packet-lab.md).
+  See the transport experiment.
 - Web integration, 2026-12-14.
   Integrate the server, tests, graphics checks and scenario moves with their callers and the loading changes.
   In check.mjs start the Node suites with their own reporter so a parent test cannot corrupt the tally.
@@ -164,7 +164,7 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   Installed the ordinary draw build `0861f496e451b413` with unchanged simulation `ec8598fde45d37c5`.
   All 27 browser checks passed with four correctness workers and sequential timed checks.
   The small fixture ran at 60 fps and full simulation speed.
-  See [the separate Clearview measurements](../docs/web-render-diagnostics.md#banana-interactive-player).
+  See the separate Clearview measurements.
   The full-resolution floor left Clearview at 3.9 draws per second in the live probe.
   Revise the installation to keep the original resolution governor for normal play and make the floor available with `?play&sharp`.
   Keep the queue limit in both modes.
@@ -179,8 +179,8 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   Commit `4a7f80c` adds the private MAPLESS builds and diagnostic series.
   Identical sealed WebGPU builds on the M4 Pro and RTX 2060 produced different results, and the Mac gameplay gain did not repeat in reverse order.
   Keep the specialized shader opt-in.
-  [Measurements and controls](../docs/web-render-diagnostics.md#cross-adapter-shader-experiments) include the missing content, image variation and interrupted Linux run.
-  [Field testing](../docs/web-graphics.md#testing-on-another-gpu) uses `?play&benchmark`.
+  Measurements and controls include the missing content, image variation and interrupted Linux run.
+  [Field testing](../docs/web-graphics.md) uses `?play&benchmark`.
   A real Chrome download contained 15 seconds of submissions with no periodic performance posts.
   Rook's gate and the 132 renderer tests with the feature enabled passed locally.
   The shared web run passed 26 of 27 checks.
@@ -188,17 +188,17 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   The installed renderer and simulation were unchanged.
   All four timed web checks passed together on the final rerun.
 - Six renderer experiments, Codex, 2026-12-14.
-  Track hypotheses, ownership and paired controls in [the GPU board](../docs/tickets/GPU.md).
+  Track hypotheses, ownership and paired controls in the GPU board.
   Work in rook-render and private graphics builds only.
   Leave the live binaries and simulation interface unchanged.
   Measured each feature alone and in combination with matched WebGPU binaries on Metal and Vulkan.
-  The [before and after results](../docs/tickets/GPU.md#measurements) cover submission, frame time, GPU passes and the control image differences on Linux.
+  The before and after results cover submission, frame time, GPU passes and the control image differences on Linux.
   Held every experiment because the recordings are incomplete.
   No shared renderer or simulation output changed.
 - GPU-004 follow-up, Codex, 2026-12-14.
   Measure voxel lighting work separately from scene rendering using private replay builds.
   Keep the shared renderer, simulation and defaults unchanged.
-  The [60 FPS follow-up](../docs/web/clearview-frame-budget.md) includes the measured light pass, direct draw and LOD trials.
+  The 60 FPS follow-up includes the measured light pass, direct draw and LOD trials.
   Full-frame comparisons use separate private builds that finish pending lighting work before capture.
   Neither timed replays nor the installed player changed their lighting budget.
   Keep the experiments off because the world is incomplete and the target frame budget was missed.
@@ -206,39 +206,39 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   Measure offline geometry preparation, spatial visibility, command reuse and transparent vertex work on private builds.
   Preserve packet compatibility, authored fidelity and the installed player.
   The opt-in streaming probe belongs in rook-scene content scheduling before relay requests, preserving explicit gameplay loads.
-  [BananaEngine geometry results](../docs/web/bananaengine-geometry.md) cover the original and fresh captures, fixed-input latency and queue throughput.
+  BananaEngine geometry results cover the original and fresh captures, fixed-input latency and queue throughput.
   Keep these experiments opt-in.
   No shared renderer or simulation output changed.
 - GPU-011 and GPU-012, Codex, 2026-12-14.
   Profile the live spawn camera, make pipeline omissions diagnostic only and test constant indices, early alpha exit and worker overlap in disposable copies.
-  The [live results](../docs/web/bananaengine-gameplay.md#gameplay-on-both-backends) distinguish GPU windows, CPU draw time and actual draw gaps.
+  The live results distinguish GPU windows, CPU draw time and actual draw gaps.
   Keep the shared player unchanged.
 - GPU-013 and GPU-014, Codex, 2026-12-14.
-  The [M4 Pro investigation](../docs/web/bananaengine-transparency.md) compares the same draw order with general and specialized fragment entry points.
+  The M4 Pro investigation compares the same draw order with general and specialized fragment entry points.
   A separate flag limits writes to the changed span of sorted transparent instances.
   Both experiments retain the existing packet and player interface.
   No shared build files changed.
 - GPU-015, Codex, 2026-12-14.
-  The [sky visibility trial](../docs/web/bananaengine-transparency.md#sky-sampling) reads clamped voxels before selecting the exterior light.
+  The sky visibility trial reads clamped voxels before selecting the exterior light.
   It passed replay image checks but missed the gameplay target.
   The installed player is unchanged.
 - GPU-016, Codex, 2026-12-14.
-  The [material projection trials](../docs/web/bananaengine-transparency.md#material-projection) specialize lit UV materials and bypass wedge projection on the organic file path.
+  The material projection trials specialize lit UV materials and bypass wedge projection on the organic file path.
   Private builds only.
   No live player or packet changes.
 - GPU-017, Codex, 2026-12-14.
-  [Opaque built-in shapes](../docs/web/bananaengine-transparency.md#opaque-built-in-shapes) can omit terrain shading in the private renderer.
+  Opaque built-in shapes can omit terrain shading in the private renderer.
   Use `FIXED_DETAIL=1` when building for the `WALK=1` loading benchmark.
   The shared player, wire format and adaptive defaults are unchanged.
 - GPU-018, Codex, 2026-12-14.
-  [Private WebGPU draw preparation and shadow caster filtering](../docs/web/bananaengine-geometry.md#cpu-visibility-and-shadow-receivers) in rook-render and graphics-check.sh.
+  Private WebGPU draw preparation and shadow caster filtering in rook-render and graphics-check.sh.
   Shared player and packet format unchanged.
 - GPU-020, Codex, 2026-12-15.
   Private distant geometry proxies and CPU draw preparation in rook-render.
   Compare private diffuse lighting and texture filtering with an explicit adaptive walk in the loading benchmark.
   Keep the shared binaries and simulation unchanged.
 - CPU-021, Codex, 2026-12-15.
-  The [loading experiments](../docs/web/bananaengine-gameplay.md#simulation-and-loading) cover prepared content, decoder workers and simulation scheduling.
+  The loading experiments cover prepared content, decoder workers and simulation scheduling.
   Live play can ask for the next due batch before drawing.
   Use `overlap=off` to serialize them.
   Keep the shared binaries and renderer protocol unchanged during validation.
@@ -257,7 +257,7 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
 - Camera occlusion, Codex, 2026-12-15.
   Compare hierarchical block coverage with the same dense mesh frustum tests, settled lighting and baked detail in private replay builds.
   Preserve shadow draws, LOD history and the installed player.
-  The [72-view replay](../docs/web/visibility.md#matched-replay-results) saved 26.5% of camera triangles with exact RGBA and unchanged shadow counts.
+  The 72-view replay saved 26.5% of camera triangles with exact RGBA and unchanged shadow counts.
   The recording has missing content.
 - Browser occlusion rollout, Codex, 2026-12-15.
   Test the camera depth hierarchy and transparent fragment specialization against the ordinary renderer without a baked mesh bank.
@@ -266,7 +266,7 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   Installed draw `ddb5e0489d51432f` with simulation `ec8598fde45d37c5` in this checkout.
   All 27 shared checks passed in `../out/banana/occlusion-suite.log`.
   Port 4173 served a separate checkout at verification time.
-  See [the matched replay and GPU probes](../docs/web/visibility.md#player-settings) for image equality, frame timings and missing content.
+  See the matched replay and GPU probes for image equality, frame timings and missing content.
 - Native Metal comparison, Codex, 2026-12-15.
   Replay the web packets offscreen on Metal and compare real pass timestamps with WebGPU.
   Test transparent material specialization in private builds before publishing any player change.
@@ -274,8 +274,8 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   Installed renderer `d492d16598f87357` with simulation `ec8598fde45d37c5` unchanged in this checkout.
   All 27 checks passed in `../out/banana/materials-suite.log`.
   Port 4173 was running from a different checkout.
-  The [native replay](../docs/web/visibility.md#native-metal-replay) compares backend timings and pixels.
-  The [web shader comparison](../docs/web/visibility.md#transparent-material-selection) matched all 72 images on the incomplete recording.
+  The native replay compares backend timings and pixels.
+  The web shader comparison matched all 72 images on the incomplete recording.
 - 2026-12-15 13:49 ART · Codex · Test the web shader paths at full resolution, expose the rendering device's adapter to the opt-in benchmark and add a full-resolution gameplay option.
   Coordinating small changes to play.js and perf.js and a possible draw-only installation here.
   Simulation, packets and other checkouts stay unchanged.
@@ -285,8 +285,8 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   Installed renderer `2d16ab7b5ed2bde7` and glue `fb7cb0b721ab0de2` with simulation `ec8598fde45d37c5` unchanged.
   All 27 checks passed in `../out/banana/browser-native-suite.log`.
   Port 4173 was serving another checkout.
-  All 72 recorded views matched both controls in [browser shader testing](../docs/web/visibility.md#full-resolution-browser-shaders).
-  The [full-resolution benchmark](../docs/web/benchmark.md) reported 160 of 160 measured frames at 1280 x 812 in the 2x display test.
+  All 72 recorded views matched both controls in browser shader testing.
+  The full-resolution benchmark reported 160 of 160 measured frames at 1280 x 812 in the 2x display test.
   Concurrent builds preclude using that run for timing.
   Windows Direct3D 12 performance remains unverified.
 - 2026-12-15 14:45 ART · Codex · Validate GPU depth filtering, projected mesh detail, transparent foliage and distance shading on the browser walk.
@@ -294,11 +294,11 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
 - 2026-12-15 15:11 ART · Codex · Installed `draw_bg.wasm` at `0e8c6aa1d3ba2844` with glue `fb7cb0b721ab0de2` and unchanged simulation `ec8598fde45d37c5`.
   The intermediate renderer `3776b88e29675a53` darkened distant mapped surfaces and was replaced before the suite.
   All 27 shared checks passed in `../out/banana/detail-suite.log`.
-  The [interactive detail walk](../docs/web/visibility.md#interactive-detail-in-large-worlds) uses an incomplete asset set.
+  The interactive detail walk uses an incomplete asset set.
   Port 4173 still points at a different checkout.
 - 2026-12-15 15:17 ART · Codex · Installed the adaptive resolution update `baa9647b4a773a80` with unchanged glue `fb7cb0b721ab0de2` and simulation `ec8598fde45d37c5`.
   All 27 checks passed in `../out/banana/recovery-suite.log`.
-  [Clearview gameplay](../docs/web/visibility.md#clearview-walk-on-apple-m4-pro) averaged 56.94 FPS at full resolution and 58.79 FPS with [adaptive resolution](../docs/web/visibility.md#adaptive-resolution-recovery).
+  Clearview gameplay averaged 56.94 FPS at full resolution and 58.79 FPS with adaptive resolution.
   These runs had 103 failed requests and visible differences on distant surfaces.
   Windows performance remains unverified.
 - 2026-12-15 15:37 ART · Codex · Compare the renderer on the running 4173 player with the tested LOD and material build on main.
@@ -322,7 +322,7 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
 - 2026-12-15 21:19 ART · Codex · Extending the asset investigation to the load warning in web/play.js and the status in web/loading.js.
   Clearview showed 64 failed jobs at entry while the final counter reached 66.
   Updating the current total without changing the entry snapshot or reopening a dismissed warning.
-- 2026-12-15 21:20 ART · Codex · Verified the [asset recovery and settled replays](../docs/web/content.md#december-15-recovery-check) in Chrome on macOS.
+- 2026-12-15 21:20 ART - Codex - Verified the asset recovery and settled replays in Chrome on macOS.
   Private simulation `3ab8e22a58faa9cc` with gameplay renderer `d2b0173dc6be163b` loaded all 223 small-world jobs and 3,149 of 3,215 Clearview jobs.
   The remaining 55 refused requests and 11 missing union geometries still count as failures.
   Both recordings matched all 72 native frames across fresh profiles with settled renderer `af25412612bb9355`.

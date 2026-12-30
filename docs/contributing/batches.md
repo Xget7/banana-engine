@@ -7,7 +7,7 @@ Use temporary copies of `page.sh` and `ship.sh` only where the editor runs.
 
 ## Author
 
-1. Start from the runner mirror's current `main` and enable the [hooks](hooks.md).
+1. Start from the runner mirror's current `main` and enable the git hooks (`npm run hooks`).
    Run only the [affected tests](testing.md) and wait for your builds to end.
    Cancel a build with `/data/runner/studio/stop.sh "$PWD"` from its checkout and remove only your own scratch files.
 2. For frame, input or property work, report release timings before and after on `/data/runner/integrate/clearview.rbxl`.

@@ -10,4 +10,3 @@
   When a new rule would have caught a regression, add a failing example and a valid neighbor to `scripts/quality/*.test.mjs`.
 
 Use the [dependency rules](architecture.md) when choosing the owning layer.
-For grades, findings and cleanup order, use the [daily audit](contributing/audit.md).

@@ -1,6 +1,6 @@
 # Browser visibility tests
 
-Run from the repository root with a local [recording](../../../docs/web/bananaengine-geometry.md#distance-trial).
+Run from the repository root with a local recording.
 The runner uses the existing Bash, Rust and Node tools on the build host.
 The generated player runs in a WebGPU browser.
 
@@ -46,7 +46,7 @@ The GPU column reports the final timing window.
 Use fresh labels for the proxy control and the faster diffuse player.
 Both reuse the recording's prepared geometry and the installed simulation.
 The fast build also raises the projected radius cutoff from 1.5 to 2 pixels.
-See the [tradeoffs and measurements](../../../docs/web/bananaengine-geometry.md#distant-proxies-and-gameplay-lighting).
+See the tradeoffs and measurements.
 
 ```bash
 lab=web/render-lab/visibility
@@ -204,7 +204,7 @@ bash "$lab/run.sh" play cover-01
 
 The first command builds two private renderers from the same source snapshot.
 Both use the same baked mesh levels, dense mesh frustum tests, native resolution, 4× MSAA and settled lighting.
-Only the candidate builds the [camera depth grid](../../../docs/web/visibility.md#proof-for-a-covered-tile).
+Only the candidate builds the camera depth grid.
 The player uses the usual adaptive settings and lighting budget.
 
 The replay runs control, candidate and control again.

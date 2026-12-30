@@ -43,14 +43,13 @@ The server reads client packages from `ROBLOX_PACKAGES` or the local Rook conten
 A folder that holds only fonts fails the avatar, sounds and core textures without a request in the browser's network log.
 Asset availability affects appearance and the idle test.
 
-See [editor controls and the To-do board](../docs/editor/clearview.md) for placement and saved tasks.
 
 ## Visual previews
 
 From the Engine root, `npm --prefix player run previews` writes eight silent WebM clips and eight WebP stills under `out/visuals/`.
 The [motion capture](tests/preview-motion.mjs) uses the local WebGPU test browser, FFmpeg with libvpx-vp9 and cwebp.
 It starts from the public baseplate and uses offline replay.
-The [client packages and relay cache](../docs/web/content.md) must include the avatar rig, motion tracks and particle textures.
+The client packages and relay cache must include the avatar rig, motion tracks and particle textures.
 Set `SIM`, `ROBLOX_PACKAGES` and `RELAY_CACHE` to absolute paths when using separate builds or caches.
 Keep generated files local.
 
@@ -141,7 +140,7 @@ CITY_CONTROL=/absolute/path/to/adapter.mjs WORLD=../web/baseplate.rbxlx sh start
 ```
 
 The [loader](server/control.mjs) requires the named export `version` equal to `banana-control-v1` and a function `handle(req, res, path, origin)`.
-An optional `openPhotos(photograph)` receives the function that [photographs pending work](../docs/web/photos.md) once, when the editor loads the adapter.
+An optional `openPhotos(photograph)` receives the function that photographs pending work once, when the editor loads the adapter.
 It passes the original Node request and response objects and the server's exact origin.
 The adapter owns request validation, response bodies, stream cleanup on disconnect and optional `shutdown()` on editor exit.
 The host validates the request method, Host, Fetch Metadata and Origin headers before dispatch.
@@ -218,4 +217,4 @@ Set `RELAY_REPLAY=1` to use cached assets only.
 | `sh items-test.sh` | Pickup, activation and asset import |
 | `bash models-test.sh` | XML, binary and simulated ID import |
 
-See [graphics](../docs/web-graphics.md) and [model imports](../docs/editor/studio-models.md) for details.
+See [graphics](../docs/web-graphics.md) for details.

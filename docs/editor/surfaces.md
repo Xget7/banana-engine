@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | Editor | World and centered prompt | Banana sidebar and game toolbar | Session profile and sound |
 | Chat | Prompt or interview question | Conversation | Context and Example |
-| [Design](clearview.md#design) | Game decisions | Inline edit and progression preview | Save, Cancel and Undo |
+| Design | Game decisions | Inline edit and progression preview | Save, Cancel and Undo |
 | Job | Job name and state | Robots grouped by task | Job menu |
 | Robot | Role portrait and task state | Goal and open questions | Open card, Check logs and Teleport |
 | Robot in the world | Step and progress | Outfit, action, route pads and repair lights | Ask Robot and Kick on the opened card |
