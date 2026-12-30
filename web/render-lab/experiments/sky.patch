@@ -1,7 +1,0 @@
---- a/web/graphics-check.sh
-+++ b/web/graphics-check.sh
-@@ -37,3 +37,3 @@
- if [ "${SHADOW_CACHE:-0}" = 1 ]; then build_args+=(--features rook-render/shadow-cache-lab); fi
--if [ "${SKY_SAMPLING:-0}" = 1 ]; then build_args+=(--features rook-render/sky-sampling-lab); fi
-+if [ "${SKY_SAMPLING:-1}" = 1 ]; then build_args+=(--features rook-render/sky-sampling-lab); fi
- if [ "${CHUNKS:-0}" = 1 ]; then build_args+=(--features rook-render/spatial-chunks-lab); fi

@@ -38,10 +38,3 @@ full-resolution-lab = ["fixed-detail-lab", "distance-proxy-lab"]
 baked-lod = ["dep:blake3", "dep:bytemuck"]
 welded-mesh = ["dep:blake3", "dep:bytemuck"]
 mapless-lab = ["rook-render/mapless-lab"]
-
-[dev-dependencies]
-flate2 = "1"
-hex = "0.4"
-pollster = "1"
-serde_json = "1"
-sha2 = "0.11"

@@ -44,7 +44,6 @@ const modules = {
       'tests/',
       'checks/',
       'addon-check/',
-      'render-lab/',
       'photos/tests/',
       'tab.mjs',
       'manual.mjs',
@@ -52,7 +51,6 @@ const modules = {
       'check.mjs',
       'soak.mjs',
       'fixture.mjs',
-      'sizes.mjs',
     ],
   },
   player: {
@@ -94,7 +92,6 @@ const bridges = {
   'web/server/world-packs.mjs': ['web/pack-client.js'],
   // A photo is taken by the browser the tests drive.
   'web/photos/booth.mjs': ['web/tab.mjs'],
-  'web/render-lab/addon.mjs': ['player/addon.mjs'],
   // The editor hands the photographer to its control adapter.
   'player/addon.mjs': ['web/photos/photograph.mjs'],
   // A test copy gets its model the way a photographed one does.

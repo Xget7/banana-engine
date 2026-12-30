@@ -170,13 +170,7 @@ export function inspect(sources, scope) {
         const name = spec.split(/[?#]/)[0];
         const domain = file.split('/')[0];
         const relative = path.join(path.dirname(file), name);
-        // The lab mounts its own modules beside the tab's renderer and perf API.
-        const mounted = file.startsWith('web/render-lab/') && /\.(js|html)$/.test(file);
-        const base = spec.startsWith('/')
-          ? path.join(domain, name)
-          : mounted && !sources.has(relative)
-            ? path.join('web', name)
-            : relative;
+        const base = spec.startsWith('/') ? path.join(domain, name) : relative;
         const target =
           [base, base + '.ts', base + '.js', base + '/index.ts'].find((f) => sources.has(f)) ||
           base;

@@ -1,5 +1,4 @@
 //! Bake missing render levels from a recorded tape without starting a browser.
-#[path = "../render-lab/packet.rs"]
 mod packet;
 use serde::{Deserialize, de::IgnoredAny};
 use std::{env, fs, path::Path, sync::Arc};

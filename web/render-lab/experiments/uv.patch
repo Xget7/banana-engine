@@ -1,7 +1,0 @@
---- a/web/draw/Cargo.toml
-+++ b/web/draw/Cargo.toml
-@@ -10,3 +10,3 @@
- glam="0.33"
--rook-render={path="../../engine/rook/crates/rook-render",features=["serde"]}
-+rook-render={path="../../engine/rook/crates/rook-render",features=["serde","mesh-uv-lab"]}
- serde={version="1",features=["derive"]}

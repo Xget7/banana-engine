@@ -35,18 +35,12 @@ const scenarios = [
   'touch.luau',
 ];
 
-export function runtimeFiles(variant, env) {
+export function runtimeFiles(env) {
   const paths = new Map(files.map((name) => [name, name]));
   for (const name of scenarios) paths.set(name, 'scenarios/' + name);
-  // Alternate builds can be checked without publishing them to the live lab.
-  const binary = variant.includes('compact')
-    ? 'compact'
-    : variant.includes('small')
-      ? 'small'
-      : 'browser';
-  const sim = env.SIM && binary === 'browser' ? env.SIM + '/' : '';
-  paths.set('browser.wasm', sim + binary + '.wasm.gz');
-  paths.set('browser.js', binary === 'compact' ? 'compact.js' : sim + 'browser.js');
+  const sim = env.SIM ? env.SIM + '/' : '';
+  paths.set('browser.wasm', sim + 'browser.wasm.gz');
+  paths.set('browser.js', sim + 'browser.js');
   for (const name of ['draw.js', 'draw_bg.wasm'])
     paths.set(name, env.DRAW ? env.DRAW + '/' + name : name);
   paths.set('probe', env.PROBE);

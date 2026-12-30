@@ -163,17 +163,6 @@ test('all current modules have a valid dependency direction', () => {
   assert.deepEqual(inspect(loadSources()), []);
 });
 
-test('a mounted add-on can use sibling files and the tab API, while missing files fail', () => {
-  const sources = new Map([
-    ['web/render-lab/replay.js', "import './draw.js';import './perf.js';import('./passes.js');"],
-    ['web/render-lab/passes.js', ''],
-    ['web/perf.js', ''],
-  ]);
-  assert.deepEqual(inspect(sources), []);
-  sources.delete('web/render-lab/passes.js');
-  assert.match(inspect(sources).join(' '), /missing module/);
-});
-
 test('tab and editor servers cannot import browser implementations through legal layers', () => {
   const sources = new Map([
     ['web/run.mjs', "import './worker.js'"],

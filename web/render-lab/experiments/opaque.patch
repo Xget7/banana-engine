@@ -1,7 +1,0 @@
---- a/web/graphics-check.sh
-+++ b/web/graphics-check.sh
-@@ -45,3 +45,3 @@
- if [ "${BUNDLES:-0}" = 1 ]; then build_args+=(--features rook-render/bundles-lab); fi
--if [ "${OPAQUE_PART:-0}" = 1 ]; then build_args+=(--features rook-render/opaque-part-lab); fi
-+if [ "${OPAQUE_PART:-1}" = 1 ]; then build_args+=(--features rook-render/opaque-part-lab); fi
- if [ -n "${ROOK_BAKED_LODS:-}" ]; then

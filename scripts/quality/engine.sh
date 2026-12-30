@@ -11,4 +11,4 @@ for file in browser.js browser.wasm browser.wasm.gz; do
 done
 SIM=$(cd "$SIM" && pwd)
 export SIM
-node --test web/tests/*.test.mjs web/render-lab/*.test.mjs
+node --test web/tests/*.test.mjs

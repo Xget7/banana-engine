@@ -24,7 +24,7 @@ const manual = process.argv.includes('--serve');
 // The tab's own files, which the page asks for by name.
 import { runtimeFiles } from './server/runtime-files.mjs';
 
-const own = runtimeFiles(process.argv[2] || '', process.env);
+const own = runtimeFiles(process.env);
 // An add-on (addon.mjs): ADDON names its folder, from where this server was started. It takes none of the tab's names.
 const addon = process.env.ADDON
   ? await loadAddon(

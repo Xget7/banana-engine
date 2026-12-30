@@ -95,11 +95,7 @@ for (const [crate, inputs] of [
 }
 if (
   select(/^web\/(draw\/|mesh_lod[./]|checks\/graphics\/features\.sh|graphics-check\.sh)/).length ||
-  paths.some((path) =>
-    /^(engine\/rook\/crates\/rook-(render|scene)\/|web\/render-lab\/experiments\/.*\.patch$)/.test(
-      path,
-    ),
-  )
+  paths.some((path) => /^engine\/rook\/crates\/rook-(render|scene)\//.test(path))
 )
   run('bash', 'web/checks/graphics/features.sh');
 if (mode === 'check')
