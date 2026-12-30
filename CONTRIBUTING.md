@@ -13,26 +13,26 @@ On Ubuntu also run `sudo apt-get install -y clang libasound2-dev libudev-dev`.
 git clone https://github.com/Xget7/banana-engine.git
 cd banana-engine
 npm ci
-npm run parity -- BE-608
+npm run parity -- BE-591
 ```
 
 The last command builds the headless runner and plays one example.
 You are ready when each set prints a line like this one.
 
 ```
-same   BE-608/floor-sensor-edge: 53 of 286 rows differ, known 53
+same   BE-591/pathfinding-terrain: 20 of 107 rows differ, known 20
 ```
 
 ## 2. Choose an issue
 
-Every [issue labelled parity](https://github.com/Xget7/banana-engine/issues?q=is%3Aissue+is%3Aopen+label%3Aparity) names a ticket such as BE-608 and has a folder of the same name under [parity](parity).
+Every [issue labelled parity](https://github.com/Xget7/banana-engine/issues?q=is%3Aissue+is%3Aopen+label%3Aparity) names a ticket such as BE-591 and has a folder of the same name under [parity](parity).
 Comment on the issue before you start, so two people do not solve it twice.
 For something new, open an issue first with a script, what Studio prints and what the engine prints.
 
 ## 3. Reproduce it
 
 ```sh
-npm run parity -- BE-608 --all
+npm run parity -- BE-591 --all
 ```
 
 Rows marked `studio` were recorded in Roblox Studio and rows marked `engine` are what this checkout does.
@@ -74,14 +74,14 @@ Run each command from the root and compare its result.
 Then record the lower counts and commit them with the fix.
 
 ```sh
-npm run parity -- BE-608 --accept
+npm run parity -- BE-591 --accept
 ```
 
 Changes to the player, the renderer or frame time need the [checks of their area](docs/contributing/testing.md) too.
 
 ## 7. Open the pull request
 
-Name the ticket in the commit, for example `BE-608 Report a contact on the side of the edge it touches`.
+Name the ticket in the commit, for example `BE-591 Put the waypoints of a smooth slope where Studio does`.
 For an issue without a BE number, name it as `#123`.
 Commit the message alone, without trailers.
 Check the branch as the pull request does.

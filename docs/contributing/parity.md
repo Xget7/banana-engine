@@ -8,11 +8,11 @@ It runs offline with the recorded results and needs no Roblox files.
 | Command | What it does |
 | --- | --- |
 | `npm run parity` | Plays every example. |
-| `npm run parity -- BE-608` | Plays the examples of a ticket. |
-| `npm run parity -- floor-sensor-edge` | Plays one set. |
-| `npm run parity -- BE-608 --all` | Prints every different row. |
-| `npm run parity -- BE-608 --json` | Prints one JSON object with each block of different rows. |
-| `npm run parity -- BE-608 --accept` | Writes lower counts to `parity/known.json`. |
+| `npm run parity -- BE-591` | Plays the examples of a ticket. |
+| `npm run parity -- pathfinding-terrain` | Plays one set. |
+| `npm run parity -- BE-591 --all` | Prints every different row. |
+| `npm run parity -- BE-591 --json` | Prints one JSON object with each block of different rows. |
+| `npm run parity -- BE-591 --accept` | Writes lower counts to `parity/known.json`. |
 
 The exit code is 0 when no set has more different rows than `parity/known.json` says, 1 when one does and 2 when a set could not play.
 Set `PARITY_RUNNER` to the path of a built `xtask` to skip the Cargo build.
