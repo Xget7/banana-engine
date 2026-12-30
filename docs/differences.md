@@ -23,13 +23,13 @@ Behavior without a set is unverified, and [BE-500](#known-differences) tracks th
 
 ## Known differences
 
-BE-500, BE-527, BE-591, BE-611 and BE-636 are open, and the others are closed with the difference in their row.
+BE-500, BE-527 and BE-611 are open, and the others are closed with the difference in their row.
 
 | Ticket | What differs |
 | --- | --- |
 | BE-500 | The declared API has no complete count of matched, restricted, hosted and untested members. |
 | BE-527 | `LogService:GetLogHistoryAsync` for another participant has not been checked with two people. |
-| [BE-591](https://github.com/Xget7/banana-engine/issues/4) | Path waypoints over smooth terrain take other heights near costed patches, and some routes go around the other side, among them two of exactly the same length. |
+| [BE-591](https://github.com/Xget7/banana-engine/issues/4) | A path jumps down slopes of 55 and 65 degrees at other places, and its waypoints on a slope can be up to 0.41 studs higher or lower. In a few worlds the route also differs: past a wall, across costly water, at the end of a tunnel, or between two sides of the same length. |
 | [BE-594](https://github.com/Xget7/banana-engine/issues/5) | A route that jumps a gap beside a bridge may jump at another place along it, up to 10 studs away, and so change at another `Jump` cost. |
 | [BE-607](https://github.com/Xget7/banana-engine/issues/14) | A tower of 20 cubes settles 0.66 studs in a second where Studio's settles 1.12, and a part moved away from its ball socket is pulled back too fast. |
 | [BE-608](https://github.com/Xget7/banana-engine/issues/6) | A shape cast can report a different point along a face of a generated union or where two tilted edges cross. |
@@ -38,7 +38,6 @@ BE-500, BE-527, BE-591, BE-611 and BE-636 are open, and the others are closed wi
 | [BE-626](https://github.com/Xget7/banana-engine/issues/8) | A resting character holds its floor contact where Studio begins it again, and with a `HipHeight` of 2 its feet fire `Touched` on the server. |
 | [BE-631](https://github.com/Xget7/banana-engine/issues/12) | A part that swings fast on a line 8 studs long loses 2 degrees more a swing than in Studio, and the default rig keeps Motor6D joints when `AvatarJointUpgrade` is Default. |
 | [BE-633](https://github.com/Xget7/banana-engine/issues/16) | An NPC goes to the nearest player up to 0.15 seconds sooner, and a few dense or thrown parts change owner at another moment. A `PivotTo` that ends an NPC's walk fires `MoveToFinished` one step later, and one to exactly the same place does not end it. |
-| BE-636 | The current Studio templates have not been opened. |
 | [BE-646](https://github.com/Xget7/banana-engine/issues/13) | A character thrown upside down gets up sooner than in Studio, and one carrying a heavy crate on its head dips less. One walking into a wall rests 0.01 studs further out, and slides slower along a rough wall met at 52 to 75 degrees from head on. One falling past a ledge it overlaps by 0.02 studs can be pushed 0.08 studs off it. |
 | [BE-649](https://github.com/Xget7/banana-engine/issues/9) | Two rows of a track that a client registers for itself read other values on the server. |
 
