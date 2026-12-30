@@ -23,6 +23,9 @@ Use temporary copies of `page.sh` and `ship.sh` only where the editor runs.
    `touched.py` adds the sets of `studio/sets` whose scenes use what the changed files implement, so a filter only has to name what it misses.
    Report each collection's counts, exclusions and worse rows separately.
    A row that already differed from Studio counts once however far it moves, so also read `<name>-further.log`, where `drift.py` lists the rows that moved further from Studio than its two sessions are apart.
+   The gate ends in `red further` when the mean distance of a set to the closer Studio session grows by more than 30% plus 0.02, and the log marks that set `AWAY`.
+   Write the name of a set whose growth is explained in `/data/runner/integrate/<name>-away`.
+   `be633-radius` moves that much between two runs of one engine and never stops a batch.
    Fix or explain each one before publishing.
    Continue only when `/data/runner/integrate/<name>-gate` says `ok` with the checked commit.
 2. Build the simulation in the graphics checkout with `npm run build:sim` and create `<name>-built` in the integration directory.

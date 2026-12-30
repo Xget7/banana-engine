@@ -34,7 +34,7 @@ touched=$(
 ) || end "red touched"
 ACCEPT="$I/$n-accept" ONLY="$tickets $* $touched" AHEAD=1 timeout 2400 python3 /data/runner/studio/regress.py "$I/$n-checked" >"$I/$n-regress.log" 2>&1 || end "red studio"
 read -r before now < <(sed -n 's/.*runners \([0-9a-f]*\) -> \([0-9a-f]*\)$/\1 \2/p' "$I/$n-regress.log")
-timeout 300 python3 -B "$T/drift.py" "$before" "$now" >"$I/$n-further.log" 2>&1 || end "red further"
+timeout 300 python3 -B "$T/drift.py" "$before" "$now" "$I/$n-away" >"$I/$n-further.log" 2>&1 || end "red further"
 changed=$(git diff --name-only origin/main HEAD) || end "red diff"
 export CARGO_INCREMENTAL=0 CARGO_NET_OFFLINE=true CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_TARGET_DIR=/build/banana/check
 if grep -qE 'rook-client|window' <<<"$changed"; then

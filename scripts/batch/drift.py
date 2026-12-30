@@ -6,6 +6,9 @@ PLAYED = pathlib.Path("/data/runner/studio/out/regress")
 NUMBER = re.compile(r"(?<![\w.])-?\d+\.?\d*(?:e-?\d+)?")
 LEAST = 0.3
 SHARE = 0.03
+GROWTH = 1.3
+MARGIN = 0.02
+RESTLESS = "be633-radius"
 
 
 def rows(path):
@@ -47,6 +50,16 @@ def moved(studio1, studio2, before, now):
     return None
 
 
+def distance(studio1, studio2, native):
+    (words1, one), (_, two), (words, new) = map(split, (studio1, studio2, native))
+    if words != words1 or not one or len(one) != len(two):
+        return None
+    return min(
+        sum(abs(a - b) for a, b in zip(side, new, strict=True)) / len(one)
+        for side in (one, two)
+    )
+
+
 def played(key):
     return {
         folder.name.rsplit("-", 2)[0]: folder
@@ -73,14 +86,23 @@ def compare(old, new):
             if len({len(side) for side in sides}) != 1:
                 continue
             for lines in zip(*sides, strict=True):
-                further = moved(*lines)
-                if further is not None:
-                    yield further, name, lines
+                yield name, lines
 
 
 def main():
+    accepted = pathlib.Path(sys.argv[3]) if len(sys.argv) > 3 else None
+    allowed = accepted.read_text().split() if accepted and accepted.exists() else []
+    moves, spans = [], {}
+    for name, lines in compare(*sys.argv[1:3]):
+        further = moved(*lines)
+        if further is not None:
+            moves.append((further, name, lines))
+        studio1, studio2, before, now = lines
+        pair = [distance(studio1, studio2, native) for native in (before, now)]
+        if None not in pair:
+            spans.setdefault(name, []).append(pair)
     found = {}
-    for further, name, lines in sorted(compare(*sys.argv[1:3]), key=lambda f: -f[0]):
+    for further, name, lines in sorted(moves, key=lambda f: -f[0]):
         found.setdefault(name, []).append((further, lines))
     for name, moves in found.items():
         further, (studio, _, before, now) = moves[0]
@@ -90,6 +112,16 @@ def main():
     print(
         f"further from Studio: {sum(map(len, found.values()))} rows in {len(found)} sets"
     )
+    away = []
+    for name, pairs in sorted(spans.items()):
+        before, now = (sum(side) / len(pairs) for side in zip(*pairs, strict=True))
+        if now > before * GROWTH + MARGIN and not name.startswith(RESTLESS):
+            known = name in allowed
+            print(
+                f"AWAY {name:28} {before:.3f} -> {now:.3f}{' accepted' if known else ''}"
+            )
+            away += [] if known else [name]
+    sys.exit(3 if away else 0)
 
 
 main()
