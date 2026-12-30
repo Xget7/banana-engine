@@ -32,6 +32,11 @@ glyph masks and distance fields) and `draw/objects/text.rs`; the glyph atlas in
   Setting
   `Font` sets `FontFace`; reading it gives the item whose face it is, or
   `Unknown`.
+- **Writing a `Font`** (BE-517, Studio 0.751, set `font-fields`, 68 rows): scripts can write `Family`, `Weight`, `Style` and `Bold`.
+  `Weight` and `Style` take only items of their enum, never a number or a name.
+  `Bold` reads as true from `SemiBold` up.
+  Writing true turns a lighter weight into `Bold`, writing false turns a bold one into `Regular`, and neither touches a weight that already agrees.
+  An instance keeps its own copy, so a script changes the font of a label by writing `FontFace` again.
 - **Stand-ins**: the install has no `Arial.json` or `GothamSSm.json`.
   Arial's `TextBounds` equal Arimo's and Gotham's equal Montserrat's at
   every size tried, so Rook draws them with those.
