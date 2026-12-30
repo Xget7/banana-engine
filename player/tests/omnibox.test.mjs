@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { prompt } from '../interview/runtime/omnibox.js';
+import { savedRequests, saveRequests } from '../interview/runtime/retries.js';
 import {
   describe,
   matching,
@@ -155,4 +156,25 @@ test('deferred work says who it waits for and opens in chat once it can run', ()
   assert.equal(ready.chat, 'Chime');
   assert.equal(decision.queued, 'Question');
   assert.equal(decision.owner, 'You');
+});
+
+test('one damaged entry cannot erase the other interrupted prompts in a tab', () => {
+  const message = 'Draw a bridge';
+  const request = {
+    message,
+    previous: { id: 'attempt' },
+    targets: [],
+    using: null,
+    specialist: null,
+  };
+  const turn = { id: 'turn', message, request, sentAt: 1 };
+  saveRequests('place', [turn]);
+  const saved = JSON.parse(sessionStorage.getItem('place'));
+  sessionStorage.setItem('place', JSON.stringify([null, ...saved]));
+  assert.deepEqual(
+    savedRequests('place').map((item) => item.request),
+    [request],
+  );
+  saveRequests('place', []);
+  assert.deepEqual(savedRequests('place'), []);
 });

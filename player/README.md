@@ -87,7 +87,9 @@ It never stores those answers.
 
 Without a saved brief, the editor opens the game idea prompt.
 The chat arrow shows the conversation in this tab until reload.
-The [editor](interview/ui.jsx) saves only the latest brief in `sessionStorage`.
+The [editor](interview/ui.jsx) saves the latest brief and unfinished live prompts in `sessionStorage`.
+The tab keeps retryable prompts by account and place while storage permits.
+Reloading never sends them automatically.
 Reloading a saved brief opens the workspace, with the live composer when the adapter reports a `hud`.
 The To-do board starts empty and works without an AI service.
 Building requires a connected adapter.

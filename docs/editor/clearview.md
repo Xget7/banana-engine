@@ -24,7 +24,10 @@ The two smaller arrows jump to the first or latest message in a long conversatio
 
 **Game Interviewer** reopens the interview.
 Chat holds prompts, interview questions and the conversation.
-Reloading the tab keeps the latest brief and clears the conversation, unsent text and undo history.
+A failed prompt in the live composer has **Retry** beside the failure.
+It keeps the original message, selection and attachments separate from the next draft.
+Reloading the same tab restores the latest brief and interrupted prompts when session storage is available.
+It clears completed messages, unsent text and undo history.
 
 ## Design
 

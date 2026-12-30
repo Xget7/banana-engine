@@ -196,6 +196,7 @@ const host = `
       host.reviews=host.reviews.filter(({job})=>job!==request.job);
       return Response.json(preview(request,['models']));
     }
+    if(host.offline)throw new TypeError('Failed to fetch');
     if(request.action!=='omnibox')return Response.json({}, {status:400});
     if(request.target==='Workspace/B1a2b3c_Gate/Gone')return Response.json({}, {status:409});
     if(host.pending?.candidates&&host.pending.id===request.id){
@@ -442,12 +443,31 @@ try {
   await choose(5);
   await until("el('#worker-list > [role=alert]')?.innerText.trim()==='Up to 4 images'", 'limit');
   assert.equal((await thumbs()).length, 4);
-  await say('Break it');
-  await until("el('.prompt textarea').value==='Break it'", 'the draft returns');
-  assert.deepEqual(await read('rows()'), ['It did not work when tested']);
-  assert.equal((await thumbs()).length, 4, 'a failed send keeps its images');
-  for (let left = 4; left > 0; left--) await click('.prompt-images button');
-  await until("!el('.prompt-images')", 'all removed');
+  await read('host.offline=true');
+  await click('.visuals');
+  await say('Copy this look');
+  const retry = '.chat-turn:last-child .build-message button';
+  await until(`!!el('${retry}')`, 'retry in the failed message');
+  assert.equal(await read("el('.prompt textarea').value"), '');
+  assert.deepEqual(await thumbs(), []);
+  const original = await last();
+  const count = await read("els('.chat-turn').length");
+  await read("el('.prompt textarea').focus()");
+  await send('Input.insertText', { text: 'Another idea' });
+  await click(retry);
+  await until("requests.filter(r=>r.message==='Copy this look').length===3", 'second failure');
+  await until(`!!el('${retry}')`, 'can retry again');
+  await read(`{host.offline=false;const button=el('${retry}');button.click();button.click()}`);
+  await until("rows()[0]==='Ready to review Copy this look'", 'retry worked');
+  assert.deepEqual(await last(), original);
+  const attempts = await read("requests.filter(r=>r.message==='Copy this look').map(r=>r.id)");
+  assert.equal(attempts.length, 4);
+  assert.equal(new Set(attempts).size, attempts.length);
+  assert.equal(await read("el('.prompt textarea').value"), 'Another idea');
+  assert.equal(await read("els('.chat-turn').length"), count);
+  assert.equal(await read(`!!el('${retry}')`), false);
+  await decide('Reject');
+  await until("rows()[0].startsWith('Removed')", 'discarded');
   await read(
     "transfer=new DataTransfer();transfer.items.add(new File(['no'],'broken.png',{type:'image/png'}))",
   );
@@ -1000,11 +1020,9 @@ try {
     "el('#worker-list > [role=alert]')?.innerText.includes('Accept or reject the waiting change first')",
     'refused by the host',
   );
-  await until("els('.prompt-objects button').length===2", 'the objects come back');
-  assert.equal(await read("el('.prompt textarea').value"), 'Make these older');
-  await marked('1,2');
-  await read("host.refuse=false;el('.prompt textarea').value=''");
-  await say('Make these older');
+  assert.deepEqual(await objects(), []);
+  await read('host.refuse=false');
+  await click(retry);
   await until("rows()[0]==='Ready to review Make these older'", 'changed together');
   assert.deepEqual(await last(), {
     action: 'omnibox',
@@ -1097,10 +1115,8 @@ try {
     "el('#worker-list > [role=alert]')?.textContent.includes('It did not work when tested')",
     'the failure goes to Robots',
   );
-  assert.equal(await read("el('.prompt textarea').value"), 'Break it');
-  assert.equal(await read("el('.visuals').ariaPressed"), 'true');
+  assert.equal(await read("el('.prompt textarea').value"), '');
   assert.equal(await read("el('form [role=alert]')"), null);
-  await click('.visuals');
   await until("el('.visuals').ariaPressed==='false'", 'cleared');
 
   await say('Make a gem that chimes');
@@ -1861,8 +1877,12 @@ try {
   await click('.recipient');
   await click('.specialists button:nth-child(4)');
   await say('Break it');
-  await until("el('.prompt textarea').value==='Break it'", 'the draft returns');
-  assert.equal(await to(), 'VFX', 'a failed send keeps the specialist');
+  await until(`!!el('${retry}')`, 'retry for the specialist');
+  assert.equal(await to(), 'Auto');
+  await click(retry);
+  await until(`!!el('${retry}')`, 'specialist failed again');
+  await click('.recipient');
+  await click('.specialists button:nth-child(4)');
   assert.equal((await last()).specialist, 'vfx');
   await click('.idea-picker');
   await click('.add-menu button');
@@ -1925,6 +1945,29 @@ try {
     );
     await tab.keep('omnibox-' + width);
   }
+  await click('.recipient');
+  await until('!host.pending', 'dismiss the last question');
+  await read('host.offline=true');
+  await say('Coin counter');
+  await until(`!!el('${retry}')`, 'interrupted before reload');
+  await tab.keep('omnibox-retry');
+  const interrupted = await read("requests.findLast(r=>r.action==='omnibox').id");
+  await send('Page.reload');
+  await until(
+    `!!window.stream && !!el('${retry}') && !requests.some(r=>r.action==='omnibox')`,
+    'failed request survives reload',
+  );
+  assert.equal(
+    await read("el('.chat-turn:last-child .creator-message p').innerText"),
+    'Coin counter',
+  );
+  assert.equal(await read("el('.prompt textarea').value"), '');
+  await read(
+    `host.reviews=[{job:${JSON.stringify(interrupted)},label:'Coin counter',approval:'digest'}]`,
+  );
+  await click(retry);
+  await until("rows()[0]==='Ready to review Coin counter'", 'recover the lost reply');
+  assert.equal(await read("requests.some(r=>r.action==='omnibox')"), false);
   assert.deepEqual(tab.complaints, []);
   console.log(
     'PASS images, chips, picked object, robots, routes, queue, question, pointing, approval, undo, brief, failure, stop and widths',

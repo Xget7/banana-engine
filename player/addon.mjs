@@ -18,7 +18,7 @@ export default async function bananaEngine({ manual, world }) {
   const profile = localProfile(manual && process.env.BANANA_ROBLOX_ID, account);
   const answer = (res, work) =>
     work.catch(() => (res.headersSent ? res.destroy() : res.writeHead(503).end()));
-  const editor = await bundleEditor(control.connected);
+  const editor = await bundleEditor(control.connected, world || fixture);
   const leave = manual && Number(process.env.PORT) ? await onlyEditor() : () => {};
   return {
     world: fixture,

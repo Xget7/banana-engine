@@ -73,12 +73,14 @@ On first open, show the game idea question once in the input.
 Keep the first game title and chat action together below the illustration.
 The artwork, title and arrow open the same chat.
 Dismiss has a separate target.
-When sending fails, keep the draft editable below the alert.
+In the live composer, keep a failed prompt in its chat row with **Retry**.
+Retry checks for a result from the previous attempt before sending again and leaves the current draft alone.
+The [composer test](../../player/tests/omnibox.mjs) covers lost replies, repeated clicks and recovery after a reload.
 The **+** button opens **Point and Prompt**, **Many**, **Suggestions** and **Attach images**, with or without a draft.
 Many works when the adapter reports `hud.omnibox.targets`, the most objects one message can carry.
 Clicking an object adds it and clicking it again takes it out, until Escape, **M** or Send ends picking.
 Show the picked objects above the toolbar, where each can be removed, and outline them in the scene.
-Return them with the draft when sending fails.
+Retry keeps the original selection unless the objects changed.
 A click on any piece picks the whole object it belongs to.
 Point and Prompt also takes a place on the ground when the adapter reports `hud.omnibox.spots`.
 A picked object or place opens a card that follows it in the world, under a row of ideas and above a solid blue beam with a ring on the ground.
@@ -90,13 +92,13 @@ Keep the card inside the window and clear of the composer.
 Many and the answer to **Which one?** take objects only.
 Attach images and pasted images work when the adapter reports `hud.omnibox.images`, the most images one message can carry.
 Scale each image to at most 1536 px, send it as JPEG and show it above the toolbar until the message leaves.
-Return the images with the draft when sending fails.
+Keep the images on the message for the next attempt.
 Use **Visuals** to insert a reference into the prompt.
 Ask for a screen in the same prompt, and the router sends it to the UI agent.
 **Revise** in the sidebar opens the same prompt for the selected screen.
 A pill beside **Visuals** always names who gets the next message: **Auto**, a specialist, the robot whose question is open or the work being edited.
 **Auto** opens the list when the adapter reports `hud.omnibox.specialists`, and typing `@` opens it filtered by name.
-A specialist covers one message and returns with the draft when sending fails.
+A specialist covers one message and its retries.
 Its close button and Escape go back to **Auto**.
 A second tag shows the object or pointing mode in use and clears it.
 Keep one prompt in the editor.

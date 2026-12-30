@@ -893,6 +893,16 @@ body:has(canvas.pointing) #planner .chat-history {
 #planner .build-message[data-state="Failed"] > svg {
   color: var(--red);
 }
+#planner .build-message > button {
+  padding: 5px 12px;
+  border-radius: 9px;
+  background: var(--send);
+  color: var(--graphite);
+  font: var(--type-item);
+}
+#planner .build-message > button:hover {
+  filter: brightness(1.1);
+}
 #planner .chat-dots {
   display: flex;
   gap: 3px;

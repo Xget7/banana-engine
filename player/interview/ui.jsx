@@ -40,6 +40,7 @@ import {
   shortLabel,
   targetName,
 } from './runtime/omnibox.js';
+import { received, savedRequests, saveRequests } from './runtime/retries.js';
 import { revise, sections } from './runtime/sections.js';
 import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
 import { asSketch, remember, request, saved, signIn, takeDraft, validCard } from './runtime.js';
@@ -2036,14 +2037,20 @@ function Shelf({ models, loading, take }) {
   );
 }
 
-function Outcome({ state, role, icon, children }) {
+function Outcome({ state, role, icon, children, retry }) {
   return (
     <div className="build-message" data-state={state}>
       <span className="chat-author">
         <Robot role={role} />
       </span>
       <p role="status">{children}</p>
-      <Icon name={icon} />
+      {retry ? (
+        <button type="button" onClick={retry}>
+          Retry
+        </button>
+      ) : (
+        <Icon name={icon} />
+      )}
     </div>
   );
 }
@@ -2558,6 +2565,7 @@ function Reply({ turn, answers, player, now, nameOf, pending }) {
 }
 
 function Conversation({
+  resend,
   pendingId,
   turns,
   current,
@@ -2708,7 +2716,7 @@ function Conversation({
                 </Outcome>
               ))}
               {turn.failure && (
-                <Outcome state="Failed" icon="alert">
+                <Outcome state="Failed" icon="alert" retry={turn.request && (() => resend(turn))}>
                   {turn.failure}
                 </Outcome>
               )}
@@ -2905,6 +2913,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
   const [asking, setAsking] = useState(0);
   const [answers, setAnswers] = useState({});
   const latestTurn = useRef(null);
+  const retrying = useRef(new Set());
   const followUp = useRef(null);
   const { work } = project;
   const hud = work?.hud;
@@ -2961,9 +2970,16 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
     if (result.failure) setIssue(result.failure);
   }
 
-  function report(turn, title, { asker, build, failure, note, question, queued, reply }, whole) {
+  function report(
+    turn,
+    title,
+    { asker, build, failure, note, question, queued, reply },
+    whole,
+    request,
+  ) {
     patch(turn, {
       whole,
+      request,
       failure,
       pending: false,
       question,
@@ -2977,8 +2993,21 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
     });
   }
 
+  async function resend({ id, request, message, images }) {
+    if (retrying.current.has(id)) return;
+    retrying.current.add(id);
+    try {
+      await send({ ...request, shown: message, images, typed: true, retryTurn: id });
+    } finally {
+      retrying.current.delete(id);
+    }
+  }
+
   async function send({
     id = crypto.randomUUID(),
+    retryTurn,
+    previous,
+    specialist = to.role ?? null,
     message,
     shown = message,
     targets = [],
@@ -2988,52 +3017,73 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
     typed,
     aside,
   }) {
-    const turn = crypto.randomUUID();
+    const turn = retryTurn ?? crypto.randomUUID();
     const before = project.current();
     const waiting = targets[0]?.job;
     const correction = [targets[0]?.said, message].filter(Boolean).join('\n');
     const at = targets.map(({ label }) => label).join(', ');
     const asker = aside ? undefined : pending?.askedBy;
+    const replyTo = retryTurn
+      ? previous.replyTo
+      : typed &&
+          !model &&
+          !stops.test(message) &&
+          !shelf?.models &&
+          shelf?.question &&
+          (pending || targets === followUp.current?.targets)
+        ? shelf.id
+        : undefined;
+    const request =
+      typed && !stops.test(message) && !/^(undo|reject|deshacer)$/i.test(message)
+        ? { message, targets, using, specialist, previous: { id, replyTo } }
+        : undefined;
     latestTurn.current = turn;
-    log({
-      id: turn,
-      message: shown,
-      sentAt: Date.now(),
-      target: at === message ? undefined : at,
-      images,
-      asker,
-      pending: true,
-    });
-    if (aside) setSpecialist(null);
-    else clear();
+    if (retryTurn) patch(turn, { pending: true, failure: undefined });
+    else {
+      log({
+        id: turn,
+        request,
+        message: shown,
+        sentAt: Date.now(),
+        target: at === message ? undefined : at,
+        images,
+        asker,
+        pending: true,
+      });
+      if (aside) setSpecialist(null);
+      else clear();
+    }
     setIssue('');
     setAsking((count) => count + 1);
     project.begin(shown);
     let result;
     try {
-      result = waiting
-        ? await correct({ id, job: waiting, message: correction })
-        : await prompt({
-            id,
-            message,
-            chip: using,
-            targets: targets.flatMap(({ path }) => path ?? []),
-            spot: targets.find(({ spot }) => spot)?.spot,
-            images: images?.map(({ url }) => url),
-            model,
-            offer: model ? pending.id : undefined,
-            replyTo:
-              typed &&
-              !model &&
-              !stops.test(message) &&
-              !shelf?.models &&
-              shelf?.question &&
-              (pending || targets === followUp.current?.targets)
-                ? shelf.id
-                : undefined,
-            specialist: stops.test(message) ? undefined : to.role,
-          });
-      const after = await project.refresh();
+      if (retryTurn) {
+        const current = await project.refresh();
+        result = received(current, previous.id);
+        if (!result && (!current?.hud || moving(current.hud.roster))) {
+          request.previous = previous;
+          result = { failure: current?.hud ? 'Still working' : 'Connection lost' };
+        }
+        if (!result) patch(turn, { request });
+      }
+      if (!result) {
+        result = waiting
+          ? await correct({ id, job: waiting, message: correction })
+          : await prompt({
+              id,
+              message,
+              chip: using,
+              targets: targets.flatMap(({ path }) => path ?? []),
+              spot: targets.find(({ spot }) => spot)?.spot,
+              images: images?.map(({ url }) => url),
+              model,
+              offer: model ? pending.id : undefined,
+              replyTo,
+              specialist: stops.test(message) ? undefined : (specialist ?? undefined),
+            });
+      }
+      const after = result.failure ? undefined : await project.refresh();
       settle(result.kind, before, after);
       // A chosen model is in the world already, unless its card still waits.
       const { job } = (model && result.build) || {};
@@ -3041,25 +3091,27 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
       if (result.kind === 'point') aimAtObjects(true);
     } catch (error) {
       if (error.message === 'signed out') {
+        flushSync(() => patch(turn, { request: undefined }));
         restore(shown, true);
         return;
       }
       const gone = targets.length > 0 && error.message === 'Out of date';
       const changed = targets.length > 1 ? 'One of these objects changed' : 'This object changed';
-      result = { failure: gone ? changed : error.message, gone };
-      await project.refresh();
+      const current = await project.refresh();
+      const reason = error instanceof TypeError ? 'Connection lost' : error.message;
+      result = received(current, id) ?? { failure: gone ? changed : reason, gone };
     }
     setAsking((count) => count - 1);
     if (latestTurn.current === turn) project.settle(!!result.brief);
     const { failure, gone, brief } = result;
-    report(turn, shown, result, !!waiting);
+    report(turn, shown, result, !!waiting, failure && !gone ? request : undefined);
     if (brief) showBrief(brief);
     if (latestTurn.current !== turn) return;
     const pointed = aimed?.path && targets[0] === aimed;
     if (result.kind === 'clarify' && targets[0]?.path && !waiting)
       followUp.current = {
         id: result.question,
-        revision: before.revision,
+        revision: before?.revision,
         targets: targets.map(({ path, label }) => ({ path, label })),
       };
     else if (!failure || gone) followUp.current = null;
@@ -3073,7 +3125,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
       setSpecialist(to.role);
       return false;
     }
-    if (typed && restore(shown, false, images)) {
+    if ((!request || gone) && !retryTurn && typed && restore(shown, false, images)) {
       setSpecialist(to.role);
       // Without its screen, a revision is an ordinary request again.
       setChip(gone && using === 'game-ui' ? null : using);
@@ -3190,6 +3242,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
     stop,
     retry,
     answers,
+    resend,
     submit: respond,
     back,
     forget,
@@ -3239,6 +3292,7 @@ function SpecialistMenu({ specialists, at, choose }) {
 }
 
 function Composer({
+  owner,
   ref,
   beforeOpen,
   card,
@@ -3268,6 +3322,20 @@ function Composer({
   }, []);
   const [design, setDesign] = useState(false);
   const [turns, setTurns] = useState([]);
+  const retryKey = owner && 'banana.requests.v1.' + RETRY_WORLD + '.' + owner;
+  const [loaded, setLoaded] = useState(null);
+  useLayoutEffect(() => {
+    if (!retryKey) return;
+    const recovered = savedRequests(retryKey);
+    if (recovered.length) {
+      setTurns((previous) => [...recovered, ...previous]);
+      setHistoryOpen(true);
+    }
+    setLoaded(retryKey);
+  }, [retryKey]);
+  useEffect(() => {
+    if (loaded && loaded === retryKey) saveRequests(loaded, turns);
+  }, [loaded, retryKey, turns]);
   const [outgoing, setOutgoing] = useState(null);
   const showingActivity = outgoing && historyOpen;
   const [hasInput, setHasInput] = useState(false);
@@ -3894,6 +3962,7 @@ function Composer({
       >
         <CameraBadge />
         <Conversation
+          resend={omnibox.resend}
           pendingId={omnibox.hud?.omnibox?.pendingClarification?.id}
           turns={turns}
           player={player}
@@ -4374,6 +4443,7 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
         {!card && <FirstGame composer={composer} />}
       </ProjectRail>
       <Composer
+        owner={account.player?.id ?? (account.available === false ? 'local' : null)}
         ref={composer}
         busy={busy}
         setBusy={setBusy}
