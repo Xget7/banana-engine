@@ -1245,6 +1245,11 @@ try {
   await report('running', 'verified');
   await scene('models check 1 true');
   await until("el('.robot-sign')?.innerText.trim()==='Part finished'", 'waiting for other work');
+  assert.equal(
+    await read("getComputedStyle(el('.team span[data-state=check]')).color"),
+    await read("getComputedStyle(el('.robot-sign b')).color"),
+    'a finished part has one color in the list and over the robot',
+  );
   await read(
     `scene.postMessage({server:false,script:${JSON.stringify(`
       local robot = workspace.CityRobots.models

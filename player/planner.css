@@ -462,7 +462,7 @@
 #planner .team span[data-state="asks"] {
   color: var(--state-asks);
 }
-#planner .team span[data-state="review"] {
+#planner .team span[data-state]:is([data-state="check"], [data-state="review"]) {
   color: var(--state-review);
 }
 #planner .team [data-step="stuck"] > div {
@@ -530,7 +530,7 @@
   color: var(--state-asks);
 }
 #planner .worker [data-state="verified"] {
-  color: var(--complete);
+  color: var(--state-review);
 }
 #planner .worker[open] summary > svg:last-child {
   transform: rotate(90deg);
