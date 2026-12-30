@@ -40,6 +40,9 @@ The effective contact varies, especially for thin wheels and near the end of a f
 Rook moves one of two end contacts inward on a box when the cylinder turns about the contact normal at 0.01 rad/s or faster and both ends fit.
 It keeps the original supports near a seam or when the wheel leans onto one edge.
 The limit on the sine of the tilt is 0.001 for a powered wheel and 0.02 for a loose cylinder (Approximation).
+For a loose cylinder the shift fades out between 2 and 4 rad/s of turn and between 8 and 14 studs/s of travel (Approximation).
+In `be611-twist` a wheel 4 studs wide turned at 10 rad/s stops in 0.3 seconds in Studio.
+Rook leaves it at 1 rad/s after 0.5 seconds, and at 5.4 rad/s with the whole shift.
 For a freely rolling cylinder moving faster than 2 studs/s with less than 0.75 studs/s of slip, Rook places the rolling contact half a contact skin inside the rim.
 This gives a wheel of radius 2 an effective rolling radius of 1.975, as in `be611-long`.
 

@@ -193,10 +193,9 @@ fn cylinder_support(context: &mut ContactModificationContext, sign: f32, powered
     let out = *m.normal * sign;
     let center = wheel.position().translation;
     let turn = body.angvel().cross(-out * cylinder.radius);
-    if !powered
-        && turn.length() > TRAVELLING
-        && (body.velocity_at_point(center) + turn).length() < SLIPPING
-    {
+    let travel = body.velocity_at_point(center);
+    let yaw = body.angvel().dot(out).abs();
+    if !powered && turn.length() > TRAVELLING && (travel + turn).length() < SLIPPING {
         for c in m.solver_contacts.iter_mut() {
             let lever = out.dot(center - (c.anchor1 + c.anchor2) * 0.5);
             let shift = out * (lever - cylinder.radius + SKIN * 0.5);
@@ -204,7 +203,7 @@ fn cylinder_support(context: &mut ContactModificationContext, sign: f32, powered
             c.anchor2 += shift;
         }
     }
-    if body.angvel().dot(out).abs() < DEAD {
+    if yaw < DEAD {
         return;
     }
     let [one, two] = &mut m.solver_contacts[..] else {
@@ -215,10 +214,22 @@ fn cylinder_support(context: &mut ContactModificationContext, sign: f32, powered
     } else {
         (two, one)
     };
-    let inward = 0.5 * (1.0 - offset.abs() / (projected + half));
+    let kept = if powered {
+        1.0
+    } else {
+        fade(yaw, YAWING) * fade(travel.length(), RACING)
+    };
+    let inward = 0.5 * kept * (1.0 - offset.abs() / (projected + half));
     support.anchor1 = support.anchor1.lerp(edge.anchor1, inward);
     support.anchor2 = support.anchor2.lerp(edge.anchor2, inward);
     support.dist += (edge.dist - support.dist) * inward;
+}
+
+const YAWING: [f32; 2] = [2.0, 4.0];
+const RACING: [f32; 2] = [8.0, 14.0];
+
+fn fade(speed: f32, [whole, gone]: [f32; 2]) -> f32 {
+    ((gone - speed) / (gone - whole)).clamp(0.0, 1.0)
 }
 
 const SETTLING: f32 = 2.0;
