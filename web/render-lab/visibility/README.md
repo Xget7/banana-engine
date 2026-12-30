@@ -3,6 +3,7 @@
 Run from the repository root with a local recording.
 The runner uses the existing Bash, Rust and Node tools on the build host.
 The generated player runs in a WebGPU browser.
+Each patch here and in `../experiments` applies to the commit that last changed it, `git log -1 -- <patch>`, so check that commit out to repeat its measurement.
 
 ```bash
 bash web/render-lab/visibility/run.sh all
