@@ -1,7 +1,7 @@
 # Known differences from Roblox Studio
 
 Banana Engine plays part of Roblox, and this page names what is known to differ.
-Each open item carries the ticket that tracks it, and [the contribution steps](../CONTRIBUTING.md) show how to reproduce and fix one.
+Each item carries the ticket that measured it, and [the contribution steps](../CONTRIBUTING.md) show how to reproduce and fix one.
 
 ## How the engine is compared
 
@@ -19,21 +19,38 @@ On 2026-12-28 the whole collection ran on engine commit `28698b62` against saved
 
 The count is not a compatibility percentage.
 Sets were written where a difference was suspected, some repeat a world with fixed time steps, and one early difference in a frame by frame trace marks every later row.
-Behavior without a set is unverified, and [BE-500](#known-differences) tracks the review of the whole API.
+Behavior without a set is unverified.
+
+## How much of the API is there
+
+The [inventory of the compiled engine](probe.md#game-script-api-inventory) was compared on 2026-12-29 with the Creator Hub reference of 2026-12-18 (BE-500).
+It covers the 5,090 properties, methods, events and callbacks that classes declare, as an ordinary game script reaches them.
+
+| Members | Count |
+| --- | --- |
+| Usable from a game script | 4,302 |
+| Restricted for game scripts | 636 |
+| Unavailable to scripts | 98 |
+| Raise an error or do nothing | 33 |
+| Missing from the member table | 21 |
+
+Of the 33, 29 need Roblox's own servers.
+4,286 of the usable members are named in a script recorded in Studio or in a conformance case, and that is an upper limit for the ones whose behavior was compared.
+The 16 others are prompts for purchases and avatars, two `RunService` bindings and one method for translated text.
+A usable member can still differ from Studio for some inputs, so none of these counts is a compatibility percentage.
 
 ## Known differences
 
-BE-500, BE-527 and BE-611 are open, and the others are closed with the difference in their row.
+Every ticket in this table is closed with the difference in its row.
 
 | Ticket | What differs |
 | --- | --- |
-| BE-500 | The declared API has no complete count of matched, restricted, hosted and untested members. |
-| BE-527 | `LogService:GetLogHistoryAsync` for another participant has not been checked with two people. |
+| BE-527 | Studio refuses `LogService:GetLogHistoryAsync` in a local session with two clients, and so does the engine. A successful read needs a Team Test with two accounts and has not been checked. |
 | [BE-591](https://github.com/Xget7/banana-engine/issues/4) | A path jumps down slopes of 55 and 65 degrees at other places, and its waypoints on a slope can be up to 0.41 studs higher or lower. In a few worlds the route also differs: past a wall, across costly water, at the end of a tunnel, or between two sides of the same length. |
 | [BE-594](https://github.com/Xget7/banana-engine/issues/5) | A route that jumps a gap beside a bridge may jump at another place along it, up to 10 studs away, and so change at another `Jump` cost. |
 | [BE-607](https://github.com/Xget7/banana-engine/issues/14) | A tower of 20 cubes settles 0.66 studs in a second where Studio's settles 1.12, and a part moved away from its ball socket is pulled back too fast. |
 | [BE-608](https://github.com/Xget7/banana-engine/issues/6) | A shape cast can report a different point along a face of a generated union or where two tilted edges cross. |
-| [BE-611](https://github.com/Xget7/banana-engine/issues/15) | A car turning on the spot shakes at up to 1 stud per second, one with a side held still goes 15% faster than in Studio, and one steered by a `VehicleSeat` for more than half a second can drift onto another path. |
+| [BE-611](https://github.com/Xget7/banana-engine/issues/15) | A `VehicleSeat` car turning on the spot hops less than in Studio and its wheels turn faster, one with a side held still goes 15% faster than in Studio, and one steered for more than half a second can drift onto another path. |
 | [BE-614](https://github.com/Xget7/banana-engine/issues/7) | Under `Default` a few irregular meshes are still cut elsewhere, and under `PreciseConvexDecomposition` a mesh of more than 48 pieces is cut into fewer. |
 | [BE-626](https://github.com/Xget7/banana-engine/issues/8) | A resting character holds its floor contact where Studio begins it again, and with a `HipHeight` of 2 its feet fire `Touched` on the server. |
 | [BE-631](https://github.com/Xget7/banana-engine/issues/12) | A part that swings fast on a line 8 studs long loses 2 degrees more a swing than in Studio, and the default rig keeps Motor6D joints when `AvatarJointUpgrade` is Default. |
