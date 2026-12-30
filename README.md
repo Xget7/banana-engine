@@ -1,80 +1,17 @@
 # Banana Engine
 
-Simulate Roblox physics in your browser.
-Banana Engine opens `.rbxl` and `.rbxlx` places, runs server and client Luau, and renders the world with WebGPU.
-[Rook](https://github.com/AsyncFinn/rook), a Rust simulation compiled to WebAssembly, runs in a web worker.
+Open and play Roblox places in your browser, without Roblox Studio.
+Banana Engine loads `.rbxl` and `.rbxlx` files, runs their server and client Luau, simulates physics and renders the world with WebGPU.
+The same simulation runs from the command line, so a script or a coding agent can check a place without opening a window.
 
-[![Super Heavy between the catch arms at Boca Chica in Banana Engine](docs/media/catch.jpg)](https://github.com/Xget7/banana-engine/releases/tag/starbase-v)
+[![The Starbase example in Banana Engine](docs/media/catch.jpg)](https://github.com/Xget7/banana-engine/releases/tag/starbase-v)
 
-[Watch Starbase V in Full HD](https://github.com/Xget7/banana-engine/releases/tag/starbase-v) | [Run the world](#run-the-world) | [Inspect the place](examples/catch.rbxlx)
+[Install](#install) | [Open your place](#open-your-place) | [Use it with an agent](docs/agents.md) | [Known differences](docs/differences.md)
 
-## Can the tower catch Super Heavy?
+## Install
 
-At Boca Chica, 33 engines lift Starship and Super Heavy off the pad.
-Starship lights six engines while the stages are still joined.
-The weld releases.
-Starship keeps climbing.
-Short bursts of gas help turn Super Heavy back toward the coast.
-
-In the standard flight, thirteen engines brake the booster.
-Three stay lit and pivot to steer the final approach.
-The tower arms swing in as the booster moves between them.
-When the engines cut out, gravity closes the last gap.
-Two steel fittings land on the rails and the carriage dips under the load.
-Both rails have to hold before the crew celebrates.
-
-**Try to break the catch.**
-Press **F** to start short on methane or **M** to miss the tower.
-The [flight test](examples/catch.test.mjs) also removes the supports one at a time.
-Losing one clears the catch signal.
-Losing both drops the booster.
-
-### Inside the flight
-
-The [server script](examples/catch.rbxlx) tracks methane, liquid oxygen and the mass of each stage.
-It applies impulses for thrust, drag and steering.
-During the unpowered return, short bursts of gas from six vents make small corrections to the booster's attitude.
-The client uses the same flight state to drive the cameras, [exhaust and vapor](examples/starbase/film.js), and sound.
-
-The [combustion shader](examples/starbase/combustion.js) reads the recent propellant flow and estimated temperature of each engine bank.
-Each [exhaust jet](examples/starbase/exhaust.js) starts at a moving nozzle, expands and mixes with its neighbors.
-When a valve closes, the last gas travels away from the nozzle while the metal cools.
-[Heat stains](examples/starbase/steel.js) follow the steel as the booster turns.
-Eight R15 operators in the control room react when both arms take the load.
-
-### Film and live replay
-
-The original 114-second film opens over the production site and follows State Highway 4 to the tower.
-For each of the 3,420 frames, Banana Engine rendered eight slightly offset views of the same instant at 3840 × 2160 with 4× MSAA.
-The recorder averaged them in linear light on the GPU.
-For the slowest shots, the engine rendered an extra view halfway between consecutive physics steps.
-
-The real-time player renders one view per frame.
-The standard flight takes about 49 seconds.
-The live cinematic replay spans 3 minutes and 8 seconds, including a 10-second camera pass from the factory to the launch pad.
-A telephoto shot from the coast follows [reentry](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema&chapters&onboardAudio&scene=entry) and widens to reveal the tower as Super Heavy straightens.
-Scattered clouds drift between the observer and the booster until it drops below them.
-Distance softens the rumble and high frequencies of the engines while radio calls stay clear.
-A glow builds around the skirt, then fades as the booster slows.
-The metal retains some heat when the engines restart.
-The [landing sequence](examples/starbase/CREDITS.md#starship-and-super-heavy) recreates a burn that steps down from twelve engines to five and finally two.
-The **Tres Raptor** chapter shows the three-engine approach.
-
-In the replay, [WebGPU shaders](examples/starbase/rays.js) trace reflected and shadow rays against the vehicle, the moving arms and the launch site.
-During the flyover, the factory casts shadows across the yard.
-Ambient occlusion darkens the joints between girders and the foot of each hangar where nearby surfaces block the sky.
-The [material pass](examples/starbase/steel.js) uses depth to reconstruct this light at the canvas resolution from one sample per 2 × 2 pixels.
-The ray tracer runs in shaders and needs no hardware ray tracing API.
-
-The world uses one stud per meter and gravity of 9.81 studs per second squared.
-Flight distances and times are compressed.
-Guidance follows a scripted approach and the collision shapes simplify the hardware.
-This game model cannot predict real flight performance.
-
-## Run the world
-
-Start with Node.js 24.12 or newer, npm, Git, Python 3, rustup and a C++ compiler.
-See the [setup guide](docs/contributing/setup.md) for system dependencies and the [web build guide](docs/web/setup.md) for an existing Emscripten installation.
+You need Node.js 24.12 or newer, npm, Git, Python 3, rustup, a C++ compiler and a browser with WebGPU.
+The [setup guide](docs/contributing/setup.md) lists the system dependencies.
 
 ```sh
 git clone https://github.com/Xget7/banana-engine.git
@@ -87,75 +24,95 @@ rustup target add wasm32-unknown-emscripten
 cargo install wasm-bindgen-cli --locked --version 0.2.130
 npm run fetch:build
 npm run build
-node examples/starbase/run.mjs
+npm start
 ```
 
-Open [Starbase](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on) in a WebGPU-capable browser.
+Open [the player](http://127.0.0.1:4173/?play).
+It starts on an empty baseplate.
 
-| Key | Flight experiment |
-| --- | --- |
-| **R** | Launch both stages and follow Super Heavy back to the tower. |
-| **F** | Start with less methane and watch the landing burn cut out early. |
-| **X** | Lose four engines during the landing burn and brake longer on the remaining nine. |
-| **M** | Aim 18 studs beyond the catch point. |
-| **C** | Switch between the flight cameras and a walking view with **WASD**. |
-
-The launcher waits for assets to load before liftoff.
-It serves the [local meshes, textures and audio](examples/starbase/packages/) alongside the place.
-The [live replay](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema&chapters&onboardAudio) opens over the high bays.
-The chapter menu jumps to individual scenes, including the 33 engines at liftoff, hot staging and the side view of the catch.
-In replay mode, **Space** pauses the flight and **R** restarts the selected chapter.
-The [replay without ray tracing](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&cinema&chapters&onboardAudio&raytrace=0) keeps the same cameras and effects.
-The [raw view](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on&raw) skips the exhaust, vapor, heat stains and color grade.
-The player uses a fallback avatar when the standard character packages are absent.
-
-With [Chrome configured](web/chrome.mjs), the flight test runs the physics in a worker.
-The [replay test](examples/replay.test.mjs) checks the ground camera framing, engine steering, cutoff and capture across scene changes.
-The [exhaust test](examples/raptors.test.mjs) checks plume motion, ignition through clouds, nozzle counts, entry heating and heat stains.
-The [ray tracing test](examples/rays.test.mjs) checks which triangles the GPU hits and whether they are close enough to block the light.
-
-```sh
-node --test examples/catch.test.mjs examples/replay.test.mjs examples/raptors.test.mjs examples/rays.test.mjs
-```
-
-## Open another place
+## Open your place
 
 ```sh
 WORLD="/absolute/path/to/place.rbxlx" npm start
 ```
 
-Open [the full player](http://127.0.0.1:4173/?play) or use [the built-in controls](http://127.0.0.1:4173/?play&nocore).
-Set `WORLD` to the absolute path of a trusted `.rbxl` or `.rbxlx` file to run another place.
-Running `npm start` by itself opens the included baseplate.
-
-The full player reads [client packages](web/server/packages.mjs) from `ROBLOX_PACKAGES` or `~/Library/Application Support/Rook/content/packages`.
-This repository does not include those assets.
-Missing packages or remote avatar items can trigger a content warning.
-
-## Inside the engine
-
-| Component | What it does |
+| Address | What opens |
 | --- | --- |
-| [Simulation](web/browser.rs) | Runs [Rook](engine/rook/) in a worker, advances physics and sends scene changes to the renderer. |
-| [Renderer](web/draw/) | Turns camera, geometry, lighting and material updates into WebGPU frames. |
-| [Editor](player/README.md) | Handles selection, inspection and review of proposed changes. |
-| [Headless runner](engine/probe.mjs) | Runs checks against a place from Node and reports the result to the caller. |
+| [`/?play`](http://127.0.0.1:4173/?play) | The place with the Roblox menus and touch controls |
+| [`/?play&nocore`](http://127.0.0.1:4173/?play&nocore) | The place with the built-in controls only |
 
-The engine runs independently of any AI service.
-The [optional control adapter](player/README.md#optional-ai-control-adapter) connects the editor to an external agent.
+Scripts in the place run on your computer without a security sandbox, so open only places you trust.
 
-Banana Engine is an independent project with partial Roblox compatibility.
-Some services, physics behaviors and assets differ from Studio.
-See the [known differences](docs/differences.md) and the ticket that tracks each one.
-Use trusted places and scripts.
-The local runner executes code and provides no security sandbox.
+Avatars, animations and some sounds come from the Roblox client packages, which this repository does not include.
+Set `ROBLOX_PACKAGES` to the folder that holds them.
+Without them, characters use a stand-in body.
 
-## Development
+## Check a place from the command line
 
-To fix a difference with Studio, alone or with a coding agent, follow the [contribution steps](CONTRIBUTING.md).
-`npm run parity` shows what differs today against results recorded in Roblox Studio.
-Run `npm run check` for source checks and `npm run test:probe` for the headless suite after building the simulation.
-The [task index](docs/README.md), [architecture](docs/architecture.md) and [verification guide](docs/contributing/testing.md) cover the editor, rendering and runtime workflows.
+A check is a Luau file that returns `true`.
+
+```lua
+local part = Instance.new("Part")
+part.Position = Vector3.new(0, 20, 0)
+part.Parent = workspace
+task.wait(1)
+assert(part.Position.Y < 20, "the part did not fall")
+return true
+```
+
+```sh
+node engine/probe.mjs banana-probe-v1 check.luau < place.rbxlx
+```
+
+The command exits with 0 when the check passes and 1 when it fails or a script in the place raises an error.
+The [agent guide](docs/agents.md) also covers reading a place's contents and photographing it.
+
+## How it works
+
+```mermaid
+flowchart LR
+  Place[".rbxl or .rbxlx"] --> Sim["Simulation in a web worker"]
+  Sim -->|scene changes| Draw["WebGPU renderer"]
+  Draw --> Screen["Browser"]
+  Screen -->|keys and pointer| Sim
+  Place --> Probe["Command line check"]
+```
+
+1. The simulation reads the place and builds its instance tree.
+2. It runs server and client scripts in Luau and advances physics in fixed steps.
+3. After each step it sends the renderer only what changed.
+4. The renderer draws the frame while the simulation works on the next one in its own thread.
+
+| Part | Source |
+| --- | --- |
+| Simulation, written in Rust and compiled to WebAssembly | [engine/rook](engine/rook/), a version of [Rook](https://github.com/AsyncFinn/rook) |
+| Bridge between the simulation and the browser | [web/browser.rs](web/browser.rs) |
+| Renderer | [web/draw](web/draw/) |
+| Editor | [player](player/README.md) |
+| Command line check | [engine/probe.mjs](engine/probe.mjs) |
+
+[Architecture](docs/architecture.md) describes the boundaries between them.
+
+## What to expect
+
+Banana Engine covers part of Roblox.
+Some services, physics and assets behave differently from Studio, and [known differences](docs/differences.md) lists what has been measured.
+Test in Roblox Studio before you publish a game.
+
+## Example
+
+[Starbase](examples/starbase/README.md) launches a rocket and catches its booster with the tower, using ordinary Luau scripts and physics.
+
+```sh
+node examples/starbase/run.mjs
+```
+
+Open [the launch site](http://127.0.0.1:4173/?play&nocore&nativeResolution&sharp&covered=stage&prepare=on) and press **R**, or [watch the film](https://github.com/Xget7/banana-engine/releases/tag/starbase-v).
+
+## Contribute
+
+Follow the [contribution steps](CONTRIBUTING.md) to fix a difference with Studio, alone or with a coding agent.
+The [task index](docs/README.md) leads to the guide for each part.
 
 ## License and credits
 

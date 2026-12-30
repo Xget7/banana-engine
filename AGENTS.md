@@ -1,5 +1,6 @@
 # Working in Banana Engine
 
+To build or test a Roblox place with the engine, follow [the agent guide](docs/agents.md) instead of this file.
 Use the [task index](docs/README.md) and [architecture](docs/architecture.md) before changing module interfaces.
 To fix an issue, follow [the contribution steps](CONTRIBUTING.md) in order and finish each one with its expected result.
 Review the working tree and keep other sessions' changes intact.

@@ -1,6 +1,7 @@
 # Banana Engine task index
 
-Start with the [README](../README.md), [build setup](contributing/setup.md) or [headless probe](probe.md).
+To build or test a place with an agent, read [Use Banana Engine with an agent](agents.md).
+To work on the engine, start with the [README](../README.md), [build setup](contributing/setup.md) or [headless probe](probe.md).
 
 ## Contributing
 
