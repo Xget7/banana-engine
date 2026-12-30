@@ -64,6 +64,6 @@ for f in browser.js browser.wasm draw_bg.wasm; do cmp <(curl -s --compressed -m 
   echo "RED the editor serves another $f"; exit 1
 }; done
 echo "main $h installed"
-ROBLOX_PACKAGES=$M/out/asset-verification/complete JOBS=1 perl -e 'alarm 110; exec @ARGV' node check.mjs --tier timed 2>&1 | tail -n 5 | cut -c1-160
+ROBLOX_PACKAGES=${ROBLOX_PACKAGES:-$HOME/.local/share/rook/content/packages} JOBS=1 perl -e 'alarm 110; exec @ARGV' node check.mjs --tier timed 2>&1 | tail -n 5 | cut -c1-160
 ssh -n "$H" "for i in \$(seq 1 60); do grep -qE '^landed|FAILED|does not hold' $I/$n-landed.log && break; sleep 4; done; tail -n 1 $I/$n-landed.log; sha256sum $I/$n-checked; grep -Fxq 'landed $h' $I/$n-landed.log"
-ssh -n "$H" "bash /data/runner/evidence/tools/full.sh"
+ssh -n "$H" "git -C /data/runner/banana-engine.git update-ref -d refs/heads/studio-batch$b-wip"

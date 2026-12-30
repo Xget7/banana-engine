@@ -3,7 +3,6 @@
 Keep tools on Ubuntu in `scripts/batch/`.
 After publication, `check.sh landed` refreshes `/data/runner/evidence/tools/` from the mirror.
 Link the runner's `/data/runner/studio/build.sh` and `stop.sh` to their copies in that directory.
-Use temporary copies of `page.sh` and `ship.sh` only where the editor runs.
 
 ## Author
 
@@ -28,10 +27,20 @@ Use temporary copies of `page.sh` and `ship.sh` only where the editor runs.
    `be633-radius` moves that much between two runs of one engine and never stops a batch.
    Fix or explain each one before publishing.
    Continue only when `/data/runner/integrate/<name>-gate` says `ok` with the checked commit.
-2. Build the simulation in the graphics checkout with `npm run build:sim` and create `<name>-built` in the integration directory.
-   Set `BANANA_RUNNER` to the SSH host, `BANANA_ENGINE` to the editor repository, `CHECKOUT` to a clean checkout with fixtures and `WORK` to the results folder.
-   Run `bash page.sh <name> <branch>` and check the three alternating frame rate pairs.
-3. After approval, run `bash ship.sh <number> <name> <record.md>` to publish through the mirror and verify the installed page.
-   Report the confirmed remote hash and fix or revert regressions from the post-publication `full.sh` run.
+2. After approval, publish from the machine where the editor runs:
+
+   ```sh
+   python3 scripts/batch/land.py <number> <record.md> --sets "<filter> <filter>" <commit>...
+   ```
+
+   Set `BANANA_RUNNER` to the SSH host, `BANANA_ENGINE` to the editor repository, `CHECKOUT` to a page checkout with `npm ci` done and `WORK` to a permanent results folder.
+   In the record, write `` `SIM` `` and `` `DRAW` `` where the hashes of the simulation and the renderer go.
+   It checks its inputs, places the commits, builds, runs step 1 and the page checks side by side, and ships.
+   Every stage runs under `guard.py` with a time limit, and the first one that fails ends the batch and prints its log.
+   After fixing the cause, run it again with `--resume` in place of the commits.
+3. Add a new wait as a stage of `land.py`, never as a loop in another script.
+   A loop that waits for a file outlives the program that should have written it: batch 133 stood still for 97 minutes that way.
+4. Run `full.sh` on the runner once the batch is installed.
+   Report the confirmed remote hash and fix or revert regressions.
 
 Review `/data/runner/integrate/times.tsv` for repeated faults and checks that find only noise.
