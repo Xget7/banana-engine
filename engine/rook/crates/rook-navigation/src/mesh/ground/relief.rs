@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use glam::{DVec3, IVec2, Vec2};
 use rook_physics::TerrainTriangle;
-use rook_terrain::VOXEL_STUDS;
+use rook_terrain::{TerrainMaterial, VOXEL_STUDS};
 use rustc_hash::FxHashMap;
 
 use super::super::cache;
@@ -16,6 +16,7 @@ const GENTLE: f64 = 0.4;
 const TOUCHING: f32 = 1e-3;
 const SEAM: f32 = 0.01;
 const CORNER_STEPS: f64 = 10.0;
+const HEIGHT_STEPS: f64 = 8.0;
 
 #[derive(Clone, Copy)]
 struct Span {
@@ -24,6 +25,7 @@ struct Span {
     surface: i32,
     gentle: bool,
     top_coverage: f64,
+    incline_coverage: f64,
     material: &'static str,
 }
 
@@ -69,8 +71,10 @@ fn stack(spans: &mut Vec<Span>, mut new: Span) {
         }
         if known.top > new.top {
             new.top_coverage = known.top_coverage;
+            new.incline_coverage = known.incline_coverage;
         } else if known.top == new.top {
             new.top_coverage += known.top_coverage;
+            new.incline_coverage += known.incline_coverage;
         }
         new.bottom = new.bottom.min(known.bottom);
         new.top = new.top.max(known.top);
@@ -82,10 +86,7 @@ fn stack(spans: &mut Vec<Span>, mut new: Span) {
     spans.insert(i, new);
 }
 
-fn top_coverage(piece: &[DVec3], up: f64, top: i32) -> f64 {
-    if up >= f64::from(WALKABLE) || top.rem_euclid(VOXEL_STUDS as i32) != 1 {
-        return 1.0;
-    }
+fn coverage(piece: &[DVec3]) -> f64 {
     let origin = piece[0];
     piece[1..]
         .windows(2)
@@ -95,15 +96,38 @@ fn top_coverage(piece: &[DVec3], up: f64, top: i32) -> f64 {
         * 0.5
 }
 
+fn snap(p: DVec3, shifted: bool) -> DVec3 {
+    let offset = (p - p.round()).abs();
+    if shifted || offset.x.max(offset.z) + offset.y > 0.5 {
+        return (p * CORNER_STEPS).round() / CORNER_STEPS;
+    }
+    let edge = |v: f64| {
+        if (v - v.round()).abs() <= 0.5 / CORNER_STEPS {
+            v.round()
+        } else {
+            v
+        }
+    };
+    DVec3::new(
+        edge(p.x),
+        (p.y * HEIGHT_STEPS).round() / HEIGHT_STEPS,
+        edge(p.z),
+    )
+}
+
 fn rasterise(
     triangle: &TerrainTriangle,
     ring: Window,
     minimum_up: f64,
     mut put: impl FnMut(IVec2, Span),
 ) {
+    let shifted = TerrainMaterial::ALL
+        .into_iter()
+        .find(|m| m.name() == triangle.material)
+        .is_some_and(|m| m.look().shift > 0.0);
     let corners = triangle
         .corners
-        .map(|corner| (corner.as_dvec3() * CORNER_STEPS).round() / CORNER_STEPS);
+        .map(|corner| snap(corner.as_dvec3(), shifted));
     let [a, b, c] = corners;
     let normal = (b - a).cross(c - a).normalize_or_zero();
     if normal == DVec3::ZERO {
@@ -124,15 +148,26 @@ fn rasterise(
             }
             let heights = || piece.iter().map(|point| point.y);
             let bottom = heights().fold(f64::INFINITY, f64::min).floor() as i32;
-            let top = heights().fold(f64::NEG_INFINITY, f64::max).ceil() as i32;
+            let peak = heights().fold(f64::NEG_INFINITY, f64::max);
+            let top = peak.ceil() as i32;
+            let level = top.max(bottom + 1);
+            let lip = normal.y < f64::from(WALKABLE) && level.rem_euclid(VOXEL_STUDS as i32) == 1;
+            let incline =
+                normal.y < std::f64::consts::FRAC_1_SQRT_2 && peak <= f64::from(level) - 0.5;
+            let area = if lip || incline {
+                coverage(&piece)
+            } else {
+                1.0
+            };
             put(
                 IVec2::new(x, z),
                 Span {
                     bottom,
-                    top: top.max(bottom + 1),
+                    top: level,
                     surface: top,
                     gentle: normal.y > minimum_up,
-                    top_coverage: top_coverage(&piece, normal.y, top.max(bottom + 1)),
+                    top_coverage: if lip { area } else { 1.0 },
+                    incline_coverage: if incline { area } else { 1.0 },
                     material: triangle.material,
                 },
             );
@@ -163,6 +198,25 @@ fn trim_edge(spans: &mut [Vec<Span>], width: usize) {
 
 fn neighbours(cell: IVec2) -> impl Iterator<Item = IVec2> {
     (-1..=1).flat_map(move |z| (-1..=1).map(move |x| cell + IVec2::new(x, z)))
+}
+
+fn on_incline(areas: &Grid<Area>, heights: &Grid<i32>, at: IVec2) -> bool {
+    if !areas.get(at).is_floor() {
+        return false;
+    }
+    let run = |step: IVec2, rise: i32| {
+        (1..=VOXEL_STUDS as i32)
+            .take_while(|&n| {
+                let p = at + n * step;
+                areas.get(p).is_floor() && heights.get(p) == heights.get(at) + n * rise
+            })
+            .count()
+    };
+    [IVec2::X, IVec2::Y].into_iter().any(|axis| {
+        [-1, 1]
+            .into_iter()
+            .any(|rise| run(axis, rise) + run(-axis, -rise) >= VOXEL_STUDS as usize)
+    })
 }
 
 fn lower_lips(areas: &Grid<Area>, heights: &mut Grid<i32>, lips: &Grid<bool>) {
@@ -252,6 +306,7 @@ fn polygons(ground: &Ground, tile: IVec2, joining: Joining) -> Option<cache::Til
                 surface: block.top,
                 gentle: true,
                 top_coverage: 1.0,
+                incline_coverage: 1.0,
                 material: block.material,
             };
             if let Some(at) = ring.index(cell) {
@@ -262,6 +317,7 @@ fn polygons(ground: &Ground, tile: IVec2, joining: Joining) -> Option<cache::Til
     let mut areas = Grid::new(ring);
     let mut heights = Grid::new(ring);
     let mut lips = Grid::new(ring);
+    let mut edges = Vec::new();
     let mut materials: Vec<&'static str> = Vec::new();
     for (cell, spans) in ring.iter().zip(&spans) {
         let surface = ground.level.floor.get(cell).then(|| {
@@ -301,11 +357,19 @@ fn polygons(ground: &Ground, tile: IVec2, joining: Joining) -> Option<cache::Til
             },
         );
         heights.set(cell, span.top);
+        if span.incline_coverage < 0.75 {
+            edges.push(cell);
+        }
         if span.top_coverage < 1.0 - 1e-6 {
             lips.set(cell, true);
         }
     }
     if matches!(joining, Joining::Shortest) {
+        edges.retain(|&cell| neighbours(cell).any(|p| on_incline(&areas, &heights, p)));
+        for cell in edges {
+            heights.set(cell, heights.get(cell) - 1);
+            lips.set(cell, false);
+        }
         lower_lips(&areas, &mut heights, &lips);
     }
     let field = Field {

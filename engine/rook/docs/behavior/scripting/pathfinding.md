@@ -66,10 +66,13 @@ With the pair that shares the shortest edge first, 17 rows of `BE-594/jumpshift`
 On smooth terrain Rook builds a height mesh for each 64 stud tile visited by a waypoint.
 The pair with the shortest shared edge merges first on this mesh.
 
-- The corners of the terrain triangles are first rounded to a tenth of a stud, so a triangle that crosses a cell by less than that does not count in it.
-  On a floor 2 studs above a cell border (`BE-591/rimrise`) this gives 138 of 140 heights within 0.03 of Studio, against 1 without it.
-  Rounding to a sixteenth loses 13 of 72 matching heights on a gentle slope.
-  The rounding is inferred from those heights, not read from Studio.
+- Rook rounds terrain vertices to tenths of a stud on materials with a random vertex shift, such as Rock.
+  On smoother materials it uses a finer grid near cell corners.
+  Let dx, dy and dz be the distances to the nearest whole stud on each axis.
+  If dy + max(dx, dz) is at most half a stud, round Y to eighths and snap X and Z to a cell boundary only within 0.05 stud.
+  Elsewhere keep tenths.
+  This is an approximation inferred from waypoint heights.
+  Rounding every vertex to sixteenths lost 13 of 72 matching heights on a gentle slope.
 - Each 1 stud cell takes the top of the terrain that crosses any part of it, rounded up, and at least 1 stud above the bottom rounded down.
   A flat surface at 2 therefore gives 3, and the rim around it gives less.
 - A cell counts when its surface has an upward normal of 0.4 or more.
@@ -86,8 +89,63 @@ On the river in `BE-591/pathfinding-terrain` that puts the waypoint in the water
 A part beside terrain contributes its top and material to the same contours.
 When the part supports the waypoint, the waypoint keeps the height of the part.
 At a seam where the two heights are equally close to the supporting surface within 0.01 stud, Rook prefers the higher one.
-With `WaypointSpacing`, the steps are measured in three dimensions, so a climb has more waypoints than its flat length gives.
+For `WaypointSpacing`, check the horizontal distance remaining to the next turn or endpoint.
+When it exceeds the spacing, advance one spacing along the three-dimensional segment, sample the new surface height and repeat.
+A climb can therefore have more points than its horizontal length suggests.
 A point on a cell edge can continue along either walkable cell.
+
+## Heights on inclines
+
+The edge cells beside a steady climb can reach a higher level on only a fraction of the cell.
+On the 45 degree wedge, rounding those fragments up kept the path climbing well onto the flat top.
+Rook looks for a run of four consecutive one-stud rises in four horizontal studs along X or Z.
+For each cell in the run or touching it, even diagonally, lower its top by one stud if all three conditions hold.
+
+- Every face reaching the highest level is steeper than 45 degrees.
+- Those faces cover less than three quarters of a square stud in horizontal projection.
+- They reach at most halfway up the last stud.
+
+Apply the correction once, on the height mesh.
+Applying it to individual steep faces without the neighbouring run made the 30 degree wedge and shallow steps worse.
+The two wedges rise 16 studs over runs of 16 and 28 studs in `BE-591/pathfinding-terrain`.
+For these and the runs of 12 and 8, Studio and Rook agreed on all 864 sampled voxel occupancies rounded to bytes.
+
+A separate check used 25 parallel walks at one-stud spacing on each wedge with jumping off.
+At each Studio waypoint, interpolate Rook's height between the path samples nearest its X position.
+The mean absolute height error fell from 1.61 to 0.25 stud over 1,585 samples on the 30 degree wedge and from 0.49 to 0.39 over 1,634 on the 45 degree wedge.
+This measures height only.
+The two paths can still take different turns and have different numbers of waypoints.
+
+## Raised floors inside one tile
+
+In `BE-591/rimrise`, walk along X on an isolated 40 by 24 Grass floor with both ends one stud inside its edges.
+The probe takes seven walks at each of three heights, one, two and three studs above a voxel boundary.
+The outer walks retain their endpoints even where the surface turns down at a corner.
+On the three-stud rise the straight walk along the positive Z edge continues through a polygon boundary without restarting the spacing.
+
+Rook fits planes to a flat, single-material interior with an exposed rim, wholly inside one tile.
+The floor must have no parts across it and no missing interior support.
+A corner can use a steeper supporting face after the usual headroom and material checks.
+The following construction is inferred from Studio 0.751.0.7511605 on this floor and on 32 by 24, 48 by 32 and 40 by 16 floors.
+
+- With two studs of fill, the two corners at minimum X slope down one stud over a triangle with legs of three studs.
+- With three, all four slope down.
+  The leg on each axis reaches two studs inward from its minimum or three from its maximum.
+- With one, the level changes across the interior.
+  The diagonal runs from the minimum X edge four studs short of maximum Z to the maximum X edge four studs past minimum Z.
+  The plane on its positive Z side rises one stud toward the line two studs inside the far edge.
+  Along the minimum Z edge, the two peaks are one stud inside the edge, one stud from the left end and two from the right.
+
+On the one-stud rise at Z = 11, the last two points at spacing 2 have (X, Y) of (18.06, 2.88) and (19, 1).
+The distance between them exceeds 2 in three dimensions.
+A further step there would incorrectly add (18.95, 1.09).
+On the opposite edge the last two X positions are 18.95 and 19.
+A fixed minimum distance between waypoints would discard a real point.
+
+A separate Studio check varied direction, spacing and endpoint offsets on 40 by 24, 24 by 40 and 32 by 32 floors.
+It recorded the count and the first, middle and last four waypoints to four decimal places.
+Those readings went from 0 to 74 matches in 88 walks.
+The remaining differences include reverse walks where Studio also turns sideways at the rim.
 
 ## One-stud steps at tile edges
 
@@ -183,12 +241,11 @@ Every previously matching path still matched.
 
 In `BE-591/pathfinding-terrain` 87 of 107 rows match Studio.
 
-- Comparing the 14 spaced waypoints in order, the largest height differences are 3.47 studs on the 30 degree slope and 0.99 on the 45 degree slope.
-  On the latter, Studio reaches the level surface at height 16 by X = 10.29, where Rook is still climbing.
-  Extending the step correction to rims away from the tile border reduced the average error at 30 degrees but lost a match at X = 31, Z = −12.
-- On a floor 1 stud above a cell border, Studio cuts the corners of the floor where Rook keeps them.
-  On floors 2 and 3 studs up the outermost walks still differ at corners.
-  On 40 by 24 Grass floors raised by 0 through 4 studs, vertical rays at quarter-stud intervals gave the same 920 hits out of 1,200 in both engines.
+- Comparing the 14 spaced waypoints in order, the largest height differences fell from 3.47 to 0.41 stud on the 30 degree slope and from 0.99 to 0.19 on the 45 degree slope.
+  Both engines now reach height 16 at X = 10.29 on the latter.
+- All 21 walks of `BE-591/rimrise` match.
+  Walks closer than one stud to the exposed edge, reverse walks along the edge and fractional fills can still differ.
+  Vertical rays over 40 by 24 Grass floors raised by 0 through 4 studs gave the same 920 hits out of 1,200 in both engines.
   All hit heights agreed within 0.0001 stud at four decimal places, but some normals differed.
 - Changing the small region limit from 20 to 50 matches 32 more heights on the first floor and loses 20 on a 45 degree slope.
   Changing the rounding or the diagonal of every terrain quad also loses matches.

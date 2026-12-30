@@ -1,4 +1,5 @@
 mod material;
+mod plateau;
 mod relief;
 
 use std::cmp::Reverse;
@@ -210,6 +211,7 @@ pub(super) struct Ground {
     zones: Vec<u8>,
     linked: Mutex<Vec<Linked>>,
     sheets: Vec<Arc<Sheet>>,
+    plateaus: Vec<plateau::Plateau>,
     relief: Relief,
 }
 
@@ -361,6 +363,7 @@ impl Rastering {
         let window = self.key.window;
         let mut zones = Vec::new();
         let painted = self.paint();
+        let plateaus = self.plateaus();
         if !painted.is_empty() {
             for &name in &self.names {
                 zones.push(self.rates.separate(self.agent.rate(name))?);
@@ -401,6 +404,7 @@ impl Rastering {
             sheets: std::mem::take(&mut self.sheets),
             zones,
             painted,
+            plateaus,
             relief: Relief::new(&self.key.blocks, self.key.terrain_min_z),
         };
         Some((self.key.clone(), ground))
@@ -511,7 +515,11 @@ impl Ground {
 
     fn waypoint(&self, point: Vec2) -> Option<Support> {
         let support = self.support(point)?;
-        let shaped = self.relief.height(self, point, support.top);
+        let shaped = self
+            .plateaus
+            .iter()
+            .find_map(|p| p.height(point))
+            .or_else(|| self.relief.height(self, point, support.top));
         Some(Support { shaped, ..support })
     }
 
@@ -1028,6 +1036,19 @@ fn walk(
         [flat(first.point), flat(last.point)],
         [flat(first.point), flat(last.point)],
     );
+    if corners.len() > 2
+        && ground
+            .plateaus
+            .iter()
+            .any(|patch| patch.contains(first.point) && patch.contains(last.point))
+        && corners.windows(3).all(|c| {
+            let a = c[1].at - c[0].at;
+            let b = c[2].at - c[1].at;
+            a.perp_dot(b) == 0.0 && a.dot(b) > 0.0
+        })
+    {
+        return follow(ground, &[vec![first.point, last.point]], agent);
+    }
     let painted = |index: usize| ground.painted.contains(&storey.polygons[index].tile);
     let mixed = !ground.painted.is_empty()
         && (painted(first.polygon) || crossed.iter().any(|portal| painted(portal.to)));

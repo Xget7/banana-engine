@@ -280,11 +280,11 @@ pub(super) fn subdivide(
         let end = height(to);
         let mut steps = 0;
         loop {
-            let left = distance(at, to).hypot(end - height(at));
-            if left <= spacing + END_SLACK {
+            let flat = distance(at, to);
+            if flat <= spacing + END_SLACK {
                 break;
             }
-            at += (to - at) * (spacing / left);
+            at += (to - at) * (spacing / flat.hypot(end - height(at)));
             steps += 1;
             if steps > limit || route.len() > limit {
                 return None;
