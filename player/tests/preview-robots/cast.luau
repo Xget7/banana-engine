@@ -1,7 +1,7 @@
 local robots = game:GetService("ServerStorage"):WaitForChild("CityRobots")
 local rows = {
   { "interviewer", "designer", "planner", "models", "gameplay", "ui" },
-  { "map", "vfx", "sfx", "animation", "testing" },
+  { "map", "vfx", "sfx", "animation", "testing", "supervisor" },
 }
 for row, roles in rows do
   for i, role in roles do

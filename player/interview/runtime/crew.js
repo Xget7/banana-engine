@@ -54,6 +54,7 @@ const subjects = {
   sfx: 'sound',
   animation: 'motion',
   testing: 'tests',
+  supervisor: 'a fix',
 };
 function activityOf({ step, attempt, progress }) {
   if (step !== 'work') return;

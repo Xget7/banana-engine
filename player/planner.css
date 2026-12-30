@@ -360,7 +360,7 @@
   display: inline-block;
   flex: none;
   border-radius: 7px;
-  background: url("robot-faces.webp") calc(var(--face) * 10%) 0 / 1100% 100%;
+  background: url("robot-faces.webp") calc(var(--face) * 100% / 11) 0 / 1200% 100%;
 }
 #planner .rail-scroll > .workflow {
   display: flex;

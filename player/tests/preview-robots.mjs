@@ -18,7 +18,7 @@ const crews = {
   handoff: ['designer', 'planner'],
   upnext: ['gameplay', 'ui', 'vfx'],
   desk: ['interviewer', 'designer', 'planner'],
-  later: ['map', 'sfx', 'animation', 'testing'],
+  later: ['map', 'sfx', 'animation', 'testing', 'supervisor'],
 };
 const state = process.argv[2] ?? 'working';
 const crew = Object.hasOwn(crews, state) && crews[state];
@@ -50,17 +50,17 @@ const scene = crew
       source: `${scoped(text('../robot-cast.luau'))}${scoped(text('../robot-path.luau'))}${roles}${text('preview-robots/journey-stage.luau')}`,
     }
   : {
-      frames: portraits ? 90 : states[state],
+      frames: portraits ? 98 : states[state],
       width: portraits ? 480 : 1280,
       height: portraits ? 480 : 720,
       cast: `${scoped(text('../robots.luau'))}local state = "${state}"\n${text('preview-robots/cast.luau')}`,
-      source: `${scoped(text('../robot-cast.luau'))}local count, portraits = 11, ${portraits}\n${text('preview-robots/stage.luau')}`,
+      source: `${scoped(text('../robot-cast.luau'))}local count, portraits = 12, ${portraits}\n${text('preview-robots/stage.luau')}`,
     };
 const pngs = await render({ name: state, ...scene });
 mkdirSync(output, { recursive: true });
 if (portraits) {
   const faces = Array.from(
-    { length: 11 },
+    { length: 12 },
     (_, i) => `${output}portrait-${String(i).padStart(2, '0')}.png`,
   );
   for (const [i, path] of faces.entries()) writeFileSync(path, pngs[i * 8 + 6]);
@@ -72,7 +72,7 @@ if (portraits) {
       ...'-loglevel error -y'.split(' '),
       ...faces.flatMap((path) => ['-i', path]),
       '-filter_complex',
-      `${scaled.join(';')};${row}hstack=11`,
+      `${scaled.join(';')};${row}hstack=12`,
       `${output}faces.png`,
     ],
     { stdio: 'inherit' },

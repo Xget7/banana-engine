@@ -310,6 +310,24 @@ local cast = {
     end,
     bare = { hop = true, listen = true },
   },
+  supervisor = {
+    shell = rgb(250, 246, 234),
+    trim = gold,
+    light = rgb(255, 226, 120),
+    eyes = "star",
+    work = "conduct",
+    gear = function(head)
+      local radius = 0.86
+      for i = 0, 11 do
+        local place = CF(0, 1.5, 0) * turn(0, i * 30, 0) * CF(0, 0, -radius)
+        attach(head, V(0.48, 0.14, 0.16), place, gold, true)
+      end
+    end,
+    tool = function(hand)
+      attach(hand, V(0.16, 0.16, 2.2), CF(0, -0.1, -0.5), gold)
+      attach(hand, V(0.46, 0.46, 0.46), CF(0, -0.1, -1.7), rgb(255, 236, 160), true, ball)
+    end,
+  },
 }
 
 local function limbsOf(model)
@@ -512,6 +530,18 @@ local suits = {
     plate(body.chest, 0.2, 0.3, 0.24, 0.16, white, 1)
     plate(body.chest, 0.04, -0.42, 0.6, 0.18, white, 1)
     paint(body.thighs, green)
+  end,
+  supervisor = function(body)
+    local robe = rgb(250, 246, 234)
+    paint({ body.chest, body.waist }, robe)
+    paint(body.sleeves, robe)
+    paint(body.thighs, robe)
+    wrap(body.chest, 0.76, 0.18, gold, 0.14)
+    plate(body.chest, 0, -0.02, 0.26, 1.5, gold, 1)
+    for _, side in { 1, 2 } do
+      wrap(body.cuffs[side], -0.34, 0.26, gold)
+    end
+    belt(body, gold, white)
   end,
 }
 

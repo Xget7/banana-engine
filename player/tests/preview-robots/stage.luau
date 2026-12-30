@@ -37,6 +37,7 @@ if portraits then
     "sfx",
     "animation",
     "testing",
+    "supervisor",
   }
   local wall = Instance.new("Part")
   wall.Anchored = true
@@ -57,6 +58,6 @@ else
   camera.FieldOfView = 34
   camera.CFrame = CFrame.lookAt(Vector3.new(0, 9, -34), Vector3.new(0, 4.4, 0))
 end
-task.wait(0.6)
+task.wait(portraits and 8 or 0.6)
 live = true
 print("STAGE READY", #robots)

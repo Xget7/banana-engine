@@ -57,6 +57,7 @@ const faces = [
   'sfx',
   'animation',
   'testing',
+  'supervisor',
 ];
 
 function Robot({ role }) {

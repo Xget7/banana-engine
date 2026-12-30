@@ -29,6 +29,11 @@ local trades = {
   sfx = { leisure = "nap", color = rgb(20, 176, 176), acts = { "listen", "conduct", "type" } },
   animation = { leisure = "sunbathe", color = orange, acts = { "conduct", "dance", "pull" } },
   testing = { leisure = "read", color = rgb(150, 214, 44), acts = { "play", "hop", "listen" } },
+  supervisor = {
+    leisure = "read",
+    color = rgb(255, 200, 50),
+    acts = { "conduct", "survey", "pull" },
+  },
 }
 
 local crew = workspace:WaitForChild("CityRobots")
