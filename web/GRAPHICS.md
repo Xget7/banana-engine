@@ -1455,3 +1455,5 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   Paths follow the rim of raised terrain as in Studio and stay within half a stud of its height on slopes (BE-591).
 - Studio batch 132, 2026-12-29: simulation `b943b0a2f86c1251` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch132`.
   A car thrown sideways recovers as in Studio instead of spinning out, and turning in place drifts less (BE-611).
+- Studio batch 133, 2026-12-30: simulation `73d533b6c888f01a` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch133`.
+  A fragment's `MeshSize` reads as its share of the part it was cut from, as in Studio (BE-187).
