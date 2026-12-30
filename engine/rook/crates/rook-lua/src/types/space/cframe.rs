@@ -1,4 +1,4 @@
-use crate::types::enums::LEnumItem;
+use crate::types::enums::strict_item;
 use crate::types::{err, located, wrong_argument};
 use glam::{Mat3, Quat, Vec3};
 use mlua::{
@@ -163,20 +163,6 @@ fn order_of(value: u32) -> RotationOrder {
         5 => RotationOrder::Zyx,
         _ => RotationOrder::Xyz,
     }
-}
-
-fn rotation_order(value: &LuaValue) -> mlua::Result<u32> {
-    if let LuaValue::UserData(u) = value
-        && let Ok(item) = u.borrow::<LEnumItem>()
-    {
-        return match item.enum_name() {
-            "RotationOrder" => Ok(item.value),
-            other => Err(err(format!(
-                "Invalid type '{other}' for enum 'RotationOrder'"
-            ))),
-        };
-    }
-    Err(err("Invalid value for enum 'RotationOrder'"))
 }
 
 fn frame_of(value: &LuaValue) -> Option<CFrame> {
@@ -348,7 +334,7 @@ impl UserData for LCFrame {
             m.add_method(name, |_, t, args: MultiValue| {
                 let order = match args.front() {
                     None => 0,
-                    Some(value) => rotation_order(value)?,
+                    Some(value) => strict_item(value, "RotationOrder")?,
                 };
                 Ok(t.to_euler(order))
             });

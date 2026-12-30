@@ -996,3 +996,47 @@ fn string_format_writes_a_nan_without_a_sign() {
         ],
     );
 }
+
+#[test]
+fn a_font_takes_new_members_and_an_instance_keeps_its_copy() {
+    expect(
+        r#"
+        local function weigh(weight, bold)
+            local font = Font.fromName("Arimo", weight)
+            font.Bold = bold
+            return font.Weight.Name
+        end
+        print(weigh(Enum.FontWeight.Light, true), weigh(Enum.FontWeight.Heavy, true))
+        print(weigh(Enum.FontWeight.Light, false), weigh(Enum.FontWeight.SemiBold, false))
+        local font = Font.fromEnum(Enum.Font.TitilliumWeb)
+        font.Weight = Enum.FontWeight.Bold
+        font.Style = Enum.FontStyle.Italic
+        font.Family = "Roboto"
+        print(font, font.Bold)
+        for _, change in {
+            { "Weight", 700 }, { "Weight", Enum.FontStyle.Italic }, { "Style", "Italic" },
+            { "Bold", 1 }, { "Family" }, { "Size", 1 },
+        } do
+            print(select(2, pcall(function() font[change[1]] = change[2] end)))
+        end
+        local label = Instance.new("TextLabel")
+        label.FontFace = font
+        font.Weight = Enum.FontWeight.Thin
+        label.FontFace.Weight = Enum.FontWeight.Thin
+        print(label.FontFace.Weight)
+        "#,
+        0,
+        &[
+            "Bold Heavy",
+            "Light Regular",
+            "Font { Family = Roboto, Weight = Bold, Style = Italic } true",
+            "Invalid value for enum 'FontWeight'",
+            "Invalid type 'FontStyle' for enum 'FontWeight'",
+            "Invalid value for enum 'FontStyle'",
+            "Workspace.Script:18: invalid argument #3 (boolean expected, got number)",
+            "Workspace.Script:18: invalid argument #3 (string expected, got nil)",
+            "Size is not a valid member of Font",
+            "Enum.FontWeight.Bold",
+        ],
+    );
+}

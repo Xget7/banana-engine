@@ -1,3 +1,4 @@
+use crate::types::err;
 use crate::types::members::{Wording, not_a_member};
 use mlua::{
     AnyUserData, Lua, MetaMethod, UserData, UserDataFields, UserDataMethods, UserDataRef,
@@ -101,6 +102,22 @@ pub fn coerce(_lua: &Lua, v: &LuaValue, enum_id: EnumId) -> Result<u32, String> 
             crate::runtime::ctx::args::type_name(v)
         )),
     }
+}
+
+pub fn strict_item(v: &LuaValue, enum_name: &str) -> mlua::Result<u32> {
+    if let LuaValue::UserData(u) = v
+        && let Ok(item) = u.borrow::<LEnumItem>()
+    {
+        let other = item.enum_name();
+        return if other == enum_name {
+            Ok(item.value)
+        } else {
+            Err(err(format!(
+                "Invalid type '{other}' for enum '{enum_name}'"
+            )))
+        };
+    }
+    Err(err(format!("Invalid value for enum '{enum_name}'")))
 }
 
 /// The value of `v` if it names an item of the enum called `enum_name`.
