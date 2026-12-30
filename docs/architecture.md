@@ -1,15 +1,7 @@
 # Module ownership
 
 This repository contains the runtime, web player and editor.
-It was extracted from the private harness repository.
-The initial extraction ends at source revision `d619fcc`, corresponding to engine revision `ec7f7ef`.
-The subsequent graphics update through `30e584f` maps to `8a008d1`.
-The final migration includes the seven remaining graphics and editor commits through `114761e`, mapped to `7d29f43`.
-The runtime and web source trees match that revision.
-The editor retains its explicit versioned control adapter.
-Filtering changed commit identifiers.
-Earlier hashes, deployment notes and local port assignments in experiment logs describe the original checkout.
-Read the [current build instructions](contributing/setup.md) before using an older command.
+The harness that runs AI models is a separate repository, connected through the interfaces below.
 
 ## External interfaces
 
@@ -61,7 +53,7 @@ The policy names that specific import.
 
 - `web/server` owns the lab's asset manifest, add-on contract, packages and Roblox services.
   `web/scenarios` holds the Luau inputs, still served under their original public names.
-  `web/tests` holds module tests and browser support, while `web/checks` groups graphics and loading experiments.
+  `web/tests` holds module tests and browser support, while `web/checks` groups the graphics checks.
 - `player/server` owns the editor's server adapters.
   `player/quests` owns saved quests, `ticket-model.js` exposes session behavior and `tickets.js` and `planner.js` render it.
 - The engine owns the Rook ABI, simulation binaries and disposable behavior probe.

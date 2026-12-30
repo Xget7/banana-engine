@@ -112,7 +112,7 @@ code, so this is where they're caught.
 
 A milestone is ⬜ until its first step lands, 🟨 while its steps land,
 and ✅ once its exit criterion is met; a step is ✅ when done, linking
-the page its findings are on. `scripts/check` holds the marks here to the
+the page its findings are on. `scripts/check.sh` holds the marks here to the
 milestones' steps.
 
 **Needs** is the one place dependencies are written, for a whole

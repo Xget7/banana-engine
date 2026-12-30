@@ -10,7 +10,7 @@ They include the Rust dependency policy, geometry and graphics feature tests, do
 
 | Command | Additional inputs and coverage |
 | --- | --- |
-| `npm run check:engine` | Chrome and the built simulation in `web/` or `SIM`. Runs web and render lab tests, including the worker codec comparison. Requires `browser.js`, `browser.wasm` and `browser.wasm.gz`. |
+| `npm run check:engine` | Chrome and the built simulation in `web/` or `SIM`. Runs web tests, including the worker codec comparison. Requires `browser.js`, `browser.wasm` and `browser.wasm.gz`. |
 | `npm run check:editor` | Local simulation build. Runs the single-player startup and point selection tests against a synthetic world. |
 | `npm run check:photos` | Chrome, the built simulation and the avatar's relayed assets. Photographs pending work in running copies of the included baseplate. |
 | `npm run test:probe` | Local simulation or `BANANA_ENGINE_PROBE` pointing to a packaged entry point. Tests both sides against the included baseplate and checks failure handling. |

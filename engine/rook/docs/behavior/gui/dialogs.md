@@ -105,7 +105,7 @@ raised `Dialog:GetCurrentPlayers is not implemented in Rook yet`
 (`out/be172-before.log`).
 After the change:
 
-- `cargo test -p rook-lua --lib tests::gui::dialog` passed 4 tests:
+- `cargo test -p rook-lua-interface --lib tests::gui::dialog` passed 4 tests:
   public empty/array result with invalid class and dotted-call errors and
   denied CoreScript-only methods; a compiled client CoreScript tracking
   SinglePlayer vs MultiplePlayers players, InUse changes,

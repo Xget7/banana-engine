@@ -43,7 +43,6 @@ The server reads client packages from `ROBLOX_PACKAGES` or the local Rook conten
 A folder that holds only fonts fails the avatar, sounds and core textures without a request in the browser's network log.
 Asset availability affects appearance and the idle test.
 
-
 ## Visual previews
 
 From the Engine root, `npm --prefix player run previews` writes eight silent WebM clips and eight WebP stills under `out/visuals/`.
@@ -205,6 +204,9 @@ Set `RELAY_REPLAY=1` to use cached assets only.
 | `node tests/sign-in.mjs` | Start screen, refused sign-in, identity, kept draft, hidden session and sign-out. `CITY_CONTROL` selects a real adapter with synthetic Roblox replies |
 | `node tests/interview.mjs` | First send, conversation, Visuals, reduced motion, local save, retry, cancellation and reload |
 | `node tests/omnibox.mjs` | Mocked host: chips, picked object, working robots and their routes, reviews held by robots, queue, questions, approval, undo, failure, stop and widths |
+| `node tests/decisions.mjs` | Design decisions: kept draft, undo, required choices and the task they create |
+| `node tests/immersive.mjs` | Immersive mode |
+| `node tests/test-world.mjs` | Test copies: own workers, paused creator world, isolated keys, one copy at a time and private adapter errors |
 | `node tests/roster.mjs` | Mocked host: nobody on screen while a request is routed, the asker by its own name, parallel agents, unknown roles and stale rosters |
 | `node tests/camera.mjs` | Free camera, freeze state, input isolation and simulated task locations |
 | `node tests/workspace.mjs` | Sidebar, drawer, toolbar drag, freeze, export, simulated coordinator updates, task correction, cancellation and offline recovery |

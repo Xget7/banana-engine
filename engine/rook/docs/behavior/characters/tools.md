@@ -2,7 +2,7 @@
 
 Checked against Studio 0.747 on 2026-11-12.
 
-How a Tool is held, used, dropped and picked up: `rook_lua`'s
+How a Tool is held, used, dropped and picked up: `rook_lua_characters`'s
 `methods::tools`, the input bridge in `rook_engine` and the session host.
 Measured in a Baseplate playtest with an R15 player and R6 and R15 NPCs
 made by `Players:CreateHumanoidModelFromDescription`, with server Scripts

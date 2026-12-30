@@ -148,7 +148,7 @@ snapshot is updated: `CreatePlatformContentAsync` and
 
 Offline tests on 2026-12-19:
 
-- `cargo test -p rook-lua asset_service`: 4 tests covering creation and
+- `cargo test -p rook-lua-space asset_service`: 4 tests covering creation and
   copying of meshes and images, opaque snapshots and isolation, MeshParts,
   Decals, ComposeDecal, SurfaceAppearance, argument errors and every
   web-backed method's offline failure.
@@ -162,7 +162,7 @@ known RGBA edits, texture invalidation, rebinding, isolation, destruction
 cleanup, coalesced replacements, no-op frames, remote frame delivery, screen
 ImageLabel and ImageButton pixel display, image resizing, replacing, unbinding
 and deferring edits, and image and label cleanup.
-`cargo test --offline -p rook-lua asset_service` and `-p rook-engine meshes`
+`cargo test --offline -p rook-lua-space asset_service` and `-p rook-engine meshes`
 remain the AssetService integration checks.
 
 Still to check against Studio: exact error wording, option-key policy for

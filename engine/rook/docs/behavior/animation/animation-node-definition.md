@@ -7,7 +7,7 @@ The rest is written from creator-docs and the local Creator Hub snapshot (update
 `AnimationNodeDefinition` is a creatable `Instance` representing one node of an animation graph.
 Creator Hub documents four pin methods, the `InputPinsChanged` event, and the `NodeId` and `NodeType` properties.
 The pinned reflection also declares a hidden `InputPinData` property.
-The implementation lives in `rook_lua`'s `methods::animation::node_definition`.
+The implementation lives in `rook_lua_characters`'s `methods::animation::node_definition`.
 
 ## Members and pinned access
 
@@ -75,7 +75,7 @@ SetOrderedInputPinNames false AnimationNodeDefinition:SetOrderedInputPinNames is
 ```
 
 Inline tests in `node_definition.rs` cover ordering and duplicates, result copies, event counts and disconnection, the event of a type change, per-instance isolation and clone and destroy, the pinned property denials, and argument and caller errors.
-The focused run is `cargo test --offline --locked -p rook-lua --lib node_definition -j 3`.
+The focused run is `cargo test --offline --locked -p rook-lua-characters --lib node_definition -j 3`.
 
 ## Limits
 

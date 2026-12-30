@@ -47,7 +47,7 @@ The deprecated `resize` alias shares that binding.
   All 63 lines match Studio, and all opposite faces stay fixed.
 - The cycle 14 probe adds -1.5, -0.99, -0.5, -0.1, 0.1, 0.5, 0.99, 1.5 and 2.5 on Right, plus three repeated -5 and 5 resizes from Size 2 and 2047.
   All 45 lines match Studio, including the minimum, maximum and truss cap.
-- Regression tests: `cargo test -p rook-lua --lib tests::base_part`.
+- Regression tests: `cargo test -p rook-lua-space --lib tests::base_part`.
   The fractional case is `resize_rounds_fractional_deltas_away_from_zero`; it failed before the binding change and passes after it.
   The full `rook-physics` and `rook-lua` suites pass.
 

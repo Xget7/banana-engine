@@ -2,7 +2,7 @@
 
 Checked against Studio 0.744 on 2026-10-27.
 
-What a player's character is built from: `rook_lua`'s `characters::rigs`
+What a player's character is built from: `rook_lua_characters`'s `characters::rigs`
 and `characters::appearance`, and `rook_engine`'s `rigs`.
 
 ## Which body

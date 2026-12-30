@@ -3,7 +3,7 @@
 Not yet checked against Studio: measured on Roblox's servers on 2026-12-13, through Open Cloud Luau execution in a place with R6 and R15 characters made by `Players:CreateHumanoidModelFromDescription`.
 That session steps no physics and has no players, so what needs either (the touch that seats, the jump that leaves, who simulates the car) follows Roblox's documentation and is marked so.
 
-How a `Seat` or a `VehicleSeat` holds a character: `rook_lua`'s `methods::characters::seats`, the Seated state in `rook_physics` and the session host.
+How a `Seat` or a `VehicleSeat` holds a character: `rook_lua_characters`'s `methods::characters::seats`, the Seated state in `rook_physics` and the session host.
 
 ## The weld is the sitting
 

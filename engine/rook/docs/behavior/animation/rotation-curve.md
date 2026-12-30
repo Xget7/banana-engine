@@ -5,7 +5,7 @@ The measured traces come from detached instances in ordinary server and client s
 Everything not covered by those traces was written from creator-docs and the local Creator Hub snapshot (updated 2026-12-18) and is marked Inference.
 
 `RotationCurve` is an `Instance` holding a sorted list of `RotationCurveKey` values.
-The implementation lives in `rook_lua`'s `methods::animation::rotation_curve`, with the key datatype in `types::rotation_curve` and the tests in `tests::animation::rotation_curve`.
+The implementation lives in `rook_lua_characters`'s `methods::animation::rotation_curve`, with the key datatype in `rook_lua`'s `types::rotation_curve` and the tests in `tests::animation::rotation_curve`.
 The keys are runtime state, kept by instance id like `FloatCurve`'s, and are forgotten when the instance is destroyed.
 
 ## Members
@@ -94,6 +94,6 @@ Creator Hub documents these seven methods plus `Length`, and the API dump declar
 
 The focused Rook test run covers key construction and default tangent getters, insertion order and replacement, 0-based insertion indices, `Length`, copies, failed `SetKeys` state preservation, empty-array clearing, index rounding and offset, time bracketing, each interpolation mode, shortest-arc wrap, measured tangent samples, empty-curve `nil`, NaN and boolean time arguments, non-`CFrame` constructor fallback, removal edges and the invalid inputs.
 
-- `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo test --locked --offline -j 3 -p rook-lua --lib animation::rotation_curve`: 8 passed, 0 failed (further checks and total in the ticket notes).
+- `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo test --locked --offline -j 3 -p rook-lua-characters --lib animation::rotation_curve`: 8 passed, 0 failed (further checks and total in the ticket notes).
 - `cargo xtask conformance run --dir $HARNESS_ROOT/out/relay-coverage/rotation-play`: 6 passed, 2 failed; both remaining failures are the paired FloatCurve control rows in `setkeys_error_state` listed under Known limits.
 - The results and exact counts are recorded on Desk ticket BE-244.

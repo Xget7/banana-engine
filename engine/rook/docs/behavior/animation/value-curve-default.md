@@ -57,7 +57,7 @@ The typed expectations are Inference for Studio because the probe could not prod
 
 ## Verification
 
-`cargo test --offline --locked -j 3 -p rook-lua --lib value_curve` covers the fresh-default refusals, the default key at indices 0 to 3, the empty-curve answers, and typed curves seeded internally for insertion order, replacement, mixed-type refusals, `SetKeys` replacement and clearing, removal, index bracketing and Constant, Linear and Cubic sampling.
+`cargo test --offline --locked -j 3 -p rook-lua-characters --lib value_curve` covers the fresh-default refusals, the default key at indices 0 to 3, the empty-curve answers, and typed curves seeded internally for insertion order, replacement, mixed-type refusals, `SetKeys` replacement and clearing, removal, index bracketing and Constant, Linear and Cubic sampling.
 
 The exact cycle 5 probe was replayed through `cargo --offline --locked xtask conformance run --filter probes/be534_value --observe` as a temporary private case and matched both Studio runs on all 13 rows.
 

@@ -127,7 +127,7 @@ The shared checkout's test build was broken by other sessions' in-flight
 edits (`content/preload.rs`, `content/provider.rs` and `tests/effects.rs`), so
 the tests ran in a clean HEAD copy with only this ticket's files and their two
 module registrations applied, sharing the target directory:
-`cargo test -p rook-lua --lib teleport --locked -j 3` is 11 passed, 0 failed
+`cargo test -p rook-lua-characters --lib teleport --locked -j 3` is 11 passed, 0 failed
 (153 filtered out). `rustfmt --edition 2024 --check` passes on both changed
 files.
 

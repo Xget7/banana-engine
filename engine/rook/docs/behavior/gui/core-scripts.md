@@ -247,7 +247,7 @@ Evidence, recorded 2026-12-18 for BE-264: before the change
 in Rook yet` and the same for `SetDerives`.
 After the change:
 
-- `cargo test -p rook-lua --lib tests::gui::styles` passed 2 tests:
+- `cargo test -p rook-lua-interface --lib tests::gui::styles` passed 2 tests:
   empty/table results, SetDerives creating fielded StyleDerive children
   with references and priorities, invalid argument/non-sheet/self
   errors leaving derives intact, replace/clear, wrong-class/dotted
@@ -311,7 +311,7 @@ Evidence, recorded 2026-12-19 for BE-261: before the change
 in Rook yet` and `StyleSheet:SetStyleRules is not implemented in Rook yet`.
 After the change:
 
-- `cargo test -p rook-lua --lib tests::gui::styles` passed 4 tests: existing
+- `cargo test -p rook-lua-interface --lib tests::gui::styles` passed 4 tests: existing
   derives tests plus StyleBase validation, priority ordering, unique/cycle
   rejections, `StyleRulesChanged` once per successful mutation, atomic
   failures, and immediate application of inserted/set rules by priority; and
@@ -410,7 +410,7 @@ in Rook yet`, `StyleQuery:GetCondition is not implemented in Rook yet`,
 `StyleQuery:SetConditions is not implemented in Rook yet`.
 After the change:
 
-- `cargo test --locked -p rook-lua --lib tests::gui::styles` passed 6 tests:
+- `cargo test --locked -p rook-lua-interface --lib tests::gui::styles` passed 6 tests:
   existing StyleBase and StyleSheet tests plus StyleQuery condition get/set,
   validity, copy, silent invalid name/type/enum cases, dictionary mixing,
   read-only IsActive, environment active/inactive and error paths; and
@@ -422,7 +422,7 @@ After the change:
   `@ViewportDisplaySizeSmall`/`Large` rules, token-free bounds reflow,
   AbsoluteSize callback, visibility, TextBox focus, invalid condition calls
   leaving state intact, condition toggling and large query deactivation.
-- `cargo test --locked -p rook-lua --lib styles::selector` passed its parser
+- `cargo test --locked -p rook-lua-interface --lib styles::selector` passed its parser
   tests including `@Query` chains; `rustfmt --edition 2024 --check` on the
   changed files passed; `npm run check` passed.
   Strict Clippy is blocked by
@@ -507,7 +507,7 @@ implemented in Rook yet`, `StyleRule:SetPropertyTransition is not implemented
 in Rook yet` and the same for the other transition methods.
 After the change:
 
-- `cargo test --locked -p rook-lua --lib tests::gui::styles::style_rule_transitions`
+- `cargo test --locked -p rook-lua-interface --lib tests::gui::styles::style_rule_transitions`
   passed 2 tests: empty/copy/default/explicit/removal/replace/clear results
   and invalid input errors keeping previous transitions; and animated
   `BackgroundTransparency`, delayed `Rotation` (ignoring Reverses and
@@ -727,7 +727,7 @@ Evidence, recorded 2026-12-18 for BE-256: before the change,
 failing with `<name> is not a valid member of StarterGui "StarterGui"`.
 After the change:
 
-- `cargo test -p rook-lua --lib tests::gui::starter_gui` passed 3
+- `cargo test -p rook-lua-services -p rook-lua-interface --lib tests::gui::starter_gui` passed 3
   tests: switch identity/defaults/writes/Changed/reset and bad values;
   game-script validation and denied CoreScript-only calls; and a
   compiled CoreScript registering, calling and receiving
@@ -765,7 +765,7 @@ After the change:
   viewport sizes (320x600 and 1920x1080) where a ScreenGui under
   `PlayerGui` kept the same absolute bounds and TextBox focus while every
   GuiService call and callback ran.
-- `cargo test -p rook-lua tests::gui::service` passed 3 tests: client
+- `cargo test -p rook-lua-interface tests::gui::service` passed 3 tests: client
   state and cleanup after destruction/collection, and a compiled CoreScript
   receiving the change and request events.
 - `cargo test -p rook-lua tests::scripting::members` keeps the

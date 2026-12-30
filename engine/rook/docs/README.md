@@ -23,6 +23,7 @@
   - [Web endpoints](design/web-endpoints.md): where web requests go, and what each web-backed API asks for
 - **[behavior/](behavior/)**: what Rook found in Studio and the archive, topic by topic.
   Each page opens with when it was last checked against Studio.
+  Paths under `out/` name captures kept on the maintainers' machines.
   - Audio
     - [Decoding and playback](behavior/audio/playback.md): formats, loading, `TimeLength`, what replicates
     - [The Sound API](behavior/audio/sound-api.md): methods, seeking, ends and loops, output level
@@ -30,11 +31,17 @@
     - [SoundService, SoundGroups and effects](behavior/audio/soundgroups-and-effects.md)
     - [The audio API](behavior/audio/audio-api.md): AudioPlayer, wires, emitters and listeners, effects
     - [Audio streams](behavior/audio/audio-streams.md): AudioStreamReader and AudioStreamWriter
+    - [VideoPlayer](behavior/audio/video-player.md): its pins, wiring and lifecycle state, with no media played
   - Animation
     - [FloatCurve and FloatCurveKey](behavior/animation/float-curve.md): keys, insertion and removal, index bracketing and Constant, Linear and Cubic sampling
     - [Vector3Curve](behavior/animation/vector3-curve.md): X, Y and Z channel curves, and sampling all three at a time
     - [ValueCurve and CompositeValueCurve](behavior/animation/value-curve.md): typed keys, interpolation by value type, and composite component curves
     - [AnimationNodeDefinition input pins](behavior/animation/animation-node-definition.md): ordered pin lists, duplicates, copies, the change event and pinned property denials
+    - [AnimationTrack targets](behavior/animation/animation-track-targets.md): the calls Studio refuses, and their errors
+    - [CompositeValueCurve](behavior/animation/composite-value-curve.md): component association, retyping and loaded bindings
+    - [A fresh ValueCurve](behavior/animation/value-curve-default.md): what an untyped curve does
+    - [RotationCurve](behavior/animation/rotation-curve.md): keys, time bracketing and interpolation modes
+    - [EulerRotationCurve](behavior/animation/euler-rotation-curve.md): a rotation through three FloatCurves
   - Characters
     - [Rigs and looks](behavior/characters/rigs.md): R15 characters, R6 models, StarterCharacter, avatars and HumanoidDescriptions
     - [Looks](behavior/characters/looks.md): accessories, faces and heads, body parts and classic clothes from a player's avatar
@@ -49,6 +56,7 @@
     - [The Players service](behavior/characters/players.md): model creation, outfits, friends, profile configuration, bans, kicking and distance
     - [Skateboard platform](behavior/characters/skateboard.md): ApplySpecificImpulse on server and clients
     - [IKControl](behavior/characters/ik-control.md): chain count and length, node frames, final target and smoothing
+    - [AvatarEditorService](behavior/characters/avatar-editor.md): the local members, and those that need a Roblox session
   - Content
     - [Asset fetching](behavior/content/asset-fetching.md): where archived places' content comes from
     - [AssetService](behavior/content/asset-service.md): local editable mesh and image creation, opaque content, decals and offline web failures
@@ -83,6 +91,8 @@
     - [Proximity prompts](behavior/gui/proximity-prompts.md): which show, keys and holds, the events on both sides, Roblox's prompt GUI
     - [Legacy Dialogs](behavior/gui/dialogs.md): Dialog players in use, core hooks, choice events and missing bubble UI
     - [Path2D curves](behavior/gui/path2d.md): control points, cubic Bezier sampling, arc length, bounds and limits
+    - [GUI objects at a position](behavior/gui/get-gui-objects-at-position.md): `GetGuiObjectsAtPosition`, its coordinates and order
+    - [Video frames](behavior/gui/video-frames.md): what a VideoFrame reports without a decoder
   - Input
     - [Gamepads](behavior/input/gamepads.md): pads' numbers, their InputObjects, sticks and triggers, which input is in use
     - [Mouse events of adornments](behavior/input/adornments.md): which HandleAdornments and grips hear the mouse, and where
@@ -90,6 +100,7 @@
     - [Input objects and actions](behavior/input/input-actions.md): InputObject modifiers, and the InputAction system
     - [Drag detectors](behavior/input/drag-detectors.md): world picking, drag styles, limits, responses, permissions and events
     - [Dragger](behavior/input/dragger.md): the script-driven part drag, its grid and surface snapping, collision avoidance and rotation
+    - [Keyboard controls and focus](behavior/input/keyboard-controls.md): movement keys, TextBox focus and clicks on the HUD
   - Lighting
     - [Local lights](behavior/lighting/local-lights.md): PointLight, SpotLight and SurfaceLight
     - [Ambient and OutdoorAmbient](behavior/lighting/ambient.md)
@@ -110,6 +121,7 @@
     - [Trusses](behavior/meshes/trusses.md)
     - [Unions](behavior/meshes/unions.md): how they draw
     - [Solid modeling](behavior/meshes/solid-modeling.md): GeometryService's fragment sites, booleans and splitting
+    - [Surface slots](behavior/meshes/surface-slots.md): what a slot is, and where Studio makes it available
   - Physics
     - [Controller](behavior/physics/controller.md): button binds, presses and `ButtonChanged` on controller subclasses
     - [Character controllers](behavior/physics/character-controllers.md): `ControllerManager`, its controllers and `ControllerPartSensor`
@@ -121,6 +133,7 @@
     - [Scene queries](behavior/physics/queries.md)
     - [BasePart:Resize](behavior/physics/part-resize.md): fractional deltas round away from zero, size limits and truss rules
     - [Collision shapes](behavior/physics/collision-shapes.md): what MeshParts and unions collide, are queried and weigh as
+    - [Collision summaries](behavior/physics/collision-summaries.md): `BindToCollisionSummaries`
     - [PartOperation:SubstituteGeometry](behavior/physics/part-operation.md): the geometry it copies, what stays on the receiver and the collision refresh
     - [Landing](behavior/physics/landing.md): parts dropped flat stay flat
     - [Sleeping](behavior/physics/sleeping.md): when assemblies sleep, how deep resting parts sit
@@ -142,6 +155,7 @@
     - [FunctionalTest](behavior/scripting/functional-test.md): result methods' output, counters and collection events
     - [JSON](behavior/scripting/json.md): which tables `JSONEncode` writes as arrays
     - [LogService](behavior/scripting/log-service.md): the 512-entry history, clearing, structured entries and the one participant `GetLogHistoryAsync` can read
+    - [MatchmakingService](behavior/scripting/matchmaking-service.md): its members offline
     - [Member access](behavior/scripting/member-access.md): which members a script may use, and `Instance.Capabilities`
     - [Services Rook cannot reach](behavior/scripting/offline-services.md): avatar creation, text generation, voice chat, video and Studio tests
     - [Member lookup](behavior/scripting/member-lookup.md): lowercase first letters, and what a child of that name beats
@@ -163,11 +177,18 @@
     - [ServerScriptService](behavior/scripting/server-script-service.md): service identity, LoadStringEnabled and server loadstring
     - [Shared tables](behavior/scripting/shared-tables.md): SharedTable values and the SharedTableRegistry
     - [Tags and locked members](behavior/scripting/tags.md): tag signals, and which members a child of the same name beats.
+    - [TestCase](behavior/scripting/test-case.md): checks, skipping, thrown errors and time-outs
     - [Teleport settings and the teleport GUI](behavior/scripting/teleport.md): TeleportService settings, the loading GUI, and why nothing teleports.
     - [Tweens](behavior/scripting/tweens.md): easing endpoints, playback, pause, cancel, reverse and completion order, with observed Rook traces
     - [UniqueIdLookupService](behavior/scripting/unique-id-lookup-service.md): RFC-4122 UniqueId lookup and generation for instances
     - [User](behavior/scripting/user.md): `User.fromId`, `Player.User`, and what a local User cannot do
     - [Waiting](behavior/scripting/waiting.md): durations too long for a float last one step, deferred order, and cancellation
+  - Storage
+    - [DataStore](behavior/storage/data-stores.md): refusals, versions and returned values
+    - [DataStore request budgets](behavior/storage/data-store-budgets.md): the stock of each request type and its refill
+    - [MemoryStore](behavior/storage/memory-stores.md): returned values, names and limits, pages and bounds
+    - [MemoryStoreDistributedCounter](behavior/storage/memory-store-distributed-counter.md): the error Studio raises
+    - [MessagingService](behavior/storage/messaging.md): refusals, and what works without Roblox
   - Rendering
     - [Materials](behavior/rendering/materials.md): PBR shading, the built-in materials, MaterialVariant and SurfaceAppearance
     - [Textures and decals](behavior/rendering/textures-and-decals.md)

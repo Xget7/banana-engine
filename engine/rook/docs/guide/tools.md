@@ -45,7 +45,7 @@ Rook's settings come in three kinds ([settings](../design/data-and-logging.md#se
 | `cargo xtask gen-api` | Update the API data to a new Roblox version |
 | `cargo xtask studio-defaults` | Measure in Studio the property defaults the API data leaves out |
 | `cargo xtask pin-content` | Write the list of content Rook keeps for good again |
-| `cargo xtask drift` | Check the repository for drift; `scripts/check` runs it |
+| `cargo xtask drift` | Check the repository for drift; `scripts/check.sh` runs it |
 
 ### Inspecting and running places
 

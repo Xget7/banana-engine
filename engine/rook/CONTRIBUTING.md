@@ -20,7 +20,11 @@ Calling a member that Rook doesn't support yet gives an `"is not implemented in 
 
 ## Pull requests
 
-Small fixes need no issue first: send them straight in. A pull request is merged when it makes Rook better, comes with the code done (passing `scripts/check` and following the rules below), and fits where Rook is going. The maintainer reviews every pull request and will help get it there; work that doesn't fit Rook's direction may be turned down, however good. Before something big (a new feature, a new crate, a change of direction), open an issue to talk it through first, so no one's work is wasted. Behavior changes say where the behavior comes from (see [behavior provenance](#behavior-provenance)).
+Small fixes need no issue first: send them straight in.
+A pull request is merged when it makes Rook better, comes with the code done (passing `scripts/check.sh` and following the rules below), and fits where Rook is going.
+The maintainer reviews every pull request and will help get it there; work that doesn't fit Rook's direction may be turned down, however good.
+Before something big (a new feature, a new crate, a change of direction), open an issue to talk it through first, so no one's work is wasted.
+Behavior changes say where the behavior comes from (see [behavior provenance](#behavior-provenance)).
 
 By sending a pull request, you agree that your contribution is licensed under the [Apache License 2.0](LICENSE) like the rest of Rook (section 5 of the license). You keep the copyright to your work and join the Rook Contributors.
 
@@ -81,7 +85,19 @@ Most features span several crates: the rules in `rook-types` or the feature's ow
 - **Settings, logs and the data folder:** `rook-engine/src/settings.rs`, `logging.rs` and `data_folder.rs`; the files themselves through `rook-platform`.
 - **Findings from Studio and the archive:** `docs/behavior/<area>/<topic>.md`, listed in [docs/README.md](docs/README.md). The [roadmap](docs/roadmap/README.md) keeps only the plan and links there.
 
-Each crate's `lib.rs` holds its module list, re-exports and core type; everything else is one topic per file. What a file covers decides when it's split, not its length: split it when it holds more than one topic (a second type with its own rules, a separate stage of a pipeline), or when someone looking for one thing has to wade through another. A long file that is all one topic, doc comments included, stays whole; a short one mixing two topics is split. Split by topic as `foo.rs` plus a `foo/` folder, never `mod.rs`. A `foo/` folder holds the code for each part of foo, and `foo.rs` says what those parts are, like `lib.rs` does for a crate: its module list and re-exports, plus only what the parts share (the module's core types and its entry point; `rook-render`'s `mesh.rs` keeps `Vertex`, `MeshData` and the `build` that picks a builder, while the ball, truss, head and mesh files are built in `mesh/`). Each part's implementation lives in its own file in the folder, never in `foo.rs`. A module that is one topic is a plain `foo.rs` with its tests inline at the end (`#[cfg(test)] mod tests { ... }`); once foo has parts, `foo/tests.rs` sits beside them. No folder holds only tests, except a crate's `src/tests/`: its behavior tests, which run the crate against what Studio does, are laid out like `docs/behavior`. Each file is named after the topic or page it checks (`rook-engine`'s `tests/characters/movement.rs` checks [movement](docs/behavior/characters/movement.md)), and a topic with two or more files gets a folder, so where a test goes is never a choice. A crate whose tests all sit in one topic, like `rook-physics`'s, keeps them flat, named after the pages. Keep files at most three folders below a crate's `src/` (`src/a/b/c/file.rs`), and aim for two: deeper usually means a topic deserves its own top-level folder in the crate (`cargo xtask drift` enforces three). `scripts/check` points out files over 1,000 lines of code (comments and blank lines not counted) as worth a look, not as a rule. Group files that share a topic in a folder too, before any of them gets big: a `src/` with many top-level files is hard to find your way around, and a crate is not one topic (`rook-engine` and `rook-player` are glue between many). Don't make a folder for a lone file, unless the topic is known to hold several kinds (the roadmap lists them, as with adornments): then the folder comes with the first.
+Each crate's `lib.rs` holds its module list, re-exports and core type; everything else is one topic per file.
+What a file covers decides when it's split, not its length: split it when it holds more than one topic (a second type with its own rules, a separate stage of a pipeline), or when someone looking for one thing has to wade through another.
+A long file that is all one topic, doc comments included, stays whole; a short one mixing two topics is split.
+Split by topic as `foo.rs` plus a `foo/` folder, never `mod.rs`.
+A `foo/` folder holds the code for each part of foo, and `foo.rs` says what those parts are, like `lib.rs` does for a crate: its module list and re-exports, plus only what the parts share (the module's core types and its entry point; `rook-render`'s `mesh.rs` keeps `Vertex`, `MeshData` and the `build` that picks a builder, while the ball, truss, head and mesh files are built in `mesh/`).
+Each part's implementation lives in its own file in the folder, never in `foo.rs`.
+A module that is one topic is a plain `foo.rs` with its tests inline at the end (`#[cfg(test)] mod tests { ... }`); once foo has parts, `foo/tests.rs` sits beside them.
+No folder holds only tests, except a crate's `src/tests/`: its behavior tests, which run the crate against what Studio does, are laid out like `docs/behavior`.
+Each file is named after the topic or page it checks (`rook-engine`'s `tests/characters/movement.rs` checks [movement](docs/behavior/characters/movement.md)), and a topic with two or more files gets a folder, so where a test goes is never a choice.
+A crate whose tests all sit in one topic, like `rook-physics`'s, keeps them flat, named after the pages.
+Keep files at most three folders below a crate's `src/` (`src/a/b/c/file.rs`), and aim for two: deeper usually means a topic deserves its own top-level folder in the crate (`cargo xtask drift` enforces three). `scripts/check.sh` points out files over 1,000 lines of code (comments and blank lines not counted) as worth a look, not as a rule.
+Group files that share a topic in a folder too, before any of them gets big: a `src/` with many top-level files is hard to find your way around, and a crate is not one topic (`rook-engine` and `rook-player` are glue between many).
+Don't make a folder for a lone file, unless the topic is known to hold several kinds (the roadmap lists them, as with adornments): then the folder comes with the first.
 
 ### Errors
 
@@ -165,7 +181,7 @@ or plan it as its own step; don't land the shortcut quietly.
 
 ### Keeping it clean
 
-`scripts/check` enforces these, so drift fails the check instead of waiting for someone to notice:
+`scripts/check.sh` enforces these, so drift fails the check instead of waiting for someone to notice:
 
 - Two functions in different files with the same signature and body fail it: move the helper down a layer and keep one.
 - A comment block over 15 lines outside tests is pointed out: findings belong in `docs/behavior`.

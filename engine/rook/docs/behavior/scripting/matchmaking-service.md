@@ -43,7 +43,7 @@ The behavior below is measured (Studio play sessions, `studio-queue-2/local-serv
 
 - Before the binding, four new tests failed with
   `MatchmakingService:<method> is not implemented in Rook yet`.
-- `cargo test --offline --locked -j 3 -p rook-lua --lib matchmaking`:
+- `cargo test --offline --locked -j 3 -p rook-lua-services --lib matchmaking`:
   4 passed, 0 failed.
 - The full `cargo test --offline --locked -j 3 -p rook-lua --lib`:
   743 passed, 0 failed.

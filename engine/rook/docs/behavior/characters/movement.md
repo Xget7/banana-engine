@@ -4,7 +4,7 @@ Checked against Studio 0.745 on 2026-11-06, the legs and landing on
 2026-11-12.
 
 How a Humanoid stands, walks, jumps, climbs and swims, and its state
-machine: `rook_physics::humanoid` (the controller) and `rook_lua`'s
+machine: `rook_physics::humanoid` (the controller) and `rook_lua_characters`'s
 `characters::movement` (the Humanoid members, and what the controller's
 reports change and fire).
 
@@ -247,7 +247,7 @@ R6 steps were measured on a body from
 
 ## In Rook
 
-- Each frame `rook_lua` reads the properties of every Humanoid whose root
+- Each frame `rook_lua_characters` reads the properties of every Humanoid whose root
   this DataModel simulates (players' characters on their clients, the
   rest on the server; the root is `HumanoidRootPart`, or `Torso`) into a
   drive.

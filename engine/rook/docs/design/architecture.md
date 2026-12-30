@@ -27,9 +27,8 @@ crates/
   rook-lua-interface  Script API of GUI, input, text chat, styles, localization and user settings
   rook-lua-services  Script API of chat, data stores, web requests, content, serialization, the network services and test services
   rook-content      Content URIs, providers (Rook defaults, local Roblox install, packages, asset delivery), cache, decoders
-  rook-physics      Assemblies, joints, constraints, collisions, queries; Roblox semantics over Rapier
+  rook-physics      Assemblies, joints, constraints, collisions, queries, the Humanoid controller; Roblox semantics over Rapier
   rook-navigation   PathfindingService's planning over the DOM and physics world; no Luau
-  rook-humanoid     (planned) Humanoid state machine and character controller
   rook-csg          Solid modeling: booleans, sweeps and fragments of parts; no Luau or DOM
   rook-gui          GUI layout, text measurement, hit testing (engine-side; produces draw lists)
   rook-audio        Mixer, SoundGroups, sound effects; the output device (cpal) behind its `output` feature
@@ -62,7 +61,7 @@ rook-types ← rook-reflection ← rook-dom ← rook-formats
                                   ↑
       rook-content, rook-terrain, rook-physics, rook-audio, rook-net, rook-gui
       (rook-navigation and rook-csg sit above rook-physics)
-      (planned: rook-humanoid, rook-input)
+      (planned: rook-input)
                                   ↑
                               rook-lua
                                   ↑

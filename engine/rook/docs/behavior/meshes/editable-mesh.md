@@ -211,7 +211,7 @@ Offline tests on 2026-12-19:
   limits, fixed size, automatic and manual normals, closest point and
   raycast barycentrics, merging, partial batch writes, atomic batch
   removal, bones/FACS and DOM cleanup.
-- `cargo test -p rook-lua editable_mesh`: 8 tests covering a triangle,
+- `cargo test -p rook-lua-space editable_mesh`: 8 tests covering a triangle,
   splitting a quad, UV and normal edits, face removal, stable IDs,
   invalid references, every member's invalid input or denied operation,
   batch operations, skinning/FACS, fixed-size denials and isolation.

@@ -113,7 +113,7 @@ raised `Path2D:<name> is not implemented in Rook yet` for every listed
 method (`out/be230-before.log`).
 After the change:
 
-- `cargo test -p rook-lua --lib tests::gui::path2d` passed 3 tests:
+- `cargo test -p rook-lua-interface --lib tests::gui::path2d` passed 3 tests:
   defaults and max/empty behavior; Set/Get/Insert/Update/Remove,
   `ControlPointChanged` counts, out-of-bounds and limit warnings with no
   mutation, bad argument/class/dotted errors, 100 allowed points and
@@ -174,7 +174,7 @@ line while any nonzero tangent keeps the cubic.
 Replaying the identical probe files with `cargo xtask conformance run
 --observe` matched every logged row of both Studio captures, ignoring only
 the version and run headers.
-`cargo test --locked --offline -j 3 -p rook-lua --lib tests::gui::path2d`
+`cargo test --locked --offline -j 3 -p rook-lua-interface --lib tests::gui::path2d`
 passed 4 tests and `cargo test --locked --offline -j 3 -p rook-engine
 tests::gui::path2d` passed 1 test.
 The tests add controls for the rounded index and the detached parent error.
@@ -214,7 +214,7 @@ The 2026-12-19 distance inversion case was a one-handle section, so its
 inversion property with the corrected function.
 
 Evidence:
-`cargo test --locked --offline -j 3 -p rook-lua --lib tests::gui::path2d`
+`cargo test --locked --offline -j 3 -p rook-lua-interface --lib tests::gui::path2d`
 passed 5 tests (including `one_handle_sections_use_quadratic_curves`
 for outgoing and incoming handles, two-handle cubic and zero-handle
 line, with positions, tangents, arc length, length and bounds);
@@ -273,7 +273,7 @@ Evidence:
   (`rook-lua`): it failed first with Rook's `0,10,0,-10` rows and passes
   after the repair, covering the `pure` line samples, a one-handle
   quadratic and a zero-size Frame that keeps `0,10,0,-10` / `0,35,0,15`.
-- `cargo test --locked --offline -j 3 -p rook-lua --lib tests::gui::path2d`
+- `cargo test --locked --offline -j 3 -p rook-lua-interface --lib tests::gui::path2d`
   passed 6 tests; the full `rook-lua` lib suite passed 753;
   `-p rook-engine tests::gui::path2d` passed 1.
 - Replaying the two probes against the saved Studio traces in
@@ -334,7 +334,7 @@ Evidence:
   Euclidean distance), a one-handle quadratic, a near-cusp quadratic, a
   two-handle cubic and a closed three-point loop, and checks each
   arc-length query by walking that polyline to the returned point.
-- `cargo test --locked --offline -j 3 -p rook-lua --lib tests::gui::path2d`
+- `cargo test --locked --offline -j 3 -p rook-lua-interface --lib tests::gui::path2d`
   passed 7 tests and `-p rook-engine tests::gui::path2d` passed 1.
 - The six saved Studio captures replay exactly (`cargo xtask conformance
   run --dir out/relay-coverage/cycle14-be230-length --filter probes`):

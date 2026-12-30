@@ -3,7 +3,7 @@
 Checked against Studio 0.744 on 2026-10-26.
 
 Where characters appear, which team players are on, and respawning:
-`rook_lua`'s `characters::spawning` and `rook_engine`'s session host.
+`rook_lua_characters`'s `characters::spawning` and `rook_engine`'s session host.
 Measured in a Baseplate playtest by respawning one player with
 `LoadCharacter` under each condition; the conformance cases
 `characters/spawn_choice` and `characters/team_properties` record it.

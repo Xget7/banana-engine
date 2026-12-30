@@ -235,7 +235,7 @@ After the change:
   children re-sorted automatically, a hidden child kept its previous
   place, clearing restored child order, and TextBox focus stayed on the
   focused box.
-- `cargo test -p rook-lua tests::gui::layouts` passed 2 tests: valid
+- `cargo test -p rook-lua-interface tests::gui::layouts` passed 2 tests: valid
   calls and clearing, deterministic fallback on an always-true or
   erroring comparator, invalid argument/class/dotted errors, and both
   methods inherited by UIListLayout, UIGridLayout, UITableLayout and

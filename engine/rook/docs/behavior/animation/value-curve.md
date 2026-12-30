@@ -4,7 +4,7 @@ Checked against Studio Edit 0.751.0.7511598 on 2026-12-20 for a fresh default `V
 The Studio evidence is `out/relay-coverage/cycle4/studio1` and `studio2` (two independent runs that agree) compared with `rook1/observed/curves` in the harness, plus the archived cycle 3 server probe that failed on nil arithmetic.
 
 `ValueCurve` is an `Instance` holding a sorted list of `ValueCurveKey` values, each a time and an arbitrary supported value. `ValueCurveKey` is a datatype value, not an Instance. `CompositeValueCurve` is an `Instance` that groups named `FloatCurve` children, one per component of a non-unary value.
-The implementation lives in `rook_lua`'s `types::value_curve` (the datatype), `methods::animation::value_curve` (the curve's keys and sampling), `methods::animation::composite_value_curve` (component curves), `properties::value_curve` (`Length` and `ValueType`) and `tests::animation::value_curve` with `tests::animation::composite_value_curve`.
+The implementation lives in `rook_lua`'s `types::value_curve` (the datatype) and `rook_lua_characters`'s `methods::animation::value_curve` (the curve's keys and sampling), `methods::animation::composite_value_curve` (component curves), `properties::value_curve` (`Length` and `ValueType`) and `tests::animation::value_curve` with `tests::animation::composite_value_curve`.
 
 ## ValueCurve and ValueCurveKey members
 
@@ -115,10 +115,10 @@ An out-of-range index on a non-empty curve raises, which is Inference because St
 
 ## Verification
 
-`cargo test --offline --locked -j 3 -p rook-lua --lib value_curve` covers the key datatype and its properties, the fresh-default refusals and empty-curve answers that Studio measured, insertion and replacement order on a `SetKeys`-seeded curve, type refusals with their warnings, removal, `SetKeys` sorting and duplicates, index bracketing, invalid inputs, and independent numerical expectations for Constant, Linear and Cubic sampling (smoothstep `0.15625 0.5 0.84375` with unset tangents, and `0.296875 0.625` with tangents `m0 = 1`, `m1 = 0` on a unit span).
+`cargo test --offline --locked -j 3 -p rook-lua-characters --lib value_curve` covers the key datatype and its properties, the fresh-default refusals and empty-curve answers that Studio measured, insertion and replacement order on a `SetKeys`-seeded curve, type refusals with their warnings, removal, `SetKeys` sorting and duplicates, index bracketing, invalid inputs, and independent numerical expectations for Constant, Linear and Cubic sampling (smoothstep `0.15625 0.5 0.84375` with unset tangents, and `0.296875 0.625` with tangents `m0 = 1`, `m1 = 0` on a unit span).
 It also covers Vector3 and UDim2 linear interpolation and non-numerical fallback.
 
-`cargo test --offline --locked -j 3 -p rook-lua --lib composite_value_curve` covers the default type, the absence of component creation for every curve type, repeated calls, class filtering, populated-axis sampling for every documented shape and the invalid time.
+`cargo test --offline --locked -j 3 -p rook-lua-characters --lib composite_value_curve` covers the default type, the absence of component creation for every curve type, repeated calls, class filtering, populated-axis sampling for every documented shape and the invalid time.
 
 Result on 2026-12-20, shared checkout: the `value_curve` filter is 9 passed, 0 failed (7 ValueCurve tests and 2 CompositeValueCurve tests); the full `rook-lua --lib` run was 698 passed, 0 failed.
 Before the change, a minimal case observed `ValueCurve:GetKeys is not implemented in Rook yet` for the fallback dispatcher.

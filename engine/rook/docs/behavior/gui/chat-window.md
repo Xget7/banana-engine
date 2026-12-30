@@ -72,9 +72,9 @@ A measured red run of the first regression test failed with
 
 After the change:
 
-- `cargo test --offline --locked -p rook-lua --lib gui::chat_window -j 3` is 5 passed, 0 failed.
+- `cargo test --offline --locked -p rook-lua-interface --lib gui::chat_window -j 3` is 5 passed, 0 failed.
   They cover the copied appearance on a server, copied defaults, separation between the window and two derived objects, a client, and the self check, non-member, `NotCreatable`, read-only and extra-argument outcomes.
-- `cargo test --offline --locked -p rook-lua --lib gui:: -j 3` is 8 passed, 0 failed.
+- `cargo test --offline --locked -p rook-lua-interface --lib gui:: -j 3` is 8 passed, 0 failed.
 - `cargo test --offline --locked -p rook-lua --lib -j 3` is 686 passed, 0 failed.
 - `cargo clippy --offline --locked -p rook-lua --lib -j 3 -- -D warnings` passed.
 - `cargo fmt --check` passed on the changed files.

@@ -3,7 +3,7 @@
 Not yet checked against Studio: written on 2026-12-20 from creator-docs and the local Creator Hub snapshot (updated 2026-12-18), with everything else marked Inference.
 
 `Vector3Curve` is an `Instance` that groups three `FloatCurve` children, one per axis.
-The implementation lives in `rook_lua`'s `methods::animation::vector3_curve` and `tests::animation::vector3_curve`; it keeps no state of its own.
+The implementation lives in `rook_lua_characters`'s `methods::animation::vector3_curve` and `tests::animation::vector3_curve`; it keeps no state of its own.
 
 ## Members
 
@@ -47,7 +47,7 @@ Creator Hub documents these four methods, and the API dump declares the same fou
 
 ## Verification
 
-`cargo test --locked -p rook-lua --lib vector3_curve` covers channel creation, reuse, first-match and class filtering, sampling of three independent channels with nil entries, end values, infinity and NaN, clearing a channel, and the invalid calls.
+`cargo test --locked -p rook-lua-characters --lib vector3_curve` covers channel creation, reuse, first-match and class filtering, sampling of three independent channels with nil entries, end values, infinity and NaN, clearing a channel, and the invalid calls.
 
 Result on 2026-12-20 in the shared checkout with `CARGO_TARGET_DIR=out/integration-only`: the three Vector3Curve tests pass (a `curve`-filtered run is 19 passed, 0 failed, including the existing FloatCurve, MarkerCurve and Path2D curve tests).
 Before the implementation the same tests failed with `Vector3Curve:X is not implemented in Rook yet` and `Vector3Curve:GetValueAtTime is not implemented in Rook yet`.

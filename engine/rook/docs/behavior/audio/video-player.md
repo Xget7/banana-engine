@@ -7,7 +7,7 @@ The rest is written from creator-docs, the pinned reflection database and local 
 A `Wire` carries its stream to a `VideoDisplay` (video) or to audio instances such as `AudioEmitter` (the audio track).
 Rook has no media pipeline, so it implements the pins, the wiring, the lifecycle state and the scriptable properties, and never fetches, decodes or plays media.
 
-The implementation lives in `rook_lua`'s `audio_api` (pins), `api/methods/audio/audio_api.rs` (the lifecycle methods), `audio_api/ranges.rs` (property ranges) and `tests/audio_api.rs`.
+The implementation lives in `rook_lua_space`'s `audio_api` (pins), `api/methods/audio/audio_api.rs` (the lifecycle methods), `audio_api/ranges.rs` (property ranges) and `tests/audio_api.rs`.
 
 ## Members
 
@@ -72,5 +72,5 @@ VideoPlayer follows the audio graph's general Wire rules (`audio-api.md`): both 
 
 - Studio capture: `out/relay-coverage/cycle8/run1/studio/player.txt` and `run2/studio/player.txt` (identical): `inputs true `, `outputs true Output`, each tested pin 0 Wires, and the four state properties at their defaults.
 - Rook before the change: `out/relay-coverage/cycle8/run1/observed/probes/player.txt`: `GetInputPins`, `GetOutputPins` and `GetConnectedWires` raised "not implemented in Rook yet".
-- Rook after the change: `cargo test --offline --locked -j 3 -p rook-lua --lib audio_api` runs `video_player_probe_matches_studio` (the Studio probe replayed line for line) and `video_player_pins_wiring_lifecycle_and_state` (pins, connect, disconnect, invalid pin, isolation, destruction, lifecycle and state).
+- Rook after the change: `cargo test --offline --locked -j 3 -p rook-lua-space --lib audio_api` runs `video_player_probe_matches_studio` (the Studio probe replayed line for line) and `video_player_pins_wiring_lifecycle_and_state` (pins, connect, disconnect, invalid pin, isolation, destruction, lifecycle and state).
   The full rook-lua suite is 728 passed, and `rook-engine`'s 14 `audio::audio_api` tests pass.

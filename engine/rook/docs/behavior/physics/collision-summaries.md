@@ -43,7 +43,7 @@ Delivery runs on a task loop after the physics step and invokes each active call
 ## Evidence
 
 - Red regression before implementation: `out/relay-coverage/be105-collision-summaries/red.log` shows the two new Lua tests failing with `Part:BindToCollisionSummaries is not implemented in Rook yet`.
-- Green regression: `cargo test --locked --offline -j 3 -p rook-lua --lib tests::base_part::collision_summaries` is 2 passed.
+- Green regression: `cargo test --locked --offline -j 3 -p rook-lua-space --lib tests::base_part::collision_summaries` is 2 passed.
 - Physics-level tests in `rook-physics/src/tests/contacts.rs` cover contact orientation, area, substep summaries, separation control, unsubscribe, `CanCollide = false`, sleeping pairs and Terrain contacts.
 - The Lua test covers argument validation, a part outside Workspace, repeated subscriptions, `Disconnect`, `Connected`, immediate disconnect on `Destroy`, readonly summaries, unanchored and welded parts at nonzero coordinates, and contact followed by separation and return.
 

@@ -8,7 +8,7 @@ No Studio comparison was run.
 ## Loading models
 
 `LoadAsset(assetId)` and its deprecated `loadAsset` spelling load a published model through the content providers and the cache, as
-[asset fetching](asset-fetching.md#published-models) describes: a fresh parentless Model named `Model` per call, `Request asset was not
+[asset fetching](asset-fetching.md) describes: a fresh parentless Model named `Model` per call, `Request asset was not
 found` for a missing asset, and a refusal on a client.
 
 `LoadAssetVersion(assetVersionId)` waits on the same queue, asking for the asset version instead of the asset id.

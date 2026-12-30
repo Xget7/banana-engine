@@ -24,7 +24,7 @@ Code: `rook-lua-interface/src/api/methods/gui/screen.rs` (the method), `rook-gui
 Evidence, recorded 2026-12-20 for BE-522: before, `LayerCollector.Method GetGuiObjectsAtPosition` was `unimplemented` in `out/be227-api.json`, and a ScreenGui call raised `ScreenGui:GetGuiObjectsAtPosition is not implemented in Rook yet`.
 After:
 
-- `cargo test --locked -p rook-lua --lib gui::screen::tests` passed 3 tests: top-first order and ZIndex within a ScreenGui, DisplayOrder across ScreenGuis, hidden objects, points outside, a disabled ScreenGui, argument errors, a Frame without the member, and a client searching only the PlayerGui it called.
+- `cargo test --locked -p rook-lua-interface --lib gui::screen::tests` passed 3 tests: top-first order and ZIndex within a ScreenGui, DisplayOrder across ScreenGuis, hidden objects, points outside, a disabled ScreenGui, argument errors, a Frame without the member, and a client searching only the PlayerGui it called.
 - `cargo test --locked -p rook-gui --lib` passed 101 tests, including `a_collector_lists_only_its_own_objects_top_first` and `a_collector_leaves_out_hidden_and_outside_objects`.
 
 Limits: no Studio measurement of the order on a LayerCollector root other than a ScreenGui under PlayerGui; SurfaceGui, BillboardGui and PluginGui roots are Inference.

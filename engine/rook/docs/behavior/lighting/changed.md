@@ -54,7 +54,7 @@ fires once.
 `crates/rook-lua/src/runtime/threads/firing.rs` converts to the handler's
 argument.
 
-Tests: `cargo test -p rook-lua --lib lighting`, the four
+Tests: `cargo test -p rook-lua-space --lib lighting`, the four
 `lighting_changed_*` and `deferred_lighting_changed_*` cases, cover the
 flag for Lighting, Sky and Atmosphere changes, the excluded properties,
 no-op writes, a Sky's destroy, deferred delivery, disconnect (including a

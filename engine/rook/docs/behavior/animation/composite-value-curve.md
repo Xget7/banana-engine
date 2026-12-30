@@ -93,7 +93,7 @@ clone true 3/0/nil
 
 ## Verification
 
-`cargo test --offline --locked -j 3 -p rook-lua --lib composite_value_curve` covers the default type and absence of creation for every curve type, repeated calls, both manual naming orders, retyping, clones, class filtering, duplicate names, invalid times and the NaN guard.
+`cargo test --offline --locked -j 3 -p rook-lua-characters --lib composite_value_curve` covers the default type and absence of creation for every curve type, repeated calls, both manual naming orders, retyping, clones, class filtering, duplicate names, invalid times and the NaN guard.
 It also loads curves through `rook_formats` binary save and load before starting the runtime, then covers every composed value shape, loaded class filtering, first duplicate, retyping, detaching and partial components.
 
 On 2026-12-20 in the shared checkout, before the change the two manual-child tests failed with the old populated rows and after the change all 5 composite tests passed.

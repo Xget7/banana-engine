@@ -4,7 +4,7 @@ Not yet checked against Studio: written on 2026-12-12 from creator-docs, Roblox'
 
 What a player's character wears from their avatar: accessories, classic clothes, a face, a head and body parts.
 The body's colors and scales come first, as [Rigs and looks](rigs.md#looks) describes.
-`rook_lua`'s `characters` modules `dressing`, `wearing`, `accessories` and `worn` put things on; `rook_scene`'s `look::clothing` draws classic clothes.
+`rook_lua_characters`'s `characters` modules `dressing`, `wearing`, `accessories` and `worn` put things on; `rook_scene`'s `look::clothing` draws classic clothes.
 
 ## Which avatar
 

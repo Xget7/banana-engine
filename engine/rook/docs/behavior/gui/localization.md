@@ -61,7 +61,7 @@ Evidence, recorded 2026-12-19 for BE-206: before the change
 yet`.
 After the change:
 
-- `cargo test --locked -p rook-lua --lib tests::gui::localization_service`
+- `cargo test --locked -p rook-lua-interface --lib tests::gui::localization_service`
   passed 1 test: service-only and nil ordering with nested tables, nearest
   RootLocalizationTable chain with parent tables, screen-root fallback,
   clearing roots, entry updates reflected, invalid-argument/cast/wrong-class/
@@ -124,7 +124,7 @@ Code: `rook-lua`'s `api/methods/localization.rs`.
 
 Evidence, recorded 2026-12-19 and 2026-12-20 for BE-207:
 
-- `cargo test --locked --offline -j 3 -p rook-lua --lib tests::gui::localization_table` passes 2 tests: every method above, locale canonicalization, exact `GetString` lookup (case-insensitive locale with `_` as `-`, no language or source fallback, case-sensitive key, both error messages) with the Translator's fallback checked separately, the documented no-ops and conflict errors, invalid format strings, missing and wrongly typed arguments, a wrong-class call, a dotted call, and two independent tables (a returned entry table is a fresh copy).
+- `cargo test --locked --offline -j 3 -p rook-lua-interface --lib tests::gui::localization_table` passes 2 tests: every method above, locale canonicalization, exact `GetString` lookup (case-insensitive locale with `_` as `-`, no language or source fallback, case-sensitive key, both error messages) with the Translator's fallback checked separately, the documented no-ops and conflict errors, invalid format strings, missing and wrongly typed arguments, a wrong-class call, a dotted call, and two independent tables (a returned entry table is a fresh copy).
 - `cargo test --locked --offline -j 3 -p rook-engine --lib tests::gui::localization_table` runs two clients: a `LocalizationTable` under `ReplicatedStorage` has its `Contents` and later `SetEntryValue` changes reach both clients, and a server-created table under `LocalizationService` is absent from both clients' `GetTableEntries`, because the API dump marks that service NotReplicated.
 - The wider `tests::gui` suites pass: 41 in `rook-lua` and 42 in `rook-engine`.
 - A Studio comparison recorded 2026-12-20 on build `0.751.0.7511598` with Immediate signals ran the cycle-15 `locale` and `lookup` probes; the rerun in the Harness `out/relay-coverage/be207-cycle15-repair` reports 2 passed, 0 failed.

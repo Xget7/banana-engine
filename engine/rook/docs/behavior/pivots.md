@@ -2,7 +2,7 @@
 
 Checked against Studio 0.751 on 2026-12-25.
 
-Where `GetPivot` and `PivotTo` measure from: `rook_lua`'s
+Where `GetPivot` and `PivotTo` measure from: `rook_lua_space`'s
 `api::methods::physics::models`.
 
 - A part's pivot is its `CFrame` times its `PivotOffset`.

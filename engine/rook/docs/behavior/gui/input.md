@@ -388,7 +388,7 @@ implemented in Rook yet`, the same for `GetReferenceRotation`,
 `AddConstraintFunction` and `SetDragStyleFunction`.
 After the change:
 
-- `cargo test --locked -p rook-lua --lib tests::gui::drag_detectors` passed 1
+- `cargo test --locked -p rook-lua-interface --lib tests::gui::drag_detectors` passed 1
   test: parent and ReferenceUIInstance position/rotation getters, constraint
   connections and disconnection/repeat disconnection, destroying the parent
   disconnecting a live connection, scriptable function registration, and

@@ -2,7 +2,7 @@
 
 Not yet checked against Studio: written on 2026-12-12 from creator-docs and the API dump, with everything else marked Inference or Approximation.
 
-How Animators play AnimationTracks of KeyframeSequences on a rig's Motor6Ds, and how a character gets Roblox's `Animate` script: `rook_lua`'s `animation` (playback, blending, easing), `methods::animation` and `properties::animation` (the Luau members), `methods::characters`' `animate` (installing the script), and `rook_engine`'s `animate` (reading it from the [client packages](../content/client-packages.md)).
+How Animators play AnimationTracks of KeyframeSequences on a rig's Motor6Ds, and how a character gets Roblox's `Animate` script: `rook_lua_characters`'s `animation` (playback, blending, easing), `methods::animation` and `properties::animation` (the Luau members), `methods::characters`' `animate` (installing the script), and `rook_engine`'s `animate` (reading it from the [client packages](../content/client-packages.md)).
 Rules taken from creator-docs name the page they come from and are Confirmed.
 The rest were not measured in Studio: each is marked Inference or Approximation, and each is worth a Studio recording.
 

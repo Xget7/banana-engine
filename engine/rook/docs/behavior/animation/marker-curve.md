@@ -5,7 +5,7 @@ Insertion, lookup and removal were compared (see [Studio measurements](#studio-m
 Everything else was written on 2026-12-19 from creator-docs and the local Creator Hub snapshot (updated 2026-12-18), with anything unmeasured marked Inference.
 
 `MarkerCurve` is an `Instance` holding a chronological list of string markers, each at a time.
-The implementation lives in `rook_lua`'s `methods::animation::marker_curve` (the markers and methods), `properties::marker_curve` (`Length`) and `tests::animation::marker_curve`.
+The implementation lives in `rook_lua_characters`'s `methods::animation::marker_curve` (the markers and methods), `properties::marker_curve` (`Length`) and `tests::animation::marker_curve`.
 
 ## Members
 
@@ -62,7 +62,7 @@ The native replay is `out/be212-marker/conformance` in the engine checkout.
 
 ## Verification
 
-`cargo test --locked --offline -j 3 -p rook-lua --lib marker_curve` covers empty curves, out-of-range and wrongly typed indices, fractional index rounding, insertion order and 0-based positions, replacement at a duplicate time, copied return values, independent instances, removal rounding and clamping, the two measured error messages and invalid marker strings (10 tests).
+`cargo test --locked --offline -j 3 -p rook-lua-characters --lib marker_curve` covers empty curves, out-of-range and wrongly typed indices, fractional index rounding, insertion order and 0-based positions, replacement at a duplicate time, copied return values, independent instances, removal rounding and clamping, the two measured error messages and invalid marker strings (10 tests).
 Red before the repair: 6 failed and 4 passed.
 Green after: 10 passed, and the full rook-lua library suite passed 756 tests in the shared default target.
 `cargo xtask conformance run --dir out/be212-marker/conformance --filter probes/` replayed `probes/marker` and `probes/removal` against the saved Studio traces: both failed before (marker insert indices, `get3`, `remove1`, and six removal rows) and both pass after, 2 passed and 0 failed.

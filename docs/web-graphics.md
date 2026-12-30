@@ -67,7 +67,6 @@ At a 1280 by 813 canvas the old governor reached 640 by 407 with four samples pe
 This spends additional GPU time on dense views.
 The GUI, shadow settings, sampling request and authored mesh fidelity stay independent.
 
-
 ## Reproduce the measurements
 
 Run these commands from the directory containing the shared agreement.
@@ -77,7 +76,6 @@ Run these commands from the directory containing the shared agreement.
 | `node checks/graphics/lod.mjs` | Checks authored levels and a generated grid with 1,152, 576 and 288 triangles at increasing distances. Precise keeps all 1,152. |
 | `node checks/graphics/avatar.mjs` | An R6 package replaces its block and both extremes of shadow softness reach the renderer. |
 | `node checks/graphics/vfx.mjs` | Two textures share two additive draws with a beam and bloom in the scene. |
-| `node checks/graphics/clearview.mjs /path/to/Clearview.rbxl` | Measures 1,800 simulation steps from a fixed aerial camera in a temporary player and saves a PNG. The map has no SpawnLocation. |
 | `node checks/graphics/report.mjs /path/to/place.rbxl` | Measures a local place over 600 simulation steps. Omit the path for the lab fixture. |
 
 The report's last frame counts submitted instance slots, including unused slots within a draw. `lodSavedTriangles` compares those main-pass slots with the same slots at full detail.

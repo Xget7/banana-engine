@@ -331,7 +331,7 @@ Offline tests on 2026-12-19:
   combine modes, alpha locks, BlendIntensity and FadeAngle, and invalid
   inputs leaving the image unchanged, plus the existing buffer, drawing,
   transform, combine and DOM cleanup tests.
-- `cargo test -p rook-lua editable_image`: 3 tests covering every method's
+- `cargo test -p rook-lua-space editable_image`: 3 tests covering every method's
   valid and invalid inputs, shape and image compositing, transforms,
   raw buffers, `Size` and `Destroy`, isolation, projected draw/sample
   pixels and projection argument errors.
@@ -362,8 +362,8 @@ Local Decal drawing (2026-12-19):
 - `cargo test --offline -p rook-scene --lib` passed 65 tests before the final
   shared-image test addition; the focused editable_image filter passed 9.
 - `cargo test --offline -p rook-engine meshes` passed 5 tests,
-  `cargo test --offline -p rook-lua --lib editable_image` passed 3 tests,
-  and `cargo test --offline -p rook-lua --lib asset_service` passed 4 tests.
+  `cargo test --offline -p rook-lua-space --lib editable_image` passed 3 tests,
+  and `cargo test --offline -p rook-lua-space --lib asset_service` passed 4 tests.
 - WASM compile passed in `web/host` with the shared
   `CARGO_TARGET_DIR=$REPO/engine/rook/target`:
   `cargo check --offline --locked --release --target wasm32-unknown-emscripten
@@ -420,7 +420,7 @@ WrapTextureTransfer preparation (2026-12-20):
   geometry changes with re-preparation, malformed hierarchy and content,
   explicit URI unsupported errors, no-UV cages and the not-prepared and
   destroyed lifecycle.
-- `cargo test --offline --locked -j 3 -p rook-lua texture_transfer` passed
+- `cargo test --offline --locked -j 3 -p rook-lua-space texture_transfer` passed
   3 tests: a prepared transfer paints every projected pixel and samples
   known source corners, unprepared, invalidated, URI reference and
   destroyed-cage errors, and hierarchy and destroyed-transfer errors.

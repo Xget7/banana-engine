@@ -3,7 +3,7 @@
 Not yet checked against Studio: written on 2026-12-20 from creator-docs and the local Creator Hub snapshot (updated 2026-12-18), with everything else marked Inference.
 
 `EulerRotationCurve` is an `Instance` that represents a rotation through three `FloatCurve` children, one per Euler angle.
-The implementation lives in `rook_lua`'s `methods::animation::euler_rotation_curve`; it keeps no state of its own beyond `RotationOrder`.
+The implementation lives in `rook_lua_characters`'s `methods::animation::euler_rotation_curve`; it keeps no state of its own beyond `RotationOrder`.
 It reuses `Vector3Curve`'s channel lookup and `FloatCurve`'s sampler.
 
 ## Members
@@ -44,7 +44,7 @@ Creator Hub documents these five methods and `RotationOrder`, and the API dump d
 
 ## Verification
 
-`cargo test --offline --locked -j 3 -p rook-lua --lib rotation_curve` covers channel creation and reuse, class and parent filtering, sampling with nil channels, all rotation orders, empty channels as zero, and the invalid calls.
+`cargo test --offline --locked -j 3 -p rook-lua-characters --lib rotation_curve` covers channel creation and reuse, class and parent filtering, sampling with nil channels, all rotation orders, empty channels as zero, and the invalid calls.
 Result on 2026-12-20 in the shared checkout: 9 passed, 0 failed (3 of them EulerRotationCurve tests).
 A `curve`-filtered run of the same suite is 28 passed, 0 failed, including the existing FloatCurve, MarkerCurve, Vector3Curve and Path2D curve tests.
 No Studio comparison was run, so the Studio half of the acceptance criteria stays open.

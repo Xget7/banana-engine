@@ -53,7 +53,7 @@ The empty array for an empty mesh, in the preserved path, is Inference: a mesh w
 It also calls the method on a parentless MeshPart, on MeshParts in Workspace with and without mesh content, and on a Part receiver, on the server and on a client; every MeshPart call gets the measured message.
 It records that `SurfaceAppearance.SurfaceSlot` reads `-1`, accepts `2`, and does not change the result.
 Before the handler, the tests failed with `MeshPart:GetSurfaceSlotsAsync is not implemented in Rook yet`; with the earlier hierarchy-first handler, the replay differed from Studio on its last two rows.
-`cargo test --offline --locked -p rook-lua --lib tests::mesh_part -j 3` is 6 passed, 0 failed in the shared `engine/rook` target.
+`cargo test --offline --locked -p rook-lua-space --lib tests::mesh_part -j 3` is 6 passed, 0 failed in the shared `engine/rook` target.
 The full `rook-lua --lib` suite had 714 passed and one failure in `api::methods::core::test_service::assertions` (another session's uncommitted work), with no failure in `mesh_part`; the counts move with the shared checkout.
 
 ## Limits
