@@ -1587,6 +1587,30 @@ try {
   await until("!el('.team li[data-step=stuck]')", 'discarded row leaves the list');
   await scene('none');
 
+  await read(`{
+    host.reviews=[{job:'shared',label:'Lay the land',approval:'shared',center:[0,0,-30],size:[16,6]}];
+    host.jobs=[{id:'shared',state:'review',tasks:['map','models'].map(role=>(
+      {id:role,role,goal:'Lay the land',state:'verified',attempt:1}))}];
+    stream.show({data:JSON.stringify({build:'idle',jobs:host.jobs.map((job,sequence)=>({...job,sequence}))})});
+  }`);
+  await scene('map review 1 true,models review 1 true');
+  await wait(6000);
+  await read(
+    `scene.postMessage({server:false,script:${JSON.stringify(`
+      local crew = workspace.CityRobots
+      local apart = crew.map.HumanoidRootPart.Position - crew.models.HumanoidRootPart.Position
+      print("CREW " .. (apart * Vector3.new(1, 0, 1)).Magnitude)
+    `)}})`,
+  );
+  await wait(500);
+  const apart = Number(await read('window.crew'));
+  assert.ok(apart > 5.5, `robots that share a review stand apart: ${apart}`);
+  await read(`{
+    host.reviews=[];host.jobs=[];
+    stream.show({data:JSON.stringify({build:'idle',jobs:[]})});
+  }`);
+  await scene('none');
+
   await read(`
     window.works=[];
     document.addEventListener('banana-work',({detail})=>works.push(detail.reviews.length));

@@ -85,12 +85,28 @@ local function opening()
   return hatch, dust
 end
 
+local claims = {}
+local function unclaimed(model, place)
+  for other, claimed in claims do
+    if other ~= model and ((claimed - place) * level).Magnitude < gap then
+      return false
+    end
+  end
+  return true
+end
+local function spread(model, place, side)
+  while not unclaimed(model, place) do
+    place += side * gap
+  end
+  return place
+end
+
 local reach = 12
-local function beside(center, size, from)
+local function beside(model, center, size, from)
   local character = players.LocalPlayer.Character
   local toward = character and (character:GetPivot().Position - center) * V(1, 0, 1)
   if not size or not toward or toward.Magnitude < 0.1 then
-    return center
+    return spread(model, center, Vector3.xAxis)
   end
   local ahead = toward.Unit
   local side = V(-ahead.Z, 0, ahead.X)
@@ -105,6 +121,7 @@ local function beside(center, size, from)
   if out > reach then
     place += ahead * math.min(clear(ahead), toward.Magnitude)
   end
+  place = spread(model, place, side)
   return place, center + toward - place
 end
 
@@ -174,18 +191,12 @@ local function look()
   extent = math.min(extent, 500)
 end
 
-local claims = {}
 local function free(model, place)
   local person = creator()
   if person and ((person - place) * level).Magnitude < gap + 2 then
     return false
   end
-  for other, claimed in claims do
-    if other ~= model and ((claimed - place) * level).Magnitude < gap then
-      return false
-    end
-  end
-  return true
+  return unclaimed(model, place)
 end
 local function walkable(from, to)
   local way = (to - from) * level
@@ -415,7 +426,7 @@ local function travel(model)
       settle("idle")
       local center = model:GetAttribute("Center")
       if center then
-        local place, toward = beside(center, model:GetAttribute("Size"), at)
+        local place, toward = beside(model, center, model:GetAttribute("Size"), at)
         goal, pace = place, hurry
         plan[1].yaw = toward and facing(toward) or yaw
       end
