@@ -19,9 +19,11 @@ On 2026-12-28 the whole collection ran on engine commit `28698b62` against saved
 
 The count is not a compatibility percentage.
 Sets were written where a difference was suspected, some repeat a world with fixed time steps, and one early difference in a frame by frame trace marks every later row.
-Behavior without a set is unverified, and [BE-500](#open-tickets) tracks the review of the whole API.
+Behavior without a set is unverified, and [BE-500](#known-differences) tracks the review of the whole API.
 
-## Open tickets
+## Known differences
+
+BE-500, BE-527, BE-591, BE-611 and BE-636 are open, and the others are closed with the difference in their row.
 
 | Ticket | What differs |
 | --- | --- |
