@@ -117,6 +117,9 @@ fn a_client_draws_the_servers_generated_meshes_as_its_own_private_copies() {
         }
         assert_eq!(uri(dm, "Late"), uri(dm, "Copy"));
         dm.take_log();
+        dm.run_extra_script("print(workspace.Late.MeshSize)")
+            .unwrap();
+        assert_eq!(dm.take_log()[0].message, "0.5, 1, 1");
         dm.run_extra_script(INSPECT).unwrap();
         let log: Vec<String> = dm.take_log().into_iter().map(|e| e.message).collect();
         let private = |name: &str| format!("{name} None nil false");

@@ -180,7 +180,18 @@ pub fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         return Some(Value::Int32(players.count() as i32));
     }
     if let Some(target) = view(w, id, name, SAME_AS) {
-        return dom.property_by_name(id, target);
+        let stored = dom.property_by_name(id, target);
+        return match stored {
+            Some(Value::Vector3(size)) if name == "MeshSize" => {
+                let whole = dom
+                    .content_property(id, "MeshContent")
+                    .and_then(|uri| rook_dom::generated_content_id(&uri))
+                    .and_then(|mesh| dom.fragmented_size(mesh))
+                    .unwrap_or(glam::Vec3::ONE);
+                Some(Value::Vector3(rook_types::Vector3(size.0 / whole)))
+            }
+            other => other,
+        };
     }
     if name == "DistributedGameTime" && dom.is_a(id, "Workspace") {
         let now = w.scheduler.now();

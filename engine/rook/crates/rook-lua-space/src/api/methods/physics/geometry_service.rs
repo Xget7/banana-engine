@@ -635,7 +635,8 @@ fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiRe
                     render: options.render,
                     fluid: options.fluid,
                 };
-                let id = create_mesh_part(&mut w.dom, main, main_cframe, piece, editable, options)?;
+                let mesh = w.dom.store_generated_mesh(editable);
+                let id = create_mesh_part(&mut w.dom, main, main_cframe, piece, mesh, options)?;
                 let white = Value::Color3(Color3::new(1.0, 1.0, 1.0));
                 w.dom.set_property_by_name(id, "Color", white)?;
                 id
@@ -764,7 +765,8 @@ fn sweep_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     apply_fidelity(&mut piece, options.collision);
     let editable = editable_mesh_from_piece(&piece, "SweepPartAsync")?;
     let id = mutate(lua, |w| {
-        create_mesh_part(&mut w.dom, part, part_cframe, &piece, editable, options)
+        let mesh = w.dom.store_generated_mesh(editable);
+        create_mesh_part(&mut w.dom, part, part_cframe, &piece, mesh, options)
     })?;
     Outcome::ret(lua, push_instance(lua, id)?)
 }
@@ -788,10 +790,9 @@ fn create_mesh_part(
     source: InstanceId,
     frame: CFrame,
     piece: &SolidPiece,
-    editable: EditableMesh,
+    generated: u64,
     options: SweepOptions,
 ) -> Result<InstanceId, rook_dom::DomError> {
-    let generated = dom.store_generated_mesh(editable);
     let id = dom.create_by_name("MeshPart")?;
     let size = Value::Vector3(rook_types::Vector3((piece.max - piece.min).as_vec3()));
     let content = Content::from_uri(format!("{GENERATED_CONTENT_PREFIX}{generated}"));
@@ -893,6 +894,7 @@ fn fragment_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
             .iter()
             .zip(meshes)
             .map(|((index, piece), mesh)| {
+                let mesh = w.dom.store_fragment_mesh(mesh, solid.size);
                 let id =
                     create_mesh_part(&mut w.dom, part, part_cframe, piece, mesh, mesh_options)?;
                 Ok((*index, id))

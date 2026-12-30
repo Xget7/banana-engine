@@ -2164,6 +2164,41 @@ fn fragment_async_cuts_a_cell_for_each_site() {
 }
 
 #[test]
+fn a_fragments_mesh_size_is_its_share_of_the_part() {
+    expect(
+        r#"
+        local gs = game:GetService("GeometryService")
+        local part = Instance.new("Part")
+        part.Size = Vector3.new(4, 8, 8)
+        for _, shape in {Enum.PartType.Block, Enum.PartType.Wedge} do
+            part.Shape = shape
+            local pieces = gs:FragmentAsync(part, {Vector3.xAxis * 0.5, Vector3.xAxis * 1.5})
+            for _, entry in pieces do
+                print(entry.Instance.Size, entry.Instance.MeshSize)
+            end
+            local copy = pieces[1].Instance:Clone()
+            copy.Size *= 2
+            local sweep = gs:SweepPartAsync(part, {CFrame.new(), CFrame.new(4, 0, 0)})
+            print(copy.MeshSize, sweep.MeshSize)
+            sweep:ApplyMesh(copy)
+            print(sweep.MeshSize)
+        end
+        "#,
+        0,
+        &[
+            "3, 8, 8 0.75, 1, 1",
+            "1, 8, 8 0.25, 1, 1",
+            "0.75, 1, 1 8, 8, 8",
+            "0.75, 1, 1",
+            "3, 8, 8 0.75, 1, 1",
+            "1, 8, 8 0.25, 1, 1",
+            "0.75, 1, 1 8, 8, 8",
+            "0.75, 1, 1",
+        ],
+    );
+}
+
+#[test]
 fn a_hull_fidelity_result_collides_as_one_hull() {
     expect(
         r#"

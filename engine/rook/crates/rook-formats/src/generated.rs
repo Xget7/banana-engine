@@ -11,9 +11,12 @@ use crate::{Converted, LoadError, Placing, SaveError};
 pub(crate) const MESH_PROPERTY: &str = "RookGeneratedMesh";
 const EMBEDDED_URI: &str = "rbxrookgenerated://buffer";
 const MAGIC: &[u8] = b"RKGM\x01";
+const UNFRAGMENTED: [f32; 3] = [1.0; 3];
 const HEADER: usize = 13;
 const BUFFER_VERTICES: usize = 600_000;
 const BUFFER_TRIANGLES: usize = 200_000;
+
+type Fragment = (EditableMesh, [f32; 3]);
 
 pub fn embed_generated_meshes(weak: &mut WeakDom, dom: &Dom) -> Result<(), SaveError> {
     let mut budget = Budget::buffer();
@@ -37,7 +40,10 @@ pub fn embed_generated_meshes(weak: &mut WeakDom, dom: &Dom) -> Result<(), SaveE
         let blob = generated_content_id(uri).and_then(|id| {
             blobs
                 .entry(id)
-                .or_insert_with(|| encode(dom.generated_mesh(id)?).map(SharedString::new))
+                .or_insert_with(|| {
+                    encode(dom.generated_mesh(id)?, dom.fragmented_size(id)?.to_array())
+                        .map(SharedString::new)
+                })
                 .clone()
         });
         match blob {
@@ -64,7 +70,7 @@ pub fn copy_serialized_into_dom(
     parent: InstanceId,
 ) -> Result<Converted, LoadError> {
     let mut budget = Budget::buffer();
-    let mut meshes: Vec<(Option<EditableMesh>, Vec<Ref>)> = Vec::new();
+    let mut meshes: Vec<(Option<Fragment>, Vec<Ref>)> = Vec::new();
     let mut seen: FxHashMap<SharedString, usize> = FxHashMap::default();
     let refs: Vec<Ref> = weak.descendants().map(Instance::referent).collect();
     for referent in refs {
@@ -105,7 +111,7 @@ pub fn copy_serialized_into_dom(
         .place(dom, &mut unlimited)
         .expect("placed without a limit");
     for (mesh, parts) in meshes {
-        let Some(mesh) = mesh else {
+        let Some((mesh, whole)) = mesh else {
             continue;
         };
         let parts: Vec<InstanceId> = (parts.iter())
@@ -114,7 +120,7 @@ pub fn copy_serialized_into_dom(
         if parts.is_empty() {
             continue;
         }
-        let id = dom.store_generated_mesh(mesh);
+        let id = dom.store_fragment_mesh(mesh, whole.into());
         let uri = format!("{GENERATED_CONTENT_PREFIX}{id}");
         for part in parts {
             let content = rook_types::Content::from_uri(uri.clone());
@@ -137,7 +143,7 @@ pub(crate) fn empty_generated_references(instance: &mut Instance) {
     }
 }
 
-fn encode(mesh: &EditableMesh) -> Option<Vec<u8>> {
+fn encode(mesh: &EditableMesh, whole: [f32; 3]) -> Option<Vec<u8>> {
     let vertices = mesh.get_vertices();
     let faces = mesh.get_faces();
     let mut bytes = Vec::with_capacity(HEADER + 12 * vertices.len() + 6 * faces.len());
@@ -157,6 +163,11 @@ fn encode(mesh: &EditableMesh) -> Option<Vec<u8>> {
         let corners: [i64; 3] = corners.try_into().ok()?;
         for corner in corners {
             bytes.extend_from_slice(&indices.get(&corner)?.to_le_bytes());
+        }
+    }
+    if whole != UNFRAGMENTED {
+        for axis in whole {
+            bytes.extend_from_slice(&axis.to_le_bytes());
         }
     }
     Some(bytes)
@@ -196,15 +207,21 @@ fn counts(blob: &[u8]) -> Option<(usize, usize, &[u8])> {
     Some((count(0)?, count(4)?, body))
 }
 
-fn decode(blob: &[u8]) -> Option<EditableMesh> {
+fn decode(blob: &[u8]) -> Option<Fragment> {
     let (vertices, triangles, body) = counts(blob)?;
-    if vertices > MAX_VERTICES as usize
-        || triangles > MAX_TRIANGLES as usize
-        || body.len() != 12 * vertices + 6 * triangles
-    {
+    if vertices > MAX_VERTICES as usize || triangles > MAX_TRIANGLES as usize {
         return None;
     }
-    let (positions, corners) = body.split_at(12 * vertices);
+    let (positions, rest) = body.split_at_checked(12 * vertices)?;
+    let (corners, whole) = rest.split_at_checked(6 * triangles)?;
+    let whole = match whole.as_chunks::<4>() {
+        ([], []) => UNFRAGMENTED,
+        (&[x, y, z], []) => [x, y, z].map(f32::from_le_bytes),
+        _ => return None,
+    };
+    if !whole.iter().all(|axis| axis.is_finite() && *axis > 0.0) {
+        return None;
+    }
     let positions: Vec<_> = (positions.as_chunks::<4>().0.as_chunks::<3>().0.iter())
         .map(|position| {
             let [x, y, z] = position.map(f32::from_le_bytes);
@@ -217,7 +234,8 @@ fn decode(blob: &[u8]) -> Option<EditableMesh> {
     let triangles: Vec<_> = (corners.as_chunks::<2>().0.as_chunks::<3>().0.iter())
         .map(|triangle| triangle.map(|corner| usize::from(u16::from_le_bytes(corner))))
         .collect();
-    EditableMesh::from_triangles(&positions, &triangles).ok()
+    let mesh = EditableMesh::from_triangles(&positions, &triangles).ok()?;
+    Some((mesh, whole))
 }
 
 #[cfg(test)]

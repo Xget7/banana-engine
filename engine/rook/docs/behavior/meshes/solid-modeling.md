@@ -11,6 +11,7 @@ its offline site generator, an offline polyhedral boolean slice for
 `UnionAsync`, `IntersectAsync`, `SubtractAsync` and `SweepPartAsync`, and an
 offline constraint recommendation slice for `CalculateConstraintsToPreserve`.
 `FragmentAsync` cuts a part into the Voronoi cells of the given sites.
+A fragment's `MeshSize` is its `Size` divided by the `Size` of the part it was cut from, axis by axis, and a copy, a resize and `ApplyMesh` keep it (Studio 0.751, blocks, wedges and corner wedges; `parity/BE-187/fragment-size`).
 `SplitApartAsync` returns Studio's refusal that the API is not yet released.
 
 ## GenerateFragmentSites

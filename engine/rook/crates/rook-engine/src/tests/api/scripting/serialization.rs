@@ -57,6 +57,8 @@ fn a_buffer_carries_the_generated_meshes_its_parts_draw() {
         end
         "#,
     );
+    const MESH_SIZES: &str = "for i = 1, 3 do print(workspace['Part' .. i].MeshSize) end";
+    let sizes = command_bar_script(&writer, MESH_SIZES);
     let made = generated_shapes(&writer);
     let key = |shapes: &[Shape], at: usize| shapes[at].1.as_ref().map(|shape| shape.0);
     assert!(key(&made, 0).is_some() && key(&made, 0) == key(&made, 2) && key(&made, 3).is_none());
@@ -106,6 +108,7 @@ fn a_buffer_carries_the_generated_meshes_its_parts_draw() {
             end
             "#,
         );
+        assert_eq!(command_bar_script(&reader, MESH_SIZES), sizes);
         let read = generated_shapes(&reader);
         for at in 0..4 {
             assert_eq!(

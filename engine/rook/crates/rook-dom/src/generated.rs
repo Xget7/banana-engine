@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use glam::Vec3;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{Dom, EditableMesh, InstanceId};
@@ -38,7 +39,7 @@ impl Generation {
         let (mut meshes, mut freed) = (0, 0);
         while let Some(mesh) = self.retired.pop() {
             meshes += 1;
-            freed += mesh.0.face_count();
+            freed += mesh.mesh.face_count();
             if freed >= faces && (meshes >= 2 || freed > STEP_FACES) {
                 break;
             }
@@ -47,11 +48,14 @@ impl Generation {
 }
 
 #[derive(Debug, Clone)]
-pub struct GeneratedMesh(Arc<EditableMesh>);
+pub struct GeneratedMesh {
+    mesh: Arc<EditableMesh>,
+    whole: Vec3,
+}
 
 impl PartialEq for GeneratedMesh {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
+        Arc::ptr_eq(&self.mesh, &other.mesh)
     }
 }
 
@@ -68,6 +72,10 @@ fn named(value: &Value) -> Option<u64> {
 
 impl Dom {
     pub fn store_generated_mesh(&mut self, mesh: EditableMesh) -> u64 {
+        self.store_fragment_mesh(mesh, Vec3::ONE)
+    }
+
+    pub fn store_fragment_mesh(&mut self, mesh: EditableMesh, whole: Vec3) -> u64 {
         if self.generation.due(self.instances.len()) {
             self.retire_generated_meshes();
         }
@@ -80,8 +88,9 @@ impl Dom {
         self.generation.faces.insert(id, faces);
         self.generation.fresh += 1;
         self.generation.fresh_faces += faces;
+        let mesh = Arc::new(mesh);
         self.generated_meshes
-            .insert(id, GeneratedMesh(Arc::new(mesh)));
+            .insert(id, GeneratedMesh { mesh, whole });
         id
     }
 
@@ -90,7 +99,11 @@ impl Dom {
     }
 
     pub fn generated_mesh(&self, id: u64) -> Option<&EditableMesh> {
-        self.generated_meshes.get(&id).map(|mesh| &*mesh.0)
+        self.generated_meshes.get(&id).map(|held| &*held.mesh)
+    }
+
+    pub fn fragmented_size(&self, id: u64) -> Option<Vec3> {
+        self.generated_meshes.get(&id).map(|held| held.whole)
     }
 
     pub fn shared_generated_mesh(&self, id: u64) -> Option<GeneratedMesh> {
