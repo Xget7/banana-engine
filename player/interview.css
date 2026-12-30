@@ -887,8 +887,17 @@ body:has(canvas.pointing) #planner .chat-history {
 #planner .build-message > svg {
   color: var(--dim);
 }
-#planner .build-message:is([data-state="Ready"], [data-state="Accepted"]) > svg {
-  color: var(--complete);
+#planner
+  .build-message:is([data-state="Layout"], [data-state="Ready"], [data-state="Accepted"])
+  > svg {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--green);
+  color: white;
+  stroke-width: 3;
 }
 #planner .build-message[data-state="Failed"] > svg {
   color: var(--red);
