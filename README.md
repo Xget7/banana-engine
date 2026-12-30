@@ -4,7 +4,7 @@ Open and play Roblox places in your browser, without Roblox Studio.
 Banana Engine loads `.rbxl` and `.rbxlx` files, runs their server and client Luau, simulates physics and renders the world with WebGPU.
 The same simulation runs from the command line, so a script or a coding agent can check a place without opening a window.
 
-[![Super Heavy lands in the tower arms in the Starbase example](docs/media/starbase-catch.webp)](https://github.com/Xget7/banana-engine/releases/tag/starbase-v)
+[![Super Heavy lands in the tower arms in the Starbase example](docs/media/starbase-catch.avif)](https://github.com/Xget7/banana-engine/releases/tag/starbase-v)
 
 [Install](#install) | [Open your place](#open-your-place) | [Use it with an agent](docs/agents.md) | [Known differences](docs/differences.md)
 
