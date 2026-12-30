@@ -720,12 +720,14 @@ function Stuck({ item, name, retry, discard }) {
         <span data-state="stuck" title={item.reason}>
           {item.done}/{item.total} {item.reason}
         </span>
-        <button type="button" disabled={busy} onClick={again}>
-          Try again
-        </button>
-        <button type="button" disabled={busy} onClick={remove}>
-          Discard
-        </button>
+        <div className="choices">
+          <button type="button" disabled={busy} onClick={again}>
+            Try again
+          </button>
+          <button type="button" disabled={busy} onClick={remove}>
+            Discard
+          </button>
+        </div>
       </div>
     </li>
   );
@@ -761,7 +763,7 @@ function Team({ nameOf, team, stuck, review, retry, discard }) {
                     <Stuck
                       key={robot.job}
                       item={robot}
-                      name={name}
+                      name={roles[robot.profile] ?? name}
                       retry={retry}
                       discard={discard}
                     />

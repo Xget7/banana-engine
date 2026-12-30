@@ -465,20 +465,33 @@
 #planner .team span[data-state="review"] {
   color: var(--state-review);
 }
-#planner .team [data-step="stuck"] b {
-  grid-column-end: 3;
+#planner .team [data-step="stuck"] > div {
+  height: auto;
+  padding-block: 6px;
 }
 #planner .team span[data-state="stuck"] {
+  display: -webkit-box;
+  grid-column: 2 / 4;
+  overflow: hidden;
   color: var(--state-stuck);
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
-#planner .team [data-step="stuck"] button {
-  grid-area: 1 / 3 / 3 / 4;
-  padding: 3px 8px;
+#planner .team .choices {
+  display: grid;
+  grid-column: 2 / 4;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 6px;
+}
+#planner .team .choices button {
+  padding: 5px 8px;
   border-radius: 8px;
   background: #ffffff12;
   font: var(--type-status);
 }
-#planner .team [data-step="stuck"] button:hover:enabled {
+#planner .team .choices button:hover:enabled {
   background: #ffffff23;
 }
 #planner .project .queue-count {

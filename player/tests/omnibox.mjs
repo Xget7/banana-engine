@@ -1492,13 +1492,33 @@ try {
     await read(`{
       const row=el('.team li[data-step=stuck]');
       [row.dataset.role,row.querySelector('b').innerText,row.querySelector('[data-state]').innerText,
-        row.querySelector('[data-state]').title,row.querySelectorAll('button').length,row.offsetHeight<=46,
+        row.querySelector('[data-state]').title,row.querySelectorAll('button').length,row.offsetHeight<=90,
         row.innerText.includes('castle'),row.scrollWidth<=row.clientWidth,el('.live-work > p').offsetHeight>1]
     }`),
     ['vfx', 'VFX', '3/5 Too many pieces', 'Too many pieces', 2, true, false, true, false],
     'the robot that failed says why',
   );
   assert.equal(await retries(), '', 'nothing runs before a click');
+  await read(`{
+    host.stuck[0].profile='gameplay';
+    stream.show({data:JSON.stringify({build:'idle',jobs:host.jobs.map(job=>({...job,sequence:9}))})});
+  }`);
+  await until(
+    "el('.team li[data-step=stuck] b').innerText==='Gameplay'",
+    'the specialist that failed',
+  );
+  assert.deepEqual(
+    await read(`els('.team li[data-step=stuck] button').map(button=>{
+      const {left,top,width,height}=button.getBoundingClientRect();
+      const at=document.elementFromPoint(left+width/2,top+height/2);
+      return [button.innerText.trim(),at===button,button.scrollWidth<=button.clientWidth];
+    })`),
+    [
+      ['Try again', true, true],
+      ['Discard', true, true],
+    ],
+    'each button can be read and clicked',
+  );
   await tab.keep('omnibox-stuck');
 
   await read('host.gone=true');
