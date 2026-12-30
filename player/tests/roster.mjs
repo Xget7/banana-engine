@@ -19,13 +19,13 @@ const host = `
     addEventListener(name, show) { listeners[name]=show; }
     close() {}
   };
-  const labels={interviewer:'Game Interviewer',planner:'Build Planner',models:'3D Models Specialist',
+  const labels={interviewer:'Game Interviewer',designer:'Game Designer',planner:'Build Planner',models:'3D Models Specialist',
     vfx:'VFX Specialist',narrator:'Story Narrator',ui:'UI Specialist'};
   window.host={reviews:[],roster:{version:1,phase:'idle',agents:[]},pending:undefined};
   window.tell=(phase,states={},version=host.roster.version+1)=>{
     const agents=Object.entries(states).map(([role,told])=>({role,label:labels[role],...(told.state?told:{state:told})}));
     const [asker]=agents.filter(({state})=>state==='asking');
-    const roster={version,phase,agents,...(asker&&{askedBy:asker.role})};
+    const roster={version,phase,agents,handoffs:host.handoffs,...(asker&&{askedBy:asker.role})};
     if(version>host.roster.version)host.roster=roster;
     listeners.roster?.({data:JSON.stringify(roster)});
     if(agents.some(agent=>agent.area))listeners.state({data:JSON.stringify({build:'active',jobs:[]})});
@@ -162,10 +162,24 @@ try {
   assert.equal(await world(), 'none', 'no robot comes for a guess');
   await tab.keep('roster-routing');
 
-  await read("tell('planning',{planner:'working',vfx:'queued'})");
+  await read(`{
+    host.handoffs=[
+      {turn:request.id,role:'interviewer',detail:'Collect gems'},
+      {turn:'elsewhere',role:'designer',detail:'Another request'},
+      {turn:request.id,role:'designer',detail:'A garden around a jade gem'},
+    ];
+    tell('planning',{planner:{state:'working',turn:request.id},vfx:'queued'});
+  }`);
   await until("shown().rail.join()==='planner Working'", 'who the host names, without a poll');
-  await until("shown().chat[0]?.startsWith('Build Planner is on it')", 'the same in the chat');
-  assert.deepEqual((await read('shown()')).faces, ['planner']);
+  await until('shown().chat.length === 3', 'completed steps stay with this request');
+  const handoffs = await read('shown()');
+  assert.match(
+    handoffs.chat.join(' '),
+    /Game Interviewer.*Collect gems.*Game Designer.*garden.*Build Planner.*tasks/s,
+  );
+  assert.doesNotMatch(handoffs.chat.join(' '), /Another request|Add a sparkling gem/);
+  assert.deepEqual(handoffs.faces, ['interviewer', 'designer', 'planner']);
+  await tab.keep('roster-handoffs');
   await stands('planner work');
 
   await read(`{
@@ -176,8 +190,8 @@ try {
   await until("els('.idea-choices button').length===2", 'question');
   assert.deepEqual(await read('shown()'), {
     rail: ['planner Needs you'],
-    chat: ['How many gems?'],
-    faces: ['planner'],
+    chat: [...handoffs.chat.slice(0, 2), 'How many gems?'],
+    faces: ['interviewer', 'designer', 'planner'],
   });
   assert.equal(
     await read("el('.chat-turn:last-child .reply-message').ariaLabel"),

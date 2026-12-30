@@ -31,7 +31,9 @@ const photo = ({ url, width, height }) => local(url) && width > 0 && height > 0;
 const numbers = (value, count) =>
   value === undefined || (value?.length === count && value.every(Number.isFinite));
 export const validPhotos = (photos) => photos === undefined || list(photos, photo);
-export const validReview = ({ title, steps, photos, center, size }) =>
+export const validReview = ({ title, steps, photos, center, size, remaining, placeholders }) =>
+  (placeholders === undefined || count(placeholders)) &&
+  (remaining === undefined || count(remaining)) &&
   (title === undefined || text(title)) &&
   (steps === undefined || list(steps, text)) &&
   validPhotos(photos) &&
@@ -49,7 +51,20 @@ export const validStuck = (builds) =>
 export const validRoster = (roster) =>
   Number.isSafeInteger(roster?.version) &&
   text(roster.phase) &&
-  list(roster.agents, ({ role, label, state }) => text(role) && text(label) && text(state));
+  list(
+    roster.agents,
+    ({ role, label, state, turn }) =>
+      text(role) && text(label) && text(state) && (turn === undefined || text(turn)),
+  ) &&
+  (roster.handoffs === undefined ||
+    list(
+      roster.handoffs,
+      ({ turn, role, tasks, detail, mapFirst }) =>
+        text(turn) &&
+        (role === 'planner'
+          ? count(tasks) && (mapFirst === undefined || typeof mapFirst === 'boolean')
+          : ['interviewer', 'designer'].includes(role) && text(detail)),
+    ));
 
 export function validHud(hud) {
   const pending = hud?.omnibox?.pendingClarification;

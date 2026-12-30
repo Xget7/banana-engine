@@ -93,7 +93,7 @@ const host = `
     'Coin counter':request=>preview(request,['ui']),
     'Build a village':request=>{
       const reply=preview(request,['map']);
-      host.reviews.at(-1).stage='layout';
+      Object.assign(host.reviews.at(-1),{stage:'layout',title:'Village square',placeholders:12,remaining:5});
       return reply;
     },
     'Play a chime':request=>{
@@ -266,7 +266,9 @@ try {
     if (await read("!!el('.standing-pill')")) await click('.standing-pill');
     await until("!!el('.standing-card')", 'open review');
     assert.deepEqual(
-      await read("['Accept','Approve','Reject','Discard'].map(name=>controls(name))"),
+      await read(
+        "[controls('Accept')+controls('Build details'),controls('Approve'),controls('Reject'),controls('Discard')]",
+      ),
       [1, 0, 1, 0],
       'one place to decide',
     );
@@ -551,7 +553,7 @@ try {
     'thinking is not the colour of work',
   );
   assert.equal(await read("el('form').dataset.interview"), 'thinking');
-  assert.equal((await read('rows()'))[0], 'VFX is on it: Make a gem that chimes');
+  assert.equal((await read('rows()'))[0], 'VFX\nWriting 12 lines');
   await until("el('.robot-sign')?.dataset.found==='true'", 'a sign over the working robot');
   assert.equal(await read("!!el('.robot-card')||!!el('.robot-steer')"), false, 'only its state');
   assert.equal(await read("el('.robot-sign').innerText.trim()"), 'Writing 12 lines');
@@ -620,9 +622,12 @@ try {
 
   // Accept on a layout starts the detailed work of the same job, which waits for a second answer.
   await say('Build a village');
-  await until("rows()[0]==='Layout ready Build a village'", 'layout');
+  await until(
+    "rows()[0]==='Map layout ready\\nVillage square (12 placeholders)\\n5 tasks after approval'",
+    'layout',
+  );
   await tab.keep('omnibox-layout');
-  await decide('Accept');
+  await decide('Build details');
   await until("rows()[0]==='Building Build a village'", 'the objects are being made');
   assert.equal(await read("host.units.some(({label})=>label==='Build a village')"), false);
   const { job } = await last();

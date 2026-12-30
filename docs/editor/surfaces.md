@@ -58,7 +58,12 @@ Use a solid graphite background, a 20 px radius and a solid 6 px ring around the
 Keep queued tasks in the conversation and To-do so they never add a heading to the input.
 Use one composer for the opening idea, questions and follow-ups.
 Show failed build checks in **Robots** and keep them out of the conversation.
-Name the robots on a request in its chat row, as in "VFX is on it", with the first one's face on the corner of the planner's.
+Show the active robot and its current action beside its own face.
+Keep the brief, world design and planned task count under the matching request as other robots take over.
+The [roster check](../../player/tests/roster.mjs) covers completed steps and concurrent requests.
+A layout reports its placeholders and the tasks that still need approval.
+**Build details** starts that work and **Accept** commits the finished result.
+The [omnibox check](../../player/tests/omnibox.mjs) covers both decisions.
 Ask one question at a time as a robot message in the chat, with its example answers as buttons in the composer.
 Bring the next question when the creator picks or types an answer, show the step such as 2/3, and let **Back** change the previous answer.
 Send one request with every answer after the last question.

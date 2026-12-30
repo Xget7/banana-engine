@@ -1244,6 +1244,7 @@ function useLiveWork() {
       const agent = roster?.agents.find((item) => item.role === role);
       const goal = name ?? task?.goal ?? agent?.task;
       return {
+        turn: agent?.turn ?? job,
         request: (job ? (labels.get(job) ?? review?.label) : asked) ?? undefined,
         title: (step === 'review' && review?.title) || (name ?? task?.name),
         goal: goal?.split('\n')[0],
@@ -1279,13 +1280,22 @@ function useLiveWork() {
     }));
   }, [jobs, stopped]);
   // A layout and the detailed work behind it are two reviews of one job.
-  function stateOf({ id, state }) {
+  function stateOf(job) {
+    const { id, state } = job;
     const known = decided[id] ?? state;
     const review = reviews?.find((item) => item.job === id);
-    if (known === 'Ready' && review?.stage) return 'Layout';
-    if (known !== 'Building') return known;
-    if (review && !review.stage) return 'Ready';
-    return stopped?.some((item) => item.job === id) ? 'Stopped' : known;
+    if (known === 'Ready' && review?.stage === 'layout')
+      return {
+        ...job,
+        state: 'Layout',
+        title: review.title,
+        remaining: review.remaining,
+        placeholders: review.placeholders,
+      };
+    if (known !== 'Building') return { ...job, state: known };
+    const ready = review && !review.stage;
+    const stuck = stopped?.some((item) => item.job === id);
+    return { ...job, state: ready ? 'Ready' : stuck ? 'Stopped' : known };
   }
   useEffect(() => {
     if (jobs) watched.current = true;
@@ -1928,9 +1938,61 @@ function CreatorMessage({ turn, player, now }) {
   );
 }
 
-const jobStates = { Ready: 'Ready to review', Layout: 'Layout ready' };
-const names = new Intl.ListFormat('en');
-function Activity({ job, message, asker, nameOf, workers = [] }) {
+const jobStates = { Ready: 'Ready to review' };
+const preparing = {
+  interviewer: 'Defining the game brief',
+  designer: 'Designing the world and rules',
+  planner: 'Planning build tasks',
+  map: 'Laying out the map',
+};
+function doing(robot) {
+  if (robot.step === 'playtesting') return 'Playtesting';
+  if (!robot.progress || robot.progress.step === 'thinking')
+    return preparing[robot.role] ?? caption(robot);
+  return caption(robot);
+}
+
+function Handoff({ item, name }) {
+  const { role, tasks, detail } = item;
+  const [open, setOpen] = useState(false);
+  const long = detail?.length > 135;
+  const part =
+    long && !open
+      ? detail
+          .slice(0, 132)
+          .toWellFormed()
+          .replace(/\s+\S*$/, '') + '…'
+      : detail;
+  return (
+    <div className="build-message" data-state="Ready">
+      <span className="chat-author">
+        <Robot role={role} />
+      </span>
+      <p>
+        <strong>{name}</strong>
+        <br />
+        {role === 'planner' ? (
+          `Planned ${tasks} ${tasks === 1 ? 'task' : 'tasks'}${item.mapFirst ? ', starting with the map' : ''}`
+        ) : (
+          <bdi>{part}</bdi>
+        )}
+        {long && (
+          <button
+            type="button"
+            className="handoff-toggle"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? 'Less' : 'More'}
+          </button>
+        )}
+      </p>
+      <Icon name="check" />
+    </div>
+  );
+}
+
+function Activity({ job, asker, nameOf, workers = [] }) {
   if (job?.state === 'Stopped') return null;
   const working = !job || job.state === 'Building';
   const busy = working && workers.length > 0;
@@ -1940,26 +2002,40 @@ function Activity({ job, message, asker, nameOf, workers = [] }) {
   return (
     <div className={job ? 'build-message' : 'pending-message'} data-state={job?.state}>
       <span className="chat-author">
-        {busy && !helper ? (
-          <span className="chat-lead">
-            <Portrait />
-          </span>
-        ) : (
-          <Robot role={lead} />
-        )}
-        {busy && !helper ? (
-          <Robot role={lead} />
-        ) : helper ? (
-          <Robot role={helper.role} />
-        ) : (
-          job?.kind && <Icon name={job.kind} />
-        )}
+        <Robot role={lead} />
+        {helper ? <Robot role={helper.role} /> : job?.kind && <Icon name={job.kind} />}
       </span>
       <p role="status">
         {busy ? (
+          workers.map((robot, index) => (
+            <Fragment key={robot.role}>
+              {index > 0 && <br />}
+              <strong>{robot.name}</strong>
+              <br />
+              {doing(robot)}
+            </Fragment>
+          ))
+        ) : job?.state === 'Layout' ? (
           <>
-            {names.format(workers.map(({ name }) => name))} {workers.length > 1 ? 'are' : 'is'} on
-            it: <strong dir="auto">{job?.title ?? message}</strong>
+            <strong>Map layout ready</strong>
+            {job.title && (
+              <bdi>
+                <br />
+                {job.title}
+              </bdi>
+            )}
+            {job.placeholders > 0 && (
+              <span>
+                {' '}
+                ({job.placeholders} {job.placeholders === 1 ? 'placeholder' : 'placeholders'})
+              </span>
+            )}
+            {job.remaining > 0 && (
+              <span>
+                <br />
+                {job.remaining} {job.remaining === 1 ? 'task' : 'tasks'} after approval
+              </span>
+            )}
           </>
         ) : job ? (
           <>
@@ -2115,7 +2191,7 @@ function Review({ item, busy, accept, edit, test, reject }) {
       {facts.length > 0 && <p>{facts.join(', ')}</p>}
       <div className="idea-choices">
         <button type="button" className="save-goal" disabled={busy} onClick={accept}>
-          Accept
+          {item.stage === 'layout' ? 'Build details' : 'Accept'}
         </button>
         {edit && (
           <button type="button" disabled={busy} onClick={edit}>
@@ -2695,19 +2771,21 @@ function Conversation({
               transition={transition}
             >
               <CreatorMessage turn={turn} player={player} now={now} />
+              {turn.handoffs?.map((item) => (
+                <Handoff key={item.role} item={item} name={nameOf(item.role) ?? item.role} />
+              ))}
               {turn.jobs?.map((job) => (
                 <Activity
                   key={job.slot}
-                  job={{ ...job, state: stateOf(job) }}
+                  job={stateOf(job)}
                   workers={workers.filter((robot) => robot.job === job.id)}
                 />
               ))}
               {turn.pending && (
                 <Activity
-                  message={turn.message}
                   asker={turn.asker}
                   nameOf={nameOf}
-                  workers={workers}
+                  workers={workers.filter((robot) => !robot.turn || robot.turn === turn.attempt)}
                 />
               )}
               {turn.queued?.map(({ role, label, goal }) => (
@@ -2954,7 +3032,14 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
   async function retry(job, target) {
     setIssue('');
     const turn = crypto.randomUUID();
-    log({ id: turn, message: 'Try again', sentAt: Date.now(), target, pending: true });
+    log({
+      id: turn,
+      attempt: job,
+      message: 'Try again',
+      sentAt: Date.now(),
+      target,
+      pending: true,
+    });
     setAsking((count) => count + 1);
     let result;
     try {
@@ -3042,6 +3127,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
     else {
       log({
         id: turn,
+        attempt: id,
         request,
         message: shown,
         sentAt: Date.now(),
@@ -3065,7 +3151,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief, aimed, 
           request.previous = previous;
           result = { failure: current?.hud ? 'Still working' : 'Connection lost' };
         }
-        if (!result) patch(turn, { request });
+        if (!result) patch(turn, { request, attempt: id, handoffs: undefined });
       }
       if (!result) {
         result = waiting
@@ -3322,6 +3408,17 @@ function Composer({
   }, []);
   const [design, setDesign] = useState(false);
   const [turns, setTurns] = useState([]);
+  const handoffs = project.roster?.handoffs;
+  useLayoutEffect(() => {
+    if (!handoffs?.length) return;
+    const byTurn = Map.groupBy(handoffs, (item) => item.turn);
+    setTurns((previous) =>
+      previous.map((turn) => {
+        const items = byTurn.get(turn.attempt);
+        return items ? { ...turn, handoffs: items } : turn;
+      }),
+    );
+  }, [handoffs]);
   const retryKey = owner && 'banana.requests.v1.' + RETRY_WORLD + '.' + owner;
   const [loaded, setLoaded] = useState(null);
   useLayoutEffect(() => {
@@ -3972,10 +4069,9 @@ function Composer({
           toggle={() => setHistoryOpen((open) => !open)}
           stateOf={project.stateOf}
           answers={omnibox.answers}
-          workers={project.crew.filter(building).map(({ role, job }) => ({
-            role,
-            job,
-            name: project.nameOf(role) ?? role,
+          workers={project.crew.filter(building).map((robot) => ({
+            ...robot,
+            name: project.nameOf(robot.role) ?? robot.role,
           }))}
           nameOf={project.nameOf}
         />
