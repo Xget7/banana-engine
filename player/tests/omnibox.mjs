@@ -1309,6 +1309,23 @@ try {
   await wait(500);
   await centred('clear of the toolbar and still centred');
   await tab.keep('omnibox-card-toolbar');
+  assert.deepEqual(
+    await read(`{
+      const card=el('.robot-card'),bar=el('.game-actions');
+      [300,600,900].filter(y=>{
+        const stand=()=>document.dispatchEvent(new CustomEvent('banana-spot',{detail:{role:'models',spot:{x:900,y,height:90,left:288,right:innerWidth}}}));
+        bar.style.cssText='';
+        stand();
+        const from=card.getBoundingClientRect();
+        bar.style.cssText='right:auto;left:'+(from.left+20)+'px;top:'+(from.top+60)+'px';
+        stand();
+        const box=card.getBoundingClientRect(),tools=bar.getBoundingClientRect();
+        return box.top<tools.bottom&&box.bottom>tools.top;
+      });
+    }`),
+    [],
+    'the card leaves the toolbar free at any height of its robot',
+  );
   await read("el('.game-actions').style.cssText=''");
   assert.deepEqual(
     await read(`{

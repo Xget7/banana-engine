@@ -2267,28 +2267,36 @@ function toolbar() {
 function apart(role, spots, nodes) {
   const tools = toolbar();
   const placed = tools ? [tools] : [];
+  const floor = innerHeight - 190;
   const first = (other) => nodes.get(other).dataset.shape !== 'card';
   for (const other of [...nodes.keys()].sort().sort((a, b) => first(a) - first(b))) {
     const spot = spots.get(other);
     if (!spot) continue;
     const { width, height } = sizeOf(nodes.get(other));
     const x = Math.max(spot.left + width / 2, Math.min(spot.x, spot.right - width / 2));
-    let y = Math.min(spot.y, innerHeight - 190);
+    const touching = (y) =>
+      placed.find(
+        (near) =>
+          Math.abs(near.x - x) < (near.width + width) / 2 &&
+          near.y - near.height < y &&
+          y - height < near.y,
+      );
+    let y = Math.min(spot.y, floor);
     let down = false;
     for (;;) {
       if (y - height < headroom) {
         y = headroom + height;
         down = true;
       }
-      const hit = placed.find(
-        (near) =>
-          Math.abs(near.x - x) < (near.width + width) / 2 &&
-          near.y - near.height < y &&
-          y - height < near.y,
-      );
+      const hit = touching(y);
       if (!hit) break;
       down ||= hit === tools;
       y = down ? hit.y + height : hit.y - hit.height;
+    }
+    if (y > floor) {
+      let up = Math.min(spot.y, floor);
+      for (let hit = touching(up); hit; hit = touching(up)) up = hit.y - hit.height;
+      if (up - height >= headroom) y = up;
     }
     if (other === role) return { ...spot, y, half: width / 2 };
     placed.push({ x, y, width, height });
