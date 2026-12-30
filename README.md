@@ -4,9 +4,9 @@ Simulate Roblox physics in your browser.
 Banana Engine opens `.rbxl` and `.rbxlx` places, runs server and client Luau, and renders the world with WebGPU.
 [Rook](https://github.com/AsyncFinn/rook), a Rust simulation compiled to WebAssembly, runs in a web worker.
 
-[![Super Heavy between the catch arms at Boca Chica in Banana Engine](docs/media/catch.jpg)](https://github.com/Xget7/banana-engine/releases)
+[![Super Heavy between the catch arms at Boca Chica in Banana Engine](docs/media/catch.jpg)](https://github.com/Xget7/banana-engine/releases/tag/starbase-v)
 
-[Watch Starbase III in 4K](https://github.com/Xget7/banana-engine/releases) | [Run the world](#run-the-world) | [Inspect the place](examples/catch.rbxlx)
+[Watch Starbase V in Full HD](https://github.com/Xget7/banana-engine/releases/tag/starbase-v) | [Run the world](#run-the-world) | [Inspect the place](examples/catch.rbxlx)
 
 ## Can the tower catch Super Heavy?
 
