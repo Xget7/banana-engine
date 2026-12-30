@@ -1453,3 +1453,5 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   A fast car no longer spins out when it steers at full lock, and a wheel spun on its side stops sooner (BE-611).
 - Studio batch 131, 2026-12-29: simulation `a8cce67d5512ce7b` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch131`.
   Paths follow the rim of raised terrain as in Studio and stay within half a stud of its height on slopes (BE-591).
+- Studio batch 132, 2026-12-29: simulation `b943b0a2f86c1251` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch132`.
+  A car thrown sideways recovers as in Studio instead of spinning out, and turning in place drifts less (BE-611).
