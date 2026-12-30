@@ -1451,3 +1451,5 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
   Free wheels slow down with the load on their hinge, a cylinder turning on its side rolls as in Studio, and a car with one axle driven no longer stays almost still (BE-611).
 - Studio batch 130, 2026-12-29: simulation `eb6b9d52e09aab05` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch130`.
   A fast car no longer spins out when it steers at full lock, and a wheel spun on its side stops sooner (BE-611).
+- Studio batch 131, 2026-12-29: simulation `a8cce67d5512ce7b` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch131`.
+  Paths follow the rim of raised terrain as in Studio and stay within half a stud of its height on slopes (BE-591).
