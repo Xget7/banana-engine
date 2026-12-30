@@ -15,6 +15,8 @@ const crews = {
   hello: ['interviewer'],
   review: ['models'],
   playtest: ['models'],
+  handoff: ['designer', 'planner'],
+  upnext: ['gameplay', 'ui', 'vfx'],
   desk: ['interviewer', 'designer', 'planner'],
   later: ['map', 'sfx', 'animation', 'testing'],
 };
@@ -33,12 +35,14 @@ const ending =
     roam: 'roam',
     close: 'close',
     playtest: 'playtest',
+    handoff: 'handoff',
+    upnext: 'upnext',
   }[state] ?? 'passed';
 const roles =
   crew && `local roles = {${crew.map((role) => `"${role}"`)}}\nlocal ending = "${ending}"\n`;
 const scene = crew
   ? {
-      frames: 600,
+      frames: { handoff: 240, upnext: 150 }[state] ?? 600,
       patience: 120000,
       width: 960,
       height: 540,

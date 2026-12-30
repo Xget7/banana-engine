@@ -8,6 +8,7 @@ local cyan, gold = rgb(64, 224, 255), rgb(255, 200, 50)
 local function turn(x, y, z)
   return CFrame.Angles(rad(x or 0), rad(y or 0), rad(z or 0))
 end
+local made
 local function attach(limb, size, offset, color, glow, shape)
   local part = Instance.new("Part")
   part.Name = "Robot"
@@ -27,6 +28,9 @@ local function attach(limb, size, offset, color, glow, shape)
   weld.C0 = offset
   weld.Parent = part
   part.Parent = limb
+  if made then
+    table.insert(made, part)
+  end
   return part
 end
 local function ears(head, color, core)
@@ -717,6 +721,68 @@ local moves = {
       LeftLowerLeg = turn(-10),
     })
   end,
+  read = function()
+    local function seated(way)
+      return {
+        LowerTorso = CF(0, -1.05, 0.1) * turn(6),
+        Head = turn(-16, way * 7),
+        RightUpperArm = turn(38, 0, -12),
+        RightLowerArm = turn(52, 0, -10),
+        LeftUpperArm = turn(38, 0, 12),
+        LeftLowerArm = turn(52, 0, 10),
+        RightUpperLeg = turn(82),
+        RightLowerLeg = turn(-86),
+        LeftUpperLeg = turn(82),
+        LeftLowerLeg = turn(-86 + (way + 1) * 7),
+      }
+    end
+    return loop(5, seated(1), seated(-1))
+  end,
+  nap = function()
+    local function seated(breath)
+      return {
+        LowerTorso = CF(0, -1.05, 0.1) * turn(16),
+        UpperTorso = turn(breath * 3),
+        Head = turn(-28 + breath * 5, 0, 14),
+        RightUpperArm = turn(24, 0, -8),
+        RightLowerArm = turn(48, 0, -26),
+        LeftUpperArm = turn(24, 0, 8),
+        LeftLowerArm = turn(48, 0, 26),
+        RightUpperLeg = turn(70),
+        RightLowerLeg = turn(-64),
+        LeftUpperLeg = turn(70),
+        LeftLowerLeg = turn(-64),
+      }
+    end
+    return loop(4, seated(0), seated(1))
+  end,
+  sunbathe = function()
+    local function lying(way)
+      return {
+        LowerTorso = CF(0, -1.05, 0.4) * turn(58),
+        Head = turn(-10, way * 8),
+        RightUpperArm = turn(168, 0, -24),
+        RightLowerArm = turn(96),
+        LeftUpperArm = turn(168, 0, 24),
+        LeftLowerArm = turn(96),
+        RightUpperLeg = turn(34),
+        RightLowerLeg = turn(-2),
+        LeftUpperLeg = turn(62 + way * 3),
+        LeftLowerLeg = turn(-58 - way * 3),
+      }
+    end
+    return loop(5.6, lying(1), lying(-1))
+  end,
+  offer = function()
+    local stance = {
+      UpperTorso = turn(4),
+      RightUpperArm = turn(52, 0, -6),
+      RightLowerArm = turn(44),
+      LeftUpperArm = turn(52, 0, 6),
+      LeftLowerArm = turn(44),
+    }
+    return loop(1, stance, table.clone(stance))
+  end,
   lift = function()
     return loop(1.3, {
       UpperTorso = turn(-48),
@@ -1041,6 +1107,47 @@ local function console(chest)
   end
 end
 
+local wood, canvas = rgb(176, 118, 66), rgb(236, 240, 248)
+local function chair(root, tilt)
+  local frame = CF(0, -2.1, 0.25)
+  attach(root, V(2.5, 0.26, 2), frame, wood)
+  attach(root, V(2.5, 2.6, 0.26), frame * turn(tilt) * CF(0, 1.3, 1.05), wood)
+  for _, side in { -1, 1 } do
+    for _, depth in { -0.8, 0.8 } do
+      attach(root, V(0.24, 0.8, 0.24), frame * CF(side * 1.08, -0.5, depth), ink)
+    end
+  end
+end
+local leisure = {
+  read = function(root)
+    chair(root, 8)
+    for _, side in { -1, 1 } do
+      local page = CF(side * 0.44, -0.15, -1.75) * turn(-34, side * 14)
+      attach(root, V(0.92, 1.2, 0.1), page, rgb(214, 62, 66))
+      attach(root, V(0.82, 1.08, 0.1), page * CF(0, 0, 0.05), canvas)
+    end
+  end,
+  nap = function(root)
+    chair(root, 18)
+  end,
+  sunbathe = function(root)
+    local bed = CF(0, -2.25, -0.9)
+    attach(root, V(2.5, 0.24, 3.6), bed, canvas)
+    attach(root, V(2.5, 0.26, 0.7), bed * CF(0, 0.01, -1), gold)
+    attach(root, V(2.5, 2.9, 0.24), CF(0, -2.2, 0.9) * turn(56) * CF(0, 1.35, 0), canvas)
+    for _, side in { -1, 1 } do
+      for _, depth in { -1.5, 1.5 } do
+        attach(root, V(0.2, 0.7, 0.2), bed * CF(side * 1.1, -0.4, depth), wood)
+      end
+    end
+    local head = root.Parent.Head
+    for _, side in { -1, 1 } do
+      attach(head, V(0.66, 0.4, 0.12), CF(side * 0.36, 0.1, -0.86), ink)
+    end
+    attach(head, V(1.5, 0.1, 0.12), CF(0, 0.26, -0.86), ink)
+  end,
+}
+
 local robots = {}
 local function dress(model, look)
   local head = model:WaitForChild("Head")
@@ -1098,12 +1205,15 @@ local unarmed = {
   walk = true,
   point = true,
   carry = true,
+  offer = true,
 }
 local function equip(robot, name)
   local look, held = robot.look, robot.held
   local tool = look.tools and look.tools[name] or look.tool
   local step = robot.model:GetAttribute("Step")
-  if step == "playtesting" then
+  if leisure[name] then
+    tool = leisure[name]
+  elseif step == "playtesting" then
     tool = console
   elseif step and step ~= "work" or unarmed[name] or look.bare and look.bare[name] then
     tool = nil
@@ -1116,14 +1226,13 @@ local function equip(robot, name)
   end
   held.tool, held.parts = tool, {}
   if tool then
-    local limb = robot.model:WaitForChild(tool == console and "UpperTorso" or "RightHand")
-    local before = #limb:GetChildren()
+    local limb = leisure[name] and "HumanoidRootPart"
+      or tool == console and "UpperTorso"
+      or "RightHand"
+    limb = robot.model:WaitForChild(limb)
+    made = held.parts
     tool(limb)
-    for i, part in limb:GetChildren() do
-      if i > before then
-        table.insert(held.parts, part)
-      end
-    end
+    made = nil
   end
 end
 local function act(robot)
@@ -1131,7 +1240,8 @@ local function act(robot)
   local state = model:GetAttribute("State")
   local step = model:GetAttribute("Step")
   local name = model:GetAttribute("Pose") or state == "working" and robot.look.work or states[state]
-  local mood = step == "stuck" and "stuck" or state == "stub" and "stub" or "awake"
+  local asleep = state == "stub" or name == "nap"
+  local mood = step == "stuck" and "stuck" or asleep and "stub" or "awake"
   if mood ~= robot.mood then
     robot.mood = mood
     for _, light in robot.lights do

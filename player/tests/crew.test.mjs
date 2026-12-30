@@ -112,6 +112,34 @@ test('a robot between two turns stays in the scene', () => {
   assert.deepEqual(crewOrders(scene, []), [['leave', 'planner', 'home']]);
 });
 
+test('an agent hands its work to the one it calls', () => {
+  const at = (role, more) => ({ role, step: 'work', attempt: 1, ...more });
+  const scene = new Map();
+  crewOrders(scene, [at('designer')]);
+  assert.deepEqual(crewOrders(scene, [at('planner')]), [
+    ['step', 'planner', 'work', 1],
+    ['leave', 'designer', 'handoff', 'planner'],
+    ['activity', 'planner', 'starting'],
+  ]);
+  assert.deepEqual(
+    crewOrders(scene, [at('map', { job: 'arena' }), at('ui', { job: 'arena' })]).filter(
+      ([order]) => order === 'leave',
+    ),
+    [['leave', 'planner', 'handoff', 'map']],
+  );
+  assert.deepEqual(
+    crewOrders(scene, [at('vfx')]).filter(([order]) => order === 'leave'),
+    [
+      ['leave', 'map', 'home'],
+      ['leave', 'ui', 'home'],
+    ],
+    'a cancelled job is not passed on',
+  );
+  crewOrders(scene, [at('vfx', { job: 'late' })]);
+  assert.deepEqual(crewOrders(scene, [at('sfx')])[0], ['leave', 'vfx', 'home']);
+  assert.deepEqual(crewOrders(scene, []), [['leave', 'sfx', 'home']], 'nobody to hand it to');
+});
+
 test('a robot waits by its work until the creator decides', () => {
   const present = new Map();
   const review = {

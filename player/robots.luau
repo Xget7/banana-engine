@@ -28,6 +28,7 @@ local finishes = {
   accepted = { { 0, "done" }, { 5, "home" }, { 9 } },
   stuck = { { 0, "stuck" }, { 5, "home" }, { 9 } },
   home = { { 0, "home" }, { 5 } },
+  handoff = { { 0, "handoff" }, { 9 } },
 }
 
 local unsupported = false
@@ -177,13 +178,14 @@ function handlers.post(role, x, y, z, width, depth)
   model:SetAttribute("Size", width and Vector3.new(width, 0, depth))
   model:SetAttribute("Center", Vector3.new(x, y, z))
 end
-function handlers.leave(role, finish)
+function handlers.leave(role, finish, receiver)
   local model = crew:FindFirstChild(role)
   if not model or model:GetAttribute("Leaving") or not finishes[finish] then
     return
   end
   local exit = os.clock()
   model:SetAttribute("Leaving", exit)
+  model:SetAttribute("To", receiver)
   model:SetAttribute("Activity", nil)
   for _, moment in finishes[finish] do
     task.delay(moment[1], function()

@@ -51,6 +51,8 @@ const host = `
         for(const line of data.logs||[]){
           const crew=line.match(/^client Output CREW (.*)$/);
           if(crew) window.crew=crew[1];
+          const passed=line.match(/^client Output PASSED (.*)$/);
+          if(passed)window.passed.push(passed[1]);
           const came=line.match(/^client Output CAME (.*)$/);
           if(came) (window.came??=[]).push(came[1]);
         }
@@ -162,6 +164,35 @@ try {
   assert.equal(await world(), 'none', 'no robot comes for a guess');
   await tab.keep('roster-routing');
 
+  await read("tell('planning',{designer:'working'})");
+  await stands('designer work');
+  await read('window.passed=[]');
+  await luau(`
+    local crew = workspace.CityRobots
+    local giver = crew.designer
+    local pushed, portal, faded = 0, 0, 0
+    local began = os.clock()
+    repeat
+      task.wait()
+      local set = workspace.RobotPaths:FindFirstChild("designer")
+      local receiver = crew:FindFirstChild("planner")
+      if set and receiver and giver:GetAttribute("Step") == "handoff" then
+        for _, part in set:GetChildren() do
+          local near = (part.Position - receiver.HumanoidRootPart.Position).Magnitude < 2.5
+          pushed = part.Transparency == 0 and near and 1 or pushed
+        end
+      end
+      for _, part in workspace.RobotPaths:GetChildren() do
+        portal = part:IsA("BasePart") and part.Size.Y > 6 and 1 or portal
+      end
+      faded = giver.Head.LocalTransparencyModifier == 1 and 1 or faded
+    until pushed + portal + faded == 3 or os.clock() - began > 14
+    local left = os.clock()
+    repeat
+      task.wait()
+    until not giver.Parent or os.clock() - left > 12
+    print(string.format("PASSED %d %d %d %d", pushed, portal, faded, giver.Parent and 0 or 1))
+  `);
   await read(`{
     host.handoffs=[
       {turn:request.id,role:'interviewer',detail:'Collect gems'},
@@ -180,6 +211,12 @@ try {
   assert.doesNotMatch(handoffs.chat.join(' '), /Another request|Add a sparkling gem/);
   assert.deepEqual(handoffs.faces, ['interviewer', 'designer', 'planner']);
   await tab.keep('roster-handoffs');
+  await until('window.passed.length===1', 'the end of the handoff', 30000);
+  assert.equal(
+    await read('window.passed[0]'),
+    '1 1 1 1',
+    'the work reaches the planner, a portal opens, the designer enters it and is gone',
+  );
   await stands('planner work');
 
   await read(`{

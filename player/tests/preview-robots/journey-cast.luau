@@ -9,6 +9,7 @@ for i, place in { { 22, -20 }, { -24, -14 }, { 6, -34 }, { -10, 18 }, { 30, 14 }
   house.Parent = workspace
 end
 local script = {
+  upnext = { { 0, "queue" } },
   roam = { { 0, "work" } },
   close = { { 0, "work" } },
   playtest = { { 0, "playtesting" } },
@@ -18,7 +19,15 @@ local script = {
   home = { { 0, "work" }, { 11, "leave" } },
   stuck = { { 0, "work" }, { 4, "work", 2 }, { 8, "asks", 2 }, { 11, "leave" } },
 }
-for _, beat in script[ending] do
+if ending == "handoff" then
+  task.delay(1, function()
+    commands:Fire("step", roles[1], "work", 1)
+    task.wait(3)
+    commands:Fire("step", roles[2], "work", 1)
+    commands:Fire("leave", roles[1], "handoff", roles[2])
+  end)
+end
+for _, beat in script[ending] or {} do
   task.delay(1 + beat[1], function()
     for _, role in roles do
       if beat[2] == "home" then

@@ -13,19 +13,22 @@ local gap = 6
 local stride = 4
 local climb = 3
 local near = 13
+local portalSize = 6.6
+local arm = 4.4
+local retreat = 2.6
 
 local trades = {
-  interviewer = { color = white, acts = { "talk", "listen", "sketch" } },
-  designer = { color = rgb(255, 122, 168), acts = { "sketch", "listen" } },
-  planner = { color = white, acts = { "type", "sketch", "survey" } },
-  models = { color = rgb(255, 128, 28), acts = { "lift", "hammer" } },
-  map = { color = rgb(74, 172, 92), acts = { "survey", "lift", "sketch" } },
-  gameplay = { color = rgb(228, 36, 44), acts = { "hammer", "pull", "type" } },
-  ui = { color = rgb(120, 112, 255), acts = { "swipe", "type", "sketch" } },
-  vfx = { color = rgb(150, 84, 255), acts = { "conduct", "burst" } },
-  sfx = { color = rgb(20, 176, 176), acts = { "listen", "conduct", "type" } },
-  animation = { color = orange, acts = { "conduct", "dance", "pull" } },
-  testing = { color = rgb(150, 214, 44), acts = { "play", "hop", "listen" } },
+  interviewer = { leisure = "read", color = white, acts = { "talk", "listen", "sketch" } },
+  designer = { leisure = "sunbathe", color = rgb(255, 122, 168), acts = { "sketch", "listen" } },
+  planner = { leisure = "read", color = white, acts = { "type", "sketch", "survey" } },
+  models = { leisure = "nap", color = rgb(255, 128, 28), acts = { "lift", "hammer" } },
+  map = { leisure = "sunbathe", color = rgb(74, 172, 92), acts = { "survey", "lift", "sketch" } },
+  gameplay = { leisure = "read", color = rgb(228, 36, 44), acts = { "hammer", "pull", "type" } },
+  ui = { leisure = "nap", color = rgb(120, 112, 255), acts = { "swipe", "type", "sketch" } },
+  vfx = { leisure = "sunbathe", color = rgb(150, 84, 255), acts = { "conduct", "burst" } },
+  sfx = { leisure = "nap", color = rgb(20, 176, 176), acts = { "listen", "conduct", "type" } },
+  animation = { leisure = "sunbathe", color = orange, acts = { "conduct", "dance", "pull" } },
+  testing = { leisure = "read", color = rgb(150, 214, 44), acts = { "play", "hop", "listen" } },
 }
 
 local crew = workspace:WaitForChild("CityRobots")
@@ -85,6 +88,36 @@ local function opening()
   return hatch, dust
 end
 
+local function portal(color)
+  local ring = piece(scenery, V(0.1, 0.1, 0.1), CF(0, -40, 0), color, true)
+  ring.Shape = Enum.PartType.Cylinder
+  local core = piece(ring, V(0.1, 0.1, 0.1), CF(0, -40, 0), color:Lerp(rgb(12, 8, 28), 0.8))
+  core.Shape = Enum.PartType.Cylinder
+  local motes = Instance.new("ParticleEmitter")
+  motes.Color = ColorSequence.new(color)
+  motes.Size = NumberSequence.new(0.35, 0)
+  motes.Lifetime = NumberRange.new(0.4, 0.8)
+  motes.Speed = NumberRange.new(3, 7)
+  motes.SpreadAngle = Vector2.new(50, 50)
+  motes.EmissionDirection = Enum.NormalId.Right
+  motes.LightEmission = 0.7
+  motes.Rate = 50
+  motes.Parent = ring
+  return function(frame, open)
+    local wide = math.max(portalSize * open, 0.1)
+    ring.Size = V(0.1, wide, wide)
+    ring.CFrame = frame
+    core.Size = V(0.16, wide * 0.86, wide * 0.86)
+    core.CFrame = frame
+    motes.Enabled = open > 0.6
+    if open <= 0 then
+      ring.Transparency, core.Transparency = 1, 1
+      debris:AddItem(ring, 1)
+    end
+  end
+end
+
+local ready, calls = {}, {}
 local claims = {}
 local function unclaimed(model, place)
   for other, claimed in claims do
@@ -341,6 +374,7 @@ local function travel(model)
   local plan, clock, turns = {}, 0, 0
   local pace, walk = stroll, "walk"
   local seen, greeted
+  local gone, handoff
 
   local function building()
     return step == "work" or step == "playtesting"
@@ -355,7 +389,9 @@ local function travel(model)
       set.spark:Clear()
     end
     set.spark.Enabled = sparks
-    set.load.Transparency = step == "work" and name == "carry" and 0 or 1
+    if step ~= "handoff" then
+      set.load.Transparency = step == "work" and name == "carry" and 0 or 1
+    end
   end
   local function turn(target, dt)
     local angle = (target - yaw + 180) % 360 - 180
@@ -363,7 +399,8 @@ local function travel(model)
   end
   local function stand()
     root.CFrame = CF(at + V(0, height - sunk, 0)) * CFrame.Angles(0, math.rad(yaw), 0)
-    set.load.CFrame = root.CFrame * CF(0, 0.5, -1.7)
+    set.load.CFrame = handoff and handoff.load and CF(handoff.load) * root.CFrame.Rotation
+      or root.CFrame * CF(0, 0.5, -1.7)
     set.source.CFrame = root.CFrame * CF(0, 0.4, -2.4)
   end
   local function toCreator()
@@ -378,6 +415,116 @@ local function travel(model)
   local function wait(rest, time)
     goal = approach(model, at)
     plan = { { pose = "wave", time = 2, watch = true }, { pose = rest, time = time, watch = true } }
+  end
+  local function release()
+    if handoff and calls[handoff.receiver] == model then
+      calls[handoff.receiver] = nil
+    end
+  end
+  local function swallow(plane, way)
+    for _, part in model:GetDescendants() do
+      if part:IsA("BasePart") then
+        local beyond = plane and (part.Position - plane):Dot(way) > 0
+        part.LocalTransparencyModifier = beyond and 1 or 0
+      end
+    end
+  end
+  local function vanish()
+    gone, sunk = true, depth
+    claims[model] = nil
+  end
+  local function hands(root)
+    return (root.CFrame * CF(0, 0.5, -1.7)).Position
+  end
+  local function pass(dt)
+    local state = handoff
+    local receiver = state.receiver
+    if calm() or not receiver or not state.given and not receiver.Parent then
+      release()
+      set.load.Transparency = 1
+      if calm() or not receiver then
+        vanish()
+        return
+      end
+      state.given, state.landed = 0, true
+    end
+    local there = ready[receiver] or claims[receiver] or at
+    local way = (there - at) * level
+    local left = way.Magnitude - arm
+    if not state.given then
+      set.load.Transparency = 0
+      if way.Magnitude > 0.1 then
+        turn(facing(way), dt)
+      end
+      if left > 0.1 then
+        state.pace = math.max(state.pace or hurry, left / 1.5)
+        at += way.Unit * math.min(left, math.clamp(left * 4, stroll, state.pace) * dt)
+        local floor = ground(at, climb + 4, 60)
+        local rise = (floor and floor.Y or there.Y) - at.Y
+        at += V(0, math.clamp(rise, -16 * dt, 16 * dt), 0)
+        pose("carry")
+        return
+      end
+      pose("offer")
+      clock = ready[receiver] and clock + dt or 0
+      if clock > 0.25 then
+        state.given = 0
+      end
+      return
+    end
+    state.given += dt
+    local time = state.given
+    if not state.landed then
+      local part = math.min(time / 0.5, 1)
+      local eased = part * part * (3 - 2 * part)
+      local target = receiver:FindFirstChild("HumanoidRootPart")
+      if target then
+        state.load = hands(root):Lerp(hands(target), eased)
+          + V(0, math.sin(part * math.pi) * 0.9, 0)
+      end
+      if time > 0.9 then
+        local size = math.max(1.1 * (1 - (time - 0.9) / 0.3), 0.05)
+        set.load.Size = V(size, size, size)
+      end
+      if time >= 1.2 then
+        state.landed = true
+        set.load.Transparency = 1
+        release()
+      end
+    end
+    local since = time - 0.6
+    if since < 0 then
+      return
+    end
+    if not state.show then
+      local back = CFrame.Angles(0, math.rad(yaw), 0)
+      state.back = back.LookVector * -1
+      state.from = at
+      state.frame = CF(at + state.back * retreat + V(0, portalSize / 2 - 0.3, 0))
+        * back
+        * CFrame.Angles(0, math.rad(90), 0)
+      state.show = portal(trade.color)
+    end
+    if since < 0.35 then
+      state.show(state.frame, math.sin(since / 0.35 * math.pi / 2))
+      pose("rest")
+    elseif not gone then
+      state.show(state.frame, 1)
+      pose("walk")
+      local moved = math.min((since - 0.35) * 4, retreat + 1.6)
+      at = state.from + state.back * moved
+      swallow(state.frame.Position, state.back)
+      if moved >= retreat + 1.6 then
+        state.closing = since
+        vanish()
+      end
+    elseif state.closing then
+      local open = 1 - (since - state.closing) / 0.3
+      state.show(state.frame, math.max(open, 0))
+      if open <= 0 then
+        state.closing = nil
+      end
+    end
   end
   local function aim()
     clock = 0
@@ -419,7 +566,10 @@ local function travel(model)
         { pose = testing and act or "point", yaw = ahead, time = dice:NextNumber(1.6, 2.6) },
         { pose = act, yaw = ahead, time = dice:NextNumber(2.8, 4.4) },
       }
-    elseif step == "queue" or step == "check" then
+    elseif step == "queue" then
+      goal = at
+      plan = { { pose = "rest", time = 2 }, { pose = trade.leisure, yaw = toCreator() } }
+    elseif step == "check" then
       goal = at
       plan = { { pose = "rest" } }
     elseif step == "review" then
@@ -440,6 +590,13 @@ local function travel(model)
       greeted = true
     elseif step == "asks" then
       wait("idle", 6)
+    elseif step == "handoff" then
+      settle("rest")
+      local receiver = crew:FindFirstChild(model:GetAttribute("To") or "")
+      handoff = { receiver = receiver }
+      if receiver then
+        calls[receiver] = model
+      end
     elseif step == "home" then
       settle("wave")
       plan[1].time = 1.2
@@ -455,8 +612,17 @@ local function travel(model)
     if fresh == step and tries == attempt then
       return
     end
+    release()
+    if handoff and handoff.show then
+      handoff.show(handoff.frame, 0)
+    end
+    if gone then
+      swallow()
+    end
     step, attempt = fresh, tries
-    set.folder.Parent = if step == "work" then scenery else nil
+    gone, handoff = false, nil
+    set.load.Size = V(1.1, 1.1, 1.1)
+    set.folder.Parent = if step == "work" or step == "handoff" then scenery else nil
     aim()
   end
   ignoreActors()
@@ -505,7 +671,11 @@ local function travel(model)
       if not crew:FindFirstChild(model.Name) then
         print("CITY_ROBOT " .. model.Name .. " away")
       end
-      claims[model] = nil
+      release()
+      if handoff and handoff.show then
+        handoff.show(handoff.frame, 0)
+      end
+      claims[model], ready[model], calls[model] = nil, nil, nil
       set.folder:Destroy()
       hatch:Destroy()
       return
@@ -515,7 +685,13 @@ local function travel(model)
     local focused = step == "work" and focus[model:GetAttribute("Activity")]
     local held = building() and model:FindFirstChildOfClass("Highlight")
     local now = plan[1]
-    if step == "home" and plan[1].sink then
+    ready[model] = sunk == 0 and at or nil
+    local caller = calls[model]
+    if gone then
+      if handoff and (handoff.closing or not handoff.landed) then
+        pass(dt)
+      end
+    elseif step == "home" and plan[1].sink then
       sunk = calm() and depth or math.min(sunk + math.max(3, sunk * 3) * dt, depth)
       pose("wave")
     elseif sunk > 0 then
@@ -529,6 +705,14 @@ local function travel(model)
         dust.Enabled = false
         debris:AddItem(hatch, 1)
       end
+    elseif handoff then
+      pass(dt)
+    elseif caller then
+      local toward = (caller.HumanoidRootPart.Position - at) * level
+      if toward.Magnitude > 0.1 then
+        turn(facing(toward), dt)
+      end
+      pose(toward.Magnitude < arm + 3 and "offer" or "rest")
     elseif focused and (held or pace == stroll or way.Magnitude <= 0.05) then
       local center = model:GetAttribute("Center")
       local toward = center and (center - at) * level

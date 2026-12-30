@@ -164,6 +164,7 @@ export function buildArea(area, box) {
 
 export function crewOrders(scene, next) {
   const orders = [];
+  const givers = [];
   const found = new Map(next.map((robot) => [robot.role, robot]));
   for (const [role, last] of scene) {
     const robot = found.get(role);
@@ -171,22 +172,27 @@ export function crewOrders(scene, next) {
     if (robot && (present(robot) || robot.step === 'queue')) continue;
     scene.delete(role);
     const accepted = robot?.step === 'done' && last.step === 'review';
-    orders.push(['leave', role, accepted ? 'accepted' : (finishes[robot?.step] ?? 'home')]);
+    if (working(last) && !last.job && !finishes[robot?.step]) givers.push(role);
+    else orders.push(['leave', role, accepted ? 'accepted' : (finishes[robot?.step] ?? 'home')]);
   }
   for (const robot of next) {
     if (!present(robot) && !(robot.step === 'queue' && scene.has(robot.role))) continue;
-    const { role, attempt, center = [], size = [] } = robot;
+    const { role, attempt, job, center = [], size = [] } = robot;
     const { step } = robot;
     const state = [step, attempt, ...center, ...size].join(' ');
     const activity = activityOf(robot);
     const last = scene.get(role);
+    if (last) last.job = job;
     if (last?.state === state && last.activity === activity) continue;
-    scene.set(role, { step, state, activity });
+    scene.set(role, { step, state, activity, job });
+    const giver = building(robot) && !(last && working(last)) && givers.shift();
     if (last?.state !== state) {
       orders.push(['step', role, step, attempt]);
       if (center.length) orders.push(['post', role, ...center, ...size]);
     }
+    if (giver) orders.push(['leave', giver, 'handoff', role]);
     if (activity && activity !== last?.activity) orders.push(['activity', role, activity]);
   }
+  for (const role of givers) orders.push(['leave', role, 'home']);
   return orders;
 }

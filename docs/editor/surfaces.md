@@ -139,7 +139,14 @@ Offer a return to chat and a way to open the selected decision as an unsaved **T
 The [coordinator’s task states](../../player/interview/runtime/crew.js) drive each robot’s label and movements.
 A robot rises out of the ground when it gets a job.
 An idle robot or a role queued without a job stays out of the scene.
-A robot with a job waits in a relaxed pose under **Up next** or, once its part is verified, **Part finished**.
+When one planning agent calls the next, it carries its work over, hands it to the new robot and steps back into a portal in its own color.
+The new robot waits for the work before it starts.
+A robot that leaves with nobody to call waves and sinks into the ground.
+Under reduced motion, the robot that hands over leaves at once, without the walk or the portal.
+A robot with a job rests under **Up next** by its role: it reads in a chair, naps in a chair with its eyes dimmed or sunbathes on a lounger.
+It takes a seat after two seconds, so a short gap between two turns brings no furniture.
+Under reduced motion it stays standing.
+Once its part is verified, it stands relaxed under **Part finished**.
 It stays put until its next task or review.
 A robot that needs an answer approaches the creator and shows **Needs you** in orange.
 

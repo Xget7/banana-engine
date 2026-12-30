@@ -9,6 +9,13 @@ local camera = workspace.CurrentCamera
 camera.CameraType = Enum.CameraType.Scriptable
 camera.FieldOfView = 40
 camera.CFrame = CFrame.lookAt(site * Vector3.new(0, 44, -62), site * Vector3.new(0, 0, 2))
+if ending == "handoff" or ending == "upnext" then
+  camera.FieldOfView = 45
+  camera.CFrame = CFrame.lookAt(
+    site * Vector3.new(ending == "upnext" and -6 or 4, 9, -20),
+    site * Vector3.new(ending == "upnext" and 0 or 4, 2.5, 0)
+  )
+end
 for _, role in roles do
   assert(crew:FindFirstChild(role), role)
 end
