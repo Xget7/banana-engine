@@ -80,13 +80,16 @@ impl Physics {
         self.awake.extend(self.world.islands.active_bodies());
         self.build_terrain_near_bodies(dt as f32);
         self.drive_joints(dt, steps);
-        self.drive_wheels();
+        let pivoting = self.drive_wheels(0);
         let events = contacts::Collector::default();
         self.find_played_near(dt);
         if let Some(t) = clock {
             rook_types::count!(ServerPhysicsBeforeUs, t.elapsed().as_micros());
         }
         for i in 0..steps {
+            if i > 0 && pivoting {
+                self.drive_wheels(i);
+            }
             let clock = staged.then(Instant::now);
             let last = i + 1 == steps;
             if last {

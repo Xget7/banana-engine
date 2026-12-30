@@ -318,6 +318,18 @@ impl ContactWithCoulombFrictionBuilder {
             // Builder. The substep anchors are the frozen per-body arms (each body's frozen
             // contact point rides its own rigid motion — fixed-anchor separation
             // tracking); the base separation is reconstructed from the anchors above.
+            #[cfg(feature = "dim3")]
+            let (dp1, dp2) = {
+                let radius = solver_contact.rolling_radius;
+                if radius.simd_ne(SimdReal::zero()).any() {
+                    (
+                        dp1 + force_dir1 * radius.simd_max(SimdReal::zero()),
+                        dp2 + force_dir1 * radius.simd_min(SimdReal::zero()),
+                    )
+                } else {
+                    (dp1, dp2)
+                }
+            };
             out_builder.infos[k].local_p1 = poses1.inverse_transform_point(world_com1 + dp1);
             out_builder.infos[k].local_p2 = poses2.inverse_transform_point(world_com2 + dp2);
             out_builder.infos[k].tangent_vel = solver_contact.tangent_velocity;
@@ -835,7 +847,7 @@ mod test {
                 tangent_velocity: vect(0.0, 0.0) * 0.0,
                 contact_id: [k as crate::geometry::ContactId],
                 #[cfg(feature = "dim3")]
-                padding: [0.0],
+                rolling_radius: 0.0,
             });
         }
         m

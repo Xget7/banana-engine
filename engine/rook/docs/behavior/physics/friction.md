@@ -46,6 +46,30 @@ Rook leaves it at 1 rad/s after 0.5 seconds, and at 5.4 rad/s with the whole shi
 For a freely rolling cylinder moving faster than 2 studs/s with less than 0.75 studs/s of slip, Rook places the rolling contact half a contact skin inside the rim.
 This gives a wheel of radius 2 an effective rolling radius of 1.975, as in `be611-long`.
 
+### A car sliding across its wheels
+
+In `be611-slide` a car starts at 10 studs/s forward and 22 sideways, with yaw 2.7 rad/s, wheel spin 5 rad/s, full throttle and full steer.
+After about 1.34 s the two Studio sessions have it going 21.55 to 23.81 studs/s forward at 0.88 to 1.02 rad/s of yaw.
+The fastest wheel at that point turns at 42 rad/s in one session and 6 in the other.
+Both cars recover.
+
+Tracking a point fixed to the rim between solver substeps opens a false gap of radius times (1 − cos θ) when the wheel rotates by θ.
+The faster wheel loses its normal load and therefore its friction, so the motor can turn it faster still.
+On a car with four wheels and rigid axles the opposite corner also loses load.
+In Rook one wheel lost nearly all support within 0.17 s and reached 222 rad/s.
+
+When a loose cylinder on a box spins fast enough to move its rim at more than 2 studs/s, Rook checks for a skid.
+It tracks separation at the axle while the rim slips and the turn scrubs the ends of the contact (Approximation).
+The two speeds are the slip at the bottom of the wheel and the speed that turning the axle adds at either end of the contact.
+For a level axle this second speed is the yaw rate times half the width.
+For a tilted axle Rook takes the velocity of the end relative to the center, projected along the rolling direction, so spinning about the axle contributes nothing.
+Both must reach the sliding threshold of 0.75 studs/s.
+The initial depth, the contact velocity and the lever arms for friction and normal force still come from the rim.
+This keeps the load on a skidding wheel without tying its rotation to another wheel or limiting the motor.
+With this change the fastest wheel peaks at 66.3 rad/s, between the two Studio peaks of 66.0 and 66.7.
+At 1.33 s the car goes 22.52 studs/s forward at 1.10 rad/s of yaw and the four wheels turn at 11.5 to 12.7 rad/s.
+The [vendored solver](../../../../../web/vendor/rapier3d/VENDORED.md#rolling-contact-in-the-coulomb-solver) implements this distinction.
+
 ## Reading the vehicle sets
 
 In `be611-axes` both Studio sessions agree on the two breakaway forces for a block on a floor turned 45 degrees, 0.3188 and 0.3375 times its weight.

@@ -628,3 +628,37 @@ fn a_car_whose_sides_turn_against_each_other_spins_where_it_stands() {
     let (speed, yaw) = (car.linvel().length(), car.angvel().y.abs());
     assert!(speed < 1.0 && yaw > 0.8, "{speed} studs/s, {yaw} rad/s");
 }
+
+#[test]
+fn a_steered_car_recovers_from_a_sideways_slide() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let wheels = cars(&mut dom, 1, 3.5, 6.0);
+    for &wheel in &wheels {
+        set(&mut dom, wheel, "Shape", Value::Enum(2));
+    }
+    run(&mut physics, &mut dom, 0.5);
+    let seat = *physics.vehicles.keys().next().unwrap();
+    set(&mut dom, seat, "Size", v3(4.0, 1.0, 16.0));
+    set(&mut dom, seat, "MaxSpeed", Value::Float32(25.0));
+    set(&mut dom, seat, "Torque", Value::Float32(8.0));
+    set(&mut dom, seat, "TurnSpeed", Value::Float32(1.0));
+    set(&mut dom, seat, "Steer", Value::Int32(1));
+    set(&mut dom, seat, "Throttle", Value::Int32(1));
+    let middle = position(&dom, seat);
+    let yaw = Vec3::Y * 2.7;
+    for part in wheels.iter().copied().chain([seat]) {
+        let going = Vec3::new(-22.0, 0.0, 10.0) + yaw.cross(position(&dom, part) - middle);
+        let turning = if part == seat {
+            yaw
+        } else {
+            yaw + Vec3::X * 5.0
+        };
+        crate::assembly::set_velocity(&mut dom, part, "AssemblyLinearVelocity", going).unwrap();
+        crate::assembly::set_velocity(&mut dom, part, "AssemblyAngularVelocity", turning).unwrap();
+    }
+    run(&mut physics, &mut dom, 4.0 / 3.0);
+    let yaw = spin(&dom, seat).y;
+    let speed = velocity(&dom, seat).dot(rotation(&dom, seat) * Vec3::Z);
+    assert!(yaw.abs() < 1.8 && speed > 16.0, "yaw {yaw}, speed {speed}");
+}

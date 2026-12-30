@@ -1,0 +1,58 @@
+diff --git a/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs b/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs
+index 31ccc984d..fffd9d93a 100644
+--- a/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs
++++ b/src/dynamics/solver/contact_constraint/contact_with_coulomb_friction.rs
+@@ -320,2 +320,14 @@ impl ContactWithCoulombFrictionBuilder {
+             // tracking); the base separation is reconstructed from the anchors above.
++            #[cfg(feature = "dim3")]
++            let (dp1, dp2) = {
++                let radius = solver_contact.rolling_radius;
++                if radius.simd_ne(SimdReal::zero()).any() {
++                    (
++                        dp1 + force_dir1 * radius.simd_max(SimdReal::zero()),
++                        dp2 + force_dir1 * radius.simd_min(SimdReal::zero()),
++                    )
++                } else {
++                    (dp1, dp2)
++                }
++            };
+             out_builder.infos[k].local_p1 = poses1.inverse_transform_point(world_com1 + dp1);
+@@ -837,3 +849,3 @@ mod test {
+                 #[cfg(feature = "dim3")]
+-                padding: [0.0],
++                rolling_radius: 0.0,
+             });
+diff --git a/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs b/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs
+index 69b90493b..4a4b99209 100644
+--- a/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs
++++ b/src/dynamics/solver/contact_constraint/contact_with_twist_friction.rs
+@@ -868,3 +868,3 @@ mod test {
+                 contact_id: [k as crate::geometry::ContactId],
+-                padding: [0.0],
++                rolling_radius: 0.0,
+             });
+diff --git a/src/geometry/contact_pair.rs b/src/geometry/contact_pair.rs
+index e7e3ce0a4..b25ba68d0 100644
+--- a/src/geometry/contact_pair.rs
++++ b/src/geometry/contact_pair.rs
+@@ -804,4 +804,2 @@ pub struct SolverContactGeneric<N: ScalarType, const LANES: usize> {
+     // IMPORTANT: don't change the fields unless `SimdSolverContactRepr` is also changed.
+-    // TOTAL: 8/8 lanes in 2D (two 16B SIMD rows), 11/12 in 3D. Friction/restitution live
+-    // on `ContactManifoldData`, is-new in bit 31 of `contact_id`, warm-starts on the manifold points.
+     /// The contact point on the first body's surface (contact skin baked in), in that
+@@ -837,3 +835,5 @@ pub struct SolverContactGeneric<N: ScalarType, const LANES: usize> {
+     #[cfg(feature = "dim3")]
+-    pub(crate) padding: [N; 1],
++    #[cfg_attr(feature = "serde-serialize", serde(default = "num::Zero::zero"))]
++    #[doc(hidden)]
++    pub rolling_radius: N,
+ }
+diff --git a/src/geometry/narrow_phase/pair_update.rs b/src/geometry/narrow_phase/pair_update.rs
+index 5b621d217..476f54bd2 100644
+--- a/src/geometry/narrow_phase/pair_update.rs
++++ b/src/geometry/narrow_phase/pair_update.rs
+@@ -615,3 +615,3 @@ pub(super) fn process_pair(
+                         #[cfg(feature = "dim3")]
+-                        padding: Default::default(),
++                        rolling_radius: 0.0,
+                     };

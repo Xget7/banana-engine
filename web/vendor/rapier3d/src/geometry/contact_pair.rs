@@ -802,8 +802,6 @@ pub type SimdSolverContact = SolverContactGeneric<SimdReal, SIMD_WIDTH>;
 #[repr(align(16))]
 pub struct SolverContactGeneric<N: ScalarType, const LANES: usize> {
     // IMPORTANT: don't change the fields unless `SimdSolverContactRepr` is also changed.
-    // TOTAL: 8/8 lanes in 2D (two 16B SIMD rows), 11/12 in 3D. Friction/restitution live
-    // on `ContactManifoldData`, is-new in bit 31 of `contact_id`, warm-starts on the manifold points.
     /// The contact point on the first body's surface (contact skin baked in), in that
     /// body's CoM-centered local frame so it rides rigidly with the body — what lets
     /// contact recycling skip the per-frame world update. World-space instead for a side
@@ -835,7 +833,9 @@ pub struct SolverContactGeneric<N: ScalarType, const LANES: usize> {
     /// solver derives contact newness from the warm-start state instead).
     pub contact_id: [ContactId; LANES], // 1/1
     #[cfg(feature = "dim3")]
-    pub(crate) padding: [N; 1],
+    #[cfg_attr(feature = "serde-serialize", serde(default = "num::Zero::zero"))]
+    #[doc(hidden)]
+    pub rolling_radius: N,
 }
 
 /// The storage type of [`SolverContactGeneric::contact_id`]: one `Real`-sized slot

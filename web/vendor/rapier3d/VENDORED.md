@@ -79,6 +79,22 @@ Contacts of multibodies follow the same rule.
 
 `a_part_spinning_as_it_slides_is_slowed_at_each_contact` and `a_car_driven_on_one_side_breaks_away_and_circles` in `engine/rook/crates/rook-physics/src/tests/powered.rs` fail on the registry source and pass here.
 
+## Rolling contact in the Coulomb solver
+
+Apply `rolling-radius.patch` after `friction-at-each-point.patch` and the contact sink changes.
+A contact hook can set `SolverContact::rolling_radius` in 3D.
+A positive value gives the first body's radius, a negative value the second body's radius, and zero keeps the ordinary point contact.
+This uses the spare scalar in the SIMD contact.
+
+The solver computes contact velocity, torque and effective mass at the rim as usual.
+When building the anchors that track separation between substeps, it moves the rolling anchor toward the axle by that radius along the inward normal.
+Rebasing the distance after this move preserves the initial separation.
+A turn about the axle can then transfer friction without opening a gap underneath the wheel.
+Rook solves friction in the unbiased pass, where the tangent constraints use velocity alone.
+
+The measurements are in [friction](../../../engine/rook/docs/behavior/physics/friction.md#a-car-sliding-across-its-wheels).
+The regression is `a_steered_car_recovers_from_a_sideways_slide` in `engine/rook/crates/rook-physics/src/tests/vehicles.rs`.
+
 ## Bearing friction
 
 Apply `bearing-friction.patch` after the joint motor changes.

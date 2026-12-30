@@ -613,7 +613,7 @@ pub(super) fn process_pair(
                         dist: effective_contact_dist,
                         tangent_velocity: Default::default(),
                         #[cfg(feature = "dim3")]
-                        padding: Default::default(),
+                        rolling_radius: 0.0,
                     };
 
                     manifold.data.solver_contacts.push(solver_contact);

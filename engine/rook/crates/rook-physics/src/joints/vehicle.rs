@@ -278,11 +278,16 @@ impl Physics {
         })
     }
 
-    pub(crate) fn drive_wheels(&mut self) {
+    pub(crate) fn drive_wheels(&mut self, step: u32) -> bool {
+        let mut repeat = false;
         for idle in [true, false] {
             for vehicle in self.vehicles.values() {
                 let controls = vehicle.controls;
                 if controls.idle() != idle {
+                    continue;
+                }
+                let pivot = controls.throttle == 0.0 && !idle && controls.turn_speed > 0.0;
+                if step > 0 && !pivot {
                     continue;
                 }
                 let (going, yaw) = (vehicle.body)
@@ -317,6 +322,10 @@ impl Physics {
                                 }
                             })
                             .is_some_and(|wheel| self.touches(wheel));
+                        if step > 0 && !rolls {
+                            continue;
+                        }
+                        repeat |= pivot && rolls;
                         controls.drive(*wheel, going, yaw, if rolls { turns } else { 0.0 })
                     };
                     if let Some(new) = apply_drive(&j.data, JointAxis::AngX, drive, 0.0)
@@ -327,5 +336,6 @@ impl Physics {
                 }
             }
         }
+        repeat
     }
 }

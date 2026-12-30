@@ -866,7 +866,7 @@ mod test {
                 dist: -0.01,
                 tangent_velocity: vect(0.0, 0.0) * 0.0,
                 contact_id: [k as crate::geometry::ContactId],
-                padding: [0.0],
+                rolling_radius: 0.0,
             });
         }
         m

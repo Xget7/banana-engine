@@ -195,12 +195,22 @@ fn cylinder_support(context: &mut ContactModificationContext, sign: f32, powered
     let turn = body.angvel().cross(-out * cylinder.radius);
     let travel = body.velocity_at_point(center);
     let yaw = body.angvel().dot(out).abs();
-    if !powered && turn.length() > TRAVELLING && (travel + turn).length() < SLIPPING {
-        for c in m.solver_contacts.iter_mut() {
-            let lever = out.dot(center - (c.anchor1 + c.anchor2) * 0.5);
-            let shift = out * (lever - cylinder.radius + SKIN * 0.5);
-            c.anchor1 += shift;
-            c.anchor2 += shift;
+    if !powered && turn.length() > TRAVELLING {
+        let slip = (travel + turn).length();
+        if slip < SLIPPING {
+            for c in m.solver_contacts.iter_mut() {
+                let lever = out.dot(center - (c.anchor1 + c.anchor2) * 0.5);
+                let shift = out * (lever - cylinder.radius + SKIN * 0.5);
+                c.anchor1 += shift;
+                c.anchor2 += shift;
+            }
+        } else {
+            let scrub = body.angvel().cross(axis).dot(out.cross(axis)).abs() * half;
+            if scrub >= SLIPPING {
+                for contact in m.solver_contacts.iter_mut() {
+                    contact.rolling_radius = -sign * cylinder.radius;
+                }
+            }
         }
     }
     if yaw < DEAD {

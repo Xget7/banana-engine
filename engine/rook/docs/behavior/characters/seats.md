@@ -92,7 +92,7 @@ The torque was then measured on cars held in the air at a set velocity, with whe
 - With no throttle and no steer the joints brake with 100 × `Torque` for each radian a second they turn, up to 1000 × `Torque`.
 - A held wheel in the air shakes by what the torque turns it in 1/240 s, and one on the floor by what it turns it in 1/60 s: its spin changes sign every frame, 7.6 rad/s apart at `Torque` 8 and 10.6 with steer (sets `be611-drag` and `be611-shake`).
   A car sliding on such wheels is slowed as on locked ones until its speed is near that shake, and glides on from there: at 9.9 and 11.3 studs a second for those two, where Rook glides at 4.4 and 8.3.
-  Rook keeps a held wheel's torque turned one way for the whole frame while the wheel touches something, and holds it still in the air.
+  Rook keeps a held wheel's torque turned one way for the whole frame while the wheel touches something, except when [turning in place](#turning-in-place), and holds it still in the air.
   When steering under power below `MaxSpeed`, the brake can reverse a rolling wheel before the next frame.
   Rook approximates that reversal with a reverse target of 4.5 rad/s and a holding torque of 100 percent up to `Torque` 1 and 95 percent from 1.5, in a straight line between them.
   At `Torque` 1 the steered car stays under 0.5 studs/s in Studio and in Rook (Studio 0.751, set `physics-player`), and the line between 1 and 1.5 was not measured.
@@ -110,9 +110,9 @@ For example the other run at 1.5 reached 4.13 studs/s, and the one at 8 turned a
 | Torque | Studio speed in studs/s | Rook speed | Studio yaw in rad/s | Rook yaw |
 |---|---|---|---|---|
 | 1.5 | 3.68 | 4.04 | 0.00 | 0.00 |
-| 2 | 7.54 | 7.65 | 0.38 | 0.39 |
-| 3 | 7.72 | 7.80 | 0.30 | 0.31 |
-| 8 | 8.23 | 8.08 | 0.35 | 0.17 |
+| 2 | 7.54 | 7.63 | 0.38 | 0.38 |
+| 3 | 7.72 | 7.77 | 0.30 | 0.31 |
+| 8 | 8.23 | 8.07 | 0.35 | 0.16 |
 
 ### How fast a steered car turns
 
@@ -128,9 +128,24 @@ The rate is the world Y part of the seat's `AssemblyAngularVelocity`: a roll, a 
   It gets the same extra torque while the wheels are held above `MaxSpeed`.
   So a car that drives straight veers by itself once a wheel slips.
 
-On the floor, from 2 s on, a default `VehicleSeat` with throttle and steer goes 22 to 27 studs/s at 0.8 to 1.4 rad/s in Studio, and 26 to 27 at 1.1 to 1.3 in Rook.
+On the floor, from 2 s on, a default `VehicleSeat` with throttle and steer goes 22 to 27 studs/s at 0.8 to 1.4 rad/s in Studio.
+In the samples at 2, 3, 4 and 5 seconds Rook gives 23 to 26 studs/s at 0.93 to 1.28 rad/s.
+See [sliding across the wheels](../physics/friction.md#a-car-sliding-across-its-wheels) for how a turn recovers after losing traction.
 With steer alone it turns in place at 0.9 to 1.2 rad/s in both.
 With throttle alone Studio's car veers at 0.4 to 1.1 rad/s and Rook's at 0.3 (Approximation).
+
+### Turning in place
+
+With steer alone and positive `TurnSpeed`, a car alternates between driving the wheels in opposite directions and braking them as the yaw crosses `TurnSpeed`.
+Keeping the same drive for a full frame lets the wheels spin up past the crossing or reverse together under the brake.
+Rook checks the yaw and wheel spin of a pivoting car at each 1/240 s step for wheels in contact (Approximation).
+The throttle and steer inputs still come from the frame.
+
+In `be611-pivot` the default car turns with `Torque` 10, `MaxSpeed` 25 and `TurnSpeed` 1.
+Over frames 61 to 300, Studio 0.751 averaged 5.8 to 6.0 rad/s of absolute wheel spin and 1.07 to 1.10 rad/s of yaw.
+Rook averages 11.0 rad/s of absolute wheel spin and 0.99 rad/s of yaw.
+Updating the drive within the frame cuts the root mean square horizontal speed from 1.07 to 0.21 studs/s, below the 0.45 to 0.75 in Studio.
+The seat barely hops in Rook, with a root mean square vertical speed of 0.01 studs/s against about 1.4 in Studio.
 
 ## Who simulates the car
 
