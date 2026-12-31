@@ -87,7 +87,7 @@ def main():
     parser.add_argument("commits", nargs="*")
     parser.add_argument("--sets", required=True)
     parser.add_argument("--resume", action="store_true")
-    given = parser.parse_args()
+    given = parser.parse_intermixed_args()
     if bool(given.commits) == given.resume:
         parser.error("name the commits of a new batch, or --resume one that was placed")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
