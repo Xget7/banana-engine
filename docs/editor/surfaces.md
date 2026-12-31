@@ -45,7 +45,7 @@ In **Overview**, first show each open build as a line of robots, from what start
 Join parts that the same robot makes one after another into one step, and put robots that work at the same time side by side.
 Give each step its state, one square for each part and, when it stopped, its reason and choices.
 Below the build, show the map of the game from its idea to its loop, rules, world, decisions and objects.
-Group the objects by whether they are in the game, being built, stuck, built or planned, and open the purpose of one on a click.
+Group the objects by whether they are in the game, being built, stuck, built or planned, fold long groups behind a count button, and open the purpose of one on a click.
 Leave out a branch that the host does not know.
 Count the working and stopped robots in the **Robots** tab.
 Keep the raw job log behind **Jobs** in that tab.

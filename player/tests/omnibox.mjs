@@ -380,6 +380,15 @@ try {
   assert.equal((await lines('.things')).at(-1), 'Built 1 Tub Landmark');
   assert.ok(await read("el('.overview').scrollWidth<=el('.overview').clientWidth"));
   await tab.keep('omnibox-overview');
+  await read(`{
+    host.game={...host.game,things:Array.from({length:9},(_,i)=>({name:'Part '+(i+1),state:'ready'}))};
+    stream.show({data:JSON.stringify({build:'idle',jobs:[]})});
+  }`);
+  await until("el('.things-more')?.innerText.trim()==='+3 more'", 'many objects start compact');
+  assert.equal(await read("els('.things li').length"), 7);
+  await click('.things-more');
+  await until("el('.things-more')?.innerText.trim()==='Less'", 'all objects open on demand');
+  assert.equal(await read("els('.things li').length"), 10);
   await read(
     "host.stuck=[];host.jobs=[];host.game=undefined;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
   );

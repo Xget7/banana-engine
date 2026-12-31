@@ -2300,11 +2300,11 @@ body.immersive #planner .point-card {
   height: 13px;
 }
 #planner .overview {
-  --lane: 21px;
+  --lane: 19px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  padding: 10px 4px 4px;
+  gap: 12px;
+  padding: 8px 4px 4px;
 }
 #planner .overview[data-empty] {
   justify-items: center;
@@ -2358,7 +2358,7 @@ body.immersive #planner .point-card {
 #planner .flow {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 6px;
 }
 #planner .flow h3 {
   display: flex;
@@ -2403,7 +2403,7 @@ body.immersive #planner .point-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0 4px;
-  padding-bottom: 12px;
+  padding-bottom: 9px;
 }
 #planner .flow ol > li[data-split] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2417,7 +2417,7 @@ body.immersive #planner .point-card {
   bottom: 1px;
   left: var(--lane);
   width: 1px;
-  height: 12px;
+  height: 9px;
   background: #ffffff38;
 }
 #planner .flow ol > li[data-live] {
@@ -2427,15 +2427,15 @@ body.immersive #planner .point-card {
 #planner .agent > summary,
 #planner div.agent {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0 9px;
-  padding: 5px;
+  gap: 1px 8px;
+  padding: 4px 5px;
 }
 #planner .agent .robot {
   grid-row: 1 / 3;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
 }
 #planner .agent :is(b, span[data-state]) {
   grid-column: 2;
@@ -2448,11 +2448,28 @@ body.immersive #planner .point-card {
   font: var(--type-tag);
 }
 #planner .agent span[data-state] {
-  color: var(--tone, #8d9097);
+  justify-self: start;
+  max-width: 100%;
+  padding: 1px 7px 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone, #9da0a8) 16%, transparent);
+  color: var(--tone, #c2c5cc);
   font: var(--type-status);
+}
+#planner .agent span[data-state]::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 5px;
+  vertical-align: 1px;
+  border-radius: 50%;
+  background: currentColor;
 }
 #planner .agent span[data-state="stuck"] {
   grid-column: 2 / 4;
+  border-radius: 7px;
+  padding: 2px 7px;
   white-space: normal;
 }
 #planner .agent li {
@@ -2467,40 +2484,41 @@ body.immersive #planner .point-card {
   display: flex;
   grid-column: 2 / 4;
   flex-wrap: wrap;
-  gap: 3px;
-  margin-top: 5px;
+  gap: 2px;
+  margin-top: 4px;
 }
 #planner .agent .parts i {
-  width: 8px;
-  height: 8px;
+  flex: 1 1 4px;
+  max-width: 10px;
+  height: 5px;
   border-radius: 2px;
   background: var(--tone, #8d9097);
 }
 #planner .agent ul {
   display: grid;
   gap: 5px;
-  padding: 4px 5px 8px 46px;
+  padding: 4px 5px 8px 41px;
   font: var(--type-meta);
 }
 #planner .agent li,
 #planner .things h4 {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 #planner :is(.agent li, .things h4)::before {
   content: "";
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--tone, #8d9097);
+  background: var(--tone, #9da0a8);
 }
 #planner .flow .stopped {
   display: grid;
   grid-column: 1 / -1;
   gap: 8px;
-  padding: 0 5px 6px 46px;
+  padding: 0 5px 6px 41px;
   color: var(--state-stuck);
   font: var(--type-status);
 }
@@ -2523,14 +2541,14 @@ body.immersive #planner .point-card {
   margin-inline: 5px;
 }
 #planner .flow + .game-map {
-  padding-top: 14px;
+  padding-top: 12px;
   border-top: 1px solid #ffffff14;
 }
 #planner .game-map .idea {
   font: var(--type-body);
 }
 #planner .game-map :is(p.idea, .idea summary) {
-  padding: 5px;
+  padding: 4px 5px;
 }
 #planner .game-map .idea > p,
 #planner .branch > :is(p, ul),
@@ -2558,7 +2576,7 @@ body.immersive #planner .point-card {
   top: -4px;
   left: -10px;
   width: 9px;
-  height: 20px;
+  height: 18px;
   border-bottom: 1px solid #ffffff38;
   border-left: 1px solid #ffffff38;
   border-bottom-left-radius: 7px;
@@ -2577,7 +2595,7 @@ body.immersive #planner .point-card {
   grid-template-columns: 16px auto minmax(0, 1fr);
   align-items: center;
   gap: 7px;
-  min-height: 32px;
+  min-height: 28px;
   padding: 0 6px;
 }
 #planner .branch svg {
@@ -2589,8 +2607,7 @@ body.immersive #planner .point-card {
 #planner .things h4 {
   font: var(--type-tag);
 }
-#planner .branch summary > :is(span, small),
-#planner .things small {
+#planner .branch summary > :is(span, small) {
   color: #a8abb1;
   font: var(--type-meta);
 }
@@ -2604,32 +2621,54 @@ body.immersive #planner .point-card {
 }
 #planner .branch > :is(p, ul) {
   display: grid;
-  gap: 7px;
-  padding: 2px 6px 10px 29px;
+  gap: 6px;
+  padding: 2px 6px 8px 29px;
 }
 #planner .things {
   display: grid;
-  gap: 6px;
-  padding: 8px 6px 6px;
+  gap: 5px;
+  padding: 5px 6px 4px;
+}
+#planner .things h4 {
+  justify-self: start;
+  padding: 2px 8px 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone, #9da0a8) 16%, transparent);
+  color: var(--tone, #c9ccd2);
+}
+#planner .things small {
+  color: inherit;
+  opacity: 0.85;
+  font: var(--type-status);
 }
 #planner .things ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 3px;
 }
 #planner .things li > * {
   display: block;
   width: auto;
-  min-height: 24px;
-  padding: 3px 8px;
-  border-radius: 7px;
+  min-height: 20px;
+  padding: 1px 7px;
+  border-radius: 5px;
   background: #ffffff12;
-  color: white;
-  font: var(--type-meta);
+  color: #e9eaec;
+  font: var(--type-status);
+}
+#planner .things .things-more {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px #ffffff24;
+  color: #b9bbc0;
 }
 #planner .things button:hover,
-#planner .things [aria-expanded="true"] {
+#planner .things [aria-expanded="true"]:not(.things-more) {
   background: #ffffff2b;
+  color: white;
+}
+#planner .things .things-more:hover {
+  background: #ffffff17;
+  color: white;
 }
 @media (prefers-reduced-motion: no-preference) {
   #planner .agent .parts i[data-state="work"] {

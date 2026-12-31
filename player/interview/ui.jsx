@@ -917,17 +917,23 @@ function Branch({ icon, label, text, count, children }) {
   );
 }
 
+const compactThings = 6;
+
 function Things({ things }) {
   const [shown, setShown] = useState(null);
+  const [open, setOpen] = useState({});
   return thingGroups(things).map(({ state, members }) => {
-    const about = members.find(({ name }) => name === shown)?.about;
+    const fold = members.length > compactThings + 1;
+    const all = !fold || !!open[state];
+    const visible = all ? members : members.slice(0, compactThings);
+    const about = visible.find(({ name }) => name === shown)?.about;
     return (
       <section key={state} className="things" data-state={state} aria-label={thingStates[state]}>
         <h4>
           {thingStates[state]} <small>{members.length}</small>
         </h4>
         <ul>
-          {members.map(({ name, about }) => (
+          {visible.map(({ name, about }) => (
             <li key={name}>
               {about ? (
                 <button
@@ -942,6 +948,18 @@ function Things({ things }) {
               )}
             </li>
           ))}
+          {fold && (
+            <li>
+              <button
+                type="button"
+                className="things-more"
+                aria-expanded={all}
+                onClick={() => setOpen((was) => ({ ...was, [state]: !all }))}
+              >
+                {all ? 'Less' : '+' + (members.length - compactThings) + ' more'}
+              </button>
+            </li>
+          )}
         </ul>
         {about && <p dir="auto">{about}</p>}
       </section>
