@@ -33,7 +33,9 @@ pub use editable_mesh::{
     MeshTriangle,
 };
 pub use generated::{GENERATED_CONTENT_PREFIX, GeneratedMesh, generated_content_id};
-pub use instance::{Attributes, Properties, SharedProperties};
+#[cfg(feature = "multi-client-testing")]
+pub use instance::SharedProperties;
+pub use instance::{Attributes, Properties, PropertySharing};
 pub use journal::Change;
 pub use observe::Observed;
 pub use opaque::{OPAQUE_CONTENT_PREFIX, OpaqueContent, content_object_id, object_ref};

@@ -1,3 +1,4 @@
+#[cfg(feature = "multi-client-testing")]
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -195,6 +196,7 @@ pub struct Properties(Storage);
 #[derive(Debug, Clone)]
 enum Storage {
     Local(Fields),
+    #[cfg(feature = "multi-client-testing")]
     Shared(Arc<Fields>),
 }
 
@@ -204,11 +206,17 @@ struct Fields {
     defaulted: Vec<PropertyId>,
 }
 
+pub trait PropertySharing: std::fmt::Debug {
+    fn share(&mut self, source: InstanceId, client: &mut crate::Dom, id: InstanceId);
+}
+
+#[cfg(feature = "multi-client-testing")]
 #[derive(Debug, Default)]
 pub struct SharedProperties(rustc_hash::FxHashMap<InstanceId, Arc<Fields>>);
 
-impl SharedProperties {
-    pub fn share(&mut self, source: InstanceId, client: &mut crate::Dom, id: InstanceId) {
+#[cfg(feature = "multi-client-testing")]
+impl PropertySharing for SharedProperties {
+    fn share(&mut self, source: InstanceId, client: &mut crate::Dom, id: InstanceId) {
         let Some(instance) = client.instances.get_mut(id) else {
             return;
         };
@@ -244,18 +252,21 @@ impl Properties {
     fn read(&self) -> &Fields {
         match &self.0 {
             Storage::Local(fields) => fields,
+            #[cfg(feature = "multi-client-testing")]
             Storage::Shared(fields) => fields,
         }
     }
 
     fn write(&mut self) -> &mut Fields {
+        #[cfg(feature = "multi-client-testing")]
         if let Storage::Shared(shared) = &self.0 {
             self.0 = Storage::Local((**shared).clone());
         }
-        let Storage::Local(fields) = &mut self.0 else {
-            unreachable!()
-        };
-        fields
+        match &mut self.0 {
+            Storage::Local(fields) => fields,
+            #[cfg(feature = "multi-client-testing")]
+            Storage::Shared(_) => unreachable!(),
+        }
     }
 
     /// The value set, when it isn't the class default.

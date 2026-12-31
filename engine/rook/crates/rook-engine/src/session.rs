@@ -143,10 +143,18 @@ impl Session {
     }
 
     fn replicate(&mut self) {
-        let mut shared = (self.clients.len() > 1).then(rook_dom::SharedProperties::default);
-        self.server.send_updates(|index, msg| {
-            self.clients[index].deliver_shared(&msg, shared.as_mut());
-        });
+        #[cfg(not(feature = "multi-client-testing"))]
+        for (index, msg) in self.server.updates() {
+            self.clients[index].deliver(&msg);
+        }
+        #[cfg(feature = "multi-client-testing")]
+        {
+            let mut shared = rook_dom::SharedProperties::default();
+            let multiple = self.clients.len() > 1;
+            self.server.send_updates(|index, msg| {
+                self.clients[index].deliver_shared(&msg, multiple.then_some(&mut shared));
+            });
+        }
     }
 
     /// Deliver queued remote calls in both directions. Messages arrive in
@@ -154,10 +162,18 @@ impl Session {
     /// (Approximation: Roblox delivers on the next network tick).
     fn route(&mut self) {
         profiling::scope!("Session::route");
-        let mut shared = (self.clients.len() > 1).then(rook_dom::SharedProperties::default);
-        self.server.send_outgoing(|index, msg| {
-            self.clients[index].deliver_shared(&msg, shared.as_mut());
-        });
+        #[cfg(not(feature = "multi-client-testing"))]
+        for (index, msg) in self.server.outgoing() {
+            self.clients[index].deliver(&msg);
+        }
+        #[cfg(feature = "multi-client-testing")]
+        {
+            let mut shared = rook_dom::SharedProperties::default();
+            let multiple = self.clients.len() > 1;
+            self.server.send_outgoing(|index, msg| {
+                self.clients[index].deliver_shared(&msg, multiple.then_some(&mut shared));
+            });
+        }
         for index in 0..self.clients.len() {
             for msg in self.clients[index].outgoing() {
                 self.server.deliver(index, msg);

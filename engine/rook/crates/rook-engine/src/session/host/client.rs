@@ -332,7 +332,7 @@ impl ClientHost {
     pub(crate) fn deliver_shared(
         &mut self,
         msg: &ToClient,
-        shared: Option<&mut rook_dom::SharedProperties>,
+        shared: Option<&mut dyn rook_dom::PropertySharing>,
     ) {
         if self.disconnected.is_some() {
             match msg {

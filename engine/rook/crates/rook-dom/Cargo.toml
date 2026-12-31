@@ -8,6 +8,9 @@ authors.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[features]
+multi-client-testing = []
+
 [dependencies]
 glam.workspace = true
 rustc-hash.workspace = true

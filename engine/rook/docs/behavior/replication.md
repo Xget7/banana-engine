@@ -227,7 +227,7 @@ Remote events and ClickDetector clicks also reach the server, and so do the [ani
 
 ## Multiple clients and out-of-scope references
 
-In a single-process session, the server delivers each client's updates before building the next client's updates.
+With the opt-in `multi-client-testing` feature, a single-process session delivers each client's updates before building the next client's updates.
 Changes preceding a remote still reach each recipient before the call.
 Within one delivery pass, new client instances for the same server instance can share an immutable block of equal properties after references have been translated.
 A local write detaches the block.
