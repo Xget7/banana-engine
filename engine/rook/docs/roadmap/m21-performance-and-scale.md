@@ -33,11 +33,14 @@
 
 ## Multiplayer stress tests
 
+The native stress runner requires the opt-in `multi-client-testing` feature.
+The normal player and editor builds exclude shared property storage, journal resizing and incremental delivery to local test clients.
+No player setting enables the test mode.
 Run the native examples from `engine/rook` on a machine with a graphics adapter.
 
 ```sh
-cargo run --release -p rook-client --example fleet -- shared 16
-cargo run --release -p rook-client --example fleet -- independent 16
+cargo run --release -p rook-client --features multi-client-testing --example fleet -- shared 16
+cargo run --release -p rook-client --features multi-client-testing --example fleet -- independent 16
 ```
 
 The [fleet example](../../crates/rook-client/examples/fleet/main.rs) keeps 64 client worlds active.
@@ -73,5 +76,5 @@ Measure the same binary profile, workload and screen count on both revisions.
 For a separate test of 64 default avatars with client and server scripts, use this command.
 
 ```sh
-cargo test --release -p rook-engine --lib sixty_four_clients_finish_one_round -- --ignored
+cargo test --release -p rook-engine --features multi-client-testing --lib sixty_four_clients_finish_one_round -- --ignored
 ```

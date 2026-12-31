@@ -53,7 +53,7 @@ struct Hiding {
 
 #[derive(Debug, Default)]
 struct Placing<'a> {
-    shared: Option<&'a mut rook_dom::SharedProperties>,
+    shared: Option<&'a mut dyn rook_dom::PropertySharing>,
     moves: Vec<(InstanceId, InstanceId)>,
     returning: FxHashSet<InstanceId>,
 }
@@ -412,7 +412,7 @@ impl Sink {
     pub fn begin_shared<'a>(
         &mut self,
         client: &mut Dom,
-        shared: Option<&'a mut rook_dom::SharedProperties>,
+        shared: Option<&'a mut dyn rook_dom::PropertySharing>,
     ) -> Batch<'a> {
         self.observe_scripts(client);
         self.placed.clear();

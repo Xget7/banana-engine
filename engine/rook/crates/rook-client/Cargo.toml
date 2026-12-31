@@ -8,7 +8,12 @@ authors.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[[example]]
+name = "fleet"
+required-features = ["multi-client-testing"]
+
 [features]
+multi-client-testing = ["rook-engine/multi-client-testing"]
 window = ["dep:winit", "dep:gilrs", "dep:windows-sys", "rook-audio/output"]
 # The `>` prompt in the terminal that runs Luau in the open place.
 repl = ["rook-engine/repl"]

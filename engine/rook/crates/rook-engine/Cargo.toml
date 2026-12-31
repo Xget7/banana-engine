@@ -52,6 +52,7 @@ rbx_types.workspace = true
 rook-platform = { workspace = true, features = ["native"] }
 
 [features]
+multi-client-testing = ["rook-dom/multi-client-testing"]
 # The terminal command bar (`repl` module): Luau typed at the terminal runs
 # in the game. Apps turn it on by default; leave it out of builds you hand
 # to others.
