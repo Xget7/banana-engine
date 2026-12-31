@@ -101,3 +101,6 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
 - Studio batch 134, 2026-12-30: simulation `0d792ab5902945e3` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch134`.
   Scripts can write the family, weight, style and bold of a `Font`, as in Studio (BE-517).
   The card of a stopped build names the specialist that failed, and its two buttons no longer overlap (BA-20).
+- Studio batch 136, 2026-12-31, simulation `cfe4b21024f25434`, renderer `ecb35c893a1b7459`, previous files in `graphics-before-batch136`.
+  The native multi-client test build can run 64 rendered views together or in separate sessions (BE-041).
+  The player and editor use the standard build.
