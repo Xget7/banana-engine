@@ -1,12 +1,14 @@
+mod draw;
+
 use std::error::Error;
-use std::hash::{Hash, Hasher};
-use std::path::Path;
+use std::sync::mpsc::{channel, sync_channel};
 use std::time::{Duration, Instant};
 
+use draw::View;
 use glam::Vec3;
 use rook_engine::session::Session;
 use rook_engine::{DataModel, GamepadKind, InputEvent, Options, Server};
-use rook_render::{Camera, Renderer};
+use rook_render::Camera;
 use rook_scene::SceneCache;
 
 const CLIENTS: usize = 64;
@@ -17,8 +19,10 @@ const PROFILES: [(&str, u32, u32, u32); 4] = [
     ("tablet", 1024, 768, 2),
 ];
 
+const GROUP: usize = CLIENTS / PROFILES.len();
+
 fn profile(index: usize) -> usize {
-    index / (CLIENTS / PROFILES.len())
+    index / GROUP
 }
 
 fn camera(index: usize) -> Camera {
@@ -68,12 +72,6 @@ fn logs(dm: &DataModel) -> Vec<String> {
     dm.take_log().into_iter().map(|e| e.message).collect()
 }
 
-fn fingerprint(pixels: &[u8]) -> u64 {
-    let mut hash = rustc_hash::FxHasher::default();
-    pixels.hash(&mut hash);
-    hash.finish()
-}
-
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let count = match args.next().as_deref() {
@@ -86,14 +84,24 @@ fn main() -> Result<(), Box<dyn Error>> {
     if frames < 8 || args.next().is_some() {
         return Err("expected at least eight frames and an optional output folder".into());
     }
+    let rounds = frames.checked_add(2).ok_or("too many frames")?;
     let start = Instant::now();
     let content = rook_engine::settings::local_content();
     let options = Options {
         content: Some(content.clone()),
         ..Options::default()
     };
-    let mut renderer = Renderer::headless()?;
-    println!("gpu={}", renderer.gpu());
+    let (submit, tasks) = sync_channel(0);
+    let (recycle, scenes) = channel();
+    let (ready, loaded) = channel();
+    let (finish, result) = channel();
+    rook_platform::get().threads.spawn(
+        "fleet render",
+        Box::new(move || {
+            let run = draw::run(ready, &tasks, &recycle, start, frames, output.as_deref());
+            let _ = finish.send(run.map_err(|error| error.to_string()));
+        }),
+    )?;
     let mut sessions = (0..CLIENTS)
         .step_by(count)
         .map(|i| battle(i, count, &options))
@@ -107,86 +115,73 @@ fn main() -> Result<(), Box<dyn Error>> {
         view.set_view(&camera, width * density, height * density);
         views.push(view);
     }
+    if loaded.recv().is_err() {
+        result.recv()??;
+        return Err("renderer did not start".into());
+    }
     println!(
         "sessions={} clients={} load_s={:.3}",
         sessions.len(),
         views.len(),
         start.elapsed().as_secs_f64()
     );
-    let targets = PROFILES.map(|(_, width, height, scale)| {
-        renderer
-            .device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("fleet"),
-                size: wgpu::Extent3d {
-                    width: width * scale,
-                    height: height * scale,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-            })
-            .create_view(&Default::default())
-    });
-    let mut samples = [Duration::ZERO; 4];
-    let mut initial = Vec::new();
-    let mut shots = Vec::new();
-    let mut timings = Vec::new();
-    let mut measured = Instant::now();
-    for frame in 0..frames.checked_add(2).ok_or("too many frames")? {
-        let tick = Instant::now();
-        for session in &mut sessions {
-            session.step();
-        }
-        let mut group = Instant::now();
-        for (i, view) in views.iter_mut().enumerate() {
-            let dm = sessions[i / count].client_mut(i % count).unwrap();
-            let (_, width, height, density) = PROFILES[profile(i)];
-            let camera = camera(i);
-            renderer.set_gui_size(Some((width, height)));
-            let (width, height) = (width * density, height * density);
-            let mut update = view.update(dm, camera.position);
-            update.change = rook_render::SceneChange::Full;
-            update.apply(&view.scene, &mut renderer);
-            renderer.set_time(dm.now() as f32);
-            if frame < 2 {
-                let pixels = renderer.render_to_image(width, height, &camera)?;
-                assert_eq!(pixels.len(), (width * height * 4) as usize);
-                if frame == 0 {
-                    initial.push(fingerprint(&pixels));
-                } else {
-                    assert_ne!(fingerprint(&pixels), initial[i], "static view {i}");
-                    if output.is_some() {
-                        shots.push((width, height, pixels));
-                    }
-                }
-            } else {
-                renderer.render(&targets[profile(i)], width, height, &camera);
-                if profile(i + 1) != profile(i) {
-                    renderer.device.poll(wgpu::PollType::Wait {
-                        submission_index: None,
-                        timeout: None,
-                    })?;
-                    samples[profile(i)] += group.elapsed();
-                    group = Instant::now();
+
+    let mut simulation = Duration::ZERO;
+    let mut extract = Duration::ZERO;
+    let mut step = || -> Result<(), Box<dyn Error>> {
+        for frame in 0..rounds {
+            if frame != 0 {
+                for view in &mut views {
+                    view.scene = scenes.recv()?;
                 }
             }
-            assert_eq!(renderer.scene_size(), (width, height));
-            assert!(renderer.draw_counts().main.triangles > 0);
+            let tick = Instant::now();
+            let mut clock = None;
+            for (group, batch) in views.chunks_mut(GROUP).enumerate() {
+                let mut jobs = Vec::with_capacity(batch.len());
+                let first = group * GROUP;
+                for (offset, view) in batch.iter_mut().enumerate() {
+                    let i = first + offset;
+                    let session = &mut sessions[i / count];
+                    if i.is_multiple_of(count) {
+                        let begin = Instant::now();
+                        session.step();
+                        if frame >= 2 {
+                            simulation += begin.elapsed();
+                        }
+                    }
+                    let begin = Instant::now();
+                    let dm = session.client_mut(i % count).unwrap();
+                    assert_eq!(
+                        dm.now(),
+                        *clock.get_or_insert(dm.now()),
+                        "client {i} out of step"
+                    );
+                    let changes = view.update(dm, camera(i).position);
+                    jobs.push(View {
+                        scene: std::mem::take(&mut view.scene),
+                        changes,
+                        time: dm.now() as f32,
+                    });
+                    if frame >= 2 {
+                        extract += begin.elapsed();
+                    }
+                }
+                submit.send((tick, jobs)).map_err(|_| "renderer stopped")?;
+            }
         }
-        if frame == 0 {
-            println!("all_first_frames_s={:.3}", start.elapsed().as_secs_f64());
-        } else if frame == 1 {
-            measured = Instant::now();
-        } else {
-            timings.push(tick.elapsed());
-        }
-    }
-    let seconds = measured.elapsed().as_secs_f64();
+        Ok(())
+    };
+    let sent = step();
+    drop(submit);
+    result.recv()??;
+    sent?;
+    let ms = 1000.0 / f64::from(frames);
+    println!(
+        "mean_simulation_ms={:.2} mean_extract_ms={:.2}",
+        simulation.as_secs_f64() * ms,
+        extract.as_secs_f64() * ms
+    );
     for session in &sessions {
         assert_eq!(logs(session.server()), Vec::<String>::new());
     }
@@ -195,32 +190,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         dm.run_extra_script(
             "for id = 1, 64 do assert(workspace['Hull' .. id]:GetAttribute('HP') < 100) end",
         )?;
-    }
-    timings.sort_unstable();
-    println!(
-        "round_p50_ms={:.2} round_p95_ms={:.2}",
-        timings[timings.len() / 2].as_secs_f64() * 1000.,
-        timings[timings.len() * 95 / 100].as_secs_f64() * 1000.
-    );
-    let fps = f64::from(frames) / seconds;
-    println!(
-        "frames_per_view={frames} elapsed_s={seconds:.3} fps_per_view={fps:.3} total_fps={:.3}",
-        fps * CLIENTS as f64
-    );
-    for ((name, w, h, scale), sample) in PROFILES.iter().zip(samples) {
-        println!(
-            "{name} {}x{} mean_draw_ms={:.2}",
-            w * scale,
-            h * scale,
-            sample.as_secs_f64() * 1000.0 / (f64::from(frames) * (CLIENTS / PROFILES.len()) as f64)
-        );
-    }
-    if let Some(folder) = output {
-        for (i, (width, height, pixels)) in shots.iter().enumerate() {
-            let file =
-                Path::new(&folder).join(format!("{}-{:02}.png", PROFILES[profile(i)].0, i + 1));
-            image::save_buffer(file, pixels, *width, *height, image::ColorType::Rgba8)?;
-        }
     }
     Ok(())
 }
