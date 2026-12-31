@@ -25,6 +25,10 @@ fn profile(index: usize) -> usize {
     index / GROUP
 }
 
+fn groups(indices: &[usize]) -> impl Iterator<Item = &[usize]> {
+    indices.chunk_by(|&a, &b| profile(a) == profile(b))
+}
+
 fn camera(index: usize) -> Camera {
     let side = if index < 32 { 1.0 } else { -1.0 };
     let x = (index % 8) as f32 * 20.0 - 70.0;
@@ -72,6 +76,21 @@ fn logs(dm: &DataModel) -> Vec<String> {
     dm.take_log().into_iter().map(|e| e.message).collect()
 }
 
+fn selection(value: &str) -> Result<Vec<usize>, &'static str> {
+    let mut selected = [false; CLIENTS];
+    for token in value.split(',') {
+        let id = token.parse::<usize>().map_err(|_| "invalid view ID")?;
+        if !(1..=CLIENTS).contains(&id) || token != id.to_string() {
+            return Err("expected decimal view IDs from 1 to 64");
+        }
+        if selected[id - 1] {
+            return Err("duplicate view ID");
+        }
+        selected[id - 1] = true;
+    }
+    Ok((0..CLIENTS).filter(|&i| selected[i]).collect())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let count = match args.next().as_deref() {
@@ -80,9 +99,23 @@ fn main() -> Result<(), Box<dyn Error>> {
         _ => return Err("expected shared or independent".into()),
     };
     let frames: u32 = args.next().as_deref().unwrap_or("16").parse()?;
-    let output = args.next();
-    if frames < 8 || args.next().is_some() {
-        return Err("expected at least eight frames and an optional output folder".into());
+    let mut args = args.peekable();
+    let output = args.next_if(|arg| !arg.starts_with("--"));
+    let indices = match args.next() {
+        Some(arg) if count == 1 && args.next().is_none() => {
+            let indices = selection(arg.strip_prefix("--views=").ok_or("expected --views=IDs")?)?;
+            let ids = indices
+                .iter()
+                .map(|i| (i + 1).to_string())
+                .collect::<Vec<_>>();
+            println!("view_ids={}", ids.join(","));
+            indices
+        }
+        Some(_) => return Err("only independent accepts a final --views=IDs".into()),
+        None => (0..CLIENTS).collect(),
+    };
+    if frames < 8 {
+        return Err("expected at least eight frames".into());
     }
     let rounds = frames.checked_add(2).ok_or("too many frames")?;
     let start = Instant::now();
@@ -95,20 +128,31 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (recycle, scenes) = channel();
     let (ready, loaded) = channel();
     let (finish, result) = channel();
+    let render_indices = indices.clone();
     rook_platform::get().threads.spawn(
         "fleet render",
         Box::new(move || {
-            let run = draw::run(ready, &tasks, &recycle, start, frames, output.as_deref());
+            let run = draw::run(
+                ready,
+                &tasks,
+                &recycle,
+                start,
+                frames,
+                output.as_deref(),
+                &render_indices,
+            );
             let _ = finish.send(run.map_err(|error| error.to_string()));
         }),
     )?;
-    let mut sessions = (0..CLIENTS)
+    let mut sessions = indices
+        .iter()
+        .copied()
         .step_by(count)
         .map(|i| battle(i, count, &options))
         .collect::<Result<Vec<_>, _>>()?;
     let mut views = Vec::new();
-    for i in 0..CLIENTS {
-        let dm = sessions[i / count].client_mut(i % count).unwrap();
+    for (slot, &i) in indices.iter().enumerate() {
+        let dm = sessions[slot / count].client_mut(slot % count).unwrap();
         let camera = camera(i);
         let (_, width, height, density) = PROFILES[profile(i)];
         let mut view = SceneCache::for_data_model(dm, &content, camera.position);
@@ -137,13 +181,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             let tick = Instant::now();
             let mut clock = None;
-            for (group, batch) in views.chunks_mut(GROUP).enumerate() {
+            let mut views = views.iter_mut().enumerate();
+            for batch in groups(&indices) {
                 let mut jobs = Vec::with_capacity(batch.len());
-                let first = group * GROUP;
-                for (offset, view) in batch.iter_mut().enumerate() {
-                    let i = first + offset;
-                    let session = &mut sessions[i / count];
-                    if i.is_multiple_of(count) {
+                for (&i, (slot, view)) in batch.iter().zip(&mut views) {
+                    let session = &mut sessions[slot / count];
+                    if slot.is_multiple_of(count) {
                         let begin = Instant::now();
                         session.step();
                         if frame >= 2 {
@@ -151,7 +194,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         }
                     }
                     let begin = Instant::now();
-                    let dm = session.client_mut(i % count).unwrap();
+                    let dm = session.client_mut(slot % count).unwrap();
                     assert_eq!(
                         dm.now(),
                         *clock.get_or_insert(dm.now()),
@@ -185,11 +228,33 @@ fn main() -> Result<(), Box<dyn Error>> {
     for session in &sessions {
         assert_eq!(logs(session.server()), Vec::<String>::new());
     }
-    for (i, dm) in sessions.iter().flat_map(Session::clients).enumerate() {
+    for (i, dm) in indices
+        .into_iter()
+        .zip(sessions.iter().flat_map(Session::clients))
+    {
         assert_eq!(logs(dm), [(i + 1).to_string()], "client {}", i + 1);
         dm.run_extra_script(
             "for id = 1, 64 do assert(workspace['Hull' .. id]:GetAttribute('HP') < 100) end",
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sparse_views_keep_their_profile_and_camera_order() {
+        let indices = selection("64,2,49,16,33").unwrap();
+        assert_eq!(
+            groups(&indices).collect::<Vec<_>>(),
+            [&[1, 15][..], &[32], &[48, 63]]
+        );
+        for invalid in [
+            "", "0", "65", "1,2,1", "1,", "1,,2", " 2", "+1", "01", "1.5",
+        ] {
+            assert!(selection(invalid).is_err(), "{invalid}");
+        }
+    }
 }
