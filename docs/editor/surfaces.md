@@ -32,16 +32,26 @@ Keep the Interviewer there from the message until somebody builds it, also while
 Put the accepted work in a project card above the robots, as numbered versions from the newest down to the starting place.
 Keep older versions behind a fold and **Undo** on the newest.
 Show a version's age only when the host reports it.
+Number only versions that the creator accepted, and never show the host's revision counter.
+When the change to undo is not a listed version, such as a removal, put **Latest change** with **Undo** above the versions.
 Let the robots panel fill the height down to the project tools.
 Group the robots under the creator's own words for the request, in one line with the count of finished tasks or of robots.
 Leave that line out when the editor does not know those words, and never show a builder's internal goal there.
 Give each robot its face, the name of its work and, below it, its state with a dot of the same color and its short name.
 A robot without a named piece of work shows its short name as the title.
 Say what a robot has made only from the host's numbers, such as "Building 12 parts".
-Count the robots in the **Robots** tab.
+Open the panel on **Overview**, with **Robots** beside it as the second tab.
+In **Overview**, first show each open build as a line of robots, from what starts to what waits for it.
+Join parts that the same robot makes one after another into one step, and put robots that work at the same time side by side.
+Give each step its state, one square for each part and, when it stopped, its reason and choices.
+Below the build, show the map of the game from its idea to its loop, rules, world, decisions and objects.
+Group the objects by whether they are in the game, being built, stuck, built or planned, and open the purpose of one on a click.
+Leave out a branch that the host does not know.
+Count the working and stopped robots in the **Robots** tab.
+Keep the raw job log behind **Jobs** in that tab.
 Give working, repairing, asking and ready for review their own color in the list and over the robot.
 Keep the public reason for a failed request or retry with its original chat message, even when Robots is closed.
-Give a build that stopped early the row of the robot that failed, with its finished pieces, its reason and one **Try again** button.
+Give a build that stopped early, also before this visit, the row of the robot that failed, with its finished pieces, its reason and one **Try again** button.
 Continue a stopped build only on that click, because it spends money.
 Keep the profile in the footer.
 Use smaller text for the profile and status than for the robot’s name.

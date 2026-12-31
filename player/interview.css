@@ -2255,19 +2255,391 @@ body.immersive #planner .point-card {
   padding: 6px;
 }
 #planner .team-tabs {
-  grid-template-columns: minmax(0, 1fr);
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-template-columns: none;
   padding: 3px;
   border-radius: 10px;
   background: #2e3034;
 }
-#planner .team-tabs .worker-toggle {
+#planner .team-tabs button {
   min-height: 28px;
   border-radius: 8px;
-  background: #4b4d52;
+  color: #b9bbc0;
 }
-#planner .team-tabs .worker-toggle span {
+#planner .team-tabs [aria-selected="true"] {
+  background: #4b4d52;
+  color: white;
+}
+#planner .team-tabs span {
   margin-left: 2px;
   color: #a8abb1;
+}
+#planner .worker-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: auto;
+  margin-top: 4px;
+  padding: 6px;
+  background: none;
+  color: #a8abb1;
+  font: var(--type-meta);
+}
+#planner .worker-toggle svg {
+  width: 12px;
+  height: 12px;
+}
+#planner .worker-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+#planner .version-zero[data-change] svg {
+  flex: none;
+  width: 24px;
+  height: 13px;
+}
+#planner .overview {
+  --lane: 21px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 10px 4px 4px;
+}
+#planner .overview[data-empty] {
+  justify-items: center;
+  gap: 8px;
+  padding-block: 28px;
+  color: #a8abb1;
+  font: var(--type-meta);
+}
+#planner .overview :is(p, ol, ul, h3, h4) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#planner .overview summary {
+  border-radius: 8px;
+  list-style: none;
+  cursor: pointer;
+}
+#planner .overview summary::-webkit-details-marker {
+  display: none;
+}
+#planner .overview summary:hover {
+  background: #ffffff0d;
+}
+#planner .overview :is(span, i, li)[data-state="check"],
+#planner .overview :is(span, i, li)[data-state="review"],
+#planner .things[data-state="live"] {
+  --tone: var(--state-review);
+}
+#planner .overview :is(span, i, li)[data-state="work"],
+#planner .overview span[data-state="playtesting"],
+#planner .things[data-state="building"] {
+  --tone: white;
+}
+#planner .overview span[data-state="think"] {
+  --tone: var(--state-think);
+}
+#planner .overview span[data-state="repair"] {
+  --tone: var(--state-repair);
+}
+#planner .overview :is(span, i, li)[data-state="asks"] {
+  --tone: var(--state-asks);
+}
+#planner .overview :is(span, i, li)[data-state="stuck"],
+#planner .things[data-state="stuck"] {
+  --tone: var(--state-stuck);
+}
+#planner .things[data-state="ready"] {
+  --tone: var(--state-think);
+}
+#planner .flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+#planner .flow h3 {
+  display: flex;
+  gap: 8px;
+  padding-inline: 5px;
+  color: #b9bbc0;
+  font: var(--type-meta);
+}
+#planner .flow h3 span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#planner .flow progress {
+  width: calc(100% - 10px);
+  height: 4px;
+  margin-inline: 5px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #ffffff1c;
+  appearance: none;
+}
+#planner .flow progress::-webkit-progress-bar {
+  background: #ffffff1c;
+}
+#planner .flow progress::-webkit-progress-value {
+  border-radius: 2px;
+  background: var(--state-review);
+}
+#planner .flow progress::-moz-progress-bar {
+  background: var(--state-review);
+}
+#planner .flow ol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+#planner .flow ol > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 4px;
+  padding-bottom: 12px;
+}
+#planner .flow ol > li[data-split] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#planner .flow ol > li:last-child {
+  padding-bottom: 0;
+}
+#planner .flow ol > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  left: var(--lane);
+  width: 1px;
+  height: 12px;
+  background: #ffffff38;
+}
+#planner .flow ol > li[data-live] {
+  border-radius: 10px;
+  background: #ffffff0f;
+}
+#planner .agent > summary,
+#planner div.agent {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 9px;
+  padding: 5px;
+}
+#planner .agent .robot {
+  grid-row: 1 / 3;
+  width: 32px;
+  height: 32px;
+}
+#planner .agent :is(b, span[data-state]) {
+  grid-column: 2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#planner .agent b {
+  font: var(--type-tag);
+}
+#planner .agent span[data-state] {
+  color: var(--tone, #8d9097);
+  font: var(--type-status);
+}
+#planner .agent span[data-state="stuck"] {
+  grid-column: 2 / 4;
+  white-space: normal;
+}
+#planner .agent li {
+  color: #d5d6d9;
+}
+#planner .agent small {
+  grid-area: 1 / 3;
+  color: #a8abb1;
+  font: var(--type-status);
+}
+#planner .agent .parts {
+  display: flex;
+  grid-column: 2 / 4;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 5px;
+}
+#planner .agent .parts i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--tone, #8d9097);
+}
+#planner .agent ul {
+  display: grid;
+  gap: 5px;
+  padding: 4px 5px 8px 46px;
+  font: var(--type-meta);
+}
+#planner .agent li,
+#planner .things h4 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#planner :is(.agent li, .things h4)::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone, #8d9097);
+}
+#planner .flow .stopped {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  padding: 0 5px 6px 46px;
+  color: var(--state-stuck);
+  font: var(--type-status);
+}
+#planner .flow .choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+#planner .flow .choices button {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #ffffff17;
+  color: white;
+  font: var(--type-status);
+}
+#planner .flow .choices button:hover:enabled {
+  background: #ffffff2b;
+}
+#planner .flow > .save-goal {
+  margin-inline: 5px;
+}
+#planner .flow + .game-map {
+  padding-top: 14px;
+  border-top: 1px solid #ffffff14;
+}
+#planner .game-map .idea {
+  font: var(--type-body);
+}
+#planner .game-map :is(p.idea, .idea summary) {
+  padding: 5px;
+}
+#planner .game-map .idea > p,
+#planner .branch > :is(p, ul),
+#planner .things > p {
+  color: #b9bbc0;
+  font: var(--type-meta);
+}
+#planner .game-map .idea > p {
+  padding: 2px 5px 8px;
+}
+#planner .branches {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin-top: 4px;
+  padding-left: 20px;
+}
+#planner .branches > * {
+  position: relative;
+}
+#planner .branches > *::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: -10px;
+  width: 9px;
+  height: 20px;
+  border-bottom: 1px solid #ffffff38;
+  border-left: 1px solid #ffffff38;
+  border-bottom-left-radius: 7px;
+}
+#planner .branches > *:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: -2px;
+  left: -10px;
+  width: 1px;
+  background: #ffffff38;
+}
+#planner .branch summary {
+  display: grid;
+  grid-template-columns: 16px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 6px;
+}
+#planner .branch svg {
+  width: 15px;
+  height: 15px;
+  color: #a8abb1;
+}
+#planner .branch b,
+#planner .things h4 {
+  font: var(--type-tag);
+}
+#planner .branch summary > :is(span, small),
+#planner .things small {
+  color: #a8abb1;
+  font: var(--type-meta);
+}
+#planner .branch summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#planner .branch[open] summary > span {
+  visibility: hidden;
+}
+#planner .branch > :is(p, ul) {
+  display: grid;
+  gap: 7px;
+  padding: 2px 6px 10px 29px;
+}
+#planner .things {
+  display: grid;
+  gap: 6px;
+  padding: 8px 6px 6px;
+}
+#planner .things ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#planner .things li > * {
+  display: block;
+  width: auto;
+  min-height: 24px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: #ffffff12;
+  color: white;
+  font: var(--type-meta);
+}
+#planner .things button:hover,
+#planner .things [aria-expanded="true"] {
+  background: #ffffff2b;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #planner .agent .parts i[data-state="work"] {
+    animation: overview-work 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes overview-work {
+    to {
+      opacity: 0.35;
+    }
+  }
 }
 #planner aside footer {
   border-top: 0;

@@ -1,4 +1,11 @@
-import { validHud, validPhotos, validReview, validRoster, validStuck } from '../service/omnibox.js';
+import {
+  validGame,
+  validHud,
+  validPhotos,
+  validReview,
+  validRoster,
+  validStuck,
+} from '../service/omnibox.js';
 import { command, post } from '../service/turn.js';
 
 const jobStates = ['running', 'ready', 'review', 'accepted', 'cancelled', 'blocked'];
@@ -40,6 +47,8 @@ function task(item) {
         item.requests.every(
           (line) => typeof line === 'string' && !!line.trim() && line.length <= 500,
         ))) &&
+    (item.needs === undefined ||
+      (Array.isArray(item.needs) && item.needs.every((need) => typeof need === 'string'))) &&
     typeof item.goal === 'string' &&
     !!item.goal.trim() &&
     item.goal.length <= 2000 &&
@@ -95,7 +104,12 @@ export async function live() {
   const drafts = body.drafts?.map((draft) =>
     validPhotos(draft.photos) ? draft : { ...draft, photos: undefined },
   );
-  return { ...body, drafts, hud: validHud(body.hud) ? body.hud : undefined };
+  return {
+    ...body,
+    drafts,
+    game: validGame(body.game) ? body.game : undefined,
+    hud: validHud(body.hud) ? body.hud : undefined,
+  };
 }
 
 // The stream sends the whole roster on every connection and after every change.

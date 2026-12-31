@@ -40,6 +40,7 @@ import {
   shortLabel,
   targetName,
 } from './runtime/omnibox.js';
+import { flows, lead, thingGroups, thingStates } from './runtime/overview.js';
 import { received, savedRequests, saveRequests } from './runtime/retries.js';
 import { revise, sections } from './runtime/sections.js';
 import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
@@ -688,7 +689,7 @@ function shortName(robots, role) {
 }
 const askerName = (role, nameOf) => (role === 'models' ? '3D Agent' : nameOf(role));
 
-function Stuck({ item, name, retry, discard }) {
+function StuckChoices({ item, name, retry, discard }) {
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   async function again() {
@@ -714,6 +715,19 @@ function Stuck({ item, name, retry, discard }) {
     }
   }
   return (
+    <div className="choices">
+      <button type="button" disabled={busy} onClick={again}>
+        Try again
+      </button>
+      <button type="button" disabled={busy} onClick={remove}>
+        Discard
+      </button>
+    </div>
+  );
+}
+
+function Stuck({ item, name, retry, discard }) {
+  return (
     <li data-role={item.role} data-step="stuck">
       <div>
         <Robot role={item.role} />
@@ -721,14 +735,7 @@ function Stuck({ item, name, retry, discard }) {
         <span data-state="stuck" title={item.reason}>
           {item.done}/{item.total} {item.reason}
         </span>
-        <div className="choices">
-          <button type="button" disabled={busy} onClick={again}>
-            Try again
-          </button>
-          <button type="button" disabled={busy} onClick={remove}>
-            Discard
-          </button>
-        </div>
+        <StuckChoices item={item} name={name} retry={retry} discard={discard} />
       </div>
     </li>
   );
@@ -800,7 +807,216 @@ function Team({ nameOf, team, stuck, review, retry, discard }) {
   );
 }
 
+function Agent({ cell, stopped, nameOf }) {
+  const { role, parts, done, step } = cell;
+  const held = { queue: 'Waiting', stuck: stopped?.reason };
+  const status = step === 'check' ? 'Finished' : ((stopped && held[step]) ?? stepLabel(cell));
+  const label = (
+    <>
+      <Robot role={role} />
+      <b>{roles[role] ?? nameOf(role) ?? role}</b>
+      <span data-state={stepState(cell)}>{status}</span>
+    </>
+  );
+  if (parts.length < 2) return <div className="agent">{label}</div>;
+  return (
+    <details className="agent">
+      <summary>
+        {label}
+        <small>
+          {done}/{parts.length}
+        </small>
+        <span className="parts" aria-hidden="true">
+          {parts.map(({ id, step }) => (
+            <i key={id} data-state={step} />
+          ))}
+        </span>
+      </summary>
+      <ul>
+        {parts.map(({ id, name, step }) => (
+          <li key={id} data-state={step}>
+            <span dir="auto">{name}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function Flow({ flow, nameOf, review, retry, discard }) {
+  const { job, state, title, stopped, done, total, stages } = flow;
+  const failed = stages.flat().find(({ step }) => step === 'stuck');
+  const heading = title ?? (state === 'review' ? 'Ready for review' : 'Building');
+  return (
+    <section className="flow" aria-label={heading}>
+      {(title || total > 1) && (
+        <h3 title={heading}>
+          <span dir="auto">{heading}</span>
+          {total > 1 && (
+            <small>
+              {done}/{total}
+            </small>
+          )}
+        </h3>
+      )}
+      {total > 1 && <progress value={done} max={total} aria-label="Finished parts" />}
+      <ol>
+        {stages.map((stage, index) => (
+          <li
+            key={index}
+            data-live={stage.some(building) || undefined}
+            data-split={stage.length > 1 || undefined}
+          >
+            {stage.map((cell) => (
+              <Agent key={cell.role} cell={cell} stopped={stopped} nameOf={nameOf} />
+            ))}
+            {stopped && stage.includes(failed) && (
+              <div className="stopped">
+                <StuckChoices
+                  item={stopped}
+                  name={roles[stopped.profile] ?? nameOf(failed.role) ?? failed.role}
+                  retry={retry}
+                  discard={discard}
+                />
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      {stopped && !failed && (
+        <div className="stopped">
+          <p>{stopped.reason}</p>
+          <StuckChoices
+            item={stopped}
+            name={roles[stopped.profile] ?? nameOf(stopped.role)}
+            retry={retry}
+            discard={discard}
+          />
+        </div>
+      )}
+      {state === 'review' && (
+        <button type="button" className="save-goal" onClick={() => review(job)}>
+          Review
+        </button>
+      )}
+    </section>
+  );
+}
+
+function Branch({ icon, label, text, count, children }) {
+  return (
+    <details className="branch">
+      <summary>
+        <Icon name={icon} />
+        <b>{label}</b>
+        {count !== undefined && <small>{count}</small>}
+        {text && <span dir="auto">{text}</span>}
+      </summary>
+      {children ?? <p dir="auto">{text}</p>}
+    </details>
+  );
+}
+
+function Things({ things }) {
+  const [shown, setShown] = useState(null);
+  return thingGroups(things).map(({ state, members }) => {
+    const about = members.find(({ name }) => name === shown)?.about;
+    return (
+      <section key={state} className="things" data-state={state} aria-label={thingStates[state]}>
+        <h4>
+          {thingStates[state]} <small>{members.length}</small>
+        </h4>
+        <ul>
+          {members.map(({ name, about }) => (
+            <li key={name}>
+              {about ? (
+                <button
+                  type="button"
+                  aria-expanded={shown === name}
+                  onClick={() => setShown(shown === name ? null : name)}
+                >
+                  {name}
+                </button>
+              ) : (
+                <span>{name}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+        {about && <p dir="auto">{about}</p>}
+      </section>
+    );
+  });
+}
+
+function GameMap({ game }) {
+  const { idea, loop, rules, world, choices, things } = game;
+  const { first, rest } = lead(idea ?? '');
+  return (
+    <section className="game-map" aria-label="Game map">
+      {idea &&
+        (rest ? (
+          <details className="idea">
+            <summary>
+              <span dir="auto">{first}</span>
+            </summary>
+            <p dir="auto">{rest}</p>
+          </details>
+        ) : (
+          <p className="idea" dir="auto">
+            {first}
+          </p>
+        ))}
+      <div className="branches">
+        {loop && <Branch icon="refresh" label="Loop" text={loop} />}
+        {rules && <Branch icon="gameplay" label="Rules" text={rules} />}
+        {world && <Branch icon="map" label="World" text={world} />}
+        {choices.length > 0 && (
+          <Branch icon="check" label="Decisions" count={choices.length}>
+            <ul>
+              {choices.map((choice) => (
+                <li key={choice} dir="auto">
+                  {choice}
+                </li>
+              ))}
+            </ul>
+          </Branch>
+        )}
+        {things.length > 0 && <Things things={things} />}
+      </div>
+    </section>
+  );
+}
+
+function Overview({ jobs, team, stuck, game, nameOf, review, retry, discard }) {
+  const found = flows(jobs, team, stuck);
+  if (!found.length && !game)
+    return (
+      <div className="overview" data-empty>
+        <Robot role={carrier} />
+        <b>No game yet</b>
+      </div>
+    );
+  return (
+    <div className="overview">
+      {found.map((flow) => (
+        <Flow
+          key={flow.job}
+          flow={flow}
+          nameOf={nameOf}
+          review={review}
+          retry={retry}
+          discard={discard}
+        />
+      ))}
+      {game && <GameMap game={game} />}
+    </div>
+  );
+}
+
 function Workers({
+  game,
+  released,
   activity,
   robots,
   nameOf,
@@ -812,6 +1028,8 @@ function Workers({
   issue,
 }) {
   const team = everyone.filter(present);
+  const [chosen, setChosen] = useState('overview');
+  const view = robots ? chosen : 'robots';
   const [open, setOpen] = useState(false);
   const [jobs, setJobs] = useState([]);
   const [error, setError] = useState('');
@@ -858,9 +1076,85 @@ function Workers({
     if (open && activity) send(undefined, true);
   }, [open, activity]);
 
+  const tab = (name) => ({
+    role: 'tab',
+    'aria-selected': view === name,
+    'aria-controls': name + '-panel',
+    tabIndex: view === name ? 0 : -1,
+    onClick: () => setChosen(name),
+  });
+  function turn(event) {
+    if (!robots || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    const next = view === 'overview' ? 'robots' : 'overview';
+    setChosen(next);
+    document.getElementById(next + '-tab').focus();
+  }
+
   return (
     <div className="workers">
-      <div className="team-tabs">
+      <div className="team-tabs" role="tablist" aria-label="Game and robots" onKeyDown={turn}>
+        {robots && (
+          <button type="button" className="rail-link" id="overview-tab" {...tab('overview')}>
+            Overview
+          </button>
+        )}
+        <button type="button" className="rail-link" id="robots-tab" {...tab('robots')}>
+          Robots{' '}
+          <span>
+            {robots
+              ? team.length + stuck.length
+              : 1 + jobs.reduce((sum, job) => sum + job.tasks.length, 0)}
+          </span>
+        </button>
+      </div>
+      {robots && (
+        <div
+          id="overview-panel"
+          role="tabpanel"
+          aria-labelledby="overview-tab"
+          hidden={view !== 'overview'}
+        >
+          <Overview
+            jobs={released}
+            team={team}
+            stuck={stuck}
+            game={game}
+            nameOf={nameOf}
+            review={review}
+            retry={retry}
+            discard={discard}
+          />
+        </div>
+      )}
+      <div
+        id="robots-panel"
+        role="tabpanel"
+        aria-labelledby="robots-tab"
+        hidden={view !== 'robots'}
+      >
+        <button
+          type="button"
+          className="rail-link interviewer"
+          data-do="interview"
+          hidden={!!robots}
+        >
+          <Robot role={interviewer.role} />
+          <span>
+            {interviewer.label}
+            <span className="interview-state" />
+          </span>
+        </button>
+        {robots && (
+          <Team
+            nameOf={nameOf}
+            team={team}
+            stuck={stuck}
+            review={review}
+            retry={retry}
+            discard={discard}
+          />
+        )}
         <button
           type="button"
           className="rail-link worker-toggle"
@@ -871,58 +1165,35 @@ function Workers({
             setOpen(!open);
           }}
         >
-          Robots{' '}
-          <span>
-            {robots ? team.length : 1 + jobs.reduce((sum, job) => sum + job.tasks.length, 0)}
-          </span>
+          Jobs
+          <Icon name="right" />
         </button>
-      </div>
-      <button type="button" className="rail-link interviewer" data-do="interview" hidden={!!robots}>
-        <Robot role={interviewer.role} />
-        <span>
-          {interviewer.label}
-          <span className="interview-state" />
-        </span>
-      </button>
-      {robots && (
-        <Team
-          nameOf={nameOf}
-          team={team}
-          stuck={stuck.filter((item) => !item.previous)}
-          review={review}
-          retry={retry}
-          discard={discard}
-        />
-      )}
-      <div id="worker-list" ref={panel} hidden={!open}>
-        <div className="worker-status">
-          <span role="status">
-            {error ||
-              (busy
-                ? 'Updating…'
-                : jobs.length
-                  ? jobs.length + (jobs.length === 1 ? ' job' : ' jobs')
-                  : 'No jobs')}
-          </span>
-          <button type="button" aria-label="Refresh workers" disabled={busy} onClick={() => send()}>
-            <Icon name="refresh" />
-          </button>
+        <div id="worker-list" ref={panel} hidden={!open}>
+          <div className="worker-status">
+            <span role="status">
+              {error ||
+                (busy
+                  ? 'Updating…'
+                  : jobs.length
+                    ? jobs.length + (jobs.length === 1 ? ' job' : ' jobs')
+                    : 'No jobs')}
+            </span>
+            <button
+              type="button"
+              aria-label="Refresh workers"
+              disabled={busy}
+              onClick={() => send()}
+            >
+              <Icon name="refresh" />
+            </button>
+          </div>
+          {issue && <p role="alert">{issue}</p>}
+          <fieldset disabled={busy || !!error} aria-label="Worker jobs">
+            {jobs.map((job) => (
+              <WorkerJob key={job.id} job={job} send={send} />
+            ))}
+          </fieldset>
         </div>
-        {issue && <p role="alert">{issue}</p>}
-        {open && robots && (
-          <Team
-            nameOf={nameOf}
-            team={[]}
-            stuck={stuck.filter((item) => item.previous)}
-            retry={retry}
-            discard={discard}
-          />
-        )}
-        <fieldset disabled={busy || !!error} aria-label="Worker jobs">
-          {jobs.map((job) => (
-            <WorkerJob key={job.id} job={job} send={send} />
-          ))}
-        </fieldset>
       </div>
     </div>
   );
@@ -1080,15 +1351,13 @@ function LiveWork({
             {work.units.length ? 'Download original' : 'Download'}
           </a>
         )}
-        {!latest && work.revision > 0 && (
-          <div className="version-zero">
-            <small>v{work.revision}</small>
-            <b>Current version</b>
-            {work.undo && (
-              <button type="button" disabled={busy} onClick={() => act(revert)}>
-                Undo
-              </button>
-            )}
+        {!latest && work.undo && (
+          <div className="version-zero" data-change>
+            <Icon name="edit" />
+            <b>Latest change</b>
+            <button type="button" disabled={busy} onClick={() => act(revert)}>
+              Undo
+            </button>
           </div>
         )}
         {work.units.length > 0 && (
@@ -1277,7 +1546,6 @@ function useLiveWork() {
     );
     return (stopped ?? []).map((item) => ({
       ...item,
-      previous: previousBlocks.current.has(item.job),
       request: requests.current.get(item.job) ?? item.label,
       role: roles.get(item.job + ' ' + item.task) ?? carrier,
     }));
@@ -1312,6 +1580,7 @@ function useLiveWork() {
   const named = [...(roster?.agents ?? []), ...(robots ?? []), interviewer];
   return {
     work,
+    jobs,
     activity,
     roster,
     nameOf: (role) => shortName(named, role),
@@ -1358,6 +1627,8 @@ function Workflow({ project, units, revise, retry, review, drawing, localWorld }
         />
       )}
       <Workers
+        game={project.work?.game}
+        released={project.jobs}
         activity={project.activity}
         robots={project.work?.hud?.robots}
         nameOf={project.nameOf}

@@ -346,7 +346,6 @@
   color: var(--muted);
   cursor: default;
 }
-#planner .worker-toggle,
 #planner .project button {
   background: #ffffff18;
 }

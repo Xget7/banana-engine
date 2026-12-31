@@ -48,6 +48,19 @@ export const validStuck = (builds) =>
     ({ job, reason, done, total }) => text(job) && text(reason) && count(done) && count(total),
   );
 
+export const validGame = (game) =>
+  [game?.idea, game?.loop, game?.rules, game?.world].every(
+    (part) => part === undefined || text(part),
+  ) &&
+  list(game?.choices, text) &&
+  list(
+    game.things,
+    ({ name, about, state }) =>
+      text(name) &&
+      (about === undefined || text(about)) &&
+      ['live', 'ready', 'building', 'stuck', 'planned'].includes(state),
+  );
+
 export const validRoster = (roster) =>
   Number.isSafeInteger(roster?.version) &&
   text(roster.phase) &&

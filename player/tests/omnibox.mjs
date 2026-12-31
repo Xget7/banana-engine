@@ -146,7 +146,7 @@ const host = `
     const request=JSON.parse(opts.body);
     if(request.action==='live') {
       if (++lives === 1) return new Response(null, {status:503});
-      const response=Response.json({revision:host.revision,undo:host.undo,reviews:host.reviews,drafts:host.drafts,units:host.units,stuck:host.stuck,hud:hud()});
+      const response=Response.json({revision:host.revision,undo:host.undo,game:host.game,reviews:host.reviews,drafts:host.drafts,units:host.units,stuck:host.stuck,hud:hud()});
       if(host.delay){host.delay=false;await new Promise(done=>{window.releaseShelf=done})}
       return response;
     }
@@ -329,21 +329,74 @@ try {
   );
   assert.deepEqual(shine, ['visuals-shine', 'none']);
   assert.equal(await read("el('.prompt textarea').placeholder"), 'Ask Banana anything');
-  assert.equal(await read("el('.worker-toggle span').innerText"), '0');
-  assert.equal(await read("els('.team-tabs button').length"), 1, 'no friends to count');
-  assert.equal(await read("el('.chat-model').innerText.replace(/\\s+/g,' ')"), 'Opus 5.6 Medium');
-  assert.deepEqual(await team(), []);
-  await click('.worker-toggle');
-  await until(
-    "!!el('#worker-list [data-step=stuck] button')",
-    'older work can be retried from history',
+  assert.equal(
+    await read("el('.version-zero').innerText.replace(/\\s+/g,' ')"),
+    'v0 Starting place',
   );
-  await click('.worker-toggle');
+  assert.ok(
+    await read(
+      "els('.workers button').some(button=>button.innerText.trim()==='Try again'&&button.checkVisibility())",
+    ),
+    'work that stopped before this visit can be retried without looking for it',
+  );
+  assert.equal(await read("el('.chat-model').innerText.replace(/\\s+/g,' ')"), 'Opus 5.6 Medium');
+  assert.deepEqual(
+    await read(
+      "els('.team-tabs button').map(tab=>[tab.innerText.replace(/\\s+/g,' '),tab.ariaSelected])",
+    ),
+    [
+      ['Overview', 'true'],
+      ['Robots 1', 'false'],
+    ],
+  );
+  await read(`{
+    const task=(id,role,state,needs)=>({id,role,name:id,goal:id,state,needs,attempt:1});
+    host.old=host.stuck;
+    host.stuck=[{job:'arena',task:'rules',profile:'gameplay',label:'Make an arena',reason:'It did not work when tested',done:3,total:5}];
+    host.jobs=[{id:'arena',state:'blocked',tasks:[task('land','map','verified',[]),task('tub','models','verified',['land']),
+      task('arch','models','verified',['tub']),task('rules','gameplay','failed',['arch']),task('score','ui','pending',['rules'])]}];
+    host.game={idea:'Hop on snacks. Take the butter.',loop:'Run and jump',choices:['Four players'],
+      things:[{name:'Tub',about:'Landmark',state:'ready'},{name:'Tractor',state:'live'}]};
+    stream.show({data:JSON.stringify({build:'idle',jobs:[]})});
+  }`);
+  await until("els('.agent').length===4", 'one step for each robot of the build');
+  const lines = (selector) =>
+    read(`els(${JSON.stringify(selector)}).map(row=>row.innerText.replace(/\\s+/g,' ').trim())`);
+  assert.deepEqual(await lines('.flow h3, .flow ol > li'), [
+    'Make an arena 3/5',
+    'Map Finished',
+    '3D Models Finished 2/2',
+    'Gameplay It did not work when tested Try again Discard',
+    'UI Waiting',
+  ]);
+  assert.deepEqual(await lines('.idea, .branch, .things'), [
+    'Hop on snacks.',
+    'Loop Run and jump',
+    'Decisions 1',
+    'In the game 1 Tractor',
+    'Built 1 Tub',
+  ]);
+  await click('.things button');
+  assert.equal((await lines('.things')).at(-1), 'Built 1 Tub Landmark');
+  assert.ok(await read("el('.overview').scrollWidth<=el('.overview').clientWidth"));
+  await tab.keep('omnibox-overview');
+  await read(
+    "host.stuck=[];host.jobs=[];host.game=undefined;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
+  );
+  await until("el('.overview').innerText.trim()==='No game yet'", 'an empty project');
+  await read("host.stuck=host.old;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
+  await until("el('#robots-tab span').innerText==='1'", 'the stopped robot is counted');
+  await read("el('#overview-tab').focus()");
+  for (const type of ['keyDown', 'keyUp'])
+    await send('Input.dispatchKeyEvent', { type, code: 'ArrowRight', key: 'ArrowRight' });
+  await until("el('#robots-panel').checkVisibility()", 'arrows change the tab');
+  assert.equal(await read('document.activeElement.id'), 'robots-tab');
+  assert.equal(await read("el('#overview-panel').checkVisibility()"), false);
   await read(
     "host.stuck=[];host.undo='removed';stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
   );
   await until(
-    "el('.version-zero small')?.innerText==='v3'&&!!el('.version-zero button')",
+    "el('.version-zero').innerText.replace(/\\s+/g,' ')==='Latest change Undo'",
     'a removal can be undone without any objects left',
   );
   await read("host.undo=undefined;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
@@ -1278,7 +1331,7 @@ try {
       label,
     );
     colours.add(await colour());
-    assert.equal(await read("el('.worker-toggle span').innerText"), '1');
+    assert.equal(await read("el('#robots-tab span').innerText"), '1');
     await scene(`models ${step} ${attempt} true`);
   }
   await wait(2500);
@@ -1427,7 +1480,7 @@ try {
       new Set(els('.team b').map(part=>part.getBoundingClientRect().left)).size,
       new Set(els('.team span[data-state]').map(part=>part.getBoundingClientRect().left)).size,
       new Set(els('.team li').map(row=>row.querySelector('span[data-state]').getBoundingClientRect().top-row.getBoundingClientRect().top)).size,
-      el('.worker-toggle span').innerText,
+      el('#robots-tab span').innerText,
       el('.team li[data-role=models]').innerText.replace(/\\s+/g,' '),
       els('.team h3').length,
       el('.project').getBoundingClientRect().top-el('.workers').getBoundingClientRect().bottom<=9,
