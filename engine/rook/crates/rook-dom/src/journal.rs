@@ -77,6 +77,7 @@ pub enum Change {
 pub struct Journal {
     base: u64,
     entries: Vec<Change>,
+    recent: usize,
     enabled: bool,
     motion: Vec<std::ops::Range<u64>>,
 }
@@ -86,6 +87,7 @@ impl Default for Journal {
         Self {
             base: 0,
             entries: Vec::new(),
+            recent: 0,
             enabled: true,
             motion: Vec::new(),
         }
@@ -155,7 +157,16 @@ impl Journal {
         let n = usize::try_from(cursor.saturating_sub(self.base))
             .unwrap_or(usize::MAX)
             .min(self.entries.len());
+        self.recent = self
+            .entries
+            .len()
+            .max(self.recent - self.recent.div_ceil(4));
         self.entries.drain(..n);
+        if self.entries.capacity() > 4 * self.recent
+            && self.entries.capacity() * size_of::<Change>() > 64 * 1024
+        {
+            self.entries.shrink_to(2 * self.recent);
+        }
         self.base += n as u64;
         let read = self.motion.partition_point(|r| r.end <= self.base);
         self.motion.drain(..read);

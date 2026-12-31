@@ -143,9 +143,10 @@ impl Session {
     }
 
     fn replicate(&mut self) {
-        for (index, msg) in self.server.updates() {
-            self.clients[index].deliver(&msg);
-        }
+        let mut shared = (self.clients.len() > 1).then(rook_dom::SharedProperties::default);
+        self.server.send_updates(|index, msg| {
+            self.clients[index].deliver_shared(&msg, shared.as_mut());
+        });
     }
 
     /// Deliver queued remote calls in both directions. Messages arrive in
@@ -153,9 +154,10 @@ impl Session {
     /// (Approximation: Roblox delivers on the next network tick).
     fn route(&mut self) {
         profiling::scope!("Session::route");
-        for (index, msg) in self.server.outgoing() {
-            self.clients[index].deliver(&msg);
-        }
+        let mut shared = (self.clients.len() > 1).then(rook_dom::SharedProperties::default);
+        self.server.send_outgoing(|index, msg| {
+            self.clients[index].deliver_shared(&msg, shared.as_mut());
+        });
         for index in 0..self.clients.len() {
             for msg in self.clients[index].outgoing() {
                 self.server.deliver(index, msg);

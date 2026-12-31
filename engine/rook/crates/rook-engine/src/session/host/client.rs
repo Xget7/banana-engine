@@ -326,6 +326,14 @@ impl ClientHost {
     }
 
     pub fn deliver(&mut self, msg: &ToClient) {
+        self.deliver_shared(msg, None);
+    }
+
+    pub(crate) fn deliver_shared(
+        &mut self,
+        msg: &ToClient,
+        shared: Option<&mut rook_dom::SharedProperties>,
+    ) {
         if self.disconnected.is_some() {
             match msg {
                 ToClient::Updates { updates, .. } if !updates.is_empty() => {}
@@ -397,7 +405,7 @@ impl ClientHost {
                             deaths.push(h);
                         }
                     }
-                    (self.sink.begin(&mut w.dom), deaths)
+                    (self.sink.begin_shared(&mut w.dom, shared), deaths)
                 };
                 let mut unheard = start;
                 loop {

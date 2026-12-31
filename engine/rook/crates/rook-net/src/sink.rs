@@ -36,10 +36,10 @@ pub struct Sink {
 }
 
 #[derive(Debug)]
-pub struct Batch {
+pub struct Batch<'a> {
     next: usize,
     awaiting_parent: FxHashSet<InstanceId>,
-    placing: Placing,
+    placing: Placing<'a>,
     hiding: Option<Hiding>,
 }
 
@@ -52,7 +52,8 @@ struct Hiding {
 }
 
 #[derive(Debug, Default)]
-struct Placing {
+struct Placing<'a> {
+    shared: Option<&'a mut rook_dom::SharedProperties>,
     moves: Vec<(InstanceId, InstanceId)>,
     returning: FxHashSet<InstanceId>,
 }
@@ -404,13 +405,22 @@ impl Sink {
         }
     }
 
-    pub fn begin(&mut self, client: &mut Dom) -> Batch {
+    pub fn begin(&mut self, client: &mut Dom) -> Batch<'static> {
+        self.begin_shared(client, None)
+    }
+
+    pub fn begin_shared<'a>(
+        &mut self,
+        client: &mut Dom,
+        shared: Option<&'a mut rook_dom::SharedProperties>,
+    ) -> Batch<'a> {
         self.observe_scripts(client);
         self.placed.clear();
         Batch {
             next: 0,
             awaiting_parent: std::mem::take(&mut self.awaiting_parent),
             placing: Placing {
+                shared,
                 returning: std::mem::take(&mut self.returning),
                 ..Placing::default()
             },
@@ -423,7 +433,7 @@ impl Sink {
         self.cursor = client.journal().end();
     }
 
-    pub fn record(&mut self, batch: &mut Batch, client: &Dom) {
+    pub fn record(&mut self, batch: &mut Batch<'_>, client: &Dom) {
         let Some(hiding) = &mut batch.hiding else {
             return;
         };
@@ -438,7 +448,7 @@ impl Sink {
 
     pub fn announced(
         &mut self,
-        batch: &mut Batch,
+        batch: &mut Batch<'_>,
         leaving: Vec<InstanceId>,
         announced: Vec<InstanceId>,
     ) {
@@ -450,7 +460,7 @@ impl Sink {
 
     pub fn resume(
         &mut self,
-        batch: &mut Batch,
+        batch: &mut Batch<'_>,
         updates: &[Update],
         client: &mut Dom,
     ) -> Option<InstanceId> {
@@ -614,7 +624,7 @@ impl Sink {
     }
 
     /// Build a detached copy of a server subtree on the client.
-    fn build(&mut self, node: &Node, client: &mut Dom, placing: &mut Placing) -> InstanceId {
+    fn build(&mut self, node: &Node, client: &mut Dom, placing: &mut Placing<'_>) -> InstanceId {
         let cid = match &node.class {
             NodeClass::Unknown(name) => client.create_unknown(name),
             NodeClass::Known(class) => client.create(*class),
@@ -646,6 +656,9 @@ impl Sink {
             warn_failed(client.set_parent(c, Some(cid)), client, c, "parenting");
         }
         self.copy_data(node, client, cid, false);
+        if let Some(shared) = &mut placing.shared {
+            shared.share(node.id, client, cid);
+        }
         cid
     }
 
@@ -654,7 +667,7 @@ impl Sink {
         node: &Node,
         client: &mut Dom,
         cid: InstanceId,
-        placing: &mut Placing,
+        placing: &mut Placing<'_>,
     ) {
         if client.is_destroyed(cid) || placing.returning.is_empty() {
             return;
@@ -674,7 +687,13 @@ impl Sink {
         self.refresh(node, client, cid, placing);
     }
 
-    fn refresh(&mut self, node: &Node, client: &mut Dom, cid: InstanceId, placing: &mut Placing) {
+    fn refresh(
+        &mut self,
+        node: &Node,
+        client: &mut Dom,
+        cid: InstanceId,
+        placing: &mut Placing<'_>,
+    ) {
         let result = client.set_name(cid, node.name.clone());
         warn_failed(result, client, cid, "renaming");
         let unsent: Vec<PropertyId> = (client.get(cid).into_iter())

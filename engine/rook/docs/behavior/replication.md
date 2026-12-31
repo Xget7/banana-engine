@@ -227,6 +227,13 @@ Remote events and ClickDetector clicks also reach the server, and so do the [ani
 
 ## Multiple clients and out-of-scope references
 
+In a single-process session, the server delivers each client's updates before building the next client's updates.
+Changes preceding a remote still reach each recipient before the call.
+Within one delivery pass, new client instances for the same server instance can share an immutable block of equal properties after references have been translated.
+A local write detaches the block.
+The lookup is discarded at the end of the pass, and each journal gives back excess capacity as its recent workload falls.
+The [multiplayer stress tests](../roadmap/m21-performance-and-scale.md#multiplayer-stress-tests) exercise local writes and targeted replies.
+
 Offline regression coverage added 2026-12-19 (not measured in Studio unless a row is named):
 `rook-engine`'s `tests/replication/two_clients.rs` and `rook-net`'s
 reference tests.

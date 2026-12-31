@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rook_reflection::{ClassId, PropertyId};
@@ -188,58 +189,121 @@ impl Instance {
 /// class default (files save every property), so those keep only their
 /// id, as Unreal keeps an object's differences from its class default
 /// object; reading one reads the default. Both lists are sorted by id.
-#[derive(Debug, Clone, Default)]
-pub struct Properties {
+#[derive(Debug, Clone)]
+pub struct Properties(Storage);
+
+#[derive(Debug, Clone)]
+enum Storage {
+    Local(Fields),
+    Shared(Arc<Fields>),
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Fields {
     values: Vec<(PropertyId, Value)>,
     defaulted: Vec<PropertyId>,
 }
 
+#[derive(Debug, Default)]
+pub struct SharedProperties(rustc_hash::FxHashMap<InstanceId, Arc<Fields>>);
+
+impl SharedProperties {
+    pub fn share(&mut self, source: InstanceId, client: &mut crate::Dom, id: InstanceId) {
+        let Some(instance) = client.instances.get_mut(id) else {
+            return;
+        };
+        let storage = &mut instance.properties.0;
+        let Storage::Local(fields) = storage else {
+            return;
+        };
+        if fields.values.is_empty() && fields.defaulted.is_empty() {
+            return;
+        }
+        let shared = match self.0.entry(source) {
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(Arc::new(std::mem::take(fields)))
+            }
+            std::collections::hash_map::Entry::Occupied(entry) => {
+                if entry.get().as_ref() != fields {
+                    return;
+                }
+                entry.into_mut()
+            }
+        };
+        *storage = Storage::Shared(Arc::clone(shared));
+    }
+}
+
+impl Default for Properties {
+    fn default() -> Self {
+        Self(Storage::Local(Fields::default()))
+    }
+}
+
 impl Properties {
+    fn read(&self) -> &Fields {
+        match &self.0 {
+            Storage::Local(fields) => fields,
+            Storage::Shared(fields) => fields,
+        }
+    }
+
+    fn write(&mut self) -> &mut Fields {
+        if let Storage::Shared(shared) = &self.0 {
+            self.0 = Storage::Local((**shared).clone());
+        }
+        let Storage::Local(fields) = &mut self.0 else {
+            unreachable!()
+        };
+        fields
+    }
+
     /// The value set, when it isn't the class default.
     pub fn get(&self, property: PropertyId) -> Option<&Value> {
         let i = self.find(property).ok()?;
-        Some(&self.values[i].1)
+        Some(&self.read().values[i].1)
     }
 
     /// Whether `property` is set, to any value.
     pub fn contains(&self, property: PropertyId) -> bool {
-        self.find(property).is_ok() || self.defaulted.binary_search(&property).is_ok()
+        self.find(property).is_ok() || self.read().defaulted.binary_search(&property).is_ok()
     }
 
     /// The values set that aren't the class default.
     pub fn iter(&self) -> impl Iterator<Item = (PropertyId, &Value)> {
-        self.values.iter().map(|(p, v)| (*p, v))
+        self.read().values.iter().map(|(p, v)| (*p, v))
     }
 
     /// The properties set to the class default.
     pub fn defaulted(&self) -> &[PropertyId] {
-        &self.defaulted
+        &self.read().defaulted
     }
 
     /// Every property set, whatever its value.
     pub fn ids(&self) -> impl Iterator<Item = PropertyId> + '_ {
-        self.values
+        self.read()
+            .values
             .iter()
             .map(|(p, _)| *p)
-            .chain(self.defaulted.iter().copied())
+            .chain(self.read().defaulted.iter().copied())
     }
 
     pub(crate) fn retain(&mut self, keep: impl Fn(PropertyId) -> bool) {
-        self.values.retain(|(p, _)| keep(*p));
-        self.defaulted.retain(|p| keep(*p));
+        self.write().values.retain(|(p, _)| keep(*p));
+        self.write().defaulted.retain(|p| keep(*p));
     }
 
     pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut Value> {
-        self.values.iter_mut().map(|(_, v)| v)
+        self.write().values.iter_mut().map(|(_, v)| v)
     }
 
     /// Set a value that isn't the class default; returns the one it replaces.
     pub(crate) fn insert(&mut self, property: PropertyId, value: Value) -> Option<Value> {
         self.forget_default(property);
         match self.find(property) {
-            Ok(i) => Some(std::mem::replace(&mut self.values[i].1, value)),
+            Ok(i) => Some(std::mem::replace(&mut self.write().values[i].1, value)),
             Err(i) => {
-                self.values.insert(i, (property, value));
+                self.write().values.insert(i, (property, value));
                 None
             }
         }
@@ -247,8 +311,8 @@ impl Properties {
 
     /// Set the class default; returns the value it replaces.
     pub(crate) fn insert_default(&mut self, property: PropertyId) -> Option<Value> {
-        if let Err(i) = self.defaulted.binary_search(&property) {
-            self.defaulted.insert(i, property);
+        if let Err(i) = self.read().defaulted.binary_search(&property) {
+            self.write().defaulted.insert(i, property);
         }
         self.remove_value(property)
     }
@@ -262,28 +326,30 @@ impl Properties {
     /// Make room for `additional` more properties, whichever they turn out
     /// to be, before a batch of them loads.
     pub(crate) fn reserve(&mut self, additional: usize) {
-        self.values.reserve(additional);
-        self.defaulted.reserve(additional);
+        self.write().values.reserve(additional);
+        self.write().defaulted.reserve(additional);
     }
 
     /// Release the room left over from growing, once loading is done.
     pub(crate) fn shrink_to_fit(&mut self) {
-        self.values.shrink_to_fit();
-        self.defaulted.shrink_to_fit();
+        self.write().values.shrink_to_fit();
+        self.write().defaulted.shrink_to_fit();
     }
 
     fn remove_value(&mut self, property: PropertyId) -> Option<Value> {
         let i = self.find(property).ok()?;
-        Some(self.values.remove(i).1)
+        Some(self.write().values.remove(i).1)
     }
 
     fn forget_default(&mut self, property: PropertyId) {
-        if let Ok(i) = self.defaulted.binary_search(&property) {
-            self.defaulted.remove(i);
+        if let Ok(i) = self.read().defaulted.binary_search(&property) {
+            self.write().defaulted.remove(i);
         }
     }
 
     fn find(&self, property: PropertyId) -> Result<usize, usize> {
-        self.values.binary_search_by_key(&property, |(p, _)| *p)
+        self.read()
+            .values
+            .binary_search_by_key(&property, |(p, _)| *p)
     }
 }
