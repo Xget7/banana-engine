@@ -107,3 +107,6 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
 - Studio batch 137, 2026-12-31, simulation `cfe4b21024f25434`, renderer `ecb35c893a1b7459`, previous files in `graphics-before-batch137`.
   The optional native fleet runner overlaps simulation with rendering in groups of 16 and measures completion intervals and latency (BE-041).
   The standard player and editor are unchanged.
+- Studio batch 138, 2026-12-31, simulation `cfe4b21024f25434`, renderer `ecb35c893a1b7459`, previous files in `graphics-before-batch138`.
+  The optional native fleet test can compare selected captains in isolation and in groups at their original resolutions (BE-041).
+  The standard player and editor are unchanged.
