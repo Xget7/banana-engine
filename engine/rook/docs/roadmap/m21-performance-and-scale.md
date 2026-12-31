@@ -41,19 +41,26 @@ Run the native examples from `engine/rook` on a machine with a graphics adapter.
 ```sh
 cargo run --release -p rook-client --features multi-client-testing --example fleet -- shared 16
 cargo run --release -p rook-client --features multi-client-testing --example fleet -- independent 16
+cargo run --release -p rook-client --features multi-client-testing --example fleet -- independent 64 --views=49,1,17,33
 ```
 
-The [fleet example](../../crates/rook-client/examples/fleet/main.rs) keeps 64 client worlds active.
+The [fleet example](../../crates/rook-client/examples/fleet/main.rs) keeps 64 client worlds active by default.
 In `shared`, 64 players fire at one another across one server.
 In `independent`, each player has a separate server with 63 automated ships.
 Ships replace humanoid avatars in both runs.
 The test checks each player's private property write, server reply, damage on every ship and changing pixels from every camera.
 It exits unsuccessfully on a failed check.
-An optional final argument names an existing directory for one PNG per client.
+An optional folder after the frame count names an existing directory for one PNG per client.
+Only `independent` accepts a single final `--views=...` argument after the frame count or folder.
+Use unique decimal captain IDs from 1 through 64 without signs, leading zeros or spaces.
+The last command runs four separate 64-ship battles and prints `view_ids=1,17,33,49`.
+For an isolated comparison run it again with `--views=49`.
+Only that server and client start.
+Captain 49 keeps the same bots, input settings, camera, resolution and capture name (`tablet-49.png`).
 The renderer saves each PNG before reading the next view.
 Use a separate capture run because encoding images changes CPU and wall time.
 
-Each group of 16 has its own display and input settings.
+Consecutive blocks of 16 IDs use the following profiles in order.
 
 | Profile | Logical viewport | Render target | Input |
 | --- | --- | --- | --- |
@@ -64,27 +71,30 @@ Each group of 16 has its own display and input settings.
 
 The rendering thread starts the GPU while the main thread creates the sessions.
 The main thread keeps each Luau VM and its scene cache.
-For each group it hands the renderer 16 scenes, their changes and the simulation time.
+For each group it hands the renderer the selected scenes, their changes and the simulation time.
 The handoff waits until the renderer takes the group, so the simulation can prepare one more group while the GPU draws.
 Each scene returns to its own cache in camera order.
-Before starting the next round, the simulation waits for all 64 scenes to return.
-The renderer returns the final scene after the GPU has finished at least half of the last group, limiting overlap between rounds to eight cameras.
+Before starting the next round, the simulation waits for all active scenes to return.
+If the final group has more than eight cameras, the renderer waits until all but eight have finished on the GPU before returning the final scene.
 Each independent server steps once before its view.
 The shared server steps once before the first group.
-The test checks that all 64 simulation clocks agree in every round.
+The test checks that all active simulation clocks agree in every round.
 
 Startup runs through the last view's first frame.
-The test reads back the first two rounds and finishes pixel checks before timed steps start.
-One GPU draws all 64 cameras in sequence per round, reuses one full-resolution target per profile and finishes each group before taking another.
+The test finishes pending uploads before each readback so a lone camera sees the same sky as a full run.
+It reads back the first two rounds and finishes pixel checks before timed steps start.
+One GPU draws every active camera in sequence per round, reuses one full-resolution target per profile and finishes each group before taking another.
 Each round advances the fixed simulation clock by one step even if drawing takes longer.
 
 FPS per view counts completed rounds per wall second.
+Total FPS multiplies that rate by the active camera count.
 Round p50, p95, p99 and maximum measure intervals between completions, including the initial step and final GPU wait in the run.
 Latency p95 measures from starting the simulation round through completing its last camera.
 Overlapping rounds can increase latency even as throughput rises.
 Simulation, scene extraction, command recording and time blocked on the GPU are wall times per round and can overlap.
 The GPU wait excludes work the GPU finished before the wait.
-Each profile's mean draw time covers applying its scenes, drawing and waiting for the GPU, excluding simulation and extraction.
+Only active profiles are reported.
+Mean draw time per selected camera in each profile covers applying its scenes, drawing and waiting for the GPU, excluding simulation and extraction.
 The main pass counts report triangles and draw calls across measured frames.
 The results describe the host running Banana Engine.
 Physical device performance and Roblox runtime performance require separate measurements.
