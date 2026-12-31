@@ -2472,6 +2472,23 @@ body.immersive #planner .point-card {
   padding: 2px 7px;
   white-space: normal;
 }
+#planner .flow ol > li[data-split] :is(.agent > summary, div.agent) {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 1px 6px;
+  padding: 4px 3px;
+}
+#planner .flow ol > li[data-split] .agent .robot {
+  width: 24px;
+  height: 24px;
+}
+#planner .flow ol > li[data-split] .agent span[data-state] {
+  padding-inline: 5px;
+}
+#planner .flow ol > li[data-split] .agent span[data-state]::before {
+  width: 4px;
+  height: 4px;
+  margin-right: 4px;
+}
 #planner .agent li {
   color: #d5d6d9;
 }
