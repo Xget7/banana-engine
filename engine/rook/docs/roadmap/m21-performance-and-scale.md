@@ -50,7 +50,8 @@ Ships replace humanoid avatars in both runs.
 The test checks each player's private property write, server reply, damage on every ship and changing pixels from every camera.
 It exits unsuccessfully on a failed check.
 An optional final argument names an existing directory for one PNG per client.
-Use a separate capture run because retaining images adds memory.
+The renderer saves each PNG before reading the next view.
+Use a separate capture run because encoding images changes CPU and wall time.
 
 Each group of 16 has its own display and input settings.
 
@@ -61,13 +62,30 @@ Each group of 16 has its own display and input settings.
 | Phone | 844 x 390 | 2532 x 1170 | Touch enabled |
 | Tablet | 1024 x 768 | 2048 x 1536 | Touch enabled |
 
-One GPU draws the 64 views in sequence each simulation step.
-The test reads back the first two rounds for pixel checks and counts startup through the last view's first frame.
-Timed rounds reuse one full-resolution target per profile and wait for the GPU after each group of 16.
-They include simulation, scene changes and rendering.
-Each profile's mean draw time includes its scene updates and GPU wait.
-FPS per view counts completed rounds per wall second.
+The rendering thread starts the GPU while the main thread creates the sessions.
+The main thread keeps each Luau VM and its scene cache.
+For each group it hands the renderer 16 scenes, their changes and the simulation time.
+The handoff waits until the renderer takes the group, so the simulation can prepare one more group while the GPU draws.
+Each scene returns to its own cache in camera order.
+Before starting the next round, the simulation waits for all 64 scenes to return.
+The renderer returns the final scene after the GPU has finished at least half of the last group, limiting overlap between rounds to eight cameras.
+Each independent server steps once before its view.
+The shared server steps once before the first group.
+The test checks that all 64 simulation clocks agree in every round.
+
+Startup runs through the last view's first frame.
+The test reads back the first two rounds and finishes pixel checks before timed steps start.
+One GPU draws all 64 cameras in sequence per round, reuses one full-resolution target per profile and finishes each group before taking another.
 Each round advances the fixed simulation clock by one step even if drawing takes longer.
+
+FPS per view counts completed rounds per wall second.
+Round p50, p95, p99 and maximum measure intervals between completions, including the initial step and final GPU wait in the run.
+Latency p95 measures from starting the simulation round through completing its last camera.
+Overlapping rounds can increase latency even as throughput rises.
+Simulation, scene extraction, command recording and time blocked on the GPU are wall times per round and can overlap.
+The GPU wait excludes work the GPU finished before the wait.
+Each profile's mean draw time covers applying its scenes, drawing and waiting for the GPU, excluding simulation and extraction.
+The main pass counts report triangles and draw calls across measured frames.
 The results describe the host running Banana Engine.
 Physical device performance and Roblox runtime performance require separate measurements.
 
