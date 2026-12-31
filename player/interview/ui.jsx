@@ -1202,7 +1202,7 @@ function Workers({
 const underway = ({ jobs }) => jobs.find(({ state }) => state === 'running' || state === 'ready');
 const finished = ({ tasks }) => tasks.filter(({ state }) => state === 'verified').length;
 
-function stage({ build, jobs }) {
+function stage({ build, jobs }, stopped) {
   const job = underway({ jobs });
   if (job) {
     const done = finished(job);
@@ -1211,7 +1211,7 @@ function stage({ build, jobs }) {
     return (retry ? 'Repairing ' : 'Building ') + done + '/' + job.tasks.length;
   }
   if (build === 'active') return 'Planning';
-  return jobs.some(({ state }) => state === 'blocked') ? 'Blocked' : '';
+  return stopped && jobs.some(({ state }) => state === 'blocked') ? 'Blocked' : '';
 }
 
 const itemStates = {
@@ -1282,19 +1282,15 @@ function LiveWork({
       }),
     );
   const stalled = proposal?.state === 'approved' && activity.build === 'failed';
-  const status = activity && stage(activity);
+  const stopped = !work.hud || work.stuck?.length > 0;
+  const status = activity && stage(activity, stopped);
   const versions = [...new Set(work.units.map(({ job }) => job))];
   const latest = work.units.findLast(({ job }) => job === work.undo)?.id;
   return (
     <div className="live-work">
       {card()}
       {status && (
-        <p
-          role="status"
-          className={
-            work.hud && (status !== 'Blocked' || work.stuck?.length) ? 'spoken' : undefined
-          }
-        >
+        <p role="status" className={work.hud ? 'spoken' : undefined}>
           {status}
         </p>
       )}

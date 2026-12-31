@@ -384,6 +384,13 @@ try {
     "host.stuck=[];host.jobs=[];host.game=undefined;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
   );
   await until("el('.overview').innerText.trim()==='No game yet'", 'an empty project');
+  const said = "(el('.live-work > p[role=status]')?.innerText??'')";
+  await read("stream.show({data:JSON.stringify({build:'active',jobs:[]})})");
+  await until(`${said}==='Planning'`, 'a new build is planned');
+  await read(
+    "stream.show({data:JSON.stringify({build:'idle',jobs:[{id:'left',state:'blocked',tasks:[]}]})})",
+  );
+  await until(`${said}===''`, 'a build that left the list is not called blocked');
   await read("host.stuck=host.old;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
   await until("el('#robots-tab span').innerText==='1'", 'the stopped robot is counted');
   await read("el('#overview-tab').focus()");

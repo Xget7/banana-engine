@@ -52,6 +52,7 @@ Keep the raw job log behind **Jobs** in that tab.
 Give working, repairing, asking and ready for review their own color in the list and over the robot.
 Keep the public reason for a failed request or retry with its original chat message, even when Robots is closed.
 Give a build that stopped early, also before this visit, the row of the robot that failed, with its finished pieces, its reason and one **Try again** button.
+Show only the newest stopped build, and let the older ones leave the list by themselves.
 Continue a stopped build only on that click, because it spends money.
 Keep the profile in the footer.
 Use smaller text for the profile and status than for the robot’s name.
