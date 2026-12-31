@@ -45,6 +45,7 @@ windows-sys = { workspace = true, optional = true, features = [
 ] }
 
 [dev-dependencies]
+wgpu.workspace = true
 rook-lua-interface.workspace = true
 rook-platform = { workspace = true, features = ["native"] }
 rook-reflection.workspace = true

@@ -287,7 +287,7 @@ impl ServerHost {
             return Err(EngineError::Closing);
         }
         let mut sent = std::mem::take(&mut self.pending);
-        self.route_outbox(&self.active(), &mut sent);
+        self.route_outbox(&self.active(), &mut |index, msg| sent.push((index, msg)));
         self.pending = sent;
         self.next_session = self.next_session.wrapping_add(1);
         let session_key = rook_lua::new_session_key(self.next_session);
@@ -516,36 +516,37 @@ impl ServerHost {
     /// Afterwards the server's journal is trimmed.
     pub fn updates(&mut self) -> Vec<(usize, ToClient)> {
         let mut out = Vec::new();
-        self.route_outbox(&self.active(), &mut out);
+        self.send_updates(|index, msg| out.push((index, msg)));
+        out
+    }
+
+    pub(crate) fn send_updates(&mut self, mut send: impl FnMut(usize, ToClient)) {
+        self.route_outbox(&self.active(), &mut send);
         self.server.read_journal();
         self.note_changes();
         self.restream(0..self.clients.len());
-        let updates = {
+        {
             let w = self.server.runtime().world();
             let time = w.scheduler.now();
-            self.clients
-                .iter_mut()
-                .map(|c| {
-                    stamp(&mut c.moved, time);
-                    let last = std::mem::take(&mut c.final_updates);
-                    let updates = if c.player.is_some() || last {
-                        let mut updates = c.source.updates(&w.dom);
-                        for part in c.handed.drain(..) {
-                            updates.extend(c.source.velocities(&w.dom, part));
-                        }
-                        updates
-                    } else {
-                        Vec::new()
-                    };
-                    if last {
-                        c.source = Source::new(None);
+            for (index, c) in self.clients.iter_mut().enumerate() {
+                stamp(&mut c.moved, time);
+                let last = std::mem::take(&mut c.final_updates);
+                let updates = if c.player.is_some() || last {
+                    let mut updates = c.source.updates(&w.dom);
+                    for part in c.handed.drain(..) {
+                        updates.extend(c.source.velocities(&w.dom, part));
                     }
-                    ToClient::Updates { time, updates }
-                })
-                .enumerate()
-                .collect::<Vec<_>>()
-        };
-        out.extend(updates);
+                    updates
+                } else {
+                    Vec::new()
+                };
+                if last {
+                    c.source = Source::new(None);
+                }
+                send(index, ToClient::Updates { time, updates });
+            }
+        }
+        let mut out = Vec::new();
         self.tell_tracks(&mut out);
         self.tell_deaths(&mut out);
         self.tell_states(&mut out);
@@ -556,7 +557,9 @@ impl ServerHost {
         // What the looks put on wear is in these updates, so the clients
         // can hear of them from now.
         self.dressed.extend(self.server.runtime().take_dressed());
-        out
+        for (index, msg) in out {
+            send(index, msg);
+        }
     }
 
     fn tell_tracks(&mut self, out: &mut Vec<(usize, ToClient)>) {
@@ -747,8 +750,16 @@ impl ServerHost {
     /// client each goes to. An invoke to a player with no client fails at
     /// once.
     pub fn outgoing(&mut self) -> Vec<(usize, ToClient)> {
+        let mut out = Vec::new();
+        self.send_outgoing(|index, msg| out.push((index, msg)));
+        out
+    }
+
+    pub(crate) fn send_outgoing(&mut self, mut send: impl FnMut(usize, ToClient)) {
         self.drain_kick_requests();
-        let mut out = std::mem::take(&mut self.pending);
+        for (index, msg) in std::mem::take(&mut self.pending) {
+            send(index, msg);
+        }
         let active = self.active();
         // Each connected client hears what it owns when that changes.
         for &i in &active {
@@ -763,7 +774,7 @@ impl ServerHost {
                 let new = owned.parts.iter().filter(|p| had.binary_search(p).is_err());
                 link.handed.extend(new);
                 link.owned = owned.clone();
-                out.push((i, ToClient::Owned(owned)));
+                send(i, ToClient::Owned(owned));
             }
             let link = &mut self.clients[i];
             let character = (link.owned.character)
@@ -781,9 +792,9 @@ impl ServerHost {
                 // Copied for each client but the last, which takes them.
                 let (&last, rest) = active.split_last().expect("active is not empty");
                 for &i in rest {
-                    out.push((i, ToClient::Effects(calls.clone())));
+                    send(i, ToClient::Effects(calls.clone()));
                 }
-                out.push((last, ToClient::Effects(calls)));
+                send(last, ToClient::Effects(calls));
             }
         } else if !self.server.drawn() {
             // No client and no renderer of its own: nobody draws them.
@@ -793,11 +804,15 @@ impl ServerHost {
         // Every connected client hears of a look put on, after the updates
         // that carry it.
         for dressed in std::mem::take(&mut self.dressed) {
-            out.extend(active.iter().map(|&i| (i, ToClient::Dressed(dressed))));
+            for &i in &active {
+                send(i, ToClient::Dressed(dressed));
+            }
         }
         let slots = self.server.runtime().take_material_slot_changes();
         if !slots.is_empty() {
-            out.extend((active.iter()).map(|&i| (i, ToClient::MaterialSlots(slots.clone()))));
+            for &i in &active {
+                send(i, ToClient::MaterialSlots(slots.clone()));
+            }
         }
         // A server script's activation reaches the client whose character
         // holds the Tool.
@@ -811,11 +826,10 @@ impl ServerHost {
                 holder.is_some() && w.dom.ref_property(player, "Character") == holder
             });
             if let Some(i) = client {
-                out.push((i, ToClient::ActivateTool(activation)));
+                send(i, ToClient::ActivateTool(activation));
             }
         }
-        self.route_outbox(&active, &mut out);
-        out
+        self.route_outbox(&active, &mut send);
     }
 
     fn active(&self) -> Vec<usize> {
@@ -827,7 +841,7 @@ impl ServerHost {
             .collect()
     }
 
-    fn replicate_until(&mut self, index: usize, at: u64, out: &mut Vec<(usize, ToClient)>) {
+    fn replicate_until(&mut self, index: usize, at: u64, send: &mut dyn FnMut(usize, ToClient)) {
         self.restream(index..index + 1);
         let w = self.server.runtime().world();
         let link = &mut self.clients[index];
@@ -837,11 +851,11 @@ impl ServerHost {
         let updates = link.source.updates_until(&w.dom, at);
         if !updates.is_empty() {
             let time = w.scheduler.now();
-            out.push((index, ToClient::Updates { time, updates }));
+            send(index, ToClient::Updates { time, updates });
         }
     }
 
-    fn tell_clips(&mut self, active: &[usize], out: &mut Vec<(usize, ToClient)>) {
+    fn tell_clips(&mut self, active: &[usize], send: &mut dyn FnMut(usize, ToClient)) {
         for &i in active {
             let link = &mut self.clients[i];
             let Some(player) = link.player else {
@@ -853,13 +867,13 @@ impl ServerHost {
                 .offered_clips(player, &link.told_clips)
             {
                 link.told_clips.insert(clip.id.clone());
-                out.push((i, ToClient::Clip(Arc::new(clip))));
+                send(i, ToClient::Clip(Arc::new(clip)));
             }
         }
     }
 
-    fn route_outbox(&mut self, active: &[usize], out: &mut Vec<(usize, ToClient)>) {
-        self.tell_clips(active, out);
+    fn route_outbox(&mut self, active: &[usize], send: &mut dyn FnMut(usize, ToClient)) {
+        self.tell_clips(active, send);
         let mut sends: Vec<(usize, RemoteKind)> = Vec::new();
         let outbox = self.server.runtime().take_outbox_at();
         if !outbox.is_empty() {
@@ -867,18 +881,18 @@ impl ServerHost {
         }
         for (at, msg) in outbox {
             let RemoteMessage { remote, kind, args } = msg;
-            let mut send = |index: usize, kind: RemoteKind| sends.push((index, kind));
+            let mut queue = |index: usize, kind: RemoteKind| sends.push((index, kind));
             match kind {
                 RemoteKind::FireClient { player } => {
                     for &i in active {
                         if self.clients[i].player == Some(player) {
-                            send(i, RemoteKind::FireClient { player });
+                            queue(i, RemoteKind::FireClient { player });
                         }
                     }
                 }
                 RemoteKind::FireAllClients => {
                     for &i in active {
-                        send(i, RemoteKind::FireAllClients);
+                        queue(i, RemoteKind::FireAllClients);
                     }
                 }
                 RemoteKind::InvokeClient { player, call } => {
@@ -889,7 +903,7 @@ impl ServerHost {
                     {
                         Some(i) => {
                             self.pending_invokes.insert(call, i);
-                            send(i, RemoteKind::InvokeClient { player, call });
+                            queue(i, RemoteKind::InvokeClient { player, call });
                         }
                         None => self.server.runtime().deliver_reply(
                             call,
@@ -902,7 +916,7 @@ impl ServerHost {
                     if let Some((index, original)) = self.calls.remove(&call)
                         && active.contains(&index)
                     {
-                        send(index, RemoteKind::Reply { call: original, ok });
+                        queue(index, RemoteKind::Reply { call: original, ok });
                     }
                 }
                 RemoteKind::FireServer | RemoteKind::InvokeServer { .. } => {}
@@ -910,7 +924,7 @@ impl ServerHost {
             // The arguments are copied for each client but the last, which
             // takes them.
             for &(index, _) in &sends {
-                self.replicate_until(index, at, out);
+                self.replicate_until(index, at, send);
             }
             let last = sends.pop();
             for (index, kind) in sends.drain(..) {
@@ -919,11 +933,11 @@ impl ServerHost {
                     kind,
                     args: args.clone(),
                 };
-                out.push((index, ToClient::Remote(message)));
+                send(index, ToClient::Remote(message));
             }
             if let Some((index, kind)) = last {
                 let message = RemoteMessage { remote, kind, args };
-                out.push((index, ToClient::Remote(message)));
+                send(index, ToClient::Remote(message));
             }
         }
     }

@@ -30,3 +30,48 @@
      how far Studio's rings reach at lower graphics quality.
 3. StreamingEnabled as Roblox does it, server and client.
 4. Script performance where the corpus run shows it matters.
+
+## Multiplayer stress tests
+
+Run the native examples from `engine/rook` on a machine with a graphics adapter.
+
+```sh
+cargo run --release -p rook-client --example fleet -- shared 16
+cargo run --release -p rook-client --example fleet -- independent 16
+```
+
+The [fleet example](../../crates/rook-client/examples/fleet/main.rs) keeps 64 client worlds active.
+In `shared`, 64 players fire at one another across one server.
+In `independent`, each player has a separate server with 63 automated ships.
+Ships replace humanoid avatars in both runs.
+The test checks each player's private property write, server reply, damage on every ship and changing pixels from every camera.
+It exits unsuccessfully on a failed check.
+An optional final argument names an existing directory for one PNG per client.
+Use a separate capture run because retaining images adds memory.
+
+Each group of 16 has its own display and input settings.
+
+| Profile | Logical viewport | Render target | Input |
+| --- | --- | --- | --- |
+| Desktop | 1920 x 1080 | 1920 x 1080 | Mouse and keyboard |
+| Controller | 1920 x 1080 | 1920 x 1080 | Gamepad connected |
+| Phone | 844 x 390 | 2532 x 1170 | Touch enabled |
+| Tablet | 1024 x 768 | 2048 x 1536 | Touch enabled |
+
+One GPU draws the 64 views in sequence each simulation step.
+The test reads back the first two rounds for pixel checks and counts startup through the last view's first frame.
+Timed rounds reuse one full-resolution target per profile and wait for the GPU after each group of 16.
+They include simulation, scene changes and rendering.
+Each profile's mean draw time includes its scene updates and GPU wait.
+FPS per view counts completed rounds per wall second.
+Each round advances the fixed simulation clock by one step even if drawing takes longer.
+The results describe the host running Banana Engine.
+Physical device performance and Roblox runtime performance require separate measurements.
+
+On Linux, run the built executable under `/usr/bin/time -v` for process CPU time and maximum resident memory.
+Measure the same binary profile, workload and screen count on both revisions.
+For a separate test of 64 default avatars with client and server scripts, use this command.
+
+```sh
+cargo test --release -p rook-engine --lib sixty_four_clients_finish_one_round -- --ignored
+```

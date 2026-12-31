@@ -41,6 +41,7 @@ Run them from the engine's root unless the example changes directory, and use ab
 | What is in this place? | [`cargo xtask dump`](#read-a-place) |
 | What do its scripts print? | [`cargo xtask run-headless`](#run-its-scripts) |
 | Does this behavior work? | [`node engine/probe.mjs`](#check-a-behavior) |
+| How do 64 rendered clients perform in a synthetic battle? | [Fleet benchmark](../engine/rook/docs/roadmap/m21-performance-and-scale.md#multiplayer-stress-tests) |
 | What does this model look like? | [`node web/photos/photograph.mjs`](#photograph-a-model) |
 | How does it play? | [`npm start`](#play-it) |
 

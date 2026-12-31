@@ -996,3 +996,67 @@ fn the_mouse_names_the_face_it_points_at() {
         );
     }
 }
+
+#[test]
+#[ignore = "runs a full 64-player round"]
+fn sixty_four_clients_finish_one_round() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Round",
+        r#"
+        local event = Instance.new("RemoteEvent")
+        event.Name = "Round"
+        event.Parent = workspace
+        local ready, count = {}, 0
+        event.OnServerEvent:Connect(function(player, score)
+            assert(not ready[player] and score == player.UserId + 64)
+            assert(workspace.Score.Value == -1)
+            ready[player] = true
+            count += 1
+            if count == 64 then
+                for _, p in game.Players:GetPlayers() do
+                    event:FireClient(p, p.UserId)
+                end
+                workspace.Score.Value = count
+                print(count)
+            end
+        end)
+        task.wait()
+        local score = Instance.new("IntValue")
+        score.Name = "Score"
+        score.Value = -1
+        score.Parent = workspace
+    "#,
+    );
+    add_local_script(
+        &server,
+        "Ready",
+        r#"
+        local id = game.Players.LocalPlayer.UserId
+        local event = workspace:WaitForChild("Round")
+        local score = workspace:WaitForChild("Score")
+        assert(score.Value == -1)
+        score.Value = id + 64
+        event.OnClientEvent:Connect(function(recipient)
+            assert(recipient == id and score.Value == id + 64)
+            print(recipient)
+        end)
+        event:FireServer(score.Value)
+        score.Changed:Wait()
+        assert(score.Value == 64)
+        print(#game.Players:GetPlayers())
+    "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    for id in 1..=64 {
+        session.join(&format!("Player{id}"), id).unwrap();
+    }
+    session.run_for(0.3);
+    assert_eq!(lines(session.server()), ["64"]);
+    for (index, client) in session.clients().enumerate() {
+        assert_eq!(lines(client), [(index + 1).to_string(), "64".into()]);
+    }
+}
