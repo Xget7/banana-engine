@@ -2,10 +2,17 @@ import assert from 'node:assert/strict';
 import { openTab } from '../../web/tab.mjs';
 
 const tab = await openTab({
+  focused: true,
   env: { ADDON: '../player', WORLD: 'baseplate.rbxlx', RELAY_REPLAY: '1' },
   early: [
     `
     window.gameInputs=[];
+    document.addEventListener('fullscreenerror',()=>{window.denied=true});
+    const connect=AudioWorkletNode.prototype.connect;
+    AudioWorkletNode.prototype.connect=function(output,...args) {
+      window.gameOutput=output;
+      return connect.call(this,output,...args);
+    };
     const post=Worker.prototype.postMessage;
     Worker.prototype.postMessage=function(data,...args) {
       if (document.body?.classList.contains('immersive')) {
@@ -26,7 +33,33 @@ const mouse = (type, x, y, buttons) =>
   send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
 try {
   await tab.playable();
-  await read('document.querySelector("#planner .hide-editor").click()');
+  const press = async (selector) => {
+    const [x, y] = await read(`(() => {
+      const box=document.querySelector('${selector}').getBoundingClientRect();
+      return [box.left+box.width/2,box.top+box.height/2];
+    })()`);
+    await mouse('mousePressed', x, y, 1);
+    await mouse('mouseReleased', x, y, 0);
+  };
+  await press('#planner .sound');
+  assert.equal(await read('gameOutput.gain?.value'), 0, 'speaker cuts game audio');
+  await press('#planner .sound');
+  assert.equal(await read('gameOutput.gain.value'), 1);
+  await press('#planner .hide-editor');
+  await tab.until(
+    '!!document.fullscreenElement || !document.fullscreenEnabled || window.denied',
+    'fullscreen',
+    3000,
+  );
+  console.log('native fullscreen', await read('!!document.fullscreenElement'));
+  await tab.keep('editor-fullscreen');
+  await press('#planner .show-editor');
+  await tab.until(
+    '!document.fullscreenElement && document.querySelector("#planner aside").checkVisibility()',
+    'return to editor',
+    3000,
+  );
+  await key('F8', 'F8', 119);
   const center = await read('innerWidth / 2');
   await mouse('mousePressed', center, 6, 1);
   await mouse('mouseReleased', center, 6, 0);

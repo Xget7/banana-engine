@@ -19,4 +19,5 @@ Under reduced motion, skip the pulse and roaming.
 Honor reduced motion in the editor and board iframe.
 Allow a short tap on deliberate actions and a resolving chord on acceptance.
 Use the shared [feedback module](../../player/feedback.js) and respect the speaker switch on reload.
-Do not change game audio when the interface is muted.
+Route the game, character and interface through the same output gain so the speaker button silences all three.
+The [immersive check](../../player/tests/immersive.mjs) exercises mute, unmute and the return to the editor.

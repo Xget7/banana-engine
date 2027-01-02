@@ -122,7 +122,6 @@ header {
 .brand img {
   width: 26px;
   height: 26px;
-  filter: brightness(0) invert(1);
 }
 .slash {
   font: var(--type-item);

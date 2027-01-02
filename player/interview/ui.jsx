@@ -40,7 +40,7 @@ import {
   shortLabel,
   targetName,
 } from './runtime/omnibox.js';
-import { flows, lead, thingGroups, thingStates } from './runtime/overview.js';
+import { connections, flows, lead, thingGroups, thingStates } from './runtime/overview.js';
 import { received, savedRequests, saveRequests } from './runtime/retries.js';
 import { revise, sections } from './runtime/sections.js';
 import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
@@ -63,7 +63,7 @@ const faces = [
 
 function Robot({ role }) {
   const face = faces.indexOf(role);
-  if (face < 0) return <img className="robot" src="./banana.svg" alt="" draggable={false} />;
+  if (face < 0) return <img className="robot" src="./banana.png" alt="" draggable={false} />;
   return <span aria-hidden="true" className="robot" data-role={role} style={{ '--face': face }} />;
 }
 
@@ -809,29 +809,24 @@ function Team({ nameOf, team, stuck, review, retry, discard }) {
 
 function Agent({ cell, stopped, nameOf }) {
   const { role, parts, done, step } = cell;
-  const held = { queue: 'Waiting', stuck: stopped?.reason };
-  const status = step === 'check' ? 'Finished' : ((stopped && held[step]) ?? stepLabel(cell));
+  const labels = { check: 'Finished', stuck: 'Failed', queue: stopped && 'Waiting' };
   const label = (
     <>
       <Robot role={role} />
-      <b>{roles[role] ?? nameOf(role) ?? role}</b>
-      <span data-state={stepState(cell)}>{status}</span>
+      <b>
+        {roles[role] ?? nameOf(role) ?? role}
+        {parts.length > 1 && <Icon name="chevron" />}
+      </b>
+      <span data-state={stepState(cell)}>{labels[step] || stepLabel(cell)}</span>
     </>
   );
   if (parts.length < 2) return <div className="agent">{label}</div>;
   return (
     <details className="agent">
-      <summary>
-        {label}
-        <small>
-          {done}/{parts.length}
-        </small>
-        <span className="parts" aria-hidden="true">
-          {parts.map(({ id, step }) => (
-            <i key={id} data-state={step} />
-          ))}
-        </span>
-      </summary>
+      <summary>{label}</summary>
+      <small>
+        {done} of {parts.length} parts finished
+      </small>
       <ul>
         {parts.map(({ id, name, step }) => (
           <li key={id} data-state={step}>
@@ -843,10 +838,67 @@ function Agent({ cell, stopped, nameOf }) {
   );
 }
 
+function BuildGraph({ cells, failed, recovery, nameOf, stopped }) {
+  const links = connections(cells);
+  const branches = new Set(links.filter(({ from, to }) => to > from + 1).map(({ from }) => from));
+  const lanes = [...branches];
+  const depends = Map.groupBy(links, ({ to }) => to);
+  return (
+    <ol className="build-graph" style={{ '--lanes': Math.min(4, lanes.length) }}>
+      {links.map(({ from, to }) => (
+        <li
+          key={from + '-' + to}
+          className="connection"
+          aria-hidden="true"
+          data-branch={to > from + 1 || undefined}
+          style={{ gridRow: from + 1 + ' / ' + (to + 1), '--lane': lanes.indexOf(from) % 4 }}
+        />
+      ))}
+      {cells.map((cell, row) => (
+        <li
+          key={cell.parts[0]?.id ?? cell.role}
+          style={{ gridRow: row + 1 }}
+          aria-description={
+            depends.has(row)
+              ? 'Depends on ' +
+                depends
+                  .get(row)
+                  .map(
+                    ({ from }) =>
+                      roles[cells[from].role] ?? nameOf(cells[from].role) ?? cells[from].role,
+                  )
+                  .join(', ')
+              : undefined
+          }
+          data-failed={cell === failed || undefined}
+        >
+          <Agent cell={cell} stopped={stopped} nameOf={nameOf} />
+          {cell === failed && recovery}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function Flow({ flow, nameOf, review, retry, discard }) {
   const { job, state, title, stopped, done, total, stages } = flow;
-  const failed = stages.flat().find(({ step }) => step === 'stuck');
-  const heading = title ?? (state === 'review' ? 'Ready for review' : 'Building');
+  const cells = stages.flat();
+  const failed =
+    cells.find((cell) => cell.parts.some((part) => part.id === stopped?.task)) ??
+    cells.find(({ step }) => step === 'stuck');
+  const heading =
+    title ?? (stopped ? 'Build stopped' : state === 'review' ? 'Ready for review' : 'Building');
+  const recovery = stopped && (
+    <div className="stopped">
+      <p>{stopped.reason}</p>
+      <StuckChoices
+        item={stopped}
+        name={roles[stopped.profile] ?? nameOf(failed?.role ?? stopped.role)}
+        retry={retry}
+        discard={discard}
+      />
+    </div>
+  );
   return (
     <section className="flow" aria-label={heading}>
       {(title || total > 1) && (
@@ -854,46 +906,20 @@ function Flow({ flow, nameOf, review, retry, discard }) {
           <span dir="auto">{heading}</span>
           {total > 1 && (
             <small>
-              {done}/{total}
+              {done} of {total} done
             </small>
           )}
         </h3>
       )}
       {total > 1 && <progress value={done} max={total} aria-label="Finished parts" />}
-      <ol>
-        {stages.map((stage, index) => (
-          <li
-            key={index}
-            data-live={stage.some(building) || undefined}
-            data-split={stage.length > 1 || undefined}
-          >
-            {stage.map((cell) => (
-              <Agent key={cell.role} cell={cell} stopped={stopped} nameOf={nameOf} />
-            ))}
-            {stopped && stage.includes(failed) && (
-              <div className="stopped">
-                <StuckChoices
-                  item={stopped}
-                  name={roles[stopped.profile] ?? nameOf(failed.role) ?? failed.role}
-                  retry={retry}
-                  discard={discard}
-                />
-              </div>
-            )}
-          </li>
-        ))}
-      </ol>
-      {stopped && !failed && (
-        <div className="stopped">
-          <p>{stopped.reason}</p>
-          <StuckChoices
-            item={stopped}
-            name={roles[stopped.profile] ?? nameOf(stopped.role)}
-            retry={retry}
-            discard={discard}
-          />
-        </div>
-      )}
+      <BuildGraph
+        cells={cells}
+        failed={failed}
+        recovery={recovery}
+        nameOf={nameOf}
+        stopped={stopped}
+      />
+      {!failed && recovery}
       {state === 'review' && (
         <button type="button" className="save-goal" onClick={() => review(job)}>
           Review
@@ -1027,7 +1053,17 @@ function Overview({ jobs, team, stuck, game, nameOf, review, retry, discard }) {
           discard={discard}
         />
       ))}
-      {game && <GameMap game={game} />}
+      {game &&
+        (found.length ? (
+          <details className="game-plan">
+            <summary>
+              Game plan <Icon name="chevron" />
+            </summary>
+            <GameMap game={game} />
+          </details>
+        ) : (
+          <GameMap game={game} />
+        ))}
     </div>
   );
 }
@@ -1268,7 +1304,7 @@ function LiveWork({
   drawing,
   localWorld,
 }) {
-  const [folded, setFolded] = useState(false);
+  const [folded, setFolded] = useState(true);
   const uncovered = work.hud ? [] : work.reviews;
   const [mounted, setMounted] = useState(new Map());
   const [busy, setBusy] = useState(false);
@@ -1359,12 +1395,6 @@ function LiveWork({
     const age = (at) => at && <time>{elapsed(at, Date.now())}</time>;
     return (
       <section className="project-card" aria-label="Project">
-        {localWorld && (
-          <a href="/world" download title="Original place">
-            <Icon name="download" />
-            {work.units.length ? 'Download original' : 'Download'}
-          </a>
-        )}
         {!latest && work.undo && (
           <div className="version-zero" data-change>
             <Icon name="edit" />
@@ -1422,6 +1452,16 @@ function LiveWork({
         <div className="version-zero" hidden={folded && work.units.length > 0}>
           <small>v0</small>
           <b>Starting place</b>
+          {localWorld && (
+            <a
+              href="/world"
+              download
+              aria-label="Download original place"
+              title="Download original place"
+            >
+              <Icon name="download" />
+            </a>
+          )}
         </div>
       </section>
     );
@@ -1743,44 +1783,9 @@ const additions = [
   ['spark', 'Checkpoint sparkle', 'Add a burst of sparkles when a player reaches a checkpoint.'],
 ];
 
-const introKey = 'banana.first-game.v1';
-
-function FirstGame({ composer }) {
-  const [hidden, setHidden] = useState(() => {
-    try {
-      return !!sessionStorage.getItem(introKey);
-    } catch {
-      return false;
-    }
-  });
-  function dismiss() {
-    setHidden(true);
-    try {
-      sessionStorage.setItem(introKey, 'closed');
-    } catch {
-      return;
-    }
-  }
-  if (hidden) return null;
-  return (
-    <section className="first-game" data-stage="idea" aria-label="New project">
-      <img src="./first-game.png" alt="" draggable={false} />
-      <Action name="close" label="Dismiss tutorial" className="intro-dismiss" onClick={dismiss} />
-      <div className="intro-body">
-        <h2>New project</h2>
-        <button type="button" data-do="interview" onClick={() => composer.current?.offerIdeas()}>
-          Start in chat
-        </button>
-        <Icon name="send" />
-      </div>
-    </section>
-  );
-}
-
 function ProjectRail({
   player,
   brief,
-  children,
   freeze,
   localWorld,
   workflow,
@@ -1808,11 +1813,10 @@ function ProjectRail({
     <>
       <aside aria-label="Banana workspace">
         <header>
-          <img src="./banana.svg" alt="" draggable={false} />
+          <img src="./banana.png" alt="" draggable={false} />
           <strong>Banana</strong>
         </header>
         <div className="rail-scroll">
-          {children}
           {workflow}
           <section className="project">
             {brief && (
@@ -1872,20 +1876,22 @@ function ProjectRail({
                 <Icon name="leave" />
               </button>
             )}
-            <button className="sound" type="button" aria-label="Interface sounds" />
+            <button className="sound" type="button" aria-label="Sound" />
             <button
               type="button"
               className="hide-editor"
-              aria-label="Immersive mode"
+              aria-label="Full screen"
               aria-keyshortcuts="F8"
-              title="Immersive mode (F8)"
-              onClick={() => document.querySelector('#planner .immerse').click()}
+              title="Full screen"
             >
               <Icon name="expand" />
             </button>
           </div>
         </footer>
       </aside>
+      <button type="button" className="show-editor" aria-keyshortcuts="F8">
+        <Icon name="shrink" /> Show editor
+      </button>
       <button type="button" data-do="toggle" aria-label="Toggle planner" />
       <div className="game-actions">
         <button
@@ -4294,9 +4300,6 @@ function Composer({
       }
     },
     open,
-    offerIdeas() {
-      if (!card && !busy && !answer.current.value.trim()) setPopup('ideas');
-    },
   }));
   async function sendAimed(message) {
     const target = aimed;
@@ -4831,9 +4834,7 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
         busy={busy}
         queued={todo?.length}
         design={() => composer.current.design()}
-      >
-        {!card && <FirstGame composer={composer} />}
-      </ProjectRail>
+      />
       <Composer
         owner={account.player?.id ?? (account.available === false ? 'local' : null)}
         ref={composer}

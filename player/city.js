@@ -1,5 +1,16 @@
 // The shared player handles rendering. This add-on owns the city's loading art and death sound.
-export function attach({ view, audio, query, user, place, ready, worker, canvas, viewport }) {
+export function attach({
+  view,
+  audio,
+  audioOutput,
+  query,
+  user,
+  place,
+  ready,
+  worker,
+  canvas,
+  viewport,
+}) {
   // The web player owns the transition to gameplay and the final content warning.
   const joining = document.querySelector('#joining');
   if (!joining.hidden) {
@@ -45,7 +56,7 @@ export function attach({ view, audio, query, user, place, ready, worker, canvas,
     }
     const source = audio.createBufferSource();
     source.buffer = oof;
-    source.connect(audio.destination);
+    source.connect(audioOutput ?? audio.destination);
     source.start();
   }
 

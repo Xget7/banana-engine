@@ -13,7 +13,7 @@ const inspect = (body) =>
 const relay = (url) => fetch(origin + 'relay', { method: 'POST', headers: { 'x-relay-url': url } });
 test('served files match the installed build', async () => {
   assert.equal(await (await fetch(origin + 'planner.js')).text(), await bundleEditor());
-  for (const path of ['robots.png', 'first-game.png']) {
+  for (const path of ['robots.png', 'first-game.png', 'banana.png']) {
     const response = await fetch(origin + path);
     assert.equal(response.status, 200);
     assert.deepEqual(
@@ -30,7 +30,6 @@ test('served files match the installed build', async () => {
     'design.css',
     'planner.css',
     'interview.css',
-    'banana.svg',
     'arrival.luau',
     'point.luau',
     'spawn.luau',

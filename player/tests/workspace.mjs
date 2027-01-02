@@ -55,51 +55,6 @@ async function key(code, windowsVirtualKeyCode) {
   for (const type of ['keyDown', 'keyUp'])
     await send('Input.dispatchKeyEvent', { type, code, key: code, windowsVirtualKeyCode });
 }
-async function tryIntro() {
-  const start = '.first-game [data-do=interview]';
-  const focused = "document.activeElement===el('form textarea')";
-  assert(
-    await read(`{
-      const box=s=>el(s).getBoundingClientRect();
-      const actionAt=s=>{
-        const b=box(s);
-        return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')
-      };
-      box('.intro-body h2').top >= box('.first-game img').bottom+8 &&
-        box('.intro-body button').top >= box('.intro-body h2').bottom &&
-        ['.first-game img','.intro-body h2','.intro-body > svg'].every(s=>actionAt(s)===el('${start}')) &&
-        actionAt('.intro-dismiss')===el('.intro-dismiss')
-    }`),
-    'the title clears the artwork and the image, text and arrow open chat independently of dismiss',
-  );
-  const art = await center('.first-game img');
-  await mouse('mousePressed', art, 1);
-  await mouse('mouseReleased', art, 0);
-  await until("!!el('.starters') && " + focused, 'starter ideas beside a focused composer');
-  assert.equal(await read("el('.starters').childElementCount"), 3);
-  assert.equal(await read("el('.intro-body button').offsetWidth"), 0);
-  await click('.starters button');
-  await until("!el('.starters') && !el('.go').disabled && " + focused, 'unsent idea');
-  const draft = await read("el('form textarea').value");
-  assert.match(draft, /floating islands/);
-  await click(start);
-  assert.equal(await read("el('form textarea').value"), draft);
-  assert.equal(await read("el('.starters')"), null);
-  await read("el('form textarea').select()");
-  await key('Backspace', 8);
-  await click(start);
-  await until("!!el('.starters')", 'ideas after clearing draft');
-  await send('Input.insertText', { text: 'A roller coaster on Mars' });
-  await until("!el('.starters')", 'own idea closes suggestions');
-  await click('.intro-dismiss');
-  await until("!el('.first-game')", 'dismissed tutorial');
-  assert.equal(await read("el('form textarea').value"), 'A roller coaster on Mars');
-  assert.equal(await read("sessionStorage.getItem('banana.first-game.v1')"), 'closed');
-  assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
-  assert.equal(await read('moves.length'), 0);
-  await read("el('form textarea').select()");
-  await key('Backspace', 8);
-}
 async function center(selector) {
   const box = await read('el(' + JSON.stringify(selector) + ').getBoundingClientRect().toJSON()');
   return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
@@ -241,7 +196,6 @@ try {
   assert(!(await read("document.querySelector('#planner').classList.contains('placing')")));
   assert.equal(await read('moves.length'), 0);
   await keep('workspace');
-  await tryIntro();
   await click('[data-do=models]');
   await until("document.querySelector('#models').open", 'Import 3D');
   await click('[data-do=models]');

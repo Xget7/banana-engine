@@ -116,16 +116,18 @@ export async function play(worker, result, report, query, user, place, addon = {
   }
   // Sound: the worker mixes what the player hears, a worklet plays it (sound.js). A browser lets a page be heard
   // only after a key or a press, so the first one starts it; what was mixed before that is not played.
-  let audio, speaker;
+  let audio, speaker, audioOutput;
   const heard = { frames: 0, sent: 0, peak: 0 };
   try {
     audio = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+    audioOutput = audio.createGain();
+    audioOutput.connect(audio.destination);
     await audio.audioWorklet.addModule('sound.js');
     speaker = new AudioWorkletNode(audio, 'game-sound', {
       numberOfInputs: 0,
       outputChannelCount: [2],
     });
-    speaker.connect(audio.destination);
+    speaker.connect(audioOutput);
   } catch (e) {
     record('no sound: ' + e);
   }
@@ -151,6 +153,7 @@ export async function play(worker, result, report, query, user, place, addon = {
     canvas,
     view,
     audio,
+    audioOutput,
     query,
     user,
     place,

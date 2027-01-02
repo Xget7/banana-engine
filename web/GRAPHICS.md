@@ -64,6 +64,10 @@ Measured on the scripted car (A-Chassis 6, out/models/car.rbxm), `node check.mjs
 
 ## Log
 
+- Editor audio, 2027-01-02.
+  The game worklet and editor share an output gain in web/play.js.
+  The [immersive check](../player/tests/immersive.mjs) toggles it from the sidebar.
+
 - Studio batch 121, 2026-12-29: simulation `f532e8629fab6344` installed with renderer `ecb35c893a1b7459`, and the previous files in `graphics-before-batch121`.
   It takes the place of batches 119 and 120, which were not published.
   Navigation triangles merge in the order they are found again: jumps match Studio in 39 of 41 measured gaps, and corners in all 26 rows of `terrain-navigation/routes`.

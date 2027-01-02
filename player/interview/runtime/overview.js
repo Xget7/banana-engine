@@ -35,14 +35,15 @@ function stagesOf(job) {
   for (const row of levels(tasks)) {
     const roles = Map.groupBy(row, ({ role }) => role);
     const last = stages.at(-1);
-    if (last && last.length === roles.size && last.every(({ role }) => roles.has(role)))
-      for (const cell of last) cell.tasks.push(...roles.get(cell.role));
+    if (last?.length === 1 && roles.size === 1 && roles.has(last[0].role))
+      last[0].tasks.push(...row);
     else stages.push([...roles].map(([role, tasks]) => ({ role, tasks: [...tasks] })));
   }
   return stages.map((stage) =>
     stage.map(({ role, tasks }) => {
       const parts = tasks.map((task) => ({
         id: task.id,
+        needs: task.needs ?? [],
         name: task.name ?? task.goal.split('\n')[0],
         step: stepOf(job, task),
         attempt: task.attempt,
@@ -57,6 +58,19 @@ function stagesOf(job) {
       };
     }),
   );
+}
+
+export function connections(cells) {
+  const owners = new Map();
+  const links = [];
+  for (const [to, { parts }] of cells.entries()) {
+    const from = new Set(parts.flatMap((part) => part.needs).map((id) => owners.get(id)));
+    for (const row of from) {
+      if (row !== undefined) links.push({ from: row, to });
+    }
+    for (const { id } of parts) owners.set(id, to);
+  }
+  return links;
 }
 
 export function flows(jobs = [], team = [], stuck = []) {

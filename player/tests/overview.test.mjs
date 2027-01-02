@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { flows, lead, thingGroups } from '../interview/runtime/overview.js';
+import { connections, flows, lead, thingGroups } from '../interview/runtime/overview.js';
 
 const task = (id, role, state, needs = [], attempt = 1) => ({
   id,
@@ -38,6 +38,23 @@ test('a build reads from what starts to what waits, with the same robots in one 
   assert.deepEqual(flows([job]), [], 'a stopped build the host let go of is history');
   const lost = { job: 'cart', role: 'models', request: 'Make a cart', done: 2, total: 3 };
   assert.deepEqual(shape(flows([], [], [lost])[0]), [['models stuck 0 0']]);
+});
+
+test('a handoff between parallel robots stays visible when the same roles work again', () => {
+  const tasks = [
+    task('land', 'map', 'verified'),
+    task('bridge', 'models', 'verified'),
+    task('shore', 'map', 'running', ['bridge']),
+    task('pier', 'models', 'running', ['land']),
+    task('gate', 'gameplay', 'pending', ['shore', 'pier']),
+  ];
+  const [flow] = flows([{ id: 'port', state: 'running', tasks }]);
+  assert.deepEqual(connections(flow.stages.flat()), [
+    { from: 1, to: 2 },
+    { from: 0, to: 3 },
+    { from: 2, to: 4 },
+    { from: 3, to: 4 },
+  ]);
 });
 
 test('needs that point at each other or at nothing still show every task', () => {

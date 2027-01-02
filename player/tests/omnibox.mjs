@@ -362,13 +362,15 @@ try {
   await until("els('.agent').length===4", 'one step for each robot of the build');
   const lines = (selector) =>
     read(`els(${JSON.stringify(selector)}).map(row=>row.innerText.replace(/\\s+/g,' ').trim())`);
-  assert.deepEqual(await lines('.flow h3, .flow ol > li'), [
-    'Make an arena 3/5',
-    'Map Finished',
-    '3D Models Finished 2/2',
-    'Gameplay It did not work when tested Try again Discard',
-    'UI Waiting',
-  ]);
+  assert.deepEqual(await lines('.agent b'), ['Map', '3D Models', 'Gameplay', 'UI']);
+  assert.deepEqual(await read("['value','max'].map(key=>el('.flow progress')[key])"), [3, 5]);
+  assert.ok(
+    await read("el('.flow .stopped').checkVisibility() && !el('.game-map').checkVisibility()"),
+  );
+  await tab.keep('omnibox-overview');
+  await click('.agent summary');
+  assert.deepEqual(await lines('.agent li span'), ['tub', 'arch']);
+  await click('.game-plan > summary');
   assert.deepEqual(await lines('.idea, .branch, .things'), [
     'Hop on snacks.',
     'Loop Run and jump',
@@ -379,7 +381,6 @@ try {
   await click('.things button');
   assert.equal((await lines('.things')).at(-1), 'Built 1 Tub Landmark');
   assert.ok(await read("el('.overview').scrollWidth<=el('.overview').clientWidth"));
-  await tab.keep('omnibox-overview');
   await read(`{
     host.game={...host.game,things:Array.from({length:9},(_,i)=>({name:'Part '+(i+1),state:'ready'}))};
     stream.show({data:JSON.stringify({build:'idle',jobs:[]})});
@@ -842,6 +843,9 @@ try {
     20000,
   );
   assert.equal(await read("!!el('.versions li:first-child [data-state=live]')"), true);
+  assert.equal(await read("el('.version-zero').checkVisibility()"), false);
+  await click('.version-fold');
+  assert.ok(await read("el('.version-zero a[download]').checkVisibility()"));
   await tab.keep('omnibox-versions');
   await read("host.units.shift();stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
   await until(`el('.versions b').innerText.trim()===${JSON.stringify(lava)}`, 'the name is back');

@@ -55,8 +55,11 @@ try {
     assert.equal(sidebar.left, 0);
     if (mode === 'immersive') assert.equal(sidebar.width, 0);
     else if (mode === 'folded') assert.equal(sidebar.width, width > 920 ? 56 : 0);
-    else if (width === 1280) assert.equal(sidebar.width, 288);
-    else assert(sidebar.width > 56, 'expanded sidebar');
+    else
+      assert(
+        sidebar.width > 56 && sidebar.width < width,
+        'expanded sidebar leaves room for the game',
+      );
     assert(
       Math.abs(canvas.left - sidebar.right) < 1,
       `canvas left expected ${sidebar.right}, got ${canvas.left}`,

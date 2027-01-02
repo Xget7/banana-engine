@@ -16,7 +16,10 @@
 | Task details | Editable name | Owner and stage | Notes and comments |
 
 Size the game canvas to the space beside the sidebar and center the loading indicator and command bar on that canvas.
-The compact desktop sidebar uses 56 px.
+The desktop sidebar uses up to 320 px when open and 56 px when folded.
+The footer requests browser full screen and hides the editor.
+If the browser declines or leaves full screen, the game can still fill the tab.
+**Show editor** in the lower left or F8 brings the controls back.
 Use the full window in immersive mode and below the desktop breakpoint.
 Give the grip and submit button equal space so the field stays centered.
 Leave the Backpack centered on the game canvas.
@@ -31,6 +34,7 @@ Keep a robot in the list and in the world from the start of its job until the cr
 Keep the Interviewer there from the message until somebody builds it, also while his question is open.
 Put the accepted work in a project card above the robots, as numbered versions from the newest down to the starting place.
 Keep older versions behind a fold and **Undo** on the newest.
+Put the download for the original place on its v0 row.
 Show a version's age only when the host reports it.
 Number only versions that the creator accepted, and never show the host's revision counter.
 When the change to undo is not a listed version, such as a removal, put **Latest change** with **Undo** above the versions.
@@ -42,8 +46,10 @@ A robot without a named piece of work shows its short name as the title.
 Say what a robot has made only from the host's numbers, such as "Building 12 parts".
 Open the panel on **Overview**, with **Robots** beside it as the second tab.
 In **Overview**, first show each open build as a line of robots, from what starts to what waits for it.
-Join parts that the same robot makes one after another into one step, and put robots that work at the same time side by side.
-Give each step its state, one square for each part and, when it stopped, its reason and choices.
+Connect the robots by their task dependencies, with a branch for work that can run in parallel.
+Show one total for the build and expand a robot to see its parts.
+Keep the reason for a stop and the recovery buttons with the failed step.
+While a build is present, fold the design under **Game plan**.
 Below the build, show the map of the game from its idea to its loop, rules, world, decisions and objects.
 Group the objects by whether they are in the game, being built, stuck, built or planned, fold long groups behind a count button, and open the purpose of one on a click.
 Leave out a branch that the host does not know.
@@ -86,9 +92,8 @@ The field and toolbar sit directly on the prompt card without a second border or
 Keep a 40 px field, a 30 px send button and the toolbar in place as the interview changes state.
 Hide the toolbar only when question details need the room on a short screen.
 On first open, show the game idea question once in the input.
-Keep the first game title and chat action together below the illustration.
-The artwork, title and arrow open the same chat.
-Dismiss has a separate target.
+Start a new project from the composer.
+Keep suggestions in the **+** menu.
 In the live composer, keep a failed prompt in its chat row with **Retry**.
 Retry checks for a result from the previous attempt before sending again and leaves the current draft alone.
 The [composer test](../../player/tests/omnibox.mjs) covers lost replies, repeated clicks and recovery after a reload.

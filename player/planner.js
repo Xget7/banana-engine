@@ -133,13 +133,35 @@ function moveComposer(root, canvas, gameKey, onImmersive) {
     grip.onkeydown = moveWithKeys;
   }
   const immersive = () => document.body.classList.contains('immersive');
+  const restore = root.querySelector('.show-editor');
+  let fullscreen = false;
   function toggle(on) {
     document.activeElement?.blur();
     document.body.classList.toggle('immersive', on);
     onImmersive(on);
-    if (!on) fit();
+    if (!on) {
+      if (fullscreen && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      fullscreen = false;
+      fit();
+    }
   }
-  bar.querySelector('.immerse').onclick = () => toggle(true);
+  function expand() {
+    toggle(true);
+    if (!document.fullscreenEnabled || document.fullscreenElement) return;
+    document.documentElement
+      .requestFullscreen()
+      .then(() => {
+        fullscreen = true;
+        if (!immersive()) toggle(false);
+      })
+      .catch(() => {});
+  }
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) fullscreen = false;
+  });
+  root.querySelector('.hide-editor').onclick = expand;
+  bar.querySelector('.immerse').onclick = expand;
+  restore.onclick = () => toggle(false);
   canvas.addEventListener('touchstart', (event) => {
     if (immersive() && event.touches.length === 3) toggle(false);
   });
@@ -151,7 +173,7 @@ function moveComposer(root, canvas, gameKey, onImmersive) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (!e.repeat) toggle(!immersive());
-      } else if (immersive()) {
+      } else if (immersive() && !restore.contains(e.target)) {
         e.stopImmediatePropagation();
         gameKey(e);
       }
@@ -178,6 +200,7 @@ export const paths = {
   idea: 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v4',
   undo: 'M9 5 4 10l5 5M4 10h10a6 6 0 0 1 6 6v2',
   edit: 'm15 5 4 4M4 20l4.5-1L21 6.5 17.5 3 5 15.5z',
+  shrink: 'M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6',
   expand: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
   up: 'M12 20V4m-7 7 7-7 7 7',
   grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
@@ -217,7 +240,7 @@ export const paths = {
   chevron: 'M6 15l6-6 6 6',
   pin: 'M12 22S4 14 4 9a8 8 0 0 1 16 0c0 5-8 13-8 13zm0-10a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
 };
-const mark = '<img src="./banana.svg" alt="" width="22" height="22" draggable="false">';
+const mark = '<img src="./banana.png" alt="" width="22" height="22" draggable="false">';
 export function readPlan(line) {
   const prefix = 'server Output CITY_PLAN ';
   if (!line.startsWith(prefix)) return;
@@ -261,6 +284,7 @@ function planner(
     fire,
     canvas,
     audio,
+    audioOutput,
     user,
     gameKey,
     viewport = () => [canvas.width, canvas.height],
@@ -286,7 +310,7 @@ function planner(
   const find = (s) => root.querySelector(s);
   const input = find('form input'),
     output = find('output');
-  const sound = feedback(find('.sound'), audio);
+  const sound = feedback(find('.sound'), audio, audioOutput);
   let steps = new Map();
   document.addEventListener('banana-crew', ({ detail: team }) => {
     const changed = team.filter(({ role, step }) => {

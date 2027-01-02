@@ -38,7 +38,7 @@ export default async function bananaEngine({ manual, world }) {
     client: ['arrival.luau', 'point.luau', 'robot-cast.luau', 'robot-path.luau'],
     events: ['CityPlanner', 'CityModels', 'CityItems', 'CityRobots'],
     files: [
-      'banana.svg',
+      'banana.png',
       'visuals.svg',
       'robots.png',
       'robot-faces.webp',

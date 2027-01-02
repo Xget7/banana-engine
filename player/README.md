@@ -205,7 +205,7 @@ Set `RELAY_REPLAY=1` to use cached assets only.
 | `node tests/interview.mjs` | First send, conversation, Visuals, reduced motion, local save, retry, cancellation and reload |
 | `node tests/omnibox.mjs` | Mocked host: chips, picked object, working robots and their routes, reviews held by robots, queue, questions, approval, undo, failure, stop and widths |
 | `node tests/decisions.mjs` | Design decisions: kept draft, undo, required choices and the task they create |
-| `node tests/immersive.mjs` | Immersive mode |
+| `node tests/immersive.mjs` | Game audio, full screen, game inputs and return to editor |
 | `node tests/test-world.mjs` | Test copies: own workers, paused creator world, isolated keys, one copy at a time and private adapter errors |
 | `node tests/roster.mjs` | Mocked host: nobody on screen while a request is routed, the asker by its own name, parallel agents, unknown roles and stale rosters |
 | `node tests/camera.mjs` | Free camera, freeze state, input isolation and simulated task locations |

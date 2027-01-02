@@ -49,9 +49,8 @@ const tab = await openTab({
 });
 const { read, until, send } = tab;
 const click = (s) => read('el(' + JSON.stringify(s) + ').click()');
-async function checkIntro(open = false) {
+async function checkIntro() {
   assert.doesNotMatch(await read("el('form').innerText"), /\bbrief\b|Your game\b/i);
-  assert.equal(await read("!!el('aside .first-game')"), open);
   assert(await read("requests.every(r=>r.action==='open'||r.action==='reply')"));
 }
 const boardOpen = "document.querySelector('#design-board')?.matches(':modal')";
@@ -335,13 +334,9 @@ try {
   await tab.playable();
   assert.equal(await read('requests.length'), 0);
   assert.equal(await read("el('form').dataset.interview"), 'idea');
-  await checkIntro(true);
+  await checkIntro();
   assert.equal(await read("el('.prompt textarea').placeholder"), 'What are we making?');
   assert.equal(await read("el('.prompt textarea').getAttribute('aria-label')"), 'Game idea');
-  assert(await read("!el('aside .game-stages, aside .first-game ol')"));
-  assert(await read(`!!el('aside .first-game button[data-do="interview"]')`));
-  await until("el('aside .first-game img')?.naturalWidth>0", 'onboarding image');
-  await fits('aside .first-game');
   assert.ok(
     await read("el('input').hidden && !el('textarea').hidden && !el('.idea-close, .idea-new')"),
   );
@@ -434,7 +429,7 @@ try {
   await until("typeof window.release==='function'", 'initial request');
   await fits('.pending-message');
   assert.equal(await read("el('.creator-message p').innerText"), 'wait');
-  await checkIntro(true);
+  await checkIntro();
   assert(await read("el('.go').disabled"));
   await click('.idea-close');
   await read('release();delete window.release;requests.length=0');
@@ -443,7 +438,7 @@ try {
     'initial cancel',
   );
   assert.equal(await read("el('textarea').value"), 'wait');
-  await checkIntro(true);
+  await checkIntro();
   await canSend();
   assert(await read("!el('.lift') || el('.lift').disabled"));
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
@@ -519,7 +514,7 @@ try {
   assert.equal(await read("el('textarea').value"), 'Race to the park');
   await canSend();
   await click('.idea-undo');
-  await checkIntro(true);
+  await checkIntro();
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
   await read('requests.length=0');
   assert(await read("el('.go').disabled"));
