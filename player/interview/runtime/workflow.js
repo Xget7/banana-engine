@@ -87,6 +87,8 @@ export async function workflow(data, signal) {
   return body.jobs;
 }
 
+export const rateBuild = ({ job, version, score, robots, comment }) =>
+  command({ action: 'rate', job, version, score, robots, comment });
 export const draw = (id, message, base) => command({ action: 'ui', id, message, base });
 export const undo = (revision) => command({ action: 'undo', revision });
 export async function approve({ job, approval }) {

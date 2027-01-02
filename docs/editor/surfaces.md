@@ -34,6 +34,13 @@ Keep a robot in the list and in the world from the start of its job until the cr
 Keep the Interviewer there from the message until somebody builds it, also while his question is open.
 Put the accepted work in a project card above the robots, as numbered versions from the newest down to the starting place.
 Keep older versions behind a fold and **Undo** on the newest.
+Offer **Rate build** alongside testing and one star per accepted version when the host supplies a rating target.
+The overall score measures fit to the creator's idea.
+Reveal separate scores for contributing robots on demand.
+Comments and robot scores are optional.
+Saving feedback leaves approval, rejection and undo available.
+A layout has its own rating.
+The [editor check](../../player/tests/omnibox.mjs) rates a preview and updates the score after approval.
 Show the local world’s filename without its path or extension beside **Download**.
 Keep that row visible when history is folded.
 Show v0 in the expanded history.

@@ -166,6 +166,12 @@ const host = `
       return Response.json({rows});
     }
     if(request.action==='status')return Response.json({jobs:host.jobs});
+    if(request.action==='rate'){
+      const item=[...host.reviews,...host.units].find(item=>item.job===request.job);
+      const {score,robots,comment}=request;
+      item.rating.value={score,robots,comment};
+      return Response.json(item.rating.value);
+    }
     if(request.action==='approve'){
       const review=host.reviews.find(({job})=>job===request.job);
       host.reviews=host.reviews.filter(item=>item!==review);
@@ -175,7 +181,7 @@ const host = `
       }
       host.revision++;
       host.undo=request.job;
-      host.units=[...host.units,{id:'unit-'+host.revision,job:request.job,label:review.label}];
+      host.units=[...host.units,{id:'unit-'+host.revision,job:request.job,label:review.label,rating:review.rating}];
       return Response.json({job:request.job,revision:host.revision});
     }
     if(request.action==='correct')return Response.json({jobs:host.jobs});
@@ -272,6 +278,17 @@ try {
       context.fillRect(0,0,1,1);
       [...context.getImageData(0,0,1,1).data].slice(0,3).join()
     }`);
+  const tap = async (key, code = key, modifiers = 0) => {
+    for (const type of ['rawKeyDown', 'keyUp'])
+      await send('Input.dispatchKeyEvent', {
+        type,
+        key,
+        code,
+        modifiers,
+        windowsVirtualKeyCode:
+          { Escape: 27, ArrowLeft: 37, ArrowRight: 39 }[key] ?? code.charCodeAt(3),
+      });
+  };
   const decide = async (name) => {
     await until("!!el('.standing')", 'a robot holds the review');
     if (await read("!!el('.standing-pill')")) await click('.standing-pill');
@@ -665,8 +682,9 @@ try {
   await until("!el('.robot-card')&&!!el('.robot-sign')", 'back to its state');
   assert.equal(await read("el('.prompt [aria-label=Stop]').offsetHeight>0"), true);
   await tab.keep('omnibox-working');
-  await read('finish()');
+  await read("host.extra={rating:{version:'gem',robots:['models','vfx']}};finish()");
   await until("el('.standing-pill')?.offsetHeight>0", 'review');
+  await read('delete host.extra');
   assert.equal(await read("!el('form .review-card, form .save-goal')"), true, 'not in the chat');
   await until("el('.team li')?.dataset.role==='planner'", 'the planner carries it');
   assert.match((await team())[0][2], /^Build Planner\s+Ready for review$/);
@@ -682,11 +700,38 @@ try {
   assert.equal(await read("el('.queue-count').innerText"), '1');
   await wait(300);
   await tab.keep('omnibox-review');
+  await click('.standing-pill');
+  await until("!!el('.standing .rate-build')", 'rate the preview');
+  await click('.standing .rate-build');
+  await until("el('.rating-sheet')?.open", 'rating dialog');
+  await read("el('.score-stars label:nth-child(3) input').focus()");
+  await tap('ArrowRight');
+  await click('.rating-sheet summary');
+  await click('.rating-sheet .score-robot label:nth-child(5) input');
+  await read("el('.rating-sheet textarea').focus()");
+  await send('Input.insertText', { text: 'Great shape' });
+  await tab.keep('creator-rating');
+  await click('.score-save');
+  await until("!el('.rating-sheet')&&el('.rate-build')?.innerText==='4/5'", 'rating saved');
+  assert.deepEqual((await last()).robots, { models: 5 });
+  assert.equal(await read('host.reviews.length'), 1);
 
   await decide('Accept');
   await until("controls('Undo')>0", 'approved');
   assert.equal((await last()).action, 'approve');
   await until("rows()[0]==='Accepted Make a gem that chimes'", 'accepted');
+  await click('.versions .rate-build');
+  await until("el('.rating-sheet textarea')?.value==='Great shape'", 'open saved rating');
+  await tap('Escape');
+  await until("!el('.rating-sheet')", 'dismiss without changing the build');
+  await click('.versions .rate-build');
+  await until("el('.rating-sheet')?.open", 'edit rating');
+  await click('.rating-sheet [aria-label="Overall rating"] label:nth-child(3) input');
+  await click('.score-save');
+  await until(
+    "!el('.rating-sheet')&&el('.versions .rate-build')?.innerText==='3/5'",
+    'updated rating',
+  );
   assert.equal(await read("controls('Undo')"), 1, 'one Undo');
   await read("els('.live-work button').find(button=>button.innerText.trim()==='Undo').click()");
   await until("rows()[0].startsWith('Removed')", 'undone');
@@ -1800,17 +1845,6 @@ try {
   await until("!!el('.standing')", 'the corrected work waits');
   if (await read("!!el('.standing-pill')")) await click('.standing-pill');
   await until("el('.standing .review-photos button')?.offsetHeight>0", 'its card');
-  const tap = async (key, code = key, modifiers = 0) => {
-    for (const type of ['rawKeyDown', 'keyUp'])
-      await send('Input.dispatchKeyEvent', {
-        type,
-        key,
-        code,
-        modifiers,
-        windowsVirtualKeyCode:
-          { Escape: 27, ArrowLeft: 37, ArrowRight: 39 }[key] ?? code.charCodeAt(3),
-      });
-  };
   const shows = (n, why) =>
     until(`el('.review-photo[open] img')?.getAttribute('src')==='/robots.png?${n}'`, why, 3000);
   const enlarge = async (n) => {

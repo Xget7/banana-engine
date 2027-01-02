@@ -3,13 +3,14 @@ import {
   createRef,
   Fragment,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paths, attach as start } from '../planner.js';
 import {
@@ -49,6 +50,7 @@ import {
   hud,
   live,
   mountUnits,
+  rateBuild,
   robotThread,
   roles,
   undo,
@@ -601,7 +603,7 @@ function PointCard({ target, send, close, setDraft }) {
   const card = useRef(null);
   const field = useRef(null);
   const draft = target.draft ?? '';
-  useEffect(() => {
+  useLayoutEffect(() => {
     let spot, frame;
     function place() {
       frame = requestAnimationFrame(place);
@@ -1657,7 +1659,8 @@ function LiveWork({
   const stalled = proposal?.state === 'approved' && activity.build === 'failed';
   const stopped = !work.hud || work.stuck?.length > 0;
   const status = activity && stage(activity, stopped);
-  const versions = [...new Set(work.units.map(({ job }) => job))];
+  const latestByJob = new Map(work.units.map((unit) => [unit.job, unit]));
+  const versions = [...latestByJob.keys()];
   const latest = work.units.findLast(({ job }) => job === work.undo)?.id;
   return (
     <div className="live-work">
@@ -1734,6 +1737,11 @@ function LiveWork({
           <div className="version-zero" data-change>
             <Icon name="edit" />
             <b>Latest change</b>
+            <RateBuild
+              compact
+              item={{ job: work.undo, label: 'Latest change', rating: work.undoRating }}
+              refresh={refresh}
+            />
             <button type="button" disabled={busy} onClick={() => act(revert)}>
               Undo
             </button>
@@ -1753,6 +1761,9 @@ function LiveWork({
                     <span data-state={state}>{itemStates[state]}</span>
                   )}
                   {index > 0 && age(unit.at)}
+                  {latestByJob.get(unit.job) === unit && (
+                    <RateBuild compact item={unit} refresh={refresh} />
+                  )}
                   {state === 'failed' && (
                     <button type="button" onClick={() => units.retry(unit.id)}>
                       Retry
@@ -2761,7 +2772,214 @@ function Outcome({ state, role, icon, children, retry }) {
 
 const photoSteps = { arrowleft: -1, a: -1, arrowright: 1, d: 1 };
 
-function Review({ item, busy, accept, edit, test, reject }) {
+function Star({ filled }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinejoin="round"
+      fill={filled ? 'currentColor' : 'none'}
+    >
+      <path d="M12 2.4 15 8.5l6.8 1-4.9 4.8 1.2 6.8-6.1-3.2-6.1 3.2 1.2-6.8-4.9-4.8 6.8-1Z" />
+    </svg>
+  );
+}
+
+function Stars({ label, value, change }) {
+  const group = useId();
+  const [hover, point] = useState(0);
+  return (
+    <div
+      className="score-stars"
+      role="radiogroup"
+      aria-label={label}
+      onPointerLeave={() => point(0)}
+    >
+      {[1, 2, 3, 4, 5].map((n) => (
+        <label key={n} onPointerEnter={(e) => e.pointerType === 'mouse' && point(n)}>
+          <input
+            type="radio"
+            name={group}
+            aria-label={n + ' out of 5'}
+            checked={n === value}
+            onChange={() => change(n)}
+          />
+          <Star filled={n <= (hover || value || 0)} />
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function RatingForm({ item, close, saved }) {
+  const dialog = useRef(null);
+  const heading = useId();
+  const { job, rating, label, title, stage } = item;
+  const [score, rate] = useState(rating.value?.score);
+  const [votes, setVotes] = useState(rating.value?.robots ?? {});
+  const [comment, setComment] = useState(rating.value?.comment ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    dialog.current.showModal();
+  }, []);
+  useEffect(() => {
+    function dismiss(event) {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      if (!busy) dialog.current.close();
+    }
+    window.addEventListener('keydown', dismiss, true);
+    return () => window.removeEventListener('keydown', dismiss, true);
+  }, [busy]);
+  async function save() {
+    if (!score || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const value = await rateBuild({
+        job,
+        version: rating.version,
+        score,
+        robots: votes,
+        comment: comment.trim(),
+      });
+      dialog.current?.close();
+      saved(value);
+    } catch (cause) {
+      setBusy(false);
+      setError(
+        cause.message === 'Out of date' ? 'This build has changed.' : 'Could not save your rating.',
+      );
+    }
+  }
+  return createPortal(
+    <dialog
+      className="rating-sheet"
+      ref={dialog}
+      aria-labelledby={heading}
+      onClose={close}
+      onCancel={(e) => busy && e.preventDefault()}
+    >
+      <div>
+        <div className="score-title">
+          <span dir="auto">{title || label}</span>
+          <button
+            type="button"
+            aria-label="Close rating"
+            disabled={busy}
+            onClick={() => dialog.current.close()}
+          >
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="m6 6 12 12M6 18 18 6" />
+            </svg>
+          </button>
+        </div>
+        <fieldset disabled={busy}>
+          <h2 id={heading}>Did this {stage === 'layout' ? 'layout' : 'build'} match your idea?</h2>
+          <Stars label="Overall rating" value={score} change={rate} />
+          <div className="score-range">
+            <span>Missed it</span>
+            <span>Exactly right</span>
+          </div>
+          {rating.robots.length > 0 && (
+            <details open={Object.keys(rating.value?.robots ?? {}).length > 0}>
+              <summary>Rate robots</summary>
+              {rating.robots.map((role) => (
+                <div className="score-robot" key={role}>
+                  <Robot role={role} />
+                  <span>{roles[role]}</span>
+                  <Stars
+                    label={roles[role]}
+                    value={votes[role]}
+                    change={(n) => setVotes({ ...votes, [role]: n })}
+                  />
+                  <button
+                    type="button"
+                    aria-label={'Clear ' + roles[role] + ' rating'}
+                    disabled={!votes[role]}
+                    onClick={() => setVotes({ ...votes, [role]: undefined })}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </details>
+          )}
+          <textarea
+            rows={3}
+            maxLength={500}
+            dir="auto"
+            aria-label="Comment"
+            placeholder="Add a comment"
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+          />
+          {error && <span role="alert">{error}</span>}
+          <button className="score-save" type="button" onClick={save} disabled={!score}>
+            {busy ? 'Saving…' : rating.value ? 'Update rating' : 'Save rating'}
+          </button>
+        </fieldset>
+      </div>
+    </dialog>,
+    document.getElementById('planner'),
+  );
+}
+
+function RateBuild({ item, refresh, compact = false }) {
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState();
+  const { rating } = item;
+  if (!rating) return null;
+  const value = saved?.forRating === rating ? saved.value : rating.value;
+  const label = value ? 'Edit rating' : item.stage === 'layout' ? 'Rate layout' : 'Rate build';
+  return (
+    <>
+      <button
+        type="button"
+        className="rate-build"
+        title={label}
+        aria-label={
+          label +
+          ' for ' +
+          (item.title || item.label) +
+          (value ? ', ' + value.score + ' out of 5' : '')
+        }
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        <Star filled={!!value} />
+        {value ? value.score + '/5' : !compact && label}
+      </button>
+      {open && (
+        <RatingForm
+          key={rating.version}
+          item={{ ...item, rating: { ...rating, value } }}
+          close={() => setOpen(false)}
+          saved={(result) => {
+            setSaved({ forRating: rating, value: result });
+            refresh();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Review({ item, busy, accept, edit, test, reject, refresh }) {
   const [shown, setShown] = useState(null);
   const viewer = useRef(null);
   const { steps = [], photos = [], elapsedMs, costMicroUsd } = item;
@@ -2830,12 +3048,15 @@ function Review({ item, busy, accept, edit, test, reject }) {
           Reject
         </button>
       </div>
-      {test && (
-        <button type="button" className="review-test" disabled={busy} onClick={test}>
-          <Icon name="play" />
-          Test it
-        </button>
-      )}
+      <div className="review-extras">
+        <RateBuild key={item.rating?.version} item={item} refresh={refresh} />
+        {test && (
+          <button type="button" className="review-test" disabled={busy} onClick={test}>
+            <Icon name="play" />
+            Test it
+          </button>
+        )}
+      </div>
       {photo && (
         <dialog
           ref={viewer}
@@ -3193,6 +3414,7 @@ function Standing({ world, project, composer, player }) {
               </button>
             </header>
             <Review
+              refresh={project.refresh}
               key={item.job}
               item={item}
               busy={busy}

@@ -568,7 +568,7 @@ function planner(
     (e) => {
       if (
         root.classList.contains('game-menu') ||
-        root.querySelector(':is(#design-board,.review-photo)[open]')
+        root.querySelector(':is(#design-board,.review-photo,.rating-sheet)[open]')
       )
         return;
       if (e.ctrlKey || e.altKey || e.metaKey || document.body.classList.contains('immersive'))
