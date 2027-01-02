@@ -2697,3 +2697,259 @@ body.immersive #planner .point-card {
     margin: 0;
   }
 }
+#planner .team li > button[aria-pressed="true"] {
+  background: #ffffff1a;
+  box-shadow: inset 0 0 0 1px #ffffff26;
+}
+#planner:has(.robot-chat) :is(form, [data-do="toggle"]) {
+  visibility: hidden;
+}
+#planner .robot-chat {
+  position: absolute;
+  z-index: 5;
+  top: 10px;
+  bottom: 10px;
+  left: calc(var(--rail) + 12px);
+  width: min(424px, 100vw - var(--rail) - 22px);
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  overflow: hidden;
+  color: #f7f7f8;
+  background: #34363b;
+  border: 1px solid #ffffff2b;
+  border-radius: 18px;
+  box-shadow: 0 14px 44px #0005;
+  font: var(--type-body);
+}
+#planner .robot-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 15px 10px 14px 14px;
+  background: #2e3035;
+}
+#planner .robot-heading > div {
+  flex: 1;
+  min-width: 0;
+}
+#planner .robot-heading .robot {
+  width: 38px;
+  height: 38px;
+  margin-right: 4px;
+}
+#planner .robot-heading h3 {
+  margin: 0;
+  font: var(--type-item);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#planner .robot-heading .robot-bar {
+  height: 5px;
+  margin-top: 7px;
+}
+#planner .robot-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: #c1c4cb;
+  font: var(--type-meta);
+}
+#planner .robot-metrics span {
+  white-space: nowrap;
+}
+#planner .robot-metrics span:first-child {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#planner .robot-heading button {
+  width: 32px;
+  height: 32px;
+}
+#planner .robot-goal {
+  display: flex;
+  align-items: start;
+  gap: 4px;
+  padding: 8px 12px;
+  border-block: 1px solid var(--line);
+  font: var(--type-tag);
+}
+#planner .robot-goal details {
+  flex: 1;
+  min-width: 0;
+}
+#planner .robot-goal summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  min-height: 30px;
+}
+#planner .robot-goal summary::-webkit-details-marker {
+  display: none;
+}
+#planner .robot-goal details[open] svg {
+  rotate: 90deg;
+}
+#planner .robot-goal p {
+  max-height: 22dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #dddfe4;
+  font: var(--type-body);
+}
+#planner .robot-goal button {
+  font: var(--type-tag);
+  color: #d1d4da;
+}
+#planner .robot-feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#planner .robot-feed > * {
+  flex: none;
+}
+#planner :is(.robot-request, .robot-answer) {
+  white-space: pre-wrap;
+  padding-left: 19px;
+  position: relative;
+}
+#planner :is(.robot-event, .robot-answer, .robot-request)::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  position: absolute;
+  top: 6px;
+  left: 2px;
+}
+#planner .robot-request::before {
+  width: 6px;
+  height: 6px;
+  background: transparent;
+  border-top: 2px solid var(--send);
+  border-right: 2px solid var(--send);
+  rotate: 45deg;
+  border-radius: 1px;
+}
+#planner .robot-event {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  position: relative;
+  gap: 12px;
+  font: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+  color: #d4d6dc;
+  padding-left: 19px;
+}
+#planner .robot-event::before {
+  background: var(--send);
+  top: 5px;
+}
+#planner .robot-event time {
+  white-space: nowrap;
+  color: #b2b5be;
+}
+#planner .robot-chat p[role="alert"] {
+  font: var(--type-meta);
+  color: #ffb6ac;
+  margin: 0 12px 6px;
+}
+#planner .robot-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+#planner .robot-composer textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 25dvh;
+  field-sizing: content;
+  resize: none;
+  background: #282a2f;
+  color: white;
+  border: 1px solid #ffffff30;
+  border-radius: 10px;
+  padding: 9px 10px;
+  font: var(--type-body);
+}
+#planner .robot-composer textarea:focus-visible {
+  outline: 1px solid #ffffff80;
+  outline-offset: 0;
+}
+#planner .robot-composer textarea::placeholder {
+  color: #b5b7be;
+}
+#planner .robot-composer button {
+  min-height: 38px;
+  padding-inline: 14px;
+}
+#planner .robot-send {
+  background: var(--send);
+  color: var(--send-ink);
+  align-self: end;
+}
+#planner .robot-send:hover:enabled {
+  background: var(--send-hover);
+}
+#planner .robot-send:disabled {
+  background: #55585e;
+  color: #d1d3d9;
+}
+#planner .team .robot-actions {
+  position: fixed;
+  z-index: 7;
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 5px;
+  transform: translateY(-50%);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #24262a;
+  box-shadow: 0 6px 20px #0005;
+}
+#planner .team .robot-actions button {
+  font: var(--type-tag);
+  background: #ffffff12;
+  white-space: nowrap;
+}
+#planner .team .robot-actions button:first-child {
+  background: var(--send);
+  color: var(--send-ink);
+}
+#planner :is(.robot-composer, .robot-actions) button.danger {
+  background: #ffc8c1;
+  color: #351410;
+}
+#planner .robot-actions button:hover {
+  filter: brightness(1.2);
+}
+@media (max-width: 920px) {
+  #planner:has(.robot-chat) aside {
+    visibility: hidden;
+  }
+  #planner .robot-chat {
+    inset: 6px;
+    width: auto;
+  }
+  #planner .robot-composer textarea {
+    font: var(--type-input);
+  }
+}

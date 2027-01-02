@@ -57,6 +57,26 @@ function task(item) {
   );
 }
 
+export async function robotThread(job, task, turn, signal) {
+  const response = await post(
+    { action: 'robot', job, task, ...turn },
+    AbortSignal.any([AbortSignal.timeout(50000), ...(signal ? [signal] : [])]),
+  );
+  if (!response.ok) throw Error('Chat unavailable');
+  const thread = await response.json();
+  if (
+    !Array.isArray(thread?.rows) ||
+    !thread.rows.every(
+      (row) =>
+        Number.isSafeInteger(row?.seq) &&
+        (typeof row.activity === 'string' ||
+          (typeof row.message === 'string' && typeof row.answer === 'string')),
+    )
+  )
+    throw Error('Invalid conversation');
+  return thread;
+}
+
 export async function workflow(data, signal) {
   const response = await post(data, signal);
   if (response.status === 503) return null;

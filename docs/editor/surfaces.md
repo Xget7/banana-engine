@@ -185,9 +185,19 @@ Stack nearby pills vertically and keep them inside the scene.
 
 Hovering over a working robot or its pill opens a card with its task and current activity.
 The robot pauses its walk and stays outlined while it works, without turning to face the creator.
-For a task with a job, **Ask Robot...** opens a field for a change that restarts the task with the added request.
-**Kick** cancels the job and asks for confirmation if it includes other tasks.
-The card folds 600 ms after the pointer leaves unless the creator is typing in it.
+**Ask Robot...** and the active row in **Robots** open the same task conversation.
+Enter sends a question, Shift+Enter adds a line and Escape returns focus to the robot.
+Messages and replies stay with that task.
+Asking leaves the build running.
+**Whole goal** expands the assignment.
+Only saving **Edit prompt** changes it and restarts work.
+Hover the row for **Ask**, **Edit prompt**, **Check logs**, **Kick** and, when a location is known, **Teleport**.
+Logs show recorded activity and tool names without arguments.
+The header shows measured usage when available.
+**Kick** cancels the job after confirmation in chat.
+The world card asks for confirmation for a team.
+The [omnibox check](../../player/tests/omnibox.mjs) covers retrying a message, switching robots and editing a goal.
+The card folds 600 ms after the pointer leaves.
 A map draft shows its activity until its first photo arrives.
 Show just the latest photo above the robot and reveal the controls on hover.
 Click the robot or its card to keep it open until a click outside or dismissal.

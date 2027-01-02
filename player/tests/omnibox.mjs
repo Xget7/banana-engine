@@ -156,6 +156,15 @@ const host = `
       host.pending=undefined;
       return Response.json({kind:'dismissed',id:request.id});
     }
+    if(request.action==='robot'){
+      host.threads??={};
+      const rows=host.threads[request.job+'/'+request.task]??=[{seq:1,activity:'Started work'}];
+      if(request.message){
+        if(host.chatOffline)return new Response(null,{status:503});
+        rows.push({seq:rows.length+1,id:request.id,message:request.message,answer:'I am building the back wall.'});
+      }
+      return Response.json({rows});
+    }
     if(request.action==='status')return Response.json({jobs:host.jobs});
     if(request.action==='approve'){
       const review=host.reviews.find(({job})=>job===request.job);
@@ -1469,31 +1478,50 @@ try {
   await until("el('.robot-card').dataset.role==='map'", 'another robot opens its card');
   await outlined('map');
   await click('.robot-ask');
-  await until("document.activeElement===el('.robot-card input')", 'ready to ask');
-  await send('Input.insertText', { text: 'Make it gold' });
-  assert.equal(await read("el('.robot-card input').ariaLabel"), 'Ask Map & Environment');
-  await read(
-    "el('.robot-card input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))",
-  );
-  await until("requests.at(-1).action==='status'&&!el('.robot-card input')", 'asked');
-  await point(await middle('.robot-card b'));
-  assert.doesNotMatch(await read("el('.robot-card').innerText"), /feedback/i);
-  await click('.robot-ask');
-  await until("document.activeElement===el('.robot-card input')", 'ready for a follow-up');
+  const chat = '.robot-chat textarea';
+  await until("document.activeElement===el('.robot-chat textarea')", 'ready to ask');
   await point(outside);
-  await wait(1000);
-  assert.equal(await read("!!el('.robot-card')"), true, 'typing keeps the card');
-  assert.deepEqual(await read("requests.findLast(({action})=>action==='correct')"), {
+  await send('Input.insertText', { text: 'Which wall?' });
+  await read('host.chatOffline=true');
+  await click('.robot-send');
+  await until("!!el('.robot-chat [role=alert]')", 'message failed');
+  assert.equal(await read("el('.robot-chat textarea').value"), 'Which wall?');
+  await read('host.chatOffline=false');
+  await click('.robot-send');
+  await until("!!el('.robot-answer')", 'the robot answered');
+  assert.deepEqual(
+    await read(
+      "requests.filter(r=>r.action==='robot'&&r.message).map(r=>[r.job,r.task,r.message])",
+    ),
+    Array(2).fill(['team-4', 'task', 'Which wall?']),
+  );
+  assert.equal(await read("requests.some(r=>r.action==='correct')"), false);
+  await click('.team li[data-role=models] button');
+  await until(
+    "el('.robot-chat')?.dataset.role==='models'&&!el('.robot-answer')",
+    'separate conversations',
+  );
+  await click('.team li[data-role=map] button');
+  await until("!!el('.robot-answer')", 'previous exchange');
+  await click('.robot-edit');
+  await until(
+    "el('.robot-chat textarea').value.startsWith('Build part 4')",
+    'edit the actual prompt',
+  );
+  await send('Input.insertText', { text: 'Make it gold' });
+  await click('.robot-send');
+  await until("requests.some(r=>r.action==='correct')", 'edit sent');
+  assert.deepEqual(await read("requests.findLast(r=>r.action==='correct')"), {
     action: 'correct',
     job: 'team-4',
     task: 'task',
-    goal: 'Build part 4' + ' of a long request'.repeat(15) + '\nMake it gold',
+    goal: 'Make it gold',
   });
   await read(
-    "el('.robot-card input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))",
+    `el('${chat}').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`,
   );
-  await until("!el('.robot-card')&&els('.robot-sign').length===4", 'folded');
-  assert.equal(await read('document.activeElement.dataset.role'), 'map', 'focus stays with it');
+  await until("!el('.robot-chat')&&els('.robot-sign').length===4", 'folded');
+  assert.equal(await read("document.activeElement.closest('li')?.dataset.role"), 'map');
   await outlined('none');
   assert.deepEqual(
     await read(`[

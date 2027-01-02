@@ -43,7 +43,17 @@ import {
 import { connections, flows, lead, thingGroups, thingStates } from './runtime/overview.js';
 import { received, savedRequests, saveRequests } from './runtime/retries.js';
 import { revise, sections } from './runtime/sections.js';
-import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
+import {
+  approve,
+  draw,
+  hud,
+  live,
+  mountUnits,
+  robotThread,
+  roles,
+  undo,
+  workflow,
+} from './runtime/workflow.js';
 import { asSketch, remember, request, saved, signIn, takeDraft, validCard } from './runtime.js';
 
 const faces = [
@@ -129,23 +139,296 @@ function MapPreview({ robot, photos }) {
   );
 }
 
-function Steer({ role, name, many, ask, kick }) {
-  const [draft, setDraft] = useState('');
-  const [asking, setAsking] = useState(false);
+function RobotChat({ project, selection, close, drafts }) {
+  const { robot, mode } = selection;
+  const { job, task, role } = robot;
+  const current = project.crew.find((item) => item.job === job && item.task?.id === task.id);
+  const build = project.jobs?.find((item) => item.id === job);
+  const target = build?.tasks.find((item) => item.id === task.id);
+  const name = project.nameOf(role) ?? role;
+  const title = robot.request ?? robot.title ?? name;
+  const closed = !target || ['accepted', 'cancelled'].includes(build.state);
+  const field = useRef(null);
+  const keep = useRef(null);
+  const feed = useRef(null);
+  const key = job + '/' + task.id;
+  const [thread, setThread] = useState(null);
+  const [draft, setDraft] = useState(() => drafts.get(key)?.message ?? '');
+  function write(message) {
+    if (message) drafts.set(key, { message });
+    else drafts.delete(key);
+    setDraft(message);
+  }
+  const [edit, setEdit] = useState(null);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const editing = edit !== null;
+  const value = editing ? edit : draft;
+  const goal = target?.goal ?? task.goal;
+  const latest = thread?.rows.at(-1)?.seq;
+  const follow = useRef(true);
+  const [logs, setLogs] = useState(false);
+  useLayoutEffect(() => {
+    setEdit(mode === 'edit' ? goal : null);
+    setConfirm(mode === 'kick');
+    setLogs(mode === 'logs');
+  }, [selection]);
+  useLayoutEffect(() => {
+    if (confirm) keep.current?.focus();
+    else if (logs || closed) feed.current.focus();
+    else if (editing) field.current?.select();
+    else field.current?.focus();
+  }, [selection, editing, logs, confirm, closed]);
+  useLayoutEffect(() => {
+    if (follow.current) feed.current.scrollTop = feed.current.scrollHeight;
+  }, [latest, busy, logs]);
+  useEffect(() => {
+    if (busy) return;
+    const controller = new AbortController();
+    robotThread(job, task.id, {}, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setThread(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted && !thread) setError('Chat unavailable');
+      });
+    return () => controller.abort();
+  }, [job, task.id, project.activity, busy]);
+  async function submit() {
+    const message = value.trim();
+    if (!message || busy || closed || (editing && message === goal)) return;
+    setBusy(true);
+    setError('');
+    follow.current = true;
+    try {
+      if (editing) {
+        await project.edit(robot, message);
+        setEdit(null);
+      } else {
+        const pending = drafts.get(key);
+        const turn = pending?.id ? pending : { id: crypto.randomUUID(), message };
+        drafts.set(key, turn);
+        setThread(await robotThread(job, task.id, turn));
+        if (drafts.get(key) === turn) write('');
+      }
+    } catch {
+      setError(editing ? 'Change unconfirmed' : 'Message not confirmed');
+    } finally {
+      setBusy(false);
+      field.current?.focus();
+    }
+  }
+  const [now, setNow] = useState(Date.now);
+  const since = current && working(current) && (current.since ?? thread?.rows[0]?.at);
+  useEffect(() => {
+    if (!since) return;
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, [since]);
+  const info = thread?.calls ? [thread.calls + (thread.calls === 1 ? ' call' : ' calls')] : [];
+  if (since && now - since >= 60000) info.unshift(duration(now - since));
+  if (thread?.costMicroUsd !== undefined) info.push('$' + (thread.costMicroUsd / 1e6).toFixed(2));
+  const state = current ? caption(current) : (target?.state ?? 'Closed');
+  const location = target?.location;
+  return (
+    <section
+      className="robot-chat"
+      data-role={role}
+      aria-label={'Chat with ' + name}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (confirm) setConfirm(false);
+        else if (editing) setEdit(null);
+        else close();
+      }}
+    >
+      <div className="robot-heading">
+        <Robot role={role} />
+        <div>
+          <h3 title={title} dir="auto">
+            {title}
+          </h3>
+          <div className="robot-metrics">
+            <span>{state}</span>
+            {info.map((text) => (
+              <span key={text}>{text}</span>
+            ))}
+          </div>
+          {current && building(current) && <Progress done={current.done} total={current.total} />}
+        </div>
+        {location && (
+          <button
+            type="button"
+            aria-label="Teleport"
+            onClick={(event) => teleport(event, location)}
+          >
+            <Icon name="pin" />
+          </button>
+        )}
+        <button type="button" aria-label="Close chat" onClick={close}>
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="robot-goal">
+        <details>
+          <summary>
+            <Icon name="right" />
+            Whole goal
+          </summary>
+          <p dir="auto">{goal}</p>
+        </details>
+        {!closed && (
+          <button
+            type="button"
+            className="robot-edit"
+            disabled={busy}
+            onClick={() => {
+              setEdit(editing ? null : goal);
+              setConfirm(false);
+              setLogs(false);
+            }}
+          >
+            {editing ? 'Discard' : 'Edit prompt'}
+          </button>
+        )}
+        {!closed && (
+          <button type="button" disabled={busy} onClick={() => setConfirm(true)}>
+            Kick
+          </button>
+        )}
+      </div>
+      <div
+        className="robot-feed"
+        ref={feed}
+        role="log"
+        aria-label="Task activity"
+        tabIndex={-1}
+        onScroll={({ currentTarget: node }) => {
+          follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48;
+        }}
+      >
+        <div className="robot-request" dir="auto">
+          {robot.request ?? goal}
+        </div>
+        {thread?.rows.map((row) =>
+          row.activity ? (
+            <div className="robot-event" key={row.seq}>
+              <span>{row.activity}</span>
+              {row.at && (
+                <time>
+                  {new Date(row.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </time>
+              )}
+            </div>
+          ) : (
+            !logs && (
+              <Fragment key={row.seq}>
+                <div className="robot-request" dir="auto">
+                  {row.message}
+                </div>
+                <div className="robot-answer" dir="auto">
+                  {row.answer}
+                </div>
+              </Fragment>
+            )
+          ),
+        )}
+        {busy && !editing && !confirm && (
+          <div className="robot-request" dir="auto">
+            {draft}
+          </div>
+        )}
+        {busy && <span role="status" aria-label="Working" className="robot-spin" />}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {confirm ? (
+        <div className="robot-composer">
+          <strong>{robot.total > 1 ? 'Kick the whole team?' : 'Kick ' + name + '?'}</strong>
+          <button type="button" ref={keep} disabled={busy} onClick={() => setConfirm(false)}>
+            Keep
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            className="danger"
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await project.kick(job);
+                close();
+              } catch {
+                setError('Could not cancel');
+                setBusy(false);
+              }
+            }}
+          >
+            Kick
+          </button>
+        </div>
+      ) : logs ? (
+        <div className="robot-composer">
+          <button type="button" onClick={() => project.talk(robot)}>
+            Back to chat
+          </button>
+        </div>
+      ) : (
+        !closed && (
+          <div className="robot-composer">
+            <textarea
+              ref={field}
+              aria-label={editing ? 'Task goal' : 'Ask ' + name}
+              placeholder={editing ? undefined : 'Tell the robot something'}
+              dir="auto"
+              rows={editing ? 5 : 1}
+              maxLength={2000}
+              value={value}
+              readOnly={busy}
+              onChange={(event) => (editing ? setEdit : write)(event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  event.key === 'Enter' &&
+                  !event.nativeEvent.isComposing &&
+                  !event.shiftKey &&
+                  !editing
+                ) {
+                  event.preventDefault();
+                  submit();
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="robot-send"
+              disabled={!value.trim() || busy || (editing && value.trim() === goal)}
+              onClick={submit}
+            >
+              {editing ? 'Save' : 'Send'}
+            </button>
+          </div>
+        )
+      )}
+    </section>
+  );
+}
+
+function teleport(event, location) {
+  event.currentTarget.dispatchEvent(
+    new CustomEvent('banana-teleport', { detail: location, bubbles: true }),
+  );
+}
+
+function Steer({ role, many, ask, kick }) {
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
   const [error, setError] = useState('');
-  const field = useRef(null);
-  useLayoutEffect(() => {
-    if (asking) field.current?.focus({ preventScroll: true });
-  }, [asking]);
   async function act(run) {
     setBusy(true);
     setError('');
     try {
       await run();
-      setDraft('');
-      setAsking(false);
     } catch {
       setError('Not sent');
     }
@@ -165,26 +448,9 @@ function Steer({ role, name, many, ask, kick }) {
         </>
       ) : (
         <>
-          {asking ? (
-            <input
-              ref={field}
-              aria-label={'Ask ' + name}
-              maxLength={500}
-              value={draft}
-              disabled={busy}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                const message = draft.trim();
-                if (event.key !== 'Enter' || event.nativeEvent.isComposing || !message) return;
-                event.preventDefault();
-                act(() => ask(message));
-              }}
-            />
-          ) : (
-            <button type="button" className="robot-ask" onClick={() => setAsking(true)}>
-              Ask Robot...
-            </button>
-          )}
+          <button type="button" className="robot-ask" onClick={ask}>
+            Ask Robot...
+          </button>
           <button
             type="button"
             className="robot-kick"
@@ -229,14 +495,7 @@ function RobotCard({ robot, name, map, ask, kick, close }) {
           <Progress done={done} total={total} />
         )}
         {job && robot.task && (
-          <Steer
-            key={job + robot.task.id}
-            role={role}
-            name={name}
-            many={total > 1}
-            ask={(message) => ask(message)}
-            kick={kick}
-          />
+          <Steer key={job + robot.task.id} role={role} many={total > 1} ask={ask} kick={kick} />
         )}
       </div>
     </>
@@ -737,7 +996,18 @@ function Stuck({ item, name, retry, discard }) {
   );
 }
 
-function Team({ nameOf, team, stuck, review, retry, discard }) {
+function Team({ nameOf, team, stuck, review, retry, discard, talk, chat }) {
+  const [menu, setMenu] = useState(null);
+  useEffect(() => {
+    if (!menu) return;
+    const hide = () => setMenu(null);
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+    return () => {
+      window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('resize', hide);
+    };
+  }, [menu]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!team.some(working)) return;
@@ -772,16 +1042,35 @@ function Team({ nameOf, team, stuck, review, retry, discard }) {
                       discard={discard}
                     />
                   );
-                const Row = robot.step === 'review' ? 'button' : 'div';
+                const reviewing = robot.step === 'review';
+                const canTalk = !reviewing && robot.job && robot.task;
+                const Row = reviewing || canTalk ? 'button' : 'div';
+                const select = (mode) => {
+                  setMenu(null);
+                  talk(robot, mode);
+                };
                 const since = robot.progress?.since ?? robot.since;
                 const spent = working(robot) && !robot.progress?.made && since ? now - since : 0;
                 const title = robot.title && robot.title !== request ? robot.title : name;
                 return (
-                  <li key={robot.role} data-role={robot.role} data-step={robot.step}>
+                  <li
+                    key={robot.role}
+                    data-role={robot.role}
+                    data-step={robot.step}
+                    onPointerEnter={(event) => {
+                      if (!canTalk || event.pointerType !== 'mouse' || innerWidth <= 920) return;
+                      const row = event.currentTarget.getBoundingClientRect();
+                      setMenu({ role: robot.role, top: row.top + row.height / 2, left: row.right });
+                    }}
+                    onPointerLeave={() => setMenu(null)}
+                  >
                     <Row
                       {...(Row === 'button' && {
                         type: 'button',
-                        onClick: () => review(robot.job),
+                        'aria-pressed': canTalk
+                          ? chat?.robot.job === robot.job && chat.robot.task.id === robot.task.id
+                          : undefined,
+                        onClick: () => (reviewing ? review(robot.job) : select('ask')),
                       })}
                       title={title}
                     >
@@ -792,6 +1081,36 @@ function Team({ nameOf, team, stuck, review, retry, discard }) {
                       </span>
                       {title !== name && <small>{name}</small>}
                     </Row>
+                    {canTalk && menu?.role === robot.role && (
+                      <fieldset
+                        className="robot-actions"
+                        style={{ top: menu.top, left: menu.left }}
+                      >
+                        {robot.task.location && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              teleport(e, robot.task.location);
+                              setMenu(null);
+                            }}
+                          >
+                            Teleport
+                          </button>
+                        )}
+                        <button type="button" onClick={() => select('ask')}>
+                          Ask
+                        </button>
+                        <button type="button" onClick={() => select('edit')}>
+                          Edit prompt
+                        </button>
+                        <button type="button" onClick={() => select('logs')}>
+                          Check logs
+                        </button>
+                        <button type="button" className="danger" onClick={() => select('kick')}>
+                          Kick
+                        </button>
+                      </fieldset>
+                    )}
                   </li>
                 );
               })}
@@ -1065,6 +1384,8 @@ function Overview({ jobs, team, stuck, game, nameOf, review, retry, discard }) {
 }
 
 function Workers({
+  talk,
+  chat,
   game,
   released,
   activity,
@@ -1197,6 +1518,8 @@ function Workers({
         </button>
         {robots && (
           <Team
+            talk={talk}
+            chat={chat}
             nameOf={nameOf}
             team={team}
             stuck={stuck}
@@ -1522,8 +1845,11 @@ function useLiveWork() {
     await discard(job);
     await follow();
   }
-  async function ask({ job, task }, message) {
-    const goal = (task.goal + '\n' + message).slice(-2000);
+  const [chat, setChat] = useState(null);
+  function talk(robot, mode = 'ask') {
+    setChat(robot ? { robot, mode } : null);
+  }
+  async function edit({ job, task }, goal) {
     if (!(await workflow({ action: 'correct', job, task: task.id, goal })))
       throw Error('Workflow unavailable');
     await follow();
@@ -1665,7 +1991,9 @@ function useLiveWork() {
     stateOf,
     decide,
     accept,
-    ask,
+    edit,
+    chat,
+    talk,
     kick,
     discard,
     revert,
@@ -1685,6 +2013,8 @@ function Workflow({ project, units, revise, retry, review, drawing, localWorld }
         />
       )}
       <Workers
+        talk={project.talk}
+        chat={project.chat}
         game={project.work?.game}
         released={project.jobs}
         activity={project.activity}
@@ -2783,7 +3113,10 @@ function Standing({ world, project, composer, player }) {
             robot={robot}
             name={name}
             map={map}
-            ask={(message) => project.ask(robot, message)}
+            ask={() => {
+              world.show(null);
+              project.talk(robot);
+            }}
             kick={() => project.kick(job)}
             close={() => world.show(null)}
           />
@@ -4806,6 +5139,7 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
   const account = useRobloxAccount();
   const project = useLiveWork();
   const world = useStanding(project);
+  const drafts = useRef(new Map());
   const todo = project.work?.hud?.todo;
   useEffect(() => {
     if (!todo) return;
@@ -4815,6 +5149,21 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
   }, [todo]);
   return (
     <>
+      {project.chat && (
+        <RobotChat
+          key={project.chat.robot.job + '/' + project.chat.robot.task.id}
+          selection={project.chat}
+          drafts={drafts.current}
+          project={project}
+          close={() => {
+            const role = project.chat.robot.role;
+            flushSync(() => project.talk(null));
+            const row = document.querySelector(`.team li[data-role="${role}"] > button`);
+            const sign = document.querySelector(`.robot-sign[data-role="${role}"]`);
+            (row?.checkVisibility() ? row : sign)?.focus();
+          }}
+        />
+      )}
       <Standing
         world={world}
         project={project}
@@ -4835,7 +5184,10 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
             localWorld={localWorld}
             revise={(item) => composer.current.revise(item)}
             retry={(job, name) => composer.current.retry(job, name)}
-            review={world.show}
+            review={(job) => {
+              project.talk(null);
+              world.show(job);
+            }}
           />
         }
         busy={busy}
