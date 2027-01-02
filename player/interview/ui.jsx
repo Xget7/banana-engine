@@ -1395,6 +1395,22 @@ function LiveWork({
     const age = (at) => at && <time>{elapsed(at, Date.now())}</time>;
     return (
       <section className="project-card" aria-label="Project">
+        {localWorld && (
+          <div className="project-heading">
+            <h3 dir="auto" title={WORLD_NAME}>
+              {WORLD_NAME}
+            </h3>
+            <a
+              href="/world"
+              download
+              aria-label="Download original place"
+              title="Download original place"
+            >
+              <Icon name="download" />
+              Download
+            </a>
+          </div>
+        )}
         {!latest && work.undo && (
           <div className="version-zero" data-change>
             <Icon name="edit" />
@@ -1449,20 +1465,12 @@ function LiveWork({
             })}
           </ol>
         )}
-        <div className="version-zero" hidden={folded && work.units.length > 0}>
-          <small>v0</small>
-          <b>Starting place</b>
-          {localWorld && (
-            <a
-              href="/world"
-              download
-              aria-label="Download original place"
-              title="Download original place"
-            >
-              <Icon name="download" />
-            </a>
-          )}
-        </div>
+        {(!localWorld || work.units.length > 0) && (
+          <div className="version-zero" hidden={folded && work.units.length > 0}>
+            <small>v0</small>
+            <b>Starting place</b>
+          </div>
+        )}
       </section>
     );
   }

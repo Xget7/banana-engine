@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openTab, wait } from '../../web/tab.mjs';
@@ -238,11 +238,13 @@ const host = `
 
 let tab;
 try {
+  const world = join(folder, 'Highland Park.rbxlx');
+  copyFileSync(resolve('baseplate.rbxlx'), world);
   tab = await openTab({
     env: {
       ADDON: '../player',
       CITY_CONTROL: adapter,
-      WORLD: resolve('baseplate.rbxlx'),
+      WORLD: world,
       RELAY_REPLAY: '1',
     },
     early: [host],
@@ -329,10 +331,8 @@ try {
   );
   assert.deepEqual(shine, ['visuals-shine', 'none']);
   assert.equal(await read("el('.prompt textarea').placeholder"), 'Ask Banana anything');
-  assert.equal(
-    await read("el('.version-zero').innerText.replace(/\\s+/g,' ')"),
-    'v0 Starting place',
-  );
+  assert.equal(await read("el('.project-heading h3')?.textContent"), 'Highland Park');
+  assert.ok(await read("el('.project-heading a[download]').checkVisibility()"));
   assert.ok(
     await read(
       "els('.workers button').some(button=>button.innerText.trim()==='Try again'&&button.checkVisibility())",
@@ -844,8 +844,9 @@ try {
   );
   assert.equal(await read("!!el('.versions li:first-child [data-state=live]')"), true);
   assert.equal(await read("el('.version-zero').checkVisibility()"), false);
+  assert.equal(await read("el('.project-heading h3').textContent"), 'Highland Park');
   await click('.version-fold');
-  assert.ok(await read("el('.version-zero a[download]').checkVisibility()"));
+  assert.ok(await read("el('.version-zero').checkVisibility()"));
   await tab.keep('omnibox-versions');
   await read("host.units.shift();stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
   await until(`el('.versions b').innerText.trim()===${JSON.stringify(lava)}`, 'the name is back');

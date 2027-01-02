@@ -34,7 +34,9 @@ Keep a robot in the list and in the world from the start of its job until the cr
 Keep the Interviewer there from the message until somebody builds it, also while his question is open.
 Put the accepted work in a project card above the robots, as numbered versions from the newest down to the starting place.
 Keep older versions behind a fold and **Undo** on the newest.
-Put the download for the original place on its v0 row.
+Show the local world’s filename without its path or extension beside **Download**.
+Keep that row visible when history is folded.
+Show v0 in the expanded history.
 Show a version's age only when the host reports it.
 Number only versions that the creator accepted, and never show the host's revision counter.
 When the change to undo is not a listed version, such as a removal, put **Latest change** with **Undo** above the versions.

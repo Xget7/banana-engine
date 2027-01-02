@@ -2153,21 +2153,36 @@ body.immersive #planner .point-card {
   gap: 2px;
   padding: 5px;
 }
-#planner .version-zero a {
-  display: grid;
-  place-items: center;
-  width: 30px;
+#planner .project-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 2px 8px;
+}
+#planner .project-heading h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: white;
+  font: var(--type-label);
+}
+#planner .project-heading a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   height: 30px;
+  padding: 0 8px;
   border-radius: 8px;
   color: #c2c3c7;
+  font: var(--type-tag);
+  text-decoration: none;
 }
-#planner .version-zero a:hover {
+#planner .project-heading a:hover {
   color: white;
   background: #ffffff14;
-}
-#planner .version-zero:only-child {
-  color: white;
-  padding-right: 2px;
 }
 #planner .project-card .versions {
   max-height: 160px;
