@@ -1532,9 +1532,17 @@ try {
   assert.equal(planned[0], 'Map preview');
   assert.equal(planned[2], 0, 'no picture before a real one');
   await read(
-    "host.drafts=[{job:'team-4',photos:[{url:'/favicon.ico',width:152,height:85}]}];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
+    "host.drafts=[{job:'team-4',photos:[{url:'/first-game.png',width:152,height:85}]}];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
   );
   await until("els('.robot-preview img').length===1", 'a real photo appears');
+  assert.equal(await read("el('.robot-preview').innerText.trim()"), '');
+  await point(await middle('.robot-preview img'));
+  await until("!!el('.robot-card .robot-photos img')&&!!el('.robot-ask')", 'photo and controls');
+  await point(await middle('.robot-ask'));
+  await wait(700);
+  assert.ok(await read("!!el('.robot-ask:hover')"), 'the chat leaves the controls reachable');
+  await point(outside);
+  await until("!!el('.robot-preview img')", 'only the picture remains');
   await read("host.drafts=undefined;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
   await until("!el('.robot-preview')", 'the preview leaves with the draft');
   const kicks = () =>
@@ -1705,7 +1713,7 @@ try {
   await scene('planner review 1 true');
   await standsBeside();
   await tab.keep('omnibox-jev');
-  await click('.standing-pill');
+  await point(await middle('.standing-pill .preview-picture'));
   await until("el('.review-card')?.offsetHeight>0", 'review card');
   assert.equal(await read("el('.standing header b').innerText"), 'Try the gate');
   assert.deepEqual(await read("els('.review-card li').map(({innerText})=>innerText)"), [
@@ -1860,7 +1868,7 @@ try {
   await read("el('.idea-heading button')?.click()");
   await wait(2500);
   await tab.keep('omnibox-robot-pill');
-  await point(await middle('.standing-pill', 1.8));
+  await point(await middle('.standing-pill', 1.25));
   await until("el('.standing .review-card')?.offsetHeight>0", 'the robot opens its card');
   await alone('0 true');
   await wait(300);

@@ -111,19 +111,21 @@ function Pill({ robot }) {
   );
 }
 
-function MapPreview({ robot, photos }) {
+function PreviewPicture({ photo }) {
   return (
-    <>
-      <span className="preview-say">
-        <small>Map preview</small>
-        <b>{caption(robot)}</b>
-      </span>
-      {photos.length > 0 && (
-        <span className="preview-picture">
-          <img src={photos.at(-1).url} width="152" height="85" alt="" />
-        </span>
-      )}
-    </>
+    <span className="preview-picture">
+      <img src={photo.url} width="160" height="90" alt="" draggable={false} />
+    </span>
+  );
+}
+
+function MapPreview({ robot, photos }) {
+  if (photos.length) return <PreviewPicture photo={photos.at(-1)} />;
+  return (
+    <span className="preview-say">
+      <small>Map preview</small>
+      <b>{caption(robot)}</b>
+    </span>
   );
 }
 
@@ -216,12 +218,6 @@ function RobotCard({ robot, name, map, ask, kick, close }) {
         <header>
           <span className="robot-spin" aria-hidden="true" />
           <b dir="auto" title={goal}>
-            {map && (
-              <>
-                Map preview
-                <i aria-hidden="true" />
-              </>
-            )}
             {title}
           </b>
           <button type="button" className="robot-fold" aria-label="Close" onClick={close}>
@@ -2607,7 +2603,7 @@ function useStanding({ work, crew: team }) {
   const spots = useRef(new Map());
   const nodes = useRef(new Map());
   const cards = useRef([]);
-  const hovered = useRef(false);
+  const pinned = useRef(null);
   const [open, setOpen] = useState(null);
   const [leaving, setLeaving] = useState(false);
   const held = Map.groupBy(work?.hud ? work.reviews : [], ({ job }) => holder(team, job));
@@ -2648,8 +2644,8 @@ function useStanding({ work, crew: team }) {
     else nodes.current.delete(role);
     put(role);
   }
-  function show(key) {
-    hovered.current = false;
+  function show(key, pin = true) {
+    pinned.current = pin ? key : null;
     setLeaving(false);
     setOpen(key);
   }
@@ -2704,16 +2700,15 @@ function useStanding({ work, crew: team }) {
       })?.key;
     }
     function hover(event) {
-      const touch = event.type === 'pointerdown' && event.pointerType !== 'mouse';
-      if (event.buttons && !touch) return;
+      const press = event.type === 'pointerdown';
+      if (press && event.button !== 0) return;
+      if (!press && (event.buttons || (open && pinned.current === open))) return;
       const key = under(event);
-      if (key) {
+      if (key || press) {
         clearTimeout(timer);
         timer = undefined;
-        show(key);
-        hovered.current = !touch;
-      } else if (touch) setOpen(null);
-      else if (hovered.current && !timer) {
+        show(key ?? null, press);
+      } else if (open && !timer) {
         if (document.querySelector(':is(.standing, .robot-card) :focus-visible')) return;
         setLeaving(true);
         timer = setTimeout(() => {
@@ -2729,7 +2724,7 @@ function useStanding({ work, crew: team }) {
       removeEventListener('pointermove', hover, true);
       removeEventListener('pointerdown', hover, true);
     };
-  }, [visible.join()]);
+  }, [visible.join(), open]);
 
   return {
     cards: found,
@@ -2835,6 +2830,7 @@ function Standing({ world, project, composer, player }) {
   const cards = world.cards.map(({ item, role, count }) => {
     const title = item.title ?? item.label;
     const open = world.open === item.job;
+    const photo = item.photos?.at(-1);
     return (
       <section
         key={role}
@@ -2886,9 +2882,12 @@ function Standing({ world, project, composer, player }) {
             aria-label={'Review ' + title}
             onClick={(event) => turn(event, item.job)}
           >
-            <Robot role={role} />
-            <Icon name="check" />
-            {count > 1 && <span>{count}</span>}
+            {photo && <PreviewPicture photo={photo} />}
+            <span className="review-mark">
+              <Robot role={role} />
+              <Icon name="check" />
+              {count > 1 && <span>{count}</span>}
+            </span>
           </button>
         )}
       </section>

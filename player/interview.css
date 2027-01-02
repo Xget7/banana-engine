@@ -1415,10 +1415,14 @@ body:has(canvas.pointing) #planner .chat-history {
   --at: clamp(var(--left, 0px) + var(--half), var(--x, 50vw), var(--right, 100vw) - var(--half));
   translate: calc(var(--at) - 50%) max(min(var(--y, 96px), 100dvh - 190px) - 100% - 10px, 8px);
 }
+#planner
+  :is(.robot-card, .robot-preview, .standing[data-open="true"], .standing:has(.preview-picture)) {
+  z-index: 4;
+}
 #planner .standing[data-open="false"] {
   --half: 36px;
 }
-#planner :is(.standing-pill, .standing-card) {
+#planner :is(.review-mark, .standing-card) {
   border: 1px solid #ffffff4d;
   background: var(--tile);
   box-shadow: var(--panel-shadow);
@@ -1438,11 +1442,23 @@ body:has(canvas.pointing) #planner .chat-history {
   color: white;
 }
 #planner .standing-pill {
+  position: relative;
+  padding: 0;
+  background: none;
+}
+#planner .review-mark {
+  display: flex;
+  align-items: center;
+  border-radius: 99px;
   gap: 4px;
   padding: 3px 8px 3px 4px;
-  border-radius: 99px;
 }
-#planner .standing-pill:hover {
+#planner .preview-picture + .review-mark {
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+}
+#planner .standing-pill:hover .review-mark {
   background: var(--tile-hover);
 }
 #planner .standing-pill svg {
@@ -1521,8 +1537,7 @@ body:has(canvas.pointing) #planner .chat-history {
 }
 #planner .robot-preview {
   display: grid;
-  gap: 4px;
-  width: 160px;
+  width: 168px;
   padding: 0;
   background: none;
   text-align: center;
@@ -1543,6 +1558,7 @@ body:has(canvas.pointing) #planner .chat-history {
 }
 #planner .preview-picture {
   display: block;
+  width: 168px;
   padding: 3px;
   border-radius: 11px;
 }
@@ -1640,15 +1656,6 @@ body:has(canvas.pointing) #planner .chat-history {
   text-overflow: ellipsis;
   white-space: nowrap;
   font: var(--type-tag);
-}
-#planner .robot-panel header b i {
-  display: inline-block;
-  width: 3px;
-  height: 3px;
-  margin: 0 5px;
-  border-radius: 50%;
-  background: currentColor;
-  vertical-align: middle;
 }
 #planner .robot-fold {
   display: grid;

@@ -188,10 +188,13 @@ The robot pauses its walk and stays outlined while it works, without turning to 
 For a task with a job, **Ask Robot...** opens a field for a change that restarts the task with the added request.
 **Kick** cancels the job and asks for confirmation if it includes other tasks.
 The card folds 600 ms after the pointer leaves unless the creator is typing in it.
-A map draft shows its activity and the latest preview photo when available.
+A map draft shows its activity until its first photo arrives.
+Show just the latest photo above the robot and reveal the controls on hover.
+Click the robot or its card to keep it open until a click outside or dismissal.
 Show photos in the open card only when the host provides them.
 
 A robot ready for review waits under a pill with its portrait and a tick.
+When the review includes photos, put the pill on its latest thumbnail.
 It faces the creator from the nearer side of the work, clear of the blueprint and the creator's avatar.
 Beside work too wide for that, it stands in front and off to one side, within 12 studs of the middle.
 Hovering the robot or its pill opens the review card above its head, at one size from any distance, and outlines the robot while the card is open.
